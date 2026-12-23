@@ -1,3 +1,7 @@
+import type { WorkerContext } from "../types";
+import { getOriginQueue } from "../utils/origin-request-queue";
+import { SharedRequest } from "../utils/shared-request";
+
 interface Env {
   MEMEX_PUBLIC_ORIGIN?: string;
   PUBLIC_ORIGIN?: string;
@@ -55,8 +59,6 @@ const VIEWER_PROXY_CACHE_TTL_SECONDS = 3600;
 const VIEWER_PROXY_CACHE_STALE_SECONDS = 86400;
 const VIEWER_PROXY_DEFAULT_USER_AGENT =
   "MemexViewerProxy/1.0 (+https://memex.garden)";
-const WIKIMEDIA_MAX_CONCURRENT_REQUESTS = 3;
-const DEFAULT_MAX_CONCURRENT_REQUESTS_PER_ORIGIN = 6;
 
 const BLOCKED_HOSTNAMES = new Set([
   "localhost",
@@ -144,8 +146,7 @@ type CloudflareFetchInit = RequestInit & {
   };
 };
 
-const pendingUpstreamFetches = new Map<string, Promise<Response>>();
-const originLimiters = new Map<string, OriginRequestLimiter>();
+const pendingUpstreamFetches = new Map<string, SharedRequest<Response>>();
 const originRetryAfterUntilMs = new Map<string, number>();
 
 class ViewerProxyFetchError extends Error {
@@ -155,42 +156,6 @@ class ViewerProxyFetchError extends Error {
   ) {
     super(message);
     this.name = "ViewerProxyFetchError";
-  }
-}
-
-class OriginRequestLimiter {
-  private activeCount = 0;
-  private queue: Array<() => void> = [];
-
-  constructor(private readonly maxConcurrentRequests: number) {}
-
-  async run<T>(operation: () => Promise<T>): Promise<T> {
-    await this.acquire();
-    try {
-      return await operation();
-    } finally {
-      this.release();
-    }
-  }
-
-  private async acquire(): Promise<void> {
-    if (this.activeCount < this.maxConcurrentRequests) {
-      this.activeCount += 1;
-      return;
-    }
-
-    await new Promise<void>((resolve) => {
-      this.queue.push(resolve);
-    });
-    this.activeCount += 1;
-  }
-
-  private release(): void {
-    this.activeCount = Math.max(0, this.activeCount - 1);
-    const next = this.queue.shift();
-    if (next) {
-      next();
-    }
   }
 }
 
@@ -420,25 +385,6 @@ const buildForwardedHeaders = (
 const isCacheableViewerProxyRequest = (request: Request): boolean =>
   request.method === "GET" && !request.headers.has("range");
 
-const getOriginLimiter = (origin: string): OriginRequestLimiter => {
-  const existing = originLimiters.get(origin);
-  if (existing) {
-    return existing;
-  }
-
-  const url = new URL(origin);
-  const hostname = url.hostname.toLowerCase();
-  const maxConcurrentRequests =
-    hostname.endsWith("wikipedia.org") ||
-    hostname.endsWith("wikimedia.org") ||
-    hostname.endsWith("mediawiki.org")
-      ? WIKIMEDIA_MAX_CONCURRENT_REQUESTS
-      : DEFAULT_MAX_CONCURRENT_REQUESTS_PER_ORIGIN;
-  const limiter = new OriginRequestLimiter(maxConcurrentRequests);
-  originLimiters.set(origin, limiter);
-  return limiter;
-};
-
 const getRetryAfterDelayMs = (response: Response): number | null => {
   const value = response.headers.get("retry-after")?.trim();
   if (!value) {
@@ -501,7 +447,8 @@ const getCacheableUpstreamResponse = async (params: {
   request: Request;
   targetUrl: URL;
   env: Env;
-  fetchResponse: () => Promise<Response>;
+  context?: WorkerContext;
+  fetchResponse: (signal: AbortSignal) => Promise<Response>;
 }): Promise<Response> => {
   const shouldUseCache = isCacheableViewerProxyRequest(params.request);
   const cache = shouldUseCache ? getCacheApi() : null;
@@ -534,15 +481,15 @@ const getCacheableUpstreamResponse = async (params: {
         params.request.headers.get("accept-language") ?? "",
       ].join("\n")
     : null;
-  const pendingResponse = pendingKey
+  const pendingFetch = pendingKey
     ? pendingUpstreamFetches.get(pendingKey)
     : undefined;
-  if (pendingResponse) {
-    return (await pendingResponse).clone();
+  if (pendingFetch && !pendingFetch.isAbandoned) {
+    return (await pendingFetch.join(params.request.signal)).clone();
   }
 
-  const responsePromise = getOriginLimiter(params.targetUrl.origin).run(
-    async () => {
+  const fetchInOriginQueue = (signal: AbortSignal) =>
+    getOriginQueue(params.targetUrl.origin).run(async () => {
       const retryAfterUntil =
         originRetryAfterUntilMs.get(params.targetUrl.origin) ?? 0;
       if (retryAfterUntil > Date.now()) {
@@ -556,7 +503,7 @@ const getCacheableUpstreamResponse = async (params: {
         );
       }
 
-      const response = await params.fetchResponse();
+      const response = await params.fetchResponse(signal);
       if (response.status === 429) {
         const retryAfterDelayMs = getRetryAfterDelayMs(response);
         if (retryAfterDelayMs != null) {
@@ -591,25 +538,35 @@ const getCacheableUpstreamResponse = async (params: {
       }
 
       return response;
-    },
-  );
+    }, signal);
 
-  if (pendingKey) {
-    pendingUpstreamFetches.set(pendingKey, responsePromise);
-  }
-
-  try {
-    return (await responsePromise).clone();
-  } finally {
-    if (pendingKey) {
+  const upstreamFetch = new SharedRequest({
+    timeoutMs: VIEWER_PROXY_REQUEST_TIMEOUT_MS,
+    run: fetchInOriginQueue,
+  });
+  const forget = () => {
+    if (
+      pendingKey &&
+      pendingUpstreamFetches.get(pendingKey) === upstreamFetch
+    ) {
       pendingUpstreamFetches.delete(pendingKey);
     }
+  };
+  if (pendingKey) {
+    pendingUpstreamFetches.set(pendingKey, upstreamFetch);
   }
+  // The Worker must stay alive after its own client leaves. Other clients can
+  // share this fetch, and it must give its place in the queue back.
+  const settled = upstreamFetch.result.then(forget, forget);
+  params.context?.waitUntil(settled);
+
+  return (await upstreamFetch.join(params.request.signal)).clone();
 };
 
 const fetchUpstream = async (params: {
   request: Request;
   env: Env;
+  context?: WorkerContext;
   initialUrl: URL;
 }): Promise<{ response: Response; finalUrl: URL }> => {
   let currentUrl = params.initialUrl;
@@ -619,19 +576,14 @@ const fetchUpstream = async (params: {
     redirectCount <= VIEWER_PROXY_MAX_REDIRECTS;
     redirectCount += 1
   ) {
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(),
-      VIEWER_PROXY_REQUEST_TIMEOUT_MS,
-    );
-
     let response: Response;
     try {
       response = await getCacheableUpstreamResponse({
         request: params.request,
         targetUrl: currentUrl,
         env: params.env,
-        fetchResponse: () => {
+        context: params.context,
+        fetchResponse: (signal) => {
           const fetchInit: CloudflareFetchInit = {
             method: params.request.method,
             headers: buildForwardedHeaders(
@@ -640,7 +592,7 @@ const fetchUpstream = async (params: {
               params.env,
             ),
             redirect: "manual",
-            signal: controller.signal,
+            signal,
             cf: {
               scrapeShield: false,
               cacheEverything: true,
@@ -660,6 +612,9 @@ const fetchUpstream = async (params: {
       if (error instanceof ViewerProxyFetchError) {
         throw error;
       }
+      if (params.request.signal.aborted) {
+        throw new ViewerProxyFetchError(499, "Viewer proxy client left");
+      }
       if (error instanceof Error && error.name === "AbortError") {
         throw new ViewerProxyFetchError(
           504,
@@ -667,8 +622,6 @@ const fetchUpstream = async (params: {
         );
       }
       throw new ViewerProxyFetchError(502, "Failed to fetch viewer proxy URL");
-    } finally {
-      clearTimeout(timeout);
     }
 
     if (response.status < 300 || response.status >= 400) {
@@ -1193,6 +1146,7 @@ const transformCssResponse = async (params: {
 export async function handleViewerProxyRequest(
   request: Request,
   env: Env,
+  context?: WorkerContext,
 ): Promise<Response> {
   const requestUrl = new URL(request.url);
   const corsHeaders = addCorsHeaders(new Headers(), request, env);
@@ -1264,6 +1218,7 @@ export async function handleViewerProxyRequest(
     const result = await fetchUpstream({
       request,
       env,
+      context,
       initialUrl: sourceUrl,
     });
     response = result.response;

@@ -32,6 +32,7 @@ import {
   handleViewerProxyRequest,
   VIEWER_PROXY_PATH,
 } from "./features/edge-router/handlers/viewer-proxy";
+import type { WorkerContext } from "./features/edge-router/types";
 
 export { mapApiPath };
 
@@ -423,15 +424,21 @@ const proxyParakeetArtifactRequest = async (
 export const fetchPublicGatewayRequest = async (
   incoming: Request,
   env: Env,
+  context?: WorkerContext,
 ): Promise<Response> =>
   answerLegacyApiRequest(
     incoming,
-    await fetchCurrentApiRequest(upgradeLegacyApiRequest(incoming, env), env),
+    await fetchCurrentApiRequest(
+      upgradeLegacyApiRequest(incoming, env),
+      env,
+      context,
+    ),
   );
 
 const fetchCurrentApiRequest = async (
   request: Request,
   env: Env,
+  context?: WorkerContext,
 ): Promise<Response> => {
   const url = new URL(request.url);
   const host = url.hostname.toLowerCase();
@@ -469,7 +476,7 @@ const fetchCurrentApiRequest = async (
   }
 
   if (url.pathname === VIEWER_PROXY_PATH) {
-    return handleViewerProxyRequest(request, env);
+    return handleViewerProxyRequest(request, env, context);
   }
 
   const oauthWellKnownRoute = resolvePublicGatewayOAuthWellKnownRoute(
