@@ -202,7 +202,7 @@ describe("saved page lookup by external ID", () => {
 describe("library entry lookup", () => {
   const read = (pages: PageInteractionsStorage) =>
     pages.findLibraryEntryIdEffect(PAGE_ID, USER_ID);
-  const answers = [{ body: [] }, { body: [libraryRow] }];
+  const answers: Answer[] = [{ body: [] }, { body: [libraryRow] }];
 
   it("starts no read for an owner that has already stopped", () =>
     expectNoReadAfterAbort(read));
