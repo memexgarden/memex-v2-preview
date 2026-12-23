@@ -6,6 +6,17 @@ import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { XVideoSummaryContentScriptLogic } from "./x-video-summary-content-script-logic";
 
+import {
+  icon,
+  player,
+  status,
+  show,
+  post,
+  buttons,
+  click,
+  setTime,
+} from "./x-video-summary-content-script-logic-test-fixtures";
+
 const NOW = 1_700_000_000_000;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
@@ -90,34 +101,6 @@ async function start({
   return { logic, events, emitted, reported, cached, tracked, logoLoads };
 }
 
-const icon = `<svg viewBox="0 0 9 9"><circle/><path/></svg>`;
-const player = (label = "Play") =>
-  `<div class="player"><video></video><div><button id="play" data-testid="x" aria-label="${label}">${icon}</button></div></div>`;
-const status = (id: number, name = "writer") =>
-  `<a href="/${name}/status/${id}"><time>1h</time></a>`;
-const show = (html: string) => {
-  const element = document.createElement("div");
-  element.innerHTML = html;
-  document.body.append(element);
-  return element;
-};
-const post = (id: number) =>
-  show(`<article>${status(id)}<p> A  video post </p>${player()}</article>`);
-const buttons = (root: ParentNode = document) =>
-  Array.from(
-    root.querySelectorAll<HTMLButtonElement>(".memex-x-video-summary-button"),
-  );
-const click = (button: Element, shiftKey = false) => {
-  const event = new MouseEvent("click", {
-    bubbles: true,
-    cancelable: true,
-    shiftKey,
-  });
-  button.dispatchEvent(event);
-  return event;
-};
-const setTime = (video: HTMLVideoElement, value: number) =>
-  Object.defineProperty(video, "currentTime", { value, configurable: true });
 const types = (events: Record<string, unknown>[]) =>
   events.map(({ type }) => type);
 
