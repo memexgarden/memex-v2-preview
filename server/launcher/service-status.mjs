@@ -1,7 +1,8 @@
 import { Effect } from "effect";
 import { io, guarded } from "./io.mjs";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, openSync } from "node:fs";
+import process from "node:process";
 import {
   ACTIVATOR_SERVICE_NAME,
   activatorLogPath,
@@ -152,6 +153,10 @@ export const tailServiceLogs = Effect.fnUntraced(function* ({
   lines = 80,
 }) {
   const logPath = logFilePath(config, serviceName);
+  if (follow && ALL_SOCKET_SLEEP_SERVICES.has(serviceName)) {
+    // A sleeping service creates its log only when it first wakes.
+    closeSync(openSync(logPath, "a", 0o600));
+  }
   if (!existsSync(logPath)) {
     return yield* Effect.fail(
       new Error(`No log file found for "${serviceName}" at ${logPath}`),
@@ -159,6 +164,9 @@ export const tailServiceLogs = Effect.fnUntraced(function* ({
   }
   const args = ["-n", String(lines), ...(follow ? ["-f"] : []), logPath];
   const child = spawn("tail", args, { stdio: "inherit" });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.once(signal, () => child.kill());
+  }
   yield* io(
     () =>
       new Promise((resolve, reject) => {
