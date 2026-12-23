@@ -7,10 +7,18 @@ type CodeBlockState = {
   copied: boolean;
   copyError: string | null;
 };
-type CodeBlockDependencies = Pick<
-  ExtUIContextType,
-  "bgModules" | "services"
-> & { initialInputs: { source: string } };
+type CodeBlockDependencies = {
+  bgModules: {
+    errorHandling: Pick<
+      ExtUIContextType["bgModules"]["errorHandling"],
+      "events"
+    >;
+  };
+  services: {
+    clipboard: Pick<ExtUIContextType["services"]["clipboard"], "copyText">;
+  };
+  initialInputs: { source: string };
+};
 
 export class CodeBlockLogic extends Logic<
   CodeBlockDependencies,

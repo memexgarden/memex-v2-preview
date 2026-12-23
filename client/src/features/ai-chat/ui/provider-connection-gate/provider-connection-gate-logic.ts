@@ -169,7 +169,6 @@ export class ProviderConnectionGateLogic extends Logic<
     await this.cancelActiveSubscription();
   }
 
-  /** Replaces the current attempt and closes the update stream of its sign-in. */
   private startConnectionAttempt(): number {
     this.signInUpdates.cancel();
     this.connectionAttemptId += 1;

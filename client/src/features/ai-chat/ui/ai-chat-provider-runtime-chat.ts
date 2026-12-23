@@ -105,6 +105,33 @@ export async function runAgentChat(
   );
 }
 
+function followExecution(
+  ctx: Pick<AIChatOperationContext, "deps">,
+  session: ActiveChatStreamSession,
+  {
+    executionId,
+    onEvent,
+  }: {
+    executionId: string;
+    onEvent: (event: AiExecutionEvent) => "stop" | void;
+  },
+): Promise<"completed" | "interrupted"> {
+  return consumeAsyncIterable({
+    name: "aiChatProviderStream",
+    iterable: ctx.deps.bgModules.aiExecutions.streamExecution(
+      executionId,
+      {},
+      { timeoutMs: 0, signal: session.viewSignal },
+    ),
+    signal: session.viewSignal,
+    deps: ctx.deps,
+    onIterator: (iterator) => {
+      session.providerIterator = iterator;
+    },
+    onItem: onEvent,
+  });
+}
+
 async function runProviderRuntimeChat(
   ctx: Pick<
     AIChatOperationContext,
@@ -125,7 +152,6 @@ async function runProviderRuntimeChat(
     onEvent: (event: AIChatStreamEvent) => void;
   },
 ): Promise<void> {
-  const signal = ctx.getSignal();
   const startedAt = performance.now();
   const isCurrentRequest = () => isActiveStreamSession(ctx, session);
   const userId = getLiveGlobalState(ctx).user?.id;
@@ -299,7 +325,7 @@ async function runProviderRuntimeChat(
     await cancelExecutionForSession(ctx, session, execution.id);
     throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
   }
-  if (signal.aborted || !isCurrentRequest()) {
+  if (!isCurrentRequest()) {
     return;
   }
   const recordFirstTokenLatency = () => {
@@ -416,19 +442,9 @@ async function runProviderRuntimeChat(
   };
   let streamOutcome: "completed" | "interrupted";
   try {
-    streamOutcome = await consumeAsyncIterable({
-      name: "aiChatProviderStream",
-      iterable: ctx.deps.bgModules.aiExecutions.streamExecution(
-        execution.id,
-        {},
-        { timeoutMs: 0, signal: session.viewSignal },
-      ),
-      signal: session.viewSignal,
-      deps: ctx.deps,
-      onIterator: (iterator) => {
-        session.providerIterator = iterator;
-      },
-      onItem: handleProviderEvent,
+    streamOutcome = await followExecution(ctx, session, {
+      executionId: execution.id,
+      onEvent: handleProviderEvent,
     });
   } finally {
     closeProviderIteratorForSession(ctx, session);
