@@ -134,13 +134,8 @@ function runCommand(
     if (stdinStream && child.stdin) {
       // tar can stop reading at the end marker of the archive, before the
       // padding after it. Its exit code then tells whether the unpack worked.
-      // The write or shutdown of the closed pipe fails with EPIPE, and on
-      // macOS also with ECANCELED or ENOTCONN.
       const written = pipeline(stdinStream, child.stdin).catch((error) => {
-        if (
-          !["write", "shutdown"].includes(error.syscall) &&
-          error.code !== "ERR_STREAM_PREMATURE_CLOSE"
-        ) {
+        if (!["EPIPE", "ERR_STREAM_PREMATURE_CLOSE"].includes(error.code)) {
           throw error;
         }
       });
