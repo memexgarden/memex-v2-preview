@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { Content, Editor } from "@tiptap/react";
@@ -20,7 +21,7 @@ import type {
 } from "../types";
 import { createEditorActions } from "../utils/editor-actions";
 import { isAskAiDebugEnabled } from "../utils/ask-ai-debug";
-import { runPendingEditorCommands } from "../utils/editor-bootstrap";
+import { runPendingEditorCommandsEffect } from "../utils/editor-bootstrap";
 import { runEditorCommand } from "../utils/editor-commands";
 import { createEditorRef } from "../utils/editor-ref";
 import { showInputsInEditor } from "../utils/editor-input-sync";
@@ -412,20 +413,24 @@ export class MemexEditorLogic extends Logic<
     if (signal.aborted) return;
     this.setEditor(editor);
     this.registerEditorRef();
-    this.editorBootstrapPromise = this.executeTask(
-      "bootstrapEditor",
-      async () => {
-        try {
-          await this.drainPendingEditorCommands(editor, signal);
-        } finally {
-          if (!signal.aborted) {
+    // The run starts here, because a closed Logic starts no Effect task and the
+    // queued commands must still leave the queue.
+    const bootstrap = Effect.runPromise(
+      this.drainPendingEditorCommands(editor, signal).pipe(
+        Effect.onExit(() =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
             this.setState({
               isInitialCommandBootstrapComplete: true,
             });
             this.currentInputs.onEditorReady?.(editor);
-          }
-        }
-      },
+          }),
+        ),
+      ),
+    );
+    this.editorBootstrapPromise = this.executeTask(
+      "bootstrapEditor",
+      () => bootstrap,
     );
     await this.editorBootstrapPromise;
   }
@@ -438,7 +443,7 @@ export class MemexEditorLogic extends Logic<
   }
 
   private drainPendingEditorCommands(editor: Editor, signal: AbortSignal) {
-    return runPendingEditorCommands(this.editorContext, {
+    return runPendingEditorCommandsEffect(this.editorContext, {
       editor,
       signal,
       initialCommand: this.initialDocumentCommand,

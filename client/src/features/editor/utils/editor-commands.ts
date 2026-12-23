@@ -1,3 +1,4 @@
+import { Cause, Effect, Exit } from "effect";
 import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
@@ -7,25 +8,29 @@ import { isAskAiDebugEnabled } from "./ask-ai-debug";
 import type { EditorActions } from "./editor-actions";
 import type { EditorContext } from "./live-editor";
 
+const EDITOR_POLL_MS = 25;
+
 /** Waits for the editor, and ends without an error when the Logic closes. */
 export async function waitUntilEditorReady(
   context: Pick<EditorContext, "getEditor" | "getInputs" | "getSignal">,
   timeoutMs: number,
-) {
-  const startedAt = Date.now();
-  while (context.getEditor() == null && !context.getSignal().aborted) {
-    if (Date.now() - startedAt >= timeoutMs) {
-      throw new Error(`Editor ${context.getInputs().editorId} is not ready`);
-    }
-    await new Promise<void>((resolve) => {
-      const finish = () => {
-        globalThis.clearTimeout(timer);
-        context.getSignal().removeEventListener("abort", finish);
-        resolve();
-      };
-      const timer = globalThis.setTimeout(finish, 25);
-      context.getSignal().addEventListener("abort", finish, { once: true });
-    });
+): Promise<void> {
+  const exit = await Effect.runPromiseExit(
+    Effect.gen(function* () {
+      const startedAt = Date.now();
+      while (context.getEditor() == null) {
+        if (Date.now() - startedAt >= timeoutMs) {
+          return yield* Effect.fail(
+            new Error(`Editor ${context.getInputs().editorId} is not ready`),
+          );
+        }
+        yield* Effect.sleep(EDITOR_POLL_MS);
+      }
+    }),
+    { signal: context.getSignal() },
+  );
+  if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+    throw Cause.squash(exit.cause);
   }
 }
 
