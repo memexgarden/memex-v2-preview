@@ -1,3 +1,6 @@
+export const LOCAL_DEFAULT_IDLE_SLEEP_MINUTES = 10;
+export const LOCAL_DEFAULT_REALTIME_IDLE_SLEEP_MINUTES = 2;
+
 export const IDLE_SLEEP_SERVICES = ["core", "workers", "provider-runtime"];
 
 export const NATIVE_SOCKET_SLEEP_SERVICES = new Set([
@@ -15,7 +18,7 @@ export const ALL_SOCKET_SLEEP_SERVICES = new Set([
   ...PROXIED_SOCKET_SLEEP_SERVICES,
 ]);
 
-const PROXIED_BACKEND_PORT_SPECS = {
+export const PROXIED_BACKEND_PORT_SPECS = {
   qdrant: {
     envKey: "MEMEX_QDRANT_BACKEND_PORT",
     base: 16333,
@@ -45,32 +48,36 @@ function parseIdleSleepMinutesValue(raw) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 
-function parseIdleSleepMinutesFromEnv(env) {
-  return parseIdleSleepMinutesValue(
-    readTrimmedEnv(env, "MEMEX_IDLE_SLEEP_MINUTES"),
-  );
-}
-
-function parseRealtimeIdleSleepMinutesFromEnv(env) {
-  const raw = readTrimmedEnv(env, "MEMEX_REALTIME_IDLE_SLEEP_MINUTES");
-  if (raw) {
-    return parseIdleSleepMinutesValue(raw);
-  }
-  return parseIdleSleepMinutesFromEnv(env);
-}
-
 export function resolveIdleSleepMinutes(config) {
   if (config?.mode === "railway") return 0;
-  return parseIdleSleepMinutesFromEnv(config?.env);
+  const raw = readTrimmedEnv(config?.env, "MEMEX_IDLE_SLEEP_MINUTES");
+  if (raw) return parseIdleSleepMinutesValue(raw);
+  return config?.mode === "local" ? LOCAL_DEFAULT_IDLE_SLEEP_MINUTES : 0;
 }
 
 export function resolveServiceIdleSleepMinutes(serviceName, config) {
   if (config?.mode === "railway") return 0;
   if (!ALL_SOCKET_SLEEP_SERVICES.has(serviceName)) return 0;
-  if (serviceName === "realtime") {
-    return parseRealtimeIdleSleepMinutesFromEnv(config?.env);
-  }
-  return parseIdleSleepMinutesFromEnv(config?.env);
+  if (serviceName !== "realtime") return resolveIdleSleepMinutes(config);
+  const raw =
+    readTrimmedEnv(config?.env, "MEMEX_REALTIME_IDLE_SLEEP_MINUTES") ||
+    readTrimmedEnv(config?.env, "MEMEX_IDLE_SLEEP_MINUTES");
+  if (raw) return parseIdleSleepMinutesValue(raw);
+  return config?.mode === "local"
+    ? LOCAL_DEFAULT_REALTIME_IDLE_SLEEP_MINUTES
+    : 0;
+}
+
+// `node --watch` holds fd 3 open after an idle exit and spawns a child whose
+// PID differs from LISTEN_PID, so it cannot be combined with socket-activated
+// idle sleep. E2E namespaces also disable it because they copy built bundles
+// on refresh.
+export function shouldWatchLocalRuntime(config) {
+  return (
+    config?.mode === "local" &&
+    resolveIdleSleepMinutes(config) === 0 &&
+    readTrimmedEnv(config?.env, "MEMEX_LAUNCHER_DISABLE_WATCH") !== "true"
+  );
 }
 
 export function resolveSocketListenPort(serviceName, config) {

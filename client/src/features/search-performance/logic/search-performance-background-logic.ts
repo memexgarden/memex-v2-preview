@@ -49,13 +49,13 @@ export class SearchPerformanceBackgroundLogic extends LogicWithRPC<
     super({ deps, initialState: {} });
   }
 
-  remoteInterface: SearchPerformanceBackgroundRemoteInterface = {
-    recordSearchPerformanceEvent: this.recordSearchPerformanceEvent.bind(this),
-    getMySearchPerformanceSummary:
-      this.getMySearchPerformanceSummary.bind(this),
-    getMyRecentSearches: this.getMyRecentSearches.bind(this),
-    events: this.events,
-  };
+  remoteInterface: SearchPerformanceBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      recordSearchPerformanceEvent: this.recordSearchPerformanceEvent,
+      getMySearchPerformanceSummary: this.getMySearchPerformanceSummary,
+      getMyRecentSearches: this.getMyRecentSearches,
+      events: this.events,
+    });
 
   protected async onInitialize(): Promise<void> {
     // A closing page does not wait for the flush timer.

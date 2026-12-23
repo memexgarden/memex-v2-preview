@@ -1,6 +1,7 @@
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { RpcContext } from "@/features/web-extension-rpc/types";
+import { getRpcAbortError } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 
 type Module<Event, Remote extends { events: EventEmitter<Event> }> = {
   events: EventEmitter<Event>;
@@ -112,13 +113,17 @@ export function lazyBackgroundModule<
     context: RpcContext | undefined,
     args: unknown[],
   ) {
+    if (!context) {
+      return Reflect.apply(module.remoteInterface[methodName], module, args);
+    }
     // As in createRpcServer, per-call context is isolated while writes
     // to module state go back to the one shared implementation.
     const receiver = new Proxy(module, {
       get(target, key, self) {
         return key === "rpcContext" ? context : Reflect.get(target, key, self);
       },
-      set: (target, key, value) => Reflect.set(target, key, value),
+      set: (target, key, value) =>
+        key === "rpcContext" ? true : Reflect.set(target, key, value),
     });
     return Reflect.apply(module.remoteInterface[methodName], receiver, args);
   }
@@ -137,7 +142,15 @@ export function lazyBackgroundModule<
         this: { rpcContext?: RpcContext },
         ...args: unknown[]
       ) {
-        const result = await call.apply(this, args);
+        const context = this?.rpcContext;
+        if (context?.signal.aborted) {
+          throw getRpcAbortError(context.signal);
+        }
+        const module = await load();
+        if (context?.signal.aborted) {
+          throw getRpcAbortError(context.signal);
+        }
+        const result = await invoke(module, name, context, args);
         return yield* result as AsyncIterableIterator<unknown>;
       };
       return [name, kind === "stream" ? stream : call];

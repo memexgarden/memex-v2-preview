@@ -5,6 +5,7 @@ import process from "node:process";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import { getViteConfigArgs } from "../../../build-config/targets.mjs";
+import { createDevProcessLifecycle } from "../../../../scripts/dev/dev-process-lifecycle.mjs";
 
 const __dirname = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const rootDir = resolve(__dirname, "..");
@@ -28,8 +29,11 @@ const webAppIndexPath = resolve(webOutputDirectory, "index.html");
 const localMemexGatewayUrl = "http://localhost:8787";
 const localAnonKey =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOejaKveKJEPDy5P_4jQl1_1Y7VHFTiB4";
-const children = [];
 let isCleaningUp = false;
+const lifecycle = createDevProcessLifecycle({
+  label: "prod-web-bundle",
+  onCleanup: () => cleanup(0),
+});
 
 function getBinPath(command) {
   return resolve(rootDir, "node_modules/.bin", command);
@@ -43,7 +47,7 @@ function run(command, args, options = {}) {
     detached: true,
     ...spawnOptions,
   });
-  children.push(child);
+  lifecycle.trackChild(child);
   child.on("exit", (code, signal) => {
     if (isCleaningUp) {
       return;
@@ -77,21 +81,6 @@ async function waitForFreshBuild(startedAt) {
   }
 }
 
-function terminateChild(child, signal) {
-  if (!child.pid || child.killed) {
-    return;
-  }
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    try {
-      child.kill(signal);
-    } catch {
-      // ignore
-    }
-  }
-}
-
 function shouldUseLocalBackend(value) {
   return value === "true" || value === "1" || value === "yes";
 }
@@ -101,13 +90,10 @@ function cleanup(code = 0) {
     return;
   }
   isCleaningUp = true;
-  for (const child of children) {
-    terminateChild(child, "SIGTERM");
-  }
+  lifecycle.terminateAll("SIGTERM");
   setTimeout(() => {
-    for (const child of children) {
-      terminateChild(child, "SIGKILL");
-    }
+    lifecycle.terminateAll("SIGKILL");
+    lifecycle.disarm();
     process.exit(code);
   }, 1000).unref();
 }
@@ -156,9 +142,7 @@ process.on("SIGTERM", () => cleanup(0));
 process.on("SIGHUP", () => cleanup(0));
 
 process.on("exit", () => {
-  for (const child of children) {
-    terminateChild(child, "SIGTERM");
-  }
+  lifecycle.terminateAll("SIGTERM");
 });
 
 runWatchBuild("web");

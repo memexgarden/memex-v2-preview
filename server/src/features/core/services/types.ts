@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   OutboundRequestOptions,
   SafeOutboundBytesResponse,
@@ -13,7 +14,7 @@ export interface CloudFunctionServiceInterface {
     functionName: string,
     body: unknown,
     options?: { headers?: Record<string, string> },
-  ): Promise<unknown>;
+  ): Effect.Effect<unknown, unknown>;
   callInternal<Output = unknown>(
     options: InternalCallCloudFunctionOptions,
   ): Promise<Output>;
@@ -27,19 +28,47 @@ export interface InternalCallCloudFunctionOptions {
   headers?: Record<string, string>;
 }
 
+export type SafeOutboundTransportEffect = (
+  url: URL,
+  init: RequestInit,
+  addresses: readonly string[],
+) => Effect.Effect<Response, unknown>;
+
 /**
  * Sends one request hop to already-validated addresses. Runtimes that can bind
  * a connection to those addresses install one with
  * `setSafeOutboundTransport`; elsewhere `fetch` resolves the name again, and
  * only a network egress rule stops DNS rebinding.
  */
-export type SafeOutboundTransport = (
+export type SafeOutboundTransport = ((
   url: URL,
   init: RequestInit,
   addresses: readonly string[],
-) => Promise<Response>;
+) => Promise<Response>) & {
+  readonly effect?: SafeOutboundTransportEffect;
+};
 
 export interface SafeOutboundRequestServiceInterface {
+  fetchTextEffect(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Effect.Effect<SafeOutboundResponse, unknown>;
+  fetchBytesEffect(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Effect.Effect<SafeOutboundBytesResponse, unknown>;
+  /**
+   * Returns a lazy Effect producing a `Response` whose `url` is the final hop
+   * and whose body enforces the byte limit and total deadline while it is read.
+   */
+  fetchResponseEffect(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Effect.Effect<Response, unknown>;
+  assertAllowedDestinationEffect(
+    rawUrl: string | URL,
+    options?: OutboundRequestOptions,
+  ): Effect.Effect<void, unknown>;
   fetchText(
     rawUrl: string | URL,
     options?: OutboundRequestOptions,
