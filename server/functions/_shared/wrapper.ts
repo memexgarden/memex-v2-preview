@@ -1,3 +1,4 @@
+import { invokeHostedFunction } from "~/features/core/live/internal-invoke.ts";
 import { constantTimeEquals } from "./constant-time-equals.ts";
 import { handleCors, withCors } from "./cors.ts";
 import type { WrapperOptions } from "./wrapper-options.ts";
@@ -15,6 +16,12 @@ import {
   backgroundWorkerServiceAuth,
 } from "~/features/core/utils/background-worker-service-auth.ts";
 import { getEnv } from "~/features/core/utils/env.ts";
+import { isRequestDisconnectError } from "~/features/core/utils/boundary-effect.ts";
+import {
+  runFunctionHandler,
+  shouldCancelHandlerOnDisconnect,
+  type FunctionHandlerReturn,
+} from "~/features/core/handlers/handler-effect.ts";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types.ts";
 import {
   bindSearchHandlerWorkflows,
@@ -42,7 +49,7 @@ export type WrapperDeps = Omit<FunctionHandlerDeps, "storage"> & {
 export type EdgeHandler<Input = unknown, Output = unknown> = (
   input: Input,
   deps: WrapperDeps,
-) => Promise<Output | Response>;
+) => FunctionHandlerReturn<Output>;
 
 function hasConfiguredServiceAuth(
   request: Request,
@@ -355,16 +362,22 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
       let authClaims: Record<string, unknown> | null = null;
       const invokeRegisteredFunction: NonNullable<
         WrapperDeps["invokeRegisteredFunction"]
-      > = async (name, input, invokeOptions) => {
-        return services.cloudFunctions.invoke(name, input, {
-          headers: getForwardedFunctionInvokeHeaders({
-            request,
-            functionName: name,
-            userId: invokeOptions?.userId ?? userId,
-            serviceAuth: options.serviceAuth,
-          }),
+      > = (name, input, invokeOptions) =>
+        invokeHostedFunction({
+          name,
+          owner: shouldCancelHandlerOnDisconnect(request, options)
+            ? request.signal
+            : undefined,
+          invoke: () =>
+            services.cloudFunctions.invoke(name, input, {
+              headers: getForwardedFunctionInvokeHeaders({
+                request,
+                functionName: name,
+                userId: invokeOptions?.userId ?? userId,
+                serviceAuth: options.serviceAuth,
+              }),
+            }),
         });
-      };
 
       const requiresAuth = options.requiresAuth ?? false;
       const anonymousAccessAllowed = options.anonymousAccessAllowed ?? false;
@@ -490,7 +503,12 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
         authClaims,
         isServiceRequest: hasServiceAuth,
       };
-      const result = await fn(payload, deps);
+      const result = await runFunctionHandler({
+        handler: fn,
+        input: payload,
+        deps,
+        options,
+      });
 
       if (result instanceof Response) {
         return withCors(result, corsHeaders);
@@ -500,6 +518,21 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     } catch (error: unknown) {
+      if (isRequestDisconnectError(error, request.signal)) {
+        return new Response(
+          JSON.stringify({
+            error: "Request cancelled",
+            message: "Request cancelled",
+          }),
+          {
+            status: 499,
+            headers: {
+              ...corsHeaders,
+              "Content-Type": "application/json",
+            },
+          },
+        );
+      }
       let message: string;
       let errorCode: string | undefined;
       let provider: string | undefined;

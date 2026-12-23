@@ -1,5 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
-import type { SafeOutboundResponse } from "../../core/utils/outbound-request-safety";
 import { LinkedInPublicPostFetchError } from "../types";
 import type {
   LinkedInPostAcquisition,
@@ -39,34 +40,40 @@ export class LinkedInService implements LinkedInServiceInterface {
     });
   }
 
-  async fetchPublicPostHtml(url: string): Promise<string> {
-    let response: SafeOutboundResponse;
-    try {
-      response = await this.deps.outbound.fetchText(url, {
-        allowedProtocols: ["http:", "https:"],
-        headers: LINKEDIN_PUBLIC_FETCH_HEADERS,
-        maxResponseBytes: LINKEDIN_PUBLIC_FETCH_MAX_BYTES,
-        timeoutMs: LINKEDIN_PUBLIC_FETCH_TIMEOUT_MS,
-      });
-    } catch (error) {
-      throw new LinkedInPublicPostFetchError({
-        reason:
-          error instanceof Error && error.name === "AbortError"
-            ? "timeout"
-            : "network-error",
-        url,
-        cause: error,
-      });
-    }
-
-    if (response.status < 200 || response.status >= 300) {
-      throw new LinkedInPublicPostFetchError({
-        reason: "http-status",
-        status: response.status,
-        url,
-      });
-    }
-
-    return response.body;
+  fetchPublicPostHtml(url: string): Promise<string> {
+    return runBoundaryEffect(
+      this.deps.outbound
+        .fetchTextEffect(url, {
+          allowedProtocols: ["http:", "https:"],
+          headers: LINKEDIN_PUBLIC_FETCH_HEADERS,
+          maxResponseBytes: LINKEDIN_PUBLIC_FETCH_MAX_BYTES,
+          timeoutMs: LINKEDIN_PUBLIC_FETCH_TIMEOUT_MS,
+        })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new LinkedInPublicPostFetchError({
+                reason:
+                  error instanceof Error &&
+                  (error.name === "AbortError" || error.name === "TimeoutError")
+                    ? "timeout"
+                    : "network-error",
+                url,
+                cause: error,
+              }),
+          ),
+          Effect.flatMap((response) =>
+            response.status < 200 || response.status >= 300
+              ? Effect.fail(
+                  new LinkedInPublicPostFetchError({
+                    reason: "http-status",
+                    status: response.status,
+                    url,
+                  }),
+                )
+              : Effect.succeed(response.body),
+          ),
+        ),
+    );
   }
 }

@@ -11,11 +11,12 @@ import {
   programBinaryPath,
   resolveProgramEntry,
 } from "./manifest.mjs";
-import {
-  applyPerformanceSettings,
-  resolveIdleSleepMinutes,
-} from "./performance.mjs";
+import { applyPerformanceSettings } from "./performance.mjs";
 import { httpReady } from "./probes.mjs";
+import {
+  resolveIdleSleepMinutes,
+  shouldWatchLocalRuntime,
+} from "./socket-sleep.mjs";
 import { databaseServices } from "./database-services.mjs";
 export {
   LEGACY_MERGED_SERVICES,
@@ -126,8 +127,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       : config.env.MEMEX_CORE_ENABLE_SERVER !== "false";
 
   const realtimeTenantName = config.env.SELF_HOST_TENANT_NAME || "realtime-dev";
-  const useLocalWatch =
-    config.mode === "local" && resolveIdleSleepMinutes(config) === 0;
+  const useLocalWatch = shouldWatchLocalRuntime(config);
   const services = [
     ...databaseServices({
       config,

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AiExecutionStartRequest } from "../../core/types";
 import type { AuthenticatedRequest } from "../../core/utils/authenticated-request";
 import { readJsonBody, writeJson } from "../../core/utils/http";
@@ -20,97 +21,129 @@ interface ExecutionRouteDeps {
       Parameters<typeof streamExecution>[0],
       "request" | "response" | "userId" | "executionId" | "after"
     >,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
 }
 
 /** Answers the `/executions…` routes. Returns false for another path. */
-export async function handleExecutionRequest(
+export function handleExecutionRequest(
   deps: ExecutionRouteDeps,
   { request, response, url, auth }: AuthenticatedRequest,
-): Promise<boolean> {
-  if (request.method === "POST" && url.pathname === "/executions") {
-    const body = await readJsonBody<Partial<AiExecutionStartRequest>>(request);
-    if (!body.taskKind || !isTaskKind(body.taskKind)) {
-      throw new Error("A valid taskKind is required");
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    if (request.method === "POST" && url.pathname === "/executions") {
+      const body = yield* Effect.tryPromise({
+        try: () => readJsonBody<Partial<AiExecutionStartRequest>>(request),
+        catch: (error) => error,
+      });
+      if (!body.taskKind || !isTaskKind(body.taskKind)) {
+        return yield* Effect.fail(new Error("A valid taskKind is required"));
+      }
+      const execution = yield* Effect.tryPromise({
+        try: () =>
+          deps.executionRequests.create({
+            userId: auth.userId,
+            taskKind: body.taskKind!,
+            body,
+          }),
+        catch: (error) => error,
+      });
+      writeJson(response, 202, { execution }, corsHeaders());
+      return true;
     }
-    const execution = await deps.executionRequests.create({
-      userId: auth.userId,
-      taskKind: body.taskKind,
-      body,
-    });
-    writeJson(response, 202, { execution }, corsHeaders());
-    return true;
-  }
 
-  const streamMatch = url.pathname.match(/^\/executions\/([^/]+)\/stream$/);
-  if (request.method === "GET" && streamMatch) {
-    await deps.streamExecution({
-      request,
-      response,
-      userId: auth.userId,
-      executionId: decodeURIComponent(streamMatch[1]),
-      after: Math.max(0, Number(url.searchParams.get("after") ?? 0) || 0),
-    });
-    return true;
-  }
-
-  const approvalMatch = url.pathname.match(
-    /^\/executions\/([^/]+)\/approvals\/([^/]+)\/decision$/,
-  );
-  if (request.method === "POST" && approvalMatch) {
-    const body = await readJsonBody<{
-      decision?: "approved" | "rejected";
-    }>(request);
-    if (body.decision !== "approved" && body.decision !== "rejected") {
-      throw new Error("A valid approval decision is required");
+    const streamMatch = url.pathname.match(/^\/executions\/([^/]+)\/stream$/);
+    if (request.method === "GET" && streamMatch) {
+      yield* deps.streamExecution({
+        request,
+        response,
+        userId: auth.userId,
+        executionId: decodeURIComponent(streamMatch[1]),
+        after: Math.max(0, Number(url.searchParams.get("after") ?? 0) || 0),
+      });
+      return true;
     }
-    await deps.executionCoordinator.approve(
-      auth.userId,
-      decodeURIComponent(approvalMatch[1]),
-      {
-        approvalId: decodeURIComponent(approvalMatch[2]),
-        decision: body.decision,
-        decidedByUserId: auth.userId,
-        decidedAt: new Date().toISOString(),
-      },
-    );
-    writeJson(response, 202, { accepted: true }, corsHeaders());
-    return true;
-  }
 
-  const cancelMatch = url.pathname.match(/^\/executions\/([^/]+)\/cancel$/);
-  if (request.method === "POST" && cancelMatch) {
-    await deps.executionCoordinator.cancel(
-      auth.userId,
-      decodeURIComponent(cancelMatch[1]),
+    const approvalMatch = url.pathname.match(
+      /^\/executions\/([^/]+)\/approvals\/([^/]+)\/decision$/,
     );
-    writeJson(response, 202, { accepted: true }, corsHeaders());
-    return true;
-  }
+    if (request.method === "POST" && approvalMatch) {
+      const body = yield* Effect.tryPromise({
+        try: () =>
+          readJsonBody<{
+            decision?: "approved" | "rejected";
+          }>(request),
+        catch: (error) => error,
+      });
+      if (body.decision !== "approved" && body.decision !== "rejected") {
+        return yield* Effect.fail(
+          new Error("A valid approval decision is required"),
+        );
+      }
+      yield* Effect.tryPromise({
+        try: () =>
+          deps.executionCoordinator.approve(
+            auth.userId,
+            decodeURIComponent(approvalMatch[1]),
+            {
+              approvalId: decodeURIComponent(approvalMatch[2]),
+              decision: body.decision!,
+              decidedByUserId: auth.userId,
+              decidedAt: new Date().toISOString(),
+            },
+          ),
+        catch: (error) => error,
+      });
+      writeJson(response, 202, { accepted: true }, corsHeaders());
+      return true;
+    }
 
-  const steerMatch = url.pathname.match(/^\/executions\/([^/]+)\/steer$/);
-  if (request.method === "POST" && steerMatch) {
-    const body = await readJsonBody<{ text?: string }>(request);
-    const text = body.text?.trim();
-    if (!text) throw new Error("Steering text is required");
-    await deps.executionCoordinator.steer(
-      auth.userId,
-      decodeURIComponent(steerMatch[1]),
-      text,
-    );
-    writeJson(response, 202, { accepted: true }, corsHeaders());
-    return true;
-  }
+    const cancelMatch = url.pathname.match(/^\/executions\/([^/]+)\/cancel$/);
+    if (request.method === "POST" && cancelMatch) {
+      yield* deps.executionCoordinator.cancel(
+        auth.userId,
+        decodeURIComponent(cancelMatch[1]),
+      );
+      writeJson(response, 202, { accepted: true }, corsHeaders());
+      return true;
+    }
 
-  const executionMatch = url.pathname.match(/^\/executions\/([^/]+)$/);
-  if (request.method === "GET" && executionMatch) {
-    const execution = await deps.executionRequests.getExecution(
-      auth.userId,
-      decodeURIComponent(executionMatch[1]),
-    );
-    writeJson(response, 200, { execution }, corsHeaders());
-    return true;
-  }
+    const steerMatch = url.pathname.match(/^\/executions\/([^/]+)\/steer$/);
+    if (request.method === "POST" && steerMatch) {
+      const body = yield* Effect.tryPromise({
+        try: () => readJsonBody<{ text?: string }>(request),
+        catch: (error) => error,
+      });
+      const text = body.text?.trim();
+      if (!text) {
+        return yield* Effect.fail(new Error("Steering text is required"));
+      }
+      yield* Effect.tryPromise({
+        try: () =>
+          deps.executionCoordinator.steer(
+            auth.userId,
+            decodeURIComponent(steerMatch[1]),
+            text,
+          ),
+        catch: (error) => error,
+      });
+      writeJson(response, 202, { accepted: true }, corsHeaders());
+      return true;
+    }
 
-  return false;
+    const executionMatch = url.pathname.match(/^\/executions\/([^/]+)$/);
+    if (request.method === "GET" && executionMatch) {
+      const execution = yield* Effect.tryPromise({
+        try: () =>
+          deps.executionRequests.getExecution(
+            auth.userId,
+            decodeURIComponent(executionMatch[1]),
+          ),
+        catch: (error) => error,
+      });
+      writeJson(response, 200, { execution }, corsHeaders());
+      return true;
+    }
+
+    return false;
+  });
 }

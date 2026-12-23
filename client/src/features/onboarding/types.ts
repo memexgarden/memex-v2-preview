@@ -14,6 +14,8 @@ export const ANDROID_PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=garden.memex.mobile";
 
 export interface OnboardingGlobalLogicPluginState {
+  pollingState: TaskState;
+  pollingError: string | null;
   refreshPathState: TaskState;
   refreshPathError: string | null;
   isActiveOnboardingPage: boolean;

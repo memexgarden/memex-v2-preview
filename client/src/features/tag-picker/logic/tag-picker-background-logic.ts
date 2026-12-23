@@ -45,20 +45,20 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     return trimmed.length > 0 ? trimmed : undefined;
   };
 
-  remoteInterface = {
-    createFolder: this.createFolder.bind(this),
-    renameFolder: this.renameFolder.bind(this),
-    deleteFolder: this.deleteFolder.bind(this),
-    getTagFolders: this.getTagFolders.bind(this),
-    reorderFolderChild: this.reorderFolderChild.bind(this),
-    addViewToFolder: this.addViewToFolder.bind(this),
-    removeFolderMember: this.removeFolderMember.bind(this),
-    getPreferences: this.getPreferences.bind(this),
-    setListMode: this.setListMode.bind(this),
-    setRecentTagIds: this.setRecentTagIds.bind(this),
-    searchUserTags: this.searchUserTags.bind(this),
+  remoteInterface = this.createRemoteInterface({
+    createFolder: this.createFolder,
+    renameFolder: this.renameFolder,
+    deleteFolder: this.deleteFolder,
+    getTagFolders: this.getTagFolders,
+    reorderFolderChild: this.reorderFolderChild,
+    addViewToFolder: this.addViewToFolder,
+    removeFolderMember: this.removeFolderMember,
+    getPreferences: this.getPreferences,
+    setListMode: this.setListMode,
+    setRecentTagIds: this.setRecentTagIds,
+    searchUserTags: this.searchUserTags,
     events: this.events,
-  };
+  });
 
   private async requireCurrentUserId(): Promise<string> {
     const userId = (await this.deps.services.auth.getCurrentUser())?.uid;
