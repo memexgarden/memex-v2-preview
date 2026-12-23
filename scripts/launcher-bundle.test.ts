@@ -4,9 +4,11 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   lstatSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -305,3 +307,61 @@ async function stopLauncher(child: ReturnType<typeof spawn>) {
   }
   assert.equal(child.exitCode, 0);
 }
+
+test("a watchdog restart preserves the PID record for an open reader", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "memex-watchdog-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const specPath = path.join(root, "watchdog.json");
+  const pidFile = path.join(root, "service.pid");
+  const logPath = path.join(root, "service.log");
+  writeFileSync(
+    specPath,
+    JSON.stringify({
+      name: "service",
+      command: process.execPath,
+      args: [
+        "-e",
+        "process.on('SIGTERM', () => process.exit(0)); console.log(process.pid); setInterval(() => {}, 1000)",
+      ],
+      cwd: root,
+      pidFile,
+      logPath,
+      restartDelayMs: 250,
+    }),
+  );
+  const watchdog = spawn(
+    process.execPath,
+    ["server/launcher/watchdog.mjs", specPath],
+    { stdio: "inherit" },
+  );
+  const readRecord = () => JSON.parse(readFileSync(pidFile, "utf8"));
+  try {
+    await t.waitFor(
+      () => assert.equal(readRecord().supervisorPid, watchdog.pid),
+      {
+        timeout: 10000,
+      },
+    );
+    const first = readRecord();
+    const reader = openSync(pidFile, "r");
+    try {
+      process.kill(first.pid, "SIGTERM");
+      await t.waitFor(
+        () => {
+          const next = readRecord();
+          assert.notEqual(next.pid, first.pid);
+          assert.equal(
+            readFileSync(logPath, "utf8").trim().split("\n").at(-1),
+            String(next.pid),
+          );
+        },
+        { timeout: 10000 },
+      );
+      assert.deepEqual(JSON.parse(readFileSync(reader, "utf8")), first);
+    } finally {
+      closeSync(reader);
+    }
+  } finally {
+    await stopLauncher(watchdog);
+  }
+});
