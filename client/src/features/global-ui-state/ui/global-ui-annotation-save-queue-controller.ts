@@ -230,6 +230,20 @@ export class GlobalUIAnnotationSaveQueueController {
     );
   };
 
+  private reportRetryFailure(error: unknown) {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "global-ui-state:retry-note",
+        errorClass: "red",
+      },
+    });
+    this.deps.services.logger.error("Failed to retry unsaved annotation save", {
+      error,
+    });
+  }
+
   retryUnsavedAnnotationSaves = (annotationIds?: AnnotationEntity["id"][]) => {
     const ownerId = this.state.user?.id;
     const signal = this.signal;
@@ -237,8 +251,13 @@ export class GlobalUIAnnotationSaveQueueController {
       Effect.gen({ self: this }, function* () {
         const succeeded: string[] = [];
         const failed: string[] = [];
-        const entries = yield* Effect.promise(() =>
-          this.getUnsavedAnnotationSaveEntries(),
+        const entries = yield* Effect.tryPromise({
+          try: () => this.getUnsavedAnnotationSaveEntries(),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => this.reportRetryFailure(error)),
+          ),
         );
         for (const entry of entries) {
           const id = entry.annotationId;
@@ -254,9 +273,10 @@ export class GlobalUIAnnotationSaveQueueController {
           this.activeAnnotationSaveIds.add(key);
           const result = yield* Effect.result(
             Effect.gen({ self: this }, function* () {
-              const latest = yield* Effect.promise(() =>
-                this.getUnsavedAnnotationSaveEntries(),
-              );
+              const latest = yield* Effect.tryPromise({
+                try: () => this.getUnsavedAnnotationSaveEntries(),
+                catch: (error) => error,
+              });
               if (
                 !latest.some(
                   (item) =>
@@ -315,18 +335,7 @@ export class GlobalUIAnnotationSaveQueueController {
           );
           if (Result.isFailure(result)) {
             failed.push(id);
-            this.deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error: result.failure,
-              options: {
-                context: "global-ui-state:retry-note",
-                errorClass: "red",
-              },
-            });
-            this.deps.services.logger.error(
-              "Failed to retry unsaved annotation save",
-              { error: result.failure },
-            );
+            this.reportRetryFailure(result.failure);
           } else if (result.success) succeeded.push(id);
         }
         return { succeeded, failed };

@@ -54,6 +54,7 @@ function buildStoredEntry(
 
 async function setupAnnotationSaveTest(params: {
   save?: (request: SaveRequest) => Promise<unknown>;
+  beforeRead?: () => void;
   stored?: UnsavedAnnotationSaveEntry[];
   extraPageInteractions?: Record<string, (...args: never[]) => unknown>;
 }) {
@@ -70,8 +71,10 @@ async function setupAnnotationSaveTest(params: {
         ...params.extraPageInteractions,
       },
       globalUI: {
-        getUnsavedAnnotationSaves: async () =>
-          stored.length > 0 ? { entries: stored } : null,
+        getUnsavedAnnotationSaves: async () => {
+          params.beforeRead?.();
+          return stored.length > 0 ? { entries: stored } : null;
+        },
         setUnsavedAnnotationSaves: async (value: {
           entries: UnsavedAnnotationSaveEntry[];
         }) => {
@@ -314,6 +317,43 @@ describe("global UI annotation save", () => {
 });
 
 describe("note backup ownership", () => {
+  it("reports a failed initial backup read", async () => {
+    const error = new Error("cannot read backups");
+    const { globalLogic, capturedErrors } = await setupAnnotationSaveTest({
+      beforeRead: () => {
+        throw error;
+      },
+    });
+    await expect(globalLogic.retryUnsavedAnnotationSaves()).rejects.toThrow(
+      error.message,
+    );
+    expect(capturedErrors).toContainEqual(expect.objectContaining({ error }));
+  });
+
+  it("continues with the next note when a draft recheck fails", async () => {
+    const error = new Error("cannot recheck draft");
+    let reads = 0;
+    const { globalLogic, capturedErrors, getStored } =
+      await setupAnnotationSaveTest({
+        stored: [
+          buildStoredEntry("note-1", "First text"),
+          buildStoredEntry("note-2", "Second text"),
+        ],
+        beforeRead: () => {
+          if (++reads === 2) throw error;
+        },
+      });
+    expect(await globalLogic.retryUnsavedAnnotationSaves()).toEqual({
+      succeeded: ["note-2"],
+      failed: ["note-1"],
+    });
+    expect(capturedErrors).toContainEqual(expect.objectContaining({ error }));
+    expect(getStored().map((entry) => entry.annotationId)).toEqual(["note-1"]);
+    expect((await globalLogic.retryUnsavedAnnotationSaves()).succeeded).toEqual(
+      ["note-1"],
+    );
+  });
+
   it("keeps both drafts when two different notes fail together", async () => {
     const { globalLogic, getStored } = await setupAnnotationSaveTest({
       save: async () => {
