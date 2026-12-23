@@ -1,7 +1,10 @@
 import { Cause, Effect, Exit } from "effect";
 import { describe, expect, it } from "vitest";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
-import { createUsersDatabase } from "./test-users-database";
+import {
+  createUsersDatabase,
+  type DatabaseAnswer,
+} from "./test-users-database";
 
 describe("UsersStorage cache lifetime", () => {
   for (const outcome of ["missing", "failed"]) {
@@ -29,22 +32,64 @@ describe("UsersStorage cache lifetime", () => {
 
   it("releases an interrupted subscriber while another receives the same read", async () => {
     const id = crypto.randomUUID();
-    const { storage, calls } = createUsersDatabase(() => ({ data: { id } }));
+    const pending = Promise.withResolvers<DatabaseAnswer>();
+    const started = Promise.withResolvers<void>();
+    const { storage, calls } = createUsersDatabase(() => {
+      started.resolve();
+      return pending.promise;
+    });
     const users = new UsersStorage({ storage });
     const work = users.getUserEffect(id);
     expect(calls).toHaveLength(0);
     const controller = new AbortController();
     const leaving = Effect.runPromiseExit(work, { signal: controller.signal });
-    const staying = users.getUser(id);
+    await started.promise;
+    const staying = Effect.runPromise(work);
+    const legacy = users.getUser(id);
     controller.abort();
     const exit = await leaving;
     expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(
       true,
     );
+    pending.resolve({ data: { id } });
     const current = await staying;
+    expect(await legacy).toBe(current);
     expect(current).not.toBeNull();
     expect(await Effect.runPromise(work)).toBe(current);
     expect(calls).toHaveLength(1);
+  });
+
+  it("shares a failure with both interfaces and lets the next Effect try again", async () => {
+    const id = crypto.randomUUID();
+    const failure = new Error();
+    let failed = false;
+    const { storage, calls } = createUsersDatabase(() => {
+      if (failed) return { data: { id } };
+      failed = true;
+      throw failure;
+    });
+    const users = new UsersStorage({ storage });
+    const work = users.getUserEffect(id);
+    const first = Effect.runPromise(work);
+    const second = Effect.runPromise(work);
+    const legacy = users.getUser(id);
+    await Promise.all(
+      [first, second, legacy].map((read) => expect(read).rejects.toBe(failure)),
+    );
+    expect((await Effect.runPromise(work))?.id).toBe(id);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("does not publish a stale Effect result after invalidation", async () => {
+    const id = crypto.randomUUID();
+    const { storage } = createUsersDatabase(() => ({ data: { id } }));
+    const users = new UsersStorage({ storage });
+    const read = users.getUserEffect(id);
+    const old = Effect.runPromise(read);
+    users.clearUserCache(id);
+    const current = users.getUser(id);
+    expect(await old).not.toBe(await current);
+    expect(await Effect.runPromise(read)).toBe(await current);
   });
 
   it("refuses a different account and allows the next read", async () => {
