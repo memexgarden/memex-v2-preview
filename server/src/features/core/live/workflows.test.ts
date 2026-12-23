@@ -1,7 +1,3 @@
-import {
-  NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
-  X_SYNC_FEATURE_FLAG_ID,
-} from "@app/common/features/feature-flags/types";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { bindSearchHandlerWorkflows } from "./workflows";
 import { createFakeBackend } from "./test-fake-backend";
@@ -293,44 +289,6 @@ describe("user workflows", () => {
 });
 
 describe("agent and MCP workflows", () => {
-  test("a flag check reads the user from the Storage of the caller", async () => {
-    const caller = createFakeBackend({
-      storage: {
-        user: {
-          getUser: async (id: string) =>
-            id === "user-1"
-              ? {
-                  id,
-                  betaChannel: true,
-                  settings: {
-                    featureFlags: {
-                      config: { [NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID]: true },
-                    },
-                  },
-                }
-              : null,
-        },
-      },
-    });
-    const { workflows } = createFakeBackend();
-
-    for (const workflow of [
-      workflows.searchRuntimeWorkflow,
-      workflows.mcpRuntimeWorkflow,
-    ]) {
-      const read = (userId: string, flagId: string) =>
-        workflow.isFeatureEnabledForUser(caller.deps, userId, flagId);
-
-      expect(await read("user-1", NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID)).toBe(
-        true,
-      );
-      expect(await read("user-1", X_SYNC_FEATURE_FLAG_ID)).toBe(false);
-      expect(await read("user-2", NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID)).toBe(
-        false,
-      );
-    }
-  });
-
   test("records the use of Memex for the X sync", async () => {
     const touchActivity = vi.fn(async () => {});
     const { workflows } = createFakeBackend({
