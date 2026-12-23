@@ -155,6 +155,77 @@ describe("RPC call options", () => {
     pending.resolve();
   });
 
+  it("keeps a promised iterator's RPC signal live until iteration ends", async () => {
+    const { owner, transport } = setupDirect();
+    const caller = trackedController();
+    const events = new EventEmitter<unknown>();
+    async function* read(context: RpcContext) {
+      context.signal.throwIfAborted();
+      yield context.callingTabId;
+      context.signal.throwIfAborted();
+    }
+    const remoteInterface = {
+      events,
+      stream(this: { rpcContext: RpcContext }) {
+        return Promise.resolve(read(this.rpcContext));
+      },
+    };
+    createRpcServer(transport, { deferred: { events, remoteInterface } });
+    const client = createRpcClient<{
+      deferred: {
+        stream(): Promise<AsyncIterableIterator<number | undefined>>;
+      };
+    }>(transport);
+    const stream = await client({ signal: caller.signal }).deferred.stream();
+    await expect(stream.next()).resolves.toEqual({ done: false, value: 42 });
+    await expect(stream.next()).resolves.toMatchObject({ done: true });
+    expect(owner.listeners()).toBe(0);
+    expect(caller.listeners()).toBe(0);
+
+    const cancelled = await client({ signal: caller.signal }).deferred.stream();
+    await expect(cancelled.next()).resolves.toMatchObject({ done: false });
+    caller.abort();
+    await expect(cancelled.next()).rejects.toBe(caller.signal.reason);
+    expect(owner.listeners()).toBe(0);
+  });
+
+  it("rejects a pending read if the producer closes without settling next", async () => {
+    const { client, owner, pending } = setupDirect();
+    const caller = trackedController();
+    const stream = client({ signal: caller.signal }).rpc.stream();
+    const next = stream.next();
+    caller.abort();
+    await expect(next).rejects.toBe(caller.signal.reason);
+    expect(owner.listeners()).toBe(0);
+    pending.resolve();
+  });
+
+  it("releases an aborted read when a generator blocks both next and return", async () => {
+    vi.useFakeTimers();
+    const { owner, transport, pending } = setupDirect();
+    const caller = trackedController();
+    const events = new EventEmitter<unknown>();
+    const remoteInterface = {
+      events,
+      async *stream() {
+        await pending.promise;
+        yield owner.signal.aborted;
+      },
+    };
+    createRpcServer(transport, { blocked: { events, remoteInterface } });
+    const call = transport.call("blocked", "stream", [], {
+      signal: caller.signal,
+    });
+    const next = call[Symbol.asyncIterator]().next();
+    caller.abort();
+    const rejected = expect(next).rejects.toBe(caller.signal.reason);
+    await vi.advanceTimersByTimeAsync(0);
+    await rejected;
+    expect(vi.getTimerCount()).toBe(0);
+    expect(owner.listeners()).toBe(0);
+    pending.resolve();
+  });
+
   it("closes a pending direct next even if the producer ignores its signal", async () => {
     const { owner, client, contexts, pending } = setupDirect();
     const caller = trackedController();

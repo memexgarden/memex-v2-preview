@@ -1,6 +1,6 @@
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { directStream } from "./direct-stream";
 import {
   getRpcAbortError,
@@ -14,6 +14,15 @@ import type {
   RpcContext,
   RemoteCall,
 } from "../../types";
+
+function isStream(value: unknown): value is AsyncIterable<unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Symbol.asyncIterator in value &&
+    typeof value[Symbol.asyncIterator] === "function"
+  );
+}
 
 export class DirectRpcTransport implements RpcTransport {
   private readonly activeReads = new Set<AbortController>();
@@ -70,13 +79,18 @@ export class DirectRpcTransport implements RpcTransport {
       );
     }
     const finish = () => {
-      this.activeReads.delete(lifetime);
-      lifetime.abort();
+      if (this.activeReads.delete(lifetime)) lifetime.abort();
     };
     const rpcContext: RpcContext = {
       ...this.options?.defaultContext,
       ...options,
-      signal,
+      // A sole caller owns its signal even after normal stream completion.
+      // Releasing the transport's listeners must not cancel that caller.
+      signal: sources.length === 1 ? sources[0] : signal,
+    };
+    const openStream = (source: AsyncIterable<unknown>) => {
+      this.activeReads.add(lifetime);
+      return directStream({ source, signal, finish });
     };
 
     // Direct methods can return an iterator synchronously. Awaiting the
@@ -87,9 +101,8 @@ export class DirectRpcTransport implements RpcTransport {
           const receiver = Object.create(module);
           receiver.rpcContext = rpcContext;
           const result = method.apply(receiver, args);
-          if (typeof result?.[Symbol.asyncIterator] === "function") {
-            this.activeReads.add(lifetime);
-            const stream = directStream({ source: result, signal, finish });
+          if (isStream(result)) {
+            const stream = openStream(result);
             return typeof result.then === "function"
               ? Object.assign(
                   result.then((value) => value),
@@ -106,20 +119,26 @@ export class DirectRpcTransport implements RpcTransport {
         },
       }),
     );
-    if (
-      !sources.length ||
-      typeof response?.[Symbol.asyncIterator] === "function"
-    )
+    if (typeof response?.[Symbol.asyncIterator] === "function") return response;
+    if (typeof response?.then !== "function") {
+      finish();
       return response;
+    }
     // Rule W: the handler knows when a read has committed to a write.
     // It must be able to finish and return that write's result.
     return Effect.runPromise(
-      Effect.ensuring(
-        Effect.tryPromise({
-          try: () => Promise.resolve(response),
-          catch: (error) => error,
+      Effect.onExit(
+        Effect.gen(function* () {
+          const result = yield* Effect.tryPromise({
+            try: () => response,
+            catch: (error) => error,
+          });
+          return isStream(result) ? openStream(result) : result;
         }),
-        Effect.sync(finish),
+        (exit) =>
+          Exit.isSuccess(exit) && isStream(exit.value)
+            ? Effect.void
+            : Effect.sync(finish),
       ),
     ) as RemoteCall<unknown>;
   };

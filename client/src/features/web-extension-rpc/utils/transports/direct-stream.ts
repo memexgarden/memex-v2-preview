@@ -13,6 +13,7 @@ export function directStream({
   finish: () => void;
 }): AsyncIterableIterator<unknown> {
   const iterator = source[Symbol.asyncIterator]();
+  const waiting = new AbortController();
   let closed = false;
   let cancelled = false;
   let consumerReturned = false;
@@ -20,6 +21,7 @@ export function directStream({
   let returning: Promise<IteratorResult<unknown>> | undefined;
 
   function end() {
+    if (closed) return;
     closed = true;
     signal.removeEventListener("abort", onAbort);
     finish();
@@ -59,11 +61,19 @@ export function directStream({
 
   function onAbort() {
     cancelled = true;
-    void close().catch((error) => {
-      // An explicit return forwards the shutdown error to the consumer.
-      if (!consumerReturned && !isAbortError(error, signal))
-        globalThis.reportError(error);
-    });
+    // Deliver cancellation to the producer first. Let it finish or reject in
+    // this turn, then release the reader even if return is queued behind next.
+    const interrupt = setTimeout(() => waiting.abort(), 0);
+    void close()
+      .finally(() => {
+        clearTimeout(interrupt);
+        waiting.abort();
+      })
+      .catch((error) => {
+        // An explicit return forwards the shutdown error to the consumer.
+        if (!consumerReturned && !isAbortError(error, signal))
+          globalThis.reportError(error);
+      });
   }
 
   if (signal.aborted) onAbort();
@@ -81,16 +91,18 @@ export function directStream({
           try: () => iterator.next(...args),
           catch: (error) => error,
         }),
-        { signal },
+        { signal: waiting.signal },
       ).then(
         (result) => {
           if (pending === read) pending = undefined;
           if (result.done) end();
+          else if (cancelled) throw getRpcAbortError(signal);
+          else if (closed) return done;
           return result;
         },
         (error) => {
           if (pending === read) pending = undefined;
-          if (signal.aborted) {
+          if (waiting.signal.aborted) {
             if (!cancelled) return done;
             throw getRpcAbortError(signal);
           }
@@ -103,6 +115,7 @@ export function directStream({
     },
     return(value) {
       consumerReturned = true;
+      waiting.abort();
       return close(value);
     },
   };
