@@ -49,7 +49,8 @@ runtime (`client/src/features/ai-runtime/logic/ai-executions-background-logic.ts
 ## Live LLM strategy (real-data rule)
 
 `docs/agents/testing.md` requires recorded real
-responses, so option A is out. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
+responses, so option A is out. Where a workflow
+below names a live provider or a provider key, use recorded responses. The boilerplate (`docs/agents/testing.md`, "Rules") allows a fake
 provider only in app business-logic integration tests and requires real
 captures for provider adapter tests. Three layers, each with its tradeoff:
 
@@ -647,7 +648,7 @@ Fixtures (`testing/e2e/fixtures.ts`):
 ## Open questions for Oliver
 
 1. Decided 2026-12-13: Memex-funded model credits are gone from the app.
-2. Live provider for E2E: may the test round spend on a real key, and which one — an OpenRouter key with a small budget (cheapest model) as the default, plus a Claude API key for the Claude adapter? Where should it live (`.env.e2e.local`, untracked)?
+2. Live provider for E2E: settled. Tests replay recorded responses, so no test round spends on a real key.
 3. Fake provider (option C): may we add a test-only provider adapter to the runtime's composition root for deterministic app-logic integration tests (reference resolution, persistence, cancel rules), or should those ride on the live provider with structural assertions only?
 4. Edit-and-resend: does editing a user message replace history after it or branch? The persisted assertion depends on it.
 5. Subscription sign-in: is a manual check of the OAuth completion acceptable as the coverage for that step, with automation stopping at the external login?
