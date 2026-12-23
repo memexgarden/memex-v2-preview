@@ -5,7 +5,7 @@ import {
   MenuItem,
   MenuLinkItem,
   MenuGroup,
-} from "@/features/core/ui/components/responsive-menu";
+} from "@/features/core/ui/components/responsive-menu/popup-menu";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Button } from "@/features/core/ui/coss/button";
 import {
@@ -185,11 +185,7 @@ export const LandingPageChrome: FC<{
             />
             {isFeatureDropdownOpen ? (
               <ExtUIContext.Provider value={popoutContext}>
-                <Menu
-                  {...websiteOverlay1.rootProps}
-                  isMobile={false}
-                  modal={false}
-                >
+                <Menu {...websiteOverlay1.rootProps} modal={false}>
                   <MenuPopup
                     anchor={featureDropdownButtonElement}
                     {...websiteOverlay1.positionProps}
@@ -240,11 +236,7 @@ export const LandingPageChrome: FC<{
             </Button>
             {isHeaderThemeMenuOpen ? (
               <ExtUIContext.Provider value={popoutContext}>
-                <Menu
-                  {...websiteOverlay2.rootProps}
-                  isMobile={false}
-                  modal={false}
-                >
+                <Menu {...websiteOverlay2.rootProps} modal={false}>
                   <MenuPopup
                     anchor={headerThemeButtonElement}
                     {...websiteOverlay2.positionProps}
@@ -294,11 +286,7 @@ export const LandingPageChrome: FC<{
               {isMobileHeroMenuOpen ? <XIcon /> : <MenuIcon />}
             </Button>
             {isMobileHeroMenuOpen ? (
-              <Menu
-                {...websiteOverlay3.rootProps}
-                isMobile={false}
-                modal={false}
-              >
+              <Menu {...websiteOverlay3.rootProps} modal={false}>
                 <MenuPopup
                   anchor={mobileMenuButtonElement}
                   {...websiteOverlay3.positionProps}
@@ -471,11 +459,7 @@ const LandingPageFooter = forwardRef<HTMLElement, LandingPageFooterProps>(
               {currentThemePreference === "dark" ? <SunIcon /> : <MoonIcon />}
             </Button>
             {isFooterThemeMenuOpen ? (
-              <Menu
-                {...websiteOverlay4.rootProps}
-                isMobile={false}
-                modal={false}
-              >
+              <Menu {...websiteOverlay4.rootProps} modal={false}>
                 <MenuPopup
                   anchor={footerThemeButtonElement}
                   {...websiteOverlay4.positionProps}
