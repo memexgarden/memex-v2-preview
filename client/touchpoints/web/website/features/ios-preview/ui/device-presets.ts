@@ -1,4 +1,4 @@
-import type { IosPreviewDevicePreset } from "../types";
+import type { IosPreviewDevicePreset } from "@/features/ios-preview/types";
 
 export const DEFAULT_PREVIEW_SCALE = 0.35;
 export const IOS_EXPORT_BRIDGE_URL = "http://127.0.0.1:4721/ios-preview/export";

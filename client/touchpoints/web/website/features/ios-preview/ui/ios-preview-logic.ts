@@ -5,7 +5,7 @@ import type {
   IosExportServiceInterface,
   IosPreviewDevicePreset,
   IosPreviewExportedFile,
-} from "../types";
+} from "@/features/ios-preview/types";
 
 export interface IosPreviewLogicDependencies {
   iosExport: IosExportServiceInterface;

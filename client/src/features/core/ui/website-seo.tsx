@@ -5,7 +5,7 @@ import {
   type FC,
   type ReactNode,
 } from "react";
-import { WEBSITE_TWITTER_SITE } from "../../../site-config";
+import { WEBSITE_TWITTER_SITE } from "@/features/core/utils/website/site-config";
 
 type StructuredDataValue = Record<string, unknown>;
 

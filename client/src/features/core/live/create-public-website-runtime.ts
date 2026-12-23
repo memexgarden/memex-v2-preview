@@ -6,7 +6,7 @@ import { ClipboardService } from "@/features/ui-environment/services/clipboard-s
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import type { IosExportServiceInterface } from "../../../../touchpoints/web/website/features/ios-preview/types";
+import type { IosExportServiceInterface } from "@/features/ios-preview/types";
 import { FetchIosExportService } from "../../../../touchpoints/web/website/features/ios-preview/services/fetch-ios-export-service";
 import { MarketingImageLogic } from "../../../../touchpoints/web/website/features/marketing-image/logic/marketing-image-logic";
 import { FetchMarketingImageService } from "../../../../touchpoints/web/website/features/marketing-image/services/fetch-marketing-image-service";

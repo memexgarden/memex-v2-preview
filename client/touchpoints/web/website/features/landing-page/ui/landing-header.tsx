@@ -4,7 +4,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { MoonIcon, SunIcon } from "@/features/icons/ui";
 import { useThemeState } from "@/features/ui-theme/ui/provider";
-import { CHANGELOG_URL, GITHUB_URL } from "../../../constants";
+import { CHANGELOG_URL, GITHUB_URL } from "@/features/core/utils/website/links";
 import { LandingPageChromeLogic } from "../../landing-page-chrome/ui/landing-page-chrome-logic";
 
 export function LandingHeader() {

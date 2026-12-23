@@ -16,9 +16,9 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { useLogic } from "@/features/core/logic/use-logic";
 
-import { getWebsiteUrl } from "../../../site-config";
-import { SEOMeta } from "../../page-head/ui/seo";
-import { useWebsiteDependencies } from "../../../website-dependencies";
+import { getWebsiteUrl } from "@/features/core/utils/website/site-config";
+import { SEOMeta } from "@/features/core/ui/website-seo";
+import { useWebsiteDependencies } from "@/features/core/ui/website-dependencies";
 import type { SkillMetadata } from "../types";
 import { SkillDetailPageLogic } from "./skill-detail-page-logic";
 import { SkillsOverviewPageLogic } from "./skills-overview-page-logic";
