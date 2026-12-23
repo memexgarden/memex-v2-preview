@@ -11,6 +11,7 @@ import { buildInvitePath } from "@/features/sharing/types";
 import { getEffectiveContentTypes } from "./filter-scope-expression";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { buildTwitterClaimOAuthRedirectUrl } from "./preview-promos";
+import { runSearchWrite } from "./run-search-write";
 
 /** What the share links read and change in the SearchLogic. */
 export type SearchShareLinksContext = Pick<
@@ -247,6 +248,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
   const deleteExistingSharedSearchLink = async (
     link: SharedSearchLinkListItem,
   ) => {
+    const signal = ctx.getSignal();
     if (
       !(await ctx.plugins.confirmation.request(
         "Do you really want to revoke this shared public link?",
@@ -260,39 +262,40 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
       sharedLinksLoadError: null,
     });
 
-    try {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the revoke that the user confirmed must finish also when the page has closed.
-      await ctx.deps.bgModules.search.deleteSharedSearchLink({
-        sharedResourceId: link.sharedResourceId,
-      });
-
-      const nextSharedLinks = ctx
-        .getState()
-        .sharedLinks.filter(
+    const isShownInline = () =>
+      !signal.aborted && ctx.getState().isShareModalOpen;
+    const revoked = await runSearchWrite({
+      deps: ctx.deps,
+      context: "search:revoke-shared-link-failed",
+      message:
+        "Could not revoke the shared link. The link may still be public.",
+      isShownInline,
+      write: () =>
+        ctx.deps.bgModules.search.deleteSharedSearchLink({
+          sharedResourceId: link.sharedResourceId,
+        }),
+    });
+    if (Result.isSuccess(revoked)) {
+      const { sharedLinks, shareUrl } = ctx.getState();
+      ctx.setState({
+        sharedLinks: sharedLinks.filter(
           (currentLink) =>
             currentLink.sharedResourceId !== link.sharedResourceId,
-        );
-      const nextShareUrl =
-        ctx.getState().shareUrl === buildPublicSharedSearchUrl(link.publicToken)
-          ? undefined
-          : ctx.getState().shareUrl;
-
-      ctx.setState({
-        sharedLinks: nextSharedLinks,
-        shareUrl: nextShareUrl,
+        ),
+        shareUrl:
+          shareUrl === buildPublicSharedSearchUrl(link.publicToken)
+            ? undefined
+            : shareUrl,
       });
-    } catch (error) {
+    } else if (isShownInline()) {
       ctx.setState({
         sharedLinksLoadError:
-          error instanceof Error
-            ? error.message
+          revoked.failure instanceof Error
+            ? revoked.failure.message
             : "Failed to revoke shared link",
       });
-    } finally {
-      ctx.setState({
-        deletingSharedResourceId: null,
-      });
     }
+    ctx.setState({ deletingSharedResourceId: null });
   };
 
   const updateExistingSharedSearchLink = async (params: {
