@@ -49,8 +49,11 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
         context: "search:save-selection-failed",
         message: "Could not save your selection.",
         errorCategory: "yellow",
-        write: () =>
-          ctx.deps.bgModules.searchPersistence.setSelectedContentIds(ids),
+        write: Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.searchPersistence.setSelectedContentIds(ids),
+          catch: (error) => error,
+        }),
       }),
     );
   };

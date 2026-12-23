@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ConfirmationRequest } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import { runSearch } from "./run-search";
@@ -205,19 +205,24 @@ export function createSearchResultDeletion(ctx: SearchResultDeletionContext) {
           ids.length === 1
             ? "Could not delete the item."
             : "Could not delete all of the items.",
-        write: async () => {
-          const deletions = await Promise.allSettled(
-            ids.map((pageId) =>
-              ctx.deps.bgModules.pageInteractions.deletePage({ pageId }),
-            ),
+        write: Effect.gen(function* () {
+          const deletions = yield* Effect.forEach(
+            ids,
+            (pageId) =>
+              Effect.result(
+                Effect.tryPromise({
+                  try: () =>
+                    ctx.deps.bgModules.pageInteractions.deletePage({ pageId }),
+                  catch: (error) => error,
+                }),
+              ),
+            { concurrency: "unbounded" },
           );
-          const failure = deletions.find(({ status }) => status === "rejected");
-          if (failure?.status !== "rejected") return;
-          restore(
-            ids.filter((_, index) => deletions[index].status === "rejected"),
-          );
-          throw failure.reason;
-        },
+          const failure = deletions.find(Result.isFailure);
+          if (!failure) return;
+          restore(ids.filter((_, index) => Result.isFailure(deletions[index])));
+          yield* Effect.fail(failure.failure);
+        }),
       });
     }).pipe(Effect.uninterruptible);
 

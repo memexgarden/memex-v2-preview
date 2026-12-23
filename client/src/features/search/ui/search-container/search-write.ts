@@ -13,7 +13,6 @@ export function searchWrite<Value>({
   errorCategory = "red",
   isShownInline,
   write,
-  onSuccess,
 }: {
   deps: Pick<SearchLogicDeps, "bgModules" | "globalLogic">;
   /** Names the failed action in the error report. */
@@ -22,22 +21,14 @@ export function searchWrite<Value>({
   errorCategory?: "red" | "yellow";
   /** True while the caller shows the failure itself. */
   isShownInline?: () => boolean;
-  write: () => Promise<Value>;
-  onSuccess?: (value: Value) => void;
+  write: Effect.Effect<Value, unknown>;
 }): Effect.Effect<Result.Result<Value, unknown>> {
-  return Effect.uninterruptible(
-    Effect.gen(function* () {
-      const written = yield* Effect.result(
-        Effect.tryPromise({ try: write, catch: (error) => error }),
-      );
-      if (Result.isSuccess(written)) {
-        onSuccess?.(written.success);
-        return written;
-      }
-      yield* Effect.promise(async () => {
+  return write.pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
         deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
-          error: written.failure,
+          error,
           options: { context, errorClass: "yellow" },
         });
         if (isShownInline?.()) return;
@@ -46,8 +37,9 @@ export function searchWrite<Value>({
           errorCategory,
           message,
         });
-      });
-      return written;
-    }),
+      }),
+    ),
+    Effect.result,
+    Effect.uninterruptible,
   );
 }
