@@ -53,7 +53,7 @@ export interface Check {
   command: string[];
 }
 
-export interface SkippedCommit {
+interface SkippedCommit {
   commit: string;
   subject: string;
   reason: string;
@@ -64,7 +64,7 @@ export interface SkippedCommit {
 
 export type Choice = "keep-yours" | "take-upstream" | "adapt";
 
-export interface Decision {
+interface Decision {
   commit: string;
   subject: string;
   choice: Choice;
@@ -74,7 +74,7 @@ export interface Decision {
   date: string;
 }
 
-export interface Weave {
+interface Weave {
   commit: string;
   files: string[];
   customizations: string[];
@@ -118,7 +118,7 @@ export interface SyncTarget {
   before?: string;
 }
 
-export interface Halt {
+interface Halt {
   customizations: string[];
   question: string;
   decision?: { choice: Choice; note: string };
