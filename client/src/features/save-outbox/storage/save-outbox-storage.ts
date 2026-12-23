@@ -237,6 +237,8 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
               continue;
             }
             const { payload } = entry;
+            // A retry names a request on the server and holds no page.
+            if ("action" in payload) continue;
             const queued = "items" in payload ? payload.items : [payload];
             const kept = queued.filter(
               (item) => !isPageSave(item, params.normalizedUrl),
