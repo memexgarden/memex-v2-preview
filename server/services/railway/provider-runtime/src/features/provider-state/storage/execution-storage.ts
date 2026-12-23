@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import type {
   AiRuntimeEncryptedConnectionCredential,
   ConnectionCapabilities,
@@ -67,40 +68,55 @@ export async function createExecution(
   return { ...execution, createdAt: execution.createdAt || now };
 }
 
-export async function getExecution(
+/** The signal cancels the database requests. */
+export function getExecution(
   db: SupabaseClient,
   userId: string,
   executionId: string,
   options: { includeLastEventSequence?: boolean; signal?: AbortSignal } = {},
-) {
-  const query = db
-    .from("ai_runtime_executions")
-    .select("*, ai_runtime_connections(capabilities)")
-    .eq("id", executionId)
-    .eq("user_id", userId);
-  const { data, error } = await (
-    options.signal ? query.abortSignal(options.signal) : query
-  ).single();
-  const row = requiredData(data, error);
-  const connection = row.ai_runtime_connections as DatabaseRow | undefined;
-  const execution = mapExecution(
-    row,
-    (connection?.capabilities ?? {}) as ConnectionCapabilities,
-  );
-  if (options.includeLastEventSequence === false) return execution;
-  const { data: latestEvent, error: latestEventError } = await db
-    .from("ai_runtime_events")
-    .select("sequence")
-    .eq("execution_id", executionId)
-    .eq("user_id", userId)
-    .order("sequence", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (latestEventError) throw new Error(latestEventError.message);
-  return {
-    ...execution,
-    lastEventSequence: Number(latestEvent?.sequence ?? 0),
-  };
+): Effect.Effect<ReturnType<typeof mapExecution>, unknown> {
+  const { signal } = options;
+  return Effect.gen(function* () {
+    const execution = yield* Effect.tryPromise({
+      try: async () => {
+        const query = db
+          .from("ai_runtime_executions")
+          .select("*, ai_runtime_connections(capabilities)")
+          .eq("id", executionId)
+          .eq("user_id", userId);
+        const { data, error } = await (
+          signal ? query.abortSignal(signal) : query
+        ).single();
+        const row = requiredData(data, error);
+        const connection = row.ai_runtime_connections as
+          DatabaseRow | undefined;
+        return mapExecution(
+          row,
+          (connection?.capabilities ?? {}) as ConnectionCapabilities,
+        );
+      },
+      catch: (error) => error,
+    });
+    if (options.includeLastEventSequence === false) return execution;
+    const lastEventSequence = yield* Effect.tryPromise({
+      try: async () => {
+        const query = db
+          .from("ai_runtime_events")
+          .select("sequence")
+          .eq("execution_id", executionId)
+          .eq("user_id", userId)
+          .order("sequence", { ascending: false })
+          .limit(1);
+        const { data, error } = await (
+          signal ? query.abortSignal(signal) : query
+        ).maybeSingle();
+        if (error) throw new Error(error.message);
+        return Number(data?.sequence ?? 0);
+      },
+      catch: (error) => error,
+    });
+    return { ...execution, lastEventSequence };
+  });
 }
 
 export async function updateExecution(

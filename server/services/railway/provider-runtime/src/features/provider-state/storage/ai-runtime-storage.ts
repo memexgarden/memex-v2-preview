@@ -11,6 +11,7 @@ import type {
   AiRuntimeConnection,
 } from "@app/common/features/ai-runtime/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import {
   createConnection,
   decryptConnectionCredential,
@@ -307,7 +308,9 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     executionId: string,
     options: { includeLastEventSequence?: boolean; signal?: AbortSignal } = {},
   ): Promise<AiExecution> {
-    return getExecution(this.deps.db, userId, executionId, options);
+    return runRuntimeEffect(
+      getExecution(this.deps.db, userId, executionId, options),
+    );
   }
 
   updateExecution(params: UpdateExecutionParams): Promise<void> {
@@ -354,11 +357,13 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     after: number,
     signal?: AbortSignal,
   ): Promise<AiExecutionEvent[]> {
-    return listEvents(this.deps.db, userId, executionId, after, signal);
+    return runRuntimeEffect(
+      listEvents(this.deps.db, userId, executionId, after, signal),
+    );
   }
 
   hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean> {
-    return hasTerminalEventThrough(this.deps.db, params);
+    return runRuntimeEffect(hasTerminalEventThrough(this.deps.db, params));
   }
 
   appendEvent(params: AppendEventParams): Promise<AiExecutionEvent> {

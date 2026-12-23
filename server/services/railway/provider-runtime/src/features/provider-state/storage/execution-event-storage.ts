@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import type {
   TerminalEventParams,
   AppendEventParams,
@@ -10,50 +11,67 @@ import { requiredData, mapEvent } from "../utils/ai-runtime-rows";
 
 const EVENT_PAGE_SIZE = 500;
 
-export async function listEvents(
+/** The signal cancels the database requests. */
+export function listEvents(
   db: SupabaseClient,
   userId: string,
   executionId: string,
   after: number,
   signal?: AbortSignal,
-) {
-  const events: ReturnType<typeof mapEvent>[] = [];
-  let cursor = after;
-  while (true) {
-    const page = db
-      .from("ai_runtime_events")
-      .select("*")
-      .eq("execution_id", executionId)
-      .eq("user_id", userId)
-      .gt("sequence", cursor)
-      .order("sequence")
-      .limit(EVENT_PAGE_SIZE);
-    const { data, error } = await (signal ? page.abortSignal(signal) : page);
-    const rows = requiredData(data, error);
-    for (const row of rows) {
-      const event = mapEvent(row);
-      events.push(event);
-      cursor = event.sequence;
+): Effect.Effect<ReturnType<typeof mapEvent>[], unknown> {
+  return Effect.gen(function* () {
+    const events: ReturnType<typeof mapEvent>[] = [];
+    let cursor = after;
+    while (true) {
+      const rows = yield* Effect.tryPromise({
+        try: async () => {
+          const page = db
+            .from("ai_runtime_events")
+            .select("*")
+            .eq("execution_id", executionId)
+            .eq("user_id", userId)
+            .gt("sequence", cursor)
+            .order("sequence")
+            .limit(EVENT_PAGE_SIZE);
+          const { data, error } = await (signal
+            ? page.abortSignal(signal)
+            : page);
+          return requiredData(data, error);
+        },
+        catch: (error) => error,
+      });
+      for (const row of rows) {
+        const event = mapEvent(row);
+        events.push(event);
+        cursor = event.sequence;
+      }
+      if (rows.length === 0) return events;
     }
-    if (rows.length === 0) return events;
-  }
+  });
 }
 
-export async function hasTerminalEventThrough(
+export function hasTerminalEventThrough(
   db: SupabaseClient,
   params: TerminalEventParams,
-): Promise<boolean> {
+): Effect.Effect<boolean, unknown> {
   const { signal } = params;
-  const query = db
-    .from("ai_runtime_events")
-    .select("sequence")
-    .eq("execution_id", params.executionId)
-    .eq("user_id", params.userId)
-    .lte("sequence", params.sequence)
-    .in("event_type", ["completed", "error"])
-    .limit(1);
-  const { data, error } = await (signal ? query.abortSignal(signal) : query);
-  return requiredData(data, error).length > 0;
+  return Effect.tryPromise({
+    try: async () => {
+      const query = db
+        .from("ai_runtime_events")
+        .select("sequence")
+        .eq("execution_id", params.executionId)
+        .eq("user_id", params.userId)
+        .lte("sequence", params.sequence)
+        .in("event_type", ["completed", "error"])
+        .limit(1);
+      const { data, error } = await (signal
+        ? query.abortSignal(signal)
+        : query);
+      return requiredData(data, error).length > 0;
+    },
+    catch: (error) => error,
+  });
 }
 
 export async function appendEvent(

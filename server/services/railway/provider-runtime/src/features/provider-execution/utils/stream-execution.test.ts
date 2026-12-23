@@ -2,17 +2,20 @@ import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createClient } from "@supabase/supabase-js";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import type { AiExecution } from "../../core/types";
 import { sendRequest } from "../../core/utils/request-test-helpers";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import {
+  createRecordedDatabase,
   eventRow,
   executionRow,
   testEncryption,
 } from "../../provider-state/utils/test-recorded-database";
 import { streamExecution } from "./stream-execution";
+import { toolFreeRequest } from "./test-execution-coordinator-scenario";
 
 const servers: Server[] = [];
 afterEach(() => {
@@ -84,3 +87,35 @@ it.each([
     expect(stream.reader.chunks).toEqual([]);
   },
 );
+
+it("replays an event that the database saves while the replay is read", async () => {
+  const database = createRecordedDatabase([
+    { table: "rpc/append_ai_runtime_event", data: eventRow() },
+    { table: "ai_runtime_events", data: [] },
+  ]);
+  const storage = new AiRuntimeStorage({
+    db: database.db,
+    encryption: testEncryption,
+  });
+  const publisher = new DurableEventPublisher(storage);
+  const listEvents = storage.listEvents.bind(storage);
+  vi.spyOn(storage, "listEvents").mockImplementation(async (...args) => {
+    const rows = await listEvents(...args);
+    // The answer of the save arrives before the answer of this read.
+    await publisher.flush("execution-1");
+    return rows;
+  });
+  publisher.appendLive({
+    execution: {
+      id: "execution-1",
+      userId: "user-1",
+      provider: "codex",
+      request: toolFreeRequest(),
+    } as AiExecution,
+    payload: { type: "status", status: "running" },
+  });
+  const replay = await publisher.listAfter("user-1", "execution-1", 0);
+  expect(replay.map((event) => [event.sequence, event.type])).toEqual([
+    [1, "status"],
+  ]);
+});
