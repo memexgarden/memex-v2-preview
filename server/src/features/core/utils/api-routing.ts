@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { createConsoleLogger } from "../../core/live/create-console-logger";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import {
@@ -9,6 +10,8 @@ import {
   MEMEX_PUBLIC_ENDPOINT_PATHS,
   normalizeMemexPublicOrigin,
 } from "@app/common/features/core/utils/public-endpoints";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { runFetchEffect } from "./run-fetch-effect";
 import { resolveFunctionTier } from "@app/common/features/core/utils/instance/public-gateway-routes";
 
 function withHeaderForPrefix(
@@ -72,27 +75,37 @@ function isConnectFailure(error: unknown): boolean {
   );
 }
 
-async function waitUntilAwake(
+function waitUntilAwake(
   fetchImpl: typeof fetch,
   pingUrl: string,
-  signal?: AbortSignal | null,
-): Promise<boolean> {
-  const deadline = Date.now() + WAKE_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    signal?.throwIfAborted();
-    try {
-      const response = await fetchImpl(pingUrl, {
-        signal: AbortSignal.timeout(WAKE_POLL_MS * 8),
-      });
-      await response.body?.cancel();
-      if (response.ok) return true;
-    } catch (error) {
-      if (!isConnectFailure(error) && !(error instanceof DOMException))
-        throw error;
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const deadline = Date.now() + WAKE_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const awake = yield* Effect.tryPromise({
+        try: async (signal) => {
+          const response = await fetchImpl(pingUrl, {
+            signal: combineSignals(
+              signal,
+              AbortSignal.timeout(WAKE_POLL_MS * 8),
+            ),
+          });
+          await response.body?.cancel();
+          return response.ok;
+        },
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) =>
+          isConnectFailure(error) || error instanceof DOMException
+            ? Effect.succeed(false)
+            : Effect.fail(error),
+        ),
+      );
+      if (awake) return true;
+      yield* Effect.sleep(WAKE_POLL_MS);
     }
-    await new Promise((resolve) => setTimeout(resolve, WAKE_POLL_MS));
-  }
-  return false;
+    return false;
+  });
 }
 
 /**
@@ -124,9 +137,12 @@ function withServiceWake({
         throw error;
       }
       logger.warn("Waking functions service", { url });
-      if (!(await waitUntilAwake(fetchImpl, pingUrl, init?.signal))) {
-        throw error;
-      }
+      const awake = await runFetchEffect(
+        waitUntilAwake(fetchImpl, pingUrl),
+        input,
+        init,
+      );
+      if (!awake) throw error;
       return fetchImpl(input, init);
     }
   };

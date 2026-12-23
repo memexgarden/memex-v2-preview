@@ -259,10 +259,10 @@ export class ContentPageSiteToolsLogic extends Logic<
         if (existingTranscription != null) return existingTranscription;
 
         // Only page-local blob: sources need extraction in the browser.
-        const audioUrl = yield* Effect.tryPromise({
-          try: () => audioExtraction.getServerTranscriptionUrl(video, metadata),
-          catch: (error) => error,
-        });
+        const audioUrl = yield* audioExtraction.getServerTranscriptionUrl(
+          video,
+          metadata,
+        );
         let audioBase64: string | null = null;
         if (audioUrl == null) {
           const audio = yield* audioExtraction.extractAudioFromVideo(video);

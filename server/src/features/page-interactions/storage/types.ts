@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { PageInteractionsStorage as CommonPageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import type {
   ContentEntityRow,
@@ -21,7 +22,7 @@ export interface PageInteractionsObjectStorageInterface {
     bucket: string;
     path: string;
     expiresIn: number;
-  }): Promise<string | null>;
+  }): Effect.Effect<string | null, unknown>;
   uploadStorageObject(params: {
     bucket: string;
     path: string;
@@ -170,7 +171,7 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   }): Promise<boolean>;
   getLatestPdfIngestionSourcePath(
     contentEntityId: string,
-  ): Promise<string | null>;
+  ): Effect.Effect<string | null>;
   findActivePdfIngestionJobId(contentEntityId: string): Promise<string | null>;
   createPdfIngestionJob(row: PdfIngestionJobInsert): Promise<string>;
   getPdfIngestionIdentity(
