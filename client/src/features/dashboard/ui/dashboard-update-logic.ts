@@ -92,11 +92,9 @@ export class DashboardUpdateLogic extends Logic<
   update = (): Promise<void> => {
     const { appUpdate } = this.deps.services;
     return this.executeTask("update", () =>
-      Effect.gen(function* () {
-        // Verify connectivity before giving up the running page.
-        yield* appUpdate.isUpdateAvailable();
-        yield* appUpdate.reload();
-      }).pipe(
+      // Verify connectivity before giving up the running page.
+      appUpdate.isUpdateAvailable().pipe(
+        Effect.andThen(appUpdate.reload()),
         Effect.tapError((error) =>
           Effect.sync(() =>
             this.captureError(error, "Failed to update the dashboard"),
