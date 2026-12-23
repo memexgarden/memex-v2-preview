@@ -1,4 +1,7 @@
+import { Effect, Result } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { mapMutationsWithConcurrencyEffect } from "../../core/utils/map-with-concurrency";
 import type { Json } from "@app/common/features/core/database/database.types";
 import {
   areContentEmbeddingsDisabled,
@@ -295,28 +298,37 @@ async function generateResolvedEmbeddingsForEntity(params: {
   const limiter = getContentEmbeddingConcurrencyLimiter(
     params.deps.services.contentEmbeddingConcurrency,
   );
-  const imageResults = await Promise.allSettled(
-    imageItems.map((item) =>
-      limiter.run(() =>
-        generateImageDescriptionEmbedding({
-          deps: params.deps,
-          item,
-          entityId: params.entityId,
-          assetUserId: entityContext.userId,
-          billingUserId,
-        }),
-      ),
-    ),
+  const imageResults = await runBoundaryEffect(
+    mapMutationsWithConcurrencyEffect({
+      items: imageItems,
+      concurrency: params.concurrency ?? limiter.maxConcurrency,
+      mapper: (item) =>
+        Effect.result(
+          limiter.withPermit(
+            Effect.tryPromise({
+              try: () =>
+                generateImageDescriptionEmbedding({
+                  deps: params.deps,
+                  item,
+                  entityId: params.entityId,
+                  assetUserId: entityContext.userId,
+                  billingUserId,
+                }),
+              catch: (error) => error,
+            }),
+          ),
+        ),
+    }),
   );
   const imageEmbeddings: ResolvedEmbedding[] = [];
   for (let index = 0; index < imageResults.length; index += 1) {
     const result = imageResults[index];
-    if (result.status === "fulfilled") {
-      imageEmbeddings.push(result.value);
+    if (Result.isSuccess(result)) {
+      imageEmbeddings.push(result.success);
     } else {
       failures.push({
         searchChunkId: imageItems[index]?.searchChunkId,
-        error: result.reason,
+        error: result.failure,
       });
     }
   }

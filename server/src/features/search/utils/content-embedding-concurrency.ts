@@ -1,3 +1,5 @@
+import { Effect, Semaphore } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ContentEmbeddingConcurrency } from "../types";
 
 const DEFAULT_CONTENT_EMBEDDING_CONCURRENCY = 5;
@@ -41,8 +43,7 @@ export function getContentEmbeddingConcurrency(
  * indexing calls and startup resume in this process.
  */
 export class ContentEmbeddingConcurrencyLimiter {
-  private activeCount = 0;
-  private readonly queue: Array<() => void> = [];
+  private readonly semaphore: Semaphore.Semaphore;
 
   constructor(public readonly maxConcurrency: number) {
     if (!Number.isSafeInteger(maxConcurrency) || maxConcurrency < 1) {
@@ -50,24 +51,29 @@ export class ContentEmbeddingConcurrencyLimiter {
         "ContentEmbeddingConcurrencyLimiter maxConcurrency must be a positive integer",
       );
     }
+    this.semaphore = Semaphore.makeUnsafe(maxConcurrency);
   }
 
-  async run<T>(operation: () => Promise<T>): Promise<T> {
-    if (this.activeCount >= this.maxConcurrency) {
-      await new Promise<void>((resolve) => this.queue.push(resolve));
-    } else {
-      this.activeCount += 1;
+  withPermit<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
+    return this.semaphore.withPermit(effect);
+  }
+
+  run<T>(
+    operation: (signal: AbortSignal) => Promise<T>,
+    options?: { signal?: AbortSignal },
+  ): Promise<T> {
+    if (options?.signal?.aborted) {
+      return runBoundaryEffect(Effect.interrupt, { signal: options.signal });
     }
-    try {
-      return await operation();
-    } finally {
-      const next = this.queue.shift();
-      if (next) {
-        next();
-      } else {
-        this.activeCount -= 1;
-      }
-    }
+    return runBoundaryEffect(
+      this.withPermit(
+        Effect.tryPromise({
+          try: (signal) => operation(signal),
+          catch: (error) => error,
+        }),
+      ),
+      options?.signal ? { signal: options.signal } : undefined,
+    );
   }
 }
 
