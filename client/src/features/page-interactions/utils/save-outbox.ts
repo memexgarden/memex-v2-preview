@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit, Result } from "effect";
+import { Cause, Effect, Result } from "effect";
 import type { PageInteractionsEvent } from "../logic/types";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
@@ -283,21 +283,24 @@ export function replayQueuedSaveRequestsAndReport(
   ctx: SaveContext,
   signal: AbortSignal,
 ) {
-  // Cleanup releases the lookup. Once the claim starts, the queue owns it.
-  return Effect.runPromiseExit(
-    tryAsync(() => ctx.deps.services.auth.getCurrentUser()),
-    { signal },
-  ).then((exit) => {
-    if (Exit.isFailure(exit)) {
-      if (!Cause.hasInterruptsOnly(exit.cause)) {
-        reportFailure(ctx.deps, REPLAY_CONTEXT, Cause.squash(exit.cause));
-      }
-      return;
-    }
-    const userId = exit.value?.uid;
-    if (!userId || signal.aborted) return;
-    return Effect.runPromise(
-      replayQueuedSaveRequests({ ctx, signal, userId }),
-    ).catch((error) => reportFailure(ctx.deps, REPLAY_CONTEXT, error));
-  });
+  // A pending interruption can hide a failure when the claim finishes.
+  // Keep reporting inside the mask and release only the account lookup.
+  return Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const user = yield* restore(
+        tryAsync(() => ctx.deps.services.auth.getCurrentUser()),
+      );
+      if (signal.aborted) return yield* Effect.interrupt;
+      if (!user?.uid) return;
+      yield* replayQueuedSaveRequests({ ctx, signal, userId: user.uid });
+    }).pipe(
+      Effect.tapCause((cause) =>
+        Effect.sync(() => {
+          if (!Cause.hasInterruptsOnly(cause)) {
+            reportFailure(ctx.deps, REPLAY_CONTEXT, Cause.squash(cause));
+          }
+        }),
+      ),
+    ),
+  );
 }

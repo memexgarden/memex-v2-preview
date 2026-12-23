@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { PageInteractionsEvent } from "./types";
 import type { PageInteractionsBackgroundDeps } from "../utils/operation-context";
@@ -66,12 +67,19 @@ export class SaveOutboxRetryPlugin extends LogicPlugin<
   }
 
   replayQueuedSaveRequests = (events: EmitEvents): Promise<void> => {
-    this.saveOutboxReplayPromise ??= replayQueuedSaveRequestsAndReport(
-      { deps: this.deps, events },
-      this.signal,
-    ).finally(() => {
-      this.saveOutboxReplayPromise = null;
-    });
+    this.saveOutboxReplayPromise ??= this.runReplay(events);
     return this.saveOutboxReplayPromise;
   };
+
+  private async runReplay(events: EmitEvents): Promise<void> {
+    const signal = this.signal;
+    try {
+      await Effect.runPromiseExit(
+        replayQueuedSaveRequestsAndReport({ deps: this.deps, events }, signal),
+        { signal },
+      );
+    } finally {
+      this.saveOutboxReplayPromise = null;
+    }
+  }
 }

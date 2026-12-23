@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { SaveOutboxStorage } from "@/features/save-outbox/storage/save-outbox-storage";
+import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
+import type { PageInteractionsEvent } from "./types";
 import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
 import { createRpcServer } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
@@ -6,6 +9,71 @@ import { createWebExtensionRpcServerListener } from "@/features/web-extension-rp
 import { lazyBackgroundModule } from "@/features/core/live/background-worker/lazy-module";
 
 const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
+
+// Each test gets an isolated, already created store. Reads return copies,
+// and writes become visible only when the transaction completes.
+function createOutbox() {
+  const rows = new Map<string, QueuedSaveRequest>();
+  const reads: string[] = [];
+  const database = {
+    transaction() {
+      const operations: Array<() => void> = [];
+      const read = <T>(value: () => T) => {
+        const request: { result?: T; onsuccess?: () => void } = {};
+        operations.push(() => {
+          request.result = structuredClone(value());
+          request.onsuccess?.();
+        });
+        return request;
+      };
+      const transaction = {
+        oncomplete: undefined as (() => void) | undefined,
+        objectStore: () => ({
+          put(row: QueuedSaveRequest) {
+            const copy = structuredClone(row);
+            operations.push(() => rows.set(copy.id, copy));
+          },
+          delete(id: string) {
+            operations.push(() => rows.delete(id));
+          },
+          get: (id: string) => read(() => rows.get(id)),
+          index: (key: keyof QueuedSaveRequest) => ({
+            getAll(value: string) {
+              reads.push(value);
+              return read(() =>
+                [...rows.values()].filter((row) => row[key] === value),
+              );
+            },
+          }),
+        }),
+      };
+      queueMicrotask(() => {
+        for (const run of operations) run();
+        transaction.oncomplete?.();
+      });
+      return transaction;
+    },
+  };
+  const factory: Pick<IDBFactory, "open"> = {
+    open() {
+      const request = new EventTarget() as IDBOpenDBRequest;
+      Object.defineProperty(request, "result", { value: database });
+      request.addEventListener("success", (event) =>
+        request.onsuccess?.(event),
+      );
+      queueMicrotask(() => request.dispatchEvent(new Event("success")));
+      return request;
+    },
+  };
+  return {
+    storage: new SaveOutboxStorage({
+      getIndexedDB: () => factory as IDBFactory,
+    }),
+    rows: () => structuredClone([...rows.values()]),
+    reads,
+  };
+}
+
 function make() {
   const getTab = vi.fn(async (id: number) => ({
     id,
@@ -15,12 +83,16 @@ function make() {
     supportedTabs: [],
     unsupportedTabs: [],
   }));
-  const callFunction = vi.fn(async (..._a: any[]) => {
-    throw new Error("offline");
-  });
-  const getCurrentUser = vi.fn(async () => ({ uid: "u" }));
-  const listDueSaveRequests = vi.fn(async () => []);
-  const enqueueSaveRequest = vi.fn(async () => undefined);
+  const callFunction = vi.fn<(...args: unknown[]) => Promise<unknown>>(
+    async () => {
+      throw new Error("offline");
+    },
+  );
+  const user = { uid: "u" };
+  const getCurrentUser = vi.fn(async (): Promise<typeof user | null> => user);
+  const getCurrentSession = vi.fn(async () => ({ accessToken: "t" }));
+  const captureError = vi.fn();
+  const outbox = createOutbox();
   const upsert = vi.fn(async (..._a: any[]) => undefined);
   const stop = vi.fn();
   const start = vi.fn();
@@ -37,14 +109,14 @@ function make() {
     services: {
       auth: {
         getCurrentUser,
-        getCurrentSession: async () => ({ accessToken: "t" }),
+        getCurrentSession,
         getCurrentUserWithAccessToken: async () => ({
           user: { uid: "u" },
           accessToken: "t",
         }),
       },
       cloudFunctions: { callFunction, call: callFunction },
-      errorHandling: { captureError: vi.fn() },
+      errorHandling: { captureError },
       runtimeConfig: { publicOrigin: "o" },
       contentChangesRealtime: { start, stop },
       contentProcessingRealtime: {},
@@ -60,10 +132,7 @@ function make() {
         upsertFailedUrlInboxEntry: upsert,
       },
       failedUrlInbox: new Proxy({}, { get: () => upsert }),
-      saveOutbox: {
-        listDueSaveRequests,
-        enqueueSaveRequest,
-      },
+      saveOutbox: outbox.storage,
     },
     contentScriptRpcClient: () => ({
       lifecycle: {
@@ -95,8 +164,10 @@ function make() {
     logic: new PageInteractionsBackgroundLogic(deps),
     callFunction,
     getCurrentUser,
-    listDueSaveRequests,
-    enqueueSaveRequest,
+    user,
+    getCurrentSession,
+    captureError,
+    outbox,
     getTab,
     preview,
     upsert,
@@ -144,9 +215,147 @@ function viaPort(module: any, disconnect?: AbortSignal) {
       });
     });
 }
-describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
+describe("PageInteractionsBackgroundLogic save outbox", () => {
+  it("keeps a failed save with its owner while another save finishes", async () => {
+    const { logic, callFunction, getCurrentUser, user, outbox } = make();
+    const failure = new Error("offline");
+    let reject!: (error: Error) => void;
+    callFunction.mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    const input = { data: { url: "https://example.com/a" } };
+    const first = logic.saveContentEntity(input);
+    await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
+    callFunction.mockResolvedValueOnce({ results: [] });
+    await logic.saveContentEntityBatch({ items: [] });
+    expect(outbox.rows()).toEqual([]);
+    await logic.cleanup();
+    getCurrentUser.mockResolvedValue(null);
+    reject(failure);
+
+    await expect(first).rejects.toBe(failure);
+    expect(outbox.rows()).toMatchObject([
+      {
+        userId: user.uid,
+        payload: input,
+        source: "direct-save",
+        attemptCount: 0,
+      },
+    ]);
+  });
+
+  it("settles a claimed batch once without publishing into a restarted run", async () => {
+    const { logic, callFunction, outbox, user, captureError } = make();
+    const item = { data: { url: "https://example.com/a" } };
+    const payload = {
+      items: [
+        { data: { url: "https://example.com/b" } },
+        item,
+        { data: { url: "https://example.com/c" } },
+      ],
+    };
+    await expect(logic.saveContentEntityBatch(payload)).rejects.toThrow(
+      "offline",
+    );
+    const [initial] = outbox.rows();
+    expect(initial).toMatchObject({
+      userId: user.uid,
+      payload,
+      attemptCount: 0,
+    });
+    await logic.replayQueuedSaveRequests();
+    expect(outbox.rows()).toMatchObject([
+      { id: initial.id, payload, attemptCount: 1, lastErrorMessage: "offline" },
+    ]);
+    let finish!: () => void;
+    callFunction.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            results: [
+              { ok: true, queued: true },
+              { ok: false, error: "offline" },
+              { ok: false, errorCode: "SAVE_CONTENT_INSUFFICIENT_CREDITS" },
+            ],
+          });
+      }),
+    );
+    await logic.initialize();
+    await vi.waitFor(() => expect(callFunction).toHaveBeenCalledTimes(3));
+    const [leased] = outbox.rows();
+    expect(leased).toMatchObject({ id: initial.id, payload, attemptCount: 1 });
+    expect(leased.nextRetryAt).toBeGreaterThan(Date.now());
+    await logic.cleanup();
+    await logic.initialize();
+    const events: PageInteractionsEvent[] = [];
+    logic.events.listen((event) => {
+      events.push(event);
+    });
+    expect(outbox.rows()).toEqual([leased]);
+    finish();
+    await logic.replayQueuedSaveRequests();
+
+    expect(outbox.rows()).toMatchObject([
+      {
+        id: initial.id,
+        payload: { items: [item] },
+        attemptCount: 2,
+        nextRetryAt: Number.MAX_SAFE_INTEGER,
+        lastErrorMessage: "offline",
+      },
+    ]);
+    expect(outbox.reads).toEqual([user.uid, user.uid]);
+    expect(callFunction).toHaveBeenCalledTimes(3);
+    expect(captureError).toHaveBeenCalledTimes(2);
+    expect(events).toEqual([]);
+    await logic.cleanup();
+  });
+
+  it("reports a session failure after cleanup while the claim stays leased", async () => {
+    const { logic, outbox, getCurrentSession, captureError, callFunction } =
+      make();
+    const input = { data: { url: "https://example.com/a" } };
+    await expect(logic.saveContentEntity(input)).rejects.toThrow("offline");
+    let reject!: (error: Error) => void;
+    getCurrentSession.mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    const replay = logic.replayQueuedSaveRequests();
+    await vi.waitFor(() => expect(getCurrentSession).toHaveBeenCalledTimes(2));
+    const [leased] = outbox.rows();
+    expect(leased.nextRetryAt).toBeGreaterThan(Date.now());
+    await logic.cleanup();
+    const failure = new Error("session unavailable");
+    reject(failure);
+    await replay;
+    expect(outbox.rows()).toEqual([leased]);
+    expect(callFunction).toHaveBeenCalledOnce();
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      failure,
+      expect.objectContaining({
+        context: "page-interactions:save-outbox-replay",
+      }),
+    );
+  });
+
   it("releases a pending account lookup before a new run claims work", async () => {
-    const { logic, getCurrentUser, listDueSaveRequests } = make();
+    const { logic, getCurrentUser, outbox, user, captureError, callFunction } =
+      make();
+    const payload = {
+      data: { url: "https://example.com/a" },
+      responseMode: "receipt" as const,
+    };
+    await expect(logic.saveContentEntity(payload)).rejects.toThrow("offline");
+    const [queued] = outbox.rows();
+    expect(queued).toMatchObject({ userId: user.uid, payload });
+    callFunction.mockResolvedValueOnce({
+      ok: true,
+      processingRequestId: queued.id,
+    });
     let release!: () => void;
     getCurrentUser.mockImplementationOnce(
       () =>
@@ -159,20 +368,23 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
     await logic.cleanup();
     await logic.initialize();
     try {
-      await vi.waitFor(() =>
-        expect(listDueSaveRequests).toHaveBeenCalledOnce(),
-      );
+      await vi.waitFor(() => expect(outbox.rows()).toEqual([]));
+      expect(outbox.reads).toEqual([user.uid]);
     } finally {
       release();
       await pending;
       await logic.cleanup();
     }
-    expect(listDueSaveRequests).toHaveBeenCalledOnce();
+    expect(outbox.reads).toEqual([user.uid]);
+    expect(callFunction).toHaveBeenCalledTimes(2);
+    expect(outbox.rows()).toEqual([]);
+    expect(captureError).not.toHaveBeenCalled();
   });
+});
 
+describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
   it("refuses to retry an account-scoped save after the account changes", async () => {
-    const { logic, callFunction, getCurrentUser, enqueueSaveRequest } = make();
-    const { uid } = await getCurrentUser();
+    const { logic, callFunction, getCurrentUser, user, outbox } = make();
     callFunction.mockImplementationOnce(async () => {
       getCurrentUser.mockResolvedValue({ uid: "another-account" });
       throw new Error("offline");
@@ -182,18 +394,18 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
       [
         {
           data: { url: "https://example.com/a" },
-          expectedUserId: uid,
+          expectedUserId: user.uid,
         },
       ],
       42,
     );
     expect(reply.error.errorCode).toBe("ACCOUNT_CHANGED");
-    expect(enqueueSaveRequest).not.toHaveBeenCalled();
+    expect(outbox.rows()).toEqual([]);
     await logic.cleanup();
   });
 
   it("transfers a submitted receipt save to the outbox after disconnect", async () => {
-    const { logic, callFunction, enqueueSaveRequest } = make();
+    const { logic, callFunction, user, outbox } = make();
     const port = new AbortController();
     const payload = {
       data: { url: "https://example.com/a" },
@@ -209,9 +421,9 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
     await expect(request).resolves.toBeUndefined();
 
     expect(callFunction).toHaveBeenCalledOnce();
-    expect(enqueueSaveRequest).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ payload, source: "direct-save" }),
-    );
+    expect(outbox.rows()).toMatchObject([
+      { userId: user.uid, payload, source: "direct-save", attemptCount: 0 },
+    ]);
   });
 
   it.each(["eager", "lazy"])(
