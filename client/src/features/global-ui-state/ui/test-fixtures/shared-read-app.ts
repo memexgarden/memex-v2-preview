@@ -63,7 +63,10 @@ async function setupSharedBackground(options?: {
     vi.unstubAllGlobals();
     await page.happyDOM.close();
   });
-  const held = new Map<string, (response: Response) => Promise<Response>>();
+  const held = new Map<
+    string,
+    (response: Response, request: Request) => Promise<Response>
+  >();
   const paths: string[] = [];
   const db = createClient<CommonDatabase>(origin, key, {
     auth: {
@@ -80,15 +83,15 @@ async function setupSharedBackground(options?: {
         const hold = held.get(path);
         held.delete(path);
         const response = await app.fetch(request);
-        return hold ? hold(response) : response;
+        return hold ? hold(response, request) : response;
       },
     },
   });
   const holdNext = (path: string) => {
-    const reached = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<Request>();
     const release = Promise.withResolvers<void>();
-    held.set(path, async (response) => {
-      reached.resolve();
+    held.set(path, async (response, request) => {
+      reached.resolve(request);
       await release.promise;
       return response;
     });
@@ -186,10 +189,18 @@ async function setupSharedBackground(options?: {
     services,
     storage,
   });
+  // A page save starts the onboarding module and does not wait for it.
+  const onboardingSaves: Promise<unknown>[] = [];
+  const { trackContentSaved } = modules.onboarding;
+  modules.onboarding.trackContentSaved = (params) => {
+    const save = trackContentSaved.call(modules.onboarding, params);
+    onboardingSaves.push(save);
+    return save;
+  };
   onTestFinished(async () => {
-    await modules.settings.cleanup();
     await modules.pageInteractions.cleanup();
-    await modules.auth.cleanup();
+    await Promise.allSettled(onboardingSaves);
+    await Promise.all(Object.values(modules).map((module) => module.cleanup()));
     transport.destroy();
   });
   const entitlements = options?.entitlements
@@ -217,6 +228,7 @@ async function setupSharedBackground(options?: {
     modules,
     services,
     storage,
+    webExtAPIs,
     sql: connection.driver,
   };
 }
@@ -227,7 +239,7 @@ export async function setupSharedReadApp() {
     initialUser: bg.firstUser,
     modules: bg.modules,
   });
-  return { ...ui, ...bg };
+  return { ...ui, ...bg, uiServices: ui.services };
 }
 
 export async function setupSharedContentScriptApp(
