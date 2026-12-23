@@ -45,4 +45,8 @@ export interface OperationContext {
   events: { emitDetached(event: PageInteractionsEvent): void };
   /** The tab of the current RPC call. Read it when the operation starts. */
   getCallingTabId: () => number | undefined;
+  /** Runs a read bound to both the background module lifetime and the RPC call signal. */
+  withRpcReadSignal: <T>(
+    read: (signal: AbortSignal) => Promise<T>,
+  ) => Promise<T>;
 }

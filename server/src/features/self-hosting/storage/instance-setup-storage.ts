@@ -16,6 +16,7 @@ import {
   updateEnvironment,
 } from "../../../../launcher/storage-environment.mjs";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestOrDieEffect } from "../../core/storage/backend-read-query";
 import {
   EMBEDDED_CHUNK_ROLES_BY_TYPE,
   UNEMBEDDED_CHUNK_ROLES,
@@ -187,18 +188,14 @@ export class InstanceSetupStorage {
   }
 
   countUnembeddedContent(includeUnreadPdfs: boolean): Effect.Effect<number> {
-    return Effect.gen({ self: this }, function* () {
-      const { data, error } = yield* Effect.promise((signal) =>
-        this.deps.database
-          .rpc("count_unembedded_content", {
-            ...CHUNK_ROLE_PARAMS,
-            p_include_unread_pdfs: includeUnreadPdfs,
-          })
-          .abortSignal(signal),
-      );
-      if (error) return yield* Effect.die(error);
-      return data;
-    });
+    return readPostgrestOrDieEffect((signal) =>
+      this.deps.database
+        .rpc("count_unembedded_content", {
+          ...CHUNK_ROLE_PARAMS,
+          p_include_unread_pdfs: includeUnreadPdfs,
+        })
+        .abortSignal(signal),
+    );
   }
 
   /** Returns how many chunks it queued, at most `limit`. */
