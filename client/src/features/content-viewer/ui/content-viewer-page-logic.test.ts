@@ -1,6 +1,10 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
+import {
+  buildTestUser,
+  setupGlobalUILogicTest,
+} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { ContentViewerPageLogic } from "./content-viewer-page-logic";
 import type { ContentViewerPageInputs } from "./page-model";
 import {
@@ -169,6 +173,68 @@ describe("saving the shown document", () => {
       );
       expect(page.emitted).toEqual([]);
     }
+  });
+});
+
+describe("the notes of the route document", () => {
+  // The seeded video of landing-demo-diverse-library.sql.
+  const url = "https://www.youtube.com/watch?v=K_i1TUp0xrM";
+  /** The page with the real notes load; `readNotes` answers for the background. */
+  const openVideoPage = async (readNotes: () => Promise<unknown>) => {
+    const { globalLogic } = await setupGlobalUILogicTest({
+      initialUser: buildTestUser(),
+      remote: { pageInteractions: { getReferencesForContentId: readNotes } },
+    });
+    const emitted: { type: string }[] = [];
+    globalLogic.events.listen((event) => void emitted.push(event));
+    const page = createTestContentViewerInputs({
+      url,
+      // An automatic save reads the notes again, so leave it out.
+      shouldDeferViewerAutoSaveToTranscriptReader: true,
+    });
+    // A video needs no stored file.
+    Object.assign(page.initialInputs.context, {
+      storage: {},
+      globalLogic,
+      events: globalLogic.events,
+    });
+    const { logic } = await setupLogicTest(
+      {},
+      () => new ContentViewerPageLogic({ initialInputs: page.initialInputs }),
+    );
+    const eventsOfType = (type: string) =>
+      emitted.filter((event) => event.type === type);
+    return { logic, reports: page.reports, eventsOfType };
+  };
+
+  it("reports a failed load and shows one message", async () => {
+    const page = await openVideoPage(() =>
+      Promise.reject(new Error("Offline")),
+    );
+
+    await vi.waitFor(() =>
+      expect(page.reports.map(({ options }) => options.context)).toEqual([
+        "content-viewer:load-notes",
+      ]),
+    );
+    await settle();
+    expect(page.eventsOfType("showError")).toHaveLength(1);
+  });
+
+  it("ignores notes that arrive after the page closes", async () => {
+    const notes = createPending<unknown>();
+    let reads = 0;
+    const page = await openVideoPage(() => {
+      reads += 1;
+      return notes.promise;
+    });
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(0));
+
+    await page.logic.cleanup();
+    notes.resolve({ contentEntities: [], tagEntities: [] });
+    await settle();
+
+    expect(page.eventsOfType("rerenderHighlights")).toEqual([]);
   });
 });
 

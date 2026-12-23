@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 
@@ -81,40 +82,60 @@ export class DashboardBootstrapLogic<Value> extends Logic<
   handleLandingDemoSignup = async (): Promise<void> => {
     if (this.state.landingDemoSignupState === "success") return;
 
-    await this.executeTask("landingDemoSignup", async () => {
-      const signal = this.signal;
-      try {
-        const authUser = await this.currentInputs.getCurrentAuthUser();
-        if (signal.aborted) return;
-        if (!authUser?.isAnonymous) {
-          this.setState({ isLandingDemoBannerVisible: false });
-          return;
-        }
-        this.currentInputs.startLandingDemoSignup(authUser.uid);
-      } catch (error) {
-        this.deps.services.logger.error("Failed to start landing demo signup", {
-          error,
-        });
-        throw error;
-      }
-    });
+    const signal = this.signal;
+    await this.executeTask("landingDemoSignup", () =>
+      this.readCurrentAuthUser().pipe(
+        Effect.flatMap((authUser) =>
+          Effect.try({
+            try: () => {
+              if (!authUser?.isAnonymous) {
+                this.setState({ isLandingDemoBannerVisible: false });
+                return;
+              }
+              this.currentInputs.startLandingDemoSignup(authUser.uid);
+            },
+            catch: (error) => error,
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.deps.services.logger.error(
+              "Failed to start landing demo signup",
+              { error },
+            );
+          }),
+        ),
+      ),
+    );
   };
 
-  private loadBootstrap(): Promise<void> {
-    return this.executeTask("loadBootstrap", async () => {
-      const signal = this.signal;
-      try {
-        const bootstrap = await this.currentInputs.loadBootstrap();
-        if (signal.aborted) return;
-        this.setState({ bootstrap });
-      } catch (error) {
-        this.deps.services.logger.error(
-          "Failed to load dashboard bootstrap state",
-          { error },
-        );
-        throw error;
-      }
+  private readCurrentAuthUser() {
+    return Effect.tryPromise({
+      try: () => this.currentInputs.getCurrentAuthUser(),
+      catch: (error) => error,
     });
+  }
+
+  private loadBootstrap(): Promise<void> {
+    const signal = this.signal;
+    return this.executeTask("loadBootstrap", () =>
+      Effect.tryPromise({
+        try: () => this.currentInputs.loadBootstrap(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((bootstrap) => this.setState({ bootstrap })),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.deps.services.logger.error(
+              "Failed to load dashboard bootstrap state",
+              { error },
+            );
+          }),
+        ),
+      ),
+    );
   }
 
   private resolveLandingDemoBanner(): Promise<void> {
@@ -125,22 +146,25 @@ export class DashboardBootstrapLogic<Value> extends Logic<
       this.setState({ isLandingDemoBannerVisible: false });
       return Promise.resolve();
     }
-    return this.executeTask("resolveLandingDemoBanner", async () => {
-      const signal = this.signal;
-      try {
-        const authUser = await this.currentInputs.getCurrentAuthUser();
-        if (signal.aborted) return;
-        this.setState({
-          isLandingDemoBannerVisible: authUser?.isAnonymous === true,
-        });
-      } catch (error) {
-        this.deps.services.logger.error(
-          "Failed to resolve landing demo account state",
-          { error },
-        );
-        throw error;
-      }
-    });
+    const signal = this.signal;
+    return this.executeTask("resolveLandingDemoBanner", () =>
+      this.readCurrentAuthUser().pipe(
+        Effect.map((authUser) =>
+          this.setState({
+            isLandingDemoBannerVisible: authUser?.isAnonymous === true,
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.deps.services.logger.error(
+              "Failed to resolve landing demo account state",
+              { error },
+            );
+          }),
+        ),
+      ),
+    );
   }
 
   private scheduleSidebarDashboardInner(): void {
