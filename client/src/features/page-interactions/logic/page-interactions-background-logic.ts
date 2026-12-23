@@ -73,6 +73,7 @@ import { createPageFromData } from "../utils/create-page-from-data";
 import {
   deleteFailedUrlInboxEntry,
   deleteFailedUrlInboxEntryByNormalizedUrl,
+  discardQueuedPageSaves,
   listFailedUrlInboxEntries,
   upsertFailedUrlInboxEntry,
 } from "../utils/failed-url-inbox";
@@ -281,6 +282,7 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     this.ops,
     deleteFailedUrlInboxEntryByNormalizedUrl,
   );
+  discardQueuedPageSaves = bindOperation(this.ops, discardQueuedPageSaves);
   listFailedUrlInboxEntries = bindOperation(
     this.ops,
     listFailedUrlInboxEntries,
@@ -417,6 +419,7 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     deleteFailedUrlInboxEntry: this.deleteFailedUrlInboxEntry,
     deleteFailedUrlInboxEntryByNormalizedUrl:
       this.deleteFailedUrlInboxEntryByNormalizedUrl,
+    discardQueuedPageSaves: this.discardQueuedPageSaves,
     retryFailedUrlInboxEntry: this.retryFailedUrlInboxEntry,
     events: this.events,
   };

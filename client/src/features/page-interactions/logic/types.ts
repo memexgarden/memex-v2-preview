@@ -468,6 +468,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     normalizedUrl: string;
     expectedUserId?: string;
   }): Promise<void>;
+  discardQueuedPageSaves(params: { normalizedUrl: string }): Promise<void>;
   retryFailedUrlInboxEntry(params: { id: string }): Promise<ContentEntity>;
 }
 

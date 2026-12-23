@@ -154,6 +154,18 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
       isFailedUrlInboxPopoverOpen,
     });
 
+  const getEntryNormalizedUrl = (id: string): string | undefined => {
+    // A failure that never reached the server is listed by its normalized URL.
+    if (!isUuidString(id)) return id;
+    const { failedUrlInboxEntries, filteredResults } = ctx.getState();
+    const entry = failedUrlInboxEntries.find((item) => item.id === id);
+    if (entry != null) return entry.normalized_url;
+    const url = filteredResults.find(
+      (result) => result.pendingSearchEntryFailedUrlInboxEntryId === id,
+    )?.url;
+    return url == null ? undefined : normalizeUrl(url);
+  };
+
   const removeFailedUrlInboxEntry = async (id: string): Promise<void> => {
     if (ctx.getState().deletingFailedUrlInboxEntryIds.includes(id)) {
       return;
@@ -167,7 +179,15 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
     });
 
     try {
+      // First, so a failure here keeps the entry and the user can try again.
+      const normalizedUrl = getEntryNormalizedUrl(id);
+      if (normalizedUrl != null) {
+        await ctx.deps.bgModules.pageInteractions.discardQueuedPageSaves({
+          normalizedUrl,
+        });
+      }
       if (isUuidString(id)) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the delete the user asked for finishes also when the page has closed.
         await ctx.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntry({
           id,
         });

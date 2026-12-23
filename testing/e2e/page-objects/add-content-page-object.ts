@@ -197,6 +197,18 @@ export class AddContentPageObject {
     await this.filePicker.setInputFiles(paths);
   }
 
+  /** The card of a link whose save failed, by its link. */
+  failedImportCard(url: string): Locator {
+    return this.#screen.getByRole("article").filter({ hasText: url });
+  }
+
+  /** Gives up on a link whose save failed. */
+  async cancelFailedImport(url: string): Promise<void> {
+    await this.failedImportCard(url)
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+  }
+
   /** Every library card title that reads exactly `title`. */
   cardTitles(title: string): Locator {
     return this.#screen.getByText(title, { exact: true });

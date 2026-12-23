@@ -1,4 +1,6 @@
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import type {
   EnqueueSaveRequestParams,
   QueuedSaveRequest,
@@ -6,6 +8,14 @@ import type {
 } from "./types";
 
 const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
+
+function isPageSave(
+  { data }: SaveContentItemInput,
+  normalizedUrl: string,
+): boolean {
+  if ("type" in data && data.type === "annotation") return false;
+  return data.url != null && normalizeUrl(data.url) === normalizedUrl;
+}
 
 export class SaveOutboxStorage implements SaveOutboxStorageInterface {
   private dbName = "save-outbox";
@@ -204,6 +214,46 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
       if (!this.isIndexedDBUnavailableError(error)) {
         console.error("Failed to delete queued save request:", error);
       }
+    }
+  }
+
+  async deletePageSaves(
+    params: Parameters<SaveOutboxStorageInterface["deletePageSaves"]>[0],
+  ): Promise<void> {
+    try {
+      const db = await this.getDB();
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(this.storeName, "readwrite");
+        const store = transaction.objectStore(this.storeName);
+        const request = store.index("userId").getAll(params.userId);
+        request.onsuccess = () => {
+          const entries: QueuedSaveRequest[] = request.result;
+          for (const entry of entries) {
+            if (
+              entry.functionName !== "save-content-entity" ||
+              (entry.publicOrigin != null &&
+                entry.publicOrigin !== params.publicOrigin)
+            ) {
+              continue;
+            }
+            const { payload } = entry;
+            const queued = "items" in payload ? payload.items : [payload];
+            const kept = queued.filter(
+              (item) => !isPageSave(item, params.normalizedUrl),
+            );
+            if (kept.length === queued.length) continue;
+            if (kept.length > 0 && "items" in payload) {
+              store.put({ ...entry, payload: { ...payload, items: kept } });
+            } else {
+              store.delete(entry.id);
+            }
+          }
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } catch (error) {
+      if (!this.isIndexedDBUnavailableError(error)) throw error;
     }
   }
 }

@@ -288,6 +288,36 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     ]);
   });
 
+  it("discards the queued saves of one page, not its annotations or other pages", async () => {
+    const { logic, callFunction, outbox } = make();
+    callFunction.mockRejectedValue(new Error("offline"));
+    const page = { data: { url: "https://www.example.com/a" } };
+    const other = { data: { url: "https://example.com/b" } };
+    const annotation = {
+      data: { type: "annotation" as const, url: "https://example.com/a" },
+    };
+    await expect(logic.saveContentEntity(page)).rejects.toThrow("offline");
+    await expect(logic.saveContentEntity(annotation)).rejects.toThrow(
+      "offline",
+    );
+    await expect(
+      logic.saveContentEntityBatch({ items: [page, other] }),
+    ).rejects.toThrow("offline");
+    expect(await outbox.rows()).toHaveLength(3);
+
+    await logic.discardQueuedPageSaves({ normalizedUrl: "example.com/a" });
+
+    const payloads = (await outbox.rows()).map((row) => row.payload);
+    expect(payloads).toHaveLength(2);
+    expect(payloads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining(annotation),
+        expect.objectContaining({ items: [other] }),
+      ]),
+    );
+    await logic.cleanup();
+  });
+
   it("settles a claimed batch once without publishing into a restarted run", async () => {
     const { logic, callFunction, outbox, user, captureError } = make();
     const item = { data: { url: "https://example.com/a" } };

@@ -98,6 +98,10 @@ export function createOutbox() {
       await store.evaluate((db, key) => db.deleteSaveRequest(key), id);
       deletedIds.push(id);
     },
+    async deletePageSaves(params) {
+      const { store } = await open();
+      await store.evaluate((db, input) => db.deletePageSaves(input), params);
+    },
   };
   return {
     storage,

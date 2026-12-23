@@ -62,6 +62,7 @@ function createFakeDeps({
     enqueueSaveRequest: vi.fn(async () => undefined),
     listDueSaveRequests: vi.fn(async () => [] as unknown[]),
     deleteSaveRequest: vi.fn(async () => undefined),
+    deletePageSaves: vi.fn(async () => undefined),
     markSaveRequestFailed: vi.fn(async () => undefined),
   };
   const contentChangesRealtime = { start: vi.fn(), stop: vi.fn() };

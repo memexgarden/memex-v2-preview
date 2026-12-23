@@ -77,3 +77,17 @@ export async function deleteFailedUrlInboxEntryByNormalizedUrl(
     },
   );
 }
+
+/** Stops this device from sending the failed save of a page again. */
+export async function discardQueuedPageSaves(
+  ctx: OperationContext,
+  params: { normalizedUrl: string },
+): Promise<void> {
+  const userId = await requireCurrentUserId(ctx.deps);
+
+  await ctx.deps.storage.saveOutbox.deletePageSaves({
+    normalizedUrl: params.normalizedUrl,
+    publicOrigin: ctx.deps.services.runtimeConfig.publicOrigin,
+    userId,
+  });
+}

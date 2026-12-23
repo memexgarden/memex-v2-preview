@@ -56,4 +56,10 @@ export interface SaveOutboxStorageInterface {
     payload?: SaveContentFunctionInput;
   }): Promise<void>;
   deleteSaveRequest(id: string): Promise<void>;
+  /** Removes the queued saves of a page. Queued annotations of it stay. */
+  deletePageSaves(params: {
+    userId: string;
+    publicOrigin: string;
+    normalizedUrl: string;
+  }): Promise<void>;
 }
