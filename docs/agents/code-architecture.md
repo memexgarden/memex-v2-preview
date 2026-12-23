@@ -2,9 +2,9 @@
 
 Use this guide when you write, change or move code, or decide where business logic belongs.
 
-This document starts from the template's version. Memex adds the rules of its
-own runtimes: the Background layer of the web extension, the extension
-messaging transport, and Expo native screens. Memex leaves out the template's
+This document starts from the template's version. Memex adds the Background
+layer of the web extension here, and its other runtime rules in
+[Client runtimes](project/client-runtimes.md). Memex leaves out the template's
 HTTP server stack (the first-party API client, `AppError`, `validator()`, and
 the startup of a long-running server), because Memex does not use it.
 
