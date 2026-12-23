@@ -1,13 +1,23 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import type { MarketingImageServiceInterface } from "../types";
+
+interface MarketingImageLogicDeps {
+  images: MarketingImageServiceInterface;
+}
 
 const isWebsitePublicImagePath = (pathname: string): boolean =>
   pathname.startsWith("/public/files/images/") ||
   pathname.startsWith("/files/images/") ||
   pathname.startsWith("/images/");
 
-export class MarketingImageLogic {
-  constructor(private readonly images: MarketingImageServiceInterface) {}
+export class MarketingImageLogic extends Logic<
+  MarketingImageLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: MarketingImageLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async fetchImage(params: {
     url: string;
@@ -22,7 +32,7 @@ export class MarketingImageLogic {
       throw new Error("Unsupported marketing image URL");
     }
 
-    const response = await this.images.fetchImage(imageUrl.href);
+    const response = await this.deps.images.fetchImage(imageUrl.href);
     if (!response.ok) {
       throw new Error(`Unable to fetch marketing image: ${response.status}`);
     }

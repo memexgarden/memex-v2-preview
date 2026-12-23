@@ -10,7 +10,7 @@ interface IosPreviewExportResponse {
 }
 
 export class FetchIosExportService implements IosExportServiceInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   async requestExport(params: {
     endpoint: string;
@@ -24,7 +24,7 @@ export class FetchIosExportService implements IosExportServiceInterface {
     );
     let response: Response;
     try {
-      response = await this.fetch(params.endpoint, {
+      response = await this.deps.fetch(params.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

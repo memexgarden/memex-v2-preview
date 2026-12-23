@@ -16,12 +16,14 @@ export function createPublicWebsiteRuntime(
     runtimeConfig: createAppRuntimeConfig(),
   }),
 ) {
-  const iosExport: IosExportServiceInterface = new FetchIosExportService(
-    globalThis.fetch,
-  );
-  const marketingImage = new MarketingImageLogic(
-    new FetchMarketingImageService(globalThis.fetch.bind(globalThis)),
-  );
+  const iosExport: IosExportServiceInterface = new FetchIosExportService({
+    fetch: globalThis.fetch,
+  });
+  const marketingImage = new MarketingImageLogic({
+    images: new FetchMarketingImageService({
+      fetch: globalThis.fetch.bind(globalThis),
+    }),
+  });
   const logger = new ConsoleLoggerService({ minLevel: "debug" });
   const services: Pick<
     ExtUIContextType["services"],
