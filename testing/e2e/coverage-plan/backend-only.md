@@ -83,18 +83,12 @@ Better-Auth-based auth service + RPC-heavy SQL, reached through supabase-js.
    makes fresh users for each test and wipes nothing.
 2. **Env injection from the isolated stack.** Done: `createTestBackend()` reads
    the address and keys of the namespace.
-3. **Direct database reads for assertions.** The boilerplate asserts on
-   `backend.db` independently of Storage. Memex helpers only expose the
-   supabase-js client (goes through PostgREST and RLS bypass via service
-   role). Need a `pg` pool on the stack's superuser URL for assertions.
+3. **Direct database reads for assertions.** Done: `createTestBackend().db` is
+   a `pg` pool on the database of the namespace.
 4. **Test-user creation.** Done: `createTestBackend().createUser()` creates and
    signs in confirmed users through the auth service.
-5. **A real HTTP entry.** `callFunction` invokes handlers in-process with a
-   `MockRequest`, bypassing `function-runtime.ts` (CORS, `requiresAuth`,
-   service auth, OAuth scope, API-key resolution). Crafted-authorization cases
-   must go through the real functions server (`server/services/railway/functions/server.mjs`
-   on the stack's functions port, or the gateway). Need a tiny typed
-   `callFunctionOverHttp(name, body, {headers})` helper.
+5. **A real HTTP entry.** Done: `createTestBackend().callFunction()` sends a
+   real HTTP request through the functions runtime of the namespace.
 6. **Server-side replay.** Re-export `createExternalHttpReplay` for server
    tests (project-owned `server/src/features/core/tests/external-http-replay.ts`
    re-export, or a `server/testing` alias in `server/vitest.config.ts`), and a
@@ -676,9 +670,7 @@ Moved to [backend-only-black-box-fragment.md](./backend-only-black-box-fragment.
 
 ## Shared fixtures these tests need (project-owned, under `server/src/features/core/tests/`)
 
-- `stack-env.ts`: read an isolated launcher home → env and a `pg` pool for backend tests (infra 2–3).
 - `createIsolatedTestUser({ apiKey?, credits? })`: user + session + optional API key/credit lot through trusted paths; no global wipe (infra 1, 4).
-- `callFunctionOverHttp(name, body, { session | apiKey | workerToken | origin })` (infra 5).
 - `signStripeEvent(capture, secret)` and `revenueCatWebhookRequest(capture)` — sign/attach auth to real captures.
 - Server re-export of `createExternalHttpReplay` + capture folders `server/src/features/<feature>/testing/captures/*.json` (infra 6–7).
 - `waitForRow(sql, params, predicate, timeoutMs)` for worker/pipeline outcomes (infra 9).
