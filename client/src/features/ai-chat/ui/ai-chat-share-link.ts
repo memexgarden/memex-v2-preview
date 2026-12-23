@@ -33,25 +33,48 @@ export function buildPublicSharedThreadUrl(
     : getMemexUrl(`/invite?key=${encodeURIComponent(token)}`);
 }
 
-export async function loadSharedThreadLinks(
+export function releaseSharedThreadLinks(
+  ctx: Pick<AIChatOperationContext, "fields" | "getState" | "setState">,
+): void {
+  ctx.fields.sharedThreadLinksRequest.cancel();
+  if (ctx.getState().sharedThreadLinksLoadState !== "running") return;
+  ctx.setState({
+    sharedThreadLinks: [],
+    sharedThreadLinksLoadState: "success",
+  });
+}
+
+export function loadSharedThreadLinks(
   ctx: Pick<
     AIChatOperationContext,
     "deps" | "fields" | "getState" | "setState"
   >,
 ): Promise<void> {
-  const signal = ctx.fields.sharedThreadLinksRequest.start();
+  return readSharedThreadLinks(
+    ctx,
+    ctx.fields.sharedThreadLinksRequest.start(),
+  );
+}
+
+async function readSharedThreadLinks(
+  ctx: Pick<AIChatOperationContext, "deps" | "getState" | "setState">,
+  signal: AbortSignal,
+): Promise<void> {
   ctx.setState({
     sharedThreadLinksLoadState: "running",
     sharedThreadLinksLoadError: null,
   });
   try {
-    const result = await ctx.deps.bgModules.search.listSharedLibraryEntryLinks({
-      accessMode: "public_link",
-      ...(ctx.getState().threadId
-        ? { contentId: ctx.getState().threadId }
-        : {}),
-      contentType: "chatThread",
-    });
+    const result = await ctx.deps.bgModules.search.listSharedLibraryEntryLinks(
+      {
+        accessMode: "public_link",
+        ...(ctx.getState().threadId
+          ? { contentId: ctx.getState().threadId }
+          : {}),
+        contentType: "chatThread",
+      },
+      { signal },
+    );
     if (signal.aborted) return;
     ctx.setState({
       sharedThreadLinks: result.links.filter(

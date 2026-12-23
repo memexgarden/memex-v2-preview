@@ -180,14 +180,6 @@ function mergeAvailableModels(
   });
 }
 
-async function fetchAgentOpenRouterModels(
-  ctx: AIChatOpenRouterModelsContext,
-  _openRouterApiKey?: string,
-  modelIds?: string[],
-): Promise<OpenRouterModelSummary[]> {
-  return ctx.deps.bgModules.settings.fetchOpenRouterModels(modelIds);
-}
-
 function loadAvailableModels(
   ctx: Pick<AIChatOperationContext, "deps" | "fields" | "setState">,
 ): Promise<void> {
@@ -206,9 +198,11 @@ async function readAvailableModels(
     // The shortlist editor and chat picker use this catalog of
     // tool-capable OpenRouter models.
     const availableModels =
-      await ctx.deps.bgModules.settings.fetchOpenRouterModels(undefined, {
-        requireTools: true,
-      });
+      await ctx.deps.bgModules.settings.fetchOpenRouterModels(
+        undefined,
+        { requireTools: true },
+        { signal },
+      );
     if (signal.aborted) return;
 
     ctx.setState({
@@ -259,10 +253,16 @@ export async function loadSelectedModelMetadata(
     ) {
       void loadAvailableModels(ctx);
     }
-    await loadProviderRuntimeModels(ctx);
+    await loadProviderRuntimeModels(ctx, undefined, {
+      signal: ctx.fields.threadReads,
+    });
     return;
   }
-  await loadOpenRouterSelectedModelMetadata(ctx, additionalModelIds);
+  await loadOpenRouterSelectedModelMetadata(
+    ctx,
+    additionalModelIds,
+    ctx.fields.threadReads,
+  );
 }
 
 /**
@@ -296,6 +296,7 @@ export async function refreshSelectedModelMetadata(
   }
   if (ctx.getState().providerRuntimeModelsLoadState === "running") return;
   await loadProviderRuntimeModels(ctx, undefined, {
+    signal: ctx.fields.threadReads,
     refresh: refreshesAll ? true : (railId as AiRuntimeProvider),
   }).catch((error: unknown) => {
     // The picker shows the failure; this only reports it.
@@ -319,10 +320,10 @@ export async function refreshSelectedModelMetadata(
 export async function loadOpenRouterFavoriteModelDetails(
   ctx: Pick<
     AIChatOperationContext,
-    "aiChatSettings" | "deps" | "getSignal" | "getState" | "setState"
+    "aiChatSettings" | "deps" | "getState" | "setState"
   >,
+  signal: AbortSignal,
 ): Promise<void> {
-  const signal = ctx.getSignal();
   const config = ctx.aiChatSettings().config;
   const loadedIds = new Set(
     ctx.getState().availableModels.map((model) => model.id),
@@ -348,7 +349,11 @@ export async function loadOpenRouterFavoriteModelDetails(
   ).filter((modelId) => !loadedIds.has(modelId));
   if (modelIds.length === 0) return;
   try {
-    const models = await fetchAgentOpenRouterModels(ctx, undefined, modelIds);
+    const models = await ctx.deps.bgModules.settings.fetchOpenRouterModels(
+      modelIds,
+      undefined,
+      { signal },
+    );
     if (signal.aborted) return;
     mergeAvailableModels(ctx, models);
   } catch (error) {
@@ -376,11 +381,11 @@ async function loadOpenRouterSelectedModelMetadata(
     | "deps"
     | "getState"
     | "getViewSource"
-    | "openRouterApiKey"
     | "openRouterSelectedModelIds"
     | "setState"
   >,
-  additionalModelIds: string[] = [],
+  additionalModelIds: string[],
+  signal: AbortSignal,
 ): Promise<void> {
   if (ctx.getState().availableModelsLoadState === "running") {
     return;
@@ -411,13 +416,15 @@ async function loadOpenRouterSelectedModelMetadata(
   }
 
   try {
-    const models = await fetchAgentOpenRouterModels(
-      ctx,
-      ctx.openRouterApiKey(),
+    const models = await ctx.deps.bgModules.settings.fetchOpenRouterModels(
       missingModelIds,
+      undefined,
+      { signal },
     );
+    if (signal.aborted) return;
     mergeAvailableModels(ctx, models);
   } catch (error) {
+    if (signal.aborted) return;
     ctx.setState({
       availableModelsLoadError:
         error instanceof Error ? error.message : String(error),

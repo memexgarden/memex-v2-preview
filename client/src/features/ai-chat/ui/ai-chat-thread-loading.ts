@@ -41,6 +41,7 @@ import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
+import { startThreadReads } from "./ai-chat-read-scope";
 import {
   cacheContentEntities,
   ensureReferenceCounterForRenderedContentId,
@@ -100,7 +101,7 @@ export async function loadThread(
     throw new Error("No thread ID found to load");
   }
 
-  const signal = ctx.fields.threadRequest.start();
+  const signal = startThreadReads(ctx);
   detachActiveStream(ctx);
 
   ctx.fields.messageEditSnapshots.clear();
@@ -161,7 +162,9 @@ async function readThread(
   }: { threadId: string; targetMessageId?: number; signal: AbortSignal },
 ): Promise<void> {
   try {
-    const entities = await getAgentChatThread(ctx, threadId);
+    const entities = await ctx.deps.bgModules.aiChat.getThread(threadId, {
+      signal,
+    });
     if (signal.aborted) {
       return;
     }
@@ -454,13 +457,6 @@ function assertLoadedMessageContent(messages: ChatMessageEntity[]): void {
   throw new Error(
     `Loaded thread message ${invalidUserMessage.id} is missing persisted user content`,
   );
-}
-
-async function getAgentChatThread(
-  ctx: Pick<AIChatOperationContext, "deps">,
-  threadId: string,
-): Promise<ContentEntity[] | null> {
-  return ctx.deps.bgModules.aiChat.getThread(threadId);
 }
 
 export function restoreUserMessageFromStoredContent(

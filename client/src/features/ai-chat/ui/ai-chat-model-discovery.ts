@@ -15,6 +15,24 @@ export interface ModelDiscovery {
   isNew: boolean;
 }
 
+export async function listConnectedProviderRuntimeConnections(
+  ctx: Pick<AIChatOperationContext, "deps">,
+  signal: AbortSignal,
+): Promise<ProviderRuntimeConnectionSummary[]> {
+  const connections = await ctx.deps.bgModules.aiExecutions.listConnections({
+    signal,
+    timeoutMs: undefined,
+  });
+  return connections
+    .filter((connection) => connection.status === "connected")
+    .map(({ id, provider, authMode, status }) => ({
+      id,
+      provider,
+      authMode,
+      status,
+    }));
+}
+
 /**
  * Each account keeps its own model list: the cached one, the server's list on
  * first use, a rediscovered one on Refresh. Gives null for OpenRouter until

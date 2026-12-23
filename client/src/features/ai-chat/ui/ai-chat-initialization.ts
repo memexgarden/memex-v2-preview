@@ -6,6 +6,7 @@ import { deriveAIChatAuthGateState } from "../utils/ai-chat-initial-state";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
+import { startThreadReads, trackAccount } from "./ai-chat-read-scope";
 import { handleSendMessageError } from "./ai-chat-send-errors";
 import { sendMessage } from "./ai-chat-send-message";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
@@ -48,6 +49,7 @@ export type AIChatInitializationContext = Pick<
   | "openRouterApiKey"
   | "openRouterSelectedModelIds"
   | "plugins"
+  | "registerCleanup"
   | "resolveContentEntityByAnyId"
   | "selectedModelSelection"
   | "selectedThinkingLevel"
@@ -156,6 +158,7 @@ export async function startAIChatView(ctx: AIChatInitializationContext) {
     });
   }
   syncAgentActivityClock(ctx, ctx.getState());
+  watchChatAccount(ctx);
   applyChatInputs(ctx, ctx.getInputs());
   // The dashboard defers the settings refresh, which brings the live AI
   // provider connections, until an AI surface opens.
@@ -183,6 +186,45 @@ export async function startAIChatView(ctx: AIChatInitializationContext) {
   ) {
     fetchAllThreads(ctx);
   }
+}
+
+/**
+ * Stops the reads of an account that signs out or changes, and reads again for
+ * the next account. Reads that start before the first sign-in continue.
+ */
+function watchChatAccount(ctx: AIChatInitializationContext): void {
+  let accountChanged = trackAccount(ctx);
+  ctx.registerCleanup(
+    ctx.deps.globalLogic.subscribe(() => {
+      if (!accountChanged()) return;
+      accountChanged = trackAccount(ctx);
+      const { loadingThreadId, targetMessageId, availableModelsLoadState } =
+        ctx.getState();
+      detachActiveStream(ctx);
+      startThreadReads(ctx);
+      ctx.fields.defaultSelectionRequest.cancel();
+      ctx.fields.availableModelsRequest.cancel();
+      ctx.setState({
+        defaultChatSelection: undefined,
+        defaultChatSelectionError: null,
+        ...(availableModelsLoadState === "running"
+          ? { availableModelsLoadState: "pristine" }
+          : {}),
+        ...(loadingThreadId
+          ? { loadingThreadId: undefined, threadLoadState: "pristine" }
+          : {}),
+      });
+      if (!getLiveGlobalState(ctx).user) return;
+      if (loadingThreadId) {
+        void loadThread(ctx, loadingThreadId, { targetMessageId });
+      } else {
+        void loadModelsForCurrentRuntime(ctx, {
+          cachedOnly: true,
+          connectionsFromSettings: true,
+        });
+      }
+    }),
+  );
 }
 
 async function initializeAIChat(
@@ -367,6 +409,7 @@ async function syncSharedThreadEntities(
     readOnly: boolean;
   },
 ): Promise<void> {
+  startThreadReads(ctx);
   detachActiveStream(ctx);
   await applyLoadedThreadEntities(ctx, {
     entities: params.entities,

@@ -87,6 +87,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   listConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   refreshConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   fetchOpenRouterModels?: () => Promise<OpenRouterModelSummary[]>;
+  resolveTaskSelection?: () => Promise<AiRuntimeTaskSelection>;
   /** The settings save throws this error while it is set. */
   settingsUpdate?: { error: Error | null };
   /** Each settings save waits for this before it saves or fails. */
@@ -148,9 +149,15 @@ export async function setupChatStreamLifecycleTest(options?: {
 
   const rpcTransport = new DirectRpcTransport();
   let latestRpcOptions: RpcCallOptions | undefined;
+  const rpcSignals: Array<{ call: string; signal: AbortSignal | undefined }> =
+    [];
   const baseRpcCall = rpcTransport.call;
   rpcTransport.call = (moduleName, methodName, args, callOptions) => {
     latestRpcOptions = callOptions;
+    rpcSignals.push({
+      call: `${String(moduleName)}.${methodName}`,
+      signal: callOptions?.signal,
+    });
     try {
       return baseRpcCall(moduleName, methodName, args, callOptions);
     } finally {
@@ -279,6 +286,8 @@ export async function setupChatStreamLifecycleTest(options?: {
           selection?: { modelId?: string; connectionId?: string },
         ): Promise<AiRuntimeTaskSelection> => {
           taskSelections.push(selection);
+          if (options?.resolveTaskSelection)
+            return options.resolveTaskSelection();
           return {
             connection: PROVIDER_CONNECTION,
             modelId: PROVIDER_MODEL_ID,
@@ -444,6 +453,11 @@ export async function setupChatStreamLifecycleTest(options?: {
     streams,
     cancelledExecutionIds,
     getThreadCalls,
+    /** The signal of each request that the chat sent for this call. */
+    signalsOf: (call: string) =>
+      rpcSignals
+        .filter((request) => request.call === call)
+        .map((request) => request.signal),
     deletedThreadIds,
     settingsSaves,
     defaultPreparationOutput,
