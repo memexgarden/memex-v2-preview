@@ -9,6 +9,7 @@ import {
   executeAccountActionWorkflow,
   isAccountActionId,
 } from "../utils/execute-account-actions";
+import { isAgentReadAction } from "../utils/agent-read-actions";
 import { executeActionWorkflow } from "../utils/execute-action";
 
 export class AgentActionsLogic extends Logic<
@@ -22,7 +23,8 @@ export class AgentActionsLogic extends Logic<
   execute(
     request: ExecuteMemexActionInput,
   ): Effect.Effect<ExecuteMemexActionOutput, unknown> {
-    return Effect.gen({ self: this }, function* () {
+    const isRead = isAgentReadAction(request.actionId);
+    const work = Effect.gen({ self: this }, function* () {
       // MCP and execute-action dispatch these directly, bypassing the
       // manage-x-developer-credentials function's session check.
       if (
@@ -58,5 +60,7 @@ export class AgentActionsLogic extends Logic<
         catch: (error) => error,
       }).pipe(Effect.uninterruptible);
     });
+    // Rule W: an accepted write also owns the checks that run before it.
+    return isRead ? work : work.pipe(Effect.uninterruptible);
   }
 }
