@@ -481,3 +481,45 @@ it("ends an import after a sign-out during a poll and a new sign-in", async () =
   );
   ctx.expectNoErrors();
 });
+
+it("lets the next account sync Kindle when its status read fails", async () => {
+  const ctx = await setupImportProgressTest({ initialUser: localUser });
+  const syncs: PromiseWithResolvers<void>[] = [];
+  const uiCapabilities = {
+    ...ctx.uiCapabilities,
+    kindleImport: {
+      ...ctx.uiCapabilities.kindleImport,
+      forceSync: () => {
+        const sync = Promise.withResolvers<void>();
+        syncs.push(sync);
+        return sync.promise;
+      },
+    },
+  };
+  const { events } = ctx.globalLogic;
+  ctx.actionBar.receiveInputs({ events, uiCapabilities, userId: localUser.id });
+  await ctx.actionBar.initialize();
+  (await ctx.kindleReads.next()).resolve(kindleSuccess);
+  ctx.actionBar.manualSyncKindleImport();
+
+  ctx.globalLogic.acceptAuthenticatedUser(prodUser);
+  ctx.actionBar.receiveInputs({ events, uiCapabilities, userId: prodUser.id });
+  (await ctx.kindleReads.next()).reject(new Error("Offline"));
+  await waitForState(
+    ctx.actionBar,
+    (s) => s.kindleImportStatusState === "error",
+  );
+  expect(ctx.actionBar.state.isKindleImportSyncing).toBe(false);
+
+  // The request of the first account still runs, so this press starts nothing.
+  ctx.actionBar.manualSyncKindleImport();
+  expect(ctx.actionBar.state.isKindleImportSyncing).toBe(false);
+  syncs[0]?.reject(new Error("Extension did not answer"));
+  await waitForState(
+    ctx.actionBar,
+    (s) => s.requestKindleImportSyncState === "error",
+  );
+  ctx.actionBar.manualSyncKindleImport();
+  expect(syncs).toHaveLength(2);
+  expect(ctx.actionBar.state.isKindleImportSyncing).toBe(true);
+});

@@ -148,6 +148,9 @@ export class DashboardActionBarLogic extends Logic<
       this.addContentShortcuts.sync();
     }
     const kindleImport = this.kindleImport;
+    if (inputs.userId !== previous.userId) {
+      this.setState({ isKindleImportSyncing: false });
+    }
     if (
       getGlobalKindleImportSettings(
         kindleImport,

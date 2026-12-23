@@ -231,7 +231,10 @@ export function syncKindleImportNow(
     "deps" | "getState" | "setState" | "getInputs" | "executeTask"
   >,
 ): void {
-  if (core.getState().isKindleImportSyncing) {
+  // A request of the earlier account can still run after a switch.
+  const { isKindleImportSyncing, requestKindleImportSyncState } =
+    core.getState();
+  if (isKindleImportSyncing || requestKindleImportSyncState === "running") {
     return;
   }
 
