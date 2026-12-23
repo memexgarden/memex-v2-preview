@@ -7,6 +7,7 @@ import type {
 import type {
   AiIqServiceInterface,
   AIModelCatalogLogicInterface,
+  ModelCatalogRefreshParams,
   ModelCatalogWorkerServiceInterface,
 } from "../types";
 
@@ -57,15 +58,32 @@ export class AIModelCatalogLogic
     });
   }
 
-  refreshCatalogs(params: {
+  requestClassRefresh(params: {
     userId: string;
-    refreshedAt: string;
-  }): Effect.Effect<
+  }): Effect.Effect<void, unknown> {
+    return this.deps.services.modelCatalogWorker.refresh({
+      userId: params.userId,
+      classesOnly: true,
+    });
+  }
+
+  refreshCatalogs(
+    params: ModelCatalogRefreshParams & { refreshedAt: string },
+  ): Effect.Effect<
     { updatedModelCount: number; refreshedAt: string },
     unknown
   > {
     const { services, storage } = this.deps;
     const { refreshedAt } = params;
+    if (params.classesOnly)
+      return attempt((signal) => services.aiIq.listModels(signal)).pipe(
+        Effect.flatMap((catalog) =>
+          attempt(() =>
+            storage.aiModelCatalog.replaceAiIqCatalog({ catalog, refreshedAt }),
+          ),
+        ),
+        Effect.as({ updatedModelCount: 0, refreshedAt }),
+      );
     return Effect.gen({ self: this }, function* () {
       const apiKey = yield* this.userKeyWithoutInstanceKey(params.userId);
       const [models, catalog] = yield* Effect.all(

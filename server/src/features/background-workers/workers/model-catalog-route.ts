@@ -1,4 +1,5 @@
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { ModelCatalogRefreshParams } from "../../ai-model-catalog/types";
 import type { CaptureBackgroundWorkerException } from "../types";
 import {
   isAuthorizedBearer,
@@ -10,13 +11,13 @@ import {
 
 const LOCK_NAME = "memex-background-worker:model-catalog-refresh";
 
-type RefreshModelCatalogs = (params: {
-  userId: string;
-}) => Promise<{ acquired: boolean }>;
+type RefreshModelCatalogs = (
+  params: ModelCatalogRefreshParams,
+) => Promise<{ acquired: boolean }>;
 
 /**
  * Two refreshes that overlap can mark each other's rows unavailable. Calls in
- * this process share one refresh, and a Postgres lock keeps out the process
+ * this process for the same catalogs share one refresh, and a Postgres lock keeps out the process
  * that a deploy replaces.
  */
 async function loadModelCatalogRefresh(
@@ -32,7 +33,7 @@ async function loadModelCatalogRefresh(
     requestUrl: "http://localhost/background-workers/model-catalog-refresh",
   });
   const lock = createWorkerLockService("memex-model-catalog-refresh-lock");
-  return ({ userId }) =>
+  return (params) =>
     lock.runExclusive({
       lockName: LOCK_NAME,
       onClientError: (error) =>
@@ -42,7 +43,7 @@ async function loadModelCatalogRefresh(
       job: () =>
         runBoundaryEffect(
           deps.aiModelCatalogWorkflow.refreshCatalogs({
-            userId,
+            ...params,
             refreshedAt: new Date(deps.getServerTimestamp()).toISOString(),
           }),
         ),
@@ -57,11 +58,11 @@ export function createModelCatalogRefreshRoute(deps: {
   const loadRefresh =
     deps.loadRefresh ?? (() => loadModelCatalogRefresh(deps.captureException));
   let refresh: RefreshModelCatalogs | undefined;
-  let active: ReturnType<RefreshModelCatalogs> | null = null;
+  const active = new Map<boolean, ReturnType<RefreshModelCatalogs>>();
 
-  async function start(userId: string) {
+  async function start(params: ModelCatalogRefreshParams) {
     refresh ??= await loadRefresh();
-    return refresh({ userId });
+    return refresh(params);
   }
 
   return async ({ request, response, requestId }: BackgroundWorkerRequest) => {
@@ -84,11 +85,20 @@ export function createModelCatalogRefreshRoute(deps: {
       sendJson(response, 400, { error: "userId is required" }, headers);
       return;
     }
-    active ??= start(userId).finally(() => {
-      active = null;
-    });
+    const classesOnly =
+      payload !== null &&
+      typeof payload === "object" &&
+      "classesOnly" in payload &&
+      payload.classesOnly === true;
+    let running = active.get(classesOnly);
+    if (!running) {
+      running = start({ userId, classesOnly }).finally(() => {
+        active.delete(classesOnly);
+      });
+      active.set(classesOnly, running);
+    }
     try {
-      const { acquired } = await active;
+      const { acquired } = await running;
       if (acquired) sendJson(response, 200, { refreshed: true }, headers);
       else
         sendJson(

@@ -1,5 +1,8 @@
 import { Effect, Schedule } from "effect";
-import type { ModelCatalogWorkerServiceInterface } from "../types";
+import type {
+  ModelCatalogRefreshParams,
+  ModelCatalogWorkerServiceInterface,
+} from "../types";
 import {
   ModelCatalogWorkerError,
   readErrorMessage,
@@ -19,7 +22,7 @@ export class HttpModelCatalogWorkerService implements ModelCatalogWorkerServiceI
     },
   ) {}
 
-  refresh(params: { userId: string }): Effect.Effect<void, unknown> {
+  refresh(params: ModelCatalogRefreshParams): Effect.Effect<void, unknown> {
     const serviceUrl = this.deps.serviceUrl.trim().replace(/\/+$/, "");
     if (!serviceUrl)
       return Effect.fail(new Error("The background workers URL is not set"));

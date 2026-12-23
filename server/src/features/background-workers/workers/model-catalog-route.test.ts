@@ -2,6 +2,7 @@ import http from "node:http";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { HttpModelCatalogWorkerService } from "../../ai-model-catalog/services/http-model-catalog-worker-service";
+import type { ModelCatalogRefreshParams } from "../../ai-model-catalog/types";
 import { createModelCatalogRefreshRoute } from "./model-catalog-route";
 import {
   listen,
@@ -12,7 +13,11 @@ import {
 
 setUpRuntimeTests();
 
-async function setup(refresh: () => Promise<{ acquired: boolean }>) {
+async function setup(
+  refresh: (
+    params: ModelCatalogRefreshParams,
+  ) => Promise<{ acquired: boolean }>,
+) {
   const captureException = vi.fn(async () => {});
   const route = createModelCatalogRefreshRoute({
     captureException,
@@ -35,6 +40,10 @@ async function setup(refresh: () => Promise<{ acquired: boolean }>) {
     captureException,
     requestCount: () => requests,
     refresh: () => Effect.runPromise(service.refresh({ userId: "user-1" })),
+    refreshClasses: () =>
+      Effect.runPromise(
+        service.refresh({ userId: "user-1", classesOnly: true }),
+      ),
   };
 }
 
@@ -52,6 +61,17 @@ describe("model catalog refresh route", () => {
 
     await refresh();
     expect(work).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs a refresh of the model classes apart from a full refresh", async () => {
+    const gate = Promise.withResolvers<{ acquired: boolean }>();
+    const work = vi.fn((_params: ModelCatalogRefreshParams) => gate.promise);
+    const { refresh, refreshClasses } = await setup(work);
+    const refreshes = [refresh(), refreshClasses()];
+    await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(2));
+    gate.resolve({ acquired: true });
+    await Promise.all(refreshes);
+    expect(work).toHaveBeenCalledWith({ userId: "user-1", classesOnly: true });
   });
 
   it("tries again while another process holds the refresh", async () => {

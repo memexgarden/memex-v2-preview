@@ -11,6 +11,7 @@ function setup(state: {
 }) {
   const workerRefreshes: string[] = [];
   const usedKeys: Array<string | undefined> = [];
+  const storedClasses = { count: 0 };
   const logic = new AIModelCatalogLogic({
     services: {
       openRouter: {
@@ -29,7 +30,9 @@ function setup(state: {
     storage: {
       aiModelCatalog: {
         hasModelCatalogs: async () => state.hasCatalogs === true,
-        replaceAiIqCatalog: async () => {},
+        replaceAiIqCatalog: async () => {
+          storedClasses.count += 1;
+        },
         replaceOpenRouterModels: async () => 0,
       },
       openRouterCredentials: {
@@ -40,7 +43,7 @@ function setup(state: {
       },
     },
   } as unknown as Deps);
-  return { logic, workerRefreshes, usedKeys };
+  return { logic, workerRefreshes, usedKeys, storedClasses };
 }
 
 describe("AIModelCatalogLogic", () => {
@@ -71,6 +74,21 @@ describe("AIModelCatalogLogic", () => {
     expect(workerRefreshes).toEqual([]);
     expect(await request(false)).toEqual({ refreshed: true });
     expect(workerRefreshes).toEqual(["user-1"]);
+  });
+
+  it("refreshes the model classes without an OpenRouter key", async () => {
+    const { logic, workerRefreshes, usedKeys, storedClasses } = setup({});
+    await Effect.runPromise(logic.requestClassRefresh({ userId: "user-1" }));
+    expect(workerRefreshes).toEqual(["user-1"]);
+    await Effect.runPromise(
+      logic.refreshCatalogs({
+        userId: "user-1",
+        classesOnly: true,
+        refreshedAt: "2026-12-23T00:00:00Z",
+      }),
+    );
+    expect(storedClasses.count).toBe(1);
+    expect(usedKeys).toEqual([]);
   });
 
   it("asks OpenRouter with the user's key only when the instance has none", async () => {
