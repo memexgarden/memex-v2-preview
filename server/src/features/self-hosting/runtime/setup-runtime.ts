@@ -56,7 +56,6 @@ export function createSetupRuntime(params: {
       catch: (error) => error,
     });
 
-  /** The answer of a setup route, or null when the route does not exist. */
   const route = (
     request: IncomingMessage,
     url: URL,

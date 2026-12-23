@@ -89,10 +89,7 @@ export function createProviderVerification(
           if (id) attempts.delete(id);
           return { status: "failed" as const };
         }
-        const result = yield* Effect.tryPromise({
-          try: (signal) => authAdmin.providerVerificationStatus(id, signal),
-          catch: (error) => error,
-        });
+        const result = yield* authAdmin.providerVerificationStatus(id);
         if (result.status === "verified") {
           verified.set(attempt.provider, attempt.digest);
         } else if (result.status === "failed") {

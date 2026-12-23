@@ -225,19 +225,45 @@ export function createInstanceAuthAdminService(
       return providerVerificationStartSchema.parse(await response.json());
     },
 
-    async providerVerificationStatus(id: string, signal: AbortSignal) {
-      const url = authUrl("/admin/setup-provider-verification");
-      url.searchParams.set("id", id);
-      const response = await fetch(url, {
-        headers: serviceHeaders,
-        redirect: "error",
-        cache: "no-store",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-      });
-      if (!response.ok) {
-        throw await authFailure(response, "Provider verification");
-      }
-      return providerVerificationStatusSchema.parse(await response.json());
+    providerVerificationStatus(
+      id: string,
+    ): Effect.Effect<
+      z.infer<typeof providerVerificationStatusSchema>,
+      unknown
+    > {
+      return Effect.gen(function* () {
+        const url = authUrl("/admin/setup-provider-verification");
+        url.searchParams.set("id", id);
+        const signal = AbortSignal.any([
+          yield* Effect.abortSignal,
+          AbortSignal.timeout(10_000),
+        ]);
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            fetch(url, {
+              headers: serviceHeaders,
+              redirect: "error",
+              cache: "no-store",
+              signal,
+            }),
+          catch: (error) => error,
+        });
+        if (!response.ok) {
+          return yield* Effect.fail(
+            yield* Effect.promise(() =>
+              authFailure(response, "Provider verification"),
+            ),
+          );
+        }
+        const body: unknown = yield* Effect.tryPromise({
+          try: () => response.json(),
+          catch: (error) => error,
+        });
+        return yield* Effect.try({
+          try: () => providerVerificationStatusSchema.parse(body),
+          catch: (error) => error,
+        });
+      }).pipe(Effect.scoped);
     },
   };
 }
