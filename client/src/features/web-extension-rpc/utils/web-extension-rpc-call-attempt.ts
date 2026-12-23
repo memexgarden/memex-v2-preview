@@ -12,7 +12,7 @@ interface WebExtensionRpcCallAttempt {
   promise: Promise<unknown>;
   /** False when the request provably never left this context. */
   sent: boolean;
-  cleanup: () => void;
+  streaming: () => boolean;
   getNext: () => Promise<IteratorResult<unknown>>;
 }
 
@@ -24,6 +24,7 @@ export function startWebExtensionRpcCallAttempt({
   signal,
   timeoutMs,
   trace,
+  onStreamEnd,
 }: {
   request: RpcRequest;
   attempt: number;
@@ -33,6 +34,7 @@ export function startWebExtensionRpcCallAttempt({
   /** Zero waits without a timeout. */
   timeoutMs: number;
   trace: WebExtensionRpcTraceFn;
+  onStreamEnd: () => void;
 }): WebExtensionRpcCallAttempt {
   const { id, moduleName, methodName } = request;
   trace("attempt:start", {
@@ -69,13 +71,14 @@ export function startWebExtensionRpcCallAttempt({
     return {
       promise: Promise.reject(err),
       sent: false,
-      cleanup: () => {},
+      streaming: () => false,
       getNext: () => Promise.reject(err),
     };
   }
 
   const lastError = chrome.runtime.lastError;
   if (lastError) {
+    port.disconnect();
     trace("attempt:connect-lastError", {
       id,
       moduleName,
@@ -90,7 +93,7 @@ export function startWebExtensionRpcCallAttempt({
     return {
       promise: Promise.reject(err),
       sent: false,
-      cleanup: () => {},
+      streaming: () => false,
       getNext: () => Promise.reject(err),
     };
   }
@@ -103,7 +106,7 @@ export function startWebExtensionRpcCallAttempt({
   });
 
   const queue: unknown[] = [];
-  let blockingResolvers: {
+  const blockingResolvers: {
     resolve: (value: IteratorResult<unknown>) => void;
     reject: (reason?: unknown) => void;
   }[] = [];
@@ -146,6 +149,9 @@ export function startWebExtensionRpcCallAttempt({
   const cleanup = () => {
     clearTimeoutHandler();
     signal?.removeEventListener("abort", onAbort);
+    port.onMessage.removeListener(processMessage);
+    port.onDisconnect.removeListener(onDisconnect);
+    if (resolvedFirst) onStreamEnd();
     trace("attempt:cleanup", {
       id,
       moduleName,
@@ -198,7 +204,7 @@ export function startWebExtensionRpcCallAttempt({
     handleError(getRpcAbortError(signal));
   };
 
-  port.onDisconnect.addListener(() => {
+  const onDisconnect = () => {
     const disconnectError = chrome.runtime.lastError;
     if (disconnectError) {
       const errorMessage = disconnectError.message || "";
@@ -225,7 +231,8 @@ export function startWebExtensionRpcCallAttempt({
       });
       handleError("Port disconnected unexpectedly");
     }
-  });
+  };
+  port.onDisconnect.addListener(onDisconnect);
 
   let resolvedFirst = false;
   const processMessage = (response: RpcResponse) => {
@@ -323,7 +330,7 @@ export function startWebExtensionRpcCallAttempt({
       return {
         promise: initialPromise,
         sent: false,
-        cleanup,
+        streaming: () => false,
         getNext: () => Promise.reject(error),
       };
     }
@@ -370,7 +377,7 @@ export function startWebExtensionRpcCallAttempt({
   return {
     promise: initialPromise,
     sent,
-    cleanup,
+    streaming: () => resolvedFirst && !isDone && !hasError,
     getNext: () => {
       if (hasError) return Promise.reject(error);
       if (queue.length > 0)

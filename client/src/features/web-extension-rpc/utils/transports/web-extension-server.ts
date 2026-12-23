@@ -5,7 +5,8 @@ import type {
   RpcContext,
 } from "../../types";
 import { serializeRpcError } from "@app/common/features/core/utils/serialize-error";
-import { isAbortError } from "../web-extension-rpc";
+import { Cause, Effect, Exit } from "effect";
+import { containsRpcSignal, isAbortError } from "../web-extension-rpc";
 
 export type WebExtensionRpcTraceFn = (
   phase: string,
@@ -22,6 +23,7 @@ export type WebExtensionRpcTraceFn = (
 
 export function createWebExtensionRpcServerListener(params: {
   portNamePrefix: string;
+  activeServers?: Set<() => void>;
   registry: RpcTransport["registry"];
   trace: WebExtensionRpcTraceFn;
   onError?: (
@@ -50,183 +52,125 @@ export function createWebExtensionRpcServerListener(params: {
       },
     });
 
-    port.onMessage.addListener(
-      async ({ moduleName, methodName, args, id }: RpcRequest) => {
-        trace("server:request-received", {
-          id,
-          moduleName,
-          methodName,
-          detail: { argsLength: args?.length ?? 0 },
-        });
+    const controller = new AbortController();
+    const { signal } = controller;
+    const cleanup = () => {
+      params.activeServers?.delete(close);
+      port.onMessage.removeListener?.(receive);
+      port.onDisconnect.removeListener(disconnect);
+    };
+    const disconnect = () => {
+      cleanup();
+      controller.abort();
+    };
 
-        const module = registry.get(moduleName);
-        if (!module) {
-          // runtime.connect broadcasts the connection to extension
-          // contexts. Only the context that owns this module should
-          // answer; otherwise a UI page can race the background
-          // worker with a false "Module not found" response.
-          trace("server:request-ignored", {
-            id,
-            moduleName,
-            methodName,
-            detail: { reason: "module-not-registered-here" },
-          });
+    const close = () => {
+      disconnect();
+      port.disconnect();
+    };
+    params.activeServers?.add(close);
+
+    const receive = ({ moduleName, methodName, args, id }: RpcRequest) => {
+      // Each call has one port. Other extension contexts can receive the
+      // same request, so only the owner of the method sends a response.
+      port.onMessage.removeListener?.(receive);
+      const module = registry.get(moduleName);
+      const method = module?.[methodName];
+      const context = { id, moduleName, methodName };
+      if (!module || typeof method !== "function") {
+        cleanup();
+        trace("server:request-ignored", {
+          ...context,
+          detail: {
+            reason: module
+              ? "method-not-registered-here"
+              : "module-not-registered-here",
+          },
+        });
+        return;
+      }
+
+      const send = (response: Omit<RpcResponse, "type" | "id">) => {
+        if (containsRpcSignal([response.result])) {
+          throw new TypeError("An RPC response cannot contain an AbortSignal");
+        }
+        port.postMessage({ type: "RPC_RESPONSE", id, ...response });
+        trace("server:response-sent", {
+          ...context,
+          detail: { stream: !!response.stream, done: response.done },
+        });
+      };
+      const report = (error: unknown) => {
+        if (signal.aborted && isAbortError(error, signal)) return;
+        onError?.(error, { moduleName, methodName });
+      };
+
+      let iterator: AsyncIterator<unknown> | undefined;
+      const respond = Effect.gen(function* () {
+        const rpcContext: RpcContext = {
+          callingTabId: port.sender?.tab?.id,
+          signal,
+        };
+        const receiver = Object.create(module);
+        receiver.rpcContext = rpcContext;
+        const result = yield* Effect.tryPromise({
+          try: () => Promise.resolve(method.apply(receiver, args)),
+          catch: (error) => error,
+        });
+        if (
+          !result ||
+          typeof result !== "object" ||
+          !(Symbol.asyncIterator in result)
+        ) {
+          send({ result });
           return;
         }
-
-        const controller = new AbortController();
-
-        const disconnectListener = () => {
-          trace("server:request-aborted-by-disconnect", {
-            id,
-            moduleName,
-            methodName,
+        const stream = (result as AsyncIterable<unknown>)[
+          Symbol.asyncIterator
+        ]();
+        iterator = stream;
+        while (true) {
+          const step = yield* Effect.tryPromise({
+            try: () => stream.next(),
+            catch: (error) => error,
           });
-          controller.abort();
-        };
-        port.onDisconnect.addListener(disconnectListener);
-
-        try {
-          const method = module[methodName];
-          if (typeof method !== "function") {
-            // Different extension contexts may expose different
-            // methods under the same module name. A UI context
-            // must not beat the background worker to the reply
-            // with a false "Method not found" response.
-            trace("server:request-ignored", {
-              id,
-              moduleName,
-              methodName,
-              detail: {
-                reason: "method-not-registered-here",
-              },
-            });
+          if (step.done) {
+            iterator = undefined;
+            send({ stream: true, done: true });
             return;
           }
-
-          const rpcContext: RpcContext = {
-            callingTabId: port.sender?.tab?.id,
-            signal: controller.signal,
-          };
-
-          // Create a context-bound version of the module so that 'this.rpcContext' can be used
-          // NOTE: This only works for regular methods, not arrow functions
-          const contextualizedMethod = Object.create(module);
-          contextualizedMethod.rpcContext = rpcContext;
-
-          const result = await method.apply(contextualizedMethod, args);
-
-          if (
-            result &&
-            typeof result === "object" &&
-            Symbol.asyncIterator in result
-          ) {
-            for await (const value of result as AsyncIterable<unknown>) {
-              if (controller.signal.aborted) {
-                return;
-              }
-              const response: RpcResponse = {
-                type: "RPC_RESPONSE",
-                id,
-                result: value,
-                stream: true,
-                done: false,
-              };
-              port.postMessage(response);
-              trace("server:response-sent", {
-                id,
-                moduleName,
-                methodName,
-                detail: { stream: true, done: false },
-              });
-            }
-            if (controller.signal.aborted) {
-              return;
-            }
-            const doneResponse: RpcResponse = {
-              type: "RPC_RESPONSE",
-              id,
-              stream: true,
-              done: true,
-            };
-            port.postMessage(doneResponse);
-            trace("server:response-sent", {
-              id,
-              moduleName,
-              methodName,
-              detail: { stream: true, done: true },
-            });
-          } else {
-            if (controller.signal.aborted) {
-              return;
-            }
-            const response: RpcResponse = {
-              type: "RPC_RESPONSE",
-              id,
-              result,
-            };
-            port.postMessage(response);
-            trace("server:response-sent", {
-              id,
-              moduleName,
-              methodName,
-              detail: { stream: false },
-            });
-          }
-        } catch (error) {
-          if (
-            controller.signal.aborted &&
-            isAbortError(error, controller.signal)
-          ) {
-            return;
-          }
-          trace("server:handler-error", {
-            id,
-            moduleName,
-            methodName,
-            detail: error instanceof Error ? error.message : String(error),
-          });
-          onError?.(error, {
-            moduleName,
-            methodName,
-          });
-          if (controller.signal.aborted) {
-            return;
-          }
-          const response: RpcResponse = {
-            type: "RPC_RESPONSE",
-            id,
-            ...serializeRpcError(error),
-          };
-          try {
-            port.postMessage(response);
-            trace("server:error-response-sent", {
-              id,
-              moduleName,
-              methodName,
-            });
-          } catch (e) {
-            trace("server:error-response-failed", {
-              id,
-              moduleName,
-              methodName,
-              detail: e instanceof Error ? e.message : String(e),
-            });
-            // Port likely disconnected/closed, ignore
-            // TODO: Maybe there's a better way to handle this
-          }
-        } finally {
-          trace("server:request-finished", {
-            id,
-            moduleName,
-            methodName,
-          });
-          port.onDisconnect.removeListener(disconnectListener);
-          // Note: Don't disconnect the port here! It causes a race condition where
-          // the port closes before the response message is delivered.
-          // The content script will clean up the port after receiving the response.
+          send({ stream: true, done: false, result: step.value });
         }
-      },
-    );
+      });
+
+      // Do not disconnect after sending. Chrome may still have a reply queued.
+      void Effect.runPromiseExit(respond, { signal }).then((exit) => {
+        cleanup();
+        trace("server:request-finished", context);
+        if (Exit.isSuccess(exit)) return;
+        const stream = iterator;
+        if (stream?.return) {
+          // A pending next() can delay return() even after the port closes.
+          void Effect.runPromise(
+            Effect.tryPromise({
+              try: () => stream.return!(),
+              catch: (error) => error,
+            }),
+          ).catch(report);
+        }
+        if (Cause.hasInterruptsOnly(exit.cause)) return;
+        const error = Cause.squash(exit.cause);
+        report(error);
+        if (!signal.aborted) {
+          try {
+            send(serializeRpcError(error));
+          } catch (sendError) {
+            report(sendError);
+          }
+        }
+      });
+    };
+    port.onMessage.addListener(receive);
+    port.onDisconnect.addListener(disconnect);
   };
 }

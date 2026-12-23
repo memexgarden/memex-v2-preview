@@ -1,15 +1,16 @@
+import { Effect, Result } from "effect";
 import type {
   RpcCallOptions,
   RpcTransport,
   RpcRequest,
   RpcEvent,
-  RemoteCall,
   RegisteredModule,
 } from "../../types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   getRpcAbortError,
-  isAbortError,
+  containsRpcSignal,
+  rejectedRemoteCall,
   isAbortSignal,
 } from "../web-extension-rpc";
 import {
@@ -56,6 +57,8 @@ export interface WebExtensionRpcTransportOptions {
 export class WebExtensionRpcTransport implements RpcTransport {
   registry: RpcTransport["registry"] = new Map();
 
+  private readonly activeCalls = new Set<() => void>();
+  private readonly activeServers = new Set<() => void>();
   private isListening = false;
   private fatalRuntimeChannelError: Error | null = null;
   private onConnectListener: ((port: chrome.runtime.Port) => void) | undefined;
@@ -96,6 +99,8 @@ export class WebExtensionRpcTransport implements RpcTransport {
   }
 
   destroy(): void {
+    for (const abort of this.activeCalls) abort();
+    for (const close of this.activeServers) close();
     if (this.onConnectListener) {
       chrome.runtime.onConnect.removeListener(this.onConnectListener);
       this.onConnectListener = undefined;
@@ -138,25 +143,16 @@ export class WebExtensionRpcTransport implements RpcTransport {
       error instanceof Error ? error : new Error(String(error));
   }
 
-  private createRejectedRemoteCall(error: Error): RemoteCall<unknown> {
-    const rejected = Promise.reject(error) as RemoteCall<unknown>;
-    void rejected.catch(() => undefined);
-    rejected[Symbol.asyncIterator] = () => ({
-      next: () => Promise.reject(error),
-      return: () => Promise.resolve({ value: undefined, done: true }),
-    });
-    return rejected;
-  }
-
   call: RpcTransport["call"] = (moduleName, methodName, args, options) => {
-    const candidateSignal = options?.signal;
-    const signal = isAbortSignal(candidateSignal) ? candidateSignal : undefined;
-    if (signal?.aborted) {
-      return this.createRejectedRemoteCall(getRpcAbortError(signal));
-    }
+    const caller = isAbortSignal(options?.signal) ? options.signal : undefined;
+    if (caller?.aborted) return rejectedRemoteCall(getRpcAbortError(caller));
     if (this.shouldShortCircuitRuntimeChannel(options)) {
-      return this.createRejectedRemoteCall(this.fatalRuntimeChannelError!);
+      return rejectedRemoteCall(this.fatalRuntimeChannelError!);
     }
+    if (containsRpcSignal(args))
+      return rejectedRemoteCall(
+        new TypeError("Pass AbortSignal in RPC call options"),
+      );
 
     const id = generateUUID();
     const request: RpcRequest = {
@@ -166,143 +162,120 @@ export class WebExtensionRpcTransport implements RpcTransport {
       methodName,
       args,
     };
-
     const maxRetries = options?.extraRetries ?? 3;
     const retryDelayMs = 1000;
-
-    let currentCleanup: (() => void) | undefined;
-    let currentGetNext: (() => Promise<IteratorResult<unknown>>) | undefined;
-    let getNextReadyResolve: () => void;
-    const getNextReady = new Promise<void>((resolve) => {
-      getNextReadyResolve = resolve;
-    });
-    let lastError: Error | undefined;
-
-    const finalPromise = new Promise((resolve, reject) => {
-      const rejectAborted = (err?: unknown) => {
-        const abortError =
-          (err instanceof Error ||
-            (typeof DOMException !== "undefined" &&
-              err instanceof DOMException)) &&
-          isAbortError(err, signal)
-            ? err
-            : getRpcAbortError(signal);
-        lastError = abortError;
-        currentGetNext = undefined;
-        getNextReadyResolve();
-        reject(abortError);
-      };
-
-      (async () => {
-        for (let attempt = 0; attempt <= maxRetries; attempt++) {
-          const { promise, sent, cleanup, getNext } =
-            startWebExtensionRpcCallAttempt({
-              request,
-              attempt,
-              tabId: options?.tabId,
-              signal,
-              timeoutMs:
-                options?.timeoutMs ??
-                this.options.defaultTimeoutMs ??
-                DEFAULT_TIMEOUT_MS,
-              trace: (phase, data) => this.trace(phase, data),
-            });
-          currentCleanup = cleanup;
-          currentGetNext = getNext;
-
-          try {
-            const result = await promise;
-            getNextReadyResolve();
-            resolve(result);
-            return;
-          } catch (err) {
-            if (signal?.aborted) {
-              rejectAborted(err);
-              return;
-            }
-            lastError = err as Error;
-            const errorMessage = getRpcTransportErrorMessage(err);
-            this.trace("attempt:failed", {
-              id,
-              moduleName,
-              methodName,
-              attempt,
-              detail: errorMessage,
-            });
-            const isTransient =
-              errorMessage.includes("disconnected port") ||
-              errorMessage.toLowerCase().includes(MISSING_RECEIVER_MESSAGE) ||
-              errorMessage.includes("message port closed");
-            // Only a connection failure proves non-delivery after postMessage returns.
-            const wasNotDelivered =
-              !sent || err instanceof RpcReceiverUnavailableError;
-
-            if (wasNotDelivered && isTransient && attempt < maxRetries) {
-              this.trace("attempt:retrying", {
-                id,
-                moduleName,
-                methodName,
-                attempt,
-                detail: { retryDelayMs, maxRetries },
-              });
-              await new Promise<void>((resolveDelay) => {
-                const onBackoffAbort = () => {
-                  clearTimeout(timer);
-                  resolveDelay();
-                };
-                const timer = setTimeout(() => {
-                  signal?.removeEventListener("abort", onBackoffAbort);
-                  resolveDelay();
-                }, retryDelayMs);
-                signal?.addEventListener("abort", onBackoffAbort, {
-                  once: true,
-                });
-              });
-              if (signal?.aborted) {
-                rejectAborted();
-                return;
-              }
-              continue;
-            }
-
-            this.maybeOpenRuntimeChannelCircuit(err, options);
-            this.options.onError?.(err, { moduleName, methodName });
-            getNextReadyResolve();
-            this.trace("attempt:rejected-final", {
-              id,
-              moduleName,
-              methodName,
-              attempt,
-              detail: errorMessage,
-            });
-            reject(err);
-            return;
-          }
-        }
-      })().catch(reject);
-    });
-
-    const hybrid = finalPromise as RemoteCall<unknown>;
-    hybrid[Symbol.asyncIterator] = () => {
-      // Iterator consumers receive failures from next(), not this Promise.
-      void finalPromise.catch(() => undefined);
-      // Note: Currently, retries only apply to the initial request.
-      // If a streaming connection fails halfway, it won't retry from the start.
-      return {
-        next: async () => {
-          await getNextReady;
-          if (currentGetNext) {
-            return currentGetNext();
-          }
-          throw lastError || new Error("RPC connection failed");
-        },
-        return: () => {
-          currentCleanup?.();
-          return Promise.resolve({ value: undefined, done: true });
-        },
-      };
+    const controller = new AbortController();
+    const { signal } = controller;
+    const abort = () => controller.abort(caller?.reason);
+    let closed = false;
+    const close = () => {
+      closed = true;
+      controller.abort();
     };
-    return hybrid;
+    const finish = () => {
+      if (!this.activeCalls.delete(abort)) return;
+      caller?.removeEventListener("abort", abort);
+    };
+    this.activeCalls.add(abort);
+    caller?.addEventListener("abort", abort, { once: true });
+
+    let current: ReturnType<typeof startWebExtensionRpcCallAttempt> | undefined;
+    const requestEffect = Effect.gen({ self: this }, function* () {
+      for (let attempt = 0; ; attempt++) {
+        const outcome = yield* Effect.result(
+          Effect.tryPromise({
+            try: () => {
+              current = startWebExtensionRpcCallAttempt({
+                request,
+                attempt,
+                tabId: options?.tabId,
+                signal,
+                timeoutMs:
+                  options?.timeoutMs ??
+                  this.options.defaultTimeoutMs ??
+                  DEFAULT_TIMEOUT_MS,
+                trace: (phase, data) => this.trace(phase, data),
+                onStreamEnd: finish,
+              });
+              return current.promise;
+            },
+            catch: (error) => error,
+          }),
+        );
+        if (Result.isSuccess(outcome)) return outcome.success;
+        const err = outcome.failure;
+        if (signal.aborted) return yield* Effect.fail(getRpcAbortError(signal));
+        const message = getRpcTransportErrorMessage(err);
+        this.trace("attempt:failed", {
+          id,
+          moduleName,
+          methodName,
+          attempt,
+          detail: message,
+        });
+        const transient =
+          message.includes("disconnected port") ||
+          message.toLowerCase().includes(MISSING_RECEIVER_MESSAGE) ||
+          message.includes("message port closed");
+        // Only a connection failure proves non-delivery after postMessage returns.
+        const undelivered =
+          !current?.sent || err instanceof RpcReceiverUnavailableError;
+        if (!undelivered || !transient || attempt >= maxRetries) {
+          this.maybeOpenRuntimeChannelCircuit(err, options);
+          this.options.onError?.(err, { moduleName, methodName });
+          return yield* Effect.fail(err);
+        }
+        this.trace("attempt:retrying", {
+          id,
+          moduleName,
+          methodName,
+          attempt,
+          detail: { retryDelayMs, maxRetries },
+        });
+        yield* Effect.sleep(retryDelayMs);
+      }
+    });
+
+    const first = Effect.runPromise(requestEffect, { signal })
+      .catch((error) => {
+        if (closed) return undefined;
+        throw signal.aborted ? getRpcAbortError(signal) : error;
+      })
+      .finally(() => {
+        if (!current?.streaming()) finish();
+      });
+
+    // The first response selects the successful attempt. Never retry a stream
+    // after handing its first chunk to the caller.
+    const done = { done: true, value: undefined } as const;
+    const iterator: AsyncIterableIterator<unknown> = {
+      [Symbol.asyncIterator]() {
+        void first.catch(() => undefined);
+        return this;
+      },
+      next: () =>
+        Effect.runPromise(
+          Effect.gen(function* () {
+            yield* Effect.tryPromise({
+              try: () => first,
+              catch: (error) => error,
+            });
+            if (closed || !current) return done;
+            return yield* Effect.tryPromise({
+              try: current.getNext,
+              catch: (error) => error,
+            });
+          }),
+        ).catch((error) => {
+          if (closed) return done;
+          throw error;
+        }),
+      return: () => {
+        close();
+        return Promise.resolve(done);
+      },
+    };
+    return Object.assign(first, iterator);
   };
 
   on: RpcTransport["on"] = (moduleName, event, handler) => {
@@ -378,6 +351,7 @@ export class WebExtensionRpcTransport implements RpcTransport {
   private setupListener() {
     this.onConnectListener = createWebExtensionRpcServerListener({
       portNamePrefix: RPC_CALL_PORT_NAME,
+      activeServers: this.activeServers,
       registry: this.registry,
       trace: (phase, data) => this.trace(phase, data),
       onError: this.options.onError,
