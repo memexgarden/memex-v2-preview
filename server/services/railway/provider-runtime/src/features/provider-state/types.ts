@@ -241,6 +241,7 @@ export interface TerminalEventParams {
   userId: string;
   executionId: string;
   sequence: number;
+  signal?: AbortSignal;
 }
 
 export interface AppendEventParams {
@@ -341,6 +342,7 @@ export interface AppendOnlyEventPublisher {
     userId: string,
     executionId: string,
     sequence: number,
+    signal?: AbortSignal,
   ): Promise<AiExecutionEvent[]>;
   subscribe(executionId: string, listener: EventListener): () => void;
 }
@@ -463,7 +465,7 @@ export interface AiRuntimeStorageInterface {
   getExecution(
     userId: string,
     executionId: string,
-    options?: { includeLastEventSequence?: boolean },
+    options?: { includeLastEventSequence?: boolean; signal?: AbortSignal },
   ): Promise<AiExecution>;
   updateExecution(params: UpdateExecutionParams): Promise<void>;
   startExecutionAttempt(
@@ -486,6 +488,7 @@ export interface AiRuntimeStorageInterface {
     userId: string,
     executionId: string,
     after: number,
+    signal?: AbortSignal,
   ): Promise<AiExecutionEvent[]>;
   hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean>;
   appendEvent(params: AppendEventParams): Promise<AiExecutionEvent>;

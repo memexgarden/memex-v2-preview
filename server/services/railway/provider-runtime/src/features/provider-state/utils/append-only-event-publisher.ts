@@ -248,11 +248,13 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
     userId: string,
     executionId: string,
     sequence: number,
+    signal?: AbortSignal,
   ): Promise<AiExecutionEvent[]> {
     const persisted = await this.storage.listEvents(
       userId,
       executionId,
       sequence,
+      signal,
     );
     const persistedSequences = new Set(
       persisted.map((event) => event.sequence),

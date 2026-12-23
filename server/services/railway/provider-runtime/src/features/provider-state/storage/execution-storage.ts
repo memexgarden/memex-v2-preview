@@ -71,14 +71,16 @@ export async function getExecution(
   db: SupabaseClient,
   userId: string,
   executionId: string,
-  options: { includeLastEventSequence?: boolean } = {},
+  options: { includeLastEventSequence?: boolean; signal?: AbortSignal } = {},
 ) {
-  const { data, error } = await db
+  const query = db
     .from("ai_runtime_executions")
     .select("*, ai_runtime_connections(capabilities)")
     .eq("id", executionId)
-    .eq("user_id", userId)
-    .single();
+    .eq("user_id", userId);
+  const { data, error } = await (
+    options.signal ? query.abortSignal(options.signal) : query
+  ).single();
   const row = requiredData(data, error);
   const connection = row.ai_runtime_connections as DatabaseRow | undefined;
   const execution = mapExecution(

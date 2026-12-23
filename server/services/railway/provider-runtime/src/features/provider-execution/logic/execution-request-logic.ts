@@ -154,7 +154,7 @@ export class ExecutionRequestLogic extends Logic<
   getExecution(
     userId: string,
     executionId: string,
-    options?: { includeLastEventSequence?: boolean },
+    options?: { includeLastEventSequence?: boolean; signal?: AbortSignal },
   ): Promise<AiExecution> {
     return this.deps.storage.getExecution(userId, executionId, options);
   }

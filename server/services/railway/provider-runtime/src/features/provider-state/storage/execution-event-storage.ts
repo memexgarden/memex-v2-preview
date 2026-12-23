@@ -15,11 +15,12 @@ export async function listEvents(
   userId: string,
   executionId: string,
   after: number,
+  signal?: AbortSignal,
 ) {
   const events: ReturnType<typeof mapEvent>[] = [];
   let cursor = after;
   while (true) {
-    const { data, error } = await db
+    const page = db
       .from("ai_runtime_events")
       .select("*")
       .eq("execution_id", executionId)
@@ -27,6 +28,7 @@ export async function listEvents(
       .gt("sequence", cursor)
       .order("sequence")
       .limit(EVENT_PAGE_SIZE);
+    const { data, error } = await (signal ? page.abortSignal(signal) : page);
     const rows = requiredData(data, error);
     for (const row of rows) {
       const event = mapEvent(row);
@@ -41,7 +43,8 @@ export async function hasTerminalEventThrough(
   db: SupabaseClient,
   params: TerminalEventParams,
 ): Promise<boolean> {
-  const { data, error } = await db
+  const { signal } = params;
+  const query = db
     .from("ai_runtime_events")
     .select("sequence")
     .eq("execution_id", params.executionId)
@@ -49,6 +52,7 @@ export async function hasTerminalEventThrough(
     .lte("sequence", params.sequence)
     .in("event_type", ["completed", "error"])
     .limit(1);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
   return requiredData(data, error).length > 0;
 }
 

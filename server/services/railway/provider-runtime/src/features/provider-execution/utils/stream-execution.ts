@@ -99,11 +99,11 @@ export function streamExecution(params: {
 
     const setup = Effect.gen(function* () {
       yield* Effect.tryPromise({
-        try: () =>
+        try: (signal) =>
           params.executionRequests.getExecution(
             params.userId,
             params.executionId,
-            { includeLastEventSequence: false },
+            { includeLastEventSequence: false, signal },
           ),
         catch: (error) => error,
       });
@@ -130,11 +130,12 @@ export function streamExecution(params: {
         (unsubscribe) => Effect.sync(() => unsubscribe()),
       );
       const replay = yield* Effect.tryPromise({
-        try: () =>
+        try: (signal) =>
           params.eventPublisher.listAfter(
             params.userId,
             params.executionId,
             params.after,
+            signal,
           ),
         catch: (error) => error,
       });
@@ -146,11 +147,12 @@ export function streamExecution(params: {
         replay.some(isTerminalEvent) ||
         (params.after > 0 &&
           (yield* Effect.tryPromise({
-            try: () =>
+            try: (signal) =>
               params.storage.hasTerminalEventThrough({
                 userId: params.userId,
                 executionId: params.executionId,
                 sequence: params.after,
+                signal,
               }),
             catch: (error) => error,
           })));

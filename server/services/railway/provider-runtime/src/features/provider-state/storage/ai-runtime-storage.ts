@@ -305,7 +305,7 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
   getExecution(
     userId: string,
     executionId: string,
-    options: { includeLastEventSequence?: boolean } = {},
+    options: { includeLastEventSequence?: boolean; signal?: AbortSignal } = {},
   ): Promise<AiExecution> {
     return getExecution(this.deps.db, userId, executionId, options);
   }
@@ -352,8 +352,9 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     userId: string,
     executionId: string,
     after: number,
+    signal?: AbortSignal,
   ): Promise<AiExecutionEvent[]> {
-    return listEvents(this.deps.db, userId, executionId, after);
+    return listEvents(this.deps.db, userId, executionId, after, signal);
   }
 
   hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean> {
