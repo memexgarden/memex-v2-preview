@@ -1,4 +1,5 @@
 import type { MediaTranscriptionResponse } from "~/features/media-transcription/types";
+import type { XaiSpeechToTextServiceInterface } from "./types";
 
 type XaiSpeechToTextWord = {
   word?: unknown;
@@ -22,15 +23,6 @@ type XaiSpeechToTextResponsePayload = {
   words?: unknown;
   segments?: unknown;
 };
-
-export interface XaiSpeechToTextServiceInterface {
-  transcribeMediaUrl(
-    url: string,
-    options?: {
-      language?: string;
-    },
-  ): Promise<MediaTranscriptionResponse>;
-}
 
 type XaiSpeechToTextServiceConfig = {
   apiKey: string;
@@ -188,7 +180,7 @@ function mapProviderSegmentsToSegments(
     );
 }
 
-export function normalizeXaiSpeechToTextResponse(
+function normalizeXaiSpeechToTextResponse(
   payload: unknown,
 ): MediaTranscriptionResponse {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -249,8 +241,10 @@ function createAbortController(timeoutMs: number): {
   };
 }
 
+type XaiSpeechToTextServiceDeps = XaiSpeechToTextServiceConfig;
+
 export class XaiSpeechToTextService implements XaiSpeechToTextServiceInterface {
-  constructor(private readonly config: XaiSpeechToTextServiceConfig) {}
+  constructor(private readonly deps: XaiSpeechToTextServiceDeps) {}
 
   async transcribeMediaUrl(
     url: string,
@@ -258,12 +252,12 @@ export class XaiSpeechToTextService implements XaiSpeechToTextServiceInterface {
       language?: string;
     },
   ): Promise<MediaTranscriptionResponse> {
-    if (!this.config.apiKey?.trim()) {
+    if (!this.deps.apiKey?.trim()) {
       throw new Error("Missing XAI_API_KEY");
     }
 
     const timeoutMs =
-      this.config.requestTimeoutMs ?? DEFAULT_XAI_STT_REQUEST_TIMEOUT_MS;
+      this.deps.requestTimeoutMs ?? DEFAULT_XAI_STT_REQUEST_TIMEOUT_MS;
     const requestAbortController = createAbortController(timeoutMs);
     const formData = new FormData();
     formData.set("url", url);
@@ -274,11 +268,11 @@ export class XaiSpeechToTextService implements XaiSpeechToTextServiceInterface {
 
     try {
       const response = await fetch(
-        this.config.endpointUrl ?? DEFAULT_XAI_STT_ENDPOINT_URL,
+        this.deps.endpointUrl ?? DEFAULT_XAI_STT_ENDPOINT_URL,
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${this.config.apiKey}`,
+            Authorization: `Bearer ${this.deps.apiKey}`,
           },
           body: formData,
           signal: requestAbortController.signal,

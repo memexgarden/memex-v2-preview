@@ -152,6 +152,46 @@ finish after cleanup, such as discarding a draft after confirmed deletion, in a
 disable comment. `pnpm run lint` denies warnings, so each report needs a guard
 or an explained disable.
 
+The rule checks each client class that extends `Logic`, `LogicPlugin` or a class
+whose name ends with `Logic`. In `ui/` folders it also checks a class with
+another base class that extends `Logic` in the project. It follows the base
+class through imports, path aliases and re-exports, so a new base class needs no
+setting. In other folders, such as `logic/`, it does not follow the base class,
+because a background Logic has no page that closes. It cannot follow a base
+class from an outside package or a call such as `extends withRpc(Logic)`.
+
+A UI Logic can delegate async work to an operation function in another file.
+Keep that file in `ui/` with the Logic. The rule checks such a function in the
+same way as the class, also when it is in `utils/`. The function must take the
+signal explicitly, as a `signal` parameter, a `signal` property or
+`getSignal()`. The rule finds outside calls by the names `deps`, `inputs`,
+`currentInputs`, `getInputs()` and `events`, so keep these names. It also
+reports a function that takes `setState`, `getState`, `currentInputs` or
+`getInputs()` without the signal, when that function calls outside the Logic
+after a wait. A function that takes only `deps` is not checked.
+
+The example shows existing Promise code moved out of a Logic. New async work
+follows [Effect for async work](code-architecture.md#effect-for-async-work). In
+an operation function that returns an Effect, the rule checks the calls after a
+`yield*` in `Effect.gen`. It does not follow a wait from one Effect callback
+into another, for example from `Effect.tryPromise` into a later
+`Effect.flatMap`. Waits inside one callback are still checked.
+
+```ts
+export async function searchTags(
+  ctx: Pick<TagPickerContext, "deps" | "setState" | "getSignal">,
+  query: string,
+): Promise<void> {
+  const signal = ctx.getSignal();
+  const results = await ctx.deps.tags.search({ query });
+  if (signal.aborted) {
+    return;
+  }
+  ctx.deps.recentSearches.add(query);
+  ctx.setState({ results });
+}
+```
+
 ## Global UI state
 
 `GlobalLogicProvider` in `main.tsx` owns `GlobalLogic` from

@@ -1,9 +1,8 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
-import { isDurationPricedVideo } from "@app/common/features/entitlements/constants";
-import type {
-  FunctionHandlerDeps,
-  TranscribeSavedContentMedia,
-} from "../../../functions/types";
+import { isDurationPricedVideo } from "@app/common/features/core/utils/billing/content-save-prices";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { TranscribeSavedContentMedia } from "../../core/handlers/page-interactions-workflow-types";
 import { mediaEntryHasStoredTranscript } from "../utils/has-stored-transcript";
 import { getMediaDurationMs } from "../utils/media-transcription-processing-queue";
 
@@ -136,14 +135,19 @@ function getTranscriptionDurationMs(
     : undefined;
 }
 
-export class SavedContentMediaLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-      hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodies"];
-      selfHosted: boolean;
-    },
-  ) {}
+type SavedContentMediaLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodies"];
+  selfHosted: boolean;
+};
+
+export class SavedContentMediaLogic extends Logic<
+  SavedContentMediaLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SavedContentMediaLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async transcribeAndPersistContentMedia(params: {
     userId: string | null;

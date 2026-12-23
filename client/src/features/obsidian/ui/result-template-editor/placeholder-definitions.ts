@@ -1,4 +1,4 @@
-import type { ResultTemplateMetadata } from "@app/common/features/result-templates";
+import type { ResultTemplateMetadata } from "@app/common/features/result-templates/types";
 import type { TemplatePlaceholderDefinition } from "../../../../../touchpoints/obsidian/pull-import-definitions";
 
 export function mergePlaceholderDefinitions(

@@ -8,14 +8,16 @@ import {
   type OverlayEnvironmentOptions,
 } from "./environment";
 import { OverlayBackdrop } from "./backdrop";
+import {
+  canRestoreFocus,
+  containsFocus,
+  readFocusSession,
+  type OverlayFocusSession,
+} from "./focus";
+import { collectFrameDocuments } from "./frames";
 import type { Placement, Strategy } from "./placement";
 export { OverlayRegistryLogic, type OverlayRegistry } from "./registry-logic";
-export {
-  getOverlayPosition,
-  type Placement,
-  type OverlayPlacement,
-  type Strategy,
-} from "./placement";
+export { getOverlayPosition, type Placement } from "./placement";
 
 export interface OverlayOptions extends OverlayEnvironmentOptions {
   isOpen?: boolean;
@@ -67,27 +69,6 @@ interface OpenChangeDetails {
 
 const openOverlays: OverlayLogic[] = [];
 const dismissedEvents = new WeakSet<Event>();
-
-function getActiveElement(root: Document | ShadowRoot): Element | null {
-  let element = root.activeElement;
-  while (element?.shadowRoot?.activeElement)
-    element = element.shadowRoot.activeElement;
-  return element;
-}
-
-function containsFocus(container: Element, element: Element): boolean {
-  if (container.contains(element)) return true;
-  const root = element.getRootNode();
-  return "host" in root && containsFocus(container, (root as ShadowRoot).host);
-}
-
-interface OverlayFocusSession {
-  opener: HTMLElement;
-  root: Document | ShadowRoot;
-  popup: HTMLElement | null;
-  allowed: boolean;
-  closing?: boolean;
-}
 
 export class OverlayLogic extends Logic<
   object & { initialInputs: OverlayDependencies },
@@ -263,16 +244,8 @@ export class OverlayLogic extends Logic<
   };
 
   private syncFrameEscape = (): void => {
-    const documents = new Set<Document>();
+    let documents = new Set<Document>();
     let frameRoot: Document | ShadowRoot | HTMLElement | null = null;
-    const collectFrames = (root: ParentNode): void => {
-      for (const frame of root.querySelectorAll("iframe")) {
-        const frameDocument = frame.contentDocument;
-        if (!frameDocument || documents.has(frameDocument)) continue;
-        documents.add(frameDocument);
-        collectFrames(frameDocument);
-      }
-    };
     if (
       this.connected &&
       this.focusOpen &&
@@ -286,8 +259,7 @@ export class OverlayLogic extends Logic<
           : this.state.surface === "owned"
             ? this.popupElement.ownerDocument
             : this.popupElement;
-      collectFrames(frameRoot);
-      collectFrames(this.popupElement);
+      documents = collectFrameDocuments([frameRoot, this.popupElement]);
     }
     if (frameRoot !== this.frameRoot) {
       this.frameRoot?.removeEventListener("load", this.onFrameLoad, true);
@@ -334,65 +306,21 @@ export class OverlayLogic extends Logic<
    * anchor, and when the popup mounts.
    */
   private captureFocus(element: HTMLElement | OverlayEnvironmentAnchor): void {
-    const ownerDocument = element.ownerDocument;
     if (
       this.focusSession ||
       this.currentInputs.isOpen === false ||
-      !this.state.open ||
-      !ownerDocument
+      !this.state.open
     )
       return;
-    const node = element.getRootNode();
-    const root = "host" in node ? (node as ShadowRoot) : ownerDocument;
-    const documentActiveElement = getActiveElement(ownerDocument);
-    const opener =
-      "host" in root && documentActiveElement === root.host
-        ? getActiveElement(root)
-        : documentActiveElement;
-    if (
-      !opener ||
-      opener === ownerDocument.body ||
-      opener === ownerDocument.documentElement ||
-      !("focus" in opener) ||
-      (this.popupElement && containsFocus(this.popupElement, opener))
-    )
-      return;
-    const { environmentAnchor } = this.currentInputs;
-    const container = resolveOverlayPortalContainer(
-      this.currentInputs,
-      environmentAnchor,
-    );
-    const surface = resolveOverlaySurface(
-      container,
-      this.currentInputs,
-      environmentAnchor,
-    );
-    // The element the Memex React root renders into, when it is not a
-    // shadow root: focus inside it is Memex UI, not the host page.
-    const triggerAnchor = this.getTriggerAnchor();
-    const uiRegion =
-      triggerAnchor?.nodeType === 1 ? (triggerAnchor as Element) : null;
-    const owned =
-      ("host" in root && opener.getRootNode() === root) ||
-      (uiRegion != null &&
-        uiRegion !== ownerDocument.body &&
-        uiRegion !== ownerDocument.documentElement &&
-        containsFocus(uiRegion, opener)) ||
-      opener.closest(
-        "[data-memex-button], [data-memex-overlay], [data-memex-popout], [data-memex-popout-portal-root], #memex-in-page-ui-host",
-      ) != null;
-    const event = ownerDocument.defaultView?.event;
-    const keyboardOpened =
-      event?.isTrusted &&
-      (event.type === "keydown" ||
-        event.type === "keyup" ||
-        (event.type === "click" && "detail" in event && event.detail === 0));
-    this.focusSession = {
-      opener: opener as HTMLElement,
-      root,
+    const session = readFocusSession({
+      element,
       popup: this.popupElement,
-      allowed: surface === "owned" || owned || Boolean(keyboardOpened),
-    };
+      triggerAnchor: this.getTriggerAnchor(),
+      options: this.currentInputs,
+      environmentAnchor: this.currentInputs.environmentAnchor,
+    });
+    if (!session) return;
+    this.focusSession = session;
     this.pointerDismissal = false;
   }
 
@@ -406,26 +334,9 @@ export class OverlayLogic extends Logic<
       this.focusSession = null;
       this.pointerDismissal = false;
       if (
-        !session.allowed ||
-        !session.popup ||
         this.currentInputs.restoreFocus === false ||
         !this.state.restoreFocus ||
-        !session.opener.isConnected
-      )
-        return;
-      const ownerDocument = session.opener.ownerDocument;
-      if (!ownerDocument.hasFocus()) return;
-      const activeElement = getActiveElement(ownerDocument);
-      const rootActiveElement = getActiveElement(session.root);
-      const active =
-        "host" in session.root && activeElement === session.root.host
-          ? (rootActiveElement ?? activeElement)
-          : activeElement;
-      if (
-        active &&
-        active !== ownerDocument.body &&
-        active !== ownerDocument.documentElement &&
-        !containsFocus(session.popup, active)
+        !canRestoreFocus(session)
       )
         return;
       if (
@@ -433,7 +344,8 @@ export class OverlayLogic extends Logic<
           (overlay) =>
             overlay !== this &&
             overlay.popupElement?.isConnected &&
-            overlay.popupElement.ownerDocument === ownerDocument &&
+            overlay.popupElement.ownerDocument ===
+              session.opener.ownerDocument &&
             !containsFocus(overlay.popupElement, session.opener),
         )
       )

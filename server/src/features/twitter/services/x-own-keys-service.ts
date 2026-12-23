@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { buildOAuth1AuthorizationHeader } from "../../../utils/oauth1-authorization-header";
+import { buildOAuth1AuthorizationHeader } from "../../core/utils/oauth1-authorization-header";
 import {
   XOwnKeysUnavailableError,
   type XOwnKeys,

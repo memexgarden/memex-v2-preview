@@ -1,4 +1,4 @@
-import type { UITheme } from "@/utils/ui-theme-bootstrap";
+import type { UITheme } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 
 function readThemeFromClassList(classList: DOMTokenList): UITheme | null {
   if (classList.contains("theme-light")) {

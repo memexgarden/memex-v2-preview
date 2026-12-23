@@ -1,15 +1,15 @@
 import { Effect } from "effect";
-import { lazySearchResultCards } from "@/ui-scripts/lazy-ui-modules";
+import { lazySearchResultCards } from "@/features/core/live/ui/lazy-ui-modules";
 import type {
   GridCardHeightModelContext,
   GridCardHeightResult,
-} from "./grid-card-height-model";
+} from "./grid-card-height-types";
 import type { SearchResultEntity } from "./logic";
 
 export type {
   GridCardHeightModelContext,
   GridCardHeightResult,
-} from "./grid-card-height-model";
+} from "./grid-card-height-types";
 
 type GridCardHeightModelModule = typeof import("./grid-card-height-model");
 
@@ -83,7 +83,7 @@ export const computeLoadedGridResultCardHeight = (
   loadedGridCardHeightModel?.computeGridResultCardHeight(entity, context) ??
   null;
 
-export const warmLoadedGridCardHeights = (
+const warmLoadedGridCardHeights = (
   entities: ReadonlyArray<SearchResultEntity>,
   getContext: (entity: SearchResultEntity) => GridCardHeightModelContext,
 ): void => {

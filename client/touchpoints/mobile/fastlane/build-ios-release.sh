@@ -9,7 +9,7 @@ signing_dir="${RUNNER_TEMP:-/tmp}/ios-signing-$$"
 
 cleanup() {
   rm -rf "$signing_dir"
-  rm -f "$mobile_root/credentials.json" "$mobile_root/certs/certificate.pem"
+  rm -f "$mobile_root/credentials.json"
 }
 trap cleanup EXIT
 
@@ -23,12 +23,6 @@ printf '%s' "$IOS_DISTRIBUTION_CERT_P12_BASE64" | base64 --decode > "$signing_di
 printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$signing_dir/memex.mobileprovision"
 printf '%s' "$IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$signing_dir/share-extension.mobileprovision"
 chmod 600 "$signing_dir"/*
-
-# Store builds trust only updates signed with the matching private key.
-: "${EXPO_UPDATES_CODE_SIGNING_CERTIFICATE:?Missing EXPO_UPDATES_CODE_SIGNING_CERTIFICATE}"
-mkdir -p "$mobile_root/certs"
-printf '%s\n' "$EXPO_UPDATES_CODE_SIGNING_CERTIFICATE" > "$mobile_root/certs/certificate.pem"
-chmod 600 "$mobile_root/certs/certificate.pem"
 
 SIGNING_DIR="$signing_dir" CREDENTIALS_PATH="$mobile_root/credentials.json" node -e '
   const fs = require("node:fs");

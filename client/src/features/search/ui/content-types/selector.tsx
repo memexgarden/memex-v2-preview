@@ -4,26 +4,26 @@ import type {
   ContentTypeRenderParams,
   ContentTypeRenderSpec,
 } from "./render-spec";
-import { ExtUIContextType } from "@/ui-scripts/types";
-import { type MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
+import { type MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import {
   PageEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { getContentEntityUrl } from "@/utils/page-interactions";
-import { getPublicImageUrl } from "@/utils/image-url";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
 import { useLayoutEffect } from "react";
-import { getViewerUrlForContentEntity } from "@/utils/open-in-viewer";
-import { MemexStaticContent } from "@/ui-scripts/ui-capabilities";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { getViewerUrlForContentEntity } from "@/features/core/utils/open-in-viewer";
+import { MemexStaticContent } from "@/features/core/live/ui/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import {
   FAVICON_IMAGE_CACHE_TTL_MS,
   getFaviconCandidateSources,
-} from "../../utils";
+} from "../../utils/search-snippets";
 import { resolveEntityFromCache } from "../result-cards/logic";
 import {
   useBrowseResultReferenceCache,
@@ -31,8 +31,8 @@ import {
 } from "../result-cards/search-result-details";
 import type { ResultCardViewMode } from "../result-cards/logic";
 import { HighlightedText } from "../result-cards/utils";
-import { CachedImage } from "./image";
-import { FileTextIcon, GlobeIcon } from "@/features/icons";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
+import { FileTextIcon, GlobeIcon } from "@/features/icons/ui";
 
 const ReferenceHeaderFaviconLoadingFallback = () => (
   <GlobeIcon size="18px" className="shrink-0 opacity-45" />
@@ -88,9 +88,7 @@ const ReferenceHeaderIcon = ({
 };
 const selectorReferenceContentCache = new Map<string, JSONContent>();
 
-export const useStableSelectorReferenceContent = (
-  selectorId: string,
-): JSONContent => {
+const useStableSelectorReferenceContent = (selectorId: string): JSONContent => {
   const cached = selectorReferenceContentCache.get(selectorId);
   if (cached != null) {
     return cached;
@@ -115,7 +113,7 @@ export const useStableSelectorReferenceContent = (
   selectorReferenceContentCache.set(selectorId, content);
   return content;
 };
-export const SelectorContent = ({
+const SelectorContent = ({
   entity,
   query = "",
   contentEntitiesById,

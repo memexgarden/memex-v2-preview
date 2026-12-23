@@ -1,0 +1,217 @@
+import { mergeContentReferences } from "./merge-content-references";
+import type { OperationContext } from "./operation-context";
+import { getPublicTokenReadCallOptions } from "./public-token-read-call-options";
+import { requireCurrentUserId } from "./require-current-user-id";
+import { normalizeContentReferencesForClient } from "./save-content-output";
+
+export async function getReferencesForContentId(
+  ctx: OperationContext,
+  {
+    contentId,
+    contentIds,
+    publicNoteId,
+    publicToken,
+    sharedResourceId,
+    mode,
+    noteAuthorScope = "all",
+    includeRelationships = false,
+  }: {
+    contentId: string;
+    contentIds?: string[];
+    publicNoteId?: string;
+    publicToken?: string;
+    sharedResourceId?: string;
+    mode?: "content-notes" | "annotation-relationships";
+    noteAuthorScope?: "own" | "shared" | "all";
+    includeRelationships?: boolean;
+  },
+) {
+  if (publicToken?.trim() || publicNoteId?.trim()) {
+    return normalizeContentReferencesForClient(
+      await ctx.deps.services.cloudFunctions.callFunction(
+        "get-references-for-content-id",
+        {
+          contentId,
+          publicToken,
+          publicNoteId,
+          sharedResourceId,
+          mode,
+          ...(includeRelationships ? { includeRelationships } : {}),
+        },
+        publicNoteId?.trim()
+          ? { skipJwtCheck: true }
+          : getPublicTokenReadCallOptions(publicToken),
+      ),
+    );
+  }
+
+  if (!(await ctx.deps.services.auth.getCurrentUser())?.uid) {
+    if (sharedResourceId?.trim()) {
+      return normalizeContentReferencesForClient(
+        await ctx.deps.services.cloudFunctions.callFunction(
+          "get-references-for-content-id",
+          {
+            contentId,
+            publicToken,
+            sharedResourceId,
+            mode,
+            ...(includeRelationships ? { includeRelationships } : {}),
+          },
+        ),
+      );
+    }
+    throw new Error("User ID is required");
+  }
+
+  if (mode === "annotation-relationships") {
+    return normalizeContentReferencesForClient(
+      await ctx.deps.storage.pageInteractions.getAnnotationRelationshipContext(
+        contentIds ?? [contentId],
+      ),
+    );
+  }
+
+  if (noteAuthorScope === "own") {
+    return normalizeContentReferencesForClient(
+      await ctx.deps.storage.pageInteractions.getCurrentUserPageAnnotations(
+        contentIds ?? [contentId],
+        {
+          includeRelationships,
+          currentContentEntityId: contentId,
+        },
+      ),
+    );
+  }
+
+  if (noteAuthorScope === "shared") {
+    return normalizeContentReferencesForClient(
+      await ctx.deps.storage.pageInteractions.getSocialPageAnnotations(
+        contentIds ?? [contentId],
+        { includeRelationships },
+      ),
+    );
+  }
+
+  const ownReferences =
+    await ctx.deps.storage.pageInteractions.getCurrentUserPageAnnotations(
+      contentIds ?? [contentId],
+      {
+        includeRelationships,
+        currentContentEntityId: contentId,
+      },
+    );
+  const sharedReferences =
+    await ctx.deps.storage.pageInteractions.getSocialPageAnnotations(
+      contentIds ?? [contentId],
+      { includeRelationships },
+    );
+
+  return normalizeContentReferencesForClient(
+    mergeContentReferences([ownReferences, sharedReferences]),
+  );
+}
+
+export async function getAnnotationRepliesForContentId(
+  ctx: OperationContext,
+  { contentId }: { contentId: string },
+) {
+  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
+  if (!userId) {
+    throw new Error("User ID is required");
+  }
+
+  return normalizeContentReferencesForClient(
+    await ctx.deps.storage.pageInteractions.getAnnotationRepliesForLibraryEntry(
+      userId,
+      contentId,
+    ),
+  );
+}
+
+export async function getReferencedContentForContentId(
+  ctx: OperationContext,
+  {
+    contentId,
+    publicNoteId,
+    publicToken,
+    sharedResourceId,
+  }: {
+    contentId: string;
+    publicNoteId?: string;
+    publicToken?: string;
+    sharedResourceId?: string;
+  },
+) {
+  if (publicToken?.trim() || publicNoteId?.trim() || sharedResourceId?.trim()) {
+    return normalizeContentReferencesForClient(
+      await ctx.deps.services.cloudFunctions.callFunction(
+        "get-referenced-content-for-content-id",
+        {
+          contentId,
+          publicNoteId,
+          publicToken,
+          sharedResourceId,
+        },
+        publicNoteId?.trim()
+          ? { skipJwtCheck: true }
+          : getPublicTokenReadCallOptions(publicToken),
+      ),
+    );
+  }
+
+  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
+  if (!userId) {
+    throw new Error("User ID is required");
+  }
+  return normalizeContentReferencesForClient(
+    await ctx.deps.storage.pageInteractions.getReferencedContentForUserLibraryEntry(
+      userId,
+      contentId,
+    ),
+  );
+}
+
+export async function getUserProfilesByIds(
+  ctx: OperationContext,
+  params: { userIds: string[] },
+) {
+  return ctx.deps.services.cloudFunctions.callFunction(
+    "get-user-profiles-by-ids",
+    {
+      userIds: params.userIds,
+    },
+  );
+}
+
+export async function createReferenceBetweenContentEntities(
+  ctx: OperationContext,
+  {
+    sourceContentId,
+    targetContentId,
+  }: {
+    sourceContentId: string;
+    targetContentId: string;
+  },
+) {
+  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
+  if (!userId) {
+    throw new Error("User ID is required");
+  }
+
+  return ctx.deps.storage.pageInteractions.createReferenceBetweenUserLibraryEntriesByContentId(
+    userId,
+    sourceContentId,
+    targetContentId,
+  );
+}
+
+export async function getChatThreadsForContentId(
+  ctx: OperationContext,
+  { contentId }: { contentId: string },
+) {
+  const userId = await requireCurrentUserId(ctx.deps);
+  return ctx.deps.storage.pageInteractions.getChatThreadsForContentId(
+    userId,
+    contentId,
+  );
+}

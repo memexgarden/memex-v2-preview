@@ -1,10 +1,10 @@
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Button } from "@/features/core/ui/coss/button";
 import { Tile } from "@/features/core/ui/project-registry/tile/tile";
-import { CheckIcon, CopyIcon } from "@/features/icons";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { CheckIcon, CopyIcon } from "@/features/icons/ui";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { useWebsiteDependencies } from "../../../website-dependencies";
 import {
   ConnectAgentLogic,

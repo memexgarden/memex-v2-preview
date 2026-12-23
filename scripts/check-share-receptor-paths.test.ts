@@ -42,7 +42,7 @@ test("allows covered features, core, ui-theme, and type-only imports", () => {
       "// import { ignored } from '@/features/dashboard/ui';",
     ].join("\n"),
     "client/src/features/mobile-saved-page/ui/index.tsx": [
-      'import { bridge } from "@app/common/features/mobile-saved-page/bridge-protocol";',
+      'import { bridge } from "@app/common/features/mobile-saved-page/utils/bridge-protocol";',
       'import { helper } from "../mobile-bottom-sheet/ui/sheet-button";',
       "export const MobileSavedPage = () => [bridge, helper];",
     ].join("\n"),

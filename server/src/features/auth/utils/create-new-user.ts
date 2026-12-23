@@ -1,50 +1,24 @@
-import { getEnv, isEmulator, requireEnv } from "../../../utils/env";
+import { getEnv, isEmulator } from "../../core/utils/env";
 import jwt from "jsonwebtoken";
 import { UserDoc } from "@app/common/features/users/types";
 import {
   SPECIAL_TAG_TYPES,
   SPECIAL_TAG_TYPE_TO_NAME,
-} from "@app/common/features/page-interactions/constants";
-import { DEFAULT_SPACE_BETWEEN } from "@app/common/utils/item-ordering";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import { createInitialOnboardingPath } from "@app/common/features/onboarding/utils";
-import { BackendStorageModules } from "../../../storage/types";
-import { BackendServicesModules } from "../../../services/types";
+} from "@app/common/features/content-tags/types";
+import { DEFAULT_SPACE_BETWEEN } from "@app/common/features/core/utils/item-ordering";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
+import {
+  BackendStorageModules,
+  BackendServicesModules,
+} from "../../core/types";
 import type { User } from "@supabase/supabase-js";
-import { getPublicAssetUrl } from "~/utils/image-url";
-import type { BackgroundFunctionTaskTracker } from "../../../functions/types";
-import type { UsersWorkflow } from "../../users/types";
-import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/entitlements/constants";
-import type { GrantV1Subscriber } from "../../entitlements/types";
-
-export interface InitializeUserInput {
-  grantV1Subscriber: GrantV1Subscriber;
-  storage: BackendStorageModules;
-  services: BackendServicesModules;
-  email: string;
-  userId?: string;
-  now: number;
-  name?: string;
-  picture?: string | null;
-  password?: string;
-  likelyTimeZone?: string | null;
-  likelyTimeZoneSource?: string | null;
-  signupIpAddress?: string | null;
-  signupIpAddressSource?: string | null;
-  isClaimablePlaceholder?: boolean;
-  xProfileSetup?: {
-    apply: UsersWorkflow["xProfileSetup"]["apply"];
-    providerId?: string | null;
-    providerToken?: string | null;
-    twitterHandle?: string | null;
-    twitterUserId?: string | null;
-    runInline?: boolean;
-  };
-  backgroundTaskTracker?: BackgroundFunctionTaskTracker;
-}
+import { getPublicAssetUrl } from "~/features/core/utils/image-url";
+import type { BackgroundFunctionTaskTracker } from "../../core/handlers/types";
+import type { InitializeUserInput } from "../types";
+import { NEW_USER_TRIAL_USAGE_BALANCE_MICROS } from "@app/common/features/usage-pricing/types";
 
 const ROOT_FOLDER_NAME = "Root";
-export const FEATUREBASE_ANONYMOUS_USER_NAME = "Anonymous User";
 const AVATAR_ASSET_BASE_PATH = "images/avatars/memex";
 
 function normalizeDisplayName(name?: string | null): string | null {
@@ -610,17 +584,6 @@ export async function initializeUser(
   });
 
   return user;
-}
-
-export function generateFeaturebaseJWT(
-  userId: string,
-  email: string,
-  name: string | null,
-  picture: string | null,
-): string {
-  const jwtSecret = requireEnv("FEATUREBASE_JWT_SECRET");
-
-  return signFeaturebaseJWT(userId, email, name, picture, jwtSecret);
 }
 
 function generateOptionalFeaturebaseJWT(

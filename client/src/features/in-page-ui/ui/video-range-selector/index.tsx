@@ -12,7 +12,7 @@ import {
   type VideoRangeSelectorInputs,
 } from "./video-range-selector-logic";
 import { PlaybackTimeField } from "./playback-time-field";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 
 const HIDE_TRACK_INDICATOR = "*:*:*:first:hidden";
 

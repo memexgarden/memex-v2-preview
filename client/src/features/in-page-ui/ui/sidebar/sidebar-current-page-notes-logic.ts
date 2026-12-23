@@ -4,7 +4,7 @@ import {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
   resolveUserLibraryIdByAnyId,
-} from "@/ui-scripts/content-entity-cache";
+} from "@/features/core/utils/content-entity-cache";
 import type { SidebarLogicDependencies } from "./logic-state";
 
 type GlobalLogic = SidebarLogicDependencies["globalLogic"];

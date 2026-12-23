@@ -1,6 +1,6 @@
 import { LocalStorageServiceInterface } from "@/features/local-storage/services/types";
 import { type DashboardViewType } from "./get-dashboard-view-state";
-import { type DashboardRouteStateCache } from "../state-cache";
+import { type DashboardRouteStateCache } from "./state-cache";
 import {
   type DashboardInitialActiveSidebarState,
   type PersistedDashboardSurfaceLayoutState,
@@ -12,8 +12,11 @@ import {
   resolvePersistedDashboardActiveSidebarMode,
   resolvePersistedDashboardActiveSidebarState,
   resolvePersistedDashboardSurfaceLayoutState,
-} from "../ui/dashboard-logic";
-import type { ExtUIContextType, DashboardRoute } from "@/ui-scripts/types";
+} from "./dashboard-persisted-layout";
+import type {
+  ExtUIContextType,
+  DashboardRoute,
+} from "@/features/core/live/ui/types";
 import {
   DASHBOARD_ACTION_BAR_WIDTH,
   DASHBOARD_SIDE_COLUMN_MIN_WIDTH,
@@ -21,7 +24,7 @@ import {
   DASHBOARD_SIDE_COLUMN_DEFAULT_WIDTH,
 } from "./dashboard-layout-constants";
 import { type DashboardActionMode } from "./dashboard-overlay-meta";
-import type { DashboardPageLocalStorage } from "../storage/page-local-storage";
+import type { PageLocalStorageInterface } from "../storage/types";
 
 export function getDashboardViewportSize(params: {
   deviceInfo: ExtUIContextType["globalState"]["deviceInfo"];
@@ -214,7 +217,7 @@ export async function readLegacyDashboardInitialState(
 }
 /** Reads the same legacy values synchronously from the page's localStorage. */
 export function readLegacyDashboardInitialStateSync(
-  storage: DashboardPageLocalStorage,
+  storage: PageLocalStorageInterface,
 ): LegacyDashboardInitialState {
   return resolveLegacyDashboardInitialState({
     activeSidebarValue: storage.getItem(DASHBOARD_ACTIVE_SIDEBAR_STORAGE_KEY),

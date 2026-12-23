@@ -11,8 +11,8 @@ import {
   DialogPrimitive,
 } from "@/features/core/ui/coss/dialog";
 import { Button } from "@/features/core/ui/coss/button";
-import type { DashboardDisplayContext } from "../../action-bar/layout";
-import { FileIcon, ForwardIcon } from "@/features/icons";
+import type { DashboardDisplayContext } from "../../utils/action-bar-layout";
+import { FileIcon, ForwardIcon } from "@/features/icons/ui";
 
 export function DashboardFileDropOverlay(props: {
   isDragActive: boolean;

@@ -24,6 +24,8 @@ to lower-level tests.
   Put authentication and unrelated prerequisites in domain helpers in
   `fixtures.ts`. Never seed
   the result or perform the tested action there.
+- Replay each [external API](../../../docs/agents/testing.md#external-apis)
+  that the workflow calls. Never let the app under test call a live provider.
 
 ## Write the scenarios and update the manifest
 

@@ -1,6 +1,6 @@
 import { type FunctionHandlerDeps } from "./save-content-entity-shared";
 
-import { getReturnedContentEntityId } from "./get-returned-content-entity-id";
+import { getReturnedContentEntityId } from "~/features/core/utils/get-returned-content-entity-id";
 import { getContentEntityById } from "./get-content-entity-by-id";
 
 export async function resolveReferenceIdForSave(params: {

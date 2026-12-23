@@ -1,6 +1,6 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { classifySharedInviteError } from "@/features/sharing/utils/shared-invite-error";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
 export type SharedInviteRouteDeps = {
   inviteToken?: string;

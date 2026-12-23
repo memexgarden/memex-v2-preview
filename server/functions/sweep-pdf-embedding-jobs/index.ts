@@ -3,7 +3,7 @@ import {
   type WrapperDeps,
   type WrapperOptions,
 } from "../_shared/wrapper.ts";
-import { backgroundWorkerServiceAuth } from "~/functions/background-worker-service-auth.ts";
+import { backgroundWorkerServiceAuth } from "~/features/core/utils/background-worker-service-auth.ts";
 import {
   PdfEmbeddingSweepLogic,
   type SweepPdfEmbeddingJobsInput,

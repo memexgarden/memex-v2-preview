@@ -1,16 +1,7 @@
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import {
-  KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE,
-  KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE,
-} from "@/features/kindle-import/messages";
-import type { KindleImportBridgeServiceInterface } from "../services/import-bridge";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { KindleImportBridgeServiceInterface } from "../services/types";
 
 export const KINDLE_IMPORT_DEFAULT_SYNCS_PER_DAY = 4;
-export { KINDLE_IMPORT_ONBOARDING_QUERY_PARAM } from "../types";
-export {
-  KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE,
-  KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE,
-};
 
 type KindleImportFlowBgModules = Pick<
   BackgroundModuleRemoteInterfaces,

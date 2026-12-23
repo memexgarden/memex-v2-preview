@@ -1,9 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { MemexEditorProps } from "@/features/editor/types";
-
-export type AnnotationEditorReferenceSearchStateChange = NonNullable<
-  MemexEditorProps["onReferenceSearchStateChange"]
->;
+import type { AnnotationEditorReferenceSearchProviderProps } from "../../types";
 
 export type AnnotationEditorLogicDependencies = Record<string, never>;
 export type AnnotationEditorLogicState = Record<string, never>;
@@ -22,7 +19,8 @@ export class AnnotationEditorLogic extends Logic<
   getEditorProps(
     props: Omit<MemexEditorProps, "context" | "onReferenceSearchStateChange">,
     onReferenceSearchStateChange:
-      AnnotationEditorReferenceSearchStateChange | undefined,
+      | AnnotationEditorReferenceSearchProviderProps["onReferenceSearchStateChange"]
+      | undefined,
   ): MemexEditorProps {
     return {
       ...props,

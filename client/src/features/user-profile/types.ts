@@ -3,8 +3,6 @@ export type ProcessedUserAvatarImage = {
   mimeType: string;
 };
 
-export type ProcessedUserBannerImage = ProcessedUserAvatarImage;
-
 export interface UserProfileImageServiceInterface {
   readFileAsBase64(file: File): Promise<string>;
   convertImage(params: {

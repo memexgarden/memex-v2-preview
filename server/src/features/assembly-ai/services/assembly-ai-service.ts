@@ -7,9 +7,9 @@ import type {
 export class AssemblyAIService implements AssemblyAIServiceInterface {
   private client: AssemblyAI;
 
-  constructor(private config: { apiKey: string }) {
+  constructor(private readonly deps: { apiKey: string }) {
     this.client = new AssemblyAI({
-      apiKey: config.apiKey,
+      apiKey: deps.apiKey,
     });
   }
 

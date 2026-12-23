@@ -8,22 +8,22 @@ import type {
 import type {
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   FunctionHandlerDeps,
   SocialSaveWorkflow,
-} from "../../../functions/types";
+} from "../../core/handlers/types";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
-} from "../../../functions/utils/deferred-enrichment";
-import { reportAsyncEnrichmentIssue } from "../../../utils/async-enrichment-error-reporting";
-import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/entitlements/constants";
+} from "../../core/utils/deferred-enrichment";
+import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
+import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type {
   InstagramAnalyzableMedia,
   InstagramMediaPersistenceInput,
+  EnrichInstagramContentInput,
 } from "../types";
-import type { InstagramContentRow } from "../storage";
 import {
   buildInstagramOutput,
   buildInstagramProfileSaveInput,
@@ -31,14 +31,7 @@ import {
   toInstagramMetadata,
   toInstagramProfileMetadata,
 } from "../utils/instagram-enrichment-metadata";
-
-export type EnrichInstagramContentInput = {
-  entity_id?: string;
-  reason?: string;
-  waitForEnrichment?: boolean;
-  skipBilling?: boolean;
-  processingRequestId?: string;
-};
+import type { InstagramContentRow } from "../storage/types";
 
 type SaveContent = (input: SaveContentInput) => Promise<SaveContentOutput>;
 

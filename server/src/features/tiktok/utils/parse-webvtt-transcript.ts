@@ -1,5 +1,5 @@
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
-import { decodeHTML } from "@app/common/utils/html-utils";
+import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 
 const stripHtml = (value: string): string =>
   decodeHTML(

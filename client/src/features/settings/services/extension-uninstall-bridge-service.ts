@@ -25,9 +25,9 @@ function createRequestId(): string {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 export class ExtensionUninstallBridgeService implements ExtensionUninstallBridgeServiceInterface {
-  constructor(private readonly window: Window | undefined) {}
+  constructor(private readonly deps: { window: Window | undefined }) {}
   async requestSelfUninstall(options?: { timeoutMs?: number }): Promise<void> {
-    if (!this.window || typeof MessageChannel === "undefined") {
+    if (!this.deps.window || typeof MessageChannel === "undefined") {
       throw new Error("Extension uninstall bridge is not available");
     }
     const requestId = createRequestId();
@@ -35,7 +35,7 @@ export class ExtensionUninstallBridgeService implements ExtensionUninstallBridge
     const timeoutMs =
       options?.timeoutMs ?? DEFAULT_UNINSTALL_RESPONSE_TIMEOUT_MS;
     await new Promise<void>((resolve, reject) => {
-      const timeout = this.window?.setTimeout(() => {
+      const timeout = this.deps.window?.setTimeout(() => {
         channel.port1.close();
         reject(
           new Error("Installed extension did not respond to uninstall request"),
@@ -50,7 +50,7 @@ export class ExtensionUninstallBridgeService implements ExtensionUninstallBridge
           return;
         }
         if (timeout != null) {
-          this.window?.clearTimeout(timeout);
+          this.deps.window?.clearTimeout(timeout);
         }
         channel.port1.close();
         if (response.status === "started") {
@@ -59,22 +59,22 @@ export class ExtensionUninstallBridgeService implements ExtensionUninstallBridge
         }
         reject(new Error(response.message));
       };
-      this.window?.postMessage(
+      this.deps.window?.postMessage(
         {
           type: UNINSTALL_REQUEST_TYPE,
           requestId,
         },
-        this.window.location.origin,
+        this.deps.window.location.origin,
         [channel.port2],
       );
     });
   }
   setupSelfUninstallBridge(uninstallSelf: () => Promise<void>): () => void {
-    if (!this.window) {
+    if (!this.deps.window) {
       throw new Error("Extension uninstall bridge is not available");
     }
     const handleMessage = (event: MessageEvent<unknown>) => {
-      if (event.source !== this.window) {
+      if (event.source !== this.deps.window) {
         return;
       }
       const request = event.data as
@@ -120,7 +120,8 @@ export class ExtensionUninstallBridgeService implements ExtensionUninstallBridge
         responsePort.close();
       }
     };
-    this.window.addEventListener("message", handleMessage);
-    return () => this.window?.removeEventListener("message", handleMessage);
+    this.deps.window.addEventListener("message", handleMessage);
+    return () =>
+      this.deps.window?.removeEventListener("message", handleMessage);
   }
 }

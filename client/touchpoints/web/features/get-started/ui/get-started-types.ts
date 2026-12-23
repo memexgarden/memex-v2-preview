@@ -1,7 +1,7 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { OnboardingQuestionnaire } from "@app/common/features/onboarding/types";
 import type { Location, NavigateFunction } from "react-router-dom";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 export type ValueUpdater<T> = T | ((current: T) => T);
 

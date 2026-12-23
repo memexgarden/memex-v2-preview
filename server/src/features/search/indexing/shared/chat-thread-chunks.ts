@@ -1,18 +1,18 @@
 import {
   mapChatThreadMessageSearchChunkIdDeterministic,
   mapContentSearchChunkIdDeterministic,
-} from "@app/common/features/page-interactions";
-import type { ChatMessageEntity } from "@app/common/features/page-interactions/types";
+} from "~/features/search/utils/search-chunk-ids";
+import { stripAnyStoredOrPromptReferenceMarkers } from "@app/common/features/core/utils/ai/reference-tokens";
 import {
-  getChatMessageText,
   isChatMessageConversationVisible,
-  stripAnyStoredOrPromptReferenceMarkers,
-} from "@app/common/features/ai-chat";
+  type ChatMessageEntity,
+  getChatMessageText,
+} from "@app/common/features/ai-chat/types";
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
   SEARCH_CHUNK_STRATEGY_VERSION,
-  type SelectorChunkSpec,
 } from "./selector-chunks";
+import type { SelectorChunkSpec } from "../../types";
 import type { PendingEmbedding } from "./types";
 
 export type ChatThreadDurableMessage = ChatMessageEntity & {

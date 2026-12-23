@@ -5,8 +5,11 @@ import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { SearchGridPaginationBatchLogic } from "./grid-view-logic";
-import type { MeasuredGridItemHeight, SearchResultsVirtualItem } from "./index";
+import { SearchGridPaginationBatchLogic } from "./search-grid-pagination-batch-logic";
+import type {
+  MeasuredGridItemHeight,
+  SearchResultsVirtualItem,
+} from "./search-result-types";
 import type { VirtualResultItemRef } from "./search-results-pane-view-logic";
 import {
   buildGridRearrangePositions,
@@ -123,7 +126,11 @@ export function useSearchResultsVirtualLayout(
   ) => getVirtualItemSizeKey(virtualListItem, params);
   const { state: paginationBatchState } = useLogic({
     LogicClass: SearchGridPaginationBatchLogic,
-    deps: { paneLogic, errorHandling: params.errorHandling },
+    deps: {
+      pane: paneLogic,
+      setPendingBatch: paneLogic.setGridPaginationPendingResultBatch,
+      errorHandling: params.errorHandling,
+    },
     inputs: {
       detectedBatch,
       activeBatch,

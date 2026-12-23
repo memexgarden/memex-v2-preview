@@ -12,7 +12,10 @@ import {
 import type { ReactNode } from "react";
 import { type SettingsNavGroup, type SettingsPageId } from "./navigation";
 import { SettingsSearchItem } from "./search";
-import { SettingsViewLogic, SettingsViewLogicState } from "./view-logic";
+import {
+  SettingsViewLogic,
+  SettingsViewLogicState,
+} from "./settings-view-logic";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
   Autocomplete,
@@ -23,15 +26,15 @@ import {
 } from "@/features/core/ui/coss/autocomplete";
 import { Button } from "@/features/core/ui/coss/button";
 import { DialogHeader } from "@/features/core/ui/coss/dialog";
-import { SourceIcon } from "@/features/icons/source-icon";
-import { getNativeTitle } from "@/utils/native-title";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
+import { getNativeTitle } from "@/features/core/utils/native-title";
 import { SETTINGS_PAGE_ICONS, SETTINGS_PAGE_LABELS } from "./navigation";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   SearchIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export interface SettingsShellProps {
   navGroups: SettingsNavGroup[];

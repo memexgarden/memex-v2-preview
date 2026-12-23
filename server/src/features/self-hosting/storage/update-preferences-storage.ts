@@ -4,7 +4,7 @@ import path from "node:path";
 import type {
   MemexUpdateChoice,
   MemexUpdatePreferences,
-} from "@app/common/features/self-hosting/releases";
+} from "@app/common/features/self-hosting/utils/releases";
 
 const updatePreferencesDocumentSchema = z.object({
   schemaVersion: z.literal(1),
@@ -19,12 +19,12 @@ type UpdatePreferencesDocument = z.infer<
 export class UpdatePreferencesStorage {
   private writeQueue: Promise<void> = Promise.resolve();
 
-  constructor(private readonly filePath: string) {}
+  constructor(private readonly deps: { filePath: string }) {}
 
   private async readDocument(): Promise<UpdatePreferencesDocument | null> {
     try {
       return updatePreferencesDocumentSchema.parse(
-        JSON.parse(await readFile(this.filePath, "utf8")),
+        JSON.parse(await readFile(this.deps.filePath, "utf8")),
       );
     } catch (error) {
       if (
@@ -72,14 +72,14 @@ export class UpdatePreferencesStorage {
               params.choice.dismissedVersion;
           }
         }
-        await mkdir(path.dirname(this.filePath), { recursive: true });
-        const temporaryPath = `${this.filePath}.tmp`;
+        await mkdir(path.dirname(this.deps.filePath), { recursive: true });
+        const temporaryPath = `${this.deps.filePath}.tmp`;
         await writeFile(
           temporaryPath,
           `${JSON.stringify(document, null, 2)}\n`,
           { mode: 0o600 },
         );
-        await rename(temporaryPath, this.filePath);
+        await rename(temporaryPath, this.deps.filePath);
         return { autoUpdates: document.autoUpdates };
       });
     this.writeQueue = task.then(

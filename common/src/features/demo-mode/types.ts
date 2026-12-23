@@ -10,8 +10,6 @@ export interface DemoModeConfig {
   surface?: DemoSurface;
 }
 
-export type MaybeDemoModeConfig = DemoModeConfig | null;
-
 export const DEMO_MODE_QUERY_PARAM = "demo";
 export const ANONYMOUS_LANDING_DEMO_QUERY_PARAM = "landingDemo";
 export const ANONYMOUS_LANDING_DEMO_QUERY_VALUE = "1";
@@ -81,9 +79,7 @@ export function resolveLandingDemoOwnerUserIdForApiUrl(params: {
     : PRODUCTION_LANDING_DEMO_OWNER_USER_ID;
 }
 
-export const isAuthSessionPayload = (
-  value: unknown,
-): value is AuthSessionPayload => {
+const isAuthSessionPayload = (value: unknown): value is AuthSessionPayload => {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -109,4 +105,20 @@ export function parseLandingDemoSessionResponse(
     throw new Error("Landing demo session response was invalid");
   }
   return session;
+}
+
+export const READ_ONLY_DEMO_ACCOUNT_ERROR_CODE =
+  "READ_ONLY_DEMO_ACCOUNT" as const;
+
+export const READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE =
+  "This is a read-only demo account. Sign up with your own account to make changes.";
+
+export class ReadOnlyDemoAccountError extends Error {
+  readonly httpStatus = 403;
+  readonly errorCode = READ_ONLY_DEMO_ACCOUNT_ERROR_CODE;
+
+  constructor(message = READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE) {
+    super(message);
+    this.name = "ReadOnlyDemoAccountError";
+  }
 }

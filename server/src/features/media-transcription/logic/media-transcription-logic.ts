@@ -1,11 +1,6 @@
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import {
-  failCurrentContentProcessingStage,
-  markContentProcessingStageCompleted,
-  markContentProcessingStageRunning,
-  markContentProcessingStageSkipped,
-} from "../../content-processing/logic/processing-requests";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   MEDIA_TRANSCRIPTION_SOURCE,
   getMediaTranscriptionPayloadMetadata,
@@ -15,7 +10,7 @@ import {
 import type {
   MediaTranscriptionProcessingRequest,
   MediaTranscriptionStorageInterface,
-} from "../storage";
+} from "../storage/media-transcription-storage";
 
 const SUPPORTED_MEDIA_TRANSCRIPTION_SOURCES = [MEDIA_TRANSCRIPTION_SOURCE];
 // Attempts inside one run. Failed requests are final afterwards; sweeps never
@@ -81,14 +76,19 @@ function assertMediaTranscriptionRowCanRun(
   }
 }
 
-export class MediaTranscriptionLogic {
-  constructor(
-    private readonly deps: {
-      storage: MediaTranscriptionStorageInterface;
-      createFunctionDeps(userId: string | null): FunctionHandlerDeps;
-      getCurrentTimeMs?: () => number;
-    },
-  ) {}
+interface MediaTranscriptionLogicProps {
+  storage: MediaTranscriptionStorageInterface;
+  createFunctionDeps(userId: string | null): FunctionHandlerDeps;
+  getCurrentTimeMs?: () => number;
+}
+
+export class MediaTranscriptionLogic extends Logic<
+  MediaTranscriptionLogicProps,
+  Record<string, never>
+> {
+  constructor(deps: MediaTranscriptionLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   private getCurrentTimeMs(): number {
     return this.deps.getCurrentTimeMs?.() ?? Date.now();
@@ -252,7 +252,9 @@ export class MediaTranscriptionLogic {
           : "index-content invocation returned success=false",
       );
     }
-    await markContentProcessingStageSkipped({
+    const { contentProcessing } =
+      params.functionDeps.pageInteractionsRuntimeWorkflow;
+    await contentProcessing.markContentProcessingStageSkipped({
       deps: params.functionDeps,
       requestId: params.requestId,
       stage: "auto_tagging",
@@ -323,14 +325,16 @@ export class MediaTranscriptionLogic {
       source: { type: "url"; urls: string[] };
     };
   }): Promise<void> {
-    await markContentProcessingStageRunning({
+    const { contentProcessing } =
+      params.functionDeps.pageInteractionsRuntimeWorkflow;
+    await contentProcessing.markContentProcessingStageRunning({
       deps: params.functionDeps,
       requestId: params.request.id,
       stage: "enrichment",
     });
     const result = await this.transcribeWithAttempts(params);
     if (result.status === "superseded") {
-      await markContentProcessingStageSkipped({
+      await contentProcessing.markContentProcessingStageSkipped({
         deps: params.functionDeps,
         requestId: params.request.id,
         stage: "enrichment",
@@ -338,12 +342,12 @@ export class MediaTranscriptionLogic {
           mediaTranscription: { ...params.request, result },
         },
       });
-      await markContentProcessingStageSkipped({
+      await contentProcessing.markContentProcessingStageSkipped({
         deps: params.functionDeps,
         requestId: params.request.id,
         stage: "indexing",
       });
-      await markContentProcessingStageSkipped({
+      await contentProcessing.markContentProcessingStageSkipped({
         deps: params.functionDeps,
         requestId: params.request.id,
         stage: "auto_tagging",
@@ -351,7 +355,7 @@ export class MediaTranscriptionLogic {
       });
       return;
     }
-    await markContentProcessingStageCompleted({
+    await contentProcessing.markContentProcessingStageCompleted({
       deps: params.functionDeps,
       requestId: params.request.id,
       stage: "enrichment",
@@ -363,12 +367,12 @@ export class MediaTranscriptionLogic {
       },
     });
     if (params.row.parent_request_id) {
-      await markContentProcessingStageSkipped({
+      await contentProcessing.markContentProcessingStageSkipped({
         deps: params.functionDeps,
         requestId: params.request.id,
         stage: "indexing",
       });
-      await markContentProcessingStageSkipped({
+      await contentProcessing.markContentProcessingStageSkipped({
         deps: params.functionDeps,
         requestId: params.request.id,
         stage: "auto_tagging",
@@ -394,11 +398,12 @@ export class MediaTranscriptionLogic {
     const functionDeps = this.deps.createFunctionDeps(
       params.row.user_id ?? null,
     );
+    const { contentProcessing } = functionDeps.pageInteractionsRuntimeWorkflow;
     const initialMetadata = getMediaTranscriptionPayloadMetadata(
       params.row.original_payload,
     );
     if (!initialMetadata) {
-      await failCurrentContentProcessingStage({
+      await contentProcessing.failCurrentContentProcessingStage({
         deps: functionDeps,
         requestId: params.row.id,
         error: new Error("Media transcription request payload is invalid"),
@@ -434,7 +439,7 @@ export class MediaTranscriptionLogic {
       }
     } else if (this.isStaleRunningRow(params.row, params.input)) {
       if (params.row.fetch_attempts >= MAX_MEDIA_TRANSCRIPTION_RUNS) {
-        await failCurrentContentProcessingStage({
+        await contentProcessing.failCurrentContentProcessingStage({
           deps: functionDeps,
           requestId: params.row.id,
           error: new Error(
@@ -480,7 +485,7 @@ export class MediaTranscriptionLogic {
         },
       });
     } catch (error) {
-      await failCurrentContentProcessingStage({
+      await contentProcessing.failCurrentContentProcessingStage({
         deps: functionDeps,
         requestId: claimed.id,
         error,

@@ -1,9 +1,10 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SaveUserLibraryEntryInput,
   SaveUserLibraryEntryOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import type { BackendStorageModules } from "~/storage/types";
+} from "@app/common/features/page-interactions/handlers/types";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import type { BackendStorageModules } from "~/features/core/types";
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -61,17 +62,22 @@ function isEntityAccessibleForLibrarySave(params: {
   return true;
 }
 
-export class SaveUserLibraryEntryLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "pageInteractions">;
-      resolveLibrarySaveChargeMicros: (params: {
-        userId: string;
-        contentType: string;
-        pdfPageCount: number | null;
-      }) => Promise<number>;
-    },
-  ) {}
+type SaveUserLibraryEntryLogicDeps = {
+  storage: Pick<BackendStorageModules, "pageInteractions">;
+  resolveLibrarySaveChargeMicros: (params: {
+    userId: string;
+    contentType: string;
+    pdfPageCount: number | null;
+  }) => Promise<number>;
+};
+
+export class SaveUserLibraryEntryLogic extends Logic<
+  SaveUserLibraryEntryLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveUserLibraryEntryLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     input: SaveUserLibraryEntryInput;

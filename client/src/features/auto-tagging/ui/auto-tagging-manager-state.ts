@@ -3,11 +3,11 @@ import type {
   AutoTaggingRuleEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { AiRuntimeTaskPreference } from "@app/common/features/ai-runtime";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { AiRuntimeTaskPreference } from "@app/common/features/ai-runtime/services/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { RuleExpression } from "@/features/core/ui/components/rules-designer/expression";
 import { autoTaggingToRules } from "./rule-expression-conversion";
-import type { AppIcon } from "@/features/icons";
+import type { AppIcon } from "@/features/icons/ui";
 
 export interface AutoTaggingManagerState {
   loadState: TaskState;
@@ -58,6 +58,19 @@ export interface AutoTaggingManagerDependencies extends ExtUIContextType {
   browserWindow: Window;
 }
 
+type AutoTaggingManagerContextKey =
+  "browserWindow" | "services" | "globalLogic" | "bgModules" | "storage";
+
+type AutoTaggingManagerInputs = Omit<
+  AutoTaggingManagerDependencies,
+  AutoTaggingManagerContextKey
+>;
+
+export type AutoTaggingManagerLogicDeps = Pick<
+  AutoTaggingManagerDependencies,
+  AutoTaggingManagerContextKey
+> & { initialInputs: AutoTaggingManagerInputs };
+
 export interface AutoTaggingSaveMenuItem {
   id: "future-saves" | "full-library";
   label: string;
@@ -66,7 +79,7 @@ export interface AutoTaggingSaveMenuItem {
   onClick: () => void;
 }
 
-export function getDefaultAutoTaggingManagerState(): AutoTaggingManagerState {
+function getDefaultAutoTaggingManagerState(): AutoTaggingManagerState {
   return {
     loadState: "pristine",
     loadError: null,
@@ -121,6 +134,19 @@ export function getEditSnapshot(
   return JSON.stringify([state.rulesExpression, state.addTagIds]);
 }
 
+/** Leaves the editor for the list of rules. */
+export function getRuleListState() {
+  return {
+    mode: "list",
+    editingRuleId: null,
+    isCreatingRule: false,
+    errorMessage: null,
+    saveState: "pristine",
+    saveError: null,
+    saveMenuReferenceRect: null,
+  } satisfies Partial<AutoTaggingManagerState>;
+}
+
 export function getCreatingRuleState(
   state: AutoTaggingManagerState,
   initialAddTagId?: string | null,
@@ -162,14 +188,8 @@ export function getEditingRuleState(
 }
 
 export function getInitialAutoTaggingManagerLogicState(
-  deps: Pick<
-    AutoTaggingManagerDependencies,
-    "browserWindow" | "services" | "globalLogic" | "bgModules" | "storage"
-  >,
-  props: Omit<
-    AutoTaggingManagerDependencies,
-    "browserWindow" | "services" | "globalLogic" | "bgModules" | "storage"
-  >,
+  deps: Pick<AutoTaggingManagerLogicDeps, "globalLogic">,
+  props: AutoTaggingManagerInputs,
 ): AutoTaggingManagerState {
   const initialState = getDefaultAutoTaggingManagerState();
   if (props.initialRuleId) {

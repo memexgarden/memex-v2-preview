@@ -1,7 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-
-export const SIDEBAR_LAYOUTS = ["sideBySide", "overlay", "floating"] as const;
-export type SidebarLayout = (typeof SIDEBAR_LAYOUTS)[number];
+import { SIDEBAR_LAYOUTS, type SidebarLayout } from "../../utils/sidebar-mode";
 
 interface SidebarLayoutMenuState {
   triggerElement: HTMLButtonElement | null;

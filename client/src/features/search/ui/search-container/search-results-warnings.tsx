@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import type { SearchQualityWarning } from "@app/common/features/search/search-warnings";
+import type { SearchQualityWarning } from "@app/common/features/search/types";
 import {
   Alert,
   AlertAction,
   AlertDescription,
 } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
-import { CircleAlertIcon } from "@/features/icons";
-import type { SearchLogicState } from "./logic";
+import { CircleAlertIcon } from "@/features/icons/ui";
+import type { SearchLogicState } from "./search-logic-types";
 
 function ResultsWarning({
   testId,

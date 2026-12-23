@@ -167,7 +167,7 @@ As a last pass on any new or updated test, make sure passing tests do not leave 
 
 If a test intentionally triggers an expected console path, do not use ad hoc `vi.spyOn(console, ...).mockImplementation(() => {})` suppression.
 
-Use the shared helper in `common/src/features/testing/expected-console.ts`:
+Use the shared helper in `common/src/features/core/utils/expected-console.ts`:
 
 - `withExpectedConsoleCalls(...)` for scoped assertion + auto-restore
 - `installExpectedConsoleCallTracker(...)` for longer tests that need call count inspection
@@ -221,22 +221,29 @@ expect(expectedConsoleCalls.getCallCount("retry-warning")).toBe(1);
 
 - Some backend flows intentionally trigger follow-up work in a fire-and-forget way so UI-facing calls can finish earlier.
 - The main examples today are `index-content` and `enrich-content`.
-- When a test needs to assert side effects produced by that detached work, prefer the test harness background-function tracker over ad hoc sleeps.
-- Use DB polling only when the test is genuinely waiting on a DB-visible condition and not on completion of the detached invocation itself.
+- In a backend test, wait for the stored result with `backend.waitFor()` of `createTestBackend()`. Do not use ad hoc sleeps.
+- The client has no harness that runs this work. Test the full flow with an end-to-end scenario.
 
 Example:
 
 ```ts
-const context = await setupWebExtensionTest({
-  setupTestUser: true,
-  useDirectFunctionInvocation: true,
-});
+const backend = await createTestBackend();
+onTestFinished(() => backend.close());
+const owner = await backend.createUser();
 
-await logic.saveCurrentPage();
-await context.backgroundTasks.waitForFunction("index-content");
-
-const indexedRows = await storageClient.from("content_entities").select("id");
-expect(indexedRows.data).toHaveLength(1);
+// Save a page as `owner`, then wait for the detached work.
+const row = await backend.waitFor(
+  async () => {
+    const { rows } = await backend.db.query(
+      `select id from public.content_processing_requests
+        where user_id = $1 and enrichment_status = 'completed'`,
+      [owner.id],
+    );
+    return rows[0];
+  },
+  { description: "the enrichment of the page" },
+);
+expect(row).toBeDefined();
 ```
 
 Why this exists:

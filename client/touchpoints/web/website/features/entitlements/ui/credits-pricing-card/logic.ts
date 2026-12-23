@@ -2,11 +2,12 @@ import {
   CREDIT_PRICE_ROWS,
   type WebsitePriceItem,
 } from "@/features/entitlements/ui/credit-price-rows";
-import { X_OWN_KEY_SAVE_USAGE_MICROS } from "@app/common/features/entitlements/constants";
-import { USD_MICROS_PER_USD } from "@app/common/features/usage-pricing/types";
-import { Logic } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
-import { buildCheckoutUrl } from "@/features/app-entry-points";
+import {
+  X_OWN_KEY_SAVE_USAGE_MICROS,
+  USD_MICROS_PER_USD,
+} from "@app/common/features/usage-pricing/types";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { buildCheckoutUrl } from "@/features/app-entry-points/utils/app-entry-points";
 
 export interface CreditsPricingStop {
   isTrial: boolean;
@@ -17,7 +18,7 @@ export interface CreditsPricingStop {
   variantId: string | null;
 }
 
-export interface CreditsPricingLogicInputs {
+interface CreditsPricingLogicInputs {
   stops: CreditsPricingStop[];
   startFree: () => Promise<void>;
 }

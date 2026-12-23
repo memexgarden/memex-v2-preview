@@ -1,4 +1,4 @@
-import { clusterTranscript } from "@app/common/features/youtube";
+import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { isVideoTranscriptSelectorType } from "@app/common/features/page-interactions/types";
 import type {
@@ -6,15 +6,15 @@ import type {
   HtmlChunk,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { mapContentSearchChunkIdDeterministic } from "@app/common/features/page-interactions";
-import type { CommonJson } from "@app/common/storage/database-client-types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { mapContentSearchChunkIdDeterministic } from "~/features/search/utils/search-chunk-ids";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { PendingEmbedding } from "./types";
-import type { FunctionHandlerDeps } from "../../../../functions/types";
+import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
   SEARCH_CHUNK_STRATEGY_VERSION,
+  type SelectorChunkSpec,
 } from "../../types";
 
 export {
@@ -34,16 +34,13 @@ const toCommonJson = (value: unknown): CommonJson => value as CommonJson;
 import type {
   EmbeddingJob,
   PersistedManualSelectorSearchChunk,
-  PersistedSelectorChunk,
   PersistSelectorChunksResult,
   PreparedSelectorChunk,
-  SelectorChunkSpec,
 } from "./selector-chunks-types";
 
 export type {
   PersistedManualSelectorSearchChunk,
   PersistSelectorChunksResult,
-  SelectorChunkSpec,
 } from "./selector-chunks-types";
 
 export function buildGenericSelectorChunkSpecs(
@@ -225,7 +222,7 @@ function buildSearchChunkMetadata(params: {
   };
 }
 
-export async function resolveSearchChunkId(params: {
+async function resolveSearchChunkId(params: {
   parentContentEntityId: string;
   spec: SelectorChunkSpec;
 }): Promise<string> {

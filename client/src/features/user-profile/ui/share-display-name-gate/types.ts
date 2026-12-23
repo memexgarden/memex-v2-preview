@@ -1,4 +1,4 @@
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 // The gate subscribes to the user it shows, so callers do not pass `globalState`.
 export interface ShareDisplayNameGateOverlayProps extends Omit<

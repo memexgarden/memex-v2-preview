@@ -16,9 +16,9 @@ import {
 } from "@/features/core/ui/coss/field";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import type { IconKeys } from "@/features/icons/types";
-import type { AdminActionMessage } from "./self-hosting-admin-logic";
+import type { AdminActionMessage } from "../types";
 
 /** The result of an action, as the first row of the section that holds the action. */
 function AdminMessage({

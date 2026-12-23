@@ -1,0 +1,175 @@
+import type { EnrichYoutubeContentInput } from "~/features/youtube/types";
+import type { TranscriptionWorkflow } from "../../transcription/types";
+import type { BackendServicesModules } from "../types";
+import type { ContentEntityRow } from "../utils/content-entity";
+import type { EnrichContentResult } from "../utils/deferred-enrichment";
+import type { FunctionHandlerDeps } from "./types";
+import type { EnrichInstagramContentInput } from "../../instagram/types";
+import type {
+  EnrichLinkedInContentInput,
+  EnrichLinkedInProfileContentInput,
+} from "../../linkedIn/types";
+import type { FacebookContentEnrichmentCollaborators } from "../../facebook/types";
+import type { TwitterContentEnrichmentCollaborators } from "../../twitter/types";
+import type { RedditContentEnrichmentCollaborators } from "../../reddit/types";
+import type {
+  VideoSummaryOperations,
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
+  RemoteImageOperations,
+  MediaCandidateOperations,
+} from "../../content-enrichment/types";
+import type { ContentProcessingOperations } from "../../content-processing/types";
+import type { SocialProfileAssetOperations } from "../../social/types";
+import type { MediaTranscriptionOperations } from "../../media-transcription/types";
+import type { BookContentEntity } from "@app/common/features/page-interactions/types";
+import type { BookMetadataPatch } from "../../books/types";
+
+export type ContentEnrichmentEnricherInput = {
+  entity_id: string;
+  reason?: string;
+  waitForEnrichment?: boolean;
+  waitForIndexing?: boolean;
+  skipMediaTranscription?: boolean;
+  skipBilling?: boolean;
+  processingRequestId?: string;
+  takeId?: string;
+  mediaIndex?: number;
+};
+
+export type ContentEnrichmentWorkflow = {
+  enrichAnnotationContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichTiktokContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichRumbleContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichRumbleChannelContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichFacebookContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+    collaborators: FacebookContentEnrichmentCollaborators,
+  ) => Promise<EnrichContentResult>;
+  enrichImageContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichBookContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichYoutubeContent: (
+    payload: EnrichYoutubeContentInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichYoutubeChannelContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichTwitterContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+    collaborators: TwitterContentEnrichmentCollaborators,
+  ) => Promise<EnrichContentResult>;
+  enrichTwitterProfileContent: (
+    payload: ContentEnrichmentEnricherInput,
+    userId: string | null,
+  ) => Promise<EnrichContentResult>;
+  enrichLinkedInContent: (
+    payload: EnrichLinkedInContentInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichLinkedInProfileContent: (
+    payload: EnrichLinkedInProfileContentInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichInstagramContent: (
+    payload: EnrichInstagramContentInput,
+    deps: FunctionHandlerDeps,
+  ) => Promise<EnrichContentResult>;
+  enrichRedditContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+    collaborators: RedditContentEnrichmentCollaborators,
+  ) => Promise<EnrichContentResult>;
+  enrichSubredditContent: (
+    payload: ContentEnrichmentEnricherInput,
+    deps: FunctionHandlerDeps,
+    collaborators: RedditContentEnrichmentCollaborators,
+  ) => Promise<EnrichContentResult>;
+};
+
+export type VideoSummaryWorkflow = {
+  enrichVideoMediaSummaries: VideoSummaryOperations["enrichVideoMediaSummaries"];
+  hasMissingVideoMediaSummaries: VideoSummaryOperations["hasMissingVideoMediaSummaries"];
+};
+
+export type EnrichDefaultSummaryInput = {
+  row: ContentEntityRow;
+  userId?: string | null;
+  processingRequestId?: string;
+};
+
+export interface SummarizeForIndexingArgs {
+  text: string;
+  userId?: string | null;
+  preserveTranscriptReferences?: boolean | "required";
+  /** Awaited before returning. */
+  onError?: (error: unknown) => void | Promise<void>;
+}
+
+export type ContentSummaryWorkflow = {
+  enrichDefaultContentSummary: (
+    input: EnrichDefaultSummaryInput,
+  ) => Promise<string | undefined>;
+  summarizeForIndexing: (
+    input: SummarizeForIndexingArgs,
+  ) => Promise<string | undefined>;
+  summarizeForDiscovery: (
+    input: SummarizeForIndexingArgs,
+  ) => Promise<string | undefined>;
+};
+
+/** The processing-request operations of the features that run after a save. */
+export type ContentEnrichmentProcessingWorkflow = Pick<
+  ContentProcessingOperations,
+  | "markContentProcessingStageCompleted"
+  | "markContentProcessingStageFailed"
+  | "markContentProcessingStageRunning"
+  | "markContentProcessingStageSkipped"
+  | "reconcileContentProcessingRequest"
+  | "recordAiConnectionUnavailable"
+  | "recordSummaryAiConnectionUnavailable"
+>;
+
+export type SocialProfileAssetsWorkflow = {
+  buildUnavatarUrl: SocialProfileAssetOperations["buildUnavatarUrl"];
+  getSocialAvatarAssetPath: SocialProfileAssetOperations["getSocialAvatarAssetPath"];
+  hasStoredImageAssetPath: SocialProfileAssetOperations["hasStoredImageAssetPath"];
+  uploadRemoteProfileImageAssetFromSources: SocialProfileAssetOperations["uploadRemoteProfileImageAssetFromSources"];
+};
+
+export type MediaEnrichmentWorkflow = {
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION: typeof RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION;
+  RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY: typeof RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY;
+  uploadRemoteImageWithRailwayFallback: RemoteImageOperations["uploadRemoteImageWithRailwayFallback"];
+  prepareTranscriptionCharge: TranscriptionWorkflow["prepareTranscriptionCharge"];
+  transcribeMediaUrlWithBilling: MediaTranscriptionOperations["transcribeMediaUrlWithBilling"];
+  transcribeMediaUrlCandidatesWithBilling: MediaCandidateOperations["transcribeMediaUrlCandidatesWithBilling"];
+};
+
+export type BookEnrichmentWorkflow = {
+  enrichBook: (params: {
+    entity: Partial<BookContentEntity>;
+    services: Pick<BackendServicesModules, "books">;
+  }) => Promise<BookMetadataPatch>;
+};

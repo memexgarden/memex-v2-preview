@@ -3,7 +3,7 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 /** How the instance pays for AI search. */
 export type AiSearchPayment = "memex-credits" | "openrouter-key";
 
-export type AiSearchSetupStep =
+type AiSearchSetupStep =
   | "loading"
   /** Only pages of the instance itself can use its admin API. */
   | "open-instance"

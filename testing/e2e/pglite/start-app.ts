@@ -4,13 +4,15 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/config.ts";
-import { createSelfHostedFunctionRuntime } from "../../../server/src/features/self-hosting/function-runtime.ts";
-import { createSelfHostedStaticWebRuntime } from "../../../server/src/features/self-hosting/static-web.ts";
+import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/runtime/config.ts";
+import * as functionNames from "../../../server/src/features/cloud-functions/utils/registry.ts";
+import { createTestBackendServices } from "../../../server/src/features/core/tests/test-services.ts";
+import { createSelfHostedFunctionRuntime } from "../../../server/src/features/self-hosting/runtime/function-runtime.ts";
+import { createSelfHostedStaticWebRuntime } from "../../../server/src/features/self-hosting/runtime/static-web.ts";
 import {
   toWebRequest,
   writeWebResponse,
-} from "../../../server/src/functions/utils/node-http.ts";
+} from "../../../server/src/features/core/utils/node-http.ts";
 import { createDatabaseTemplate, openTestDatabase } from "./database.ts";
 import { createTestObjectStorage } from "./object-storage.ts";
 import { testPublishableKey as publishableKey } from "./project.ts";
@@ -39,6 +41,7 @@ Object.assign(process.env, {
   MEMEX_PUBLIC_ORIGIN: origin,
   MEMEX_ANON_KEY: publishableKey,
   MEMEX_SERVICE_ROLE_KEY: secretKey,
+  MEMEX_STORAGE_KEY: secretKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
 });
@@ -79,7 +82,12 @@ const config = loadSelfHostedServerConfig({
 });
 const staticWeb = createSelfHostedStaticWebRuntime(config);
 const logger = new ConsoleLoggerService({ minLevel: "info" });
-const functions = createSelfHostedFunctionRuntime({ config, logger });
+const functions = createSelfHostedFunctionRuntime({
+  config,
+  logger,
+  functionNames,
+  createServices: () => createTestBackendServices(),
+});
 setExperimental("storage", true);
 const snapshot = await createDatabaseTemplate();
 

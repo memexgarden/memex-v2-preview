@@ -1,7 +1,8 @@
 import type { MobileBrowserServiceInterface } from "@/features/mobile-browser/types";
 import { createContext } from "react";
-import type { ImageUrlRuntimeConfig } from "@app/common/services/runtime-config";
-import type { SearchLogicDependencies, SearchResultEntity } from "./logic";
+import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { SearchResultEntity } from "./logic";
+import type { SearchLogicDependencies } from "./search-logic-types";
 
 /**
  * What opening a result depends on. Search passes its own display context;

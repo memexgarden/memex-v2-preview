@@ -3,15 +3,16 @@ import {
   type ContentTypeRenderSpec,
 } from "./render-spec";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import { SearchResultEntity, SearchSnippet } from "../search-container/logic";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { SearchResultEntity } from "../search-container/logic";
+import { SearchSnippet } from "../search-container/search-logic-types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import { type ReactNode } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { getPublicAssetUrl } from "@/utils/image-url";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 import { ProfileCardContent } from "./profile-card";
 import { describeProfileTextBodyForView } from "./list-text-body-layouts";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
@@ -92,7 +93,7 @@ const getTwitterProfileBannerUrls = (
     bannerFallbackUrls: remoteBannerUrl ? [remoteBannerUrl] : [],
   };
 };
-export const TwitterProfileBannerMedia = ({
+const TwitterProfileBannerMedia = ({
   entity,
   shouldResolveImages,
   bgModules,
@@ -125,7 +126,7 @@ export const TwitterProfileBannerMedia = ({
     </div>
   );
 };
-export const TwitterProfileContent = ({
+const TwitterProfileContent = ({
   entity,
   showAuthorImageLoading = false,
   query = "",

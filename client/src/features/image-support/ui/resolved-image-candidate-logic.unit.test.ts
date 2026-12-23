@@ -1,14 +1,14 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
-import { base64ToDataUrl } from "@app/common/utils/blob-utils";
+import { base64ToDataUrl } from "@app/common/features/core/utils/blob-utils";
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import type {
   FetchImageParams,
   FetchImageResult,
   ImageSupportBackgroundRemoteInterface,
   ImageSupportEvent,
-} from "../background/types";
+} from "@/features/images/logic/types";
 import {
   ResolvedImageCandidateLogic,
   type ResolvedImageCandidateChange,

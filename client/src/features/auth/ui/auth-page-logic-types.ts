@@ -1,9 +1,13 @@
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/background/connect-instance-approval-background";
-import type { SupportedMobileOAuthProvider } from "@/features/auth/ui/mobile-oauth-bridge";
-import type { AuthSuccessPayload } from "@/features/auth/ui/logic";
-import type { UIThemePreference } from "@/utils/ui-theme-bootstrap";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
+import type { SupportedMobileOAuthProvider } from "@app/common/features/auth/types";
+import type { SubscriptionLoginFactories } from "@/features/auth/services/types";
+import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
+import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
-import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
+import type {
+  ExtUIContextType,
+  ExtUIEvent,
+} from "@/features/core/live/ui/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 
 export type PendingMobileOAuthRequest = {
@@ -16,6 +20,7 @@ export type PendingMobileOAuthRequest = {
 export interface AuthPageLogicDependencies<
   T = ExtUIEvent,
 > extends ExtUIContextType {
+  subscriptionLogins: SubscriptionLoginFactories;
   closeDelayMs?: number;
   onSuccess?: (params?: AuthSuccessPayload) => void;
   skipTutorialRedirect?: boolean;
@@ -37,11 +42,16 @@ export interface AuthPageLogicState {
 
 export type AuthPageRuntimeDependencies = Pick<
   AuthPageLogicDependencies,
-  "services" | "bgModules" | "storage"
+  "services" | "bgModules" | "storage" | "subscriptionLogins"
 > & {
   themePreference: ThemePreferenceReader;
   initialInputs: Omit<
     AuthPageLogicDependencies,
-    "services" | "globalLogic" | "bgModules" | "storage" | "globalState"
+    | "services"
+    | "globalLogic"
+    | "bgModules"
+    | "storage"
+    | "globalState"
+    | "subscriptionLogins"
   >;
 };

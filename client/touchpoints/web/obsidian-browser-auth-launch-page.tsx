@@ -1,8 +1,8 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type { FC } from "react";
-import Icon from "@/features/icons/icon";
-import { OBSIDIAN_SIDEBAR_BRIDGE_VERSION } from "@/features/obsidian/sidebar-iframe-bridge";
+import Icon from "@/features/core/ui/components/icon";
+import { OBSIDIAN_SIDEBAR_BRIDGE_VERSION } from "@/features/obsidian/utils/sidebar-iframe-bridge";
 
 export const ObsidianBrowserAuthLaunchPage: FC = () => (
   <div

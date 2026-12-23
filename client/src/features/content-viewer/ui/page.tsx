@@ -3,24 +3,16 @@ import {
   getPdfDrawingDefaultColorId,
 } from "./viewer-highlight-colors";
 import { getFirstDocumentTitle } from "./viewer-title";
-import { useEffect, type FC } from "react";
-import { FullScreenOverlayFrame } from "@/features/global-ui-state/ui/full-screen-overlay/frame";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
-import { useOverlay } from "@/features/core/ui/components/overlay";
+import { type FC } from "react";
 import { Empty } from "@/features/core/ui/coss/empty";
 import { Button } from "@/features/core/ui/coss/button";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import type {
-  PhoneShellActionId,
-  PhoneShellHostAdapter,
-  PhoneShellMenuItem,
-} from "@/features/in-page-ui/phone-shell/types";
 import {
   MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH,
   PHONE_SHELL_BOTTOM_BAR_INSET,
   PHONE_SHELL_TOP_BAR_INSET,
-} from "@/features/in-page-ui/phone-shell/types";
+} from "@/features/in-page-ui/ui/phone-shell/types";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
 
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -31,50 +23,39 @@ import type {
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
 import { DEFAULT_HIGHLIGHT_COLORS } from "@app/common/features/users/types";
 
-import type { OptionsContextType } from "@/options-script/types";
-import type { PdfToolbarControls, ViewerYoutubeToolMode } from "../types";
+import type { PageBridgeRuntime } from "@/features/mobile-sidebar-page/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import type { ViewerYoutubeToolMode } from "../types";
 import {
   resolveContentEntityByAnyId,
   resolveCurrentContentEntity,
-} from "@/features/global-ui-state/ui/base-logic";
+} from "@/features/core/utils/content-entity-cache";
 
 import {
   PDF_EDIT_SHAPE_TOOLS,
   PDF_EDIT_TEXT_TOOLS,
-  PdfToolsSheet,
-} from "../backends/pdf";
-import { getDashboardViewState } from "@/utils/dashboard-view-state";
-import type { ReaderSidebarContent } from "@/features/reader-sidebar/types";
-import { useFullScreenOverlayState } from "@/features/global-ui-state/ui/full-screen-overlay/use-full-screen-overlay-state";
-import type { FullScreenOverlayStore } from "@/features/global-ui-state/ui/full-screen-overlay/full-screen-overlay-store";
-import { useUICapabilities } from "@/ui-scripts/ui-capabilities";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import {
-  getViewerToolModeForSharedLinkMode,
-  normalizeSharedLinkUrlMode,
-  type SharedLinkUrlMode,
-} from "@app/common/features/sharing/shared-link-url";
-import { buildViewerSidebarRequest } from "../viewer-sidebar-adapter";
+} from "../utils/pdf-backend";
+import { getDashboardViewState } from "@/features/core/utils/dashboard-view-state";
+import { type SharedLinkUrlMode } from "@app/common/features/core/utils/content/shared-link-url";
+import { getViewerRouteState } from "./viewer-route-state";
 import { ViewerSidebarHost } from "./viewer-sidebar-host";
-import { PdfDesktopToolbar } from "../backends/pdf/ui/desktop-toolbar";
-import { ChevronLeftIcon } from "@/features/icons";
+import { PdfDesktopToolbar } from "./desktop-toolbar";
+import { ChevronLeftIcon } from "@/features/icons/ui";
 import { ContentViewerPageLogic } from "./content-viewer-page-logic";
-import {
-  PDF_SPREAD_MODE_OPTIONS,
-  PDF_SCROLL_STRATEGY_OPTIONS,
-  type PdfToolbarLogic,
-} from "./pdf-toolbar-logic";
 import { getDocumentRendererKey } from "./document-renderer-key";
-import type { ViewerResolution } from "./page-model";
+import { buildViewerPhoneShellAdapter } from "./viewer-phone-shell-adapter";
+import { ViewerFullScreenOverlay } from "./viewer-full-screen-overlay";
+import { useViewerDocumentEffects } from "./use-viewer-document-effects";
 import {
   canOpenOriginalSourceUrl,
   isUnsavedYoutubeViewerEntity,
 } from "./page-document-helpers";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 
-type ViewerPageProps = {
+export type ViewerPageProps = {
   context: OptionsContextType;
+  pageBridgeRuntime: PageBridgeRuntime;
   onLastBack?: () => void;
   routeContentId?: string;
   routeUrl?: string;
@@ -89,251 +70,6 @@ type ViewerPageProps = {
   sharedToolMode?: ViewerYoutubeToolMode;
 };
 
-function parseViewerYoutubeToolMode(
-  value: string | null,
-): ViewerYoutubeToolMode | null {
-  if (value === "transcript" || value === "transcribe") {
-    return "transcript";
-  }
-
-  return value === "summary" || value === "notes" ? value : null;
-}
-
-const ViewerFullScreenOverlayState: FC<{
-  store: FullScreenOverlayStore;
-}> = ({ store }) => {
-  const fullScreenOverlay = useFullScreenOverlayState(store);
-  const { fullScreenOverlayRegistry } = useUICapabilities().inPageUi;
-
-  const dialogOverlay1Context = useFullScreenOverlayContext();
-  const dialogOverlay1 = useOverlay({
-    kind: "dialog",
-    portalToDocumentBody:
-      fullScreenOverlay?.portalContainer === "document-body",
-    isOpen: fullScreenOverlay != null && !(fullScreenOverlay?.closing ?? false),
-    onClose: dialogOverlay1Context.globalLogic.hideFullScreenOverlay,
-    shouldClose: () =>
-      (fullScreenOverlay?.dismissible ?? true) && (() => true)(),
-    closeOnClickOutside:
-      (fullScreenOverlay?.dismissible ?? true) &&
-      !(fullScreenOverlay?.isClickThrough ?? false),
-    closeOnFocusOut: false,
-    restoreFocus: !(fullScreenOverlay?.isClickThrough ?? false),
-    disableOverlayRegistration: !(fullScreenOverlay?.dismissible ?? true),
-    portalContainer:
-      fullScreenOverlay?.portalContainer === "document-body"
-        ? undefined
-        : dialogOverlay1Context.shadowRoot,
-    documentSurface: undefined,
-    zIndex: undefined,
-  });
-  const DialogOverlay1Content =
-    fullScreenOverlayRegistry[fullScreenOverlay?.type ?? ""];
-  return fullScreenOverlay ? (
-    <FullScreenOverlayFrame
-      overlay={fullScreenOverlay}
-      binding={dialogOverlay1}
-      content={DialogOverlay1Content}
-      modal={dialogOverlay1.modal}
-    />
-  ) : null;
-};
-
-const ViewerFullScreenOverlay: FC<{
-  store?: FullScreenOverlayStore;
-}> = ({ store }) => {
-  if (!store) {
-    return null;
-  }
-
-  return <ViewerFullScreenOverlayState store={store} />;
-};
-
-const PHONE_READER_WEB_ACTION_IDS: PhoneShellActionId[] = [
-  "ask",
-  "notes",
-  "search",
-  "tags",
-  "savePage",
-];
-
-const PHONE_READER_PDF_ACTION_IDS: PhoneShellActionId[] = [
-  "ask",
-  "notes",
-  "tools",
-  "search",
-  "tags",
-];
-
-/**
- * The PDF options of the phone "…" sheet: the actions of the desktop "More"
- * menu, with the Zoom, Export and Page Settings submenus as plain items.
- */
-function buildPhonePdfMenuItems(params: {
-  pdfToolbar: PdfToolbarLogic;
-  pdfToolbarControls: PdfToolbarControls;
-  pdfNavigationLocked: boolean;
-  canDownloadOriginalPdf: boolean;
-  onDownloadOriginalPdf: () => void;
-}): PhoneShellMenuItem[] {
-  const { pdfToolbar, pdfToolbarControls, pdfNavigationLocked } = params;
-  const items: PhoneShellMenuItem[] = [
-    {
-      id: "pdf-chapters",
-      label: "Chapters",
-      onSelect: () => pdfToolbarControls.toggleChapters(),
-    },
-    {
-      id: "pdf-search",
-      label: "Search in PDF",
-      onSelect: () => pdfToolbar.togglePdfSearchPanel(),
-    },
-  ];
-
-  // Zoom needs navigation; an active edit tool locks it.
-  if (!pdfNavigationLocked) {
-    items.push(
-      {
-        id: "pdf-zoom-in",
-        label: "Zoom in",
-        onSelect: () => pdfToolbar.stepPdfZoom(1, pdfNavigationLocked),
-      },
-      {
-        id: "pdf-zoom-out",
-        label: "Zoom out",
-        onSelect: () => pdfToolbar.stepPdfZoom(-1, pdfNavigationLocked),
-      },
-      ...pdfToolbarControls.zoomPresets
-        .filter((preset) => typeof preset.value === "string")
-        .map((preset) => ({
-          id: `pdf-zoom-${preset.name}`,
-          label: `Zoom: ${preset.name}`,
-          onSelect: () =>
-            pdfToolbar.applyPdfZoomPreset(preset.value, pdfNavigationLocked),
-        })),
-    );
-  }
-
-  items.push(
-    {
-      id: "pdf-open",
-      label: "Open",
-      onSelect: () => pdfToolbar.openPdfFileDialog(),
-    },
-    {
-      id: "pdf-close",
-      label: "Close",
-      onSelect: () => pdfToolbar.runPdfViewerOption("closeDocument"),
-    },
-    {
-      id: "pdf-print",
-      label: "Print",
-      onSelect: () => pdfToolbar.runPdfViewerOption("openPrintDialog"),
-    },
-    {
-      id: "pdf-security",
-      label: "Security",
-      onSelect: () => pdfToolbar.runPdfViewerOption("openSecurityDialog"),
-    },
-    {
-      id: "pdf-screenshot",
-      label: "Screenshot",
-      onSelect: () => pdfToolbar.runPdfViewerOption("toggleScreenshotCapture"),
-    },
-  );
-
-  if (params.canDownloadOriginalPdf) {
-    items.push({
-      id: "download-original-pdf",
-      label: "Download original PDF",
-      onSelect: params.onDownloadOriginalPdf,
-    });
-  }
-
-  for (const [mode, label] of PDF_SPREAD_MODE_OPTIONS) {
-    if (pdfToolbarControls.pageSettings.spreadMode !== mode) {
-      items.push({
-        id: `pdf-spread-${mode}`,
-        label: `Page layout: ${label}`,
-        onSelect: () => pdfToolbarControls.setSpreadMode(mode),
-      });
-    }
-  }
-  for (const [strategy, label] of PDF_SCROLL_STRATEGY_OPTIONS) {
-    if (pdfToolbarControls.pageSettings.scrollStrategy !== strategy) {
-      items.push({
-        id: `pdf-scroll-${strategy}`,
-        label: `Scroll layout: ${label}`,
-        onSelect: () => pdfToolbarControls.setScrollStrategy(strategy),
-      });
-    }
-  }
-
-  items.push({
-    id: "pdf-fullscreen",
-    label: "Fullscreen",
-    onSelect: () => pdfToolbar.runPdfViewerOption("toggleFullscreen"),
-  });
-
-  return items;
-}
-
-function buildPhoneShellMenuItems(params: {
-  isPdfDocument: boolean;
-  isTwitterDocument: boolean;
-  resolution: ViewerResolution | null;
-  pdfToolbar: PdfToolbarLogic;
-  pdfToolbarControls: PdfToolbarControls | null;
-  pdfNavigationLocked: boolean;
-  onOpenOriginal: (sourceUrl: string) => void;
-  onDownloadOriginalPdf: () => void;
-}): PhoneShellMenuItem[] {
-  const sourceUrl = params.resolution?.resolvedDocument.sourceUrl;
-
-  if (params.isPdfDocument) {
-    if (params.pdfToolbarControls != null) {
-      return buildPhonePdfMenuItems({
-        pdfToolbar: params.pdfToolbar,
-        pdfToolbarControls: params.pdfToolbarControls,
-        pdfNavigationLocked: params.pdfNavigationLocked,
-        canDownloadOriginalPdf: canDownloadPdfFromViewer(params.resolution),
-        onDownloadOriginalPdf: params.onDownloadOriginalPdf,
-      });
-    }
-    return canDownloadPdfFromViewer(params.resolution)
-      ? [
-          {
-            id: "download-original-pdf",
-            label: "Download original PDF",
-            onSelect: params.onDownloadOriginalPdf,
-          },
-        ]
-      : [];
-  }
-
-  if (
-    !params.isTwitterDocument &&
-    sourceUrl &&
-    canOpenOriginalSourceUrl(sourceUrl)
-  ) {
-    return [
-      {
-        id: "open-original",
-        label: "Open original",
-        onSelect: () => params.onOpenOriginal(sourceUrl),
-      },
-    ];
-  }
-
-  return [];
-}
-
-function canDownloadPdfFromViewer(
-  resolution: ViewerResolution | null | undefined,
-): boolean {
-  return resolution != null;
-}
-
 function isSelectorEntity(
   entity: ContentEntity | null | undefined,
 ): entity is SelectorEntity {
@@ -342,6 +78,7 @@ function isSelectorEntity(
 
 export const ContentViewerPage: FC<ViewerPageProps> = ({
   context,
+  pageBridgeRuntime,
   onLastBack,
   routeContentId,
   routeUrl,
@@ -386,71 +123,26 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
   const queryInviteToken = searchParams.get("invite")?.trim() || undefined;
   const viewerPublicToken = sharedPublicToken?.trim() ?? queryInviteToken;
   const viewerPublicNoteId = publicNoteId?.trim() || undefined;
-  const contentId =
-    sharedContentId ??
-    routeContentId ??
-    searchParams.get("contentId")?.trim() ??
-    null;
-  const url = routeUrl ?? searchParams.get("url")?.trim() ?? null;
-  const selectorId = routeSelectorId ?? searchParams.get("selectorId");
-  const demoId = searchParams.get("demo")?.trim() || null;
-  const sidebarMode =
-    routeMode === "ask" || searchParams.get("sidebarMode") === "ai-chat"
-      ? "agent-chat"
-      : null;
-  const routeToolMode = routeMode
-    ? getViewerToolModeForSharedLinkMode(routeMode)
-    : null;
-  const queryToolMode = getViewerToolModeForSharedLinkMode(
-    normalizeSharedLinkUrlMode(searchParams.get("mode"), "notes"),
-  );
-  const toolMode =
-    sharedToolMode ??
-    routeToolMode ??
-    parseViewerYoutubeToolMode(searchParams.get("toolMode")) ??
-    (searchParams.has("mode") ? queryToolMode : null);
-  const initialTranscriptReaderContent: ReaderSidebarContent | null =
-    toolMode !== "transcript" || url == null
-      ? null
-      : (() => {
-          const videoId = extractYoutubeIdFromUrl(url);
-          return videoId
-            ? {
-                type: "youtube-transcript" as const,
-                videoId,
-                sourceUrl: url,
-              }
-            : null;
-        })();
-  const shouldDeferViewerAutoSaveToTranscriptReader =
-    initialTranscriptReaderContent != null;
-  const explicitOpenSidebarParam = searchParams.get("openSidebar");
-  const agentSessionId = searchParams.get("agentSessionId")?.trim() || null;
-  const chatThreadId = searchParams.get("chatThreadId")?.trim() || null;
-  const hasExplicitSidebarRouteIntent =
-    toolMode != null ||
-    sidebarMode != null ||
-    agentSessionId != null ||
-    chatThreadId != null;
-  const shouldOpenSidebarInitially =
-    explicitOpenSidebarParam === "true" ||
-    (explicitOpenSidebarParam !== "false" &&
-      (!isMobilePhone || hasExplicitSidebarRouteIntent));
-  const initialSidebarRequest = buildViewerSidebarRequest({
-    shouldOpenSidebar: shouldOpenSidebarInitially,
+  const {
+    contentId,
+    url,
+    selectorId,
+    demoId,
     toolMode,
-    sidebarMode,
-    agentSessionId,
-    chatThreadId,
-    transcriptReaderContent: initialTranscriptReaderContent,
+    shouldDeferViewerAutoSaveToTranscriptReader,
+    shouldOpenSidebarInitially,
+    initialSidebarRequest,
+    initialSidebarDefaultTab,
+  } = getViewerRouteState({
+    searchParams,
+    routeContentId,
+    routeUrl,
+    routeSelectorId,
+    routeMode,
+    sharedContentId,
+    sharedToolMode,
+    isMobilePhone,
   });
-  const initialSidebarDefaultTab =
-    initialSidebarRequest?.kind === "agent-chat" ||
-    initialSidebarRequest?.kind === "summary"
-      ? "agent-chat"
-      : initialSidebarRequest?.kind === "transcript"
-        ? "reader"
-        : "notes";
   const settingsPluginState = useLogicState(
     context.globalLogic.plugins.settings,
   );
@@ -492,7 +184,7 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
     pdfDownloadState,
     isViewerSidebarResizing,
   } = state;
-  const pdfToolbarLogic = logic.pdfToolbar;
+  const pdfToolbarLogic = logic.plugins.pdfToolbar;
   const {
     pdfZoomPercent,
     isPdfDrawingActive,
@@ -604,66 +296,29 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
     logic.goBackFromHeader(isTwitterDocument, isMobilePhone);
   const viewerNotesContentEntityId =
     currentViewerContentEntityId ?? resolvedViewerContentEntityId;
-  const phoneShellMenuItems = isMobilePhone
-    ? buildPhoneShellMenuItems({
-        isPdfDocument,
-        isTwitterDocument,
-        resolution,
-        pdfToolbar: pdfToolbarLogic,
-        pdfToolbarControls,
-        pdfNavigationLocked,
-        onOpenOriginal: (sourceUrl) => logic.openOriginalSourceUrl(sourceUrl),
-        onDownloadOriginalPdf: () => {
-          void handleOriginalPdfDownload();
-        },
-      })
-    : [];
-  const phoneShellAdapter: PhoneShellHostAdapter | undefined = isMobilePhone
-    ? {
-        title: documentTitle ?? null,
-        canGoBack: true,
-        onBack: handleHeaderBack,
-        actionIds: mobileYoutubeReader
-          ? ["notes", "ask", "tags", "transcript", "savePage"]
-          : isPdfViewerIntent
-            ? PHONE_READER_PDF_ACTION_IDS
-            : PHONE_READER_WEB_ACTION_IDS,
-        openSummary: mobileYoutubeReader ? logic.openMobileSummary : undefined,
-        menuItems:
-          phoneShellMenuItems.length > 0 ? phoneShellMenuItems : undefined,
-        openNotes:
-          viewerNotesContentEntityId == null
-            ? undefined
-            : () =>
-                logic.openMobileViewerSidebar(
-                  viewerNotesContentEntityId,
-                  viewerNotesSource.context,
-                ),
-        renderToolsSheet: isPdfViewerIntent
-          ? () => (
-              <PdfToolsSheet
-                pdfToolbarControls={pdfToolbarControls}
-                colors={highlightColorOptions}
-                selectedColorId={Number(
-                  selectedPdfDrawingColor?.id ?? pdfDrawingColorId,
-                )}
-                isTouchDevice={isTouchDevice}
-                onSelectTool={(toolConfig) =>
-                  pdfToolbarLogic.selectPdfEditTool(toolConfig, isTouchDevice)
-                }
-                onClearTool={() => {
-                  pdfToolbarControls?.setAnnotationTool(null);
-                }}
-                onSelectColor={applyPdfToolbarColorSelection}
-                colorError={pdfColorSelectionError}
-              />
-            )
-          : undefined,
-        defaultSearchScope: "page",
-        // EmbedPDF's dialogs fill the screen on phones; the bars would cover them.
-        barsPlacement: isPdfDialogOpen ? "none" : "shell",
-      }
-    : undefined;
+  const phoneShellAdapter = buildViewerPhoneShellAdapter({
+    isMobilePhone,
+    isPdfDocument,
+    isTwitterDocument,
+    isPdfViewerIntent,
+    mobileYoutubeReader,
+    resolution,
+    pdfToolbarLogic,
+    pdfToolbarControls,
+    pdfNavigationLocked,
+    pdfDrawingColorId,
+    pdfColorSelectionError,
+    isPdfDialogOpen,
+    isTouchDevice,
+    highlightColorOptions,
+    selectedPdfDrawingColor,
+    documentTitle,
+    viewerNotesContentEntityId,
+    viewerNotesSource,
+    logic,
+    handleHeaderBack,
+    handleOriginalPdfDownload,
+  });
 
   const hasDocumentRendered = documentRenderCycle > 0;
   // Keep the loading overlay until the PDF renderer reports a ready tile,
@@ -674,88 +329,19 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
     loadState === "running" ||
     (loadState === "success" && isPdfDocument && !hasDocumentRendered);
 
-  // Effect: document.body "data-memex-viewer-document-type" attribute that page styles read for the shown document type.
-  useEffect(
-    () => logic.applyViewerDocumentType(documentType),
-    [logic, documentType],
-  );
-  // Effect: browser tab title while the document is open.
-  useEffect(() => {
-    logic.syncBrowserDocumentTitle(documentTitle);
-  }, [logic, documentTitle]);
-  // Effect: highlight renderer of the document DOM; a PDF draws its own highlights, so the web ones are cleared.
-  useEffect(() => {
-    if (isPdfDocument) {
-      context.events.emitDetached({ type: "clearRenderedHighlights" });
-    }
-  }, [context.events, isPdfDocument]);
-  // Effect: highlight renderer of the document DOM, redrawn after each committed render of a web document.
-  useEffect(() => {
-    if (!hasDocumentRendered || isPdfDocument) {
-      return;
-    }
-
-    context.events.emitDetached({ type: "rerenderHighlights" });
-  }, [
-    context.events,
-    hasDocumentRendered,
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each render of the document draws new highlights
-    documentRenderCycle,
-    isPdfDocument,
-  ]);
-  // Effect: highlight renderer of the document DOM; scrolls to the route's highlight once the document shows it.
-  useEffect(() => {
-    logic.scrollToDeepLinkedSelector({
-      selectorId,
-      deepLinkedSelectorReady,
-      hasDocumentRendered,
-      isPdfDocument,
-    });
-  }, [
+  useViewerDocumentEffects({
     logic,
-    deepLinkedSelectorReady,
-    hasDocumentRendered,
+    context,
+    documentType,
+    documentTitle,
     isPdfDocument,
+    hasDocumentRendered,
+    documentRenderCycle,
     selectorId,
-  ]);
-  // Effect: highlight renderer of the document DOM, redrawn now and after a 120 ms timer when the content changes.
-  useEffect(() => {
-    if (!hasDocumentRendered || isPdfDocument) {
-      return;
-    }
-
-    context.events.emitDetached({ type: "rerenderHighlights" });
-
-    const delayedRerenderTimeout = window.setTimeout(() => {
-      context.events.emitDetached({ type: "rerenderHighlights" });
-    }, 120);
-
-    return () => {
-      window.clearTimeout(delayedRerenderTimeout);
-    };
-  }, [
-    context.events,
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each render of a document draws new highlights
-    currentViewerContentEntityId,
-    documentRenderCycle,
-    hasDocumentRendered,
-    isPdfDocument,
-  ]);
-  // Effect: highlight renderer of the document DOM, redrawn when the document gains or changes highlights.
-  useEffect(() => {
-    logic.rerenderHighlightsForSelectorCount({
-      currentViewerContentEntityId,
-      currentViewerSelectorCount,
-      hasDocumentRendered,
-      isPdfDocument,
-    });
-  }, [
-    logic,
+    deepLinkedSelectorReady,
     currentViewerContentEntityId,
     currentViewerSelectorCount,
-    hasDocumentRendered,
-    isPdfDocument,
-  ]);
+  });
 
   return (
     <div
@@ -820,6 +406,7 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
             <DocumentRenderer
               key={getDocumentRendererKey(resolution)}
               context={context}
+              pageBridgeRuntime={pageBridgeRuntime}
               resolvedDocument={resolution.resolvedDocument}
               mobileYoutubeReader={mobileYoutubeReader}
               toolMode={toolMode ?? undefined}

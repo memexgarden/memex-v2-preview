@@ -1,38 +1,29 @@
 import { Effect } from "effect";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import { combineSignals } from "@app/common/features/cancellation/combine-signals";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { MEMEX_SERVICES_MIN_BALANCE_MICROS } from "@app/common/features/memex-services/contracts";
-import { formatEmbeddingPrice } from "@app/common/features/memex-services/prices";
-import type { SearchQualityWarning } from "@app/common/features/search/search-warnings";
-import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/feature-settings";
-import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
-import { isNativeHostCapabilityAvailable } from "@/features/ui-environment/host-environment";
-import { getApiUrl } from "@/setup/api-url";
-import { AdminUpdateRequestError } from "../../admin-update-error";
+import { MEMEX_SERVICES_MIN_BALANCE_MICROS } from "@app/common/features/memex-services/types";
+import { formatEmbeddingPrice } from "@app/common/features/core/utils/billing/memex-services-prices";
+import type { SearchQualityWarning } from "@app/common/features/search/types";
+import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/utils/feature-settings";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import { isNativeHostCapabilityAvailable } from "@/features/core/utils/host-environment";
+import { getApiUrl } from "@/features/core/utils/api-url";
+import { AdminUpdateRequestError } from "../../utils/admin-update-error";
 import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
 } from "../../services/types";
-import type { FeatureSettingsReader } from "../../types";
-import { MemexGardenFramePlugin } from "../memex-account/frame-plugin";
+import type { AiSearchSetupProps, FeatureSettingsReader } from "../../types";
+import { MemexGardenFramePlugin } from "../memex-account/memex-garden-frame-plugin";
 import { waitForRestartEffect } from "../wait-for-restart";
-import type {
-  AiSearchPayment,
-  AiSearchSetupState,
-  AiSearchSetupStep,
-} from "./types";
+import type { AiSearchPayment, AiSearchSetupState } from "./types";
 
-export type { AiSearchPayment, AiSearchSetupState, AiSearchSetupStep };
+export type { AiSearchPayment, AiSearchSetupState };
 
-type Inputs = {
-  /** What was missing for the last AI search. */
-  warning?: SearchQualityWarning;
-  /** AI search works from now on, or more items were indexed. */
-  onReady: () => void;
-};
+type Inputs = Pick<AiSearchSetupProps, "warning" | "openRequest" | "onReady">;
 
 type Dependencies = {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
@@ -53,6 +44,7 @@ export class AiSearchSetupLogic extends Logic<
   private readonly loadRequest = new LatestRequest(this.signal);
   private readonly prompted = new Set<SearchQualityWarning>();
   private settings: InstanceFeatureSettings | null = null;
+  private handledOpenRequest = 0;
   private releasePricesHold: (() => void) | null = null;
 
   constructor(deps: Dependencies) {
@@ -95,10 +87,19 @@ export class AiSearchSetupLogic extends Logic<
         this.setState(cachedPrices(this.deps.features)),
       ),
     );
+    this.openOnInputs();
   }
 
   protected onInputsChange(): void {
-    const { warning } = this.currentInputs;
+    this.openOnInputs();
+  }
+
+  private openOnInputs(): void {
+    const { warning, openRequest = 0 } = this.currentInputs;
+    if (openRequest !== this.handledOpenRequest) {
+      this.handledOpenRequest = openRequest;
+      this.open();
+    }
     if (
       (warning !== "openrouter_key_missing" &&
         warning !== "memex_credits_exhausted") ||

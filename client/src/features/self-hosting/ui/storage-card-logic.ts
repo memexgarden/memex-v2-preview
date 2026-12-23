@@ -4,10 +4,10 @@ import type {
   InstanceStorageMode,
   InstanceStorageSettings,
   InstanceStorageUpdate,
-} from "@app/common/features/self-hosting/storage-settings";
-import { LatestRequest } from "@/features/cancellation/latest-request";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
-import { AdminUpdateService } from "../services/admin-update-service";
+} from "@app/common/features/self-hosting/utils/storage-settings";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
+import type { AdminUpdateServiceInterface } from "../services/types";
 
 type Inputs = {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
@@ -30,6 +30,7 @@ type State = {
 };
 
 type Dependencies = {
+  adminUpdate: Pick<AdminUpdateServiceInterface, "getStorage" | "saveStorage">;
   errorHandling: ErrorHandlingBackgroundRemoteInterface;
   initialInputs: Inputs;
 };
@@ -97,13 +98,14 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
   }
 
   load = async (): Promise<void> => {
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only changed where an existing Promise operation gets its Service. Follow-up: memex-ey6t.
     await this.executeTask("load", async () => {
       const signal = this.loadRequest.start();
       const { auth, publicOrigin } = this.currentInputs;
       try {
         const session = await auth.refreshIdToken();
         if (signal.aborted || this.signal.aborted) return;
-        const settings = await new AdminUpdateService().getStorage({
+        const settings = await this.deps.adminUpdate.getStorage({
           publicOrigin,
           accessToken: session.accessToken,
           signal,
@@ -136,10 +138,12 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
       mode === "s3" ? { mode, ...fields } : { mode };
     const { auth, publicOrigin } = this.currentInputs;
 
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only changed where an existing Promise operation gets its Service. Follow-up: memex-ey6t.
     await this.executeTask("save", async () => {
       try {
         const session = await auth.refreshIdToken();
-        const saved = await new AdminUpdateService().saveStorage({
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the admin saved these storage settings, so the save must finish after the card closes.
+        const saved = await this.deps.adminUpdate.saveStorage({
           publicOrigin,
           accessToken: session.accessToken,
           payload: update,

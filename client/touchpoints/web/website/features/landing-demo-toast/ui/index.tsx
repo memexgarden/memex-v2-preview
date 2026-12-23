@@ -18,7 +18,7 @@ import {
 import { LandingDemoToastProvider, useLandingDemoToastConfig } from "./context";
 import { LandingDemoToastLogic } from "./landing-demo-toast-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
 
 export {
   LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,

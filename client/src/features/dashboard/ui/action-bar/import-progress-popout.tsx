@@ -5,7 +5,7 @@ import {
   getDashboardImportJobStatusLabel,
   isDashboardImportProgressFinished,
   type DashboardImportProgressModel,
-} from "../../import-progress-model";
+} from "../../utils/import-progress-model";
 import {
   Accordion,
   AccordionItem,

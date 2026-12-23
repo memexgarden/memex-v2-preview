@@ -7,9 +7,9 @@ import type {
   WebViewNavigationEvent,
 } from "react-native-webview/lib/WebViewTypes";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { MobileRpcRequest } from "@app/common/features/mobile-browser/mobile-browser-messages";
+import type { MobileRpcRequest } from "@app/common/features/mobile-browser/types";
 import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
-import { serializeRpcError } from "@app/common/features/core/rpc/serialize-error";
+import { serializeRpcError } from "@app/common/features/core/utils/serialize-error";
 import {
   MOBILE_SAVED_PAGE_BACK_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_PRESENTED_MESSAGE_TYPE,
@@ -17,26 +17,28 @@ import {
   MOBILE_SAVED_PAGE_RPC_REQUEST_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
   MOBILE_SAVED_PAGE_STATE_MESSAGE_TYPE,
-  buildMobileSavedPageDispatchScript,
   isMobileSavedPageActionName,
   parseMobileSavedPageWebMessage,
   type MobileSavedPageNativeActions,
   type MobileSavedPageNativeMessage,
-} from "@app/common/features/mobile-saved-page/bridge-protocol";
-import type { SavedPageBackgroundRemoteInterface } from "../../../background/saved-page";
-import type { LinkSaveQueueSnapshot } from "../../../background/save-queue";
+} from "@app/common/features/mobile-saved-page/types";
+import type {
+  LinkSaveQueueSnapshot,
+  SavedPageBackgroundRemoteInterface,
+} from "../../../logic/types";
+import { buildMobileSavedPageDispatchScript } from "../../../utils/native-dispatch-scripts";
+import { buildDocumentGuardedScript } from "../../../utils/web-view-injected-scripts";
 import {
-  buildDocumentGuardedScript,
   isHttpUrl,
   isSameOriginAsDashboard,
   isTopFrameNavigation,
-} from "../../../utils/screen-helpers";
-import type { SavedPageHostLogic } from "./saved-page-host-logic";
+} from "../../../utils/web-view-urls";
+import type { SavedPageHostRemoteInterface } from "./types";
 
 interface SavedPageRendererDeps {
   savedPage: SavedPageBackgroundRemoteInterface;
   errorHandling: ErrorHandlingServiceInterface;
-  host: SavedPageHostLogic["remoteInterface"];
+  host: SavedPageHostRemoteInterface;
 }
 
 export interface SavedPageRendererInputs {

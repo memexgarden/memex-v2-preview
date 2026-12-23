@@ -1,8 +1,8 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { DashboardRoute } from "@/ui-scripts/types";
-import type { DashboardDisplayContext } from "../action-bar/layout";
-import type { DashboardRouteRequest } from "../event-router";
-import { getDashboardHistoryRouteState } from "../history-state";
+import type { DashboardRoute } from "@/features/core/live/ui/types";
+import type { DashboardDisplayContext } from "../utils/action-bar-layout";
+import type { DashboardRouteRequest } from "../utils/event-router";
+import { getDashboardHistoryRouteState } from "../utils/history-state";
 import type {
   DashboardColumnActions,
   DashboardInnerProps,

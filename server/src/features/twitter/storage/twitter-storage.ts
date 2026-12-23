@@ -1,5 +1,5 @@
-import type { BackendDatabaseClient } from "../../../types/database";
-import type { ObjectStorageServiceInterface } from "../../../services/object-storage";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
 import type {
   TwitterContentEntityRow,
@@ -9,14 +9,16 @@ import type {
 
 export class TwitterStorage implements TwitterStorageInterface {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    private readonly objectStorage: ObjectStorageServiceInterface,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+    },
   ) {}
 
   async getTweetContentEntity(
     entityId: string,
   ): Promise<TwitterContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, metadata, external_id, user_id")
       .eq("id", entityId)
@@ -30,7 +32,7 @@ export class TwitterStorage implements TwitterStorageInterface {
   }
 
   async getTweetMetadata(entityId: string): Promise<unknown | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("metadata")
       .eq("id", entityId)
@@ -46,7 +48,7 @@ export class TwitterStorage implements TwitterStorageInterface {
   async getTwitterProfileContentEntity(
     entityId: string,
   ): Promise<TwitterProfileContentEntityRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, metadata")
       .eq("id", entityId)
@@ -62,7 +64,7 @@ export class TwitterStorage implements TwitterStorageInterface {
   async getRecentTwitterMentionReplyTweetIds(
     limit: number,
   ): Promise<Array<string | null>> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("twitter_bot_mentions")
       .select("in_reply_to_tweet_id")
       .order("created_at", { ascending: false })
@@ -76,7 +78,7 @@ export class TwitterStorage implements TwitterStorageInterface {
   }
 
   async hasImageAsset(objectPath: string): Promise<boolean> {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: "images",
       path: objectPath,
     });
@@ -93,7 +95,7 @@ export class TwitterStorage implements TwitterStorageInterface {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void> {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: "images",
       path: params.objectPath,
       body: params.bytes,

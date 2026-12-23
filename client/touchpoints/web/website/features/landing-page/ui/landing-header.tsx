@@ -2,8 +2,8 @@ import githubMark from "@/files/icons/github-mark.svg";
 import memexLogoUrl from "@/files/icons/memexlogosolid.svg";
 import { Button } from "@/features/core/ui/coss/button";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { MoonIcon, SunIcon } from "@/features/icons";
-import { useThemeState } from "@/features/ui-theme/provider";
+import { MoonIcon, SunIcon } from "@/features/icons/ui";
+import { useThemeState } from "@/features/ui-theme/ui/provider";
 import { CHANGELOG_URL, GITHUB_URL } from "../../../constants";
 import { LandingPageChromeLogic } from "../../landing-page-chrome/ui/landing-page-chrome-logic";
 

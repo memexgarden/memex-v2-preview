@@ -4,58 +4,40 @@ import {
   parseMobileOAuthBridgeRequest,
   type MobileOAuthBridgeRequest,
   type SupportedMobileOAuthProvider,
-} from "@app/common/features/auth/mobile-oauth-bridge";
-import {
   parseMobileAuthStateSyncBridgeRequest,
   type MobileAuthStateSyncBridgeRequest,
-} from "@app/common/features/auth/mobile-auth-state-bridge";
-import {
   parseMobileAuthSessionSyncBridgeRequest,
   type MobileAuthRequiredBridgeRequest,
   type MobileAuthSessionSyncBridgeRequest,
-} from "@app/common/features/auth/mobile-auth-session-bridge";
+} from "@app/common/features/auth/types";
 import {
   parseMobileUpgradeBridgeRequest,
   type MobileUpgradeBridgeRequest,
-} from "@app/common/features/entitlements/mobile-upgrade-bridge";
-import {
   parseMobileRestorePurchaseBridgeRequest,
   type MobileRestorePurchaseBridgeRequest,
-} from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+} from "@app/common/features/entitlements/types";
 import {
   parseMobileOnboardingCompleteBridgeRequest,
   type MobileOnboardingCompleteBridgeRequest,
-} from "@app/common/features/onboarding/mobile-onboarding-bridge";
+} from "@app/common/features/onboarding/types";
 import {
   parseMobileShareBridgeRequest,
   type MobileShareBridgeRequest,
-} from "@app/common/features/mobile-share/mobile-share-bridge";
+} from "@app/common/features/mobile-share/types";
 import {
   parseMobileBrowserBridgeMessage,
   parseMobilePageBridgeMessage,
-  type MobileBrowserBridgeMessage,
-  type MobileImageFullscreenRequestMessage,
-  type MobilePageBridgeMessage,
-} from "@app/common/features/mobile-browser/mobile-browser-bridge";
+} from "~/features/welcome/utils/mobile-browser-bridge";
+import type {
+  MobileBrowserBridgeMessage,
+  MobilePageBridgeMessage,
+} from "@app/common/features/mobile-browser/types";
 import {
   parseMobileSelectInstanceBridgeRequest,
   type MobileSelectInstanceBridgeRequest,
-} from "@app/common/features/self-hosting/mobile-instance-bridge";
-import { normalizeLocalUrlForPlatform } from "./mobile-web-app-url";
+} from "@app/common/features/self-hosting/types";
 
-export type {
-  MobileOAuthBridgeRequest,
-  MobileAuthStateSyncBridgeRequest,
-  MobileAuthRequiredBridgeRequest,
-  MobileAuthSessionSyncBridgeRequest,
-  SupportedMobileOAuthProvider,
-  MobileUpgradeBridgeRequest,
-  MobileRestorePurchaseBridgeRequest,
-  MobileOnboardingCompleteBridgeRequest,
-  MobileShareBridgeRequest,
-  MobileImageFullscreenRequestMessage,
-  MobileSelectInstanceBridgeRequest,
-};
+export type { SupportedMobileOAuthProvider };
 
 /** Posted once by each new document of the child web view, at its start. */
 export const MOBILE_WEBVIEW_DOCUMENT_STARTED_MESSAGE_TYPE =
@@ -170,33 +152,6 @@ export function getSupportedMobileOAuthProviderForUrl(
   }
 
   return null;
-}
-
-export function rewriteMobileOAuthAuthorizeUrl(params: {
-  authorizeUrl: string;
-  callbackUrl: string;
-  platform?: "ios" | "android";
-}): string {
-  try {
-    const normalizedAuthorizeUrl = params.platform
-      ? normalizeLocalUrlForPlatform({
-          url: params.authorizeUrl,
-          platform: params.platform,
-        })
-      : params.authorizeUrl;
-    const parsed = new URL(normalizedAuthorizeUrl);
-
-    if (!parsed.pathname.includes("/api/v1/auth/authorize")) {
-      return normalizedAuthorizeUrl;
-    }
-
-    parsed.searchParams.set("redirect_to", params.callbackUrl);
-    parsed.searchParams.set("skip_http_redirect", "true");
-
-    return parsed.toString();
-  } catch {
-    return params.authorizeUrl;
-  }
 }
 
 export function buildMobileWebViewUrl(

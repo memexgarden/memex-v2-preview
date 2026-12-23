@@ -10,12 +10,12 @@ import {
 } from "@/features/core/ui/coss/card";
 import { Field } from "@/features/core/ui/coss/field";
 import { SettingsPageProps } from "./types";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Button } from "@/features/core/ui/coss/button";
 import { Input } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { CopyButtonWithFeedback } from "@/features/ui-components/copy-button";
-import { getClientPublicEndpoints } from "@/setup/api-url";
+import { CopyButtonWithFeedback } from "@/features/core/ui/components/copy-button";
+import { getClientPublicEndpoints } from "@/features/core/utils/api-url";
 function CopyableRow({
   title,
   value,

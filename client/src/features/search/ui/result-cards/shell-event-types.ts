@@ -4,7 +4,7 @@ export const createElementRef = <T>(): ElementRefObject<T> => ({
   current: null,
 });
 
-export interface CardSyntheticEvent<T extends EventTarget = EventTarget> {
+interface CardSyntheticEvent<T extends EventTarget = EventTarget> {
   target: EventTarget;
   currentTarget: T;
   nativeEvent: Event;

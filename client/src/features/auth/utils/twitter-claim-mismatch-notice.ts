@@ -1,13 +1,5 @@
-export type TwitterClaimDashboardNotice =
-  | {
-      kind: "claimed";
-      displayName: string | null;
-    }
-  | {
-      kind: "handle-mismatch";
-      expectedTwitterHandle: string;
-      authenticatedTwitterHandle: string | null;
-    };
+import type { TwitterClaimDashboardNotice } from "../types";
+
 export function normalizeTwitterClaimDashboardNotice(
   value: unknown,
 ): TwitterClaimDashboardNotice | null {

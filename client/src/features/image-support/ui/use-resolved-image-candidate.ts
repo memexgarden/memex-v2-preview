@@ -1,7 +1,7 @@
 import { useLogic } from "@/features/core/logic/use-logic";
 
-import { useUIContext } from "@/ui-scripts/context-provider";
-import type { ExtDependencies } from "@/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtDependencies } from "@/features/core/live/types";
 import {
   ResolvedImageCandidateLogic,
   type ResolvedImageCandidateOptions,
@@ -10,11 +10,7 @@ import {
   type ResolvedImageCandidateChange,
 } from "./resolved-image-candidate-logic";
 
-export type {
-  ResolvedImageCandidateChange,
-  ResolvedImageCandidateStatus,
-  UnavailableImageRetryOptions,
-};
+export type { ResolvedImageCandidateStatus, UnavailableImageRetryOptions };
 
 export type { ResolvedImageCandidateOptions };
 

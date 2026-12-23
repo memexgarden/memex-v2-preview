@@ -1,11 +1,11 @@
 import {
   type ContentEntity,
   type JSONContent,
-  type SaveContentInputInternal,
 } from "./save-content-entity-shared";
 
 import { remapAnnotationContentReferenceIds } from "./remap-annotation-content-reference-ids";
 import { remapAnnotationReferenceIds } from "./remap-annotation-reference-ids";
+import type { SaveContentInputInternal } from "../logic/types";
 
 export function remapSaveContentPayloadReferences(params: {
   payload: SaveContentInputInternal;

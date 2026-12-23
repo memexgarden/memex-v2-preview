@@ -1,9 +1,12 @@
-import { ExtUIContextType } from "@/ui-scripts/types";
-import type { RuntimeConfig } from "@app/common/services/runtime-config";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import Icon from "@/features/icons/icon";
-import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
-import { useResolvedImageCandidateWithBgModules } from "@/ui-scripts/ui-capabilities";
+import Icon from "@/features/core/ui/components/icon";
+import {
+  getGlobalImageAssetPath,
+  getPublicAssetUrl,
+} from "@app/common/features/image-support/utils/image-url";
+import { useResolvedImageCandidateWithBgModules } from "@/features/core/live/ui/ui-capabilities";
 export const ChatThreadReferencePreview = ({
   contentId,
   bgModules,

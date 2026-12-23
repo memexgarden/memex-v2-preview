@@ -1,16 +1,16 @@
 import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/background/types";
-import { classifyPublicWebContent } from "@app/common/features/page-interactions/public-web-detection";
-import { parseSharedLinkUrl } from "@app/common/features/sharing/shared-link-url";
-import { isMemexUrl } from "@/utils/memex-url-utils";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
+import { classifyPublicWebContent } from "@app/common/features/core/utils/content/public-web-detection";
+import { parseSharedLinkUrl } from "@app/common/features/core/utils/content/shared-link-url";
+import { isMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import type { ExtUIDependencies } from "./global-ui-logic-types";
 
-export const YOUTUBE_SAVE_CURRENT_PAGE_TIMEOUT_MS = 60_000;
-export const YOUTUBE_SAVE_CURRENT_PAGE_RECOVERY_TIMEOUT_MS = 5_000;
-export const YOUTUBE_SAVE_CURRENT_PAGE_RECOVERY_INTERVAL_MS = 500;
 export const SAVE_ENTITLEMENTS_REFRESH_DELAY_MS = 20_000;
-export const SAVE_CURRENT_PAGE_TIMEOUT_ERROR_PREFIX =
-  "RPC call timeout: pageInteractions.saveCurrentPage";
+
+export const tryAsync = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 /** The file name for an image saved from the page, from its URL or its data URL type. */
 export function getImageFileName(params: {
@@ -93,6 +93,22 @@ export function classifyCurrentWebPage(params: {
   });
 }
 
+/** The URL of a pending search entry for a content entity that the page saves. */
+export function getPendingSearchEntryUrl(
+  entity: ContentEntity,
+  services: Pick<
+    ExtUIDependencies["services"],
+    "runtimeConfig" | "globalUIBrowser"
+  >,
+): string {
+  return (
+    entity.url ??
+    getContentEntityUrl(entity, services.runtimeConfig) ??
+    services.globalUIBrowser.getCurrentPageSourceUrlOverride() ??
+    window.location.href
+  );
+}
+
 export function resolveCurrentPageUrl(params: {
   entityUrl: string;
   sourceUrlOverride?: string | null;
@@ -129,7 +145,7 @@ export function resolveCurrentPageUrl(params: {
   return windowUrl;
 }
 
-export function parseViewerRouteContentId(url: string): string | null {
+function parseViewerRouteContentId(url: string): string | null {
   if (!isMemexUrl(url)) {
     return null;
   }

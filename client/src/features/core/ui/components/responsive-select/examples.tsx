@@ -1,4 +1,4 @@
-import { EllipsisIcon } from "@/features/icons";
+import { EllipsisIcon } from "@/features/icons/ui";
 import {
   GlassButton,
   GlassGroup,

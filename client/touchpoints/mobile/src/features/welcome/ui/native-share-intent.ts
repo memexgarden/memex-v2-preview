@@ -1,0 +1,442 @@
+import {
+  extractFirstHttpUrl,
+  getSharedHttpUrlFromShareIntent,
+  isSharedImageUrl,
+} from "./mobile-share-intent";
+import { createMobileDashboardReturnState } from "./mobile-navigation-stack";
+import {
+  createInitialSharedUrlChildWebViewState,
+  shouldSkipMobileSharePageTools,
+} from "./mobile-save-url-state";
+import { createMobileSaveUrlRequestId } from "../utils/save-url-request-values";
+import { getFirstParamValue } from "../utils/web-view-urls";
+import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
+import { extractForwardableShareItems } from "./shared-file";
+import type { WelcomeScreenContext } from "./welcome-screen-sessions";
+import {
+  getMobileDashboardUrl,
+  getNativeApiUrl,
+  getRawOAuthCallbackUrl,
+} from "./native-session-values";
+import {
+  setChildRuntimeErrorMessage,
+  setChildWebViewState,
+  setMainWebViewError,
+  setNativeShareSavePageLoadingState,
+  setPendingSharedSaveUrl,
+  setSaveUrlRequestFailureState,
+  setSaveUrlSentPillState,
+} from "./welcome-screen-state-updates";
+import { resetChildContentScriptInjectionState } from "./child-content-script-injection";
+import {
+  prepareChildRuntimeForUrl,
+  startMobileContentScriptCache,
+} from "./child-content-script-source";
+import {
+  isMainWebViewOnDashboard,
+  openDashboardInMainWebView,
+  openUrlInMainWebView,
+} from "./main-web-view-navigation";
+import {
+  hasDashboardFileShareIntent,
+  initialNativeShareSaveUrl,
+  initialNativeShareShouldSkipPageTools,
+  initialWebViewUrl,
+  shareLaunchState,
+  shouldLoadInitialMainWebView,
+} from "./share-launch-values";
+import { startPendingSharedSaveRequest } from "./native-share-save";
+import { forwardSharedItems } from "./forwarded-share-payload";
+import { completeSharedImageUrl } from "./image-share";
+
+export const ensureInitialShareDashboardReturnState = (
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "main" | "share">,
+) => {
+  const initialSaveUrl = initialNativeShareSaveUrl(deps);
+  if (
+    !initialSaveUrl ||
+    initialNativeShareShouldSkipPageTools(deps) ||
+    deps.main.dashboardReturnState
+  ) {
+    return;
+  }
+  deps.main.dashboardReturnState = createMobileDashboardReturnState({
+    dashboardUrl: getMobileDashboardUrl(deps),
+    openedUrl: initialSaveUrl,
+    returnToDashboard: true,
+  });
+};
+/** Runs the share intent handling when the main web view URL changed since its last run. */
+export const handleCurrentWebViewUrlChange = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "share"
+    | "auth"
+  >,
+): void => {
+  if (
+    deps.share.nativeShareIntentHandledForWebViewUrl ===
+    deps.getState().currentWebViewUrl
+  ) {
+    return;
+  }
+  runNativeShareIntentHandling(deps);
+};
+export function runNativeShareIntentHandling(
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "share"
+    | "auth"
+  >,
+): void {
+  deps.share.nativeShareIntentHandledForWebViewUrl =
+    deps.getState().currentWebViewUrl;
+  handleNativeShareIntentChange(deps);
+}
+const handleNativeShareIntentChange = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "share"
+    | "auth"
+  >,
+): (() => void) => {
+  if (deps.getInputs().hasShareIntent) {
+    deps.share.hasResolvedInitialShareIntent = true;
+  }
+  if (!deps.getInputs().hasShareIntent) {
+    deps.share.lastHandledShareSignature = null;
+  }
+  const shareSignature = deps.getInputs().hasShareIntent
+    ? JSON.stringify({
+        webUrl: deps.getInputs().shareIntent.webUrl ?? null,
+        text: deps.getInputs().shareIntent.text ?? null,
+        files: (deps.getInputs().shareIntent.files ?? []).map((file) => ({
+          path: file.path,
+          mimeType: file.mimeType,
+          fileName: file.fileName,
+        })),
+      })
+    : null;
+  const launch = shareLaunchState(deps);
+  const fileSignature = launch.hasShareIntentFiles ? shareSignature : null;
+  // A repeat must not cancel the request that owns the file reads.
+  if (
+    fileSignature != null &&
+    fileSignature === deps.share.inFlightFileShare?.signature &&
+    !deps.share.inFlightFileShare.signal.aborted
+  ) {
+    return () => {};
+  }
+  const signal = deps.share.shareIntentRequest.start();
+  deps.share.inFlightFileShare = null;
+  const routeParamUrl = getFirstParamValue(
+    deps.getInputs().searchParams.dataUrl,
+  );
+  const isRouteParamShareKey =
+    routeParamUrl === deps.services.nativeRuntime.shareExtensionKey ||
+    routeParamUrl === "memexShareKey";
+  const routeParamHttpUrl =
+    routeParamUrl && !isRouteParamShareKey
+      ? extractFirstHttpUrl(routeParamUrl)
+      : undefined;
+  const sharedIntentUrl = deps.getInputs().hasShareIntent
+    ? getSharedHttpUrlFromShareIntent(deps.getInputs().shareIntent)
+    : undefined;
+  const shouldInspectSharedUrlForImage =
+    isRouteParamShareKey &&
+    sharedIntentUrl != null &&
+    isSharedImageUrl(sharedIntentUrl) &&
+    !launch.hasShareIntentFiles;
+  const sharedPageUrl =
+    !launch.hasDashboardFileShareIntent && !shouldInspectSharedUrlForImage
+      ? sharedIntentUrl
+      : undefined;
+  if (
+    isRouteParamShareKey &&
+    !deps.getInputs().isReady &&
+    !launch.hasNativeDashboardFileShareRoute
+  ) {
+    if (sharedPageUrl && !shouldSkipMobileSharePageTools(sharedPageUrl)) {
+      startMobileContentScriptCache(deps);
+    }
+    return () => {
+      deps.share.shareIntentRequest.cancel();
+    };
+  }
+  if (fileSignature != null) {
+    if (fileSignature === deps.share.lastHandledShareSignature) {
+      return () => {};
+    }
+    deps.share.inFlightFileShare = { signature: fileSignature, signal };
+  }
+  if (launch.hasDashboardFileShareIntent) {
+    openDashboardForForwardedShareFiles(deps);
+  }
+  if (sharedPageUrl) {
+    if (deps.share.lastHandledShareSignature !== shareSignature) {
+      deps.share.lastHandledShareSignature = shareSignature;
+      openSharedUrlImmediately(deps, sharedPageUrl);
+      deps.getInputs().resetShareIntent();
+    }
+    return () => {
+      deps.share.shareIntentRequest.cancel();
+    };
+  }
+  void (async () => {
+    let sharedItems: MobileSharedPayloadItem[] = [];
+    try {
+      sharedItems = deps.getInputs().hasShareIntent
+        ? await extractForwardableShareItems(
+            deps.getInputs().shareIntent,
+            deps.services.nativeSharedFile,
+          )
+        : [];
+    } finally {
+      if (deps.share.inFlightFileShare?.signal === signal) {
+        deps.share.inFlightFileShare = null;
+      }
+    }
+    if (signal.aborted) return;
+    const firstSharedUrl = sharedItems.find(
+      (
+        item,
+      ): item is Extract<
+        MobileSharedPayloadItem,
+        {
+          kind: "url";
+        }
+      > => item.kind === "url",
+    );
+    const sharedDashboardFileItems = sharedItems.filter(
+      (item): item is Extract<MobileSharedPayloadItem, { kind: "image" }> =>
+        item.kind === "image",
+    );
+    if (
+      shouldInspectSharedUrlForImage &&
+      sharedIntentUrl &&
+      deps.getInputs().hasShareIntent
+    ) {
+      if (
+        shareSignature &&
+        deps.share.lastHandledShareSignature === shareSignature
+      ) {
+        return;
+      }
+      deps.share.lastHandledShareSignature = shareSignature;
+      if (signal.aborted) {
+        return;
+      }
+      openDashboardForForwardedShareFiles(deps);
+      const placeholderId = `pending-mobile-image-fetch:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+      const share = {
+        id: placeholderId,
+        apiUrl: getNativeApiUrl(deps),
+        accountGeneration: deps.share.shareAccountGeneration,
+        cancelled: false,
+      };
+      forwardSharedItems(
+        deps,
+        [{ kind: "image-placeholder", id: placeholderId }],
+        share,
+      );
+      deps.getInputs().resetShareIntent();
+      void completeSharedImageUrl(deps, sharedIntentUrl, share);
+      return;
+    }
+    if (
+      (hasDashboardFileShareIntent(deps) ||
+        sharedDashboardFileItems.length > 0) &&
+      deps.getInputs().hasShareIntent
+    ) {
+      if (
+        shareSignature &&
+        deps.share.lastHandledShareSignature === shareSignature
+      ) {
+        return;
+      }
+      deps.share.lastHandledShareSignature = shareSignature;
+      if (signal.aborted) {
+        return;
+      }
+      if (!isMainWebViewOnDashboard(deps)) {
+        openDashboardInMainWebView(deps);
+      }
+      if (sharedDashboardFileItems.length > 0) {
+        forwardSharedItems(deps, sharedDashboardFileItems);
+        deps.getInputs().resetShareIntent();
+      }
+      return;
+    }
+    if (firstSharedUrl && deps.getInputs().hasShareIntent) {
+      if (
+        shareSignature &&
+        deps.share.lastHandledShareSignature === shareSignature
+      ) {
+        return;
+      }
+      deps.share.lastHandledShareSignature = shareSignature;
+      if (signal.aborted) {
+        return;
+      }
+      openSharedUrlImmediately(deps, firstSharedUrl.value);
+      deps.getInputs().resetShareIntent();
+      return;
+    }
+    if (sharedItems.length > 0 && deps.getInputs().hasShareIntent) {
+      if (
+        shareSignature &&
+        deps.share.lastHandledShareSignature === shareSignature
+      ) {
+        return;
+      }
+      deps.share.lastHandledShareSignature = shareSignature;
+      if (signal.aborted) {
+        return;
+      }
+      if (!deps.getState().currentWebViewUrl) {
+        openDashboardInMainWebView(deps);
+      }
+      forwardSharedItems(deps, sharedItems);
+      deps.getInputs().resetShareIntent();
+      return;
+    }
+    if (deps.getInputs().hasShareIntent && isRouteParamShareKey) {
+      return;
+    }
+    if (!routeParamHttpUrl) {
+      if (
+        !deps.getState().currentWebViewUrl &&
+        !signal.aborted &&
+        getRawOAuthCallbackUrl(deps) != null &&
+        shouldLoadInitialMainWebView(deps)
+      ) {
+        const resolvedInitialWebViewUrl =
+          initialWebViewUrl(deps) ?? getMobileDashboardUrl(deps);
+        openUrlInMainWebView(deps, resolvedInitialWebViewUrl);
+      }
+      return;
+    }
+    if (deps.share.lastHandledRouteParamUrl === routeParamHttpUrl) {
+      return;
+    }
+    deps.share.lastHandledRouteParamUrl = routeParamHttpUrl;
+    openSharedUrlImmediately(deps, routeParamHttpUrl);
+  })();
+  return () => {
+    deps.share.shareIntentRequest.cancel();
+  };
+};
+const openDashboardForForwardedShareFiles = (
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "getState" | "setState" | "child" | "main"
+  >,
+) => {
+  deps.child.pendingChildWebViewOpen = null;
+  deps.main.dashboardReturnState = null;
+  setPendingSharedSaveUrl(deps, null);
+  setNativeShareSavePageLoadingState(deps, null);
+  setSaveUrlRequestFailureState(deps, null);
+  setSaveUrlSentPillState(deps, null);
+  setChildWebViewState(deps, null);
+  setMainWebViewError(deps, null);
+  if (isMainWebViewOnDashboard(deps)) {
+    return;
+  }
+  deps.main.latestMainNavigationState = null;
+  openDashboardInMainWebView(deps);
+};
+const openSharedUrlImmediately = (
+  deps: Pick<
+    WelcomeScreenContext,
+    | "services"
+    | "globalLogic"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "registerCleanup"
+    | "child"
+    | "main"
+    | "runtime"
+    | "save"
+    | "auth"
+  >,
+  url: string,
+) => {
+  deps.setState({
+    sharedSavePage:
+      deps.getState().sharedSavePage?.url === url
+        ? deps.getState().sharedSavePage
+        : { id: createMobileSaveUrlRequestId(), url },
+    pendingSharedSaveUrl: url,
+  });
+  startPendingSharedSaveRequest(deps);
+  deps.save.nativeShareSaveCompletedForCurrentChild = false;
+  deps.child.pendingChildWebViewOpen = null;
+  if (shouldSkipMobileSharePageTools(url)) {
+    deps.main.dashboardReturnState = null;
+    resetChildContentScriptInjectionState(deps);
+    setNativeShareSavePageLoadingState(deps, "saving");
+    setChildRuntimeErrorMessage(deps, null);
+    setSaveUrlRequestFailureState(deps, null);
+    setSaveUrlSentPillState(deps, null);
+    setChildWebViewState(deps, null);
+    setMainWebViewError(deps, null);
+    if (!isMainWebViewOnDashboard(deps)) {
+      deps.main.latestMainNavigationState = null;
+      openDashboardInMainWebView(deps);
+    }
+    return;
+  }
+  deps.main.dashboardReturnState = createMobileDashboardReturnState({
+    dashboardUrl: getMobileDashboardUrl(deps),
+    openedUrl: url,
+    returnToDashboard: true,
+  });
+  setNativeShareSavePageLoadingState(deps, "saving");
+  setSaveUrlRequestFailureState(deps, null);
+  setSaveUrlSentPillState(deps, null);
+  deps.child.childMainFrameUrl = null;
+  deps.child.childMainFrameTitle = null;
+  deps.setState({
+    childWebViewState: createInitialSharedUrlChildWebViewState(url),
+    childDocumentReadyState: null,
+    shouldMountChildWebView: false,
+  });
+  prepareChildRuntimeForUrl(deps, url);
+  setMainWebViewError(deps, null);
+};

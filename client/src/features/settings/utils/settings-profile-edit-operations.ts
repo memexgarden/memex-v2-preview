@@ -1,0 +1,404 @@
+import type { SettingsOperationContext } from "./settings-operation-context";
+import {
+  getMemexHandleProfileEditIssue,
+  type MemexHandleValidationResult,
+} from "@/features/core/utils/memex-handle-profile-edit";
+import { isLifetimeBillingPlan } from "@app/common/features/core/utils/billing/billing-plan-catalog";
+import {
+  getEditableSocialLinks,
+  getProfileEditSnapshotValues,
+  getSavedOtherSocialLinkCount,
+  mapPublicProfileToEditSource,
+  type EditableSocialLinkKey,
+  type ProfileEditSnapshot,
+  type ProfileEditSource,
+} from "./settings-profile-edit";
+import { mapUserDocToPublicProfile } from "../ui/public-profile";
+import { showSavedMessage } from "./settings-route-operations";
+
+function getCurrentProfileEditSnapshotValues(
+  ctx: Pick<SettingsOperationContext, "getState">,
+): Omit<ProfileEditSnapshot, "savedOtherSocialLinkCount"> {
+  return {
+    displayName: ctx.getState().editDisplayName,
+    bio: ctx.getState().editBio,
+    memexHandle: ctx.getState().editMemexHandle,
+    twitterHandle: ctx.getState().editTwitterHandle,
+    socialLinks: {
+      ...ctx.getState().editSocialLinks,
+      other: [...ctx.getState().editSocialLinks.other],
+    },
+  };
+}
+
+export function getCurrentProfileEditSnapshot(
+  ctx: Pick<SettingsOperationContext, "getState">,
+): ProfileEditSnapshot {
+  return {
+    ...getCurrentProfileEditSnapshotValues(ctx),
+    savedOtherSocialLinkCount: ctx.getState().savedEditOtherSocialLinkCount,
+  };
+}
+
+export function hasUnsavedProfileEdits(
+  ctx: Pick<SettingsOperationContext, "getState">,
+): boolean {
+  const { profileEditSnapshot } = ctx.getState();
+  if (!profileEditSnapshot) {
+    return false;
+  }
+  return (
+    JSON.stringify(getCurrentProfileEditSnapshotValues(ctx)) !==
+    JSON.stringify(getProfileEditSnapshotValues(profileEditSnapshot))
+  );
+}
+
+export function discardUserProfileEdits(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+): void {
+  const snapshot = ctx.getState().profileEditSnapshot;
+  if (!snapshot) {
+    return;
+  }
+  ctx.setState({
+    editDisplayName: snapshot.displayName,
+    editBio: snapshot.bio,
+    editMemexHandle: snapshot.memexHandle,
+    editTwitterHandle: snapshot.twitterHandle,
+    editSocialLinks: {
+      ...snapshot.socialLinks,
+      other: [...snapshot.socialLinks.other],
+    },
+    savedEditOtherSocialLinkCount: snapshot.savedOtherSocialLinkCount,
+    memexHandleValidation: {
+      isValid: true,
+      message: null,
+      issueKind: null,
+      availabilityState: "pristine",
+    },
+    profileEditError: null,
+    updateUserProfileState: "pristine",
+  });
+}
+
+function applyProfileEditSource(
+  ctx: Pick<SettingsOperationContext, "setState">,
+  user: ProfileEditSource | null,
+): void {
+  const editSocialLinks = getEditableSocialLinks(user);
+  const profileEditSnapshot: ProfileEditSnapshot = {
+    displayName: user?.name?.trim() ?? "",
+    bio: user?.bio?.trim() ?? "",
+    memexHandle: user?.memexHandle?.trim() ?? "",
+    twitterHandle: user?.twitterHandle?.trim() ?? "",
+    socialLinks: {
+      ...editSocialLinks,
+      other: [...editSocialLinks.other],
+    },
+    savedOtherSocialLinkCount: getSavedOtherSocialLinkCount(user),
+  };
+  ctx.setState({
+    editDisplayName: profileEditSnapshot.displayName,
+    editBio: profileEditSnapshot.bio,
+    editMemexHandle: profileEditSnapshot.memexHandle,
+    editTwitterHandle: profileEditSnapshot.twitterHandle,
+    editSocialLinks,
+    savedEditOtherSocialLinkCount: getSavedOtherSocialLinkCount(user),
+    memexHandleValidation: {
+      isValid: true,
+      message: null,
+      issueKind: null,
+      availabilityState: "pristine",
+    },
+    profileEditSnapshot,
+    profileEditError: null,
+    updateUserProfileState: "pristine",
+    uploadUserAvatarState: "pristine",
+    uploadUserBannerState: "pristine",
+    fetchXProfileState: "pristine",
+    unlinkXProfileState: "pristine",
+  });
+}
+
+export async function beginUserProfileEdit(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getSignal" | "getState" | "setState"
+  >,
+  user: ProfileEditSource | null,
+): Promise<void> {
+  const requestId = ++ctx.runtime.profileEditLoadRequestId;
+  applyProfileEditSource(ctx, user);
+  ctx.setState({
+    profileEditLoadState: "running",
+    profileEditLoadError: null,
+  });
+  const userProfileModule = ctx.deps.bgModules?.userProfile;
+  const fetchCurrentPublicProfile =
+    userProfileModule?.fetchCurrentPublicProfile;
+  if (typeof fetchCurrentPublicProfile !== "function") {
+    ctx.setState({
+      profileEditLoadState: "success",
+    });
+    return;
+  }
+  const fallbackSnapshot = JSON.stringify(getCurrentProfileEditSnapshot(ctx));
+  const publicProfile = await fetchCurrentPublicProfile
+    .call(userProfileModule)
+    .catch((error) => {
+      if (
+        ctx.getSignal().aborted ||
+        requestId !== ctx.runtime.profileEditLoadRequestId
+      ) {
+        return null;
+      }
+      ctx.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: {
+          context: "settings:load-public-profile-for-editing",
+          errorClass: "yellow",
+        },
+      });
+      ctx.setState({
+        profileEditLoadState: "error",
+        profileEditLoadError:
+          error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    });
+  if (
+    ctx.getSignal().aborted ||
+    requestId !== ctx.runtime.profileEditLoadRequestId
+  )
+    return;
+  if (ctx.getState().profileEditLoadState !== "error") {
+    ctx.setState({
+      profileEditLoadState: "success",
+    });
+  }
+  if (
+    publicProfile == null ||
+    JSON.stringify(getCurrentProfileEditSnapshot(ctx)) !== fallbackSnapshot
+  ) {
+    return;
+  }
+  ctx.deps.globalLogic.cachePublicUserProfile?.(publicProfile);
+  applyProfileEditSource(ctx, mapPublicProfileToEditSource(publicProfile));
+}
+
+export function setEditDisplayName(
+  ctx: Pick<SettingsOperationContext, "setState">,
+  displayName: string,
+) {
+  ctx.setState({
+    editDisplayName: displayName,
+    profileEditError: null,
+  });
+}
+
+export function setEditBio(
+  ctx: Pick<SettingsOperationContext, "setState">,
+  bio: string,
+) {
+  ctx.setState({
+    editBio: bio,
+    profileEditError: null,
+  });
+}
+
+export function setEditMemexHandle(
+  ctx: Pick<SettingsOperationContext, "setState">,
+  memexHandle: string,
+) {
+  ctx.setState({
+    editMemexHandle: memexHandle,
+    memexHandleValidation: {
+      isValid: false,
+      message: "Checking availability...",
+      issueKind: null,
+      availabilityState: "running",
+    },
+    profileEditError: null,
+  });
+}
+
+export function setMemexHandleValidation(
+  ctx: Pick<SettingsOperationContext, "setState">,
+  validation: MemexHandleValidationResult,
+) {
+  ctx.setState({
+    memexHandleValidation: validation,
+  });
+}
+
+export function setEditSocialLink(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+  key: EditableSocialLinkKey,
+  value: string,
+) {
+  ctx.setState({
+    editSocialLinks: {
+      ...ctx.getState().editSocialLinks,
+      [key]: value,
+    },
+    profileEditError: null,
+  });
+}
+
+export function setEditOtherSocialLink(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+  index: number,
+  value: string,
+) {
+  ctx.setState({
+    editSocialLinks: {
+      ...ctx.getState().editSocialLinks,
+      other: ctx
+        .getState()
+        .editSocialLinks.other.map((link, linkIndex) =>
+          linkIndex === index ? value : link,
+        ),
+    },
+    profileEditError: null,
+  });
+}
+
+export function addEditOtherSocialLink(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+) {
+  ctx.setState({
+    editSocialLinks: {
+      ...ctx.getState().editSocialLinks,
+      other: [...ctx.getState().editSocialLinks.other, ""],
+    },
+    profileEditError: null,
+  });
+}
+
+export function removeEditOtherSocialLink(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+  index: number,
+) {
+  const isSavedLink = index < ctx.getState().savedEditOtherSocialLinkCount;
+  ctx.setState({
+    editSocialLinks: {
+      ...ctx.getState().editSocialLinks,
+      other: ctx
+        .getState()
+        .editSocialLinks.other.filter((_, linkIndex) => linkIndex !== index),
+    },
+    savedEditOtherSocialLinkCount: isSavedLink
+      ? ctx.getState().savedEditOtherSocialLinkCount - 1
+      : ctx.getState().savedEditOtherSocialLinkCount,
+    profileEditError: null,
+  });
+}
+
+function isLifetimePlan(ctx: Pick<SettingsOperationContext, "deps">): boolean {
+  const currentPlanId =
+    ctx.deps.globalLogic.state.user?.entitlements?.currentPlanId;
+  return isLifetimeBillingPlan(currentPlanId);
+}
+
+export function getMemexHandleEditError(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState">,
+): string | null {
+  return (
+    getMemexHandleProfileEditIssue({
+      handle: ctx.getState().editMemexHandle,
+      isLifetimePlan: isLifetimePlan(ctx),
+    })?.message ?? null
+  );
+}
+
+async function getMemexHandleAvailabilityError(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState">,
+): Promise<string | null> {
+  const handle = ctx.getState().editMemexHandle.trim();
+  if (!handle) {
+    return null;
+  }
+  const savedHandle =
+    ctx.getState().profileEditSnapshot?.memexHandle.trim().toLowerCase() ?? "";
+  if (handle.toLowerCase() === savedHandle) {
+    return null;
+  }
+  try {
+    const isAvailable =
+      await ctx.deps.bgModules.userProfile.checkMemexHandleAvailability({
+        handle,
+        currentUserId: ctx.deps.globalLogic.state.user?.id ?? null,
+      });
+    return isAvailable ? null : "This handle is already taken.";
+  } catch {
+    return "Could not verify handle availability.";
+  }
+}
+
+export async function saveUserProfile(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getSignal" | "getState" | "setState" | "executeTask"
+  >,
+  options?: {
+    requireDisplayName?: boolean;
+    requireDisplayNameError?: string;
+  },
+): Promise<boolean> {
+  if (ctx.getState().updateUserProfileState === "running") return false;
+  let didSave = false;
+  await ctx.executeTask("updateUserProfile", async () => {
+    try {
+      if (
+        options?.requireDisplayName &&
+        !ctx.getState().editDisplayName.trim()
+      ) {
+        throw new Error(
+          options.requireDisplayNameError ??
+            "Display name is required to share.",
+        );
+      }
+      const memexHandleError = getMemexHandleEditError(ctx);
+      if (memexHandleError) throw new Error(memexHandleError);
+      const availabilityError = await getMemexHandleAvailabilityError(ctx);
+      if (availabilityError) throw new Error(availabilityError);
+      const userId = ctx.deps.globalLogic.state.user?.id;
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the profile save must finish also when the page has closed.
+      const result = await ctx.deps.bgModules.userProfile.updateUserProfile({
+        displayName: ctx.getState().editDisplayName,
+        bio: ctx.getState().editBio,
+        memexHandle: ctx.getState().editMemexHandle,
+        socialLinks: ctx.getState().editSocialLinks,
+      });
+      if (result.user) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed. A sign-out during the save can set the old user again; tracked in memex-l94s.
+        ctx.deps.globalLogic.setCurrentUser(result.user);
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
+        ctx.deps.globalLogic.cachePublicUserProfile?.(
+          mapUserDocToPublicProfile(result.user),
+        );
+      } else {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
+        await ctx.deps.globalLogic.getCurrentUser?.();
+        if (userId) {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the saved profile also when the page has closed.
+          ctx.deps.globalLogic.clearPublicUserProfileCache?.(userId);
+        }
+      }
+      ctx.setState({
+        profileEditSnapshot: getCurrentProfileEditSnapshot(ctx),
+      });
+      showSavedMessage(ctx);
+      didSave = true;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to save profile";
+      ctx.setState({
+        profileEditError: message,
+      });
+      throw new Error(message);
+    }
+  });
+  return didSave;
+}

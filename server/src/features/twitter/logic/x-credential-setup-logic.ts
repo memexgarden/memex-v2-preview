@@ -3,14 +3,14 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import {
   X_CREDENTIAL_SETUP_CREDENTIALS_SCHEMA,
   X_CREDENTIAL_SETUP_SAVE_SCHEMA,
-} from "@app/common/features/twitter/credential-setup";
+} from "@app/common/features/twitter/utils/credential-setup";
+import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import {
   X_DEVELOPER_CREDENTIAL_FIELDS,
   X_OWN_KEY_REQUIRED_FIELDS,
-  createEmptyXDeveloperCredentials,
   type XDeveloperCredentialStatus,
-} from "@app/common/features/twitter/x-developer-credentials";
-import type { BackendLogicProps } from "../../../functions/types";
+} from "@app/common/features/twitter/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { XCredentialSetupServiceInterface } from "../services/types";
 import type {
   ManageXDeveloperCredentialsInput,

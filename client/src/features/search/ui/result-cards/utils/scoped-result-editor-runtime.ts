@@ -4,9 +4,9 @@ import type {
   ContentEntity,
   TagEntity,
 } from "@app/common/features/page-interactions/types";
-import type { MemexContentEntityResolver } from "@/ui-scripts/content-entity-resolver";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { SearchLogicDependencies } from "../../search-container/logic";
+import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { SearchLogicDependencies } from "../../search-container/search-logic-types";
 
 export type ScopedResultEditorRuntimeParams = {
   uiCapabilities: ExtUIContextType["uiCapabilities"];
@@ -28,7 +28,7 @@ export type ScopedResultEditorRuntimeParams = {
   deviceInfo: ExtUIContextType["globalState"]["deviceInfo"] | undefined;
 };
 
-export const buildScopedResultEditorState = (
+const buildScopedResultEditorState = (
   params: ScopedResultEditorRuntimeParams,
 ): ExtUIContextType["globalState"] => {
   return {
@@ -46,7 +46,7 @@ export const buildScopedResultEditorState = (
   } as ExtUIContextType["globalState"];
 };
 
-export type ScopedResultEditorRuntimeHolder = {
+type ScopedResultEditorRuntimeHolder = {
   runtime: ExtUIContextType;
   stateRef: {
     current: ExtUIContextType["globalState"];
@@ -59,7 +59,7 @@ export type ScopedResultEditorRuntimeHolder = {
   updateState(state: ExtUIContextType["globalState"]): void;
 };
 
-export const createScopedResultEditorGlobalLogic = ({
+const createScopedResultEditorGlobalLogic = ({
   globalLogic,
   getGlobalState,
   subscribe,
@@ -97,7 +97,7 @@ export const createScopedResultEditorGlobalLogic = ({
   }) as ExtUIContextType["globalLogic"];
 };
 
-export const createScopedResultEditorRuntimeHolder = (
+const createScopedResultEditorRuntimeHolder = (
   params: ScopedResultEditorRuntimeParams & {
     services: ExtUIContextType["services"];
     bgModules: ExtUIContextType["bgModules"];

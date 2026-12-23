@@ -1,4 +1,4 @@
-import { resolveViewerBackend } from "../registry";
+import { resolveViewerBackend } from "../utils/registry";
 import {
   destroyDocumentIfPossible,
   ensureViewerAuthSession,

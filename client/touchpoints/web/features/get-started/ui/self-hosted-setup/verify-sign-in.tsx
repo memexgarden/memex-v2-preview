@@ -1,11 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/self-hosting/endpoints";
-import { getPublishableKey } from "@/setup/api-url";
+import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
+import { getPublishableKey } from "@/features/core/utils/api-url";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { BackgroundSentryErrorHandler } from "@/features/error-handling/services/sentry";
+import { BackgroundSentryErrorHandlingService } from "@/features/error-handling/services/background-sentry-error-handling-service";
 import { StepLayout, renderAnimatedQuestionTitle } from "../step-layout";
 import { mountSetupPage } from "./mount";
 import {
@@ -52,7 +52,7 @@ const providerCheck: ProviderCheck = {
   },
 };
 
-const errorHandling = new BackgroundSentryErrorHandler({
+const errorHandling = new BackgroundSentryErrorHandlingService({
   logger: new ConsoleLoggerService({ minLevel: "debug" }),
 });
 type CheckDependencies = {

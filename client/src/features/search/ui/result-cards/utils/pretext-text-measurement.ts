@@ -5,7 +5,7 @@ import {
   type PrepareOptions,
 } from "@chenglou/pretext";
 
-export type ResultCardPretextTextBody = {
+type ResultCardPretextTextBody = {
   text: string;
   fontFamily: "sans" | "serif";
   preserveLineBreaks?: boolean;
@@ -15,7 +15,7 @@ export type ResultCardPretextTextBody = {
   minTextWidthPx?: number;
 };
 
-export type ResultCardPretextTextBodyShrinkInput = {
+type ResultCardPretextTextBodyShrinkInput = {
   textBody: ResultCardPretextTextBody;
   cardWidthPx?: number;
   collapsedLineCount?: number;
@@ -148,25 +148,4 @@ export const measureResultCardPretextTextBody = ({
       collapsedLineCount > 0 &&
       result.lineCount > collapsedLineCount,
   };
-};
-
-export const canPretextProveTextBodyShrink = ({
-  textBody,
-  cardWidthPx,
-  collapsedLineCount,
-}: ResultCardPretextTextBodyShrinkInput): boolean => {
-  if (collapsedLineCount == null || collapsedLineCount <= 0) {
-    return false;
-  }
-
-  const measurement = measureResultCardPretextTextBody({
-    textBody,
-    cardWidthPx,
-    collapsedLineCount,
-  });
-  if (measurement == null) {
-    return false;
-  }
-
-  return measurement.isOverflowingCollapsedLines;
 };

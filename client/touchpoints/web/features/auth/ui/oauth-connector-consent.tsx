@@ -14,15 +14,15 @@ import {
   BookOpenIcon,
   GlobeIcon,
   MonitorIcon,
-} from "@/features/icons";
-import Icon from "@/features/icons/icon";
+} from "@/features/icons/ui";
+import Icon from "@/features/core/ui/components/icon";
 import type { IconKeys } from "@/features/icons/types";
 
 import type { FC } from "react";
 
 import { useLogic } from "@/features/core/logic/use-logic";
 
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import type {
   OAuthAuthorizationRequest,
@@ -39,11 +39,7 @@ import {
   type OAuthAuthorizeConfig,
 } from "./oauth-authorize-route-logic";
 
-export type { OAuthAuthorizationRequest } from "../services/oauth-relay-service";
-export type {
-  OAuthAuthorizeConfig,
-  OAuthAuthorizeRouteState,
-} from "./oauth-authorize-route-logic";
+export type { OAuthAuthorizeConfig } from "./oauth-authorize-route-logic";
 export {
   getOAuthAuthorizeRouteState,
   resolveOAuthAuthorizationClientUrl,

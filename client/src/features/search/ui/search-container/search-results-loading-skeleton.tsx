@@ -4,7 +4,8 @@ import {
   LoadingRowSkeleton,
   type LoadingRowSkeletonFrameProps,
 } from "../result-cards/loading-row-skeleton";
-import type { SearchLogicState, SearchResultsGridLayout } from "./logic";
+import type { SearchResultsGridLayout } from "./logic";
+import type { SearchLogicState } from "./search-logic-types";
 import {
   SEARCH_RESULT_LOADING_GRID_CARD_SPECS,
   SEARCH_RESULT_LOADING_SKELETON_ROWS,
@@ -17,15 +18,6 @@ export type LoadingRowSkeletonMediaSlotProps = {
   $anchorToBottom: boolean;
   $hasCollapsedGap: boolean;
   $hasTopSpacing: boolean;
-  "data-result-card-media-slot"?: string;
-};
-
-export type SearchResultsLoadingSkeletonMediaProps = {
-  children?: ReactNode;
-  className?: string;
-  anchorToBottom: boolean;
-  hasCollapsedGap: boolean;
-  hasTopSpacing: boolean;
   "data-result-card-media-slot"?: string;
 };
 
@@ -58,7 +50,7 @@ export const SearchResultsLoadingSkeletonGridCardFrame = ({
   />
 );
 
-export const SearchResultsLoadingSkeletonListCardFrame = ({
+const SearchResultsLoadingSkeletonListCardFrame = ({
   $viewMode: _viewMode,
   className,
   ...props

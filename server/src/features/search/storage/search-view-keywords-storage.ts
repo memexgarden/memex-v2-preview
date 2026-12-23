@@ -1,14 +1,9 @@
-import type { CommonJson } from "@app/common/storage/database-client-types";
-import { fetchWithInFilter } from "@app/common/features/search/in-filter";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { ViewExpressionLookupRow } from "./types";
 
 const PAGE_SIZE = 1_000;
-
-export interface ViewExpressionLookupRow {
-  id: string;
-  userId: string;
-  expression: unknown;
-}
 
 function toRecord(value: unknown): Record<string, unknown> {
   return value != null && typeof value === "object" && !Array.isArray(value)
@@ -25,12 +20,12 @@ function normalizeIds(ids: readonly string[]): string[] {
  * rules via Qdrant before handing scope filters to PostgreSQL search RPCs.
  */
 export class SearchViewKeywordsStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async listViewsByIds(viewIds: string[]): Promise<ViewExpressionLookupRow[]> {
     const ids = normalizeIds(viewIds);
     if (ids.length === 0) return [];
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("views")
       .select("id, user_id, scope")
       .in("id", ids);
@@ -49,7 +44,7 @@ export class SearchViewKeywordsStorage {
     const ids = normalizeIds(params.viewIds);
     if (ids.length === 0) return new Set();
 
-    const { data: resources, error: resourceError } = await this.db
+    const { data: resources, error: resourceError } = await this.deps.db
       .from("shared_resources")
       .select("id, view_id")
       .eq("resource_type", "view")
@@ -65,7 +60,7 @@ export class SearchViewKeywordsStorage {
     const resourceIds = [...viewIdByResourceId.keys()];
     if (resourceIds.length === 0) return new Set();
 
-    const { data: grants, error: grantError } = await this.db
+    const { data: grants, error: grantError } = await this.deps.db
       .from("shared_resource_grants")
       .select("shared_resource_id")
       .in("shared_resource_id", resourceIds)
@@ -82,7 +77,7 @@ export class SearchViewKeywordsStorage {
   }
 
   async listViewWriterUserIds(viewId: string): Promise<string[]> {
-    const { data: resources, error: resourceError } = await this.db
+    const { data: resources, error: resourceError } = await this.deps.db
       .from("shared_resources")
       .select("id")
       .eq("resource_type", "view")
@@ -94,7 +89,7 @@ export class SearchViewKeywordsStorage {
       .filter((id): id is string => typeof id === "string");
     if (resourceIds.length === 0) return [];
 
-    const { data: grants, error: grantError } = await this.db
+    const { data: grants, error: grantError } = await this.deps.db
       .from("shared_resource_grants")
       .select("grantee_user_id")
       .in("shared_resource_id", resourceIds)
@@ -113,7 +108,7 @@ export class SearchViewKeywordsStorage {
     const ids: string[] = [];
     let offset = 0;
     while (true) {
-      const { data, error } = await this.db
+      const { data, error } = await this.deps.db
         .from("user_content_entities")
         .select("content_id")
         .eq("user_id", userId)
@@ -140,7 +135,7 @@ export class SearchViewKeywordsStorage {
       fetchByIds: async (batch) => {
         const matches: Array<{ content_entity_id: string }> = [];
         for (let offset = 0; ; offset += PAGE_SIZE) {
-          const { data, error } = await this.db
+          const { data, error } = await this.deps.db
             .from("user_content_entity_tags")
             .select("content_entity_id")
             .in("tag_id", batch)
@@ -165,7 +160,7 @@ export class SearchViewKeywordsStorage {
     userId: string;
     contentEntityId: string;
   }): Promise<boolean> {
-    const { data: libraryRow, error: libraryError } = await this.db
+    const { data: libraryRow, error: libraryError } = await this.deps.db
       .from("user_content_entities")
       .select("content_id")
       .eq("user_id", params.userId)
@@ -181,7 +176,7 @@ export class SearchViewKeywordsStorage {
   }): Promise<boolean> {
     const tagIds = normalizeIds(params.tagIds);
     if (tagIds.length === 0) return false;
-    const { data: tagRows, error: tagError } = await this.db
+    const { data: tagRows, error: tagError } = await this.deps.db
       .from("user_content_entity_tags")
       .select("content_entity_id")
       .eq("content_entity_id", params.contentEntityId)
@@ -198,7 +193,7 @@ export class SearchViewKeywordsStorage {
     universeContentIds: string[];
   }): Promise<string[]> {
     if (params.universeContentIds.length === 0) return [];
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "memex_search_view_expression_content_ids",
       {
         p_expression: params.expression as CommonJson,

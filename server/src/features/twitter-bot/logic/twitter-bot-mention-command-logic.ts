@@ -1,8 +1,9 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   OpenRouterBillingContext,
   OpenRouterServiceInterface,
 } from "~/features/open-router/types";
-import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
+import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import {
   createFallbackCommand,
   parseCommandResponse,
@@ -11,8 +12,13 @@ import {
 
 const COMMAND_PARSER_MODEL = "qwen/qwen3.5-flash-02-23";
 
-export class TwitterBotMentionCommandLogic {
-  constructor(private readonly openRouter: OpenRouterServiceInterface) {}
+export class TwitterBotMentionCommandLogic extends Logic<
+  { openRouter: OpenRouterServiceInterface },
+  Record<string, never>
+> {
+  constructor(deps: { openRouter: OpenRouterServiceInterface }) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(params: {
     text: string;
@@ -25,7 +31,7 @@ export class TwitterBotMentionCommandLogic {
     }
 
     try {
-      const response = await this.openRouter.chat({
+      const response = await this.deps.openRouter.chat({
         model: createOpenRouterChatModelConfig(COMMAND_PARSER_MODEL),
         messages: [
           {

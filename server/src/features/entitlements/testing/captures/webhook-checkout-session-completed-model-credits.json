@@ -1,6 +1,6 @@
 {
   "provenance": {
-    "source": "Stripe test-mode event made by a real test-mode payment in server/src/features/entitlements/stripe-billing.test.ts, read from Stripe GET /v1/events (account API version), delivered to the local namespace stripe-webhook function; outcome is that function's real answer",
+    "source": "Stripe test-mode event made by a real test-mode payment in server/src/features/entitlements/handlers/stripe-billing.test.ts, read from Stripe GET /v1/events (account API version), delivered to the local namespace stripe-webhook function; outcome is that function's real answer",
     "provider": "stripe",
     "capturedAt": "2026-12-08T02:02:40.263Z",
     "redactions": [

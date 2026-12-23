@@ -1,0 +1,17 @@
+export const CONTENT_ENTITY_METADATA_EXCLUDED_FIELDS = new Set([
+  "annotations",
+  "created_at",
+  "external_id",
+  "id",
+  "metadata",
+  "reference_content_ids",
+  "resolvedReferences",
+  "searchChunkContext",
+  "searchChunkMatches",
+  "snippetText",
+  "tag_ids",
+  "type",
+  "unsaved",
+  "updated_at",
+  "user_id",
+]);

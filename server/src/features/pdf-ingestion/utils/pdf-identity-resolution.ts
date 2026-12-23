@@ -1,0 +1,207 @@
+import type { PdfIngestionJobRow, PdfMetadata } from "../types";
+import {
+  findPdfContentEntityByFingerprint,
+  loadContentEntityMetadata,
+  patchContentEntityMetadata,
+} from "./pdf-content-entity-operations";
+import { throwIfDatabaseError } from "./pdf-ingestion-errors";
+import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
+import { mergeSourceUrls } from "./pdf-initialize-mapping";
+import { getPdfIngestionJobOptions } from "./pdf-job-options";
+import { pdfMetadataObject } from "./pdf-metadata-normalization";
+import {
+  mapUserLibraryIdDeterministicForWorker,
+  mapPdfContentIdDeterministicForWorker,
+} from "./pdf-source-identity";
+import { canonicalizePdfSourceObjectBestEffort } from "./pdf-source-objects";
+import { getCanonicalPdfSourceStoragePath } from "./pdf-storage-locations";
+
+type PdfIdentityResolutionDeps = Pick<
+  PdfIngestionOperationContext,
+  "storage" | "logger" | "sourceStorageBucket" | "saveContentEntityDeps"
+>;
+
+export async function linkUserToFinalPdfEntity(
+  deps: PdfIdentityResolutionDeps,
+  {
+    userId,
+    finalContentEntityId,
+  }: {
+    userId: string;
+    finalContentEntityId: string;
+  },
+) {
+  const { saveContentEntityDeps } = deps;
+  const userLibraryId = mapUserLibraryIdDeterministicForWorker({
+    userId,
+    contentId: finalContentEntityId,
+  });
+  await deps.storage.linkUserContent({
+    id: userLibraryId,
+    user_id: userId,
+    content_id: finalContentEntityId,
+  });
+  try {
+    await saveContentEntityDeps.searchWorkflow.syncSearchContentUserIds({
+      deps: saveContentEntityDeps,
+      contentId: finalContentEntityId,
+    });
+  } catch (error) {
+    saveContentEntityDeps.services.backendSentry.captureException(error, {
+      context: "pdf-ingestion:link-user-to-final-pdf:qdrant-sync",
+      extras: {
+        userId,
+        contentId: finalContentEntityId,
+      },
+    });
+    throw error;
+  }
+}
+
+export async function resolvePdfContentIdentity(
+  deps: PdfIdentityResolutionDeps,
+  {
+    jobRow,
+    sourceFingerprint,
+    pdfMetadataPatch,
+    sourceBytes,
+  }: {
+    jobRow: PdfIngestionJobRow;
+    sourceFingerprint: string;
+    pdfMetadataPatch: PdfMetadata;
+    sourceBytes: Uint8Array;
+  },
+) {
+  const storage = deps.storage;
+  const { saveContentEntityDeps } = deps;
+  const provisionalContentEntityId = jobRow.content_entity_id;
+  const finalContentEntityId = mapPdfContentIdDeterministicForWorker({
+    fingerprint: sourceFingerprint,
+  });
+  const canonicalSourceStoragePath = getCanonicalPdfSourceStoragePath({
+    contentEntityId: finalContentEntityId,
+  });
+  const sourceStoragePath = await canonicalizePdfSourceObjectBestEffort(deps, {
+    userId: jobRow.user_id,
+    fromPath: jobRow.source_storage_path,
+    toPath: canonicalSourceStoragePath,
+    bytes: sourceBytes,
+    jobId: jobRow.id,
+  });
+
+  const finalExisting = await findPdfContentEntityByFingerprint(deps, {
+    finalContentEntityId,
+    fingerprint: sourceFingerprint,
+  });
+  const provisionalMetadata = await loadContentEntityMetadata(deps, {
+    contentEntityId: provisionalContentEntityId,
+  });
+  const identityOptions = {
+    ...getPdfIngestionJobOptions(jobRow),
+    provisional_content_entity_id: provisionalContentEntityId,
+    final_content_entity_id: finalContentEntityId,
+    canonical_source_storage_path: sourceStoragePath,
+  };
+
+  if (!finalExisting || finalExisting.id === provisionalContentEntityId) {
+    const metadata = {
+      ...provisionalMetadata,
+      ...(pdfMetadataPatch ?? {}),
+      canonical_fingerprint: sourceFingerprint,
+      pdf_source_fingerprint: sourceFingerprint,
+    };
+    const { error: updateEntityError } = await storage.updateContentEntity(
+      provisionalContentEntityId,
+      {
+        id: finalContentEntityId,
+        external_id: sourceFingerprint,
+        metadata,
+      },
+      "Failed to rekey provisional PDF entity",
+    );
+    throwIfDatabaseError(
+      updateEntityError,
+      "Failed to rekey provisional PDF entity",
+    );
+
+    await storage.updateIngestionJob(
+      jobRow.id,
+      {
+        content_entity_id: finalContentEntityId,
+        source_storage_path: sourceStoragePath,
+        options: {
+          ...identityOptions,
+          identity_status: "resolved",
+        },
+      },
+      "Failed to patch PDF job identity resolution",
+    );
+
+    return {
+      contentEntityId: finalContentEntityId,
+      sourceStoragePath,
+      identityStatus: "resolved",
+    };
+  }
+
+  const finalMetadata = pdfMetadataObject(finalExisting.metadata);
+  await patchContentEntityMetadata(deps, {
+    contentEntityId: finalExisting.id,
+    metadataPatch: {
+      ...provisionalMetadata,
+      ...finalMetadata,
+      ...(pdfMetadataPatch ?? {}),
+      canonical_fingerprint: sourceFingerprint,
+      pdf_source_fingerprint: sourceFingerprint,
+      source_urls: mergeSourceUrls(
+        provisionalMetadata.source_urls,
+        finalMetadata.source_urls,
+      ),
+    },
+  });
+  if (jobRow.user_id) {
+    await linkUserToFinalPdfEntity(deps, {
+      userId: jobRow.user_id,
+      finalContentEntityId: finalExisting.id,
+    });
+  }
+
+  await storage.updateIngestionJob(
+    jobRow.id,
+    {
+      content_entity_id: finalExisting.id,
+      source_storage_path: sourceStoragePath,
+      status: "cancelled",
+      finished_at: new Date().toISOString(),
+      options: {
+        ...identityOptions,
+        final_content_entity_id: finalExisting.id,
+        identity_status: "superseded",
+      },
+    },
+    "Failed to supersede duplicate PDF job",
+  );
+
+  await storage.deleteContentEntity(provisionalContentEntityId);
+  try {
+    await saveContentEntityDeps.searchWorkflow.deleteSearchContentPoints({
+      deps: saveContentEntityDeps,
+      contentId: provisionalContentEntityId,
+    });
+  } catch (error) {
+    saveContentEntityDeps.services.backendSentry.captureException(error, {
+      context: "pdf-ingestion:delete-provisional-pdf:qdrant-sync",
+      extras: {
+        jobId: jobRow.id,
+        contentId: provisionalContentEntityId,
+      },
+    });
+    throw error;
+  }
+
+  return {
+    contentEntityId: finalExisting.id,
+    sourceStoragePath,
+    identityStatus: "superseded",
+  };
+}

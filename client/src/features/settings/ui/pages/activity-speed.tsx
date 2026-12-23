@@ -24,15 +24,15 @@ import {
   formatSearchPerformanceDuration,
   formatSearchPerformancePercent,
   SEARCH_PERFORMANCE_MODE_LABELS,
-} from "@app/common/features/search/performance-format";
+} from "@/features/settings/utils/search-performance-format";
 import {
   SEARCH_PERFORMANCE_SPEED_ACTIONS,
   type SearchPerformanceMode,
   type SearchPerformanceSpeedAction,
   type SearchPerformanceSpeedPeriod,
   type SearchPerformanceSpeedTrends,
-} from "@app/common/features/search/performance-types";
-import type { SearchActivityLogicState } from "../activity-logic";
+} from "@app/common/features/search-performance/types";
+import type { SearchActivityLogicState } from "../search-activity-logic";
 import { getSpeedShares, hasWeeklySpeedTrend } from "../activity-helpers";
 import {
   ActivitySection,

@@ -3,20 +3,20 @@ import type {
   XSyncStatus,
 } from "@app/common/features/x-sync/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { SensitiveSettingHints } from "@/features/settings/background/types";
-import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/ui/mobile-restore-purchase-bridge";
-import type { XDeveloperCredentialStatus } from "@app/common/features/twitter/x-developer-credentials";
+import type { SensitiveSettingHints } from "@/features/settings/logic/types";
+import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/types";
+import type { XDeveloperCredentialStatus } from "@app/common/features/twitter/types";
 import type {
   UserProfileSocialLinks,
   UserSettings,
 } from "@app/common/features/users/types";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import type {
-  AiRuntimeProvider,
   AiRuntimeTaskKind,
   AiRuntimeTaskPreference,
-} from "@app/common/features/ai-runtime";
-import { type MemexHandleValidationResult } from "@/utils/memex-handle-profile-edit";
-import type { ProfileEditSnapshot } from "./logic";
+} from "@app/common/features/ai-runtime/services/types";
+import type { MemexHandleValidationResult } from "@/features/core/utils/memex-handle-profile-edit";
+import type { ProfileEditSnapshot } from "../utils/settings-profile-edit";
 
 export interface SettingsLogicState {
   instanceAdminAccess: boolean | null;

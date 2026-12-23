@@ -9,8 +9,8 @@ import {
   type TikTokSaveType,
   type TwitterSaveType,
   type YoutubeShortsSaveType,
-} from "@app/common/features/page-interactions/constants";
-import { hydrateUserSettingsFromStorage } from "@app/common/features/users/settings-storage";
+} from "@app/common/features/content-tags/types";
+import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   SETTINGS_CONFIG,
   type UserSettings,

@@ -1,32 +1,40 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   listSourceFiles,
   skipKey,
 } from "./checks/react-compiler-coverage-lib.mjs";
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const sourceRoots = ["client/src", "common/src"];
-const isSourceFile = (file: string) =>
-  /\.tsx?$/.test(file) &&
-  !file.endsWith(".d.ts") &&
-  !/\.(?:test|spec)\./.test(file) &&
-  existsSync(resolve(repoRoot, file));
+const isSourceFile = (file: string) => /\.tsx?$/.test(file);
 
-test("lists the source files that sit directly in a root", () => {
-  const listed = new Set(
-    listSourceFiles({ repoRoot, sourceRoots, isSourceFile }),
+test("lists the source files that sit directly in a root", (context) => {
+  const repoRoot = mkdtempSync(join(tmpdir(), "react-compiler-coverage-"));
+  context.after(() => rmSync(repoRoot, { recursive: true, force: true }));
+  execFileSync("git", ["init", "--quiet"], { cwd: repoRoot });
+
+  const inRoots = [
+    "client/src/direct.tsx",
+    "client/src/features/nested.tsx",
+    "common/src/direct.ts",
+    "common/src/features/nested.ts",
+  ];
+  for (const file of [...inRoots, "server/src/outside.ts"]) {
+    mkdirSync(dirname(join(repoRoot, file)), { recursive: true });
+    writeFileSync(join(repoRoot, file), "");
+  }
+
+  assert.deepEqual(
+    listSourceFiles({
+      repoRoot,
+      sourceRoots: ["client/src", "common/src"],
+      isSourceFile,
+    }),
+    inRoots,
   );
-  const direct = sourceRoots.flatMap((root) =>
-    readdirSync(resolve(repoRoot, root))
-      .map((name) => `${root}/${name}`)
-      .filter(isSourceFile),
-  );
-  assert.ok(direct.length > 0, "the roots hold files at the top level");
-  for (const file of direct) assert.ok(listed.has(file), file);
 });
 
 test("the skip key holds every reason, sorted and without duplicates", () => {

@@ -7,14 +7,14 @@ import { Button } from "@/features/core/ui/coss/button";
 import { Alert, AlertTitle } from "@/features/core/ui/coss/alert";
 import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import type { FC, ReactNode } from "react";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import {
   XPostsExportToolLandingLogic,
   getNormalizedXPostCount,
 } from "./x-posts-export-tool-landing-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { CheckIcon, CopyIcon, ExternalLinkIcon } from "@/features/icons";
+import { CheckIcon, CopyIcon, ExternalLinkIcon } from "@/features/icons/ui";
 
 export const XPostsExportToolLanding: FC = () => {
   const { services } = useUIContext();

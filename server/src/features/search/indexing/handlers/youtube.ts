@@ -1,4 +1,4 @@
-import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/page-interactions";
+import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { runStandardIndexingHandler } from "../shared/handler-utils";
 import {
   buildCanonicalChunkSpecsForIndexing,
@@ -37,7 +37,6 @@ async function waitForIndexedYoutubeChannel(params: {
       );
 
     if (channelRow?.id) {
-      const metadata = toMetadataObject(channelRow.metadata);
       if (channelRow.lifecycle_status === INDEXING_DONE_STATUS) {
         return channelRow;
       }

@@ -21,10 +21,10 @@ export type NativeFetch = (
 }>;
 
 export class NativeFetchService implements NativeFetchServiceInterface {
-  constructor(private readonly fetch: NativeFetch) {}
+  constructor(private readonly deps: { fetch: NativeFetch }) {}
 
   async request(request: NativeFetchRequest): Promise<NativeFetchResult> {
-    const response = await this.fetch(request.url, {
+    const response = await this.deps.fetch(request.url, {
       method: request.method,
       headers: request.headers,
       body: request.body,

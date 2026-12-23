@@ -6,7 +6,7 @@ import {
   readOnlyDemoError,
 } from "./session-wire.mjs";
 
-// Paths and codes mirror common/src/features/auth/extension-session-link.ts,
+// Paths and codes mirror common/src/features/auth/utils/extension-session-link.ts,
 // which this image cannot import. Keep both in step.
 const linkPath = "/api/v1/auth/extension-link";
 const sessionPath = linkPath + "/session";

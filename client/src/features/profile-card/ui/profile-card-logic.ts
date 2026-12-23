@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 const CLOSE_DELAY_MS = 500;
 const OPEN_DELAY_MS = 300;
@@ -11,7 +11,7 @@ let activeProfileCardOverlay: {
   close: () => void;
 } | null = null;
 
-export interface ProfileCardLogicDependencies {
+interface ProfileCardLogicDependencies {
   userId?: string | null;
   cachedProfile: PublicUserProfile | null;
   globalLogic: ExtUIContextType["globalLogic"];

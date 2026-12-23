@@ -1,4 +1,4 @@
-import type { EdgeRuntimeServiceInterface } from "../types";
+import type { EdgeRuntimeServiceInterface } from "./types";
 
 export class EdgeRuntimeService implements EdgeRuntimeServiceInterface {
   getWaitUntil(): ReturnType<EdgeRuntimeServiceInterface["getWaitUntil"]> {

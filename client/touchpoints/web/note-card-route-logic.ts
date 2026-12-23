@@ -1,6 +1,6 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
 type NoteCardRouteDeps = {
   noteId: string;

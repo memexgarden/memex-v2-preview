@@ -2,7 +2,7 @@ export interface FaviconManifest {
   icons?: FaviconManifestIcon[];
 }
 
-export interface FaviconManifestIcon {
+interface FaviconManifestIcon {
   src: string;
   type?: string;
   sizes?: string;

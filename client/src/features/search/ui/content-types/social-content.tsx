@@ -1,10 +1,8 @@
 import type { CSSProperties, ReactNode, Ref } from "react";
 import type { ResultCardViewMode } from "../result-cards/logic";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { SearchResultDateFormatConfig } from "@app/common/features/users/types";
 import type {
   FacebookContentEntity,
@@ -14,10 +12,10 @@ import type {
 import type { IconSource } from "@/features/icons/types";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { getPublicAssetUrl } from "@/utils/image-url";
-import { extractSnippetsFromChunkMatches } from "../../utils";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
 import { SHRUNK_TEXT_LINES_WITH_MEDIA } from "../result-cards/constants";
 import { HighlightedText, MarkdownContent } from "../result-cards/utils";
 import { PlainTextContent } from "../result-cards/utils/plain-text-content";

@@ -1,15 +1,15 @@
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { OverlayDialog } from "@/features/core/ui/components/overlay-dialog";
-import { useFullScreenOverlayContext } from "@/features/global-ui-state/ui/full-screen-overlay";
+import { useFullScreenOverlayContext } from "@/features/core/ui/full-screen-overlay-context";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { TagPicker } from "@/features/tag-picker/ui";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ExtUIEvent } from "@/ui-scripts/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { TagPicker } from "@/features/core/live/ui/ui-capabilities";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   LINKEDIN_TAG_PICKER_OVERLAY_Z_INDEX,
-  LinkedInPostTagPickerBridgeLogic,
+  PostTagPickerBridgeLogic,
 } from "./post-tag-picker-bridge-logic";
 interface LinkedInPostTagPickerBridgeProps {
   bgModules: BackgroundModuleRemoteInterfaces;
@@ -24,7 +24,7 @@ export const LinkedInPostTagPickerBridge = (
       ? context.shadowRoot.host
       : null;
   const { logic, state } = useLogic({
-    LogicClass: LinkedInPostTagPickerBridgeLogic,
+    LogicClass: PostTagPickerBridgeLogic,
     deps: {
       storage: {},
       services: { logger: context.services.logger },

@@ -10,15 +10,6 @@ import type {
   MobileContentScriptStorageInterface,
 } from "./types";
 
-export type {
-  MobileContentScriptAsyncStorage,
-  MobileContentScriptChunkKey,
-  MobileContentScriptSourceFileStorage,
-  MobileContentScriptSourceLocation,
-  MobileContentScriptStorageDeps,
-  MobileContentScriptStorageInterface,
-} from "./types";
-
 const CACHE_METADATA_KEY = "memex-mobile-content-script-cache-v1";
 const CACHE_SOURCE_DIRECTORY_NAME = "memex-mobile-content-script-cache";
 

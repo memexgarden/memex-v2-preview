@@ -17,9 +17,9 @@ import { cn } from "@/features/core/ui/coss/lib/utils";
 import { SEOMeta } from "../../../page-head/ui/seo";
 import { createBreadcrumbSchema } from "../../../../utils/seo-schemas";
 import { ToolComparisonBlock } from "./tool-block";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { IconKeys } from "@/features/icons/types";
-import { getWebsiteDownloadInfo } from "@/features/onboarding";
+import { getWebsiteDownloadInfo } from "@/features/onboarding/utils/download-target";
 import { getWebsiteUrl, SHARED_OG_IMAGE_URLS } from "../../../../site-config";
 interface Props {
   config: ComparisonPageConfig;

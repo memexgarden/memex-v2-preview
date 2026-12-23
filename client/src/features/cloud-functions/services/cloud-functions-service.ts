@@ -1,6 +1,6 @@
-import { authForDataClient } from "@/features/auth/services/memex-auth-client";
-import { getFaviconAssetPathForHost } from "@app/common/features/favicons/asset-path";
-import type { CommonClientServiceDeps } from "@/services/types";
+import type { MemexAuthSession } from "@/features/auth/types";
+import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
+import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
 import type {
   CloudFunctionsServiceInterface,
   CloudFunctionName,
@@ -11,21 +11,29 @@ import type {
 import type {
   SaveContentFunctionInput,
   SaveContentFunctionOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
-import type { CommonDataClient } from "@app/common/storage/database-client-types";
-import {
-  AI_RUNTIME_PROVIDERS,
-  type AiRuntimeProvider,
-} from "@app/common/features/ai-runtime/providers";
-import { MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY } from "./constants";
+} from "@app/common/features/page-interactions/handlers/types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import {
   buildStreamFunctionRequestHeaders,
   filterFunctionRequestHeaders,
   getCloudFunctionUrl,
-} from "./function-request";
-import { parseCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/compatibility-envelope";
-import { MEMEX_API_KEY_HEADER } from "@app/common/features/self-hosting/endpoints";
-import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/contracts";
+} from "../utils/function-request";
+import { MEMEX_API_KEY_HEADER } from "@app/common/features/core/utils/public-endpoints";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
+import {
+  isCloudFunctionReachabilityError,
+  isInvalidJwtError,
+  isLocalRuntimeUrl,
+  isTransientFunctionError,
+} from "../utils/cloud-function-errors";
+import {
+  extractErrorMessageFromResponse,
+  normalizeFunctionInvokeError,
+  type FunctionResponseError,
+  type FunctionResponseErrorDeps,
+} from "../utils/cloud-function-response-error";
+import { readJsonStream, readTextStream } from "../utils/cloud-function-stream";
 
 export interface Deps extends CommonClientServiceDeps {
   db: CommonDataClient;
@@ -34,66 +42,15 @@ export interface Deps extends CommonClientServiceDeps {
   getPublishableKey: () => string;
   fetch?: typeof fetch;
   getAccessToken?: () => Promise<string | undefined>;
+  /** Read on each use: the session store of `db` exists only after its setup. */
+  getAuthClient: () => {
+    getSession(): Promise<MemexAuthSession | null>;
+    refreshSession(): Promise<MemexAuthSession>;
+  };
   getFunctionRequestHeaders?: CloudFunctionRequestHeadersProvider;
   onCompatibilityError?: (
     envelope: MemexCompatibilityErrorEnvelope,
   ) => void | Promise<void>;
-}
-
-type FunctionResponseError = {
-  message: string | null;
-  errorCode?: string;
-  provider?: AiRuntimeProvider;
-};
-
-const isLocalRuntimeUrl = (url: string): boolean => {
-  const normalized = url.toLowerCase();
-  return (
-    normalized.includes("127.0.0.1") ||
-    normalized.includes("localhost") ||
-    normalized.includes("10.0.2.2") ||
-    normalized.includes("0.0.0.0")
-  );
-};
-
-function isCloudFunctionReachabilityError(error: unknown): boolean {
-  if (!error || typeof error !== "object") {
-    return false;
-  }
-
-  const errorObj = error as {
-    message?: unknown;
-    error?: unknown;
-    details?: unknown;
-    name?: unknown;
-    code?: unknown;
-  };
-  const details = [
-    errorObj.message,
-    errorObj.error,
-    errorObj.details,
-    errorObj.name,
-    errorObj.code,
-  ]
-    .filter((value): value is string => typeof value === "string")
-    .join(" ")
-    .toLowerCase();
-
-  return (
-    details.includes("failed to send a request to the edge function") ||
-    details.includes("network request failed") ||
-    details.includes("failed to fetch") ||
-    details.includes("load failed") ||
-    details.includes("timed out") ||
-    details.includes("timeout") ||
-    details.includes("offline") ||
-    details.includes("internet connection") ||
-    details.includes("network connection") ||
-    details.includes("nsurlerrordomain") ||
-    details.includes("econnreset") ||
-    details.includes("econnaborted") ||
-    details.includes("enotfound")
-  );
 }
 
 // TODO: Properly flesh this out so possible cloud function calls are centralized and fully typed
@@ -105,20 +62,29 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
   }
 
   private getFunctionRequestHeaders(): CloudFunctionRequestHeaders {
-    const globalHeaders = (
-      globalThis as typeof globalThis & {
-        [MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY]?:
-          CloudFunctionRequestHeaders | CloudFunctionRequestHeadersProvider;
-      }
-    )[MEMEX_TEST_FUNCTION_HEADERS_GLOBAL_KEY];
     return filterFunctionRequestHeaders(
-      this.deps.getFunctionRequestHeaders?.() ??
-        (typeof globalHeaders === "function" ? globalHeaders() : globalHeaders),
+      this.deps.getFunctionRequestHeaders?.(),
     );
   }
 
   private isLocalFunctionsRuntime(): boolean {
     return isLocalRuntimeUrl(this.deps.getFunctionsUrl());
+  }
+
+  private isTransientLocalFunctionError(error: unknown): boolean {
+    return this.isLocalFunctionsRuntime() && isTransientFunctionError(error);
+  }
+
+  private getResponseErrorDeps(): FunctionResponseErrorDeps & {
+    isLocalRuntime: () => boolean;
+  } {
+    return {
+      captureError: (error, options) =>
+        this.deps.getServices().errorHandling.captureError(error, options),
+      onCompatibilityError: (envelope) =>
+        this.deps.onCompatibilityError?.(envelope),
+      isLocalRuntime: () => this.isLocalFunctionsRuntime(),
+    };
   }
 
   private async invokeFunctionViaDirectFetch<Name extends CloudFunctionName>(
@@ -189,253 +155,6 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     }
   }
 
-  private async extractErrorMessageFromResponse(
-    response: Response,
-  ): Promise<FunctionResponseError> {
-    const contentType =
-      response.headers.get("content-type")?.toLowerCase() ?? "";
-    const trimmed = (value: string) => value.trim();
-
-    try {
-      if (contentType.includes("application/json")) {
-        const parsed = (await response.clone().json()) as {
-          message?: unknown;
-          error?: unknown;
-          details?: unknown;
-          msg?: unknown;
-          errorCode?: unknown;
-          provider?: unknown;
-        };
-        const compatibility = parseCompatibilityErrorEnvelope(parsed);
-        if (compatibility) {
-          try {
-            await this.deps.onCompatibilityError?.(compatibility);
-          } catch (error) {
-            this.deps.getServices().errorHandling.captureError(error, {
-              context: "Cloud function compatibility callback failed",
-              errorClass: "yellow",
-            });
-          }
-        }
-        const candidate = [
-          parsed.message,
-          parsed.error,
-          parsed.details,
-          parsed.msg,
-        ]
-          .filter(
-            (value): value is string =>
-              typeof value === "string" && value.trim().length > 0,
-          )
-          .map(trimmed)[0];
-        const provider = (AI_RUNTIME_PROVIDERS as readonly unknown[]).includes(
-          parsed.provider,
-        )
-          ? (parsed.provider as AiRuntimeProvider)
-          : undefined;
-        if (candidate) {
-          return {
-            message: candidate,
-            errorCode:
-              typeof parsed.errorCode === "string"
-                ? parsed.errorCode
-                : undefined,
-            provider,
-          };
-        }
-
-        if (typeof parsed.errorCode === "string") {
-          return {
-            message: null,
-            errorCode: parsed.errorCode,
-            provider,
-          };
-        }
-      }
-    } catch {
-      // no-op: fall back to raw text body
-    }
-
-    try {
-      const bodyText = (await response.clone().text()).trim();
-      if (bodyText.length > 0) {
-        return { message: bodyText.slice(0, 500) };
-      }
-    } catch {
-      // no-op
-    }
-
-    return { message: null };
-  }
-
-  private isLocalRuntimeDnsResolutionFailure(
-    responseMessage: string | null,
-  ): boolean {
-    if (!this.isLocalFunctionsRuntime() || !responseMessage) {
-      return false;
-    }
-
-    const normalizedMessage = responseMessage.toLowerCase();
-    return (
-      normalizedMessage.includes("name resolution failed") ||
-      normalizedMessage.includes("service temporarily unavailable")
-    );
-  }
-
-  private async normalizeFunctionInvokeError<Name extends CloudFunctionName>(
-    error: unknown,
-    functionName: Name,
-  ): Promise<unknown> {
-    if (!error || typeof error !== "object") {
-      return error;
-    }
-
-    const errorObj = error as {
-      context?: unknown;
-      message?: unknown;
-    };
-    const response =
-      errorObj.context instanceof Response ? errorObj.context : null;
-
-    if (!response) {
-      if (isCloudFunctionReachabilityError(error)) {
-        const normalizedError = new Error(
-          `[CloudFunctionsService] ${String(
-            functionName,
-          )} could not reach Memex. Check your internet connection and try again.`,
-        );
-        (normalizedError as Error & { cause?: unknown }).cause = error;
-        return normalizedError;
-      }
-      return error;
-    }
-
-    const statusText = response.statusText ? ` ${response.statusText}` : "";
-    const {
-      message: responseMessage,
-      errorCode,
-      provider,
-    } = await this.extractErrorMessageFromResponse(response);
-    const normalizedMessage =
-      response.status === 503 &&
-      this.isLocalRuntimeDnsResolutionFailure(responseMessage)
-        ? `[CloudFunctionsService] ${String(
-            functionName,
-          )} failed (${response.status}${statusText}): Local Memex services are unavailable right now. Restart the local Memex backend and try again.`
-        : `[CloudFunctionsService] ${String(
-            functionName,
-          )} failed (${response.status}${statusText})${
-            responseMessage ? `: ${responseMessage}` : ""
-          }`;
-
-    const normalizedError = new Error(normalizedMessage);
-    (normalizedError as Error & { cause?: unknown }).cause = error;
-    if (errorCode) {
-      (normalizedError as Error & { errorCode?: string }).errorCode = errorCode;
-    }
-    if (provider) {
-      (normalizedError as Error & { provider?: AiRuntimeProvider }).provider =
-        provider;
-    }
-    return normalizedError;
-  }
-
-  private isInvalidJwtError(error: unknown): boolean {
-    if (!error || typeof error !== "object") {
-      return false;
-    }
-
-    const errorObj = error as {
-      message?: unknown;
-      error?: unknown;
-      details?: unknown;
-      status?: unknown;
-      code?: unknown;
-      context?: unknown;
-    };
-
-    const details = [errorObj.message, errorObj.error, errorObj.details]
-      .filter((value): value is string => typeof value === "string")
-      .map((value) => value.toLowerCase());
-
-    const containsJwtMessage = details.some(
-      (detail) =>
-        detail.includes("invalid jwt") ||
-        detail.includes("jwt is invalid") ||
-        detail.includes("jwt malformed") ||
-        detail.includes("token verification failed"),
-    );
-
-    const numericStatus =
-      typeof errorObj.status === "number"
-        ? errorObj.status
-        : typeof errorObj.code === "number"
-          ? errorObj.code
-          : null;
-
-    if (containsJwtMessage) {
-      return true;
-    }
-
-    if (
-      numericStatus === 401 &&
-      details.some((detail) => detail.includes("jwt"))
-    ) {
-      return true;
-    }
-
-    if (
-      errorObj.context instanceof Response &&
-      errorObj.context.status === 401
-    ) {
-      return true;
-    }
-
-    return false;
-  }
-
-  private isTransientLocalFunctionError(error: unknown): boolean {
-    if (!this.isLocalFunctionsRuntime()) {
-      return false;
-    }
-    if (!error || typeof error !== "object") {
-      return false;
-    }
-
-    const errorObj = error as {
-      status?: unknown;
-      code?: unknown;
-      context?: unknown;
-      message?: unknown;
-      error?: unknown;
-      details?: unknown;
-    };
-    const responseStatus =
-      errorObj.context instanceof Response ? errorObj.context.status : null;
-    const numericStatus =
-      responseStatus ??
-      (typeof errorObj.status === "number"
-        ? errorObj.status
-        : typeof errorObj.code === "number"
-          ? errorObj.code
-          : null);
-    const details = [errorObj.message, errorObj.error, errorObj.details]
-      .filter((value): value is string => typeof value === "string")
-      .map((value) => value.toLowerCase());
-    const hasTransientRuntimeMessage = details.some(
-      (detail) =>
-        detail.includes("error reading a body from connection") ||
-        detail.includes("service unavailable"),
-    );
-
-    return (
-      numericStatus === 502 ||
-      numericStatus === 503 ||
-      numericStatus === 504 ||
-      hasTransientRuntimeMessage
-    );
-  }
-
   private async sleep(ms: number): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, ms));
   }
@@ -444,7 +163,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     const configured = await this.deps.getAccessToken?.();
     if (configured) return configured;
 
-    const auth = authForDataClient(this.deps.db);
+    const auth = this.deps.getAuthClient();
     if (!(await auth.getSession())) return undefined;
     return (await auth.refreshSession()).access_token;
   }
@@ -456,7 +175,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       options?.accessToken ?? (await this.deps.getAccessToken?.());
     if (configured) return configured;
 
-    const auth = authForDataClient(this.deps.db);
+    const auth = this.deps.getAuthClient();
     return (await auth.getSession())?.access_token;
   }
 
@@ -548,7 +267,10 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       return ensureStreamBody(response);
     }
 
-    const errorDetails = await this.extractErrorMessageFromResponse(response);
+    const errorDetails = await extractErrorMessageFromResponse(
+      response,
+      this.getResponseErrorDeps(),
+    );
     const error = {
       status: response.status,
       message:
@@ -560,7 +282,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     const shouldRetryWithRefreshedToken =
       !options?.accessToken &&
       !options?.skipJwtCheck &&
-      this.isInvalidJwtError(error);
+      isInvalidJwtError(error);
 
     if (!shouldRetryWithRefreshedToken) {
       return throwTerminalStreamError(response, errorDetails);
@@ -583,7 +305,10 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
 
     return throwTerminalStreamError(
       response,
-      await this.extractErrorMessageFromResponse(response),
+      await extractErrorMessageFromResponse(
+        response,
+        this.getResponseErrorDeps(),
+      ),
     );
   }
 
@@ -680,7 +405,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       const shouldRetryWithRefreshedToken =
         !options?.accessToken &&
         !options?.skipJwtCheck &&
-        this.isInvalidJwtError(error);
+        isInvalidJwtError(error);
 
       if (shouldRetryWithRefreshedToken) {
         const refreshedAccessToken = await this.tryRefreshAccessToken();
@@ -707,9 +432,10 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
 
       return data;
     } catch (error) {
-      const normalizedError = await this.normalizeFunctionInvokeError(
+      const normalizedError = await normalizeFunctionInvokeError(
         error,
         name,
+        this.getResponseErrorDeps(),
       );
       if (options?.captureError) {
         errorHandling.captureError(normalizedError, {
@@ -733,63 +459,8 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     const response = await this.openStreamResponse(functionName, data, options);
     const body = response.body!;
 
-    const streamGenerator = async function* (): AsyncGenerator<string> {
-      const reader = body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-            try {
-              const parsed = JSON.parse(trimmed) as {
-                content?: string;
-                done?: boolean;
-                error?: string;
-              };
-              if (parsed.error) {
-                throw new Error(parsed.error);
-              }
-              if (parsed.done) {
-                return;
-              }
-              if (typeof parsed.content === "string") {
-                yield parsed.content;
-              }
-            } catch (e) {
-              if (e instanceof Error && e.message !== trimmed) {
-                throw e;
-              }
-            }
-          }
-        }
-        const finalLine = (buffer + decoder.decode()).trim();
-        if (finalLine) {
-          const parsed = JSON.parse(finalLine) as {
-            content?: string;
-            done?: boolean;
-            error?: string;
-          };
-          if (parsed.error) {
-            throw new Error(parsed.error);
-          }
-          if (typeof parsed.content === "string") {
-            yield parsed.content;
-          }
-        }
-      } finally {
-        reader.releaseLock();
-      }
-    };
-
     return {
-      stream: streamGenerator(),
+      stream: readTextStream(body),
       data: Promise.resolve(undefined),
     } as unknown as Awaited<
       ReturnType<CloudFunctionsServiceInterface["streamCall"]>
@@ -807,114 +478,10 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
   ) => {
     const response = await this.openStreamResponse(functionName, data, options);
     const body = response.body!;
-    const isTransientLocalFunctionError =
-      this.isTransientLocalFunctionError.bind(this);
-
-    const streamGenerator = async function* (): AsyncGenerator<ChunkType> {
-      const reader = body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let sawTerminalCompleteEvent = false;
-
-      try {
-        while (true) {
-          let nextChunk: ReadableStreamReadResult<Uint8Array>;
-          try {
-            nextChunk = await reader.read();
-          } catch (error) {
-            if (
-              sawTerminalCompleteEvent &&
-              isTransientLocalFunctionError(error)
-            ) {
-              return;
-            }
-            throw error;
-          }
-          const { done, value } = nextChunk;
-          if (done) {
-            break;
-          }
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) {
-              continue;
-            }
-
-            const parsed = JSON.parse(trimmed) as {
-              done?: boolean;
-              error?: string;
-              type?: string;
-            };
-
-            if (parsed.done) {
-              return;
-            }
-            if (
-              typeof parsed.error === "string" &&
-              typeof parsed.type !== "string"
-            ) {
-              if (
-                sawTerminalCompleteEvent &&
-                isTransientLocalFunctionError({
-                  message: parsed.error,
-                })
-              ) {
-                return;
-              }
-              throw new Error(parsed.error);
-            }
-            if (parsed.type === "complete") {
-              sawTerminalCompleteEvent = true;
-            }
-
-            yield parsed as ChunkType;
-          }
-        }
-
-        const trailing = buffer.trim();
-        if (!trailing) {
-          return;
-        }
-
-        const parsed = JSON.parse(trailing) as {
-          done?: boolean;
-          error?: string;
-          type?: string;
-        };
-        if (parsed.done) {
-          return;
-        }
-        if (
-          typeof parsed.error === "string" &&
-          typeof parsed.type !== "string"
-        ) {
-          if (
-            sawTerminalCompleteEvent &&
-            isTransientLocalFunctionError({
-              message: parsed.error,
-            })
-          ) {
-            return;
-          }
-          throw new Error(parsed.error);
-        }
-        if (parsed.type === "complete") {
-          sawTerminalCompleteEvent = true;
-        }
-
-        yield parsed as ChunkType;
-      } finally {
-        reader.releaseLock();
-      }
-    };
-
     return {
-      stream: streamGenerator(),
+      stream: readJsonStream<ChunkType>(body, (error) =>
+        this.isTransientLocalFunctionError(error),
+      ),
       data: Promise.resolve(undefined as T),
     };
   }) as CloudFunctionsServiceInterface["streamJsonCall"];
@@ -1012,7 +579,11 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
         signal: controller.signal,
       });
       if (error && !options?.signal?.aborted) {
-        throw await this.normalizeFunctionInvokeError(error, name);
+        throw await normalizeFunctionInvokeError(
+          error,
+          name,
+          this.getResponseErrorDeps(),
+        );
       }
     } finally {
       clearTimeout(timeout);

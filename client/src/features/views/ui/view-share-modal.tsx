@@ -28,8 +28,9 @@ import type {
   ViewListItem,
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
-import type { ViewsRouteLogic, ViewsRouteState } from "./views-route-logic";
-import { CheckIcon, XIcon } from "@/features/icons";
+import type { ViewsRouteLogic } from "./views-route-logic";
+import type { ViewsRouteState } from "../utils/views-route-state";
+import { CheckIcon, XIcon } from "@/features/icons/ui";
 import { ViewShareLinksList } from "./view-share-links-list";
 
 const viewOverlayDeps = {};

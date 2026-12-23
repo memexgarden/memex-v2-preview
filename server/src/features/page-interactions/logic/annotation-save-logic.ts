@@ -1,49 +1,35 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   isUuidString,
   type AnnotationEntity,
-  type SaveContentInputInternal,
   type SaveContentOutput,
   type SavedContentEntity,
 } from "../utils/save-content-entity-shared";
-import type {
-  markContentProcessingPipelineCompleted,
-  markContentProcessingStageCompleted,
-  waitForContentProcessingStage,
-} from "../../content-processing/logic/processing-requests";
 
 import { dedupeFetchedEntities } from "../utils/dedupe-fetched-entities";
 import { extractAnnotationRelationshipIdsFromContent } from "../utils/extract-annotation-relationship-ids-from-content";
-import type { invokeEnrichContentFunction } from "../utils/invoke-enrich-content-function";
 import { normalizeAnnotationReferenceIds } from "../utils/normalize-annotation-reference-ids";
 import { normalizeAnnotationTagIds } from "../utils/normalize-annotation-tag-ids";
 import { getContentEntityById } from "../utils/get-content-entity-by-id";
-import type {
-  FunctionHandlerDeps,
-  PageInteractionsRuntimeWorkflow,
-} from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
+import type {
+  SaveContentInputInternal,
+  WithoutHandlerDeps,
+  AnnotationSaveOperations,
+} from "./types";
 
-type WithoutDeps<Operation extends (input: never) => unknown> = (
-  input: Omit<Parameters<Operation>[0], "deps">,
-) => ReturnType<Operation>;
-
-export type AnnotationSaveOperations = {
-  resolveReferences: PageInteractionsRuntimeWorkflow["resolveUnsavedReferencesForSave"];
-  completeStage: WithoutDeps<typeof markContentProcessingStageCompleted>;
-  completePipeline: WithoutDeps<typeof markContentProcessingPipelineCompleted>;
-  waitForStage: WithoutDeps<typeof waitForContentProcessingStage>;
-  invokeEnrichment: WithoutDeps<typeof invokeEnrichContentFunction>;
-  scheduleEnrichment: WithoutDeps<
-    PageInteractionsRuntimeWorkflow["scheduleEnrichContentInvocation"]
-  >;
+type AnnotationSaveLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
 };
 
-export class AnnotationSaveLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-    },
-  ) {}
+export class AnnotationSaveLogic extends Logic<
+  AnnotationSaveLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: AnnotationSaveLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async saveAnnotationContentEntity(params: {
     payload: SaveContentInputInternal;

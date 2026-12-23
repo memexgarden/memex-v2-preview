@@ -1,18 +1,23 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
 import type {
   ExecuteMemexActionInput,
   ExecuteMemexActionOutput,
-} from "@app/common/features/agent-actions";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { resolveAuthenticatedRequestUser } from "../../mcp-server/oauth";
+} from "@app/common/features/agent-actions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   executeAccountActionWorkflow,
   isAccountActionId,
-} from "./execute-account-actions";
-import { executeActionWorkflow } from "./execute-action";
+} from "../utils/execute-account-actions";
+import { executeActionWorkflow } from "../utils/execute-action";
 
-export class AgentActionsLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class AgentActionsLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(
     request: ExecuteMemexActionInput,
@@ -28,10 +33,9 @@ export class AgentActionsLogic {
       ) {
         const auth = yield* Effect.tryPromise({
           try: () =>
-            resolveAuthenticatedRequestUser({
+            this.deps.mcpRuntimeWorkflow.resolveServerVerifiedRequestUser({
               request: this.deps.request,
               deps: this.deps,
-              requireServerVerifiedAuth: true,
             }),
           catch: (error) => error,
         });

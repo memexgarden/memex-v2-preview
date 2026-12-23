@@ -4,7 +4,7 @@ import type { WelcomeScreenSearchParams } from "../types";
 const ROOT_ROUTE = "/";
 const SHARE_PAYLOAD_PATTERN = /^[^/?#]+=.+$/;
 const EXPO_DEVELOPMENT_CLIENT_HOST = "expo-development-client";
-export const ANDROID_INITIAL_SHARE_INTENT_PATH = "/?dataUrl=memexShareKey";
+const ANDROID_INITIAL_SHARE_INTENT_PATH = "/?dataUrl=memexShareKey";
 
 export interface MobileAppLinkEvent {
   path: string;

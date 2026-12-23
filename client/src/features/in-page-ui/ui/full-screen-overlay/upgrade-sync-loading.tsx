@@ -4,7 +4,7 @@ import type { FC } from "react";
 
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
 import { Spinner as LoadingIndicator } from "@/features/core/ui/coss/spinner";
-import { formatCredits } from "@app/common/features/entitlements/utils/usage-balance";
+import { formatCredits } from "@app/common/features/core/utils/billing/usage-balance";
 
 interface UpgradeStatusOverlayProps {
   mode?: "syncing" | "success" | "error";

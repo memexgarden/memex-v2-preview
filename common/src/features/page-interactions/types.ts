@@ -2,9 +2,8 @@ import type {
   PersistedContentEntityType,
   WebContentType,
 } from "@app/common/features/content-entity-types/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import type { AIThinkingLevel } from "@app/common/features/prompt-templates/storage/types";
-import type { DBDocument } from "@app/common/storage/types";
+import type { JSONContent } from "../core/types/tiptap-json-content";
+import type { DBDocument } from "../core/database/types";
 import type { VideoMetadata } from "../media-transcription/types";
 import type {
   SpeakerIdsMap,
@@ -19,26 +18,15 @@ import type {
   ContentBodyRef,
   TranscriptBodyRef,
 } from "../content-bodies/types";
-import type { TranscriptSegment as YoutubeTranscriptSegment } from "../youtube/types";
-import type { OpenRouterMessage } from "@app/common/features/ai-chat/types";
-import type { SpecialTagType, TagType } from "./constants";
-export {
-  getSpecialTagTypeFromTag,
-  X_BOOKMARK_FOLDER_TAG_TYPE,
-} from "./constants";
-export type { TwitterSaveType } from "./constants";
 import type {
-  PublicWebDetectionEvidence,
-  PublicWebScope,
-} from "./public-web-detection";
-import type { PublicUserProfile } from "../users/cloud-functions/types";
+  ChatMessageEntity,
+  ChatThreadAgentState,
+} from "@app/common/features/ai-chat/types";
 import type {
-  AgentRun,
-  AgentRunApproval,
-  AgentRunArtifact,
-  AgentRunEvent,
-} from "../agent-runs/types";
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
+  SpecialTagType,
+  TagType,
+} from "@app/common/features/content-tags/types";
+import type { PublicUserProfile } from "../users/handlers/types";
 
 export type {
   SpeakerIdentityCandidate,
@@ -180,6 +168,28 @@ interface ContentEntityBase<
   html_ref?: ContentBodyRef | null;
   full_text_ref?: ContentBodyRef | null;
 }
+
+export type PublicWebScope =
+  "shared-public-web" | "public-web-candidate" | "user-scoped-web";
+
+export type PublicWebDetectionEvidence =
+  | { type: "robots-meta"; value: string }
+  | { type: "open-graph-meta"; property: string; value?: string }
+  | { type: "public-fetch-success"; url: string }
+  | {
+      type: "public-fetch-failed";
+      reason: string;
+      reasonCode?: string;
+      proseContainment?: number;
+      fullContainment?: number;
+    }
+  // A self-hosted save keeps the browser copy without fetching the page.
+  | { type: "self-hosted-browser-copy" }
+  // No longer emitted; kept for rows saved before the content comparison.
+  | { type: "public-fetch-materially-less-content"; reason: string }
+  | { type: "x-robots-tag"; value: string }
+  | { type: "canonical"; value: string }
+  | { type: "feed"; value: string };
 
 export interface PageEntity extends ContentEntityBase<"web"> {
   title: string;
@@ -719,156 +729,6 @@ export interface AgentThreadDocument {
 export interface ChatThreadEntity
   extends ContentEntityBase<"chatThread">, AgentThreadDocument {}
 
-export type ChatMessageJsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | ChatMessageJsonValue[]
-  | { [key: string]: ChatMessageJsonValue };
-
-export type ChatMessageRole = "user" | "assistant" | "system" | "signal";
-
-/**
- * Durable message categories. V2 messages can contain several part
- * kinds, so `type` records the primary kind. For visible text messages,
- * `content.metadata.memex.editor_content` is the canonical content while
- * `content.parts` is the runtime/provider projection.
- */
-export type ChatMessageType =
-  "text" | "tool-call" | "tool-result" | "reasoning" | "source" | "signal";
-
-export interface ChatMessagePart {
-  type: string;
-  [key: string]: ChatMessageJsonValue;
-}
-
-export interface ChatMessageMemexMetadata {
-  legacy_message_id?: number;
-  editor_content?: JSONContent;
-  llm_message?: OpenRouterMessage;
-  ai_run?: ChatMessageAIRunConfig;
-  agent_run_id?: string;
-  agent_event_id?: string;
-  agent_event_index?: number;
-  event_type?: string;
-  payload?: ChatMessageJsonValue;
-  tool_name?: string;
-  tool_payload?: ChatMessageJsonValue;
-  artifact_id?: string;
-  approval_id?: string;
-  reference_content_entity_ids?: string[];
-  visibility?: "conversation" | "internal";
-  error?: string;
-  error_code?: string;
-  draft?: boolean;
-}
-
-export function getChatMessageMemexMetadata(
-  message: ChatMessageEntity,
-): ChatMessageMemexMetadata | undefined {
-  const metadata = message.content.metadata as
-    ChatMessageContentMetadata | undefined;
-  return metadata?.memex;
-}
-
-export interface ChatMessageContentMetadata extends Record<string, unknown> {
-  memex?: ChatMessageMemexMetadata;
-}
-
-/**
- * Durable chat message representation. `createdAt` is an ISO
- * string instead of a Date so the object can be persisted directly in the
- * chatThread content-entity metadata.
- */
-export interface ChatMessageEntity {
-  id: string;
-  role: ChatMessageRole;
-  type: ChatMessageType;
-  createdAt: string;
-  threadId?: string;
-  resourceId?: string;
-  content: {
-    format: 2;
-    parts: ChatMessagePart[];
-    experimental_attachments?: ChatMessageJsonValue;
-    content?: ChatMessageJsonValue;
-    toolInvocations?: ChatMessageJsonValue;
-    reasoning?: ChatMessageJsonValue;
-    annotations?: ChatMessageJsonValue;
-    metadata?: ChatMessageContentMetadata;
-    providerMetadata?: Record<string, ChatMessageJsonValue>;
-  };
-}
-
-export type ChatThreadAgentExecutionMode = "direct" | "agent";
-
-export type ChatThreadAgentExecutionStatus =
-  | "queued"
-  | "running"
-  | "waiting_for_approval"
-  | "waiting_for_input"
-  | "completed"
-  | "failed"
-  | "cancelled";
-
-/**
- * The only mutable agent state retained on a chat thread. Completed run
- * history is represented by typed chat messages correlated through `run.id`.
- */
-export interface ChatThreadCurrentExecution extends AgentRun {
-  pending_approvals?: AgentRunApproval[];
-  checkpoint?: ChatMessageJsonValue;
-}
-
-export interface ChatThreadAgentState {
-  revision: number;
-  last_idempotency_key?: string;
-  current_execution?: ChatThreadCurrentExecution;
-  provider_runtime?: ChatThreadProviderRuntimeState;
-}
-
-export interface ChatThreadProviderRuntimeState {
-  provider: AiRuntimeProvider;
-  connection_id: string;
-  session_binding_id: string;
-  native_session_id?: string;
-  state_generation: number;
-  conversation_revision?: number;
-  runtime_version: string;
-  adapter_version: string;
-}
-
-export interface ChatMessageAIRunConfig {
-  mode?: string;
-  model?: string;
-  thinkingLevel?: AIThinkingLevel;
-}
-
-/**
- * Pre-v2 message shape. It is retained only as migration input and must not be
- * written as the durable chatThread message representation.
- */
-export interface LegacyChatMessageEntity {
-  id: number;
-  persistedMessageId?: string;
-  content: JSONContent;
-  llmMessage?: OpenRouterMessage;
-  aiRun?: ChatMessageAIRunConfig;
-  error?: string;
-  errorCode?: string;
-}
-
-/** Migration-only shape for chat threads persisted before message schema v2. */
-export type LegacyChatThreadEntity = Omit<
-  ChatThreadEntity,
-  "message_schema_version" | "messages" | "agent_state"
-> & {
-  message_schema_version?: never;
-  messages: LegacyChatMessageEntity[];
-  agent_state?: never;
-};
-
 export type UnsavedReference = ContentEntity;
 
 export type FailedUrlInboxSource =
@@ -904,7 +764,7 @@ export type TagEntity = DBDocument & {
   avatar_path?: string;
 };
 
-export type { AutoTaggingRuleEntity } from "../auto-tagging/rule-entity";
+export type { AutoTaggingRuleEntity } from "../auto-tagging/types";
 
 interface SelectorContentEntityBase extends DBDocument {
   type: "selector";
@@ -1190,4 +1050,4 @@ export type ChatThreadsForContentIdResult = {
   references: ContentReferences;
 };
 
-export type { HtmlChunk } from "./html-parsing";
+export type { HtmlChunk } from "./utils/types";

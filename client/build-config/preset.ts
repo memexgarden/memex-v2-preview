@@ -27,7 +27,7 @@ import { createTailwindResponsiveLayersPlugin } from "./plugins/tailwind-respons
 //   web, marketing, comparison, web-app, mobile-saved-page, mobile-sidebar,
 //   landingpage, website, auth (touchpoints/web); options (extension page)
 // shadow-root: the chunk's utilities are embedded in its code and applied to
-//   the shadow roots it renders into (`ui-theme/shadow-root-styles.ts`).
+//   the shadow roots it renders into (`ui-theme/utils/shadow-root-styles.ts`).
 //   content-script-ui, content-script-dev-shell, content-script-ui-dev
 //   (extension in-page UI); sidebar-runtime, viewer-content-runtime,
 //   save-url-runtime (in-page runtimes); obsidian
@@ -164,8 +164,8 @@ export function createClientConfig({
     plugins,
     ...{
       test: {
-        // setupWebExtensionTest wipes the shared local database,
-        // so app integration-style tests cannot safely run in parallel.
+        // The client tests need no shared database, so this is not a rule for
+        // safety. The client suite uses the same value in vitest.config.ts.
         fileParallelism: false,
       },
     },

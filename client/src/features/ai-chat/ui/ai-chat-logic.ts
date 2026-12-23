@@ -1,0 +1,585 @@
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { AIChatComposerEvent } from "../types";
+import { resolveContentEntityByAnyId } from "../utils/reference-counters";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import type { JSONContent } from "@tiptap/core";
+import type {
+  OpenRouterMessage,
+  LegacyChatMessageEntity as ChatMessageEntity,
+} from "@app/common/features/ai-chat/types";
+import { ThreadHistoryPlugin } from "./thread-history-plugin";
+
+import type { MemexEditorRef } from "@/features/editor/types";
+import {
+  ContentEntity,
+  TagEntity,
+} from "@app/common/features/page-interactions/types";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
+import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
+import type { EditorCopyFormat } from "@/features/ai-chat/utils/editor-copy/types";
+import { getAiChatEditorId } from "@/features/core/ui/components/shared-composer/types";
+import type { AgentRunApproval } from "@app/common/features/agent-runs/types";
+import { getTextContent } from "./chat-message-helpers";
+import type {
+  AIChatComposerProps,
+  AIChatReferenceRequest,
+} from "./ai-chat-composer-types";
+import type {
+  AIChatLogicIdentityDependencies,
+  AIChatLogicProps,
+  AIChatPlugins,
+  AIChatState,
+  AIChatViewSource,
+  AIChatViewSourceSnapshot,
+} from "./ai-chat-logic-types";
+import { getAiChatSettingsFor } from "../utils/ai-chat-settings";
+import { createInitialAIChatState } from "../utils/ai-chat-initial-state";
+import { createAIChatModelSelectionActions } from "./ai-chat-model-selection-actions";
+import { createAIChatComposerActions } from "./ai-chat-composer-actions";
+import { createAIChatFollowUpQueueActions } from "./ai-chat-follow-up-queue-actions";
+import type {
+  AIChatLogicFields,
+  AIChatOperationContext,
+} from "./ai-chat-operation-context";
+import {
+  approveSelectedAgentActions,
+  rejectAgentApproval,
+  toggleAgentActivityHistory,
+  toggleAgentActivitySection,
+  toggleAgentApprovalAction,
+} from "./ai-chat-agent-activity";
+import {
+  applyPromptTemplate,
+  continueReadOnlyThreadInNewThread,
+} from "./ai-chat-draft-actions";
+import { sendNextQueuedFollowUpMessage } from "./ai-chat-follow-up-queue";
+import {
+  applyChatInputs,
+  releaseChatView,
+  startAIChatView,
+  waitForInitialization,
+} from "./ai-chat-initialization";
+import {
+  handleMessageListScroll,
+  setChatSurfaceElement,
+  setMessageListElement,
+  setThreadComposerOverlayElement,
+  shouldAnimateVanillaChatEntry,
+  syncMainViewAfterRender,
+} from "./ai-chat-main-view";
+import {
+  appendPromptToActiveEditor,
+  cancelMessageEdit,
+  copyMessage,
+  handleMessageContentChanged,
+  handleSearchSelect,
+  handleTagSelect,
+  quoteAssistantMessage,
+  setActiveEditorId,
+  setEditMode,
+  setSearchOpen,
+  setTagPickerOpen,
+} from "./ai-chat-message-editing";
+import {
+  loadOpenRouterFavoriteModelDetails,
+  loadSelectedModelMetadata,
+} from "./ai-chat-openrouter-models";
+import {
+  externalReferenceCounters,
+  insertReference,
+} from "./ai-chat-references";
+import {
+  createNoteFromMessage,
+  openOrCreateResponseNote,
+} from "./ai-chat-response-notes";
+import {
+  dismissSendMessageError,
+  handleSendMessageError,
+} from "./ai-chat-send-errors";
+import { sendMessage } from "./ai-chat-send-message";
+import {
+  buildPublicSharedThreadUrl,
+  createSharedThreadLink,
+  loadSharedThreadLinks,
+} from "./ai-chat-share-link";
+import { stopStream } from "./ai-chat-stream-sessions";
+import {
+  createNewThread,
+  createNewThreadWithConfirmation,
+  deleteThread,
+  getDraftTransferState,
+  getIsNewThreadDisabledFor,
+  isNewThreadDisabled,
+} from "./ai-chat-thread-creation";
+import {
+  closeThreadHistoryMenu,
+  closeThreadHistorySidebarOverlayPreview,
+  hideThreadHistory,
+  hideThreadHistorySidebar,
+  lockThreadHistorySidebar,
+  openThreadHistoryMenu,
+  previewThreadHistorySidebarOverlay,
+  showThreadHistory,
+  toggleThreadHistorySidebar,
+  toggleThreadHistorySidebarMode,
+} from "./ai-chat-thread-history-sidebar";
+import {
+  loadThread,
+  restoreUserMessageFromStoredContent,
+} from "./ai-chat-thread-loading";
+import { getLiveGlobalState, liveViewSource } from "./ai-chat-view-source";
+import {
+  AI_CHAT_CAN_CHANGE_SELECTED_MODEL,
+  AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
+  getDefaultChatModelFor,
+} from "../utils/ai-chat-model-source";
+import {
+  getHasValidOpenRouterApiKeyFor,
+  getInsufficientCreditsDisplayMessageFor,
+  getSelectedModelSelectionFor,
+} from "../utils/ai-chat-model-access";
+import {
+  getOpenRouterSelectedModelIdsFor,
+  getSelectedModelsFor,
+  getSelectedThinkingLevelFor,
+} from "../utils/ai-chat-model-picker";
+
+export class AIChatLogic extends Logic<
+  AIChatLogicIdentityDependencies & { initialInputs: AIChatLogicProps },
+  AIChatState,
+  AIChatComposerEvent,
+  AIChatPlugins
+> {
+  static readonly usesProviderNativeModelSelector: boolean =
+    AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR;
+  static readonly canChangeSelectedModel: boolean =
+    AI_CHAT_CAN_CHANGE_SELECTED_MODEL;
+
+  private requestOwner = this.signal;
+  private readonly fields: AIChatLogicFields = {
+    latestStreamRequestId: 0,
+    activeStreamSession: null,
+    stoppingStreamSession: null,
+    activeProviderExecutionId: undefined,
+    readOnlyLoadedThreadId: null,
+    lastAuthFailureProvider: null,
+    providerApprovalExecutionIds: new Map<string, string>(),
+    modelPreferenceUpdateId: 0,
+    availableModelsRequest: new LatestRequest(this.requestOwner),
+    queuedFollowUpEditStash: null,
+    threadRequest: new LatestRequest(this.requestOwner),
+    messageEditSnapshots: new Map<string, JSONContent>(),
+    sharedThreadLinksRequest: new LatestRequest(this.requestOwner),
+    agentActivityClock: null,
+    composerRefs: new Map<
+      string,
+      {
+        editor: MemexEditorRef | null;
+        latestContent?: JSONContent;
+      }
+    >(),
+    composerProps: new Map<string, AIChatComposerProps>(),
+    cancelConfirmOnceModelLoaded: null,
+    chatSurfaceElement: null,
+    messageListElement: null,
+    unobserveChatSurfaceResize: undefined,
+    threadComposerOverlayElement: null,
+    unobserveThreadComposerOverlayResize: undefined,
+    highlightedMessageTimer: undefined,
+    lastHighlightedMessageId: null,
+    hasAnimatedVanillaChatEntry: false,
+    previousLatestSentUserMessageId: null,
+    initializePromise: null,
+  };
+  private readonly ctx: AIChatOperationContext = {
+    deps: this.deps,
+    fields: this.fields,
+    plugins: this.plugins,
+    events: this.events,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    getInputs: () => this.currentInputs,
+    getSignal: () => this.signal,
+    executeTask: (name, task) => this.executeTask(name, task),
+    subscribe: (listener) => this.subscribe(listener),
+    registerCleanup: (cleanup) => this.registerCleanup(cleanup),
+    listen: (emitter, listener) => this.listen(emitter, listener),
+    aiChatSettings: () => this.aiChatSettings,
+    continueReadOnlyThreadInNewThread: (...args) =>
+      continueReadOnlyThreadInNewThread(this.ctx, ...args),
+    defaultChatModel: () => getDefaultChatModelFor(liveViewSource(this.ctx)),
+    generateThreadId: (...args) => this.generateThreadId(...args),
+    getEditorCacheId: (...args) => this.getEditorCacheId(...args),
+    getViewSource: (...args) => this.getViewSource(...args),
+    handleSendMessageError: (...args) =>
+      handleSendMessageError(this.ctx, ...args),
+    hasValidOpenRouterApiKey: () =>
+      getHasValidOpenRouterApiKeyFor(liveViewSource(this.ctx)),
+    insufficientCreditsDisplayMessage: () =>
+      getInsufficientCreditsDisplayMessageFor(liveViewSource(this.ctx)),
+    loadOpenRouterFavoriteModelDetails: (...args) =>
+      loadOpenRouterFavoriteModelDetails(this.ctx, ...args),
+    loadSelectedModelMetadata: (...args) =>
+      loadSelectedModelMetadata(this.ctx, ...args),
+    openRouterApiKey: () => this.aiChatSettings.config.openRouterApiKey,
+    openRouterSelectedModelIds: () =>
+      getOpenRouterSelectedModelIdsFor(liveViewSource(this.ctx)),
+    resolveContentEntityByAnyId: (...args) =>
+      this.resolveContentEntityByAnyId(...args),
+    selectedModelSelection: () =>
+      getSelectedModelSelectionFor(liveViewSource(this.ctx)),
+    selectedModels: () => getSelectedModelsFor(liveViewSource(this.ctx)),
+    selectedThinkingLevel: () =>
+      getSelectedThinkingLevelFor(liveViewSource(this.ctx)),
+    sendNextQueuedFollowUpMessage: (...args) =>
+      sendNextQueuedFollowUpMessage(this.ctx, ...args),
+    waitForInitialization: (...args) =>
+      waitForInitialization(this.ctx, ...args),
+  };
+  readonly followUpQueue = createAIChatFollowUpQueueActions(this.ctx);
+  readonly composer = createAIChatComposerActions(this.ctx);
+  readonly modelSelection = createAIChatModelSelectionActions(this.ctx);
+  private readonly shareButtonMutableRef: {
+    current: HTMLButtonElement | null;
+  } = {
+    current: null,
+  };
+
+  protected onInputsChange(previous: AIChatLogicProps): void {
+    applyChatInputs(this.ctx, previous);
+  }
+
+  setChatSurfaceElement = (element: HTMLDivElement | null): void =>
+    setChatSurfaceElement(this.ctx, element);
+
+  openThreadHistoryMenu = (threadId: string, target: HTMLElement): void =>
+    openThreadHistoryMenu(this.ctx, threadId, target);
+
+  closeThreadHistoryMenu = (): void => closeThreadHistoryMenu(this.ctx);
+
+  // The thread composer floats over the timeline, as in T3 Code. Its height
+  // becomes space at the end of the list, so the last message scrolls above it.
+  setThreadComposerOverlayElement = (element: HTMLDivElement | null): void =>
+    setThreadComposerOverlayElement(this.ctx, element);
+
+  setMessageListElement = (element: HTMLDivElement | null): void =>
+    setMessageListElement(this.ctx, element);
+
+  handleMessageListScroll = (event: {
+    target: EventTarget | null;
+    currentTarget: HTMLDivElement;
+  }): void => handleMessageListScroll(this.ctx, event);
+
+  setShareButtonElement(element: HTMLButtonElement | null): void {
+    this.shareButtonMutableRef.current = element;
+  }
+
+  openShareDropdown = (): void => {
+    if (this.state.shareCreationState !== "running") {
+      this.setState({
+        shareCreationState: "pristine",
+        shareCreationError: null,
+      });
+    }
+    this.setState({
+      shareUrl: undefined,
+      isShareDropdownOpen: true,
+      shareAnchorElement: this.shareButtonMutableRef.current,
+    });
+    void loadSharedThreadLinks(this.ctx);
+  };
+
+  closeShareDropdown = (): void =>
+    this.setState({ isShareDropdownOpen: false });
+
+  buildPublicSharedThreadUrl = (
+    token: string,
+    threadId = this.state.threadId,
+  ): string => buildPublicSharedThreadUrl(this.ctx, token, threadId);
+
+  createSharedThreadLink = (): void => createSharedThreadLink(this.ctx);
+
+  get shareButtonRef(): HTMLButtonElement | null {
+    return this.shareButtonMutableRef.current;
+  }
+
+  shouldAnimateVanillaChatEntry(params: {
+    isVanillaChatThread: boolean;
+    isSurfaceActive: boolean;
+    isReadOnly: boolean;
+  }): boolean {
+    return shouldAnimateVanillaChatEntry(this.ctx, params);
+  }
+
+  syncMainViewAfterRender(): void {
+    return syncMainViewAfterRender(this.ctx);
+  }
+
+  toggleAgentActivityHistory = (): void => toggleAgentActivityHistory(this.ctx);
+
+  toggleAgentActivitySection = (sectionId: string): void =>
+    toggleAgentActivitySection(this.ctx, sectionId);
+
+  /**
+   * The snapshot the chat's model, credit, draft and reference values derive
+   * from. Render passes the snapshots it observes; Logic code uses the live
+   * ones.
+   */
+  getViewSource(source: AIChatViewSource): AIChatViewSourceSnapshot {
+    return {
+      state: source.state,
+      aiChatSettings: getAiChatSettingsFor(source.storedAiChatSettings),
+      userEntitlements: source.userEntitlements,
+    };
+  }
+
+  getEditorCacheId(id: string): string {
+    return getAiChatEditorId({ id });
+  }
+
+  approveSelectedAgentActions = (approval: AgentRunApproval): Promise<void> =>
+    approveSelectedAgentActions(this.ctx, approval);
+
+  rejectAgentApproval = (approval: AgentRunApproval): Promise<void> =>
+    rejectAgentApproval(this.ctx, approval);
+
+  toggleAgentApprovalAction = (params: {
+    approval: AgentRunApproval;
+    actionId: string;
+    isSelected: boolean;
+  }): void => toggleAgentApprovalAction(this.ctx, params);
+
+  restoreUserMessageFromStoredContent(
+    messageId: number,
+    editorRef?: MemexEditorRef | null,
+  ): void {
+    return restoreUserMessageFromStoredContent(this.ctx, messageId, editorRef);
+  }
+
+  constructor(
+    deps: AIChatLogicIdentityDependencies & {
+      initialInputs: AIChatLogicProps;
+    },
+  ) {
+    super({
+      deps,
+      initialState: createInitialAIChatState(deps),
+      plugins: {
+        confirmation: () => new ConfirmationDialogPlugin({}),
+        voiceInputs: () =>
+          deps.createVoiceInputs({
+            globalReader: deps.globalLogic.reader,
+            bgModules: deps.bgModules,
+          }),
+        threadHistory: () =>
+          new ThreadHistoryPlugin({ bgModules: deps.bgModules }),
+      },
+    });
+  }
+
+  protected async onCleanup() {
+    releaseChatView(this.ctx);
+    this.fields.unobserveChatSurfaceResize?.();
+    this.fields.unobserveChatSurfaceResize = undefined;
+    this.fields.unobserveThreadComposerOverlayResize?.();
+    this.fields.unobserveThreadComposerOverlayResize = undefined;
+  }
+
+  protected async onInitialize() {
+    const signal = this.signal;
+    if (signal !== this.requestOwner) {
+      this.requestOwner = signal;
+      this.fields.threadRequest = new LatestRequest(signal);
+      this.fields.availableModelsRequest = new LatestRequest(signal);
+      this.fields.sharedThreadLinksRequest = new LatestRequest(signal);
+    }
+    await startAIChatView(this.ctx);
+  }
+
+  dismissSendMessageError = (): void => dismissSendMessageError(this.ctx);
+
+  handleSendMessageError(
+    error: unknown,
+    context: string = "AI chat send message failure",
+  ) {
+    return handleSendMessageError(this.ctx, error, context);
+  }
+
+  loadThread(
+    threadId: string,
+    options?: {
+      setActiveThread?: boolean;
+      targetMessageId?: number;
+    },
+  ) {
+    return loadThread(this.ctx, threadId, options);
+  }
+
+  showThreadHistory() {
+    return showThreadHistory(this.ctx);
+  }
+
+  previewThreadHistorySidebarOverlay = () =>
+    previewThreadHistorySidebarOverlay(this.ctx);
+
+  lockThreadHistorySidebar = () => lockThreadHistorySidebar(this.ctx);
+
+  closeThreadHistorySidebarOverlayPreview = () =>
+    closeThreadHistorySidebarOverlayPreview(this.ctx);
+
+  hideThreadHistorySidebar = () => hideThreadHistorySidebar(this.ctx);
+
+  toggleThreadHistorySidebar = () => toggleThreadHistorySidebar(this.ctx);
+
+  toggleThreadHistorySidebarMode = () =>
+    toggleThreadHistorySidebarMode(this.ctx);
+
+  deleteThread = (threadId: string): Promise<void> =>
+    deleteThread(this.ctx, threadId);
+
+  generateThreadId() {
+    return generateUUID();
+  }
+
+  createNoteFromMessage = (messageId: ChatMessageEntity["id"]): Promise<void> =>
+    createNoteFromMessage(this.ctx, messageId);
+
+  openOrCreateResponseNote(
+    messageId: ChatMessageEntity["id"],
+    hasResponseNote: boolean,
+  ): void {
+    return openOrCreateResponseNote(this.ctx, messageId, hasResponseNote);
+  }
+
+  hideThreadHistory() {
+    return hideThreadHistory(this.ctx);
+  }
+
+  get isNewThreadDisabled(): boolean {
+    return isNewThreadDisabled(this.ctx);
+  }
+
+  getIsNewThreadDisabledFor(src: AIChatViewSourceSnapshot): boolean {
+    return getIsNewThreadDisabledFor(this.ctx, src);
+  }
+
+  createNewThreadWithConfirmation(): Promise<void> {
+    return createNewThreadWithConfirmation(this.ctx);
+  }
+
+  createNewThread() {
+    return createNewThread(this.ctx);
+  }
+
+  getDraftTransferState(): {
+    text: string;
+    hasStructuredReferences: boolean;
+  } {
+    return getDraftTransferState(this.ctx);
+  }
+
+  setMode(mode: "fast" | "deep") {
+    this.setState({ mode });
+  }
+
+  get aiChatSettings() {
+    return getAiChatSettingsFor(
+      this.deps.globalLogic.plugins.settings.state.settings?.aiChat,
+    );
+  }
+
+  setEditMode(messageId: string, mode: "edit" | "view") {
+    return setEditMode(this.ctx, messageId, mode);
+  }
+
+  cancelMessageEdit(messageId: string): void {
+    return cancelMessageEdit(this.ctx, messageId);
+  }
+
+  setSearchOpen(messageId: string, isOpen: boolean) {
+    return setSearchOpen(this.ctx, messageId, isOpen);
+  }
+
+  setTagPickerOpen(messageId: string, isOpen: boolean) {
+    return setTagPickerOpen(this.ctx, messageId, isOpen);
+  }
+
+  handleSearchSelect(
+    messageId: string,
+    entity: ContentEntity & { searchChunkContext?: SearchChunkContext },
+  ) {
+    return handleSearchSelect(this.ctx, messageId, entity);
+  }
+
+  handleTagSelect(messageId: string, tag: TagEntity) {
+    return handleTagSelect(this.ctx, messageId, tag);
+  }
+
+  setActiveEditorId(id: string) {
+    return setActiveEditorId(this.ctx, id);
+  }
+
+  applyPromptTemplate(template: PromptTemplate): Promise<void> {
+    return applyPromptTemplate(this.ctx, template);
+  }
+
+  appendPromptToActiveEditor(promptText: string) {
+    return appendPromptToActiveEditor(this.ctx, promptText);
+  }
+
+  handleMessageContentChanged(messageId: string, content: JSONContent) {
+    return handleMessageContentChanged(this.ctx, messageId, content);
+  }
+
+  quoteAssistantMessage(messageId: number, text: string): Promise<void> {
+    return quoteAssistantMessage(this.ctx, messageId, text);
+  }
+
+  insertReference(params: Omit<AIChatReferenceRequest, "id">) {
+    return insertReference(this.ctx, params);
+  }
+
+  sendMessage(
+    messageId: number,
+    options?: {
+      bypassAuthGate?: boolean;
+      bypassClientActionGate?: boolean;
+      userActionId?: string;
+      queuedContent?: JSONContent;
+    },
+  ) {
+    return sendMessage(this.ctx, messageId, options);
+  }
+
+  async buildConversationContext(
+    messages: ChatMessageEntity[],
+  ): Promise<OpenRouterMessage[]> {
+    return messages.map((m) => ({
+      role: m.llmMessage?.role || "user",
+      content:
+        (m.llmMessage?.role === "user" ? "User request: " : "") +
+        getTextContent(m.content),
+    }));
+  }
+
+  stopStream(options?: { preservePartialResponse?: boolean }) {
+    return stopStream(this.ctx, options);
+  }
+
+  private resolveContentEntityByAnyId(
+    id: string,
+    contentEntities = getLiveGlobalState(this.ctx).contentEntities,
+  ): ContentEntity | undefined {
+    return resolveContentEntityByAnyId({ id, contentEntities });
+  }
+
+  copyMessage(messageId: number, format: EditorCopyFormat) {
+    return copyMessage(this.ctx, messageId, format);
+  }
+
+  get externalReferenceCounters(): Record<string, number> {
+    return externalReferenceCounters(this.ctx);
+  }
+}

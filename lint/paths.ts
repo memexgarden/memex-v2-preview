@@ -4,20 +4,31 @@ import type {
   ExportNamedDeclaration,
   ImportDeclaration,
   ImportExpression,
+  ImportType,
   Node,
   Specifier,
   Visitors,
 } from "./plugin-types.ts";
+import { resolveAlias, resolveWorkspacePackage } from "./workspaces.ts";
 
 const SOURCE_EXTENSION = /\.(?:d\.)?[cm]?[jt]sx?$/;
+/** A file that a test runner starts. */
 export const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+
+/** A file that only tests import, such as `test-services.ts` or `test-fixtures/user.ts`. */
+const isTestSupport = (parts: string[]) =>
+  (parts.at(-1) ?? "").startsWith("test-") ||
+  parts.slice(0, -1).includes("test-fixtures");
 
 export interface FileDescription {
   workspace: string;
   inSrc: string;
   file: string;
   base: string;
+  /** Test code: a test file or a test support file. The architecture rules use it. */
   isTest: boolean;
+  /** A test file only. The other rules also check test support files. */
+  isTestFile: boolean;
   feature: string | null;
   role: string | null;
 }
@@ -37,7 +48,7 @@ export function describeFile(filename: string): FileDescription | null {
   const inSrc = match[2] ?? "";
   const parts = inSrc.split("/");
   const file = parts.at(-1) ?? "";
-  const isTest = TEST_FILE.test(file);
+  const isTestFile = TEST_FILE.test(file);
   // `foo-logic.test.ts` and `foo-logic.ts` both have the base `foo-logic`.
   const base = file.replace(SOURCE_EXTENSION, "").replace(/\.test$/, "");
   const inFeature = parts[0] === "features" && parts.length >= 3;
@@ -47,29 +58,40 @@ export function describeFile(filename: string): FileDescription | null {
     inSrc,
     file,
     base,
-    isTest,
+    isTest: isTestFile || isTestSupport(parts),
+    isTestFile,
     feature: inFeature ? (parts[1] ?? null) : null,
     // A file directly inside the feature directory has no role.
     role: inFeature && parts.length > 3 ? (parts[2] ?? null) : null,
   };
 }
 
-/** Returns null for the import of a package. */
+/**
+ * The file that an import names: a relative path, a tsconfig.json path alias
+ * or a workspace package. Returns null for the import of an outside package.
+ */
 export function resolveImport(
   filename: string,
   source: unknown,
 ): string | null {
-  if (typeof source === "string" && source.startsWith("@/")) {
+  if (typeof source !== "string") {
+    return null;
+  }
+  if (source.startsWith(".")) {
+    return path.resolve(path.dirname(filename), source);
+  }
+  const aliased = resolveAlias(filename, source);
+  if (aliased) {
+    return aliased;
+  }
+  if (source.startsWith("@/")) {
     const workspace = filename
       .split(path.sep)
       .join("/")
       .match(/^(.*\/client)\/src\//)?.[1];
     return workspace ? path.resolve(workspace, "src", source.slice(2)) : null;
   }
-  if (typeof source !== "string" || !source.startsWith(".")) {
-    return null;
-  }
-  return path.resolve(path.dirname(filename), source);
+  return resolveWorkspacePackage(filename, source);
 }
 
 /** The listed paths are relative to `src/`. */
@@ -95,10 +117,21 @@ const names = (specifiers: Specifier[]) =>
     (specifier) => specifier.imported?.name ?? specifier.local?.name,
   );
 
+/** `import("./types.js").Billing.Id` imports `Billing`. */
+export function importTypeName(node: ImportType): string | undefined {
+  let name = node.qualifier;
+  while (name?.left) {
+    name = name.left;
+  }
+  return name?.name;
+}
+
 /**
- * Report every import in a file, including re-exports and dynamic imports.
+ * Report every import in a file, including re-exports, dynamic imports and
+ * type expressions such as `import("./types.js").Note`.
  * `visit` receives the AST node, the import source, and the imported names
- * (null when the names are not listed, as in `import *` or `import()`).
+ * (null when the names are not listed, as in `import *`, `import()` or
+ * `typeof import()`).
  */
 export function importVisitors(
   visit: (
@@ -123,6 +156,10 @@ export function importVisitors(
       if (node.source.type === "Literal") {
         visit(node, node.source.value, null);
       }
+    },
+    TSImportType(node: ImportType) {
+      const name = importTypeName(node);
+      visit(node, node.source.value, name ? [name] : null);
     },
   };
 }

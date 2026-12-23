@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { checkAISubscriptionSetupIfMissing } from "@/features/ai-runtime/ui/provider-connection-required";
 import type { SidebarLogicDependencies } from "./logic-state";
 
 /**
@@ -8,15 +7,21 @@ import type { SidebarLogicDependencies } from "./logic-state";
  * sheet and then stacks the AI setup sheet on top of it.
  */
 export const shouldBlockSidebarAgentChatEffect = (
-  deps: Pick<SidebarLogicDependencies, "globalLogic" | "bgModules" | "events">,
+  deps: Pick<
+    SidebarLogicDependencies,
+    "globalLogic" | "bgModules" | "events" | "uiCapabilities"
+  >,
   signal: AbortSignal,
 ): Effect.Effect<boolean, unknown> =>
   Effect.tryPromise({
     try: () =>
-      checkAISubscriptionSetupIfMissing(deps.globalLogic, {
-        signal,
-        emitErrorToast: deps.events,
-      }),
+      deps.uiCapabilities.aiRuntime.checkAISubscriptionSetupIfMissing(
+        deps.globalLogic,
+        {
+          signal,
+          emitErrorToast: deps.events,
+        },
+      ),
     catch: (error) => error,
   }).pipe(
     Effect.tap((result) =>

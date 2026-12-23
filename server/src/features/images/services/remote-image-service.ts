@@ -1,0 +1,69 @@
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
+import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
+import type {
+  FetchRasterImage,
+  ImagesFetchedAsset,
+  RemoteImageServiceInterface,
+} from "./types";
+
+const REMOTE_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
+const REMOTE_IMAGE_TIMEOUT_MS = 30_000;
+
+/**
+ * Fetches a provider or page image for storage. The stored type always comes
+ * from the bytes, because the response headers are remote-controlled.
+ */
+export async function fetchRemoteRasterImage(
+  outbound: SafeOutboundRequestServiceInterface,
+  sourceUrl: string,
+  params: Parameters<FetchRasterImage>[1],
+): Promise<ImagesFetchedAsset> {
+  const { status, bytes } = await outbound.fetchBytes(sourceUrl, {
+    allowedProtocols: ["http:", "https:"],
+    headers: params.headers,
+    maxResponseBytes: REMOTE_IMAGE_MAX_BYTES,
+    timeoutMs: REMOTE_IMAGE_TIMEOUT_MS,
+  });
+  if (status < 200 || status >= 300) {
+    throw new Error(`${params.failureMessage} (status ${status})`);
+  }
+
+  const contentType = sniffRasterImageMimeType(bytes);
+  if (!contentType) {
+    throw new Error("Remote asset is not a supported raster image");
+  }
+  return { bytes, contentType };
+}
+
+export class RemoteImageService implements RemoteImageServiceInterface {
+  constructor(
+    private readonly deps: {
+      outbound: SafeOutboundRequestServiceInterface;
+      logger: LoggerServiceInterface;
+    },
+  ) {}
+
+  async downloadAsBase64(
+    url: string,
+  ): Promise<{ bytesBase64: string; mimeType: string } | undefined> {
+    try {
+      const { bytes, contentType } = await fetchRemoteRasterImage(
+        this.deps.outbound,
+        url,
+        {
+          failureMessage: "Failed to fetch remote image",
+          headers: { Accept: "image/webp,image/*,*/*;q=0.8" },
+        },
+      );
+      return {
+        bytesBase64: arrayBufferToBase64(bytes),
+        mimeType: contentType,
+      };
+    } catch (error) {
+      this.deps.logger.error("Failed to download image", { error });
+      return undefined;
+    }
+  }
+}

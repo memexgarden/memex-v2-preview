@@ -1,9 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/logic/types";
-import type {
-  QdrantBackfillProgress,
-  QdrantSyncClaim,
-} from "../storage/qdrant-search-sync-storage";
+import type { QdrantSyncClaim, QdrantBackfillProgress } from "../storage/types";
 
 type SyncStorageDeps = BackendLogicProps<"searchQdrant" | "searchQdrantSync">;
 

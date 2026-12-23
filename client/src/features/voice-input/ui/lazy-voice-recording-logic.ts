@@ -1,17 +1,17 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
-  EditorVoiceInputLogic,
   EditorVoiceInputLogicDependencies,
   EditorVoiceInputLogicProps,
   EditorVoiceInputLogicState,
-} from "./editor-voice-input/logic";
+  EditorVoiceInputPluginInterface,
+} from "../types";
 import type { EditorVoiceInputFooter } from "./editor-voice-input";
 
 interface VoiceRecordingState {
   startRecordingState: TaskState;
   startRecordingError: string | null;
-  controller: EditorVoiceInputLogic | null;
+  controller: EditorVoiceInputPluginInterface | null;
   recording: EditorVoiceInputLogicState | null;
   footer: typeof EditorVoiceInputFooter | null;
 }
@@ -47,13 +47,14 @@ export class LazyVoiceRecordingLogic extends Logic<
 
   startRecording = async (): Promise<void> => {
     const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only renamed the class that an existing Promise operation makes. Follow-up: memex-ey6t.
     await this.executeTask("startRecording", async () => {
       try {
         let controller = this.state.controller;
         if (!controller) {
           const module = await import("./editor-voice-input");
           if (signal.aborted) return;
-          const instance = new module.EditorVoiceInputLogic({
+          const instance = new module.EditorVoiceInputPlugin({
             globalReader: this.deps.globalReader,
             bgModules: this.deps.bgModules,
             initialInputs: this.currentInputs,

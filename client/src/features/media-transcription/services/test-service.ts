@@ -1,5 +1,5 @@
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
-import type { AudioExtractionServiceInterface } from "./index";
+import type { AudioExtractionServiceInterface } from "./types";
 
 export class TestAudioExtractionService implements AudioExtractionServiceInterface {
   private serverTranscriptionUrl: string | null =

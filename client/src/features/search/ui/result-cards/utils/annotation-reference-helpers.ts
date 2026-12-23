@@ -1,9 +1,9 @@
-import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/annotations/util/reference-content-ids";
+import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
 import {
   type AnnotationEntity,
   getContentEntityReferenceIds,
 } from "@app/common/features/page-interactions/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 export const isCollectionReferenceId = (referenceId: string): boolean =>
   referenceId.startsWith("view:") ||

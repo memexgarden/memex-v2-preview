@@ -10,7 +10,7 @@ import { KeyDisplay } from "@/features/core/ui/components/key-display";
 import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 
-export type HighlightColorPickerOption = {
+type HighlightColorPickerOption = {
   id: string;
   label: string;
   value: string;

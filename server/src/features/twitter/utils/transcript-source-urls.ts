@@ -19,14 +19,3 @@ export function isPreferredTwitterTranscriptHlsUrl(
 ): boolean {
   return isHlsUrl(url) && !isTwitterDirectVideoHlsPlaylistUrl(url);
 }
-
-export function normalizeStoredTwitterTranscriptSourceUrl(
-  url: string | undefined,
-): string | undefined {
-  const trimmed = url?.trim();
-  if (!trimmed || isTwitterDirectVideoHlsPlaylistUrl(trimmed)) {
-    return undefined;
-  }
-
-  return trimmed;
-}

@@ -10,24 +10,13 @@ import {
 } from "@/features/core/ui/coss/card";
 import { Field } from "@/features/core/ui/coss/field";
 import { SettingsPageProps } from "./types";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/features/core/ui/coss/table";
-import { SourceIcon } from "@/features/icons/source-icon";
-import { BILLING_CREDIT_PRICE_ITEMS } from "@/features/entitlements/ui/credit-price-rows";
-import {
   formatCredits,
-  formatCreditsPrice,
   getTotalUsageBalanceMicros,
-} from "@app/common/features/entitlements/utils/usage-balance";
+} from "@app/common/features/core/utils/billing/usage-balance";
 import {
   formatNextRenewal,
   getBillingRenewalLabel,
@@ -38,6 +27,7 @@ import {
   shouldShowIOSRestorePurchase,
 } from "../restore-purchase";
 export function BillingPage({ context, logic, state }: SettingsPageProps) {
+  const { entitlements: entitlementSurfaces } = context.uiCapabilities;
   const globalState = useLogicState(context.globalLogic);
   const user = globalState.user;
   const entitlements = user?.entitlements ?? null;
@@ -349,47 +339,7 @@ export function BillingPage({ context, logic, state }: SettingsPageProps) {
         </CardFrameHeader>
         <Card>
           <CardPanel>
-            <Table aria-label="Credit prices">
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">Item</TableHead>
-                  <TableHead scope="col" className="text-end">
-                    Credits
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {BILLING_CREDIT_PRICE_ITEMS.map((item) => (
-                  <TableRow key={item.label}>
-                    <TableCell>
-                      <div className="flex items-center gap-2 whitespace-normal leading-normal">
-                        <SourceIcon
-                          icon={item.icon}
-                          originalImage={item.originalImage}
-                          size={16}
-                        />
-                        <div>
-                          {item.label}
-                          {item.description && (
-                            <span className="text-muted-foreground">
-                              {" "}
-                              {item.description}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-end">
-                      <span className="tabular-nums">
-                        {item.micros === 0
-                          ? "Free"
-                          : formatCreditsPrice(item.micros)}
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <entitlementSurfaces.BillingCreditPrices />
           </CardPanel>
         </Card>
       </CardFrame>

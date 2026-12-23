@@ -3,11 +3,11 @@ import type {
   PdfContentEntity,
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { extractYoutubeIdFromUrl } from "@app/common/utils/url-utils/youtube-url";
-import type { OptionsContextType } from "@/options-script/types";
+import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ViewerResolvedDocument } from "../types";
-import type { PdfViewerDocument } from "../backends/pdf/resolve";
-import { buildPdfUnsavedReference } from "../backends/pdf/unsaved-reference";
+import type { PdfViewerDocument } from "../utils/pdf-resolve";
+import { buildPdfUnsavedReference } from "../utils/unsaved-reference";
 
 /** Helpers shared by the viewer page and its Logic. */
 
@@ -59,7 +59,7 @@ export function buildViewerSaveData(params: {
   } as Partial<ContentEntity> & Pick<ContentEntity, "type">;
 }
 
-export function getYoutubeEntityVideoId(
+function getYoutubeEntityVideoId(
   entity: YoutubeVideoLikeContentEntity,
   sourceUrl?: string | null,
 ): string | null {
@@ -200,18 +200,6 @@ export function shouldReplaceViewerUrlWithContentId(params: {
 
   const canonicalContentId = getCanonicalViewerContentEntityId(params.entity);
   return params.contentId == null || params.contentId !== canonicalContentId;
-}
-
-export function canCustomizeAskAIForViewerUser(
-  globalState: OptionsContextType["globalState"],
-): boolean {
-  const user = globalState.user as
-    | (NonNullable<OptionsContextType["globalState"]["user"]> & {
-        isAnonymous?: boolean;
-      })
-    | null;
-
-  return user?.id != null && user.isAnonymous !== true;
 }
 
 export function canOpenOriginalSourceUrl(

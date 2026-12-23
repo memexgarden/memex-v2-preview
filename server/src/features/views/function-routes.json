@@ -1,56 +1,56 @@
 {
   "add-content-to-view": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "addContentToView",
     "options": "addContentToViewOptions"
   },
   "create-view": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "createView",
     "options": "createViewOptions"
   },
   "delete-shared-view-link": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "deleteSharedViewLink",
     "options": "deleteSharedViewLinkOptions"
   },
   "delete-view": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "deleteView",
     "options": "deleteViewOptions"
   },
   "execute-view-search": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "executeViewSearch",
     "options": "executeViewSearchOptions"
   },
   "get-view": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "getView",
     "options": "getViewOptions"
   },
   "join-view": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "joinView",
     "options": "joinViewOptions"
   },
   "list-views": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "listViews",
     "options": "listViewsOptions"
   },
   "remove-content-from-view": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "removeContentFromView",
     "options": "removeContentFromViewOptions"
   },
   "share-view": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "shareView",
     "options": "shareViewOptions"
   },
   "update-view": {
-    "source": "functions/index.ts",
+    "source": "handlers/index.ts",
     "handler": "updateView",
     "options": "updateViewOptions"
   }

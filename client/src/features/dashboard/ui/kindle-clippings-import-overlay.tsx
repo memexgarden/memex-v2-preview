@@ -1,5 +1,5 @@
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   Card,
   CardHeader,
@@ -14,12 +14,15 @@ import { Suspense } from "react";
 import type React from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
-import type { KindleClippingsToolLandingLogicDependencies } from "@/features/kindle-clippings/ui/kindle-clippings-tool-landing-logic";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
 import { KindleClippingsToolLoaderLogic } from "./kindle-clippings-tool-loader-logic";
-import type { KindleClippingsToolModule } from "@/ui-scripts/ui-capabilities";
+import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { XIcon } from "@/features/icons";
+import { XIcon } from "@/features/icons/ui";
+
+type LandingLogicInputs = ConstructorParameters<
+  KindleClippingsToolModule["LandingLogic"]
+>[0]["initialInputs"];
 
 export interface DashboardKindleClippingsImportOverlayProps {
   fileName: string;
@@ -65,7 +68,7 @@ const KindleClippingsImportOverlayContent: React.FC<
 }) => {
   const { browserFile } = useFrontendApp().services;
   const kindleClippingsTool = uiContext.uiCapabilities.kindleClippingsTool;
-  const ownedLogicInputs1: KindleClippingsToolLandingLogicDependencies = {
+  const ownedLogicInputs1: LandingLogicInputs = {
     ...tool.createLandingLogicDependencies({
       browserFile,
       persistence: uiContext.bgModules.kindleClippingsTool,
@@ -101,8 +104,10 @@ const KindleClippingsImportOverlayContent: React.FC<
       uiContext,
       onClose,
       tool,
-      landingLogic: logic,
       landingState,
+      processText: logic.processText,
+      onEnrichChange: logic.onEnrichChange,
+      setDateFilterFromTimestamp: logic.setDateFilterFromTimestamp,
     },
   });
   const isBusy =

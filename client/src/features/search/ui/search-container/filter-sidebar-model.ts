@@ -110,22 +110,6 @@ export function getDashboardContentScopeSources(
   return DASHBOARD_CONTENT_SCOPE_SOURCE_MAP[scope];
 }
 
-export function getDashboardContentScopeFromSources(
-  sources: DashboardLibrarySource[],
-): DashboardContentScope {
-  const uniqueSources = Array.from(new Set(sources));
-  const hasLibrary = uniqueSources.includes("library");
-  const hasViews = uniqueSources.includes("views");
-
-  if (hasLibrary && hasViews) {
-    return "all";
-  }
-  if (hasViews) {
-    return "views";
-  }
-  return "library";
-}
-
 export const DEFAULT_COLLAPSED_FILTER_SECTIONS: Record<
   FilterSectionKey,
   boolean
@@ -150,60 +134,6 @@ export const DEFAULT_COLLAPSED_FILTER_GROUPS: Record<
   library: false,
   filters: false,
 };
-
-export function parsePersistedCollapsedFilterSections(
-  value: unknown,
-): Record<FilterSectionKey, boolean> | null {
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-
-  const candidate = value as Partial<Record<FilterSectionKey, unknown>>;
-
-  return {
-    ...DEFAULT_COLLAPSED_FILTER_SECTIONS,
-    relevance:
-      typeof candidate.relevance === "boolean"
-        ? candidate.relevance
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.relevance,
-    sort:
-      typeof candidate.sort === "boolean"
-        ? candidate.sort
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.sort,
-    favorites:
-      typeof candidate.favorites === "boolean"
-        ? candidate.favorites
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.favorites,
-    views:
-      typeof candidate.views === "boolean"
-        ? candidate.views
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.views,
-    viewMode:
-      typeof candidate.viewMode === "boolean"
-        ? candidate.viewMode
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.viewMode,
-    searchTerms:
-      typeof candidate.searchTerms === "boolean"
-        ? candidate.searchTerms
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.searchTerms,
-    timeRange:
-      typeof candidate.timeRange === "boolean"
-        ? candidate.timeRange
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.timeRange,
-    contentTypes:
-      typeof candidate.contentTypes === "boolean"
-        ? candidate.contentTypes
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.contentTypes,
-    domains:
-      typeof candidate.domains === "boolean"
-        ? candidate.domains
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.domains,
-    tags:
-      typeof candidate.tags === "boolean"
-        ? candidate.tags
-        : DEFAULT_COLLAPSED_FILTER_SECTIONS.tags,
-  };
-}
 
 export type DashboardViewFilterScope = {
   query?: string;

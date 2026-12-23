@@ -2,9 +2,9 @@ import {
   MOBILE_WEBVIEW_READY_MESSAGE_TYPE,
   type MobileWebViewReadyMessage,
   type MobileWebViewReadySurface,
-} from "@app/common/features/mobile-browser/mobile-browser-messages";
+} from "@app/common/features/mobile-browser/utils/mobile-browser-messages";
 
-export * from "@app/common/features/mobile-browser/mobile-browser-messages";
+export * from "@app/common/features/mobile-browser/utils/mobile-browser-messages";
 
 export function postMobileWebViewReady(
   surface: MobileWebViewReadySurface,

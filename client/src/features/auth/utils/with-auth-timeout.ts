@@ -1,5 +1,5 @@
-export const AUTH_OPERATION_TIMEOUT_MS = 10_000;
-export class AuthOperationTimeoutError extends Error {
+const AUTH_OPERATION_TIMEOUT_MS = 10_000;
+class AuthOperationTimeoutError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AuthOperationTimeoutError";

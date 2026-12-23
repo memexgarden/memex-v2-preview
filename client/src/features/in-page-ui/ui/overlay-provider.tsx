@@ -1,5 +1,5 @@
 import type { FC, PropsWithChildren } from "react";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { OverlayRegistryProvider } from "@/features/core/ui/components/overlay";
 
 export const OverlayProvider: FC<PropsWithChildren> = ({ children }) => {

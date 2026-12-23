@@ -1,4 +1,4 @@
-import type { PageInteractionsServiceInterface } from "../services";
+import type { PageInteractionsServiceInterface } from "../services/types";
 
 export async function fetchFeedCandidateXml(
   feedUrl: string,

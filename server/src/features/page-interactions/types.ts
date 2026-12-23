@@ -1,13 +1,25 @@
 import type {
+  AddNoteToContentInput,
+  AddNoteToContentOutput,
+  GetAgentReferenceContextInput,
+  GetAgentReferenceContextOutput,
+} from "@app/common/features/page-interactions/handlers/types";
+import type {
   TypeSafeEvaluateOptions,
   TypeSafeEvaluation,
   TypeSafeQuestions,
 } from "../typesafe/services/types";
-import type { getContentProcessingBillingContext } from "../../functions/utils/content-processing-billing-context";
+import type { getContentProcessingBillingContext } from "../core/utils/content-processing-billing-context";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
 } from "@app/common/features/cloud-functions/services/types";
+import type { Database } from "@app/common/features/core/database/database.types";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type {
+  YoutubeVideoLikeContentEntity,
+  ContentEntity,
+} from "@app/common/features/page-interactions/types";
 
 /** Why a page retrieval failed: decides whether the paid provider may retry it. */
 export type WebFetchFailureReason =
@@ -220,3 +232,48 @@ export type ContentEntityPersistence = Pick<
   import("./logic/content-entity-persistence-logic").ContentEntityPersistenceLogic,
   "saveContentEntity" | "patchContentEntityMetadata"
 >;
+
+export interface PageInteractionsLogicInterface {
+  addNoteToContent(
+    input: AddNoteToContentInput,
+  ): Promise<AddNoteToContentOutput>;
+}
+
+export interface GetAgentReferenceContextLogicInterface {
+  execute(
+    input: GetAgentReferenceContextInput,
+  ): Promise<GetAgentReferenceContextOutput>;
+}
+
+export type ContentEntityRow =
+  Database["public"]["Tables"]["content_entities"]["Row"];
+
+export type StoredEntityWithStatus<T> = T & { status?: string };
+
+export type StoredQuotedEntity<T> = StoredEntityWithStatus<T> & {
+  external_id: ContentEntityRow["external_id"];
+};
+
+export type EnrichContentOperations = {
+  invokeEnrichContentFunction: (
+    params: SaveContentEnrichmentInput & { deps: FunctionHandlerDeps },
+  ) => Promise<EnrichContentOutput | null>;
+};
+
+export type PageContentOperations = {
+  resolveMediaRangeTextFromYoutubeEntity: (params: {
+    entity: Partial<YoutubeVideoLikeContentEntity> | null | undefined;
+    startTime?: number | null;
+    endTime?: number | null;
+    maxSegments?: number;
+  }) => string | null;
+  normalizeWebContentEntitiesForResponse: <T extends ContentEntity>(
+    entities: T[],
+    options?: NormalizeWebContentEntityOptions,
+  ) => Promise<T[]>;
+};
+
+export type NormalizeWebContentEntityOptions = {
+  includeHtml?: boolean;
+  includeFullText?: boolean;
+};

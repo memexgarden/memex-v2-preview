@@ -1,7 +1,6 @@
 import { Fragment } from "react";
 import type * as React from "react";
 import type { Placement } from "../overlay";
-export type { ListMenuItem } from "./items";
 import { supportsMenuBehavior, type ListMenuItem } from "./items";
 import { useOverlay } from "../overlay";
 import { Menu, MenuPopup, MenuItem, MenuLinkItem } from "../responsive-menu";
@@ -9,7 +8,7 @@ import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { MobileSheetButton } from "@/features/mobile-bottom-sheet/ui/sheet-button";
 import { Button } from "@/features/core/ui/coss/button";
 import { TooltipProvider } from "@/features/core/ui/coss/tooltip";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { LazyTooltip } from "../lazy-tooltip";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ResponsiveListMenuLogic } from "./logic";

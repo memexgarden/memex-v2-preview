@@ -52,3 +52,9 @@ fee651ddf2b002ca2902a6c11e1511d01ba6b8ac:docs/for-agents/agentic-commerce.mdx:cu
 4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1219
 4350fa12fed4bb55de0498706b49af02727ea57c:server/src/features/twitter/testing/preview-seeds/oli_tools/tweet-2031064028278304778.json:generic-api-key:1236
 4350fa12fed4bb55de0498706b49af02727ea57c:server/src/functions/types.ts:linkedin-client-secret:694
+
+# Invented OpenRouter keys in unit tests of the settings. A real key has 64
+# characters after `sk-or-v1-`, and these have 11 and 16 in plain order.
+027cddfeffec1cdb519f6cf480f5db845562b51e:client/src/features/users/utils/settings-storage.unit.test.ts:generic-api-key:18
+78b5059881aac6459b9d6603cf777c2756b525ce:client/src/features/settings/ui/settings-global-plugin-writes.unit.test.ts:generic-api-key:88
+78b5059881aac6459b9d6603cf777c2756b525ce:client/src/features/settings/ui/settings-global-plugin-writes.unit.test.ts:generic-api-key:116

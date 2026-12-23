@@ -5,7 +5,7 @@ import { clientDir } from "../paths";
 /** Publishes the same static chunk graph Vite follows for lazy UI imports. */
 export function lazyUIPreloadAssets(): Plugin {
   const loaderFile = normalizePath(
-    resolve(clientDir, "src/ui-scripts/lazy-ui-modules.ts"),
+    resolve(clientDir, "src/features/core/live/ui/lazy-ui-modules.ts"),
   );
   return {
     name: "lazy-ui-preload-assets",

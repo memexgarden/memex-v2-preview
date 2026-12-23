@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import type { ExpoConfig } from "expo/config";
 import baseConfig from "./app.base.json";
 import {
@@ -23,19 +21,6 @@ const mobileAppVersionOverride = (
   process.env.EXPO_MOBILE_APP_VERSION_OVERRIDE || ""
 ).trim();
 
-const updatesCodeSigningCertificate = "./certs/certificate.pem";
-const updatesCodeSigning = existsSync(
-  join(__dirname, updatesCodeSigningCertificate),
-)
-  ? {
-      codeSigningCertificate: updatesCodeSigningCertificate,
-      codeSigningMetadata: {
-        keyid: "main",
-        alg: "rsa-v1_5-sha256" as const,
-      },
-    }
-  : {};
-
 export default (): ExpoConfig => {
   const plugins = [...(baseConfig.expo.plugins ?? [])];
 
@@ -50,10 +35,6 @@ export default (): ExpoConfig => {
 
   return {
     ...baseConfig.expo,
-    updates: {
-      ...baseConfig.expo.updates,
-      ...updatesCodeSigning,
-    },
     extra: {
       ...baseConfig.expo.extra,
       memexPublicOrigin:

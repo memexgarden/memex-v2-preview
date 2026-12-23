@@ -1,22 +1,21 @@
-import type { BrowserFileServiceInterface } from "@/services/browser-file";
+import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
 import type {
   ContentTypeRenderParams,
   ContentTypeRenderSpec,
 } from "./render-spec";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import type { UnavailableImageRetryOptions } from "@/ui-scripts/ui-capabilities";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { UnavailableImageRetryOptions } from "@/features/core/live/ui/ui-capabilities";
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import type { ImageContentEntity } from "@app/common/features/page-interactions/types";
-import { isDirectUiSafeImageUrl } from "@/utils/direct-ui-safe-image-url";
-import { useResolvedImageCandidateWithBgModules } from "@/ui-scripts/ui-capabilities";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { getPublicImageUrl } from "@/utils/image-url";
+import { isDirectUiSafeImageUrl } from "@/features/image-support/utils/direct-ui-safe-image-url";
+import { useResolvedImageCandidateWithBgModules } from "@/features/core/live/ui/ui-capabilities";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { getPublicImageUrl } from "@app/common/features/image-support/utils/image-url";
 import { IMAGE_NATIVE_FULLSCREEN_TARGET_ATTRIBUTE } from "../result-cards/constants";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { CachedImageLogic } from "./cached-image-logic";
 import {
   ImageWithLoadingLogic,
   type SearchImageCandidate,
@@ -49,7 +48,7 @@ export const ImageWithLoading = (props: ImageWithLoadingProps) => {
   }
   return <ImageWithLoadingWithHook {...props} />;
 };
-export const ImageWithLoadingWithHook = (props: ImageWithLoadingProps) => {
+const ImageWithLoadingWithHook = (props: ImageWithLoadingProps) => {
   const { bgModules, services } = useUIContext();
   return (
     <ImageWithLoadingWithBgModules
@@ -59,7 +58,7 @@ export const ImageWithLoadingWithHook = (props: ImageWithLoadingProps) => {
     />
   );
 };
-export const ImageWithLoadingWithBgModules = ({
+const ImageWithLoadingWithBgModules = ({
   src,
   fallbackSrc,
   fallbackSrcs,
@@ -162,148 +161,6 @@ export const ImageWithLoadingWithBgModules = ({
       )}
       {!state.isLoading && !state.imageSrc ? fallbackContent : null}
     </Container>
-  );
-};
-export type CachedImageSourceMode = "resolved" | "direct";
-export type CachedImageProps = {
-  src?: string;
-  fallbackSrc?: string;
-  fallbackSrcs?: string[];
-  maxAgeMs?: number;
-  retryUnavailable?: UnavailableImageRetryOptions;
-  retryUnavailableFallbackSrcs?: string[];
-  alt?: string;
-  className?: string;
-  style?: CSSProperties;
-  component?: ElementType;
-  loadingFallback?: ReactNode;
-  unavailableFallback?: ReactNode;
-  shouldResolve?: boolean;
-  sourceMode?: CachedImageSourceMode;
-  bgModules?: ExtUIContextType["bgModules"];
-};
-export const DIRECT_IMAGE_RESOLVER_FALLBACK_DELAY_MS = 2500;
-export const CachedImage = (props: CachedImageProps) => {
-  if (props.bgModules != null) {
-    return <CachedImageWithBgModules {...props} bgModules={props.bgModules} />;
-  }
-  return <CachedImageWithHook {...props} />;
-};
-export const CachedImageWithHook = (props: CachedImageProps) => {
-  const { bgModules } = useUIContext();
-  return <CachedImageWithBgModules {...props} bgModules={bgModules} />;
-};
-export const CachedImageWithBgModules = ({
-  src,
-  fallbackSrc,
-  fallbackSrcs,
-  maxAgeMs,
-  retryUnavailable,
-  retryUnavailableFallbackSrcs,
-  alt,
-  className,
-  style,
-  component: Component = "img",
-  loadingFallback,
-  unavailableFallback,
-  shouldResolve = true,
-  sourceMode = "resolved",
-  bgModules,
-}: CachedImageProps & {
-  bgModules: ExtUIContextType["bgModules"];
-}) => {
-  const candidateSources: SearchImageCandidate[] = [
-    src,
-    fallbackSrc,
-    ...(fallbackSrcs ?? []),
-  ]
-    .filter(
-      (value): value is string =>
-        !!value && (shouldResolve || isDirectUiSafeImageUrl(value)),
-    )
-    .map((value, index) => ({
-      src: value,
-      shouldRetryUnavailable:
-        index === 0
-          ? retryUnavailable != null && retryUnavailableFallbackSrcs == null
-          : retryUnavailableFallbackSrcs?.includes(value) === true,
-    }));
-  const candidateSourcesKey = candidateSources
-    .map((candidate) => candidate.src)
-    .join("|");
-  const { logic, state } = useLogic({
-    LogicClass: CachedImageLogic,
-    deps: {},
-    inputs: {
-      candidateSourcesKey,
-      candidateCount: candidateSources.length,
-    },
-  });
-  const candidateIndex = state.candidateIndex;
-  const activeCandidate = candidateSources[candidateIndex];
-  const activeSrc = activeCandidate?.src;
-  const shouldUseDirectSource =
-    sourceMode === "direct" &&
-    activeSrc != null &&
-    isDirectUiSafeImageUrl(activeSrc);
-  const activeRetryUnavailable = activeCandidate?.shouldRetryUnavailable
-    ? retryUnavailable
-    : undefined;
-  const { resolvedSrc, status } = useResolvedImageCandidateWithBgModules(
-    activeSrc,
-    bgModules,
-    {
-      maxAgeMs,
-      retryUnavailable: activeRetryUnavailable,
-      profile: "thumbnail",
-      enabled: !shouldUseDirectSource || state.shouldUseResolvedFallback,
-      onChange: (change) =>
-        logic.handleResolvedSourceChange({
-          change,
-          activeSrc,
-          shouldUseDirectSource,
-          fallbackDelayMs: DIRECT_IMAGE_RESOLVER_FALLBACK_DELAY_MS,
-        }),
-    },
-  );
-  const hasResolvedFallback =
-    shouldUseDirectSource &&
-    state.shouldUseResolvedFallback &&
-    status === "ready" &&
-    resolvedSrc != null;
-  const imageSrc =
-    shouldUseDirectSource && !hasResolvedFallback ? activeSrc : resolvedSrc;
-  const shouldShowResolvedImage =
-    (shouldUseDirectSource && !state.directLoadFailed && imageSrc != null) ||
-    state.hasLoaded ||
-    ((!shouldUseDirectSource || hasResolvedFallback) &&
-      status === "ready" &&
-      resolvedSrc != null);
-  const shouldShowUnavailableFallback =
-    unavailableFallback != null &&
-    ((!shouldResolve && candidateSources.length === 0) ||
-      (status === "unavailable" &&
-        candidateIndex >= candidateSources.length - 1));
-  if (shouldShowUnavailableFallback) {
-    return <>{unavailableFallback}</>;
-  }
-  if (loadingFallback != null && !shouldShowResolvedImage) {
-    return <>{loadingFallback}</>;
-  }
-  return (
-    <Component
-      src={imageSrc}
-      decoding="async"
-      loading="lazy"
-      alt={alt}
-      className={className}
-      style={{
-        ...style,
-        opacity: shouldShowResolvedImage && imageSrc ? 1 : 0,
-      }}
-      onLoad={logic.handleImageLoad}
-      onError={() => logic.handleImageError(shouldUseDirectSource)}
-    />
   );
 };
 export const renderImageResultCardContent = (

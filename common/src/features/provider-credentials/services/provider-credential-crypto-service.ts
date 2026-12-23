@@ -1,8 +1,11 @@
 import {
   arrayBufferToBase64,
   base64ToBytes,
-} from "@app/common/utils/blob-utils";
-import type { EncryptedProviderCredential } from "../types";
+} from "@app/common/features/core/utils/blob-utils";
+import type {
+  EncryptedProviderCredential,
+  ProviderCredentialCryptoServiceInterface,
+} from "../types";
 
 type ProviderCryptoKey = Awaited<ReturnType<typeof crypto.subtle.importKey>>;
 type CachedEncryptionKey = {
@@ -10,23 +13,18 @@ type CachedEncryptionKey = {
   promise: Promise<ProviderCryptoKey>;
 };
 
-export interface ProviderCredentialCryptoServiceInterface {
-  encryptCredential(credential: string): Promise<EncryptedProviderCredential>;
-  decryptCredential(encrypted: EncryptedProviderCredential): Promise<string>;
-}
-
 let cachedEncryptionKey: CachedEncryptionKey | null = null;
 
+interface ProviderCredentialCryptoServiceDeps {
+  encryptionKey: string;
+  encryptionKeyName: string;
+}
+
 export class ProviderCredentialCryptoService implements ProviderCredentialCryptoServiceInterface {
-  constructor(
-    private readonly params: {
-      encryptionKey: string;
-      encryptionKeyName: string;
-    },
-  ) {}
+  constructor(private readonly deps: ProviderCredentialCryptoServiceDeps) {}
 
   private async getEncryptionKey(): Promise<ProviderCryptoKey> {
-    const { encryptionKey, encryptionKeyName } = this.params;
+    const { encryptionKey, encryptionKeyName } = this.deps;
     if (!encryptionKey.trim()) {
       throw new Error(
         `${encryptionKeyName} is required to store provider credentials`,

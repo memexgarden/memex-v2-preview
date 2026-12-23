@@ -1,6 +1,9 @@
-import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/command-bridge-protocol";
-import type { WebExtensionServiceInterface } from "@/features/web-extension-api/services";
-import type { SubstackImportInput } from "../background/types";
+import {
+  MEMEX_EXTENSION_COMMANDS,
+  type MemexExtensionCommand,
+  type MemexExtensionCommandResponse,
+} from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
+import type { SubstackImportInput } from "../logic/types";
 import type { SubstackImportBridgeServiceInterface } from "./types";
 
 const MOCK_EXTENSION_RUNTIME_ID = "memex-mock-extension-id";
@@ -8,7 +11,10 @@ const MOCK_EXTENSION_RUNTIME_ID = "memex-mock-extension-id";
 export class SubstackImportBridgeService implements SubstackImportBridgeServiceInterface {
   constructor(
     private readonly deps: {
-      webExtension: WebExtensionServiceInterface;
+      hasRuntimeId: (options: { excludedIds: string[] }) => boolean;
+      sendCommandBridgeMessage: (
+        command: MemexExtensionCommand,
+      ) => Promise<MemexExtensionCommandResponse>;
     },
   ) {}
 
@@ -17,13 +23,13 @@ export class SubstackImportBridgeService implements SubstackImportBridgeServiceI
    * background modules are reachable directly.
    */
   canUseDirectExtensionRuntime(): boolean {
-    return this.deps.webExtension.hasRuntimeId({
+    return this.deps.hasRuntimeId({
       excludedIds: [MOCK_EXTENSION_RUNTIME_ID],
     });
   }
 
   async sendStartImportCommand(input: SubstackImportInput): Promise<void> {
-    const response = await this.deps.webExtension.sendCommandBridgeMessage({
+    const response = await this.deps.sendCommandBridgeMessage({
       type: MEMEX_EXTENSION_COMMANDS.substackImportStart,
       ...input,
     });

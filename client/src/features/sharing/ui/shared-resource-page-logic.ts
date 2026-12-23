@@ -1,17 +1,17 @@
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
 import type {
   GetSharedResourceOutput,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { dispatchOptimisticSharedNavigation } from "./optimistic-shared-navigation";
-import { buildInvitePath } from "../utils/invite-url";
+import { buildInvitePath } from "../types";
 
 const SHARED_SEARCH_TAG_ROOT_ID = "shared-search-root";
 
-export interface SharedResourcePageLogicDependencies {
+interface SharedResourcePageLogicDependencies {
   search: OptionsContextType["bgModules"]["search"];
   globalLogic: OptionsContextType["globalLogic"];
   hasAuthSession: OptionsContextType["globalState"]["hasAuthSession"];
@@ -72,7 +72,7 @@ export class SharedResourcePageLogic extends Logic<
   },
   SharedResourcePageLogicState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
   private visitedLinksLoadVersion = 0;
@@ -103,7 +103,7 @@ export class SharedResourcePageLogic extends Logic<
           props.initialOptimisticLink ?? getOptimisticVisitedLinkFromHistory(),
         sharedViewTokenRejected: false,
       },
-      plugins: { confirmation: () => new ConfirmationDialogLogic({}) },
+      plugins: { confirmation: () => new ConfirmationDialogPlugin({}) },
     });
   }
 
@@ -252,6 +252,7 @@ export class SharedResourcePageLogic extends Logic<
     });
 
     try {
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user confirmed this delete, so it finishes after the page closes.
       await this.currentInputs.search.deleteVisitedSharedSearchLink({
         sharedResourceId: link.sharedResourceId,
       });
@@ -260,6 +261,7 @@ export class SharedResourcePageLogic extends Logic<
       const visitedSharedLinks = this.state.visitedSharedLinks.filter(
         (currentLink) => currentLink.sharedResourceId !== link.sharedResourceId,
       );
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the delete finished, so the link also leaves the global list after the page closes.
       this.deps.globalLogic.setVisitedSharedLinks(visitedSharedLinks);
       if (this.signal.aborted) return;
       this.setState({
@@ -338,6 +340,7 @@ export class SharedResourcePageLogic extends Logic<
             ? { ...currentLink, alias: normalizedAlias }
             : currentLink,
       );
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the alias is saved, so the global list also gets it after the page closes.
       this.deps.globalLogic.setVisitedSharedLinks(visitedSharedLinks);
       if (this.signal.aborted) return;
       this.setState({

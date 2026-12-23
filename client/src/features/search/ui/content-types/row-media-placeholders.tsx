@@ -1,16 +1,16 @@
-import { ExtUIContextType } from "@/ui-scripts/types";
+import { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   ContentType,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import Icon from "@/features/icons/icon";
-import { FileTextIcon } from "@/features/icons";
-import { normalizeSocialAccountHandle } from "@app/common/features/social/utils/profile-assets";
-import { getPublicAssetUrl } from "@/utils/image-url";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import Icon from "@/features/core/ui/components/icon";
+import { FileTextIcon } from "@/features/icons/ui";
+import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { ContentTypeRenderParams } from "./render-spec";
-import { CachedImage } from "./image";
+import { CachedImage } from "@/features/image-support/ui/cached-image";
 
 const getTwitterAvatarUrl = (
   authorHandle: string,

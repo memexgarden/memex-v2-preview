@@ -17,10 +17,6 @@ export default defineConfig({
   },
   test: {
     environment: "happy-dom",
-    include: [
-      "src/features/**/*.test.ts",
-      "src/features/**/*.test.tsx",
-      "src/utils/**/*.test.ts",
-    ],
+    include: ["src/features/**/*.test.ts", "src/features/**/*.test.tsx"],
   },
 });

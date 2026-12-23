@@ -1,6 +1,17 @@
 import crypto from "node:crypto";
-import type { PrefetchedXProfile } from "@app/common/features/page-interactions/cloud-functions/types";
-import { buildOAuth1AuthorizationHeader } from "../../../utils/oauth1-authorization-header";
+import type { PrefetchedXProfile } from "@app/common/features/page-interactions/handlers/types";
+import { buildOAuth1AuthorizationHeader } from "../../core/utils/oauth1-authorization-header";
+import { XSyncApiError } from "../utils/x-sync-api-error";
+import type {
+  XAccount,
+  XAuth,
+  XBookmarkFolder,
+  XPageParams,
+  XPostPage,
+  XProfilePage,
+  XRawRecord,
+  XSyncApiServiceInterface,
+} from "../types";
 
 const API_BASE_URL = "https://api.x.com";
 
@@ -15,108 +26,6 @@ const POST_QUERY = {
 };
 
 const USER_FIELDS = "name,username,description,profile_image_url";
-
-export type XAuth =
-  | { kind: "oauth2"; accessToken: string }
-  | {
-      kind: "oauth1";
-      apiKey: string;
-      apiKeySecret: string;
-      accessToken: string;
-      accessTokenSecret: string;
-    };
-
-export type XRawRecord = Record<string, unknown>;
-
-export interface XPostPage {
-  posts: XRawRecord[];
-  includes: {
-    users?: XRawRecord[];
-    media?: XRawRecord[];
-    tweets?: XRawRecord[];
-  };
-  nextToken?: string;
-}
-
-export interface XProfilePage {
-  profiles: PrefetchedXProfile[];
-  nextToken?: string;
-}
-
-export interface XBookmarkFolder {
-  id: string;
-  name: string;
-}
-
-export interface XAccount {
-  id: string;
-  username: string;
-  followersCount: number;
-  followingCount: number;
-  likeCount: number;
-  postCount: number;
-}
-
-export interface XSyncApiServiceInterface {
-  getAccount(auth: XAuth): Promise<XAccount>;
-  refreshAccessToken(refreshToken: string): Promise<{
-    accessToken: string;
-    refreshToken?: string;
-  }>;
-  listBookmarks(params: XPageParams): Promise<XPostPage>;
-  listLikedPosts(params: XPageParams): Promise<XPostPage>;
-  listOwnPosts(params: XPageParams & { sinceId?: string }): Promise<XPostPage>;
-  listFollowing(params: XPageParams): Promise<XProfilePage>;
-  listFollowers(params: XPageParams): Promise<XProfilePage>;
-  listBookmarkFolders(params: {
-    auth: XAuth;
-    xUserId: string;
-  }): Promise<XBookmarkFolder[]>;
-  listBookmarkFolderPostIds(params: {
-    auth: XAuth;
-    xUserId: string;
-    folderId: string;
-  }): Promise<string[]>;
-  createLikeSubscription(params: {
-    auth: XAuth;
-    xUserId: string;
-    webhookId: string;
-  }): Promise<string>;
-  // appAuth is the app-only token of the app that owns the subscription;
-  // omitted means Memex's app.
-  deleteSubscription(params: {
-    subscriptionId: string;
-    appAuth?: XAuth;
-  }): Promise<void>;
-  listWebhooks(appAuth: XAuth): Promise<{ id: string; url: string }[]>;
-  createWebhook(params: { appAuth: XAuth; url: string }): Promise<string>;
-  deleteWebhook(params: { appAuth: XAuth; webhookId: string }): Promise<void>;
-  // consumerSecret is the API key secret of the app that owns the webhook;
-  // omitted means Memex's app.
-  getWebhookCrcResponseToken(crcToken: string, consumerSecret?: string): string;
-  verifyWebhookSignature(params: {
-    rawBody: string;
-    signature: string | null;
-    consumerSecret?: string;
-  }): boolean;
-}
-
-export interface XPageParams {
-  auth: XAuth;
-  xUserId: string;
-  maxResults: number;
-  paginationToken?: string;
-}
-
-export class XSyncApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-    this.name = "XSyncApiError";
-  }
-}
 
 function asRecord(value: unknown): XRawRecord | null {
   return value != null && typeof value === "object" && !Array.isArray(value)
@@ -167,7 +76,7 @@ function signatureMatches(expected: string, provided: string): boolean {
 
 export class XSyncApiService implements XSyncApiServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       fetch: typeof globalThis.fetch;
       oauthClientId: string;
       oauthClientSecret: string;
@@ -216,12 +125,12 @@ export class XSyncApiService implements XSyncApiServiceInterface {
       url.searchParams.set(key, value);
     }
 
-    const response = await this.config.fetch(url, {
+    const response = await this.deps.fetch(url, {
       method: params.method,
       headers: {
         Authorization:
           params.auth === "app"
-            ? `Bearer ${this.config.bearerToken}`
+            ? `Bearer ${this.deps.bearerToken}`
             : this.authorizationHeader(params.auth, params.method, url, query),
         ...(params.body ? { "Content-Type": "application/json" } : {}),
       },
@@ -326,14 +235,14 @@ export class XSyncApiService implements XSyncApiServiceInterface {
     accessToken: string;
     refreshToken?: string;
   }> {
-    const { oauthClientId, oauthClientSecret } = this.config;
+    const { oauthClientId, oauthClientSecret } = this.deps;
     if (!oauthClientId || !oauthClientSecret) {
       throw new Error(
         "X_OAUTH_CLIENT_ID and X_OAUTH_CLIENT_SECRET are required for X sync",
       );
     }
 
-    const response = await this.config.fetch(`${API_BASE_URL}/2/oauth2/token`, {
+    const response = await this.deps.fetch(`${API_BASE_URL}/2/oauth2/token`, {
       method: "POST",
       headers: {
         Authorization: `Basic ${btoa(`${oauthClientId}:${oauthClientSecret}`)}`,
@@ -525,7 +434,7 @@ export class XSyncApiService implements XSyncApiServiceInterface {
 
   private signWebhookValue(value: string, consumerSecret?: string): string {
     return crypto
-      .createHmac("sha256", consumerSecret ?? this.config.consumerSecret)
+      .createHmac("sha256", consumerSecret ?? this.deps.consumerSecret)
       .update(value)
       .digest("base64");
   }

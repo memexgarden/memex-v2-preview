@@ -8,23 +8,24 @@ import type {
   PdfPositionCandidates,
 } from "../types";
 import {
+  buildPdfCoverTopCrop,
+  detectPdfCoverContentTopOffset,
+} from "../utils/pdf-cover-crop";
+import { rectToArray, matrixToArray } from "../utils/pdf-image-position";
+import {
   PDF_RENDER_DPI,
-  PDF_COVER_MAX_TOP_OFFSET_RATIO,
   MAX_EXTRACTED_RASTER_IMAGES_PER_PAGE,
   shouldKeepExtractedRasterImage,
   encodeRawImageToPng,
-  rectToArray,
-  matrixToArray,
-  buildPdfCoverTopCrop,
-  detectPdfCoverContentTopOffset,
-} from "../utils";
+} from "../utils/pdf-raster-images";
+import { PDF_COVER_MAX_TOP_OFFSET_RATIO } from "../utils/pdf-cover-constants";
 
-export interface PdfNativeDocumentServiceInterface {
+interface PdfNativeDocumentServiceInterface {
   openDocument(sourceBytes: Uint8Array): Promise<PdfNativeDocument>;
 }
 
 export class PdfNativeDocumentService implements PdfNativeDocumentServiceInterface {
-  constructor(private readonly logger: LoggerServiceInterface) {}
+  constructor(private readonly deps: { logger: LoggerServiceInterface }) {}
 
   private extractPdfPageImagePositionCandidates(
     page: import("mupdf").Page,
@@ -66,7 +67,7 @@ export class PdfNativeDocumentService implements PdfNativeDocumentServiceInterfa
         },
       });
     } catch (error) {
-      this.logger.warn(
+      this.deps.logger.warn(
         "[pdf-ingestion-runner] Failed to extract MuPDF image positions",
         { error },
       );

@@ -2,7 +2,10 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import { createReader } from "@/features/core/logic/global-reader";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { MemexEditorRef } from "@/features/editor/types";
-import type { ExtUIContextType, ExtUIEvent } from "@/ui-scripts/types";
+import type {
+  ExtUIContextType,
+  ExtUIEvent,
+} from "@/features/core/live/ui/types";
 import type { SettingsGlobalLogicPluginState } from "@/features/settings/types";
 import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 import type { ViewsGlobalLogicPluginState } from "@/features/views/types";

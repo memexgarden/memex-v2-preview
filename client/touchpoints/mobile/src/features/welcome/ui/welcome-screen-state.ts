@@ -6,18 +6,26 @@ import type { AppContextType } from "~/features/global-ui-state/types";
 import type { ShareIntent } from "expo-share-intent";
 import type { NativeTokens } from "~/features/core/ui/tokens";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
-import type { LinkSaveQueueSnapshot } from "../background/save-queue";
-import { type MobileImageFullscreenRequestMessage } from "@app/common/features/mobile-browser/mobile-browser-bridge";
+import type { LinkSaveQueueSnapshot } from "../logic/types";
+import type {
+  MobileContentScriptRpcEventMessage,
+  MobileContentScriptRpcRequestMessage,
+  MobileContentScriptRpcResponseMessage,
+  MobileDocumentBoundMessage,
+  MobileImageFullscreenRequestMessage,
+} from "@app/common/features/mobile-browser/types";
 import { type MobileWebViewDocumentStartedMessage } from "./mobile-webview-bridge";
 import {
   AuthWebViewState,
   ChildWebViewState,
   MainWebViewErrorState,
   MobileOAuthOverlayState,
-  MobileSharedPayloadItem,
+} from "../utils/web-view-state-types";
+import { MobileSharedPayloadItem } from "../utils/mobile-share-payload";
+import {
   SaveUrlRequestFailureState,
   SaveUrlSentPillState,
-} from "../utils/screen-helpers";
+} from "../utils/save-url-request-values";
 
 import type { WelcomeScreenSearchParams } from "../types";
 export type { WelcomeScreenSearchParams } from "../types";
@@ -52,9 +60,28 @@ export type WelcomeScreenLogicProps = Omit<
 
 export type StateUpdate<T> = T | ((current: T) => T);
 
+/** Live reads and writes of `WelcomeScreenLogic` state for the functions it calls. */
+export interface WelcomeScreenStateAccess {
+  getState: () => Readonly<WelcomeScreenState>;
+  setState: (updates: Partial<WelcomeScreenState>) => void;
+}
+
+/**
+ * What every operation that `WelcomeScreenLogic` calls may read. The Logic
+ * gives accessors: inputs and the signal change while it runs.
+ */
+export interface WelcomeScreenOperationBase extends WelcomeScreenStateAccess {
+  services: WelcomeScreenLogicDeps["services"];
+  globalLogic: WelcomeScreenLogicDeps["globalLogic"];
+  getInputs: () => WelcomeScreenLogicProps;
+  getSignal: () => AbortSignal;
+  /** Runs the cleanup when the Logic cleans up (see `Logic.registerCleanup`). */
+  registerCleanup: (cleanup: () => void) => () => void;
+}
+
 type SavePageLoadingState = "saving" | "saved";
 
-export type MobileImageFullscreenState = Pick<
+type MobileImageFullscreenState = Pick<
   MobileImageFullscreenRequestMessage,
   "url" | "altText"
 >;
@@ -127,3 +154,23 @@ export interface WelcomeScreenReactionSnapshot {
   hasAuthSession: boolean | null;
   inputs: WelcomeScreenLogicProps;
 }
+
+/** The page helper messages the app relays between the two views. */
+export type MobileSidebarRelayMessage = MobileDocumentBoundMessage<
+  | MobileContentScriptRpcRequestMessage
+  | MobileContentScriptRpcResponseMessage
+  | MobileContentScriptRpcEventMessage
+>;
+
+export type PendingChildWebViewOpen = {
+  url: string;
+  savedUrl?: string;
+  selectorId?: string;
+};
+
+export type ForwardedImageShare = {
+  id: string;
+  apiUrl: string;
+  accountGeneration: number;
+  cancelled: boolean;
+};

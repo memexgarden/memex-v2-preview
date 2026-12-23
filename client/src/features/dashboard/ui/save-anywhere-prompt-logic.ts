@@ -1,16 +1,16 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import type { IconKeys } from "@/features/icons/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   ANDROID_PLAY_STORE_URL,
   CHROME_WEBSTORE_DOWNLOAD_URL,
   IOS_APP_STORE_URL,
-} from "@/features/onboarding/download-target";
+} from "@/features/onboarding/types";
 
-export interface SaveAnywherePromptButton {
+interface SaveAnywherePromptButton {
   label: string;
   icon: IconKeys;
   url: string;
@@ -118,6 +118,8 @@ export class SaveAnywherePromptLogic extends Logic<
       once: true,
     });
     this.markMobileAppSeenIfNeeded();
+    const signal = this.signal;
+    // oxlint-disable-next-line stack/effect-factory -- This change only stops the failure log of a closed dashboard. Follow-up: memex-ey6t.
     await this.executeTask("load", async () => {
       try {
         const dismissed = await this.deps.bgModules.settings.getLocalSetting(
@@ -125,6 +127,7 @@ export class SaveAnywherePromptLogic extends Logic<
         );
         this.setState({ isDismissed: dismissed === true });
       } catch (error) {
+        if (signal.aborted) throw error;
         this.deps.services.logger.error(
           "Failed to read the save-anywhere prompt state",
           { error },
@@ -144,6 +147,7 @@ export class SaveAnywherePromptLogic extends Logic<
           true,
         );
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure to save the user's dismissal is logged also after the dashboard closes.
         this.deps.services.logger.error(
           "Failed to hide the save-anywhere prompt",
           { error },
@@ -220,6 +224,7 @@ export class SaveAnywherePromptLogic extends Logic<
       try {
         await this.deps.bgModules.settings.markMobileAppSeen();
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure to save the mobile app usage is logged also after the dashboard closes.
         this.deps.services.logger.error("Failed to record mobile app usage", {
           error,
         });

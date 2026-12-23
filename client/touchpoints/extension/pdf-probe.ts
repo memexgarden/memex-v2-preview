@@ -1,5 +1,8 @@
-import { createPdfProbe } from "@/features/app-runtime/create-pdf-probe";
-import { isMemexTutorialPage, isMemexUrl } from "@/utils/memex-url-utils";
+import { createPdfProbe } from "@/features/core/live/create-pdf-probe";
+import {
+  isMemexTutorialPage,
+  isMemexUrl,
+} from "@/features/core/utils/memex-url-utils";
 import { isDefaultBlockedContentScriptUrl } from "./content-script-url-policy";
 
 // Runs in every frame. Only embedded frames can host the browser PDF viewer

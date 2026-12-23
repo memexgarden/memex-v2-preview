@@ -1,7 +1,7 @@
 import type {
   MemexExtensionCommand,
   MemexExtensionCommandResponse,
-} from "@app/common/features/web-extension-api/command-bridge-protocol";
+} from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 
 export type RuntimeMessageListener<Message, Response> = (
   message: Message,
@@ -31,4 +31,17 @@ export interface WebExtensionServiceInterface {
   sendCommandBridgeMessage(
     command: MemexExtensionCommand,
   ): Promise<MemexExtensionCommandResponse>;
+}
+
+export interface PageElementServiceInterface {
+  notifyWhenCustomElementDefined(args: {
+    tabId: number;
+    tagName: string;
+    eventName: string;
+  }): Promise<void>;
+}
+
+export interface WebExtensionNavigationServiceInterface {
+  getRuntimeUrl(path: string): string;
+  openTab(url: string): Promise<void>;
 }

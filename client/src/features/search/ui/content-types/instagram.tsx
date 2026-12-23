@@ -2,10 +2,8 @@ import {
   type ContentTypeRenderParams,
   type ContentTypeRenderSpec,
 } from "./render-spec";
-import type {
-  SearchResultEntity,
-  SearchSnippet,
-} from "../search-container/logic";
+import type { SearchResultEntity } from "../search-container/logic";
+import type { SearchSnippet } from "../search-container/search-logic-types";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { ResultCardMediaSlot } from "../result-cards/media-slot";
 import { Button } from "@/features/core/ui/coss/button";
@@ -15,14 +13,14 @@ import type {
   InstagramContentEntity,
   InstagramProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizeInstagramMediaEntries } from "@/features/instagram/utils/media";
+import { normalizeInstagramMediaEntries } from "@/features/core/utils/social-media/instagram-media";
 import { PlainTextContent } from "../result-cards/utils/plain-text-content";
+import { buildSocialMediaPreviewItems } from "../result-cards/utils/social-media-preview-grid";
 import {
-  buildSocialMediaPreviewItems,
   getInstagramAvatarUrl,
   getInstagramMediaUrl,
-  renderMatchSnippetDescriptions,
-} from "../result-cards/utils/top-level-helpers";
+} from "../result-cards/utils/social-asset-urls";
+import { renderMatchSnippetDescriptions } from "../result-cards/utils/result-card-match-snippets";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { ProfileCardContent } from "./profile-card";

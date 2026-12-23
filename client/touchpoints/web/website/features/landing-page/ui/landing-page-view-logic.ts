@@ -1,13 +1,13 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { UITheme } from "@/utils/ui-theme-bootstrap";
+import type { UITheme } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import {
   applyUIThemeToDocument,
   getStoredUIThemeSync,
   persistUIThemeToLocalStorage,
   resolveUIThemePreference,
-} from "@/utils/ui-theme-bootstrap";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import type { ThemeType } from "@/features/ui-theme/types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 import type { LandingDemoSurface } from "../types";
 type BooleanStateSetter = (

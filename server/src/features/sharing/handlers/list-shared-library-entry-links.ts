@@ -1,0 +1,20 @@
+import type {
+  ListSharedLibraryEntryLinksInput,
+  ListSharedLibraryEntryLinksOutput,
+} from "@app/common/features/sharing/types";
+import type {
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "~/features/core/handlers/types";
+
+export const listSharedLibraryEntryLinksOptions: FunctionHandlerOptions = {
+  requiresAuth: true,
+};
+
+export async function listSharedLibraryEntryLinks(
+  input: ListSharedLibraryEntryLinksInput,
+  deps: FunctionHandlerDeps,
+): Promise<ListSharedLibraryEntryLinksOutput> {
+  const sharing = await deps.sharingWorkflow.createLogic(deps);
+  return sharing.listSharedLibraryEntryLinks(input);
+}

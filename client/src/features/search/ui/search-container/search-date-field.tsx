@@ -7,7 +7,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/features/core/ui/coss/input-group";
-import { lazySurface } from "@/features/global-ui-state/ui/full-screen-overlay/lazy-surface";
+import { lazySurface } from "@/features/core/ui/lazy-surface";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useLogic } from "@/features/core/logic/use-logic";
 
@@ -16,7 +16,7 @@ import {
   searchTimestampToInputValue,
   type SearchDateBoundary,
 } from "./search-date-field-logic";
-import { CalendarIcon } from "@/features/icons";
+import { CalendarIcon } from "@/features/icons/ui";
 
 const Calendar = lazySurface(
   async () => (await import("../search-filter-sidebar/calendar")).Calendar,

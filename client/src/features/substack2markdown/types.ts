@@ -16,7 +16,7 @@ export interface SubstackPostArtifact {
 }
 
 export type SubstackBrowserParser = Pick<
-  typeof import("./browser"),
+  typeof import("./utils/browser"),
   | "getPublicationUrl"
   | "verifySubstackPublication"
   | "isPostUrl"

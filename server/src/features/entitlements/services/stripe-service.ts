@@ -6,17 +6,23 @@ import type {
   StripeSavedCard,
   StripeSavedCardChargeResult,
   StripeServiceInterface,
-} from "./index";
+} from "./types";
 import {
   createStripeAgenticPayment,
   type StripeAgenticPaymentOptions,
-} from "./stripe-agentic-payment";
+} from "../utils/stripe-agentic-payment";
 import {
-  STRIPE_MODEL_CREDIT_METADATA_KEYS,
-  STRIPE_MODEL_CREDIT_TOP_UP_KIND,
-} from "./stripe-model-credit-metadata";
+  readStripeCreditPackCharge,
+  readStripeDispute,
+  readStripeModelCreditPayment,
+} from "../utils/stripe-charge-details";
+import {
+  buildStripeCheckoutBody,
+  buildStripeModelCreditCheckout,
+} from "../utils/stripe-checkout-request";
 import {
   escapeStripeSearchString,
+  fetchStripeJson,
   normalizeStripePriceId,
   ONGOING_STRIPE_SUBSCRIPTION_STATUSES,
   parseStripeErrorMessage,
@@ -34,50 +40,31 @@ import {
   type StripePriceResponse,
   type StripeSubscriptionResponse,
   type StripeSubscriptionSearchResponse,
-} from "./stripe-api-helpers";
+} from "../utils/stripe-api-helpers";
 
 export class StripeService implements StripeServiceInterface {
   successRedirectUrl: string;
   cancelRedirectUrl: string;
 
   constructor(
-    private readonly config: {
+    private readonly deps: {
       secretKey: string;
       webAppOrigin: string;
       logger: LoggerServiceInterface;
     },
   ) {
-    this.successRedirectUrl = `${config.webAppOrigin}/upgradeSuccessful`;
-    this.cancelRedirectUrl = `${config.webAppOrigin}/dashboard?pricing=1`;
+    this.successRedirectUrl = `${deps.webAppOrigin}/upgradeSuccessful`;
+    this.cancelRedirectUrl = `${deps.webAppOrigin}/dashboard?pricing=1`;
   }
 
   isConfigured(): boolean {
-    return this.config.secretKey.trim().length > 0;
+    return this.deps.secretKey.trim().length > 0;
   }
 
   private get authHeader() {
     return {
-      Authorization: `Bearer ${this.config.secretKey}`,
+      Authorization: `Bearer ${this.deps.secretKey}`,
     };
-  }
-
-  private async fetchStripeJson<T>(
-    path: string,
-    init?: RequestInit,
-  ): Promise<T> {
-    const response = await fetch(`https://api.stripe.com/v1/${path}`, {
-      ...init,
-      signal: init?.signal ?? AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(
-        `Stripe API error: ${response.status} ${response.statusText} ${errorText}`,
-      );
-    }
-
-    return (await response.json()) as T;
   }
 
   private async createCheckoutSession(
@@ -115,7 +102,7 @@ export class StripeService implements StripeServiceInterface {
         statusText: response.statusText,
         responseText: errorText,
       });
-      this.config.logger.error("Stripe API error", {
+      this.deps.logger.error("Stripe API error", {
         status: response.status,
         statusText: response.statusText,
       });
@@ -124,7 +111,7 @@ export class StripeService implements StripeServiceInterface {
 
     const data = (await response.json()) as StripeCheckoutSessionResponse;
     if (!data.url) {
-      this.config.logger.error("No checkout URL in Stripe session response");
+      this.deps.logger.error("No checkout URL in Stripe session response");
       throw new Error("No checkout URL returned from Stripe");
     }
 
@@ -134,7 +121,7 @@ export class StripeService implements StripeServiceInterface {
   private async fetchStripePrice(
     priceId: string,
   ): Promise<StripePriceResponse> {
-    return this.fetchStripeJson<StripePriceResponse>(
+    return fetchStripeJson<StripePriceResponse>(
       `prices/${encodeURIComponent(priceId)}`,
       {
         method: "GET",
@@ -165,17 +152,16 @@ export class StripeService implements StripeServiceInterface {
         searchParams.set("page", nextPage);
       }
 
-      const payload =
-        await this.fetchStripeJson<StripeSubscriptionSearchResponse>(
-          `subscriptions/search?${searchParams.toString()}`,
-          {
-            method: "GET",
-            headers: {
-              ...this.authHeader,
-              "Stripe-Version": STRIPE_API_VERSION,
-            },
+      const payload = await fetchStripeJson<StripeSubscriptionSearchResponse>(
+        `subscriptions/search?${searchParams.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            ...this.authHeader,
+            "Stripe-Version": STRIPE_API_VERSION,
           },
-        );
+        },
+      );
 
       for (const subscription of payload.data ?? []) {
         if (
@@ -202,7 +188,7 @@ export class StripeService implements StripeServiceInterface {
       throw new Error("subscriptionId must be provided");
     }
 
-    await this.fetchStripeJson<unknown>(
+    await fetchStripeJson<unknown>(
       `subscriptions/${encodeURIComponent(normalizedSubscriptionId)}`,
       {
         method: "DELETE",
@@ -242,7 +228,7 @@ export class StripeService implements StripeServiceInterface {
     const searchParams = new URLSearchParams();
     searchParams.set("email", normalizedEmail);
     searchParams.set("limit", "1");
-    const customers = await this.fetchStripeJson<StripeCustomerListResponse>(
+    const customers = await fetchStripeJson<StripeCustomerListResponse>(
       `customers?${searchParams.toString()}`,
       {
         method: "GET",
@@ -268,7 +254,7 @@ export class StripeService implements StripeServiceInterface {
       if (startingAfter) {
         searchParams.set("starting_after", startingAfter);
       }
-      const customers = await this.fetchStripeJson<StripeCustomerListResponse>(
+      const customers = await fetchStripeJson<StripeCustomerListResponse>(
         `customers?${searchParams.toString()}`,
         {
           method: "GET",
@@ -307,83 +293,20 @@ export class StripeService implements StripeServiceInterface {
       stripePriceId?: string;
     };
   }): Promise<{ checkoutUrl: string }> {
-    const {
-      userId,
-      variantId,
-      email,
-      customerId,
-      customData = {},
-      idempotencyKey,
-      discountCode,
-      creditPack,
-    } = options;
+    const { variantId, idempotencyKey, creditPack } = options;
     const priceId = String(variantId).trim();
     if (!priceId) {
       throw new Error("variantId must be a non-empty Stripe price id");
     }
 
     const price = creditPack ? null : await this.fetchStripePrice(priceId);
-    const mode = price?.recurring != null ? "subscription" : "payment";
-    const metadata: Record<string, string> = {
-      user_id: userId,
-      price_id: priceId,
-      ...customData,
-    };
-    if (idempotencyKey) {
-      metadata.idempotency_key = idempotencyKey;
-    }
-
-    const body = new URLSearchParams();
-    body.set("mode", mode);
-    if (creditPack?.stripePriceId) {
-      body.set("line_items[0][price]", creditPack.stripePriceId);
-      body.set("adaptive_pricing[enabled]", "false");
-    } else if (creditPack) {
-      body.set("line_items[0][price_data][currency]", "usd");
-      body.set(
-        "line_items[0][price_data][unit_amount]",
-        String(creditPack.amountCents),
-      );
-      body.set(
-        "line_items[0][price_data][product_data][name]",
-        creditPack.name,
-      );
-      body.set("adaptive_pricing[enabled]", "false");
-    } else {
-      body.set("line_items[0][price]", priceId);
-    }
-    body.set("line_items[0][quantity]", "1");
-    body.set("success_url", this.successRedirectUrl);
-    body.set("cancel_url", this.cancelRedirectUrl);
-    body.set("client_reference_id", userId);
-    if (customerId) {
-      body.set("customer", customerId);
-    } else if (email?.trim()) {
-      body.set("customer_email", email.trim());
-    }
-    for (const [key, value] of Object.entries(metadata)) {
-      body.set(`metadata[${key}]`, value);
-    }
-    if (customerId && mode === "payment") {
-      body.set("payment_intent_data[setup_future_usage]", "off_session");
-    }
-
-    if (mode === "subscription") {
-      for (const [key, value] of Object.entries(metadata)) {
-        body.set(`subscription_data[metadata][${key}]`, value);
-      }
-    } else {
-      for (const [key, value] of Object.entries(metadata)) {
-        body.set(`payment_intent_data[metadata][${key}]`, value);
-      }
-    }
-
-    const normalizedDiscountCode = discountCode?.trim();
-    if (!creditPack && normalizedDiscountCode) {
-      body.set("discounts[0][coupon]", normalizedDiscountCode);
-    } else if (!creditPack) {
-      body.set("allow_promotion_codes", "true");
-    }
+    const body = buildStripeCheckoutBody({
+      ...options,
+      priceId,
+      price,
+      successUrl: this.successRedirectUrl,
+      cancelUrl: this.cancelRedirectUrl,
+    });
 
     return this.createCheckoutSession(body, {
       idempotencyKey,
@@ -397,61 +320,11 @@ export class StripeService implements StripeServiceInterface {
     purchaseId: string;
     creditAmountMicros: number;
   }): Promise<{ checkoutUrl: string }> {
-    const userId = options.userId.trim();
-    const purchaseId = options.purchaseId.trim();
-    const creditAmountMicros = options.creditAmountMicros;
-    const unitAmountCents = creditAmountMicros / 10_000;
-
-    if (!userId) {
-      throw new Error("userId must be provided");
-    }
-    if (!purchaseId) {
-      throw new Error("purchaseId must be provided");
-    }
-    if (
-      !Number.isSafeInteger(creditAmountMicros) ||
-      !Number.isSafeInteger(unitAmountCents) ||
-      unitAmountCents <= 0
-    ) {
-      throw new Error(
-        "creditAmountMicros must be a positive whole number of USD cents",
-      );
-    }
-
-    const metadata: Record<string, string> = {
-      [STRIPE_MODEL_CREDIT_METADATA_KEYS.kind]: STRIPE_MODEL_CREDIT_TOP_UP_KIND,
-      [STRIPE_MODEL_CREDIT_METADATA_KEYS.userId]: userId,
-      [STRIPE_MODEL_CREDIT_METADATA_KEYS.purchaseId]: purchaseId,
-      [STRIPE_MODEL_CREDIT_METADATA_KEYS.creditAmountMicros]:
-        String(creditAmountMicros),
-    };
-    const body = new URLSearchParams();
-    body.set("mode", "payment");
-    body.set("line_items[0][quantity]", "1");
-    body.set("line_items[0][price_data][currency]", "usd");
-    body.set("line_items[0][price_data][unit_amount]", String(unitAmountCents));
-    body.set("line_items[0][price_data][tax_behavior]", "exclusive");
-    body.set(
-      "line_items[0][price_data][product_data][name]",
-      "Memex model credits",
-    );
-    body.set(
-      "line_items[0][price_data][product_data][description]",
-      `$${unitAmountCents / 100} in prepaid model credits`,
-    );
-    body.set("automatic_tax[enabled]", "true");
-    body.set("adaptive_pricing[enabled]", "false");
-    body.set("allow_promotion_codes", "false");
-    body.set("success_url", this.successRedirectUrl);
-    body.set("cancel_url", this.cancelRedirectUrl);
-    body.set("client_reference_id", userId);
-    if (options.email?.trim()) {
-      body.set("customer_email", options.email.trim());
-    }
-    for (const [key, value] of Object.entries(metadata)) {
-      body.set(`metadata[${key}]`, value);
-      body.set(`payment_intent_data[metadata][${key}]`, value);
-    }
+    const { body, userId, purchaseId } = buildStripeModelCreditCheckout({
+      ...options,
+      successUrl: this.successRedirectUrl,
+      cancelUrl: this.cancelRedirectUrl,
+    });
 
     return this.createCheckoutSession(body, {
       idempotencyKey: `model-credit-topup:${userId}:${purchaseId}`,
@@ -467,7 +340,7 @@ export class StripeService implements StripeServiceInterface {
       throw new Error("chargeId must be provided");
     }
 
-    const charge = await this.fetchStripeJson<StripeChargeResponse>(
+    const charge = await fetchStripeJson<StripeChargeResponse>(
       `charges/${encodeURIComponent(normalizedChargeId)}`,
       {
         method: "GET",
@@ -477,53 +350,10 @@ export class StripeService implements StripeServiceInterface {
         },
       },
     );
-    const metadata = charge.metadata;
-    if (
-      metadata?.[STRIPE_MODEL_CREDIT_METADATA_KEYS.kind] !==
-      STRIPE_MODEL_CREDIT_TOP_UP_KIND
-    ) {
-      return null;
-    }
-
-    const resolvedChargeId = charge.id?.trim();
-    const chargeAmountCents = charge.amount;
-    const refundedAmountCents = charge.amount_refunded;
-    const currency = charge.currency?.trim().toLowerCase();
-    const userId = metadata[STRIPE_MODEL_CREDIT_METADATA_KEYS.userId]?.trim();
-    const purchaseId =
-      metadata[STRIPE_MODEL_CREDIT_METADATA_KEYS.purchaseId]?.trim();
-    const creditAmountMicros = Number(
-      metadata[STRIPE_MODEL_CREDIT_METADATA_KEYS.creditAmountMicros],
-    );
-    if (
-      !resolvedChargeId ||
-      typeof chargeAmountCents !== "number" ||
-      !Number.isSafeInteger(chargeAmountCents) ||
-      chargeAmountCents <= 0 ||
-      typeof refundedAmountCents !== "number" ||
-      !Number.isSafeInteger(refundedAmountCents) ||
-      refundedAmountCents < 0 ||
-      refundedAmountCents > chargeAmountCents ||
-      !currency ||
-      !userId ||
-      !purchaseId ||
-      !Number.isSafeInteger(creditAmountMicros) ||
-      creditAmountMicros <= 0
-    ) {
-      throw new Error(
-        `Stripe charge "${normalizedChargeId}" has invalid model-credit metadata`,
-      );
-    }
-
-    return {
-      chargeId: resolvedChargeId,
-      chargeAmountCents,
-      refundedAmountCents,
-      currency,
-      userId,
-      purchaseId,
-      creditAmountMicros,
-    };
+    return readStripeModelCreditPayment({
+      charge,
+      requestedChargeId: normalizedChargeId,
+    });
   }
 
   async getCreditPackCharge(
@@ -534,7 +364,7 @@ export class StripeService implements StripeServiceInterface {
       throw new Error("chargeId must be provided");
     }
 
-    const charge = await this.fetchStripeJson<StripeChargeResponse>(
+    const charge = await fetchStripeJson<StripeChargeResponse>(
       `charges/${encodeURIComponent(normalizedChargeId)}`,
       {
         method: "GET",
@@ -544,23 +374,10 @@ export class StripeService implements StripeServiceInterface {
         },
       },
     );
-    const metadata = charge.metadata;
-    if (
-      metadata?.[STRIPE_MODEL_CREDIT_METADATA_KEYS.kind] ===
-      STRIPE_MODEL_CREDIT_TOP_UP_KIND
-    ) {
-      return null;
-    }
-
-    return {
+    return readStripeCreditPackCharge({
+      charge,
       requestedChargeId: normalizedChargeId,
-      chargeId: charge.id,
-      chargeAmountCents: charge.amount,
-      refundedAmountCents: charge.amount_refunded,
-      currency: charge.currency,
-      priceId: metadata?.price_id,
-      userId: metadata?.user_id,
-    };
+    });
   }
 
   async getDisputeContext(disputeId: string): Promise<{
@@ -574,7 +391,7 @@ export class StripeService implements StripeServiceInterface {
     if (!normalizedDisputeId) {
       throw new Error("disputeId must be provided");
     }
-    const dispute = await this.fetchStripeJson<StripeDisputeResponse>(
+    const dispute = await fetchStripeJson<StripeDisputeResponse>(
       `disputes/${encodeURIComponent(normalizedDisputeId)}`,
       {
         method: "GET",
@@ -584,27 +401,7 @@ export class StripeService implements StripeServiceInterface {
         },
       },
     );
-    const chargeId = normalizeStripePriceId(dispute.charge);
-    const amountCents = dispute.amount;
-    const currency = dispute.currency?.trim().toLowerCase() ?? "";
-    const status = dispute.status?.trim() ?? "";
-    if (
-      !dispute.id ||
-      !chargeId ||
-      !Number.isSafeInteger(amountCents) ||
-      (amountCents ?? 0) <= 0 ||
-      !currency ||
-      !status
-    ) {
-      throw new Error("Stripe dispute response is incomplete");
-    }
-    return {
-      disputeId: dispute.id,
-      chargeId,
-      amountCents: amountCents!,
-      currency,
-      status,
-    };
+    return readStripeDispute(dispute);
   }
 
   createAgenticPayment(
@@ -612,7 +409,7 @@ export class StripeService implements StripeServiceInterface {
   ): Effect.Effect<{ paymentIntentId: string; status: string }, unknown> {
     return createStripeAgenticPayment({
       authHeader: this.authHeader,
-      logger: this.config.logger,
+      logger: this.deps.logger,
       options,
     });
   }
@@ -626,7 +423,7 @@ export class StripeService implements StripeServiceInterface {
       body.set("email", options.email.trim());
     }
     body.set("metadata[user_id]", options.userId);
-    const customer = await this.fetchStripeJson<StripeCustomerResponse>(
+    const customer = await fetchStripeJson<StripeCustomerResponse>(
       "customers",
       {
         method: "POST",
@@ -648,7 +445,7 @@ export class StripeService implements StripeServiceInterface {
   /** The card saved most recently to the customer, or null when none is saved. */
   async getSavedCard(customerId: string): Promise<StripeSavedCard | null> {
     const paymentMethods =
-      await this.fetchStripeJson<StripePaymentMethodListResponse>(
+      await fetchStripeJson<StripePaymentMethodListResponse>(
         `customers/${encodeURIComponent(customerId)}/payment_methods?type=card&limit=1`,
         {
           method: "GET",
@@ -736,7 +533,7 @@ export class StripeService implements StripeServiceInterface {
 
   async getCheckoutSessionPriceIds(sessionId: string): Promise<string[]> {
     const payload =
-      await this.fetchStripeJson<StripeCheckoutSessionLineItemsResponse>(
+      await fetchStripeJson<StripeCheckoutSessionLineItemsResponse>(
         `checkout/sessions/${encodeURIComponent(sessionId)}/line_items?limit=10`,
         {
           method: "GET",
@@ -754,7 +551,7 @@ export class StripeService implements StripeServiceInterface {
   }
 
   async getSubscriptionPriceIds(subscriptionId: string): Promise<string[]> {
-    const payload = await this.fetchStripeJson<StripeSubscriptionResponse>(
+    const payload = await fetchStripeJson<StripeSubscriptionResponse>(
       `subscriptions/${encodeURIComponent(subscriptionId)}`,
       {
         method: "GET",
@@ -775,7 +572,7 @@ export class StripeService implements StripeServiceInterface {
     subscriptionId: string;
     returnUrl: string;
   }): Promise<{ portalUrl: string }> {
-    const subscription = await this.fetchStripeJson<StripeSubscriptionResponse>(
+    const subscription = await fetchStripeJson<StripeSubscriptionResponse>(
       `subscriptions/${encodeURIComponent(options.subscriptionId)}`,
       {
         method: "GET",
@@ -795,7 +592,7 @@ export class StripeService implements StripeServiceInterface {
       customer: customerId,
       return_url: options.returnUrl,
     });
-    const session = await this.fetchStripeJson<StripeCheckoutSessionResponse>(
+    const session = await fetchStripeJson<StripeCheckoutSessionResponse>(
       "billing_portal/sessions",
       {
         method: "POST",
@@ -815,7 +612,7 @@ export class StripeService implements StripeServiceInterface {
   }
 
   async getSubscriptionUserId(subscriptionId: string): Promise<string | null> {
-    const payload = await this.fetchStripeJson<StripeSubscriptionResponse>(
+    const payload = await fetchStripeJson<StripeSubscriptionResponse>(
       `subscriptions/${encodeURIComponent(subscriptionId)}`,
       {
         method: "GET",

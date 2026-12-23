@@ -1,5 +1,5 @@
-import { getGlobalImageAssetStoragePath } from "~/utils/image-url";
-import { getSocialAvatarAssetPath } from "../../social/utils/profile-assets";
+import { getGlobalImageAssetStoragePath } from "~/features/core/utils/image-url";
+import { getSocialAvatarAssetPath } from "@app/common/features/social-media/utils/profile-assets";
 
 export const getTiktokMediaAssetPath = (assetId: string): string =>
   getGlobalImageAssetStoragePath(assetId);
