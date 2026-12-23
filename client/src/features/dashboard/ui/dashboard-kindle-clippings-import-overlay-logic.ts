@@ -80,6 +80,10 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
     const inputs = this.currentInputs;
     this.submittedAt = inputs.manualImportStartedAt;
     const signal = this.signal;
+    const { globalLogic } = inputs.uiContext;
+    const userId = globalLogic.state.user?.id;
+    // The save finishes for its account. Another account must not see it.
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
     const request = <A>(run: () => Promise<A>) =>
       Effect.tryPromise({ try: run, catch: (error) => error });
     const attempt = <A>(run: () => A) =>
@@ -102,7 +106,8 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
         );
 
         const skippedBooksMessage = yield* attempt(() => {
-          inputs.uiContext.globalLogic.addContentEntitiesAndReferencesToCache({
+          if (!isSameAccount()) return null;
+          globalLogic.addContentEntitiesAndReferencesToCache({
             entities: preparedImport.contentEntities,
             referencesByContentEntityId:
               preparedImport.referencesByContentEntityId,
@@ -116,7 +121,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
         }
 
         yield* request(() =>
-          inputs.uiContext.globalLogic.runWithTabBlocking(() =>
+          globalLogic.runWithTabBlocking(() =>
             dashboardImport.savePreparedDashboardImport({
               importData: preparedImport,
               cloudFunctions: {
@@ -134,22 +139,23 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             }),
           ),
         );
-        yield* attempt(() =>
-          inputs.uiContext.globalLogic.addContentEntitiesToCache(
+        yield* attempt(() => {
+          if (!isSameAccount()) return;
+          globalLogic.addContentEntitiesToCache(
             dashboardImport.updateDashboardImportContentEntitySaveState({
-              contentEntitiesById:
-                inputs.uiContext.globalLogic.state.contentEntities,
+              contentEntitiesById: globalLogic.state.contentEntities,
               importContentEntityIds: preparedImport.importContentEntityIds,
             }),
-          ),
-        );
+          );
+        });
         yield* request(() =>
           inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
             inputs.manualImportStartedAt,
           ),
         );
         if (signal.aborted) return;
-        this.emitMessage("green", "Imported Kindle clippings into Memex.");
+        if (isSameAccount())
+          this.emitMessage("green", "Imported Kindle clippings into Memex.");
         yield* attempt(() => inputs.onClose());
       }).pipe(
         Effect.mapError((error) => {
@@ -166,7 +172,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             error instanceof Error
               ? error.message
               : "Failed to import Kindle clippings.";
-          this.emitMessage("red", message);
+          if (isSameAccount()) this.emitMessage("red", message);
           return new Error(message, { cause: error });
         }),
         Effect.uninterruptible,

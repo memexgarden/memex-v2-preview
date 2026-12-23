@@ -12,6 +12,11 @@ function setup(readSavedBooks: () => unknown[] = () => []) {
   const saveLastManualImportStartedAt = vi.fn(async () => {});
   const emitDetached = vi.fn();
   const onClose = vi.fn();
+  const cacheWrites = vi.fn();
+  const globalState: { contentEntities: object; user?: { id: string } } = {
+    contentEntities: {},
+    user: { id: "user-a" },
+  };
   const uiContext = {
     events: { emitDetached },
     bgModules: {
@@ -19,9 +24,9 @@ function setup(readSavedBooks: () => unknown[] = () => []) {
       kindleClippingsTool: { saveLastManualImportStartedAt },
     },
     globalLogic: {
-      state: { contentEntities: {} },
+      state: globalState,
       addContentEntitiesAndReferencesToCache: () => {},
-      addContentEntitiesToCache: () => {},
+      addContentEntitiesToCache: cacheWrites,
       runWithTabBlocking: (run: () => Promise<void>) => run(),
     },
     uiCapabilities: {
@@ -66,6 +71,10 @@ function setup(readSavedBooks: () => unknown[] = () => []) {
     logic,
     steps,
     onClose,
+    cacheWrites,
+    switchAccount: () => {
+      globalState.user = { id: "user-b" };
+    },
     emitDetached,
     saveLastManualImportStartedAt,
     finishSave: () => finishSave(),
@@ -139,4 +148,20 @@ it("shows the error and allows a retry when the saved books cannot be read", asy
     message: "A saved book has no content",
   });
   expect(overlay.onClose).not.toHaveBeenCalled();
+});
+
+it("finishes an import after an account change and shows nothing to the next account", async () => {
+  const overlay = setup();
+  await overlay.logic.initialize();
+  const imported = overlay.logic.handleImport();
+  await vi.waitFor(() => expect(overlay.steps).toContain("save"));
+
+  overlay.switchAccount();
+  overlay.finishSave();
+  await imported;
+
+  expect(overlay.logic.state.saveState).toBe("success");
+  expect(overlay.saveLastManualImportStartedAt).toHaveBeenCalledWith(2_000);
+  expect(overlay.cacheWrites).not.toHaveBeenCalled();
+  expect(overlay.emitDetached).not.toHaveBeenCalled();
 });
