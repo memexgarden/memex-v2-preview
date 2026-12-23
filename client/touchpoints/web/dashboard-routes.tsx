@@ -20,18 +20,21 @@ import { isObsidianHostedDashboard } from "@/features/obsidian/utils/hosted-dash
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { getDashboardRouteBoot } from "./web-app-boot-state";
-import { DashboardPageLogic } from "./website-entry-logic";
+import { DashboardPageLogic } from "@/features/dashboard/ui/dashboard-page-logic";
+import { SharedDashboardResourceRoute } from "@/features/sharing/ui/shared-dashboard-resource-route";
 import { AppSurfaceRoute } from "./app-surface-route";
 import { ContentViewerPage } from "./content-viewer-lazy-pages";
 import {
-  SharedDashboardResourceRoute,
+  SharedResourcePage,
   type DashboardComponent,
 } from "./shared-link-dashboard-routes";
 
 const ObsidianBrowserAuthLaunchPage = lazy(() =>
-  import("./obsidian-browser-auth-launch-page").then((m) => ({
-    default: m.ObsidianBrowserAuthLaunchPage,
-  })),
+  import("@/features/obsidian/ui/obsidian-browser-auth-launch-page").then(
+    (m) => ({
+      default: m.ObsidianBrowserAuthLaunchPage,
+    }),
+  ),
 );
 const SharedResourceInvitePage = lazy(() =>
   import("@/features/sharing/ui/shared-resource-invite-page").then((m) => ({
@@ -39,9 +42,11 @@ const SharedResourceInvitePage = lazy(() =>
   })),
 );
 const ObsidianHostedDashboardSurface = lazy(() =>
-  import("./features/obsidian-sidebar-embed/ui").then((m) => ({
-    default: m.ObsidianHostedDashboardSurface,
-  })),
+  import("@/features/app-runtime/ui/obsidian-hosted-dashboard-surface").then(
+    (m) => ({
+      default: m.ObsidianHostedDashboardSurface,
+    }),
+  ),
 );
 /**
  * A signed-out visit goes to the auth page before the platform starts. A
@@ -159,6 +164,8 @@ const DashboardPage: FC<{
     return (
       <SharedDashboardResourceRoute
         Dashboard={Dashboard}
+        SharedResourcePage={SharedResourcePage}
+        loadingFallback={<FullPageLoadingFallback />}
         sharedResourceId={sharedResourceId}
       />
     );

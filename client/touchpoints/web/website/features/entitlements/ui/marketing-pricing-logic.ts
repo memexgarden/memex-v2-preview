@@ -9,10 +9,8 @@ import {
   resolveWebsiteStartFreePath,
   resolveWebsiteUpgradePath,
 } from "../utils/website-pricing-routing";
-import {
-  getPendingCheckoutVariantId,
-  removePendingCheckoutVariant,
-} from "@/features/auth/utils/post-auth-path";
+import { removePendingCheckoutVariant } from "@/features/auth/utils/post-auth-path";
+import { getPendingCheckoutVariantId } from "@/features/checkout-routing/utils/query-params";
 import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import {

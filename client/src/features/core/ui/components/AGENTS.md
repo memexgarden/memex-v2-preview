@@ -50,8 +50,8 @@ Presentational parts of former features, shared by several features:
 `contextual-actions`, `context-sidebar`, `copy-button`, `date-time-picker`,
 `feature-flag` (`useFeatureFlag`), `full-screen-overlay`, `inline-error-box`,
 `lazy-emoji-picker` (loads `emoji-picker` on first use), `profile-card`,
-`resource-picker`, `search-select-overlay`, `shared-composer`,
-`transcript-display` and `view-options-list`.
+`resource-picker`, `search-select-overlay`, `shared-composer`, `step-layout`
+(the page of one setup step), `transcript-display` and `view-options-list`.
 
 ## Use the coss part directly
 

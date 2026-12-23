@@ -1,0 +1,150 @@
+[
+  {
+    "id": "mindgrasp",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.5/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Mindgrasp",
+        "description": "Mindgrasp is an AI learning assistant designed to help students study more efficiently by automatically transforming educational content into structured study materials.",
+        "targetGroup": "Students and learners who need to quickly generate notes, summaries, and flashcards from lectures, videos, and documents.",
+        "features": [
+          "Fast summarization",
+          "Flashcard generation",
+          "Video-to-notes"
+        ],
+        "advantages": [
+          "Creates comprehensive notes from any source in seconds.",
+          "Generates quizzes and flashcards for active recall.",
+          "Excellent at processing long YouTube lectures."
+        ],
+        "disadvantages": [
+          "Less useful for professionals compared to dedicated workspace tools.",
+          "AI can sometimes miss nuanced details in complex subjects."
+        ],
+        "pricing": "Free trial / Paid"
+      }
+    }
+  },
+  {
+    "id": "otter-ai",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.2/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Otter.ai",
+        "description": "Otter.ai is a leading transcription service that uses AI to provide searchable meeting notes and real-time summaries for teams.",
+        "targetGroup": "Business teams and journalists who need real-time transcription and collaborative notes for meetings and interviews.",
+        "features": ["Real-time transcription", "Speaker ID", "Meeting sync"],
+        "advantages": [
+          "Incredibly accurate live transcription for meetings.",
+          "Automatically captures slides and generates summaries.",
+          "Seamless integration with Zoom, Teams, and Google Meet."
+        ],
+        "disadvantages": [
+          "Advanced features and higher transcription limits require a paid plan.",
+          "Accuracy drops significantly in noisy environments or with multiple speakers."
+        ],
+        "pricing": "Free / $10/mo+"
+      }
+    }
+  },
+  {
+    "id": "fireflies-ai",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.5/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Fireflies.ai",
+        "description": "Fireflies.ai is an AI meeting assistant that records, transcribes, and analyzes voice conversations to help teams stay organized.",
+        "targetGroup": "Professionals and sales teams who want to automate meeting notes and extract actionable insights from conversations.",
+        "features": ["Auto-notetaker", "Sentiment analysis", "CRM sync"],
+        "advantages": [
+          "Transcribes and summarizes meetings across multiple platforms automatically.",
+          "Includes AI search for specific topics and sentiment analysis.",
+          "Syncs meeting notes and activities directly into your CRM."
+        ],
+        "disadvantages": [
+          "The dashboard can be overwhelming due to the number of features.",
+          "Best features are locked behind higher-tier business plans."
+        ],
+        "pricing": "Free / $10/mo+"
+      }
+    }
+  },
+  {
+    "id": "scholarcy",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "Trustpilot",
+        "rating": "4.4/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Scholarcy",
+        "description": "Scholarcy is an AI-powered research tool that summarizes academic papers and book chapters into easy-to-read summary cards.",
+        "targetGroup": "Academics, PhD students, and researchers who need to digest complex research papers and build a searchable literature library.",
+        "features": [
+          "Paper summarization",
+          "Reference extraction",
+          "Literature review"
+        ],
+        "advantages": [
+          "Extracts key facts, figures, and references from research papers automatically.",
+          "Creates \"summary flashcards\" for quick review of academic literature.",
+          "Integrates with reference managers like Zotero and Mendeley."
+        ],
+        "disadvantages": [
+          "Highly specialized for academic papers; less useful for general web content.",
+          "Requires a subscription for full library and export features."
+        ],
+        "pricing": "Free trial / $9.99/mo"
+      }
+    }
+  },
+  {
+    "id": "getrecall",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.7/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Getrecall",
+        "description": "Getrecall helps you summarize anything on the internet and store it in a personal knowledge base that surfaces connections between ideas.",
+        "targetGroup": "Users looking for a simple way to summarize web content and YouTube videos into a personal knowledge graph.",
+        "features": ["YouTube summaries", "Knowledge graph", "Simple UI"],
+        "advantages": [
+          "Great at turning long YouTube videos into concise summaries.",
+          "Visualizes connections between saved summaries in a graph view.",
+          "Lightweight browser extension for quick saves."
+        ],
+        "disadvantages": [
+          "The pricing model can be unpredictable for high-volume users.",
+          "Less focused on the active writing/reuse stage than tools like Memex."
+        ],
+        "pricing": "Usage-based"
+      }
+    }
+  }
+]

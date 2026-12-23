@@ -131,64 +131,6 @@ describe("action menu and editors of a card", () => {
   });
 });
 
-describe("action sheet of a card", () => {
-  it("closes on its backdrop after 180 ms and swallows the click below it", async () => {
-    vi.useFakeTimers();
-    const { logic, find } = await mountResultCard();
-    const backdrop = find("content");
-    const press = (target: string) =>
-      fire(find(target), "click", logic.handleMobileSheetBackdropPress, {
-        on: backdrop,
-      });
-    const clickBelow = () => {
-      document.addEventListener("click", logic.suppressUnderlyingClick, true);
-      const { isPrevented } = fire(find("plain"), "click", () => {});
-      document.removeEventListener(
-        "click",
-        logic.suppressUnderlyingClick,
-        true,
-      );
-      return isPrevented;
-    };
-    logic.openMobileActionSheet();
-    vi.advanceTimersByTime(179);
-    press("content");
-    vi.advanceTimersByTime(1);
-    press("text");
-    expect(logic.state.isMobileActionSheetOpen).toBe(true);
-    press("content");
-    expect(logic.state).toMatchObject({
-      isMobileActionSheetOpen: false,
-      isSuppressingUnderlyingClick: true,
-    });
-    expect(clickBelow()).toBe(true);
-    vi.advanceTimersByTime(400);
-    expect(logic.state.isSuppressingUnderlyingClick).toBe(false);
-    expect(clickBelow()).toBe(false);
-  });
-
-  it("follows a downward swipe and closes after more than 90 px", async () => {
-    const { logic } = await mountResultCard();
-    const touch = (clientY: number) => ({ touches: [{ clientY }] }) as never;
-    const swipe = (distance: number) => {
-      logic.handleMobileSheetTouchStart(touch(100));
-      logic.handleMobileSheetTouchMove(touch(100 + distance));
-      const offset = logic.state.mobileSheetDragOffset;
-      logic.handleMobileSheetTouchEnd();
-      expect(logic.state.mobileSheetDragOffset).toBe(0);
-      return offset;
-    };
-    logic.openMobileActionSheet();
-    expect(swipe(-20)).toBe(0);
-    expect(swipe(90)).toBe(90);
-    expect(logic.state.isMobileActionSheetOpen).toBe(true);
-    expect(swipe(91)).toBe(91);
-    expect(logic.state.isMobileActionSheetOpen).toBe(false);
-    logic.handleMobileSheetTouchMove(touch(300));
-    expect(logic.state.mobileSheetDragOffset).toBe(0);
-  });
-});
-
 describe("tag row of a card", () => {
   /** Reports the size of each observed element at once and until it is unobserved, as the browser does. */
   const stubResizeObserver = (heights: Map<Element, number>) => {

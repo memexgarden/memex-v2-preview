@@ -26,7 +26,5 @@ export interface ResultCardCore {
     name: TaskName<ResultCardLogicState>,
     task: () => Promise<void>,
   ): Promise<void>;
-  /** When the open action sheet opened, 0 while it is closed. */
-  getMobileActionSheetOpenedAt(): number;
   setResultCardHovered(isResultCardHovered: boolean): void;
 }
