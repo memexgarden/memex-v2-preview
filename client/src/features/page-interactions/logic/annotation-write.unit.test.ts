@@ -59,7 +59,8 @@ it("keeps a successful edit when outbox deletion fails", async () => {
 });
 
 it("orders a live edit behind replay and keeps only the latest failed revision", async () => {
-  const { logic, outbox, callFunction, annotationBackups, save } = note();
+  const { logic, outbox, callFunction, annotationBackups, localArea, save } =
+    note();
   await expect(save("old")).rejects.toThrow("offline");
   await expect(save("latest")).rejects.toThrow("offline");
   expect(await outbox.rows()).toMatchObject([
@@ -82,8 +83,8 @@ it("orders a live edit behind replay and keeps only the latest failed revision",
   expect(callFunction).toHaveBeenCalledTimes(3);
   gate.resolve();
   await Promise.all([replay, edit]);
-  expect(await annotationBackups.getUnsavedAnnotationSaves()).toEqual({
-    entries: [otherAccount],
+  expect(await localArea.get("memex-unsaved-annotation-saves-v1")).toEqual({
+    "memex-unsaved-annotation-saves-v1": { entries: [otherAccount] },
   });
   expect(callFunction.mock.calls[3]?.[1]).toMatchObject({
     data: { text: "new" },

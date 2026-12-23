@@ -107,8 +107,11 @@ async function setupAnnotationSaveTest(params: {
     saveRequests,
     errors,
     getStored: async () => {
-      const stored = await globalUIStorage.getUnsavedAnnotationSaves();
-      return (stored as UnsavedAnnotationSavesStorage | null)?.entries ?? [];
+      const key = "memex-unsaved-annotation-saves-v1";
+      const stored = (await local.get(key))[key];
+      return (
+        (stored as UnsavedAnnotationSavesStorage | undefined)?.entries ?? []
+      );
     },
   };
 }

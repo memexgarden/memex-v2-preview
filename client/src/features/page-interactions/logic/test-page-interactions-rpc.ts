@@ -43,8 +43,9 @@ export function makePageInteractionsRpc(
     tag_ids: [],
     external_id: "12345",
   };
+  const { local: localArea } = new MockWebExtAPIs().storage;
   const annotationBackups = new GlobalUIStorage({
-    storage: new MockWebExtAPIs().storage.local,
+    storage: localArea,
     locks: navigator.locks,
   });
   const deps = {
@@ -107,6 +108,7 @@ export function makePageInteractionsRpc(
   return {
     logic: new PageInteractionsBackgroundLogic(deps as never),
     annotationBackups,
+    localArea,
     callFunction,
     getCurrentUser,
     user,

@@ -94,7 +94,6 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     });
   }
 
-  /** Reports a failed cleanup in the console, unless the caller handles it. */
   private logFailure(message: string, throwOnError: boolean) {
     return Effect.catch((error: unknown) =>
       throwOnError
