@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import {
   getContentEntityReferenceIds,
   type AnnotationEntity,
@@ -87,29 +88,37 @@ export async function exportNotesListNotes(
 
   let copied = false;
   await core.exportQueue.run(async () => {
-    const copy = async () => {
-      try {
-        await copyAnnotationExportToClipboard({
-          format,
-          markdown,
-          html,
-          clipboardService: core.deps.services.clipboard,
-        });
+    const copy = Effect.uninterruptible(
+      Effect.gen(function* () {
+        const result = yield* Effect.result(
+          Effect.tryPromise({
+            try: () =>
+              copyAnnotationExportToClipboard({
+                format,
+                markdown,
+                html,
+                clipboardService: core.deps.services.clipboard,
+              }),
+            catch: (error) => error,
+          }),
+        );
+        if (Result.isFailure(result)) {
+          const error = result.failure;
+          yield* Effect.promise(async () =>
+            core.deps.services.logger.error("Error exporting notes", { error }),
+          );
+          return yield* Effect.fail(error);
+        }
         copied = true;
         if (core.getSignal().aborted) return;
         showNotesExportCopiedFeedback(core);
-      } catch (error) {
-        core.deps.services.logger.error("Error exporting notes", {
-          error,
-        });
-        throw error;
-      }
-    };
+      }),
+    );
     if (core.getSignal().aborted) {
-      await copy().catch(() => undefined);
+      await Effect.runPromise(Effect.ignore(copy));
       return;
     }
-    await core.executeTask("exportNotes", copy);
+    await core.executeTask("exportNotes", () => copy);
   });
   return copied;
 }
