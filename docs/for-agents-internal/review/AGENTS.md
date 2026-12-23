@@ -2,8 +2,8 @@
 
 ## Gate
 
-1. Review the diff against each [core gate](../../../.agents/core/AGENTS.md)
-   that the diff touches, plus [Writing code](../writing-code.mdx) and the
+1. Review the diff against the gate of each
+   [guide](../../../.agents/memex/AGENTS.md#guides-by-type-of-work) that the diff touches, plus [Writing code](../writing-code.mdx) and the
    [Code architecture](../../agents/code-architecture.md).
    Report findings; do not change code unless the person asks.
 2. For UI follow [Memex visual review](../../agents/ui-patterns.md#before-handoff).
