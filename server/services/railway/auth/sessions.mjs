@@ -98,8 +98,8 @@ export function createSessionTransport({
       identity.twoFactorEnabled === true && (verifiedFactor || hadFactor);
     const activeProvider = user.app_metadata.provider;
     if (!session.memexProvider) {
-      // Admin user lists and anonymous-user cleanup read the completed
-      // sign-in time. Refreshing a token is not a login.
+      // Admin user lists read the completed sign-in time. Refreshing a token
+      // is not a login.
       const {
         rows: [record],
       } = await pool.query(
