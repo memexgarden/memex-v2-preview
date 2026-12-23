@@ -18,9 +18,10 @@ file in `services/`, `storage/` or `logic/` holds one class and is named for it.
   `compositionFiles`.
 - `features/core/handlers/`: the handler contracts (`types.ts`, option types,
   the service authentication of agent and worker functions).
-- `features/core/tests/`: the test composition roots and shared fixtures. The
-  files that build Services, Storage and workflows for tests are listed in
-  `compositionFiles`.
+- `features/core/tests/`: the test composition roots and shared fixtures. They
+  build Services, Storage and workflows for tests. Only `setup.ts` is listed in
+  `compositionFiles`, because lint already reads each `test-*.ts` file as a test
+  file.
 - `features/cloud-functions/utils/`: the registry of cloud functions. The
   internal invoke helper is `features/core/utils/internal-function-invocation.ts`.
   The generated options
