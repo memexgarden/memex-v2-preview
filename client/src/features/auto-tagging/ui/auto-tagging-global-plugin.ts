@@ -137,11 +137,10 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
   /** A cancelled refresh cannot undo the rule that the server accepted. */
   private async refreshAfterWrite(owner: AbortSignal): Promise<void> {
     if (owner.aborted) return;
-    const signal = this.reads.start();
     try {
-      await this.refreshRules(signal);
+      await this.refreshRules(this.reads.start());
     } catch (error) {
-      if (signal.aborted && error === signal.reason) return;
+      if (owner.aborted) return;
       throw error;
     }
   }

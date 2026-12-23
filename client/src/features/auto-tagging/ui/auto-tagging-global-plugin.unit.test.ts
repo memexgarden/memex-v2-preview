@@ -55,11 +55,17 @@ describe("AutoTaggingGlobalPlugin", () => {
 
   it("finishes an accepted write whose refresh stops at cleanup", async () => {
     const { plugin, reads } = await setupPlugin();
-    const creating = plugin.createRule({ tag_id: "a" });
+    const first = plugin.createRule({ tag_id: "a" });
     await vi.waitFor(() => expect(reads).toHaveLength(1));
+    const second = plugin.createRule({ tag_id: "b" });
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve));
     await plugin.cleanup();
-    expect(reads[0].signal.aborted).toBe(true);
-    expect(await creating).toBe("new-rule");
+    expect(reads[1].signal.aborted).toBe(true);
+    expect(await Promise.all([first, second])).toEqual([
+      "new-rule",
+      "new-rule",
+    ]);
   });
 
   it("starts no refresh for a write that finishes after cleanup", async () => {
