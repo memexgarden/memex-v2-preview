@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { SpecialTagType } from "@app/common/features/content-tags/types";
 import {
@@ -25,17 +21,18 @@ export async function getSpecialTagByType(
   db: CommonDataClient,
   userId: string,
   specialType: SpecialTagType,
-  read?: StorageReadOptions,
 ): Promise<TagEntity | undefined> {
-  const typedRows = await readDatabase(read, () =>
-    db
-      .from("user_tags")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("special_type", specialType)
-      .order("updated_at", { ascending: false })
-      .limit(1),
-  );
+  const { data: typedRows, error: typedError } = await db
+    .from("user_tags")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("special_type", specialType)
+    .order("updated_at", { ascending: false })
+    .limit(1);
+
+  if (typedError) {
+    throw typedError;
+  }
 
   const typedRow = typedRows?.[0];
   if (typedRow) {
@@ -130,13 +127,11 @@ export async function getSpecialTagTypeMapByIds(
   db: CommonDataClient,
   userId: string,
   tagIds: string[],
-  read?: StorageReadOptions,
 ): Promise<Record<string, SpecialTagType>> {
-  read?.signal?.throwIfAborted();
   if (tagIds.length === 0) {
     return {};
   }
-  const tags = await getTagEntities(db, tagIds, { user_id: userId }, read);
+  const tags = await getTagEntities(db, tagIds, { user_id: userId });
   return tags.reduce<Record<string, SpecialTagType>>((acc, tag) => {
     const specialType = getSpecialTagTypeFromTag(tag);
     if (specialType) {
@@ -150,10 +145,8 @@ export async function getTagEntities(
   db: CommonDataClient,
   tag_ids: string[],
   options: { user_id: string },
-  read?: StorageReadOptions,
 ): Promise<TagEntity[]> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
+  const userId = await getUserId(options);
   if (tag_ids.length === 0) {
     return [];
   }
@@ -176,14 +169,12 @@ export async function getTagEntities(
     return [];
   }
 
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_tags")
-      .select("*")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .in("id", validTagIds),
-  );
-  if (!data) {
+  const { data, error } = await db
+    .from("user_tags")
+    .select("*")
+    .or(`user_id.eq.${userId},user_id.is.null`)
+    .in("id", validTagIds);
+  if (error || !data) {
     return [];
   }
   return data.map((row) => mapTagRowToEntity(row));
@@ -193,18 +184,15 @@ export async function getTagIdsByName(
   db: CommonDataClient,
   userId: string,
   tagNames: string[],
-  read?: StorageReadOptions,
 ): Promise<{ id: string; name: string }[]> {
-  read?.signal?.throwIfAborted();
   if (tagNames.length === 0) return [];
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_tags")
-      .select("id, name")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .is("tag_type", null)
-      .in("name", tagNames),
-  );
+  const { data, error } = await db
+    .from("user_tags")
+    .select("id, name")
+    .or(`user_id.eq.${userId},user_id.is.null`)
+    .is("tag_type", null)
+    .in("name", tagNames);
+  if (error) throw error;
   return data || [];
 }
 
@@ -214,18 +202,15 @@ export async function getAllTagsSortedByLastUsed(
     recentlyUsedTagIds: string[];
   },
   options: { user_id: string },
-  read?: StorageReadOptions,
 ): Promise<TagEntity[]> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_tags")
-      .select("*")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .is("tag_type", null)
-      .order("created_at", { ascending: false }),
-  );
+  const userId = await getUserId(options);
+  const { data, error } = await db
+    .from("user_tags")
+    .select("*")
+    .or(`user_id.eq.${userId},user_id.is.null`)
+    .is("tag_type", null)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
   const tags = (data ?? []).map((row) => mapTagRowToEntity(row));
 
   const lastUsedTags = params.recentlyUsedTagIds;
@@ -254,17 +239,14 @@ export async function getAllTagEntities(
   options: {
     user_id: string;
   },
-  read?: StorageReadOptions,
 ): Promise<TagEntity[]> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_tags")
-      .select("*")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .order("created_at", { ascending: false }),
-  );
+  const userId = await getUserId(options);
+  const { data, error } = await db
+    .from("user_tags")
+    .select("*")
+    .or(`user_id.eq.${userId},user_id.is.null`)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
   return (data ?? []).map((row) => mapTagRowToEntity(row));
 }
 
@@ -272,25 +254,15 @@ export async function getPageTagsByLibraryId(
   db: CommonDataClient,
   libraryId: string,
   userId: string,
-  read?: StorageReadOptions,
 ): Promise<string[]> {
-  read?.signal?.throwIfAborted();
-  const contentId = await resolveContentEntityIdForUser(
-    db,
-    {
-      userId,
-      idOrContentId: libraryId,
-    },
-    read,
-  );
+  const contentId = await resolveContentEntityIdForUser(db, {
+    userId,
+    idOrContentId: libraryId,
+  });
   if (!contentId) return [];
 
-  const tagsByContentId = await getCanonicalTagsForContentIds(
-    db,
-    userId,
-    [contentId],
-    undefined,
-    read,
-  );
+  const tagsByContentId = await getCanonicalTagsForContentIds(db, userId, [
+    contentId,
+  ]);
   return tagsByContentId.get(contentId)?.tagIds ?? [];
 }

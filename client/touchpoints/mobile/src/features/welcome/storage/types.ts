@@ -1,4 +1,3 @@
-import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 export interface QueuedLinkSave {
   id: string;
   userId: string;
@@ -16,9 +15,7 @@ export interface WelcomeAsyncStorage {
 }
 
 export interface WelcomeStorageInterface {
-  getMobileActionSidebarVisibility(
-    read?: StorageReadOptions,
-  ): Promise<boolean | null>;
+  getMobileActionSidebarVisibility(): Promise<boolean | null>;
   setMobileActionSidebarVisibility(isVisible: boolean): Promise<void>;
   readLinkSaveQueue(): Promise<QueuedLinkSave[]>;
   writeLinkSaveQueue(items: QueuedLinkSave[]): Promise<void>;

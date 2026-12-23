@@ -1,8 +1,3 @@
-import {
-  readDatabase,
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type {
   SearchEntitiesFilters,
@@ -67,41 +62,36 @@ export async function getScopedNamedEntityIds(
     userId: string;
     filters: SearchEntitiesFilters;
   },
-  read?: StorageReadOptions,
 ): Promise<string[]> {
-  read?.signal?.throwIfAborted();
-  const filters = await resolveCanonicalSearchFilters(
-    db,
-    {
-      userId: params.userId,
-      filters: params.filters,
-    },
-    read,
-  );
+  const filters = await resolveCanonicalSearchFilters(db, {
+    userId: params.userId,
+    filters: params.filters,
+  });
   const storage = db as typeof db & {
     rpc: DynamicDatabaseRpc;
   };
-  const data = await readDatabase(read, () =>
-    storage.rpc("get_scoped_named_entity_ids", {
-      p_search_params: toCommonJson({
-        p_user_id: params.userId,
-        p_view_ids: filters?.viewIds ?? [],
-        p_include_user_library: filters?.includeUserLibrary,
-        p_scope_expression: filters?.scopeExpression,
-        p_tag_ids: filters?.tag_ids ?? [],
-        p_tag_match_strategy: filters?.tagMatchStrategy ?? "AND",
-        p_content_types: filters?.contentTypes ?? [],
-        p_content_entity_ids: filters?.contentEntityIds ?? [],
-        p_time_start: filters?.timeRange?.start
-          ? getNowIso(filters.timeRange.start)
-          : undefined,
-        p_time_end: filters?.timeRange?.end
-          ? getNowIso(filters.timeRange.end)
-          : undefined,
-        p_date_basis: filters?.dateBasis ?? "saved",
-      }),
+  const { data, error } = await storage.rpc("get_scoped_named_entity_ids", {
+    p_search_params: toCommonJson({
+      p_user_id: params.userId,
+      p_view_ids: filters?.viewIds ?? [],
+      p_include_user_library: filters?.includeUserLibrary,
+      p_scope_expression: filters?.scopeExpression,
+      p_tag_ids: filters?.tag_ids ?? [],
+      p_tag_match_strategy: filters?.tagMatchStrategy ?? "AND",
+      p_content_types: filters?.contentTypes ?? [],
+      p_content_entity_ids: filters?.contentEntityIds ?? [],
+      p_time_start: filters?.timeRange?.start
+        ? getNowIso(filters.timeRange.start)
+        : undefined,
+      p_time_end: filters?.timeRange?.end
+        ? getNowIso(filters.timeRange.end)
+        : undefined,
+      p_date_basis: filters?.dateBasis ?? "saved",
     }),
-  );
+  });
+  if (error) {
+    throw error;
+  }
   return ((data ?? []) as Array<{ named_entity_id: string }>).map(
     (row) => row.named_entity_id,
   );
@@ -120,42 +110,37 @@ export async function getNamedEntityQueryCandidates(
       similarity: number;
     }>;
   },
-  read?: StorageReadOptions,
 ) {
-  read?.signal?.throwIfAborted();
   if (params.candidates.length === 0) {
     return [];
   }
-  const filters = await resolveCanonicalSearchFilters(
-    db,
-    {
-      userId: params.userId,
-      filters: params.filters,
-    },
-    read,
-  );
-  const data = await readDatabase(read, () =>
-    db.rpc("search_named_entity_query_candidates", {
-      p_mentions: toCommonJson(params.candidates),
-      p_search_params: toCommonJson({
-        p_user_id: params.userId,
-        p_view_ids: filters?.viewIds ?? [],
-        p_include_user_library: filters?.includeUserLibrary,
-        p_scope_expression: filters?.scopeExpression,
-        p_tag_ids: filters?.tag_ids ?? [],
-        p_tag_match_strategy: filters?.tagMatchStrategy ?? "AND",
-        p_content_types: filters?.contentTypes ?? [],
-        p_content_entity_ids: filters?.contentEntityIds ?? [],
-        p_time_start: filters?.timeRange?.start
-          ? getNowIso(filters.timeRange.start)
-          : undefined,
-        p_time_end: filters?.timeRange?.end
-          ? getNowIso(filters.timeRange.end)
-          : undefined,
-        p_date_basis: filters?.dateBasis ?? "saved",
-      }),
+  const filters = await resolveCanonicalSearchFilters(db, {
+    userId: params.userId,
+    filters: params.filters,
+  });
+  const { data, error } = await db.rpc("search_named_entity_query_candidates", {
+    p_mentions: toCommonJson(params.candidates),
+    p_search_params: toCommonJson({
+      p_user_id: params.userId,
+      p_view_ids: filters?.viewIds ?? [],
+      p_include_user_library: filters?.includeUserLibrary,
+      p_scope_expression: filters?.scopeExpression,
+      p_tag_ids: filters?.tag_ids ?? [],
+      p_tag_match_strategy: filters?.tagMatchStrategy ?? "AND",
+      p_content_types: filters?.contentTypes ?? [],
+      p_content_entity_ids: filters?.contentEntityIds ?? [],
+      p_time_start: filters?.timeRange?.start
+        ? getNowIso(filters.timeRange.start)
+        : undefined,
+      p_time_end: filters?.timeRange?.end
+        ? getNowIso(filters.timeRange.end)
+        : undefined,
+      p_date_basis: filters?.dateBasis ?? "saved",
     }),
-  );
+  });
+  if (error) {
+    throw error;
+  }
   return data ?? [];
 }
 
@@ -165,22 +150,16 @@ async function resolveCanonicalSearchFilters(
     userId: string;
     filters?: SearchEntitiesFilters;
   },
-  read?: StorageReadOptions,
 ): Promise<SearchEntitiesFilters | undefined> {
-  read?.signal?.throwIfAborted();
   if (!params.filters) {
     return undefined;
   }
   return canonicalizeSearchFilters(
     params.filters,
-    await resolveNamedEntityScopedContentEntityIds(
-      db,
-      {
-        user_id: params.userId,
-        filters: params.filters,
-      },
-      read,
-    ),
+    await resolveNamedEntityScopedContentEntityIds(db, {
+      user_id: params.userId,
+      filters: params.filters,
+    }),
   );
 }
 
@@ -207,19 +186,14 @@ async function executeSearchRetrievalRpc(
   payload: Parameters<SearchRetrievalExecutor>[0]["payload"] & {
     p_user_id: string;
   },
-  read?: StorageReadOptions,
 ): Promise<{ data: unknown; error: unknown }> {
-  read?.signal?.throwIfAborted();
-  const { searchRetrievalExecutor } = deps;
-  if (searchRetrievalExecutor) {
+  if (deps.searchRetrievalExecutor) {
     return {
-      data: await readStorage(read, () =>
-        searchRetrievalExecutor({ rpcName, payload }),
-      ),
+      data: await deps.searchRetrievalExecutor({ rpcName, payload }),
       error: null,
     };
   }
-  return readStorage(read, () => deps.db.rpc(rpcName, payload));
+  return deps.db.rpc(rpcName, payload);
 }
 
 export async function lexicalSearch(
@@ -247,7 +221,6 @@ export async function lexicalSearch(
     libraryBrowseCursor?: string | null;
     streamBrowseDetails?: boolean;
   },
-  read?: StorageReadOptions,
 ): Promise<{
   results: ContentEntity[];
   nextLibraryBrowseCursor?: string;
@@ -266,15 +239,10 @@ export async function lexicalSearch(
   }>;
   exactChunkMatchesByResultId: Record<string, SearchChunkMatchContext[]>;
 }> {
-  read?.signal?.throwIfAborted();
-  const searchFilters = await resolveCanonicalSearchFilters(
-    deps.db,
-    {
-      userId: params.user_id,
-      filters: params.filters,
-    },
-    read,
-  );
+  const searchFilters = await resolveCanonicalSearchFilters(deps.db, {
+    userId: params.user_id,
+    filters: params.filters,
+  });
   const rpcPayload = buildSearchRetrievalRpcPayload(
     "lexical_search_v2",
     params,
@@ -289,7 +257,6 @@ export async function lexicalSearch(
     deps,
     "lexical_search_v2",
     rpcPayload,
-    read,
   );
 
   if (error) {
@@ -327,7 +294,6 @@ export async function lexicalSearch(
       {
         projection: options?.projection,
       },
-      read,
     );
   }
 
@@ -397,7 +363,6 @@ export async function hybridSearch(
     includeNotes?: SearchIncludeNotesOption;
     libraryBrowseCursor?: string | null;
   },
-  read?: StorageReadOptions,
 ): Promise<{
   results: ContentEntity[];
   nextLibraryBrowseCursor?: string;
@@ -417,15 +382,10 @@ export async function hybridSearch(
   exactChunkMatchesByResultId: Record<string, SearchChunkMatchContext[]>;
   resultScores?: SearchRetrievalDebugResultScore[];
 }> {
-  read?.signal?.throwIfAborted();
-  const searchFilters = await resolveCanonicalSearchFilters(
-    deps.db,
-    {
-      userId: params.user_id,
-      filters: params.filters,
-    },
-    read,
-  );
+  const searchFilters = await resolveCanonicalSearchFilters(deps.db, {
+    userId: params.user_id,
+    filters: params.filters,
+  });
   const { data, error } = await executeSearchRetrievalRpc(
     deps,
     "hybrid_search_v2",
@@ -433,7 +393,6 @@ export async function hybridSearch(
       includeNotes: options?.includeNotes,
       libraryBrowseCursor: options?.libraryBrowseCursor,
     }),
-    read,
   );
 
   if (error) {
@@ -501,7 +460,6 @@ export async function hybridSearch(
       {
         projection: options?.projection,
       },
-      read,
     );
   }
 
@@ -573,24 +531,17 @@ export async function hybridSearchWithScores(
     user_id?: string;
     projection?: SearchResultProjection;
   },
-  read?: StorageReadOptions,
 ): Promise<HybridSearchResult[]> {
-  read?.signal?.throwIfAborted();
-  const searchFilters = await resolveCanonicalSearchFilters(
-    deps.db,
-    {
-      userId: params.user_id,
-      filters: params.filters,
-    },
-    read,
-  );
+  const searchFilters = await resolveCanonicalSearchFilters(deps.db, {
+    userId: params.user_id,
+    filters: params.filters,
+  });
   const { data, error } = await executeSearchRetrievalRpc(
     deps,
     "hybrid_search_v2",
     buildSearchRetrievalRpcPayload("hybrid_search_v2", params, searchFilters, {
       omitIncludeNotes: true,
     }),
-    read,
   );
 
   if (error) {
@@ -632,7 +583,6 @@ export async function hybridSearchWithScores(
     deps.db,
     params.user_id,
     results.map((result) => result.entity),
-    read,
   );
   const taggedEntitiesById = new Map(
     taggedEntities.map((entity) => [entity.id, entity]),

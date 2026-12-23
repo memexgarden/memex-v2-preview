@@ -1,4 +1,3 @@
-import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -57,15 +56,13 @@ export type GlobalUICachedBulkImportProgressState = {
 };
 
 export interface GlobalUIStorageInterface {
-  getSaveContentBulkImportProgressCache(
-    read?: StorageReadOptions,
-  ): Promise<unknown>;
+  getSaveContentBulkImportProgressCache(): Promise<unknown>;
   setSaveContentBulkImportProgressCache(
     value: GlobalUICachedBulkImportProgressState,
   ): Promise<void>;
   clearSaveContentBulkImportProgressCache(): Promise<void>;
-  getAskAiDebugPreference(read?: StorageReadOptions): Promise<boolean>;
-  getUnsavedAnnotationSaves(read?: StorageReadOptions): Promise<unknown>;
+  getAskAiDebugPreference(): Promise<boolean>;
+  getUnsavedAnnotationSaves(): Promise<unknown>;
   setUnsavedAnnotationSaves(
     value: GlobalUIUnsavedAnnotationSavesStorage,
   ): Promise<void>;

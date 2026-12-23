@@ -1,8 +1,3 @@
-import {
-  readDatabase,
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type {
   PageUserProfile,
   UserDoc,
@@ -13,6 +8,7 @@ import type { PublicUserProfile } from "@app/common/features/users/handlers/type
 import {
   hydrateUserSettingsFromStorage,
   preserveSensitiveUserSettings,
+  sanitizeOpenRouterApiKeyForClientSettings,
   serializeUserSettingsForStorage,
 } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
@@ -24,6 +20,7 @@ import {
   mapPageUserProfile,
   mapPublicProfileRowToPublicUserProfile,
   mapRowsToUserDoc,
+  type PageUserProfileRpcRow,
   type UserPublicProfileRow,
 } from "@app/common/features/users/utils/user-row-mapping";
 import type {
@@ -40,10 +37,10 @@ import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/
 import { getTwitterHandleFromPublicProfileMetadata } from "@app/common/features/core/utils/settings/public-profile-metadata";
 import { loadCurrentUserBootBundle } from "./current-user-boot-storage";
 import {
-  readCurrentUserSettings,
   readCurrentUserMemexHandle,
   readCurrentUserProfileVersion,
   readMemexHandleAvailability,
+  type CurrentUserReadDeps,
 } from "./current-user-storage";
 import {
   consumeUsageBalanceViaRpc,
@@ -60,6 +57,10 @@ import {
   type UserProfileWriteDeps,
 } from "./user-profile-write-storage";
 
+type XHandleLookupRpcRow = {
+  user_id: string | null;
+};
+
 type RpcClient<Data> = {
   rpc: (
     fn: string,
@@ -72,15 +73,12 @@ export class UsersStorage {
 
   constructor(private readonly deps: CommonStorageModuleDeps) {}
 
-  getCurrentUserBootBundle(read?: StorageReadOptions) {
-    return loadCurrentUserBootBundle(
-      {
-        storage: this.deps.storage,
-        mapProfile: mapPageUserProfile,
-        mapPublicProfile: mapPublicProfileRowToPublicUserProfile,
-      },
-      read,
-    );
+  getCurrentUserBootBundle() {
+    return loadCurrentUserBootBundle({
+      storage: this.deps.storage,
+      mapProfile: mapPageUserProfile,
+      mapPublicProfile: mapPublicProfileRowToPublicUserProfile,
+    });
   }
 
   clearUserCache(userId?: string): void {
@@ -93,21 +91,27 @@ export class UsersStorage {
   }
 
   private canUseRpc(): boolean {
-    return typeof this.deps.storage.rpc === "function";
+    return typeof (this.deps.storage as { rpc?: unknown }).rpc === "function";
   }
 
   private getRpcClient<Data>(): RpcClient<Data> {
     return this.deps.storage as typeof this.deps.storage & RpcClient<Data>;
   }
 
-  async getPageUserProfile(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<PageUserProfile | null> {
-    read?.signal?.throwIfAborted();
+  private getCurrentUserReadDeps(): CurrentUserReadDeps {
+    return {
+      storage: this.deps.storage,
+      callRpc: this.canUseRpc()
+        ? <Data>(fn: string, args: Record<string, unknown>) =>
+            this.getRpcClient<Data>().rpc(fn, args)
+        : null,
+    };
+  }
+
+  async getPageUserProfile(userId: string): Promise<PageUserProfile | null> {
     requireUserId(userId);
     if (!this.canUseRpc()) {
-      const user = await this.getUser(userId, read);
+      const user = await this.getUser(userId);
       return user
         ? {
             userId: user.id,
@@ -123,83 +127,111 @@ export class UsersStorage {
         : null;
     }
 
-    const data = await readDatabase(read, () =>
-      this.deps.storage.rpc("memex_get_page_user_profile", {
-        p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
-      }),
-    );
+    const { data, error } = await this.getRpcClient<
+      PageUserProfileRpcRow[]
+    >().rpc("memex_get_page_user_profile", {
+      p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
+    });
+
+    if (error) {
+      throw error;
+    }
 
     return mapPageUserProfile(data?.[0]);
   }
 
-  getCurrentUserProfileVersion(userId: string, read?: StorageReadOptions) {
-    return readCurrentUserProfileVersion(this.deps.storage, userId, read);
+  async getCurrentUserProfileVersion(userId: string): Promise<{
+    userId: string;
+    updated_at: number;
+    betaChannel: boolean;
+  } | null> {
+    return readCurrentUserProfileVersion(this.getCurrentUserReadDeps(), userId);
   }
 
-  getCurrentUserMemexHandle(userId: string, read?: StorageReadOptions) {
-    return readCurrentUserMemexHandle(this.deps.storage, userId, read);
+  async getCurrentUserMemexHandle(userId: string): Promise<{
+    userId: string;
+    memexHandle: string | null;
+  } | null> {
+    return readCurrentUserMemexHandle(this.getCurrentUserReadDeps(), userId);
   }
 
   async getCurrentUserEntitlement(
     userId: string,
-    read?: StorageReadOptions,
   ): Promise<UsageEntitlement | null> {
-    read?.signal?.throwIfAborted();
     requireUserId(userId);
     if (!this.canUseRpc()) {
-      return this.getEntitlement(userId, read);
+      return this.getEntitlement(userId);
     }
 
-    const data = await readDatabase(read, () =>
-      this.deps.storage.rpc("memex_get_current_user_entitlements"),
+    const { data, error } = await this.getRpcClient<unknown>().rpc(
+      "memex_get_current_user_entitlements",
+      {},
     );
+
+    if (error) {
+      throw error;
+    }
 
     return mapEntitlements(data) ?? null;
   }
 
-  async getCurrentUserSettings(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<UserSettings | null> {
-    read?.signal?.throwIfAborted();
+  async getCurrentUserSettings(userId: string): Promise<UserSettings | null> {
     requireUserId(userId);
     if (!this.canUseRpc()) {
-      return this.getUserSettingsForSettingsRoute(userId, read);
+      return this.getUserSettingsForSettingsRoute(userId);
     }
 
-    return readCurrentUserSettings(this.deps.storage, read);
+    const { data, error } = await this.getRpcClient<unknown>().rpc(
+      "memex_get_current_user_settings",
+      // The default shortlist lives in the app constants, so the read
+      // passes it in to join the shortlist's catalog details.
+      {
+        p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
+      },
+    );
+
+    if (error) {
+      throw error;
+    }
+
+    return data == null
+      ? null
+      : sanitizeOpenRouterApiKeyForClientSettings(
+          data as Record<string, unknown> | null | undefined,
+        );
   }
 
   private async getPublicProfileRowByUserId(
     userId: string,
-    read?: StorageReadOptions,
   ): Promise<UserPublicProfileRow | null> {
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_public_profiles")
-        .select("*")
-        .eq("user_id", userId)
-        .maybeSingle(),
-    );
+    const { data, error } = await this.deps.storage
+      .from("user_public_profiles")
+      .select("*")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
 
     return (data as UserPublicProfileRow | null) ?? null;
   }
 
   private async getPublicProfileRowsByUserIds(
     userIds: string[],
-    read?: StorageReadOptions,
   ): Promise<Map<string, UserPublicProfileRow>> {
-    read?.signal?.throwIfAborted();
     if (userIds.length === 0) {
       return new Map();
     }
 
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_public_profiles")
-        .select("*")
-        .in("user_id", userIds),
-    );
+    const { data, error } = await this.deps.storage
+      .from("user_public_profiles")
+      .select("*")
+      .in("user_id", userIds);
+
+    if (error) {
+      throw error;
+    }
 
     return new Map(
       ((data ?? []) as UserPublicProfileRow[]).map((row) => [row.user_id, row]),
@@ -208,15 +240,16 @@ export class UsersStorage {
 
   private async findUserIdByTwitterUserId(
     twitterUserId: string,
-    read?: StorageReadOptions,
   ): Promise<string | null> {
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_profiles")
-        .select("id")
-        .eq("twitter_user_id", twitterUserId)
-        .maybeSingle(),
-    );
+    const { data, error } = await this.deps.storage
+      .from("user_profiles")
+      .select("id")
+      .eq("twitter_user_id", twitterUserId)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
 
     if (!data) {
       return null;
@@ -227,30 +260,31 @@ export class UsersStorage {
 
   private async findUserIdsByTwitterHandle(
     twitterHandle: string,
-    read?: StorageReadOptions,
   ): Promise<string[]> {
-    read?.signal?.throwIfAborted();
     if (this.canUseRpc()) {
-      const data = await readDatabase(read, () =>
-        this.deps.storage.rpc("find_user_public_profile_ids_by_x_handle", {
-          p_handle: twitterHandle,
-          p_limit: 10,
-        }),
-      );
+      const { data, error } = await this.getRpcClient<
+        XHandleLookupRpcRow[]
+      >().rpc("find_user_public_profile_ids_by_x_handle", {
+        p_handle: twitterHandle,
+        p_limit: 10,
+      });
+
+      if (error) {
+        throw error;
+      }
 
       return (data ?? [])
         .map((row) => row.user_id)
         .filter((userId): userId is string => typeof userId === "string");
     }
 
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_public_profiles")
-        .select("user_id, metadata")
-        .ilike("metadata->x_com->>handle", twitterHandle)
-        .limit(10),
-    );
-    if (!data) {
+    const { data, error } = await this.deps.storage
+      .from("user_public_profiles")
+      .select("user_id, metadata")
+      .ilike("metadata->x_com->>handle", twitterHandle)
+      .limit(10);
+
+    if (error || !data) {
       return [];
     }
 
@@ -287,17 +321,12 @@ export class UsersStorage {
     await updateUserProfiles(this.getProfileWriteDeps(), userId, userData);
   }
 
-  async userExists(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<boolean> {
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_profiles")
-        .select("id")
-        .eq("id", userId)
-        .maybeSingle(),
-    );
+  async userExists(userId: string): Promise<boolean> {
+    const { data, error } = await this.deps.storage
+      .from("user_profiles")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
     return !!data;
   }
 
@@ -313,29 +342,21 @@ export class UsersStorage {
     this.clearUserCache(userId);
   }
 
-  async getUserByEmail(
-    email: string,
-    read?: StorageReadOptions,
-  ): Promise<UserDoc | null> {
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_profiles")
-        .select("id")
-        .eq("email", email)
-        .maybeSingle(),
-    );
-    if (!data) {
+  async getUserByEmail(email: string): Promise<UserDoc | null> {
+    const { data, error } = await this.deps.storage
+      .from("user_profiles")
+      .select("id")
+      .eq("email", email)
+      .maybeSingle();
+
+    if (error || !data) {
       return null;
     }
 
-    return this.getUser(data.id, read);
+    return this.getUser(data.id);
   }
 
-  async getUserByTwitterUserId(
-    twitterUserId: string,
-    read?: StorageReadOptions,
-  ): Promise<UserDoc | null> {
-    read?.signal?.throwIfAborted();
+  async getUserByTwitterUserId(twitterUserId: string): Promise<UserDoc | null> {
     const normalizedTwitterUserId = twitterUserId.trim();
     if (!normalizedTwitterUserId) {
       return null;
@@ -343,17 +364,12 @@ export class UsersStorage {
 
     const userId = await this.findUserIdByTwitterUserId(
       normalizedTwitterUserId,
-      read,
     );
 
-    return userId ? this.getUser(userId, read) : null;
+    return userId ? this.getUser(userId) : null;
   }
 
-  async getUsersByTwitterHandle(
-    twitterHandle: string,
-    read?: StorageReadOptions,
-  ): Promise<UserDoc[]> {
-    read?.signal?.throwIfAborted();
+  async getUsersByTwitterHandle(twitterHandle: string): Promise<UserDoc[]> {
     const normalizedTwitterHandle = normalizeTwitterHandle(twitterHandle);
     if (!normalizedTwitterHandle) {
       return [];
@@ -361,23 +377,20 @@ export class UsersStorage {
 
     const userIds = await this.findUserIdsByTwitterHandle(
       normalizedTwitterHandle,
-      read,
     );
     const users = await Promise.all(
-      userIds.map((userId) => this.getUserWithPublicProfile(userId, read)),
+      userIds.map((userId) => this.getUserWithPublicProfile(userId)),
     );
 
     return users.filter((user): user is UserDoc => user != null);
   }
 
-  private async readUserRow(userId: string, read?: StorageReadOptions) {
-    const { data, error } = await readStorage(read, () =>
-      this.deps.storage
-        .from("user_profiles")
-        .select("*")
-        .eq("id", userId)
-        .maybeSingle(),
-    );
+  async getUserWithPublicProfile(userId: string): Promise<UserDoc | null> {
+    const { data, error } = await this.deps.storage
+      .from("user_profiles")
+      .select("*")
+      .eq("id", userId)
+      .maybeSingle();
     if (error) {
       console.error(
         "Failed to get user from database:",
@@ -385,57 +398,51 @@ export class UsersStorage {
       );
       throw new Error(
         `Failed to get user: ${error.message || error.code || JSON.stringify(error)}`,
-        { cause: error },
       );
     }
-    return data;
-  }
-
-  async getUserWithPublicProfile(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<UserDoc | null> {
-    const data = await this.readUserRow(userId, read);
     if (!data) {
       return null;
     }
-    const publicProfile = await this.getPublicProfileRowByUserId(userId, read);
+    const publicProfile = await this.getPublicProfileRowByUserId(userId);
     return mapRowsToUserDoc(data, publicProfile);
   }
 
-  async getUser(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<UserDoc | null> {
-    read?.signal?.throwIfAborted();
+  async getUser(userId: string): Promise<UserDoc | null> {
     const cachedUser = this.userByIdCache.get(userId);
     if (cachedUser) {
-      return readStorage(read, () => cachedUser);
+      return cachedUser;
     }
 
-    // A cancellable miss must not own the shared promise or evict a later read.
-    if (read?.signal) return this.getUserUncached(userId, read);
     const userPromise = this.getUserUncached(userId)
       .then((user) => {
-        if (!user && this.userByIdCache.get(userId) === userPromise) {
+        if (!user) {
           this.clearUserCache(userId);
         }
         return user;
       })
       .catch((error) => {
-        if (this.userByIdCache.get(userId) === userPromise)
-          this.clearUserCache(userId);
+        this.clearUserCache(userId);
         throw error;
       });
     this.userByIdCache.set(userId, userPromise);
     return userPromise;
   }
 
-  private async getUserUncached(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<UserDoc | null> {
-    const data = await this.readUserRow(userId, read);
+  private async getUserUncached(userId: string): Promise<UserDoc | null> {
+    const { data, error } = await this.deps.storage
+      .from("user_profiles")
+      .select("*")
+      .eq("id", userId)
+      .maybeSingle();
+    if (error) {
+      console.error(
+        "Failed to get user from database:",
+        JSON.stringify(error, null, 2),
+      );
+      throw new Error(
+        `Failed to get user: ${error.message || error.code || JSON.stringify(error)}`,
+      );
+    }
     if (!data) {
       return null;
     }
@@ -444,9 +451,7 @@ export class UsersStorage {
 
   async getPublicUserProfilesByIds(
     userIds: string[],
-    read?: StorageReadOptions,
   ): Promise<PublicUserProfile[]> {
-    read?.signal?.throwIfAborted();
     const normalizedUserIds = [
       ...new Set(
         userIds
@@ -459,10 +464,8 @@ export class UsersStorage {
       return [];
     }
 
-    const publicProfiles = await this.getPublicProfileRowsByUserIds(
-      normalizedUserIds,
-      read,
-    );
+    const publicProfiles =
+      await this.getPublicProfileRowsByUserIds(normalizedUserIds);
 
     return normalizedUserIds
       .map((userId) => publicProfiles.get(userId))
@@ -470,50 +473,38 @@ export class UsersStorage {
       .map(mapPublicProfileRowToPublicUserProfile);
   }
 
-  async fetchProfile(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<PublicUserProfile | null> {
-    read?.signal?.throwIfAborted();
+  async fetchProfile(userId: string): Promise<PublicUserProfile | null> {
     const normalizedUserId = userId.trim();
     if (!normalizedUserId) {
       return null;
     }
 
-    const profile = await this.getPublicProfileRowByUserId(
-      normalizedUserId,
-      read,
-    );
+    const profile = await this.getPublicProfileRowByUserId(normalizedUserId);
     return profile ? mapPublicProfileRowToPublicUserProfile(profile) : null;
   }
 
-  async isMemexHandleAvailable(
-    params: {
-      handle: string;
-      currentUserId?: string | null;
-    },
-    read?: StorageReadOptions,
-  ): Promise<boolean> {
-    return readMemexHandleAvailability(this.deps.storage, params, read);
+  async isMemexHandleAvailable(params: {
+    handle: string;
+    currentUserId?: string | null;
+  }): Promise<boolean> {
+    return readMemexHandleAvailability(this.getCurrentUserReadDeps(), params);
   }
 
-  async findUserIdByApiKey(
-    apiKey: string,
-    read?: StorageReadOptions,
-  ): Promise<string | null> {
-    read?.signal?.throwIfAborted();
+  async findUserIdByApiKey(apiKey: string): Promise<string | null> {
     const normalizedApiKey = apiKey.trim();
     if (!normalizedApiKey) {
       return null;
     }
 
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_profiles")
-        .select("id")
-        .eq("settings->mcpServer->>apiKey", normalizedApiKey)
-        .limit(2),
-    );
+    const { data, error } = await this.deps.storage
+      .from("user_profiles")
+      .select("id")
+      .eq("settings->mcpServer->>apiKey", normalizedApiKey)
+      .limit(2);
+
+    if (error) {
+      throw error;
+    }
 
     if (!data || data.length === 0) {
       return null;
@@ -529,26 +520,23 @@ export class UsersStorage {
       : null;
   }
 
-  async getUserSettings(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<UserSettings | null> {
-    read?.signal?.throwIfAborted();
-    const userDoc = await this.getUser(userId, read);
+  async getUserSettings(userId: string): Promise<UserSettings | null> {
+    const userDoc = await this.getUser(userId);
     return userDoc?.settings ?? null;
   }
 
   async getUserSettingsForSettingsRoute(
     userId: string,
-    read?: StorageReadOptions,
   ): Promise<UserSettings | null> {
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_profiles")
-        .select("settings")
-        .eq("id", userId)
-        .maybeSingle(),
-    );
+    const { data, error } = await this.deps.storage
+      .from("user_profiles")
+      .select("settings")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
 
     return data?.settings == null
       ? null
@@ -605,18 +593,14 @@ export class UsersStorage {
     });
   }
 
-  async getEntitlement(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<UsageEntitlement | null> {
-    return readEntitlement(this.deps.storage, userId, read);
+  async getEntitlement(userId: string): Promise<UsageEntitlement | null> {
+    return readEntitlement(this.deps.storage, userId);
   }
 
   async getEntitlementResolution(
     userId: string,
-    read?: StorageReadOptions,
   ): Promise<EntitlementResolution> {
-    return readEntitlementResolution(this.deps.storage, userId, read);
+    return readEntitlementResolution(this.deps.storage, userId);
   }
 
   async consumeUsageBalanceAtomically(input: {

@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import type {
@@ -145,19 +141,17 @@ export async function createContentEntity(
 export async function getContentEntityOwnershipForSave(
   db: CommonDataClient,
   contentEntityId: string,
-  read?: StorageReadOptions,
 ): Promise<{
   type: ContentEntity["type"];
   user_id: string | null;
   metadata: unknown;
 } | null> {
-  const data = await readDatabase(read, () =>
-    db
-      .from("content_entities")
-      .select("type, user_id, metadata")
-      .eq("id", contentEntityId)
-      .maybeSingle(),
-  );
+  const { data, error } = await db
+    .from("content_entities")
+    .select("type, user_id, metadata")
+    .eq("id", contentEntityId)
+    .maybeSingle();
+  if (error) throw error;
   return data ? { ...data, type: data.type as ContentEntity["type"] } : null;
 }
 
@@ -169,16 +163,15 @@ export async function lookupContentEntityIdForSave(
     externalId?: string;
     userId?: string;
   },
-  read?: StorageReadOptions,
 ): Promise<string | null> {
-  read?.signal?.throwIfAborted();
   let query = db.from("content_entities").select("id");
   if (params.id) query = query.eq("id", params.id);
   if (params.type) query = query.eq("type", params.type);
   if (params.externalId) query = query.eq("external_id", params.externalId);
   if (params.userId) query = query.eq("user_id", params.userId);
 
-  const data = await readDatabase(read, () => query.maybeSingle());
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
   return data?.id ?? null;
 }
 
@@ -339,18 +332,16 @@ export async function updateContentEntity(
 export async function getContentEntityMetadataForPatch(
   db: CommonDataClient,
   contentEntityId: string,
-  read?: StorageReadOptions,
 ): Promise<{
   metadata: CommonJson | null;
   type: ContentEntity["type"];
 } | null> {
-  const data = await readDatabase(read, () =>
-    db
-      .from("content_entities")
-      .select("metadata, type")
-      .eq("id", contentEntityId)
-      .maybeSingle(),
-  );
+  const { data, error } = await db
+    .from("content_entities")
+    .select("metadata, type")
+    .eq("id", contentEntityId)
+    .maybeSingle();
+  if (error) throw error;
   return data
     ? {
         metadata:

@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type {
   ContentEntity,
   ContentReferences,
@@ -197,9 +193,7 @@ function getTagIdsFromEntity(entity: ContentEntity): string[] {
 async function mapGroupedCurrentUserPageAnnotationsRpcResponse(
   db: CommonDataClient,
   response: CommonJson | null | undefined,
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
-  read?.signal?.throwIfAborted();
   const groupedResponse = isRecord(response)
     ? (response as GroupedCurrentUserPageAnnotationsRpcResponse)
     : null;
@@ -266,15 +260,13 @@ async function mapGroupedCurrentUserPageAnnotationsRpcResponse(
     rows.push({ shared_note_sources: sharedNoteSources });
   }
 
-  return mapPageContentRpcRows(db, rows, undefined, read);
+  return mapPageContentRpcRows(db, rows);
 }
 
 async function getPublicProfilesForContentEntities(
   db: CommonDataClient,
   contentEntities: ContentEntity[],
-  read?: StorageReadOptions,
 ): Promise<NonNullable<ContentReferences["userProfiles"]>> {
-  read?.signal?.throwIfAborted();
   const userIds = [
     ...new Set(
       contentEntities
@@ -288,12 +280,14 @@ async function getPublicProfilesForContentEntities(
     return [];
   }
 
-  const publicProfiles = await readDatabase(read, () =>
-    db
-      .from("user_public_profiles")
-      .select("user_id, display_name, bio, memex_handle, metadata")
-      .in("user_id", userIds),
-  );
+  const { data: publicProfiles, error: publicProfileError } = await db
+    .from("user_public_profiles")
+    .select("user_id, display_name, bio, memex_handle, metadata")
+    .in("user_id", userIds);
+
+  if (publicProfileError) {
+    throw publicProfileError;
+  }
 
   return (publicProfiles ?? []).map((row) => {
     const socialLinks = mapUserPublicProfileSocialLinks(row.metadata);
@@ -321,9 +315,7 @@ async function mapPageContentRpcRows(
   db: CommonDataClient,
   rows: PageContentRpcRow[],
   requestedAnnotationIds: string[] = [],
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
-  read?.signal?.throwIfAborted();
   const referencesByContentEntityId: NonNullable<
     ContentReferences["referencesByContentEntityId"]
   > = Object.fromEntries(
@@ -469,7 +461,6 @@ async function mapPageContentRpcRows(
     userProfiles: await getPublicProfilesForContentEntities(
       db,
       contentEntities,
-      read,
     ),
     relationshipCountsByContentEntityId,
     referencesByContentEntityId,
@@ -484,9 +475,7 @@ async function getPageContentViaRpc(
     selectorScope?: PageAnnotationSelectorScope;
   },
   rpcName: "get_social_page_annotations",
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
-  read?.signal?.throwIfAborted();
   const requestedContentIds = [
     ...new Set(
       (Array.isArray(contentIds) ? contentIds : [contentIds]).filter(
@@ -498,20 +487,17 @@ async function getPageContentViaRpc(
     return { contentEntities: [], tagEntities: [] };
   }
 
-  const data = await readDatabase(read, () =>
-    db.rpc(rpcName, {
-      p_content_entity_ids: requestedContentIds,
-      p_include_relationships: options.includeRelationships ?? false,
-      p_selector_scope: options.selectorScope ?? "page",
-    }),
-  );
+  const { data, error } = await db.rpc(rpcName, {
+    p_content_entity_ids: requestedContentIds,
+    p_include_relationships: options.includeRelationships ?? false,
+    p_selector_scope: options.selectorScope ?? "page",
+  });
 
-  return mapPageContentRpcRows(
-    db,
-    (data ?? []) as PageContentRpcRow[],
-    undefined,
-    read,
-  );
+  if (error) {
+    throw error;
+  }
+
+  return mapPageContentRpcRows(db, (data ?? []) as PageContentRpcRow[]);
 }
 
 export async function getCurrentUserPageAnnotations(
@@ -522,9 +508,7 @@ export async function getCurrentUserPageAnnotations(
     selectorScope?: PageAnnotationSelectorScope;
     currentContentEntityId?: string | null;
   } = {},
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
-  read?.signal?.throwIfAborted();
   const requestedContentIds = [
     ...new Set(
       (Array.isArray(contentIds) ? contentIds : [contentIds]).filter(
@@ -536,8 +520,9 @@ export async function getCurrentUserPageAnnotations(
     return { contentEntities: [], tagEntities: [] };
   }
 
-  const data = await readDatabase(read, () =>
-    db.rpc("get_current_user_page_annotations_grouped", {
+  const { data, error } = await db.rpc(
+    "get_current_user_page_annotations_grouped",
+    {
       p_content_entity_ids: requestedContentIds,
       p_include_relationships: options.includeRelationships ?? false,
       p_selector_scope: options.selectorScope ?? "page",
@@ -546,13 +531,16 @@ export async function getCurrentUserPageAnnotations(
         isUuidString(options.currentContentEntityId)
           ? options.currentContentEntityId
           : undefined,
-    }),
+    },
   );
+
+  if (error) {
+    throw error;
+  }
 
   return mapGroupedCurrentUserPageAnnotationsRpcResponse(
     db,
     data as CommonJson | null,
-    read,
   );
 }
 
@@ -565,9 +553,7 @@ export async function getPageAnnotationsForServiceUser(
     selectorScope?: PageAnnotationSelectorScope;
     currentContentEntityId?: string | null;
   } = {},
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
-  read?.signal?.throwIfAborted();
   if (!isUuidString(userId)) {
     throw new Error("A valid user ID is required");
   }
@@ -582,8 +568,9 @@ export async function getPageAnnotationsForServiceUser(
     return { contentEntities: [], tagEntities: [] };
   }
 
-  const data = await readDatabase(read, () =>
-    db.rpc("get_page_annotations_grouped_for_service_user", {
+  const { data, error } = await db.rpc(
+    "get_page_annotations_grouped_for_service_user",
+    {
       p_user_id: userId,
       p_content_entity_ids: requestedContentIds,
       p_include_relationships: options.includeRelationships ?? false,
@@ -593,13 +580,16 @@ export async function getPageAnnotationsForServiceUser(
         isUuidString(options.currentContentEntityId)
           ? options.currentContentEntityId
           : undefined,
-    }),
+    },
   );
+
+  if (error) {
+    throw error;
+  }
 
   return mapGroupedCurrentUserPageAnnotationsRpcResponse(
     db,
     data as CommonJson | null,
-    read,
   );
 }
 
@@ -610,23 +600,19 @@ export async function getSocialPageAnnotations(
     includeRelationships?: boolean;
     selectorScope?: PageAnnotationSelectorScope;
   } = {},
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
   return getPageContentViaRpc(
     db,
     contentIds,
     options,
     "get_social_page_annotations",
-    read,
   );
 }
 
 export async function getAnnotationRelationshipContext(
   db: CommonDataClient,
   annotationIds: string[],
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
-  read?.signal?.throwIfAborted();
   const requestedAnnotationIds = [
     ...new Set(annotationIds.filter(isUuidString)),
   ];
@@ -638,16 +624,17 @@ export async function getAnnotationRelationshipContext(
     };
   }
 
-  const data = await readDatabase(read, () =>
-    db.rpc("get_annotation_relationship_context", {
-      p_annotation_ids: requestedAnnotationIds,
-    }),
-  );
+  const { data, error } = await db.rpc("get_annotation_relationship_context", {
+    p_annotation_ids: requestedAnnotationIds,
+  });
+
+  if (error) {
+    throw error;
+  }
 
   return mapPageContentRpcRows(
     db,
     (data ?? []) as AnnotationRelationshipContextRpcRow[],
     requestedAnnotationIds,
-    read,
   );
 }

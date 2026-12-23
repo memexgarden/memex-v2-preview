@@ -1,7 +1,3 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 export class SettingsLocalStorage {
   constructor(
     private readonly deps: {
@@ -14,8 +10,8 @@ export class SettingsLocalStorage {
       [key]: value,
     });
   }
-  async get(key: string, read?: StorageReadOptions): Promise<unknown> {
-    const result = await readStorage(read, () => this.deps.storage.get(key));
+  async get(key: string): Promise<unknown> {
+    const result = await this.deps.storage.get(key);
     return result[key] ?? null;
   }
   clearLocalAuthToken(): void {

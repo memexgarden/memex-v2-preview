@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import {
   getSpecialTagTypeFromTag,
@@ -374,18 +370,15 @@ export class ViewsStorage {
     return { success: true };
   }
 
-  async listViews(
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<ListViewsOutput> {
-    read?.signal?.throwIfAborted();
+  async listViews(userId: string): Promise<ListViewsOutput> {
     assertAuthenticatedUserId(userId);
 
-    const data = await readDatabase(read, () =>
-      this.deps.storage.rpc("list_library_resources", {
-        p_scope: { type: "currentUser" },
-      }),
+    const { data, error } = await this.deps.storage.rpc(
+      "list_library_resources",
+      { p_scope: { type: "currentUser" } },
     );
+
+    if (error) throw error;
     return mapListViewsOutput(data, userId);
   }
 }

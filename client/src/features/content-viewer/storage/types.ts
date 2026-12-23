@@ -1,4 +1,3 @@
-import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 export type CachedContentViewerFile = {
   cacheKey: string;
   sourceUrl: string;
@@ -11,10 +10,7 @@ export type CachedContentViewerFile = {
 };
 
 export interface ContentViewerFilesStorageInterface {
-  getFile(
-    cacheKeys: string[],
-    read?: StorageReadOptions,
-  ): Promise<CachedContentViewerFile | null>;
+  getFile(cacheKeys: string[]): Promise<CachedContentViewerFile | null>;
   saveFile(file: CachedContentViewerFile): Promise<void>;
   deleteFile(cacheKey: string): Promise<void>;
 }

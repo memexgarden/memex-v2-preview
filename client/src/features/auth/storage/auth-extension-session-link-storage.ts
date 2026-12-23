@@ -1,7 +1,3 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 
 const LINKED_SESSION_KEY = "memex-auth-extension-link-session-v1";
@@ -13,10 +9,8 @@ const LINKED_SESSION_KEY = "memex-auth-extension-link-session-v1";
  */
 export class AuthExtensionSessionLinkStorage {
   constructor(private readonly deps: { storage: BrowserStorageArea }) {}
-  async getLinkedSessionId(read?: StorageReadOptions): Promise<string | null> {
-    const values = await readStorage(read, () =>
-      this.deps.storage.get(LINKED_SESSION_KEY),
-    );
+  async getLinkedSessionId(): Promise<string | null> {
+    const values = await this.deps.storage.get(LINKED_SESSION_KEY);
     const value: unknown = values[LINKED_SESSION_KEY];
     return typeof value === "string" ? value : null;
   }

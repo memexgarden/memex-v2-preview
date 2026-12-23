@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import {
@@ -188,30 +184,28 @@ export async function getGlobalSelectorsForExternalId(
   db: CommonDataClient,
   externalId: string,
   userId: string,
-  read?: StorageReadOptions,
 ): Promise<SelectorEntity[]> {
-  read?.signal?.throwIfAborted();
   assertAuthenticatedUserId(userId);
-  const selectorRows = await readDatabase(read, () =>
-    db
-      .from("content_entities")
-      .select("id, user_id, external_id, metadata, created_at, updated_at")
-      .eq("type", "selector")
-      .eq("external_id", externalId)
-      .or(`user_id.is.null,user_id.eq.${userId}`),
-  );
+  const { data: selectorRows, error: selectorError } = await db
+    .from("content_entities")
+    .select("id, user_id, external_id, metadata, created_at, updated_at")
+    .eq("type", "selector")
+    .eq("external_id", externalId)
+    .or(`user_id.is.null,user_id.eq.${userId}`);
+
+  if (selectorError) throw selectorError;
 
   const selectorIds = (selectorRows ?? []).map((selector) => selector.id);
   if (selectorIds.length === 0) {
     return [];
   }
 
-  const relationRows = await readDatabase(read, () =>
-    db
-      .from("content_entities_relationships")
-      .select("source_id, target_id")
-      .in("source_id", selectorIds),
-  );
+  const { data: relationRows, error: relationError } = await db
+    .from("content_entities_relationships")
+    .select("source_id, target_id")
+    .in("source_id", selectorIds);
+
+  if (relationError) throw relationError;
 
   const selectorToTarget = new Map(
     (relationRows ?? []).flatMap((row) =>
@@ -250,20 +244,18 @@ export async function getSelectorsByEntityIds(
   entityIds: string[],
   userId: string,
   options?: { includeGlobalSelectors?: boolean },
-  read?: StorageReadOptions,
 ): Promise<Record<string, Record<string, SelectorEntity>>> {
-  read?.signal?.throwIfAborted();
   if (entityIds.length === 0) return {};
 
   const uid = assertAuthenticatedUserId(userId);
   const includeGlobalSelectors = options?.includeGlobalSelectors ?? true;
 
-  const refRows = await readDatabase(read, () =>
-    db
-      .from("content_entities_relationships")
-      .select("source_id, target_id")
-      .in("target_id", entityIds),
-  );
+  const { data: refRows, error: refError } = await db
+    .from("content_entities_relationships")
+    .select("source_id, target_id")
+    .in("target_id", entityIds);
+
+  if (refError) throw refError;
   if (!refRows?.length) return {};
 
   const selectorLibraryIds = [...new Set(refRows.map((r) => r.source_id))];
@@ -279,7 +271,9 @@ export async function getSelectorsByEntityIds(
     selectorQuery.eq("user_id", uid);
   }
 
-  const selectorData = await readDatabase(read, () => selectorQuery);
+  const { data: selectorData, error: selectorError } = await selectorQuery;
+
+  if (selectorError) throw selectorError;
 
   const selectorToTarget = new Map<string, string>();
   for (const ref of refRows) {

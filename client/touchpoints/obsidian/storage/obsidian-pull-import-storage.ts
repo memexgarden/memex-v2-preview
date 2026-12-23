@@ -1,7 +1,3 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type {
   CommonJson,
   CommonDataClient,
@@ -22,27 +18,21 @@ export interface PollObsidianImportsParams {
 }
 
 export interface ObsidianPullImportStorageInterface {
-  pollImports(
-    params: PollObsidianImportsParams,
-    read?: StorageReadOptions,
-  ): Promise<unknown>;
-  loadTagNames(tagIds: string[], read?: StorageReadOptions): Promise<string[]>;
+  pollImports(params: PollObsidianImportsParams): Promise<unknown>;
+  loadTagNames(tagIds: string[]): Promise<string[]>;
 }
 
 export class ObsidianPullImportStorage implements ObsidianPullImportStorageInterface {
   constructor(private readonly databaseClient: CommonDataClient) {}
 
-  async pollImports(
-    params: PollObsidianImportsParams,
-    read?: StorageReadOptions,
-  ): Promise<unknown> {
-    read?.signal?.throwIfAborted();
-    const { data, error } = await readStorage(read, () =>
-      this.databaseClient.rpc("memex_poll_obsidian_imports", {
+  async pollImports(params: PollObsidianImportsParams): Promise<unknown> {
+    const { data, error } = await this.databaseClient.rpc(
+      "memex_poll_obsidian_imports",
+      {
         p_since_updated_at: params.sinceUpdatedAt,
         p_rules: params.rules as unknown as CommonJson,
         p_limit: params.limit,
-      }),
+      },
     );
 
     if (error != null) {
@@ -52,14 +42,11 @@ export class ObsidianPullImportStorage implements ObsidianPullImportStorageInter
     return data;
   }
 
-  async loadTagNames(
-    tagIds: string[],
-    read?: StorageReadOptions,
-  ): Promise<string[]> {
-    read?.signal?.throwIfAborted();
-    const { data, error } = await readStorage(read, () =>
-      this.databaseClient.from("user_tags").select("id,name").in("id", tagIds),
-    );
+  async loadTagNames(tagIds: string[]): Promise<string[]> {
+    const { data, error } = await this.databaseClient
+      .from("user_tags")
+      .select("id,name")
+      .in("id", tagIds);
 
     if (error != null) {
       throw error;

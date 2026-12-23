@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { AutoTaggingRuleEntity } from "@app/common/features/page-interactions/types";
 import type { PersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { AutoTaggingConditionExpression } from "@app/common/features/auto-tagging/types";
@@ -17,17 +13,17 @@ export async function getAutoTaggingRules(
   options: {
     user_id: string;
   },
-  read?: StorageReadOptions,
 ): Promise<AutoTaggingRuleEntity[]> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_auto_tagging_rules")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false }),
-  );
+  const userId = await getUserId(options);
+  const { data, error } = await db
+    .from("user_auto_tagging_rules")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw error;
+  }
 
   return data?.map((row) => mapAutoTaggingRuleRowToEntity(row)) ?? [];
 }
@@ -36,22 +32,22 @@ export async function getAutoTaggingRulesForTagIds(
   db: CommonDataClient,
   tagIds: string[],
   options: { user_id: string },
-  read?: StorageReadOptions,
 ): Promise<AutoTaggingRuleEntity[]> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
+  const userId = await getUserId(options);
   const validTagIds = [...new Set(tagIds.filter(isUuidString))];
   if (validTagIds.length === 0) {
     return [];
   }
 
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_auto_tagging_rules")
-      .select("*")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false }),
-  );
+  const { data, error } = await db
+    .from("user_auto_tagging_rules")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw error;
+  }
 
   const validTagIdSet = new Set(validTagIds);
   return (

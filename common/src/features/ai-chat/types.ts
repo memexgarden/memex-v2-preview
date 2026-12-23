@@ -1,4 +1,3 @@
-import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 import type {
   AgentRun,
   AgentRunApproval,
@@ -316,42 +315,31 @@ export interface AIChatStorageInterface {
   getContentEntitiesByAnyIds(
     userId: string,
     ids: string[],
-    read?: StorageReadOptions,
   ): Promise<ContentEntity[]>;
-  resolveContentEntityId(
-    id: string,
-    read?: StorageReadOptions,
-  ): Promise<string | null>;
+  resolveContentEntityId(id: string): Promise<string | null>;
   getThreads(
     query: string,
     options?: ChatThreadQueryOptions | null,
-    requestOptions?: StorageReadOptions,
+    requestOptions?: { signal?: AbortSignal },
   ): Promise<ChatThreadHistoryItem[]>;
   mapSearchResultsToThreadHistory(results: unknown[]): ChatThreadHistoryItem[];
   getReferencingThreadIds(
     userId: string,
     referenceContentEntityId: string,
-    requestOptions?: StorageReadOptions,
+    requestOptions?: { signal?: AbortSignal },
   ): Promise<string[]>;
   getThreadEntityForUser(
     userId: string,
     threadId: string,
-    read?: StorageReadOptions,
   ): Promise<ChatThreadEntity | null>;
-  getThreadReferencesForUser(
-    params: {
-      userId: string;
-      threadId: string;
-    },
-    read?: StorageReadOptions,
-  ): Promise<ContentEntity[]>;
-  getThreadSummarySelectorIds(
-    params: {
-      userId: string;
-      threadId: string;
-    },
-    read?: StorageReadOptions,
-  ): Promise<string[]>;
+  getThreadReferencesForUser(params: {
+    userId: string;
+    threadId: string;
+  }): Promise<ContentEntity[]>;
+  getThreadSummarySelectorIds(params: {
+    userId: string;
+    threadId: string;
+  }): Promise<string[]>;
   deleteUserLibraryLinksForContentIds(params: {
     userId: string;
     contentIds: string[];

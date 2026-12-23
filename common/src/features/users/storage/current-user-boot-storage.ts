@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { CurrentUserBootBundle } from "@app/common/features/users/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { mapLibraryResourceSnapshot } from "@app/common/features/core/utils/content/library-resource-snapshot";
@@ -29,24 +25,20 @@ type CurrentUserBootBundleRpcPayload = {
   libraryResources?: unknown;
 };
 
-export async function loadCurrentUserBootBundle(
-  params: {
-    storage: CommonDataClient;
-    mapProfile: typeof mapPageUserProfile;
-    mapPublicProfile: typeof mapPublicProfileRowToPublicUserProfile;
-  },
-  read?: StorageReadOptions,
-): Promise<CurrentUserBootBundle> {
-  read?.signal?.throwIfAborted();
+export async function loadCurrentUserBootBundle(params: {
+  storage: CommonDataClient;
+  mapProfile: typeof mapPageUserProfile;
+  mapPublicProfile: typeof mapPublicProfileRowToPublicUserProfile;
+}): Promise<CurrentUserBootBundle> {
   const { storage, mapProfile, mapPublicProfile } = params;
   // The boot script sends a byte-identical request, which this call
   // takes over at the fetch level, so the arguments must not change.
-  const data = await readDatabase(read, () =>
-    storage.rpc(
-      CURRENT_USER_BOOT_BUNDLE_RPC,
-      buildCurrentUserBootBundleRpcArgs(),
-    ),
+  const { data, error } = await storage.rpc(
+    CURRENT_USER_BOOT_BUNDLE_RPC,
+    buildCurrentUserBootBundleRpcArgs(),
   );
+
+  if (error) throw error;
 
   const payload = (data ?? {}) as CurrentUserBootBundleRpcPayload;
   const publicProfileRow = payload.publicProfile ?? null;

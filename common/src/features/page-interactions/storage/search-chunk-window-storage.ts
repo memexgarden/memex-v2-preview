@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type {
   CommonDataClient,
   CommonJson,
@@ -102,9 +98,7 @@ function mergeSearchChunkOrdinalWindows(
 async function fetchSearchChunksByOrdinalWindows(
   db: CommonDataClient,
   windows: SearchChunkOrdinalWindow[],
-  read?: StorageReadOptions,
 ): Promise<SearchChunkContextSourceRow[]> {
-  read?.signal?.throwIfAborted();
   const rows: SearchChunkContextSourceRow[] = [];
 
   for (
@@ -122,14 +116,16 @@ async function fetchSearchChunksByOrdinalWindows(
           `and(content_entity_id.eq.${window.contentEntityId},ordinal.gte.${window.startOrdinal},ordinal.lte.${window.endOrdinal})`,
       )
       .join(",");
-    const data = await readDatabase(read, () =>
-      db
-        .from("content_search_chunks")
-        .select(
-          "id, content_entity_id, chunk_type, ordinal, text:chunk_text, metadata",
-        )
-        .or(filter),
-    );
+    const { data, error } = await db
+      .from("content_search_chunks")
+      .select(
+        "id, content_entity_id, chunk_type, ordinal, text:chunk_text, metadata",
+      )
+      .or(filter);
+
+    if (error) {
+      throw error;
+    }
 
     rows.push(
       ...((data ?? []).map((row) => ({
@@ -154,14 +150,12 @@ export async function resolveSearchChunkContextsFromSearchChunks(
     }>;
     neighborRadius: number;
   },
-  read?: StorageReadOptions,
 ): Promise<
   Array<{
     match: HybridSearchChunkMatch;
     context: SearchChunkContext;
   }>
 > {
-  read?.signal?.throwIfAborted();
   const sourceContentEntityIds = [
     ...new Set(params.matches.map((match) => match.sourceContentEntityId)),
   ];
@@ -173,12 +167,14 @@ export async function resolveSearchChunkContextsFromSearchChunks(
     ids: sourceContentEntityIds,
     batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
     fetchByIds: async (batchIds) => {
-      const data = await readDatabase(read, () =>
-        db
-          .from("content_search_chunk_anchors")
-          .select("search_chunk_id, selector_content_entity_id, role, ordinal")
-          .in("selector_content_entity_id", batchIds),
-      );
+      const { data, error } = await db
+        .from("content_search_chunk_anchors")
+        .select("search_chunk_id, selector_content_entity_id, role, ordinal")
+        .in("selector_content_entity_id", batchIds);
+
+      if (error) {
+        throw error;
+      }
 
       return (data ?? []) as SearchChunkAnchorRow[];
     },
@@ -196,14 +192,16 @@ export async function resolveSearchChunkContextsFromSearchChunks(
     ids: matchedChunkIds,
     batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
     fetchByIds: async (batchIds) => {
-      const data = await readDatabase(read, () =>
-        db
-          .from("content_search_chunks")
-          .select(
-            "id, content_entity_id, chunk_type, ordinal, text:chunk_text, metadata",
-          )
-          .in("id", batchIds),
-      );
+      const { data, error } = await db
+        .from("content_search_chunks")
+        .select(
+          "id, content_entity_id, chunk_type, ordinal, text:chunk_text, metadata",
+        )
+        .in("id", batchIds);
+
+      if (error) {
+        throw error;
+      }
 
       return (data ?? []).map((row) => ({
         ...row,
@@ -230,7 +228,6 @@ export async function resolveSearchChunkContextsFromSearchChunks(
           chunks: matchedChunkRows,
           neighborRadius: params.neighborRadius,
         }),
-        read,
       )
     : [];
   const siblingChunksById = new Map(
@@ -246,14 +243,16 @@ export async function resolveSearchChunkContextsFromSearchChunks(
         ids: siblingChunkIds,
         batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
         fetchByIds: async (batchIds) => {
-          const data = await readDatabase(read, () =>
-            db
-              .from("content_search_chunk_anchors")
-              .select(
-                "search_chunk_id, selector_content_entity_id, role, ordinal",
-              )
-              .in("search_chunk_id", batchIds),
-          );
+          const { data, error } = await db
+            .from("content_search_chunk_anchors")
+            .select(
+              "search_chunk_id, selector_content_entity_id, role, ordinal",
+            )
+            .in("search_chunk_id", batchIds);
+
+          if (error) {
+            throw error;
+          }
 
           return (data ?? []) as SearchChunkAnchorRow[];
         },

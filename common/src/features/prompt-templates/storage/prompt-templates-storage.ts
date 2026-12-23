@@ -1,7 +1,5 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
+import { Effect } from "effect";
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
 import type { ClientStorageModuleDeps } from "@app/common/features/core/database/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
@@ -171,96 +169,84 @@ export class PromptTemplatesStorage {
     }
   }
 
-  async getPromptTemplates(
+  getPromptTemplates(
     userId: string,
     options?: PromptTemplateCollectionOptions,
-    read?: StorageReadOptions,
-  ): Promise<PromptTemplate[]> {
-    read?.signal?.throwIfAborted();
-    const rows = await this.getPromptTemplateRows(userId, options, read);
-    return rows
-      .filter((row) => row.deleted_at == null)
-      .map((row) => asPromptTemplate(row.data, row));
+  ): Effect.Effect<PromptTemplate[]> {
+    return this.getPromptTemplateRows(userId, options).pipe(
+      Effect.map((rows) =>
+        rows
+          .filter((row) => row.deleted_at == null)
+          .map((row) => asPromptTemplate(row.data, row)),
+      ),
+    );
   }
 
-  async getPromptTemplateRows(
+  private rowsQuery(userId: string) {
+    assertAuthenticatedUserId(userId);
+    return this.deps.storage
+      .from("user_prompt_templates")
+      .select("id, user_id, data, created_at, updated_at, deleted_at")
+      .eq("user_id", userId);
+  }
+
+  getPromptTemplateRows(
     userId: string,
     params?: {
       includeDeleted?: boolean;
       collectionId?: PromptTemplateCollectionId;
     },
-    read?: StorageReadOptions,
-  ): Promise<PromptTemplateStorageRow[]> {
-    read?.signal?.throwIfAborted();
-    assertAuthenticatedUserId(userId);
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_prompt_templates")
-        .select("id, user_id, data, created_at, updated_at, deleted_at")
-        .eq("user_id", userId),
-    );
-    if (!data) {
-      return [];
-    }
-    const rows = data as PromptTemplateStorageRow[];
-    const collectionId = params?.collectionId;
-    const filteredRows =
-      collectionId == null
-        ? rows
-        : rows.filter((row) => isPromptTemplateInCollection(row, collectionId));
-    return params?.includeDeleted === true
-      ? filteredRows
-      : filteredRows.filter((row) => row.deleted_at == null);
+  ): Effect.Effect<PromptTemplateStorageRow[]> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = yield* readDatabase(() => this.rowsQuery(userId));
+      if (!rows) return [];
+      const collectionId = params?.collectionId;
+      const filteredRows =
+        collectionId == null
+          ? rows
+          : rows.filter((row) =>
+              isPromptTemplateInCollection(row, collectionId),
+            );
+      return params?.includeDeleted === true
+        ? filteredRows
+        : filteredRows.filter((row) => row.deleted_at == null);
+    });
   }
 
-  async getPromptTemplateRowsUpdatedAfter(
+  getPromptTemplateRowsUpdatedAfter(
     userId: string,
     updatedAt: number,
-    read?: StorageReadOptions,
-  ): Promise<PromptTemplateStorageRow[]> {
-    read?.signal?.throwIfAborted();
-    assertAuthenticatedUserId(userId);
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("user_prompt_templates")
-        .select("id, user_id, data, created_at, updated_at, deleted_at")
-        .eq("user_id", userId)
+  ): Effect.Effect<PromptTemplateStorageRow[]> {
+    return readDatabase(() =>
+      this.rowsQuery(userId)
         .gt("updated_at", getNowIso(updatedAt))
         .order("updated_at", { ascending: true }),
-    );
-    if (!data) {
-      return [];
-    }
-    return data as PromptTemplateStorageRow[];
+    ).pipe(Effect.map((rows) => rows ?? []));
   }
 
-  async deletePromptTemplate(
+  deletePromptTemplate(
     userId: string,
     templateId: string,
     options?: PromptTemplateCollectionOptions,
-  ): Promise<void> {
-    assertAuthenticatedUserId(userId);
-    const collectionId =
-      options?.collectionId ?? DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID;
-    const rows = await this.getPromptTemplateRows(userId, {
-      includeDeleted: true,
-      collectionId,
-    });
-    if (!rows.some((row) => row.id === templateId)) {
-      return;
-    }
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const collectionId =
+        options?.collectionId ?? DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID;
+      const rows = yield* this.getPromptTemplateRows(userId, {
+        includeDeleted: true,
+        collectionId,
+      });
+      if (!rows.some((row) => row.id === templateId)) return;
 
-    const now = getNowIso();
-    const { error } = await this.deps.storage
-      .from("user_prompt_templates")
-      .update({
-        deleted_at: now,
-        updated_at: now,
-      })
-      .eq("user_id", userId)
-      .eq("id", templateId);
-    if (error) {
-      throw error;
-    }
+      const now = getNowIso();
+      const { error } = yield* Effect.promise(() =>
+        this.deps.storage
+          .from("user_prompt_templates")
+          .update({ deleted_at: now, updated_at: now })
+          .eq("user_id", userId)
+          .eq("id", templateId),
+      );
+      if (error) return yield* Effect.die(error);
+    });
   }
 }

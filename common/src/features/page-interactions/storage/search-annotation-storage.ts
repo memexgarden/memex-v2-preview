@@ -1,8 +1,4 @@
 import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
-import {
   type ContentEntity,
   type ContentReferences,
   type SearchResultNotePresence,
@@ -50,9 +46,7 @@ export async function loadSearchResultNotePresence(
     results: ContentEntity[];
     user_id: string;
   },
-  read?: StorageReadOptions,
 ): Promise<SearchResultNotePresenceByContentEntityId> {
-  read?.signal?.throwIfAborted();
   const resultContentIds = [
     ...new Set(
       params.results.map(getRequiredSearchResultContentId).filter(isUuidString),
@@ -62,12 +56,14 @@ export async function loadSearchResultNotePresence(
     return {};
   }
 
-  const data = await readDatabase(read, () =>
-    db.rpc("get_search_result_note_presence", {
-      p_result_content_entity_ids: resultContentIds,
-      p_user_id: params.user_id,
-    }),
-  );
+  const { data, error } = await db.rpc("get_search_result_note_presence", {
+    p_result_content_entity_ids: resultContentIds,
+    p_user_id: params.user_id,
+  });
+
+  if (error) {
+    throw error;
+  }
 
   const presenceByContentEntityId: SearchResultNotePresenceByContentEntityId =
     {};
@@ -97,15 +93,13 @@ export async function loadDirectSearchAnnotationReferences(
     user_id: string;
     projection?: SearchResultProjection;
   },
-  read?: StorageReadOptions,
 ): Promise<{
   referencedEntities: ContentEntity[];
   referencesByContentEntityId: NonNullable<
     ContentReferences["referencesByContentEntityId"]
   >;
 }> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId({ user_id: params.user_id });
+  const userId = await getUserId({ user_id: params.user_id });
   const resultIdsByContentId = new Map<string, string[]>();
   for (const entry of params.annotations) {
     if (!isUuidString(entry.contentEntityId)) {
@@ -127,15 +121,17 @@ export async function loadDirectSearchAnnotationReferences(
     };
   }
 
-  const rawRelationships = await readDatabase(read, () =>
-    db
-      .from("content_entities_relationships")
-      .select("source_id, target_id, relationship_type, created_at")
-      .in("source_id", annotationContentIds)
-      .eq("relationship_type", "reference")
-      .order("created_at", { ascending: true })
-      .order("target_id", { ascending: true }),
-  );
+  const { data: rawRelationships, error: relationshipsError } = await db
+    .from("content_entities_relationships")
+    .select("source_id, target_id, relationship_type, created_at")
+    .in("source_id", annotationContentIds)
+    .eq("relationship_type", "reference")
+    .order("created_at", { ascending: true })
+    .order("target_id", { ascending: true });
+
+  if (relationshipsError) {
+    throw relationshipsError;
+  }
 
   const relationships = (
     (rawRelationships ?? []) as ContentEntityRelationshipRow[]
@@ -156,15 +152,10 @@ export async function loadDirectSearchAnnotationReferences(
   const targetIds = [...new Set(relationships.map((row) => row.target_id))];
   const loadedTargetsById = new Map<string, ContentEntity>();
 
-  const libraryTargets = await getContentEntitiesByIds(
-    db,
-    targetIds,
-    {
-      user_id: userId,
-      includeSelectors: true,
-    },
-    read,
-  );
+  const libraryTargets = await getContentEntitiesByIds(db, targetIds, {
+    user_id: userId,
+    includeSelectors: true,
+  });
   for (const entity of libraryTargets) {
     if (!isChunkSelectorEntity(entity)) {
       loadedTargetsById.set(entity.id, entity);
@@ -175,14 +166,16 @@ export async function loadDirectSearchAnnotationReferences(
     (targetId) => !loadedTargetsById.has(targetId),
   );
   if (missingTargetIds.length > 0) {
-    const directRows = await readDatabase(read, () =>
-      db
-        .from("content_entities")
-        .select(
-          "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
-        )
-        .in("id", missingTargetIds),
-    );
+    const { data: directRows, error: directError } = await db
+      .from("content_entities")
+      .select(
+        "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
+      )
+      .in("id", missingTargetIds);
+
+    if (directError) {
+      throw directError;
+    }
 
     const directEntities: ContentEntity[] = [];
     for (const row of directRows ?? []) {
@@ -230,7 +223,6 @@ export async function loadDirectSearchAnnotationReferences(
         db,
         userId,
         directEntities,
-        read,
       );
       for (const entity of taggedDirectEntities) {
         loadedTargetsById.set(entity.id, entity);
@@ -304,15 +296,13 @@ export async function loadDirectSearchResultNoteReferences(
     includeNotes: boolean | { personal: boolean; social: boolean };
     projection?: SearchResultProjection;
   },
-  read?: StorageReadOptions,
 ): Promise<{
   referencedEntities: ContentEntity[];
   referencesByContentEntityId: NonNullable<
     ContentReferences["referencesByContentEntityId"]
   >;
 }> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId({ user_id: params.user_id });
+  const userId = await getUserId({ user_id: params.user_id });
   const resultIdsByContentId = new Map<string, string[]>();
   for (const entry of params.results) {
     if (!isUuidString(entry.contentEntityId)) {
@@ -350,13 +340,17 @@ export async function loadDirectSearchResultNoteReferences(
         const currentIndex = nextIndex;
         nextIndex += 1;
         const contentEntityId = uniqueContentIds[currentIndex];
-        const data = await readDatabase(read, () =>
-          db.rpc("memex_search_result_note_references", {
+        const { data, error } = await db.rpc(
+          "memex_search_result_note_references",
+          {
             p_user_id: userId,
             p_result_content_entity_id: contentEntityId,
             p_include_notes: params.includeNotes as CommonJson,
-          }),
+          },
         );
+        if (error) {
+          throw error;
+        }
         noteRowsByContentId.set(
           contentEntityId,
           (data ?? []) as Array<{

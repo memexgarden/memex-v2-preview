@@ -1,7 +1,3 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { App, TAbstractFile, TFile, Vault } from "obsidian";
 import { TFolder } from "obsidian";
 
@@ -11,17 +7,14 @@ export interface ObsidianVaultStorageInterface {
   getFile(path: string): TAbstractFile | null;
   isMarkdownFile(file: TAbstractFile): file is TFile;
   createFile(path: string, contents: string): Promise<TFile>;
-  readFile(file: TFile, read?: StorageReadOptions): Promise<string>;
+  readFile(file: TFile): Promise<string>;
   processFile(
     file: TFile,
     transform: (contents: string) => string,
   ): Promise<void>;
-  findMarkdownFile(
-    params: {
-      matches: (markdown: string) => boolean;
-    },
-    read?: StorageReadOptions,
-  ): Promise<TFile | null>;
+  findMarkdownFile(params: {
+    matches: (markdown: string) => boolean;
+  }): Promise<TFile | null>;
 }
 
 export class ObsidianVaultStorage implements ObsidianVaultStorageInterface {
@@ -68,8 +61,8 @@ export class ObsidianVaultStorage implements ObsidianVaultStorageInterface {
     return this.vault.create(path, contents);
   }
 
-  async readFile(file: TFile, read?: StorageReadOptions): Promise<string> {
-    return readStorage(read, () => this.vault.read(file));
+  async readFile(file: TFile): Promise<string> {
+    return this.vault.read(file);
   }
 
   async processFile(
@@ -79,15 +72,11 @@ export class ObsidianVaultStorage implements ObsidianVaultStorageInterface {
     await this.vault.process(file, transform);
   }
 
-  async findMarkdownFile(
-    params: {
-      matches: (markdown: string) => boolean;
-    },
-    read?: StorageReadOptions,
-  ): Promise<TFile | null> {
-    read?.signal?.throwIfAborted();
+  async findMarkdownFile(params: {
+    matches: (markdown: string) => boolean;
+  }): Promise<TFile | null> {
     for (const file of this.vault.getMarkdownFiles()) {
-      const markdown = await readStorage(read, () => this.vault.read(file));
+      const markdown = await this.vault.read(file);
       if (params.matches(markdown)) {
         return file;
       }

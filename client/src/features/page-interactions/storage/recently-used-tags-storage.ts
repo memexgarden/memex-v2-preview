@@ -1,11 +1,7 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 const RECENTLY_USED_TAGS_STORAGE_KEY = "lastUsedTags";
 
 export interface RecentlyUsedTagsStorageInterface {
-  getTagIds(read?: StorageReadOptions): Promise<string[]>;
+  getTagIds(): Promise<string[]>;
   setTagIds(tagIds: string[]): Promise<void>;
 }
 
@@ -16,10 +12,8 @@ export class RecentlyUsedTagsStorage implements RecentlyUsedTagsStorageInterface
     },
   ) {}
 
-  async getTagIds(read?: StorageReadOptions): Promise<string[]> {
-    const result = await readStorage(read, () =>
-      this.deps.storage.get(RECENTLY_USED_TAGS_STORAGE_KEY),
-    );
+  async getTagIds(): Promise<string[]> {
+    const result = await this.deps.storage.get(RECENTLY_USED_TAGS_STORAGE_KEY);
     const storedValue = result[RECENTLY_USED_TAGS_STORAGE_KEY];
     return Array.isArray(storedValue)
       ? storedValue.filter(

@@ -1,19 +1,12 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import type { CommonStorageModuleDeps } from "@app/common/features/core/database/types";
 
 export interface AIModelCatalogStorageInterface {
-  listAvailableOpenRouterModels(
-    options?: {
-      modelIds?: string[];
-      /** Only models that support tool calls, as AI chat requires. */
-      requireTools?: boolean;
-    },
-    read?: StorageReadOptions,
-  ): Promise<OpenRouterModelSummary[]>;
+  listAvailableOpenRouterModels(options?: {
+    modelIds?: string[];
+    /** Only models that support tool calls, as AI chat requires. */
+    requireTools?: boolean;
+  }): Promise<OpenRouterModelSummary[]>;
 }
 
 type OpenRouterModelCatalogRpcRow = {
@@ -38,14 +31,10 @@ export class AIModelCatalogStorage implements AIModelCatalogStorageInterface {
     private readonly deps: Pick<CommonStorageModuleDeps, "storage">,
   ) {}
 
-  async listAvailableOpenRouterModels(
-    options?: {
-      modelIds?: string[];
-      requireTools?: boolean;
-    },
-    read?: StorageReadOptions,
-  ): Promise<OpenRouterModelSummary[]> {
-    read?.signal?.throwIfAborted();
+  async listAvailableOpenRouterModels(options?: {
+    modelIds?: string[];
+    requireTools?: boolean;
+  }): Promise<OpenRouterModelSummary[]> {
     const modelIds = options?.modelIds ?? [];
     const functionName =
       modelIds.length > 0
@@ -54,17 +43,13 @@ export class AIModelCatalogStorage implements AIModelCatalogStorageInterface {
     const toolFilter = options?.requireTools ? { p_require_tools: true } : {};
     const result =
       modelIds.length > 0
-        ? await readStorage(read, () =>
-            this.deps.storage.rpc("get_openrouter_models_by_ids", {
-              p_model_ids: modelIds,
-              ...toolFilter,
-            }),
-          )
-        : await readStorage(read, () =>
-            this.deps.storage.rpc(
-              "list_available_openrouter_models",
-              toolFilter,
-            ),
+        ? await this.deps.storage.rpc("get_openrouter_models_by_ids", {
+            p_model_ids: modelIds,
+            ...toolFilter,
+          })
+        : await this.deps.storage.rpc(
+            "list_available_openrouter_models",
+            toolFilter,
           );
 
     if (result.error) {
@@ -105,7 +90,6 @@ function createModelCatalogRpcError(
     messageParts.length > 0
       ? messageParts.join(" ")
       : `Failed to fetch OpenRouter models via ${functionName}.`,
-    { cause: error },
   );
 }
 

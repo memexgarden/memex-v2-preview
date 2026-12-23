@@ -1,8 +1,3 @@
-import {
-  readDatabase,
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { MediaTranscription } from "../types";
 import type { CommonStorageModuleDeps } from "../../core/database/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
@@ -53,17 +48,15 @@ export class MediaTranscriptionStorage {
     }
   }
 
-  async getTranscription(
-    id: string,
-    read?: StorageReadOptions,
-  ): Promise<MediaTranscription | null> {
-    const data = await readDatabase(read, () =>
-      this.deps.storage
-        .from("media_transcriptions")
-        .select("data")
-        .eq("id", id)
-        .maybeSingle(),
-    );
+  async getTranscription(id: string): Promise<MediaTranscription | null> {
+    const { data, error } = await this.deps.storage
+      .from("media_transcriptions")
+      .select("data")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) {
+      throw error;
+    }
     if (!data) {
       return null;
     }
@@ -72,7 +65,7 @@ export class MediaTranscriptionStorage {
 
   async findTranscriptionByIdentifiers(
     identifiers: string[],
-    requestOptions?: StorageReadOptions,
+    requestOptions?: { signal?: AbortSignal },
   ): Promise<MediaTranscription[]> {
     const signal = requestOptions?.signal;
     signal?.throwIfAborted();
@@ -80,7 +73,7 @@ export class MediaTranscriptionStorage {
       .from("media_transcriptions")
       .select("data")
       .overlaps("identifiers", identifiers);
-    const { data, error } = await readStorage(requestOptions, () => query);
+    const { data, error } = await (signal ? query.abortSignal(signal) : query);
     signal?.throwIfAborted();
     if (error) {
       throw error;

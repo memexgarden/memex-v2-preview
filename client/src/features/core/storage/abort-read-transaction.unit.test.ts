@@ -1,3 +1,4 @@
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { LOCAL_LANDING_DEMO_OWNER_USER_ID as userId } from "@app/common/features/demo-mode/types";
 import { PromptTemplatesIndexedDbStorage } from "@/features/prompt-templates/storage/prompt-templates-indexed-db-storage";
 import { describe, expect, it, vi } from "vitest";
@@ -24,7 +25,7 @@ describe("IndexedDB read cancellation", () => {
     const owner = new AbortController();
     owner.abort();
     await expect(
-      storage.getRowsForUser(userId, { signal: owner.signal }),
+      runRpcRead(storage.getRowsForUser(userId), owner.signal),
     ).rejects.toBe(owner.signal.reason);
     expect(getIndexedDBFactory).not.toHaveBeenCalled();
   });

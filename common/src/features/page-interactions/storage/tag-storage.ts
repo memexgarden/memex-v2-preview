@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { TagType } from "@app/common/features/content-tags/types";
 import type { CreateResult } from "@app/common/features/core/database/types";
@@ -42,17 +38,18 @@ function getOrdinaryTagNameConflictMessage(name: string): string {
 async function getOrdinaryTagsForUser(
   db: CommonDataClient,
   userId: string,
-  read?: StorageReadOptions,
 ): Promise<TagEntity[]> {
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_tags")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("type", "tag")
-      .is("special_type", null)
-      .is("tag_type", null),
-  );
+  const { data, error } = await db
+    .from("user_tags")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("type", "tag")
+    .is("special_type", null)
+    .is("tag_type", null);
+
+  if (error) {
+    throw error;
+  }
 
   return (data ?? []).map((row) => mapTagRowToEntity(row));
 }
@@ -62,15 +59,13 @@ export async function findOrdinaryTagByName(
   userId: string,
   name: string,
   options?: { excludeId?: string },
-  read?: StorageReadOptions,
 ): Promise<TagEntity | undefined> {
-  read?.signal?.throwIfAborted();
   const lookupKey = getOrdinaryTagLookupKey(name);
   if (!lookupKey.length) {
     return undefined;
   }
 
-  const ordinaryTags = await getOrdinaryTagsForUser(db, userId, read);
+  const ordinaryTags = await getOrdinaryTagsForUser(db, userId);
   return ordinaryTags.find(
     (tag) =>
       tag.id !== options?.excludeId &&
@@ -82,9 +77,7 @@ export async function findOrdinaryTagsByNames(
   db: CommonDataClient,
   userId: string,
   names: string[],
-  read?: StorageReadOptions,
 ): Promise<Map<string, TagEntity>> {
-  read?.signal?.throwIfAborted();
   const lookupKeys = new Set(
     names
       .map((name) => getOrdinaryTagLookupKey(name))
@@ -94,7 +87,7 @@ export async function findOrdinaryTagsByNames(
     return new Map();
   }
 
-  const ordinaryTags = await getOrdinaryTagsForUser(db, userId, read);
+  const ordinaryTags = await getOrdinaryTagsForUser(db, userId);
   const resolved = new Map<string, TagEntity>();
   for (const tag of ordinaryTags) {
     const lookupKey = getOrdinaryTagLookupKey(tag.name);

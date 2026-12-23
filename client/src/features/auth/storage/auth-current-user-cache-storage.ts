@@ -1,7 +1,3 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import type { UserDoc } from "@app/common/features/users/types";
 export type CachedCurrentUserRecord = {
@@ -10,12 +6,8 @@ export type CachedCurrentUserRecord = {
 const CURRENT_USER_CACHE_KEY = "memex-auth-current-user-cache-v1";
 export class AuthCurrentUserCacheStorage {
   constructor(private readonly deps: { storage: BrowserStorageArea }) {}
-  async get(
-    read?: StorageReadOptions,
-  ): Promise<CachedCurrentUserRecord | null> {
-    const values = await readStorage(read, () =>
-      this.deps.storage.get(CURRENT_USER_CACHE_KEY),
-    );
+  async get(): Promise<CachedCurrentUserRecord | null> {
+    const values = await this.deps.storage.get(CURRENT_USER_CACHE_KEY);
     return (
       (values[CURRENT_USER_CACHE_KEY] as CachedCurrentUserRecord | undefined) ??
       null

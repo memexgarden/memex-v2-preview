@@ -1,8 +1,3 @@
-import {
-  readDatabase,
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type {
   AnnotationEntity,
   ContentReferences,
@@ -31,17 +26,11 @@ export async function getNotesWithReferencesForLibraryEntry(
   db: CommonDataClient,
   userId: string,
   targetLibraryId: string,
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
-  read?.signal?.throwIfAborted();
-  const targetContentId = await resolveContentEntityIdForUser(
-    db,
-    {
-      userId,
-      idOrContentId: targetLibraryId,
-    },
-    read,
-  );
+  const targetContentId = await resolveContentEntityIdForUser(db, {
+    userId,
+    idOrContentId: targetLibraryId,
+  });
   if (!targetContentId) {
     return { contentEntities: [], tagEntities: [] };
   }
@@ -50,30 +39,24 @@ export async function getNotesWithReferencesForLibraryEntry(
     { data: outgoingRows, error: outgoingRowsError },
     { data: incomingRows, error: incomingRowsError },
   ] = await Promise.all([
-    readStorage(read, () =>
-      db
-        .from("content_entities_relationships")
-        .select("target_id")
-        .eq("source_id", targetContentId),
-    ),
-    readStorage(read, () =>
-      db
-        .from("content_entities_relationships")
-        .select("source_id")
-        .eq("target_id", targetContentId),
-    ),
+    db
+      .from("content_entities_relationships")
+      .select("target_id")
+      .eq("source_id", targetContentId),
+    db
+      .from("content_entities_relationships")
+      .select("source_id")
+      .eq("target_id", targetContentId),
   ]);
 
   if (outgoingRowsError) {
     throw new Error(
       `Failed to load note references: ${outgoingRowsError.message}`,
-      { cause: outgoingRowsError },
     );
   }
   if (incomingRowsError) {
     throw new Error(
       `Failed to load reverse note references: ${incomingRowsError.message}`,
-      { cause: incomingRowsError },
     );
   }
 
@@ -82,7 +65,6 @@ export async function getNotesWithReferencesForLibraryEntry(
     [targetContentId],
     userId,
     { includeGlobalSelectors: false },
-    read,
   );
   const directSelectorEntities = Object.values(
     directSelectorsByTarget[targetContentId] ?? {},
@@ -108,10 +90,7 @@ export async function getNotesWithReferencesForLibraryEntry(
   }
 
   const annotationEntities = (
-    await getContentEntitiesByRpc(db, userId, annotationIds, {
-      contentTypes: ["annotation"],
-      read,
-    })
+    await getContentEntitiesByRpc(db, userId, annotationIds, ["annotation"])
   ).filter(
     (entity): entity is AnnotationEntity => entity.type === "annotation",
   );
@@ -124,7 +103,6 @@ export async function getNotesWithReferencesForLibraryEntry(
     await getReferenceContentIdsByLibraryIds(
       db,
       annotationEntities.map((annotation) => annotation.id),
-      read,
     );
   const referencedContentIds = Array.from(
     new Set(
@@ -141,10 +119,13 @@ export async function getNotesWithReferencesForLibraryEntry(
 
   const referencedEntities =
     referencedContentIds.length > 0
-      ? await getContentEntitiesByRpc(db, userId, referencedContentIds, {
-          includeSelectors: true,
-          read,
-        })
+      ? await getContentEntitiesByRpc(
+          db,
+          userId,
+          referencedContentIds,
+          undefined,
+          true,
+        )
       : [];
   const pageLoadReferencedEntities = referencedEntities.filter(
     (entity) =>
@@ -206,7 +187,7 @@ export async function getNotesWithReferencesForLibraryEntry(
 
   const tagEntities =
     tagIds.length > 0
-      ? await getTagEntities(db, tagIds, { user_id: userId }, read)
+      ? await getTagEntities(db, tagIds, { user_id: userId })
       : [];
 
   return {
@@ -232,35 +213,24 @@ export async function getAnnotationRepliesForLibraryEntry(
   db: CommonDataClient,
   userId: string,
   parentAnnotationId: string,
-  read?: StorageReadOptions,
 ): Promise<ContentReferences> {
-  read?.signal?.throwIfAborted();
-  const parentContentId = await resolveContentEntityIdForUser(
-    db,
-    {
-      userId,
-      idOrContentId: parentAnnotationId,
-    },
-    read,
-  );
+  const parentContentId = await resolveContentEntityIdForUser(db, {
+    userId,
+    idOrContentId: parentAnnotationId,
+  });
   if (!parentContentId) {
     return { contentEntities: [], tagEntities: [] };
   }
 
-  const { data: incomingRows, error: incomingRowsError } = await readStorage(
-    read,
-    () =>
-      db
-        .from("content_entities_relationships")
-        .select("source_id")
-        .eq("target_id", parentContentId)
-        .eq("relationship_type", "reply"),
-  );
+  const { data: incomingRows, error: incomingRowsError } = await db
+    .from("content_entities_relationships")
+    .select("source_id")
+    .eq("target_id", parentContentId)
+    .eq("relationship_type", "reply");
 
   if (incomingRowsError) {
     throw new Error(
       `Failed to load annotation replies: ${incomingRowsError.message}`,
-      { cause: incomingRowsError },
     );
   }
 
@@ -284,15 +254,17 @@ export async function getAnnotationRepliesForLibraryEntry(
     ids: replySourceIds,
     batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
     fetchByIds: async (batchIds) => {
-      const data = await readDatabase(read, () =>
-        db
-          .from("content_entities")
-          .select(
-            "id, type, user_id, metadata, lifecycle_status, created_at, updated_at",
-          )
-          .eq("type", "annotation")
-          .in("id", batchIds),
-      );
+      const { data, error } = await db
+        .from("content_entities")
+        .select(
+          "id, type, user_id, metadata, lifecycle_status, created_at, updated_at",
+        )
+        .eq("type", "annotation")
+        .in("id", batchIds);
+
+      if (error) {
+        throw error;
+      }
 
       return data ?? [];
     },
@@ -325,7 +297,6 @@ export async function getAnnotationRepliesForLibraryEntry(
     await getReferenceContentIdsByLibraryIds(
       db,
       replyAnnotationEntities.map((annotation) => annotation.id),
-      read,
     );
   const replyAnnotationIds = new Set(
     replyAnnotationEntities.map((annotation) => annotation.id),
@@ -344,10 +315,13 @@ export async function getAnnotationRepliesForLibraryEntry(
 
   const referencedEntities =
     referencedContentIds.length > 0
-      ? await getContentEntitiesByRpc(db, userId, referencedContentIds, {
-          includeSelectors: true,
-          read,
-        })
+      ? await getContentEntitiesByRpc(
+          db,
+          userId,
+          referencedContentIds,
+          undefined,
+          true,
+        )
       : [];
   const pageLoadReferencedEntities = referencedEntities.filter(
     (entity) =>
@@ -406,7 +380,7 @@ export async function getAnnotationRepliesForLibraryEntry(
 
   const tagEntities =
     tagIds.length > 0
-      ? await getTagEntities(db, tagIds, { user_id: userId }, read)
+      ? await getTagEntities(db, tagIds, { user_id: userId })
       : [];
 
   return {

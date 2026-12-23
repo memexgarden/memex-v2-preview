@@ -1,8 +1,3 @@
-import { abortReadTransaction } from "@/features/core/storage/abort-read-transaction";
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   CachedContentViewerFile,
@@ -78,49 +73,37 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
     });
   }
 
-  async getFile(
-    cacheKeys: string[],
-    read?: StorageReadOptions,
-  ): Promise<CachedContentViewerFile | null> {
-    read?.signal?.throwIfAborted();
+  async getFile(cacheKeys: string[]): Promise<CachedContentViewerFile | null> {
     try {
-      const db = await readStorage(read, () => this.getDB());
+      const db = await this.getDB();
       for (const cacheKey of cacheKeys) {
-        const cached = await readStorage(
-          read,
-          () =>
-            new Promise<CachedContentViewerFile | null>((resolve, reject) => {
-              const transaction = db.transaction(
-                this.storeName,
-                read?.signal ? "readonly" : "readwrite",
-              );
-              abortReadTransaction(transaction, read?.signal);
-              const store = transaction.objectStore(this.storeName);
-              const request = store.get(cacheKey);
-              let file: CachedContentViewerFile | null = null;
+        const cached = await new Promise<CachedContentViewerFile | null>(
+          (resolve, reject) => {
+            const transaction = db.transaction(this.storeName, "readwrite");
+            const store = transaction.objectStore(this.storeName);
+            const request = store.get(cacheKey);
+            let file: CachedContentViewerFile | null = null;
 
-              request.onsuccess = () => {
-                const cached = request.result as
-                  CachedContentViewerFile | undefined;
-                if (cached) {
-                  file = {
-                    ...cached,
-                    bytes: normalizeCachedBytes(cached.bytes),
-                    lastAccessed: read?.signal
-                      ? cached.lastAccessed
-                      : Date.now(),
-                  };
-                  if (!read?.signal) store.put(file);
-                }
-              };
+            request.onsuccess = () => {
+              const cached = request.result as
+                CachedContentViewerFile | undefined;
+              if (cached) {
+                file = {
+                  ...cached,
+                  bytes: normalizeCachedBytes(cached.bytes),
+                  lastAccessed: Date.now(),
+                };
+                store.put(file);
+              }
+            };
 
-              transaction.oncomplete = () => {
-                resolve(file);
-              };
-              transaction.onabort = () => {
-                reject(transaction.error);
-              };
-            }),
+            transaction.oncomplete = () => {
+              resolve(file);
+            };
+            transaction.onabort = () => {
+              reject(transaction.error);
+            };
+          },
         );
 
         if (cached) {
@@ -128,7 +111,6 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
         }
       }
     } catch (error) {
-      read?.signal?.throwIfAborted();
       if (!this.isIndexedDBUnavailableError(error)) {
         this.deps.logger.error("Error getting cached content file", {
           error,

@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import { type SearchChunkAnchorRow } from "./search-chunk-window-storage";
@@ -21,9 +17,7 @@ export type AgentSourceContentBlock = {
 export async function getAgentSourceContentBlocks(
   db: CommonDataClient,
   contentEntityId: string,
-  read?: StorageReadOptions,
 ): Promise<AgentSourceContentBlock[]> {
-  read?.signal?.throwIfAborted();
   const pageSize = 100;
   const blocks: AgentSourceContentBlock[] = [];
   let currentStrategyVersion: number | undefined;
@@ -41,9 +35,8 @@ export async function getAgentSourceContentBlocks(
     if (currentStrategyVersion != null) {
       query.eq("strategy_version", currentStrategyVersion);
     }
-    const data = await readDatabase(read, () =>
-      query.range(offset, offset + pageSize - 1),
-    );
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
+    if (error) throw error;
 
     currentStrategyVersion ??= data?.[0]?.strategy_version;
     if (currentStrategyVersion == null) {
@@ -56,12 +49,7 @@ export async function getAgentSourceContentBlocks(
       .map((row) => ({ ...row, text: requireSearchChunkText(row) }));
     if (chunks.length === 0) break;
     blocks.push(
-      ...(await getAgentSourceBlocksForChunkPage(
-        db,
-        contentEntityId,
-        chunks,
-        read,
-      )),
+      ...(await getAgentSourceBlocksForChunkPage(db, contentEntityId, chunks)),
     );
     offset += chunks.length;
   }
@@ -72,9 +60,7 @@ async function getAgentSourceBlocksForChunkPage(
   db: CommonDataClient,
   contentEntityId: string,
   chunks: AgentSourceSearchChunkRow[],
-  read?: StorageReadOptions,
 ): Promise<AgentSourceContentBlock[]> {
-  read?.signal?.throwIfAborted();
   if (chunks.some((chunk) => !chunk.text.trim())) {
     throw new Error(
       `Full content is unavailable for ${contentEntityId}: a persisted block has no text`,
@@ -82,13 +68,15 @@ async function getAgentSourceBlocksForChunkPage(
   }
 
   const chunkIds = chunks.map((chunk) => chunk.id);
-  const storedAnchors = await readDatabase(read, () =>
-    db
-      .from("content_search_chunk_anchors")
-      .select("search_chunk_id, selector_content_entity_id, role, ordinal")
-      .in("search_chunk_id", chunkIds)
-      .eq("role", "primary"),
-  );
+  const { data: storedAnchors, error: storedAnchorsError } = await db
+    .from("content_search_chunk_anchors")
+    .select("search_chunk_id, selector_content_entity_id, role, ordinal")
+    .in("search_chunk_id", chunkIds)
+    .eq("role", "primary");
+
+  if (storedAnchorsError) {
+    throw storedAnchorsError;
+  }
 
   const primaryAnchorByChunkId = new Map<string, string>();
   for (const anchor of (storedAnchors ?? []) as SearchChunkAnchorRow[]) {
@@ -114,13 +102,15 @@ async function getAgentSourceBlocksForChunkPage(
   const selectorIds = chunks.map((chunk) =>
     primaryAnchorByChunkId.get(chunk.id)!,
   );
-  const storedSelectors = await readDatabase(read, () =>
-    db
-      .from("content_entities")
-      .select("id")
-      .in("id", selectorIds)
-      .eq("type", "selector"),
-  );
+  const { data: storedSelectors, error: storedSelectorsError } = await db
+    .from("content_entities")
+    .select("id")
+    .in("id", selectorIds)
+    .eq("type", "selector");
+
+  if (storedSelectorsError) {
+    throw storedSelectorsError;
+  }
 
   const selectorsById = new Map(
     (storedSelectors ?? []).map((row) => [row.id, row]),
@@ -134,13 +124,14 @@ async function getAgentSourceBlocksForChunkPage(
     );
   }
 
-  const selectorTargetRows = await readDatabase(read, () =>
-    db
-      .from("content_entities_relationships")
-      .select("source_id, target_id")
-      .in("source_id", selectorIds)
-      .eq("relationship_type", "chunks"),
-  );
+  const { data: selectorTargetRows, error: selectorTargetsError } = await db
+    .from("content_entities_relationships")
+    .select("source_id, target_id")
+    .in("source_id", selectorIds)
+    .eq("relationship_type", "chunks");
+  if (selectorTargetsError) {
+    throw selectorTargetsError;
+  }
   const targetIdBySelectorId = new Map<string, string>();
   for (const row of selectorTargetRows ?? []) {
     if (targetIdBySelectorId.has(row.source_id)) {

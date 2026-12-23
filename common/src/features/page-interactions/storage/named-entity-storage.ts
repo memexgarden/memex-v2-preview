@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type {
@@ -100,9 +96,7 @@ export async function getNamedEntityFilterOptions(
     cursor?: NamedEntityFilterCursor;
     namedEntityIds?: string[];
   },
-  read?: StorageReadOptions,
 ): Promise<NamedEntityFilterOptionsPage> {
-  read?.signal?.throwIfAborted();
   const normalizedQuery =
     typeof params.query === "string"
       ? normalizeNamedEntityText(params.query)
@@ -115,16 +109,20 @@ export async function getNamedEntityFilterOptions(
     rpc: DynamicDatabaseRpc;
   };
   const limit = params.limit ?? 50;
-  const data = await readDatabase(read, () =>
-    storage.rpc("search_named_entity_filter_options", {
+  const { data, error } = await storage.rpc(
+    "search_named_entity_filter_options",
+    {
       p_user_id: params.user_id,
       p_query: normalizedQuery,
       p_limit: limit + 1,
       p_cursor_association_count: params.cursor?.associationCount ?? null,
       p_cursor_named_entity_id: params.cursor?.namedEntityId ?? null,
       p_named_entity_ids: params.namedEntityIds ?? null,
-    }),
+    },
   );
+  if (error) {
+    throw error;
+  }
 
   const rows = (data ?? []) as NamedEntityFilterOptionRow[];
   const options = rows.slice(0, limit).map((row) => ({
@@ -152,20 +150,19 @@ export async function getWebDomainFilterOptions(
     limit?: number;
     offset?: number;
   },
-  read?: StorageReadOptions,
 ): Promise<string[]> {
-  read?.signal?.throwIfAborted();
   const storage = db as typeof db & {
     rpc: DynamicDatabaseRpc;
   };
-  const data = await readDatabase(read, () =>
-    storage.rpc("search_user_web_domains", {
-      p_user_id: params.user_id,
-      p_query: params.query ?? "",
-      p_limit: params.limit ?? 50,
-      p_offset: params.offset ?? 0,
-    }),
-  );
+  const { data, error } = await storage.rpc("search_user_web_domains", {
+    p_user_id: params.user_id,
+    p_query: params.query ?? "",
+    p_limit: params.limit ?? 50,
+    p_offset: params.offset ?? 0,
+  });
+  if (error) {
+    throw error;
+  }
   return ((data ?? []) as Array<{ domain: string }>).map((row) => row.domain);
 }
 
@@ -181,9 +178,7 @@ export async function getContentIdsForNamedEntityFilter(
     namedEntityIds: string[];
     withinContentEntityIds?: string[];
   },
-  read?: StorageReadOptions,
 ): Promise<string[]> {
-  read?.signal?.throwIfAborted();
   const namedEntityIds = Array.from(new Set(params.namedEntityIds));
   if (namedEntityIds.length === 0) {
     return [];
@@ -196,13 +191,18 @@ export async function getContentIdsForNamedEntityFilter(
     rpc: DynamicDatabaseRpc;
   };
   // One array value, so the REST row limit does not cut the result.
-  const data = await readDatabase(read, () =>
-    storage.rpc("memex_get_named_entity_content_ids", {
+  const { data, error } = await storage.rpc(
+    "memex_get_named_entity_content_ids",
+    {
       p_user_id: params.user_id,
       p_named_entity_ids: namedEntityIds,
       p_content_entity_ids: params.withinContentEntityIds,
-    }),
+    },
   );
+
+  if (error) {
+    throw error;
+  }
 
   return (data ?? []) as string[];
 }
@@ -213,9 +213,7 @@ export async function getNamedEntityAssociationsForContent(
     user_id: string;
     contentEntityIds: string[];
   },
-  read?: StorageReadOptions,
 ): Promise<Record<string, NamedEntityAssociation[]>> {
-  read?.signal?.throwIfAborted();
   const contentEntityIds = Array.from(new Set(params.contentEntityIds));
   if (contentEntityIds.length === 0) {
     return {};
@@ -223,12 +221,15 @@ export async function getNamedEntityAssociationsForContent(
 
   const from: DynamicDatabaseFrom = (relation) =>
     db.from(relation as never) as never;
-  const libraryRows = await readDatabase(read, () =>
-    from("user_content_entities")
-      .select("id, content_id")
-      .eq("user_id", params.user_id)
-      .in("content_id", contentEntityIds),
-  );
+  const { data: libraryRows, error: libraryError } = await from(
+    "user_content_entities",
+  )
+    .select("id, content_id")
+    .eq("user_id", params.user_id)
+    .in("content_id", contentEntityIds);
+  if (libraryError) {
+    throw libraryError;
+  }
 
   const visibleContentIds = new Set<string>();
   for (const row of (libraryRows ?? []) as Array<Record<string, unknown>>) {
@@ -240,13 +241,17 @@ export async function getNamedEntityAssociationsForContent(
     return {};
   }
 
-  const associationRows = await readDatabase(read, () =>
-    from("content_entity_named_entities")
-      .select(
-        "content_entity_id, named_entity_id, extraction_certainty, evidence_count, named_entities!inner(id, canonical_name, kind, description, disambiguation_hint)",
-      )
-      .in("content_entity_id", [...visibleContentIds]),
-  );
+  const { data: associationRows, error: associationError } = await from(
+    "content_entity_named_entities",
+  )
+    .select(
+      "content_entity_id, named_entity_id, extraction_certainty, evidence_count, named_entities!inner(id, canonical_name, kind, description, disambiguation_hint)",
+    )
+    .in("content_entity_id", [...visibleContentIds]);
+
+  if (associationError) {
+    throw associationError;
+  }
 
   const rows = (associationRows ?? []) as ContentNamedEntityRow[];
   if (rows.length === 0) {
@@ -344,9 +349,7 @@ export async function resolveNamedEntityScopedContentEntityIds(
     /** Only these content items are checked for the named entities. */
     withinContentEntityIds?: string[];
   },
-  read?: StorageReadOptions,
 ): Promise<string[]> {
-  read?.signal?.throwIfAborted();
   const explicitContentEntityIds = params.filters?.contentEntityIds ?? [];
   const namedEntityIds = params.filters?.namedEntityIds ?? [];
 
@@ -354,15 +357,11 @@ export async function resolveNamedEntityScopedContentEntityIds(
     return explicitContentEntityIds;
   }
 
-  const namedEntityContentIds = await getContentIdsForNamedEntityFilter(
-    db,
-    {
-      user_id: params.user_id,
-      namedEntityIds,
-      withinContentEntityIds: params.withinContentEntityIds,
-    },
-    read,
-  );
+  const namedEntityContentIds = await getContentIdsForNamedEntityFilter(db, {
+    user_id: params.user_id,
+    namedEntityIds,
+    withinContentEntityIds: params.withinContentEntityIds,
+  });
 
   if (namedEntityContentIds.length === 0) {
     return [EMPTY_CONTENT_ENTITY_FILTER_SENTINEL];

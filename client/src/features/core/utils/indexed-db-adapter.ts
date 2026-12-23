@@ -1,8 +1,5 @@
+import { Effect } from "effect";
 import { abortReadTransaction } from "@/features/core/storage/abort-read-transaction";
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 
 const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
 
@@ -152,32 +149,38 @@ export class IndexedDbAdapter {
     );
   }
 
-  private async readStore<T>(
+  private readStore<T>(
     storeName: string,
-    read: StorageReadOptions | undefined,
-    start: (store: IDBObjectStore) => Promise<T>,
-  ): Promise<T> {
-    const db = await readStorage(read, () => this.open());
-    return readStorage(read, () => {
-      const transaction = db.transaction(storeName, "readonly");
-      abortReadTransaction(transaction, read?.signal);
-      return start(transaction.objectStore(storeName));
+    read: (store: IDBObjectStore, signal: AbortSignal) => PromiseLike<T>,
+  ): Effect.Effect<T, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // Opening a connection can be shared with another read or a write.
+      const db = yield* Effect.tryPromise({
+        try: () => this.open(),
+        catch: (error) => error,
+      });
+      return yield* Effect.tryPromise({
+        try: (signal) => {
+          const transaction = db.transaction(storeName, "readonly");
+          abortReadTransaction(transaction, signal);
+          return read(transaction.objectStore(storeName), signal);
+        },
+        catch: (error) => error,
+      });
     });
   }
 
-  async get<T>(
+  get<T>(
     storeName: string,
     key: IDBValidKey,
-    read?: StorageReadOptions,
-  ): Promise<T | null> {
-    const result = await this.readStore(storeName, read, (store) =>
+  ): Effect.Effect<T | null, unknown> {
+    return this.readStore(storeName, (store) =>
       IndexedDbAdapter.requestToPromise<T | undefined>(store.get(key)),
-    );
-    return result ?? null;
+    ).pipe(Effect.map((value) => value ?? null));
   }
 
-  getAll<T>(storeName: string, read?: StorageReadOptions): Promise<T[]> {
-    return this.readStore(storeName, read, (store) =>
+  getAll<T>(storeName: string): Effect.Effect<T[], unknown> {
+    return this.readStore(storeName, (store) =>
       IndexedDbAdapter.requestToPromise<T[]>(store.getAll()),
     );
   }
@@ -226,27 +229,25 @@ export class IndexedDbAdapter {
     await IndexedDbAdapter.transactionDone(transaction);
   }
 
-  count(storeName: string, read?: StorageReadOptions): Promise<number> {
-    return this.readStore(storeName, read, (store) =>
+  count(storeName: string): Effect.Effect<number, unknown> {
+    return this.readStore(storeName, (store) =>
       IndexedDbAdapter.requestToPromise(store.count()),
     );
   }
 
   getAllFromIndex<T>(
     options: IndexedDbIndexCursorOptions,
-    read?: StorageReadOptions,
-  ): Promise<T[]> {
-    return this.readStore(options.storeName, read, (store) => {
+  ): Effect.Effect<T[], unknown> {
+    return this.readStore(options.storeName, (store, signal) => {
       const index = store.index(options.indexName);
       const request = index.openCursor(
         options.query ?? null,
         options.direction,
       );
       const results: T[] = [];
-
       return new Promise<T[]>((resolve, reject) => {
         request.onsuccess = () => {
-          if (read?.signal?.aborted) return;
+          if (signal.aborted) return;
           const cursor = request.result;
           if (!cursor || results.length >= (options.limit ?? Infinity)) {
             resolve(results);
@@ -268,17 +269,11 @@ export class IndexedDbAdapter {
     });
   }
 
-  async getFirstFromIndex<T>(
+  getFirstFromIndex<T>(
     options: Omit<IndexedDbIndexCursorOptions, "limit">,
-    read?: StorageReadOptions,
-  ): Promise<T | null> {
-    const results = await this.getAllFromIndex<T>(
-      {
-        ...options,
-        limit: 1,
-      },
-      read,
+  ): Effect.Effect<T | null, unknown> {
+    return this.getAllFromIndex<T>({ ...options, limit: 1 }).pipe(
+      Effect.map((results) => results[0] ?? null),
     );
-    return results[0] ?? null;
   }
 }

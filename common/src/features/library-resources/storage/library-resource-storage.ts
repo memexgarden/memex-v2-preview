@@ -1,7 +1,3 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type {
   LibraryResourceSnapshot,
   ListLibraryResourcesInput,
@@ -62,18 +58,17 @@ export class LibraryResourceStorage {
   async listResources(
     currentUserId: string | null,
     input: ListLibraryResourcesInput = {},
-    read?: StorageReadOptions,
   ): Promise<LibraryResourceSnapshot> {
-    read?.signal?.throwIfAborted();
     const scope = input.scope ?? { type: "currentUser" as const };
     if (scope.type === "currentUser") {
       assertCurrentUserScopeAuthenticated(currentUserId);
     }
 
-    const { data, error } = await readStorage(read, () =>
-      this.deps.storage.rpc("list_library_resources", {
+    const { data, error } = await this.deps.storage.rpc(
+      "list_library_resources",
+      {
         p_scope: libraryResourcesScopeToJson(input.scope),
-      }),
+      },
     );
 
     if (error) {

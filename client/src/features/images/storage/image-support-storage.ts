@@ -1,8 +1,3 @@
-import { abortReadTransaction } from "@/features/core/storage/abort-read-transaction";
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { getUploadLimitError } from "@app/common/features/core/utils/instance/upload-limit-error";
 export interface CachedImage {
@@ -75,32 +70,23 @@ export class ImageSupportStorage {
     });
   }
 
-  async getCachedImage(
-    url: string,
-    read?: StorageReadOptions,
-  ): Promise<CachedImage | null> {
+  async getCachedImage(url: string): Promise<CachedImage | null> {
     try {
-      const db = await readStorage(read, () => this.getDB());
-      return await readStorage(
-        read,
-        () =>
-          new Promise<CachedImage | null>((resolve, reject) => {
-            const transaction = db.transaction(this.storeName, "readonly");
-            abortReadTransaction(transaction, read?.signal);
-            const store = transaction.objectStore(this.storeName);
-            const request = store.get(url);
+      const db = await this.getDB();
+      return await new Promise<CachedImage | null>((resolve, reject) => {
+        const transaction = db.transaction(this.storeName, "readonly");
+        const store = transaction.objectStore(this.storeName);
+        const request = store.get(url);
 
-            request.onsuccess = () => {
-              resolve(request.result || null);
-            };
+        request.onsuccess = () => {
+          resolve(request.result || null);
+        };
 
-            request.onerror = () => {
-              reject(request.error);
-            };
-          }),
-      );
+        request.onerror = () => {
+          reject(request.error);
+        };
+      });
     } catch (e) {
-      read?.signal?.throwIfAborted();
       if (!this.isIndexedDBUnavailableError(e)) {
         this.deps.logger.error("Error getting cached image", {
           error: e,
@@ -165,42 +151,32 @@ export class ImageSupportStorage {
     }
   }
 
-  async getOldestImages(
-    limit: number,
-    read?: StorageReadOptions,
-  ): Promise<CachedImage[]> {
+  async getOldestImages(limit: number): Promise<CachedImage[]> {
     try {
-      const db = await readStorage(read, () => this.getDB());
-      return await readStorage(
-        read,
-        () =>
-          new Promise((resolve, reject) => {
-            const transaction = db.transaction(this.storeName, "readonly");
-            abortReadTransaction(transaction, read?.signal);
-            const store = transaction.objectStore(this.storeName);
-            const index = store.index("lastAccessed");
-            const request = index.openCursor();
-            const result: CachedImage[] = [];
+      const db = await this.getDB();
+      return await new Promise((resolve, reject) => {
+        const transaction = db.transaction(this.storeName, "readonly");
+        const store = transaction.objectStore(this.storeName);
+        const index = store.index("lastAccessed");
+        const request = index.openCursor();
+        const result: CachedImage[] = [];
 
-            request.onsuccess = (event) => {
-              if (read?.signal?.aborted) return;
-              const cursor = (event.target as IDBRequest<IDBCursorWithValue>)
-                .result;
-              if (cursor && result.length < limit) {
-                result.push(cursor.value);
-                cursor.continue();
-              } else {
-                resolve(result);
-              }
-            };
+        request.onsuccess = (event) => {
+          const cursor = (event.target as IDBRequest<IDBCursorWithValue>)
+            .result;
+          if (cursor && result.length < limit) {
+            result.push(cursor.value);
+            cursor.continue();
+          } else {
+            resolve(result);
+          }
+        };
 
-            request.onerror = () => {
-              reject(request.error);
-            };
-          }),
-      );
+        request.onerror = () => {
+          reject(request.error);
+        };
+      });
     } catch (e) {
-      read?.signal?.throwIfAborted();
       if (!this.isIndexedDBUnavailableError(e)) {
         this.deps.logger.error("Error getting oldest images", {
           error: e,
@@ -210,29 +186,23 @@ export class ImageSupportStorage {
     }
   }
 
-  async getCount(read?: StorageReadOptions): Promise<number> {
+  async getCount(): Promise<number> {
     try {
-      const db = await readStorage(read, () => this.getDB());
-      return await readStorage(
-        read,
-        () =>
-          new Promise((resolve, reject) => {
-            const transaction = db.transaction(this.storeName, "readonly");
-            abortReadTransaction(transaction, read?.signal);
-            const store = transaction.objectStore(this.storeName);
-            const request = store.count();
+      const db = await this.getDB();
+      return await new Promise((resolve, reject) => {
+        const transaction = db.transaction(this.storeName, "readonly");
+        const store = transaction.objectStore(this.storeName);
+        const request = store.count();
 
-            request.onsuccess = () => {
-              resolve(request.result);
-            };
+        request.onsuccess = () => {
+          resolve(request.result);
+        };
 
-            request.onerror = () => {
-              reject(request.error);
-            };
-          }),
-      );
+        request.onerror = () => {
+          reject(request.error);
+        };
+      });
     } catch (e) {
-      read?.signal?.throwIfAborted();
       if (!this.isIndexedDBUnavailableError(e)) {
         this.deps.logger.error("Error getting image count", {
           error: e,

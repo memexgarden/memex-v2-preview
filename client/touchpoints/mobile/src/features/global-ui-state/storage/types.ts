@@ -1,13 +1,10 @@
-import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 export type ShellColorTheme = "light" | "dark";
 export type ShellColorThemePreference = ShellColorTheme | "system";
 
 export interface ShellThemeStorageInterface {
-  getColorTheme(read?: StorageReadOptions): Promise<ShellColorTheme | null>;
+  getColorTheme(): Promise<ShellColorTheme | null>;
   setColorTheme(colorTheme: ShellColorTheme): Promise<void>;
-  getColorThemePreference(
-    read?: StorageReadOptions,
-  ): Promise<ShellColorThemePreference | null>;
+  getColorThemePreference(): Promise<ShellColorThemePreference | null>;
   setColorThemePreference(
     colorThemePreference: ShellColorThemePreference,
   ): Promise<void>;

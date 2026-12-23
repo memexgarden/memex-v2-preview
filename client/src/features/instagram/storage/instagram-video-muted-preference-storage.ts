@@ -1,11 +1,7 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import { INSTAGRAM_VIDEO_MUTED_PREFERENCE_STORAGE_KEY } from "../types";
 
 export interface InstagramVideoMutedPreferenceStorageInterface {
-  getForTab(tabId: number, read?: StorageReadOptions): Promise<boolean | null>;
+  getForTab(tabId: number): Promise<boolean | null>;
   setForTab(tabId: number, muted: boolean): Promise<void>;
 }
 
@@ -15,6 +11,13 @@ type InjectionResult<Result> = Omit<
 > & {
   result?: Result;
 };
+
+type ReadPreferenceScript = (injection: {
+  target: chrome.scripting.InjectionTarget;
+  world: chrome.scripting.ExecutionWorld;
+  args: [key: string];
+  func: (key: string) => boolean | null;
+}) => Promise<InjectionResult<boolean | null>[]>;
 
 type WritePreferenceScript = (injection: {
   target: chrome.scripting.InjectionTarget;
@@ -30,30 +33,25 @@ export class InstagramVideoMutedPreferenceStorage implements InstagramVideoMuted
     },
   ) {}
 
-  async getForTab(
-    tabId: number,
-    read?: StorageReadOptions,
-  ): Promise<boolean | null> {
+  async getForTab(tabId: number): Promise<boolean | null> {
     try {
-      const [result] = await readStorage(read, () =>
-        this.deps.scripting.executeScript({
-          target: { tabId },
-          world: "MAIN",
-          args: [INSTAGRAM_VIDEO_MUTED_PREFERENCE_STORAGE_KEY],
-          func: (key?: string): boolean | null => {
-            if (!key) return null;
-            try {
-              const value = window.localStorage.getItem(key);
-              return value === "true" ? true : value === "false" ? false : null;
-            } catch {
-              return null;
-            }
-          },
-        }),
-      );
+      const [result] = await (
+        this.deps.scripting.executeScript as unknown as ReadPreferenceScript
+      )({
+        target: { tabId },
+        world: "MAIN",
+        args: [INSTAGRAM_VIDEO_MUTED_PREFERENCE_STORAGE_KEY],
+        func: (key: string): boolean | null => {
+          try {
+            const value = window.localStorage.getItem(key);
+            return value === "true" ? true : value === "false" ? false : null;
+          } catch {
+            return null;
+          }
+        },
+      });
       return typeof result?.result === "boolean" ? result.result : null;
     } catch {
-      read?.signal?.throwIfAborted();
       return null;
     }
   }

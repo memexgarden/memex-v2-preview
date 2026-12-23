@@ -1,8 +1,3 @@
-import {
-  readDatabase,
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type {
   PdfContentEntity,
   PdfDocumentPage,
@@ -210,22 +205,15 @@ export async function getPdfDocumentData(
   options: {
     user_id: string;
   },
-  read?: StorageReadOptions,
 ): Promise<{
   entity: PdfContentEntity | undefined;
   pages: PdfDocumentPage[];
 }> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
+  const userId = await getUserId(options);
   const entity = (
-    await getContentEntitiesByIds(
-      db,
-      [contentId],
-      {
-        user_id: userId,
-      },
-      read,
-    )
+    await getContentEntitiesByIds(db, [contentId], {
+      user_id: userId,
+    })
   )[0] as PdfContentEntity | undefined;
 
   if (!entity || entity.type !== "pdf") {
@@ -234,13 +222,15 @@ export async function getPdfDocumentData(
 
   const resolvedContentEntityId = entity.id ?? contentId;
 
-  const pages = await readDatabase(read, () =>
-    db
-      .from("pdf_document_pages")
-      .select("page_number, text")
-      .eq("content_entity_id", resolvedContentEntityId)
-      .order("page_number", { ascending: true }),
-  );
+  const { data: pages, error } = await db
+    .from("pdf_document_pages")
+    .select("page_number, text")
+    .eq("content_entity_id", resolvedContentEntityId)
+    .order("page_number", { ascending: true });
+
+  if (error) {
+    throw error;
+  }
 
   return {
     entity: {
@@ -266,7 +256,6 @@ export async function getPdfSearchSnippets(
   options: {
     user_id: string;
   },
-  read?: StorageReadOptions,
 ): Promise<
   Record<
     string,
@@ -276,12 +265,11 @@ export async function getPdfSearchSnippets(
     }>
   >
 > {
-  read?.signal?.throwIfAborted();
   if (params.contentIds.length === 0) {
     return {};
   }
 
-  const userId = getUserId(options);
+  const userId = await getUserId(options);
   const snippetLength = Math.max(80, params.snippetLength ?? 240);
   const limitPerContent = Math.max(1, params.limitPerContent ?? 1);
   const requestedIds = [...new Set(params.contentIds)];
@@ -289,20 +277,16 @@ export async function getPdfSearchSnippets(
     { data: libraryRows, error: libraryRowsError },
     { data: contentRows, error: contentRowsError },
   ] = await Promise.all([
-    readStorage(read, () =>
-      db
-        .from("user_content_entities")
-        .select("id, content_id")
-        .eq("user_id", userId)
-        .in("id", requestedIds),
-    ),
-    readStorage(read, () =>
-      db
-        .from("user_content_entities")
-        .select("id, content_id")
-        .eq("user_id", userId)
-        .in("content_id", requestedIds),
-    ),
+    db
+      .from("user_content_entities")
+      .select("id, content_id")
+      .eq("user_id", userId)
+      .in("id", requestedIds),
+    db
+      .from("user_content_entities")
+      .select("id, content_id")
+      .eq("user_id", userId)
+      .in("content_id", requestedIds),
   ]);
 
   if (libraryRowsError) {
@@ -347,7 +331,10 @@ export async function getPdfSearchSnippets(
       );
     }
 
-    const data = await readDatabase(read, () => pageQuery);
+    const { data, error } = await pageQuery;
+    if (error) {
+      throw error;
+    }
     cursor = data?.at(-1);
     if (!cursor) {
       break;

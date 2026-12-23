@@ -1,5 +1,5 @@
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
 import { Effect } from "effect";
-import { storageReadEffect } from "@app/common/features/core/storage/storage-read";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { CommonStorageModuleDeps } from "@app/common/features/core/database/types";
@@ -18,9 +18,9 @@ export function getPersonalPageStatusEffect(
   return Effect.gen(function* () {
     const types = inferLookupContentTypesFromExternalId(params.externalId);
     const [webId, legacyWebId] = types?.includes("web")
-      ? yield* storageReadEffect(() => getWebLookupIds(params))
+      ? yield* Effect.promise(() => getWebLookupIds(params))
       : [];
-    const { data, error } = yield* storageReadEffect(() =>
+    const data = yield* readDatabase(() =>
       storage.rpc("get_personal_page_status", {
         p_external_id: params.externalId,
         p_normalized_url: params.normalizedUrl,
@@ -29,7 +29,6 @@ export function getPersonalPageStatusEffect(
         p_legacy_web_id: legacyWebId,
       }),
     );
-    if (error) return yield* Effect.die(error);
     const row = data?.[0];
     if (!row) return null;
     const page = parsePage(row.page);

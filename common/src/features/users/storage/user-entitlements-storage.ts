@@ -1,7 +1,3 @@
-import {
-  readDatabase,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type {
   ConsumeUserUsageBalanceResult,
   PatchUserEntitlementsInput,
@@ -55,15 +51,16 @@ export interface UserEntitlementsWriteDeps {
 export async function readEntitlement(
   storage: CommonDataClient,
   userId: string,
-  read?: StorageReadOptions,
 ): Promise<UsageEntitlement | null> {
-  const data = await readDatabase(read, () =>
-    storage
-      .from("user_profiles")
-      .select("entitlements")
-      .eq("id", userId)
-      .maybeSingle(),
-  );
+  const { data, error } = await storage
+    .from("user_profiles")
+    .select("entitlements")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
 
   return mapEntitlements(data?.entitlements) ?? null;
 }
@@ -71,15 +68,16 @@ export async function readEntitlement(
 export async function readEntitlementResolution(
   storage: CommonDataClient,
   userId: string,
-  read?: StorageReadOptions,
 ): Promise<EntitlementResolution> {
-  const data = await readDatabase(read, () =>
-    storage
-      .from("user_profiles")
-      .select("entitlements")
-      .eq("id", userId)
-      .maybeSingle(),
-  );
+  const { data, error } = await storage
+    .from("user_profiles")
+    .select("entitlements")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
 
   if (!data) {
     return {

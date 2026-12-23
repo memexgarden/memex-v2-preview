@@ -1,7 +1,3 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import type {
   GlobalUICachedBulkImportProgressState,
@@ -18,14 +14,12 @@ const UNSAVED_ANNOTATION_SAVES_STORAGE_KEY =
 export class GlobalUIStorage implements GlobalUIStorageInterface {
   constructor(private readonly deps: { storage: BrowserStorageArea }) {}
 
-  getSaveContentBulkImportProgressCache(
-    read?: StorageReadOptions,
-  ): Promise<unknown> {
-    return readStorage(read, () =>
-      this.deps.storage.get(SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY),
-    ).then(
-      (values) => values[SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY] ?? null,
-    );
+  getSaveContentBulkImportProgressCache(): Promise<unknown> {
+    return this.deps.storage
+      .get(SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY)
+      .then(
+        (values) => values[SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY] ?? null,
+      );
   }
 
   setSaveContentBulkImportProgressCache(
@@ -42,18 +36,16 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     );
   }
 
-  async getAskAiDebugPreference(read?: StorageReadOptions): Promise<boolean> {
-    const values = await readStorage(read, () =>
-      this.deps.storage.get(ASK_AI_DEBUG_STORAGE_KEY),
-    );
+  async getAskAiDebugPreference(): Promise<boolean> {
+    const values = await this.deps.storage.get(ASK_AI_DEBUG_STORAGE_KEY);
     const value = values[ASK_AI_DEBUG_STORAGE_KEY];
     return value === true || value === "true";
   }
 
-  getUnsavedAnnotationSaves(read?: StorageReadOptions): Promise<unknown> {
-    return readStorage(read, () =>
-      this.deps.storage.get(UNSAVED_ANNOTATION_SAVES_STORAGE_KEY),
-    ).then((values) => values[UNSAVED_ANNOTATION_SAVES_STORAGE_KEY] ?? null);
+  getUnsavedAnnotationSaves(): Promise<unknown> {
+    return this.deps.storage
+      .get(UNSAVED_ANNOTATION_SAVES_STORAGE_KEY)
+      .then((values) => values[UNSAVED_ANNOTATION_SAVES_STORAGE_KEY] ?? null);
   }
 
   setUnsavedAnnotationSaves(

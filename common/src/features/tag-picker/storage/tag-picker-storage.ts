@@ -1,7 +1,3 @@
-import {
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
 import type { ClientStorageModuleDeps } from "@app/common/features/core/database/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
@@ -14,6 +10,14 @@ import type {
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { mapTagEntity } from "@app/common/features/core/utils/content/library-resource-snapshot";
 import { getNowIso } from "@app/common/features/core/database/database-helpers";
+
+type DynamicDatabaseRpc = (
+  functionName: string,
+  args: Record<string, unknown>,
+) => PromiseLike<{
+  data: unknown;
+  error: { message: string } | null;
+}>;
 
 const toCommonJson = (value: unknown): CommonJson => value as CommonJson;
 
@@ -68,16 +72,11 @@ export class TagPickerStorage {
     return folders.filter(isRecord).map((row) => this.mapRowToFolder(row));
   }
 
-  getAll = async (
-    userId: string,
-    read?: StorageReadOptions,
-  ): Promise<TagFolder[]> => {
-    read?.signal?.throwIfAborted();
+  getAll = async (userId: string): Promise<TagFolder[]> => {
     assertAuthenticatedUserId(userId);
-    const { data, error } = await readStorage(read, () =>
-      this.deps.storage.rpc("list_library_resources", {
-        p_scope: { type: "user", userId },
-      }),
+    const { data, error } = await this.deps.storage.rpc(
+      "list_library_resources",
+      { p_scope: { type: "user", userId } },
     );
     if (error) {
       throw toStorageError(error, "Failed to load tag folders");
@@ -91,19 +90,17 @@ export class TagPickerStorage {
   searchUserTags = async (
     userId: string,
     params: SearchUserTagsParams = {},
-    read?: StorageReadOptions,
   ): Promise<SearchUserTagsResult> => {
-    read?.signal?.throwIfAborted();
     assertAuthenticatedUserId(userId);
-    const storage = this.deps.storage;
-    const { data, error } = await readStorage(read, () =>
-      storage.rpc("search_user_tags", {
-        p_query: params.query ?? "",
-        p_limit: params.limit ?? 50,
-        p_offset: params.offset ?? 0,
-        p_include_hidden: params.includeHidden ?? false,
-      }),
-    );
+    const storage = this.deps.storage as typeof this.deps.storage & {
+      rpc: DynamicDatabaseRpc;
+    };
+    const { data, error } = await storage.rpc("search_user_tags", {
+      p_query: params.query ?? "",
+      p_limit: params.limit ?? 50,
+      p_offset: params.offset ?? 0,
+      p_include_hidden: params.includeHidden ?? false,
+    });
     if (error) {
       throw toStorageError(error, "Failed to search user tags");
     }
@@ -170,18 +167,14 @@ export class TagPickerStorage {
   getFolder = async (
     userId: string,
     folderId: string,
-    read?: StorageReadOptions,
   ): Promise<TagFolder | null> => {
-    read?.signal?.throwIfAborted();
     assertAuthenticatedUserId(userId);
-    const { data, error } = await readStorage(read, () =>
-      this.deps.storage
-        .from("user_folders")
-        .select("*")
-        .eq("id", folderId)
-        .or(`user_id.eq.${userId},user_id.is.null`)
-        .maybeSingle(),
-    );
+    const { data, error } = await this.deps.storage
+      .from("user_folders")
+      .select("*")
+      .eq("id", folderId)
+      .or(`user_id.eq.${userId},user_id.is.null`)
+      .maybeSingle();
     if (error) {
       throw toStorageError(error, "Failed to load tag folder");
     }
@@ -191,10 +184,8 @@ export class TagPickerStorage {
   getFolderMembers = async (
     userId: string,
     folderId: string,
-    read?: StorageReadOptions,
   ): Promise<FolderMember[]> => {
-    read?.signal?.throwIfAborted();
-    const folder = await this.getFolder(userId, folderId, read);
+    const folder = await this.getFolder(userId, folderId);
     return folder?.members ?? [];
   };
 

@@ -1,8 +1,3 @@
-import {
-  readDatabase,
-  readStorage,
-  type StorageReadOptions,
-} from "@app/common/features/core/storage/storage-read";
 import { getOrderedWebLookupIds } from "../utils/web-lookup-ids";
 import type {
   PageEntity,
@@ -37,9 +32,7 @@ export async function findContentEntityIdByExternalId(
     userId?: string;
     excludeSelectors?: boolean;
   },
-  read?: StorageReadOptions,
 ): Promise<string | undefined> {
-  read?.signal?.throwIfAborted();
   let exactQuery = db
     .from("content_entities")
     .select("id, type, user_id, metadata")
@@ -55,17 +48,19 @@ export async function findContentEntityIdByExternalId(
     exactQuery = exactQuery.neq("type", "selector");
   }
 
-  const exactEntities = await readDatabase(read, () => exactQuery.limit(20));
+  const { data: exactEntities, error: exactError } = await exactQuery.limit(20);
+
+  if (exactError) {
+    throw exactError;
+  }
 
   const webEntities = (exactEntities ?? []).filter(
     (entity) => entity.type === "web",
   );
   if (webEntities.length > 0) {
-    const publicWebId = await readStorage(read, () =>
-      mapPublicWebContentIdDeterministic({
-        externalId: params.externalId,
-      }),
-    );
+    const publicWebId = await mapPublicWebContentIdDeterministic({
+      externalId: params.externalId,
+    });
     const sharedPublicWebEntity = webEntities.find(
       (entity) =>
         entity.id === publicWebId &&
@@ -76,22 +71,17 @@ export async function findContentEntityIdByExternalId(
       return sharedPublicWebEntity.id;
     }
 
-    const { userId } = params;
-    const preferredWebIds = userId
+    const preferredWebIds = params.userId
       ? [
-          await readStorage(read, () =>
-            mapUserOwnedContentIdDeterministic({
-              userId,
-              type: "web",
-              externalId: params.externalId,
-            }),
-          ),
-          await readStorage(read, () =>
-            mapLegacyUserOwnedWebContentIdDeterministic({
-              userId,
-              externalId: params.externalId,
-            }),
-          ),
+          await mapUserOwnedContentIdDeterministic({
+            userId: params.userId,
+            type: "web",
+            externalId: params.externalId,
+          }),
+          await mapLegacyUserOwnedWebContentIdDeterministic({
+            userId: params.userId,
+            externalId: params.externalId,
+          }),
           publicWebId,
         ]
       : [publicWebId];
@@ -135,31 +125,28 @@ export async function findPageEntityByNormalizedUrl(
     includeHtml?: boolean;
     includeFullText?: boolean;
   },
-  read?: StorageReadOptions,
 ): Promise<PageEntity | undefined> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
+  const userId = await getUserId(options);
 
-  const entityId = await findContentEntityIdByExternalId(
-    db,
-    {
-      externalId: normalized_url,
-      userId,
-    },
-    read,
-  );
+  const entityId = await findContentEntityIdByExternalId(db, {
+    externalId: normalized_url,
+    userId,
+  });
   if (!entityId) {
     return undefined;
   }
 
-  const entities = await getContentEntitiesByRpc(db, userId, [entityId], {
-    contentTypes: ["web"],
-    options: {
+  const entities = await getContentEntitiesByRpc(
+    db,
+    userId,
+    [entityId],
+    ["web"],
+    undefined,
+    {
       includeHtml: options?.includeHtml,
       includeFullText: options?.includeFullText,
     },
-    read,
-  });
+  );
   return entities[0] as PageEntity | undefined;
 }
 
@@ -171,68 +158,66 @@ export async function findPageEntityByExternalId(
     includeHtml?: boolean;
     includeFullText?: boolean;
   },
-  read?: StorageReadOptions,
 ): Promise<ContentEntity | undefined> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
+  const userId = await getUserId(options);
 
-  const entityId = await findContentEntityIdByExternalId(
-    db,
-    {
-      externalId: contentId,
-      userId,
-    },
-    read,
-  );
+  const entityId = await findContentEntityIdByExternalId(db, {
+    externalId: contentId,
+    userId,
+  });
   if (!entityId) {
     return undefined;
   }
 
-  const entities = await getContentEntitiesByRpc(db, userId, [entityId], {
-    options: {
+  const entities = await getContentEntitiesByRpc(
+    db,
+    userId,
+    [entityId],
+    undefined,
+    undefined,
+    {
       includeHtml: options?.includeHtml,
       includeFullText: options?.includeFullText,
     },
-    read,
-  });
+  );
   return entities[0];
 }
 
 export async function findPdfContentEntityIdByFingerprint(
   db: CommonDataClient,
   fingerprint: string,
-  read?: StorageReadOptions,
 ): Promise<string | undefined> {
-  read?.signal?.throwIfAborted();
   const normalizedFingerprint = normalizePdfFingerprint(fingerprint);
-  const deterministicPdfContentId = await readStorage(read, () =>
-    mapPdfContentIdDeterministic({
-      fingerprint: normalizedFingerprint,
-    }),
-  );
+  const deterministicPdfContentId = await mapPdfContentIdDeterministic({
+    fingerprint: normalizedFingerprint,
+  });
 
-  const deterministicRow = await readDatabase(read, () =>
-    db
-      .from("content_entities")
-      .select("id")
-      .eq("type", "pdf")
-      .eq("id", deterministicPdfContentId)
-      .maybeSingle(),
-  );
+  const { data: deterministicRow, error: deterministicError } = await db
+    .from("content_entities")
+    .select("id")
+    .eq("type", "pdf")
+    .eq("id", deterministicPdfContentId)
+    .maybeSingle();
+
+  if (deterministicError) {
+    throw deterministicError;
+  }
 
   if (deterministicRow?.id) {
     return deterministicRow.id;
   }
 
-  const data = await readDatabase(read, () =>
-    db
-      .from("content_entities")
-      .select("id")
-      .eq("type", "pdf")
-      .eq("external_id", normalizedFingerprint)
-      .limit(1)
-      .maybeSingle(),
-  );
+  const { data, error } = await db
+    .from("content_entities")
+    .select("id")
+    .eq("type", "pdf")
+    .eq("external_id", normalizedFingerprint)
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
 
   return data?.id;
 }
@@ -245,102 +230,93 @@ export async function findContentInUserLibraryByExternalId(
     includeHtml?: boolean;
     includeFullText?: boolean;
   },
-  read?: StorageReadOptions,
 ): Promise<ContentEntity | undefined> {
-  read?.signal?.throwIfAborted();
-  const userId = getUserId(options);
+  try {
+    const userId = await getUserId(options);
 
-  let exactQuery = db
-    .from("content_entities")
-    .select("id, type, user_id")
-    .eq("external_id", externalId);
+    let exactQuery = db
+      .from("content_entities")
+      .select("id, type, user_id")
+      .eq("external_id", externalId);
 
-  const inferredTypes = inferLookupContentTypesFromExternalId(externalId);
-  if (inferredTypes && inferredTypes.length > 0) {
-    exactQuery = exactQuery.in("type", inferredTypes);
-  }
-
-  const exactEntities = await readDatabase(read, () =>
-    exactQuery.neq("type", "selector").limit(20),
-  );
-
-  const candidateEntities = (exactEntities ?? []).filter((entity) => {
-    if (entity.type !== "web") {
-      return true;
+    const inferredTypes = inferLookupContentTypesFromExternalId(externalId);
+    if (inferredTypes && inferredTypes.length > 0) {
+      exactQuery = exactQuery.in("type", inferredTypes);
     }
-    return entity.user_id === userId || entity.user_id == null;
-  });
-  const candidateEntityIds = candidateEntities
-    .filter((entity) => {
+
+    const { data: exactEntities, error: exactError } = await exactQuery
+      .neq("type", "selector")
+      .limit(20);
+
+    if (exactError) {
+      throw exactError;
+    }
+
+    const candidateEntities = (exactEntities ?? []).filter((entity) => {
       if (entity.type !== "web") {
         return true;
       }
       return entity.user_id === userId || entity.user_id == null;
-    })
-    .map((entity) => entity.id);
+    });
+    const candidateEntityIds = candidateEntities
+      .filter((entity) => {
+        if (entity.type !== "web") {
+          return true;
+        }
+        return entity.user_id === userId || entity.user_id == null;
+      })
+      .map((entity) => entity.id);
 
-  if (candidateEntityIds.length === 0) {
-    const aliasEntityId = await findContentEntityIdByExternalId(
-      db,
-      {
+    if (candidateEntityIds.length === 0) {
+      const aliasEntityId = await findContentEntityIdByExternalId(db, {
         externalId,
         userId,
         excludeSelectors: true,
-      },
-      read,
-    );
-    if (aliasEntityId) {
-      candidateEntityIds.push(aliasEntityId);
+      });
+      if (aliasEntityId) {
+        candidateEntityIds.push(aliasEntityId);
+      }
     }
-  }
 
-  if (candidateEntityIds.length === 0) {
-    return undefined;
-  }
+    if (candidateEntityIds.length === 0) {
+      return undefined;
+    }
 
-  const isWebLookup =
-    inferredTypes?.includes("web") ||
-    (exactEntities ?? []).some((entity) => entity.type === "web");
-  const libraryRow = isWebLookup
-    ? await findWebLibraryContentRowByExternalId(
-        db,
-        {
+    const isWebLookup =
+      inferredTypes?.includes("web") ||
+      (exactEntities ?? []).some((entity) => entity.type === "web");
+    const libraryRow = isWebLookup
+      ? await findWebLibraryContentRowByExternalId(db, {
           userId,
           externalId,
           candidateEntities,
           candidateEntityIds,
-        },
-        read,
-      )
-    : await findLatestLibraryContentRowByContentIds(
-        db,
-        {
+        })
+      : await findLatestLibraryContentRowByContentIds(db, {
           userId,
           contentIds: candidateEntityIds,
-        },
-        read,
-      );
-  if (!libraryRow) {
+        });
+    if (!libraryRow) {
+      return undefined;
+    }
+
+    const tagsByContentId = await getCanonicalTagsForContentIds(db, userId, [
+      libraryRow.content_id,
+    ]);
+
+    return buildContentEntityFromLibraryLookupRow(
+      libraryRow,
+      tagsByContentId.get(libraryRow.content_id)?.tagIds ?? [],
+      tagsByContentId.get(libraryRow.content_id)?.tagRatings ?? {},
+      {
+        includeHtml: options?.includeHtml,
+        includeFullText: options?.includeFullText,
+      },
+    );
+  } catch (error) {
+    console.error("findContentInUserLibraryByExternalId error:", error);
     return undefined;
   }
-
-  const tagsByContentId = await getCanonicalTagsForContentIds(
-    db,
-    userId,
-    [libraryRow.content_id],
-    undefined,
-    read,
-  );
-
-  return buildContentEntityFromLibraryLookupRow(
-    libraryRow,
-    tagsByContentId.get(libraryRow.content_id)?.tagIds ?? [],
-    tagsByContentId.get(libraryRow.content_id)?.tagRatings ?? {},
-    {
-      includeHtml: options?.includeHtml,
-      includeFullText: options?.includeFullText,
-    },
-  );
 }
 
 async function findLatestLibraryContentRowByContentIds(
@@ -349,20 +325,21 @@ async function findLatestLibraryContentRowByContentIds(
     userId: string;
     contentIds: string[];
   },
-  read?: StorageReadOptions,
 ): Promise<UserLibraryContentLookupRow | null> {
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_content_entities")
-      .select(
-        "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
-      )
-      .in("content_id", params.contentIds)
-      .eq("user_id", params.userId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle<UserLibraryContentLookupRow>(),
-  );
+  const { data, error } = await db
+    .from("user_content_entities")
+    .select(
+      "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
+    )
+    .in("content_id", params.contentIds)
+    .eq("user_id", params.userId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<UserLibraryContentLookupRow>();
+
+  if (error) {
+    throw error;
+  }
 
   return data;
 }
@@ -373,19 +350,20 @@ async function findLibraryContentRowByContentId(
     userId: string;
     contentId: string;
   },
-  read?: StorageReadOptions,
 ): Promise<UserLibraryContentLookupRow | null> {
-  const data = await readDatabase(read, () =>
-    db
-      .from("user_content_entities")
-      .select(
-        "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
-      )
-      .eq("content_id", params.contentId)
-      .eq("user_id", params.userId)
-      .limit(1)
-      .maybeSingle<UserLibraryContentLookupRow>(),
-  );
+  const { data, error } = await db
+    .from("user_content_entities")
+    .select(
+      "id, user_id, content_id, created_at, content_entities!inner(id, type, user_id, external_id, metadata, lifecycle_status, updated_at)",
+    )
+    .eq("content_id", params.contentId)
+    .eq("user_id", params.userId)
+    .limit(1)
+    .maybeSingle<UserLibraryContentLookupRow>();
+
+  if (error) {
+    throw error;
+  }
 
   return data;
 }
@@ -398,21 +376,13 @@ async function findWebLibraryContentRowByExternalId(
     candidateEntities: Array<{ id: string; user_id: string | null }>;
     candidateEntityIds: string[];
   },
-  read?: StorageReadOptions,
 ): Promise<UserLibraryContentLookupRow | null> {
-  read?.signal?.throwIfAborted();
-  const lookupContentIds = await readStorage(read, () =>
-    getOrderedWebLookupIds(params),
-  );
+  const lookupContentIds = await getOrderedWebLookupIds(params);
   for (const contentId of lookupContentIds) {
-    const libraryRow = await findLibraryContentRowByContentId(
-      db,
-      {
-        userId: params.userId,
-        contentId,
-      },
-      read,
-    );
+    const libraryRow = await findLibraryContentRowByContentId(db, {
+      userId: params.userId,
+      contentId,
+    });
     if (libraryRow) {
       return libraryRow;
     }
@@ -425,15 +395,8 @@ export async function getPageInfo(
   db: CommonDataClient,
   normalized_url: string,
   options: { user_id: string },
-  read?: StorageReadOptions,
 ): Promise<PageEntity | null> {
-  read?.signal?.throwIfAborted();
-  const page = await findPageEntityByNormalizedUrl(
-    db,
-    normalized_url,
-    options,
-    read,
-  );
+  const page = await findPageEntityByNormalizedUrl(db, normalized_url, options);
   if (!page) return null;
   return page;
 }
