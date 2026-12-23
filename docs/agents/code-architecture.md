@@ -2,9 +2,9 @@
 
 Use this guide when you write, change or move code, or decide where business logic belongs.
 
-This document starts from the template's version. Memex adds the rules of its
-own runtimes: the Background layer of the web extension, the extension
-messaging transport, and Expo native screens. Memex leaves out the template's
+This document starts from the template's version. Memex adds the Background
+layer of the web extension here, and its other runtime rules in
+[Client runtimes](project/client-runtimes.md). Memex leaves out the template's
 HTTP server stack (the first-party API client, `AppError`, `validator()`, and
 the startup of a long-running server), because Memex does not use it.
 
@@ -77,7 +77,7 @@ This list is not exhaustive. Put other feature-local files in the directory that
 best matches their responsibility.
 
 - `src/features/<feature>/services/`: Service classes related to feature X
-- `src/features/<feature>/logic/`: Background Logic and Backend Logic classes, their LogicPlugins and their remote interface types related to feature X. In the frontend, `features/core/logic/` also holds hooks and helpers that UI Logic classes in every feature share; a feature's own UI Logic lives in `ui/`
+- `src/features/<feature>/logic/`: Background Logic and Backend Logic classes, their LogicPlugins and their remote interface types related to feature X. In the frontend and in `common`, `features/core/logic/` also holds hooks and helpers that every feature shares; a feature's own UI Logic lives in `ui/`
 - `src/features/<feature>/storage/`: Storage classes related to feature X
 - `src/features/<feature>/ui/`: UI components, UI Logic classes, and their LogicPlugins related to feature X
 - `src/features/<feature>/utils/`: re-usable utility functions that might be used by multiple other parts of the feature X
@@ -98,14 +98,15 @@ Every source file lives in a feature directory under `src/features/`. The only
 exception is an ambient declaration file (`*.d.ts`). Add nothing else at the top
 of `src/`. The entry point of each client runtime (web,
 extension, mobile, Obsidian) lives outside `src/`, in
-`client/touchpoints/<runtime>/`.
+`client/touchpoints/<runtime>/`, which holds
+[no product code](project/client-runtimes.md#layout).
 
 `features/core/` holds the infrastructure that every feature builds on:
 
 - `types.ts`: the App type and its Storage, Service, and Logic collections.
 - `tests/`: the test composition root and shared test fixtures.
 - `logic/`: shared Logic props types and helpers. In the frontend this includes
-  the hooks that own and observe UI Logic.
+  the hooks that own UI Logic, and in `common` the hook that observes it.
 - `services/`: the Core Services.
 - Frontend `ui/`: the route table, the App provider, the error boundary,
   `GlobalLogic` and its plugin list, and global styles.
@@ -127,9 +128,15 @@ New black box tests live in `testing/e2e/` (`scenarios/`, `page-objects/`,
 
 `common` exposes modules that other workspaces may import. Its features live in
 `common/src/features/<feature>/` and follow the same feature directory layout.
-Expose a shared module through an explicit package subpath export in
-`common/package.json` when another workspace needs to import it. Apart from
-imports from `common`, workspaces do not import from each other.
+List a shared module in `exports` of `common/package.json` when another
+workspace needs it. That workspace imports `common` only by the package name and
+a listed path, never by a wildcard, a relative path or an alias into its `src/`.
+Apart from imports from `common`, workspaces do not import from each other, so
+no runtime uses the implementation of another one.
+
+A feature name has one owner in every workspace, so a feature may import its own
+exported code from `common`. Other features still import only its `types.ts`,
+with the exceptions of [Dependency flow](#dependency-flow).
 
 ## Logic and event infrastructure
 
@@ -146,26 +153,18 @@ Import these modules through their public package subpaths:
 - `FrontendLogicProps`: `@/features/core/logic/types`
 - `LogicWithRPC`: `@/features/core/utils/rpc/logic-with-rpc`
 
+`useLogicState` needs only React, so each React runtime shares it. Keep a hook
+that needs the DOM or a native platform in the workspace of that runtime.
+
 [UI Logic in React](ui-logic.md) has the rules for a UI Logic in a component:
 deps and `inputs`, effects, render reads, memoization, and `<Activity>`.
 
 Feature constructors take one `deps` argument and call
 `super({ deps, initialState, plugins })`. `FrontendLogicProps` selects the App's
 storage, services and API dependencies; an empty selection still needs
-`{ storage: {}, services: {}, api: {} }`. The App's `api` holds the Background
-remote interfaces (`api.background`). A Logic that calls a Background module
-over RPC extends `LogicWithRPC`; keep its transport and its RPC cancellation.
-
-Mount `FrontendAppProvider` from `@/features/core/ui/frontend-app-context` above
-all DOM Logic owners. Give it the Memex App that the factories in
-`client/src/features/core/live/` create one time. Start the App in browser
-setup, never during SSR, and dispose it at runtime teardown. Public
-compositions expose only public capabilities. For Expo native screens, use
-`useNativeLogic`, `useNativeLogicInstance`, and `useNativeLogicValue` from
-`~/features/core/logic/use-native-logic`, beneath `NativeLogicProvider` with
-the native diagnostic logger. Expo DOM components use the frontend hook and
-provider. Native ownership follows the same one-argument constructor and the
-same deps-by-value contract.
+`{ storage: {}, services: {}, api: {} }`. [Client runtimes](project/client-runtimes.md)
+has the rules for the App provider, Background calls over RPC and Expo native
+screens. Read it before you add a Logic owner.
 
 Logic and LogicPlugin expose a stable state snapshot as `state` and notify
 `subscribe()` listeners after a state change. Replace changed state with
@@ -309,6 +308,13 @@ Storage classes should not depend on other Storage, Service, or Logic classes.
 
 [Core Services](#core-services) are the one exception to both rules.
 
+A feature uses its own Storage. It never takes a whole Storage collection or the
+Storage class of another feature. When it reads the data of another feature
+outside a transaction, it selects the methods that it calls from the owner's
+Storage contract with `Pick<<Name>StorageInterface, ...>`. The owner publishes
+the interface in its `types.ts`. Memex
+[allows these contracts](project/server-layout.md#object-storage-and-storage-contracts).
+
 ## Where code belongs
 
 [Class roles](#class-roles) says what each class holds. When in doubt, ask
@@ -325,13 +331,8 @@ which layer owns the decision:
   imports of `react` in frontend code, because a check of hook names cannot
   see `React.useState`. Test files have no such limit.
 
-Classify a boundary by what it does:
-
-- Third-party HTTP and WebSocket clients, authentication SDKs, and browser or platform capabilities belong in Services. Examples: `chrome.tabs`, Memex Auth, Realtime subscriptions, and the invocation of a cloud function.
-- A `CloudFunctionService` only wraps the invocation of a cloud function. It does not replace the architecture inside the function's handler.
-- A Service may transport data or change notifications, such as a Realtime Service that carries database changes, but direct database reads and writes belong in Storage.
-- Filesystem access belongs in a Service when it exposes a platform capability. It belongs in Storage when it persists or loads application data.
-- The web extension messaging transport implements the Background remote interfaces, and it may stay in transport or composition infrastructure. Feature code that uses raw platform messaging as a capability uses a Service.
+[Boundaries of Memex](project/client-runtimes.md#boundaries) says which outside
+capabilities are Services and which are Storage.
 
 ## Application setup
 
@@ -383,7 +384,7 @@ to cancel the previous request on refresh, polling or a query change. Call
 replaces a pending read on each selection. `ThreadHistoryLogic.loadPage`
 keeps separate requests and paging state for `currentPage` and `allChats`.
 
-## Backend function handlers
+## Backend handlers
 
 Backend function handlers are transport entrypoints. A new handler validates and
 normalizes its input, authenticates at transport level when required, calls a
