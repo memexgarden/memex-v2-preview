@@ -1,11 +1,8 @@
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import {
-  cacheRead,
-  runCacheRead,
-  waitForAbort,
-} from "@/features/core/utils/cache-read";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
 export type { ViewsCreateDraft } from "../types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import { TaskQueue } from "@/features/core/utils/tasks";
@@ -71,17 +68,20 @@ export class ViewsRouteLogic extends Logic<
     task: () => Effect.Effect<void, unknown>,
   ): Promise<void> {
     const signal = this.signal;
-    return this.mutationQueue.run(() =>
-      signal.aborted
-        ? runCacheRead(task()).catch(() => undefined)
-        : this.executeTask(name, () => Effect.uninterruptible(task())),
-    );
-  }
-
-  private reloadAfterWrite(): Effect.Effect<void> {
-    return Effect.suspend(() =>
-      this.signal.aborted ? Effect.void : this.loadViewsEffect({ force: true }),
-    );
+    return this.mutationQueue.run(async () => {
+      let stored = false;
+      const write = () =>
+        Effect.uninterruptible(
+          Effect.tap(task(), () =>
+            Effect.sync(() => {
+              stored = true;
+            }),
+          ),
+        );
+      if (signal.aborted) await runCacheRead(write()).catch(() => undefined);
+      else await this.executeTask(name, write);
+      if (stored) await this.loadViews({ force: true });
+    });
   }
 
   private copiedSharedViewLinkResetTimeout: ReturnType<
@@ -96,7 +96,6 @@ export class ViewsRouteLogic extends Logic<
     executeTask: (name, task) => this.executeTask(name, task),
     runQueuedMutation: (name, task) => this.runQueuedMutation(name, task),
     confirm: (message) => this.plugins.confirmation.request(message),
-    reloadAfterWrite: () => this.reloadAfterWrite(),
     discardCreateModal: () => this.discardCreateModal(),
     handleOpenViewActionRequest: () => this.handleOpenViewActionRequest(),
     getShareModalGeneration: () => this.shareModalGeneration,
@@ -171,68 +170,61 @@ export class ViewsRouteLogic extends Logic<
     this.clearCopiedSharedViewLinkResetTimeout();
   }
 
-  loadViews = (options: { force?: boolean } = {}): Promise<void> =>
-    runCacheRead(this.loadViewsEffect(options));
+  loadViews = async (options: { force?: boolean } = {}): Promise<void> => {
+    const signal = this.signal;
+    const request = this.viewsRequest.start();
+    if (signal.aborted) return;
+    if (!options.force && this.loadViewsFromGlobalCache()) return;
 
-  private loadViewsEffect(options: { force?: boolean }): Effect.Effect<void> {
-    return Effect.gen({ self: this }, function* () {
-      const signal = this.signal;
-      const request = this.viewsRequest.start();
-      if (signal.aborted) return;
-      if (!options.force && this.loadViewsFromGlobalCache()) return;
-
-      const userId = this.deps.globalReader.state.user?.id;
-      this.setState({ loadState: "running", loadError: null });
-      const read = Effect.gen({ self: this }, function* () {
-        const output = yield* cacheRead<ListViewsOutput>((readSignal) =>
-          typeof this.deps.viewsReader?.loadViewsIntoCache === "function"
-            ? this.deps.viewsReader.loadViewsIntoCache({
-                force: options.force ?? false,
-              })
-            : this.deps.bgModules.search.listViews({}, { signal: readSignal }),
-        );
-        if (
-          signal.aborted ||
-          request.aborted ||
-          userId !== this.deps.globalReader.state.user?.id
-        )
-          return;
-        this.deps.globalReader.cachePublicUserProfiles(
-          getListViewPublicProfiles(output),
-        );
-        this.setState({ views: output.views, loadState: "success" });
-        this.handleOpenViewActionRequest();
-      });
-      // A reload after a write runs in an uninterruptible task, and only its
-      // own request can stop it.
-      const outcome = yield* Effect.exit(
-        Effect.raceFirst(
-          Effect.interruptible(read),
-          Effect.interruptible(waitForAbort(request)),
-        ),
-      );
-      if (signal.aborted || request.aborted) return;
-      const failure =
-        Exit.isFailure(outcome) && !Cause.hasInterruptsOnly(outcome.cause)
-          ? { error: Cause.squash(outcome.cause) }
-          : null;
-      const accountChanged =
-        userId !== this.deps.globalReader.state.user?.id ||
-        isAccountChangedError(failure?.error);
-      if (failure && !accountChanged) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error: failure.error,
-          options: { context: "Views load failed", errorClass: "red" },
-        });
-        this.setState({
-          loadState: "error",
-          loadError: normalizeErrorMessage(failure.error),
-        });
-      }
-      if (accountChanged) yield* this.loadViewsEffect({ force: true });
+    const userId = this.deps.globalReader.state.user?.id;
+    this.setState({ loadState: "running", loadError: null });
+    const outcome = await runTask({
+      name: "load",
+      deps: this.deps,
+      signal: request,
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          const output = yield* cacheRead<ListViewsOutput>((readSignal) =>
+            typeof this.deps.viewsReader?.loadViewsIntoCache === "function"
+              ? this.deps.viewsReader.loadViewsIntoCache({
+                  force: options.force ?? false,
+                })
+              : this.deps.bgModules.search.listViews(
+                  {},
+                  { signal: readSignal },
+                ),
+          );
+          if (
+            request.aborted ||
+            userId !== this.deps.globalReader.state.user?.id
+          )
+            return;
+          this.deps.globalReader.cachePublicUserProfiles(
+            getListViewPublicProfiles(output),
+          );
+          this.setState({ views: output.views, loadState: "success" });
+          this.handleOpenViewActionRequest();
+        }),
     });
-  }
+    if (request.aborted) return;
+    const failure =
+      outcome.kind === "error" || outcome.kind === "defect" ? outcome : null;
+    if (
+      userId !== this.deps.globalReader.state.user?.id ||
+      isAccountChangedError(failure?.error)
+    )
+      return this.loadViews({ force: true });
+    if (!failure) return;
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error: failure.error,
+      options: { context: "Views load failed", errorClass: "red" },
+    });
+    this.setState({
+      loadState: "error",
+      loadError: normalizeErrorMessage(failure.error),
+    });
+  };
 
   private loadViewsFromGlobalCache(): boolean {
     const cachedViews = this.deps.viewsReader.state;

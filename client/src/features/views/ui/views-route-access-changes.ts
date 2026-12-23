@@ -11,7 +11,6 @@ type AccessChangeCore = Pick<
   | "setState"
   | "runQueuedMutation"
   | "confirm"
-  | "reloadAfterWrite"
   | "getShareModalGeneration"
   | "getSharingView"
 >;
@@ -63,7 +62,6 @@ export async function setViewsRoutePublicAccess(
         }),
       ),
       Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
-      Effect.andThen(core.reloadAfterWrite()),
     ),
   );
 }
@@ -115,15 +113,8 @@ export async function deleteViewsRouteShareLink(
         }),
       ),
       Effect.mapError((error) => new Error(normalizeErrorMessage(error))),
-      Effect.andThen(core.reloadAfterWrite()),
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (
-            core.getState().deletingSharedViewLinkId === link.sharedResourceId
-          )
-            core.setState({ deletingSharedViewLinkId: null });
-        }),
-      ),
     ),
   );
+  if (core.getState().deletingSharedViewLinkId === link.sharedResourceId)
+    core.setState({ deletingSharedViewLinkId: null });
 }

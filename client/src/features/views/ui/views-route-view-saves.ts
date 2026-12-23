@@ -157,7 +157,6 @@ export async function deleteViewsRouteView(
     | "setState"
     | "runQueuedMutation"
     | "confirm"
-    | "reloadAfterWrite"
     | "discardCreateModal"
   >,
   view: ViewListItem,
@@ -194,13 +193,8 @@ export async function deleteViewsRouteView(
           if (!signal.aborted) core.discardCreateModal();
         }),
       ),
-      Effect.andThen(core.reloadAfterWrite()),
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (core.getState().deletingViewId === view.id)
-            core.setState({ deletingViewId: null });
-        }),
-      ),
     ),
   );
+  if (core.getState().deletingViewId === view.id)
+    core.setState({ deletingViewId: null });
 }
