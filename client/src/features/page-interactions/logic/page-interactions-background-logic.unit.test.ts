@@ -293,7 +293,7 @@ describe("PageInteractionsBackgroundLogic saves", () => {
     const failure = new Error("offline");
     callFunction.mockRejectedValueOnce(failure);
     await expect(logic.saveContentEntity(payload)).rejects.toBe(failure);
-    const rows = outbox.rows();
+    const rows = await outbox.rows();
     expect(rows).toMatchObject([
       {
         id: expect.any(String),
@@ -332,7 +332,7 @@ describe("PageInteractionsBackgroundLogic saves", () => {
       expect.anything(),
     );
     expect(outbox.deletedIds).toEqual([queued.id]);
-    expect(outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toEqual([]);
     expect(events.map((event) => event.type)).toEqual([
       "entityUpdated",
       "queuedSavesReplayed",
@@ -354,7 +354,7 @@ describe("PageInteractionsBackgroundLogic saves", () => {
       expect.anything(),
     );
     expect(outbox.deletedIds).toEqual([]);
-    expect(outbox.rows()).toMatchObject([
+    expect(await outbox.rows()).toMatchObject([
       {
         id: queued.id,
         userId: queued.userId,
@@ -385,7 +385,7 @@ describe("PageInteractionsBackgroundLogic saves", () => {
       expect.anything(),
     );
     expect(outbox.deletedIds).toEqual([queued.id]);
-    expect(outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toEqual([]);
     expect(captureError).toHaveBeenCalledOnce();
   });
 });

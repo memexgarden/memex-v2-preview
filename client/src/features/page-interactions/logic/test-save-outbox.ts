@@ -1,70 +1,107 @@
-import { SaveOutboxStorage } from "@/features/save-outbox/storage/save-outbox-storage";
-import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
+import { build } from "esbuild";
+import { chromium, type Browser } from "playwright";
+import { afterAll, beforeAll, onTestFinished } from "vitest";
+import type { SaveOutboxStorage } from "@/features/save-outbox/storage/save-outbox-storage";
+import type {
+  QueuedSaveRequest,
+  SaveOutboxStorageInterface,
+} from "@/features/save-outbox/storage/types";
 
-// Each test gets an isolated, already created store. Reads return copies,
-// and writes become visible only when the transaction completes.
+const BROWSER_HOOK_TIMEOUT_MS = 30_000;
+let browser: Browser;
+let script: string;
+
+beforeAll(async () => {
+  const bundle = await build({
+    entryPoints: [
+      `${import.meta.dirname}/../../save-outbox/storage/save-outbox-storage.ts`,
+    ],
+    bundle: true,
+    write: false,
+    globalName: "outbox",
+  });
+  script = bundle.outputFiles[0].text;
+  // The app tests run in a separate CI job from the Playwright browser install.
+  browser = await chromium.launch({
+    headless: true,
+    channel: process.env.GITHUB_ACTIONS === "true" ? "chrome" : undefined,
+  });
+}, BROWSER_HOOK_TIMEOUT_MS);
+afterAll(async () => browser?.close(), BROWSER_HOOK_TIMEOUT_MS);
+
+async function openOutbox() {
+  // Each page gets a new browser context, including its own IndexedDB.
+  const page = await browser.newPage();
+  await page.route("**/*", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  );
+  await page.goto("https://outbox.test/");
+  await page.addScriptTag({ content: script });
+  const store = await page.evaluateHandle<SaveOutboxStorage>(
+    "new outbox.SaveOutboxStorage({ getIndexedDB: () => indexedDB })",
+  );
+  return { page, store };
+}
+
+// A separate connection reads committed rows without claiming or leasing them.
+async function readRows(): Promise<QueuedSaveRequest[]> {
+  const databases = await indexedDB.databases();
+  if (!databases.some(({ name }) => name === "save-outbox")) return [];
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("save-outbox");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const transaction = db.transaction("queued-save-requests", "readonly");
+      const request = transaction.objectStore("queued-save-requests").getAll();
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error);
+      db.close();
+    };
+  });
+}
+
 export function createOutbox() {
-  const rows = new Map<string, QueuedSaveRequest>();
+  let pending: ReturnType<typeof openOutbox> | undefined;
+  const open = () => (pending ??= openOutbox());
+  onTestFinished(async () => {
+    if (pending) await (await pending).page.close();
+  });
   const deletedIds: string[] = [];
   const reads: string[] = [];
-  const database = {
-    transaction() {
-      const operations: Array<() => void> = [];
-      const read = <T>(value: () => T) => {
-        const request: { result?: T; onsuccess?: () => void } = {};
-        operations.push(() => {
-          request.result = structuredClone(value());
-          request.onsuccess?.();
-        });
-        return request;
-      };
-      const transaction = {
-        oncomplete: undefined as (() => void) | undefined,
-        objectStore: () => ({
-          put(row: QueuedSaveRequest) {
-            const copy = structuredClone(row);
-            operations.push(() => rows.set(copy.id, copy));
-          },
-          delete(id: string) {
-            operations.push(() => {
-              rows.delete(id);
-              deletedIds.push(id);
-            });
-          },
-          get: (id: string) => read(() => rows.get(id)),
-          index: (key: keyof QueuedSaveRequest) => ({
-            getAll(value: string) {
-              reads.push(value);
-              return read(() =>
-                [...rows.values()].filter((row) => row[key] === value),
-              );
-            },
-          }),
-        }),
-      };
-      queueMicrotask(() => {
-        for (const run of operations) run();
-        transaction.oncomplete?.();
-      });
-      return transaction;
-    },
-  };
-  const factory: Pick<IDBFactory, "open"> = {
-    open() {
-      const request = new EventTarget() as IDBOpenDBRequest;
-      Object.defineProperty(request, "result", { value: database });
-      request.addEventListener("success", (event) =>
-        request.onsuccess?.(event),
+  const storage: SaveOutboxStorageInterface = {
+    async enqueueSaveRequest(params) {
+      const { store } = await open();
+      // Playwright's handle unwrapping recurses through nested save payloads.
+      return store.evaluate<QueuedSaveRequest, unknown>(
+        (db, input) => db.enqueueSaveRequest(input as typeof params),
+        params,
       );
-      queueMicrotask(() => request.dispatchEvent(new Event("success")));
-      return request;
+    },
+    async listDueSaveRequests(params) {
+      const { store } = await open();
+      reads.push(params.userId);
+      return store.evaluate(
+        (db, input) => db.listDueSaveRequests(input),
+        params,
+      );
+    },
+    async markSaveRequestFailed(params) {
+      const { store } = await open();
+      await store.evaluate<void, unknown>(
+        (db, input) => db.markSaveRequestFailed(input as typeof params),
+        params,
+      );
+    },
+    async deleteSaveRequest(id) {
+      const { store } = await open();
+      await store.evaluate((db, key) => db.deleteSaveRequest(key), id);
+      deletedIds.push(id);
     },
   };
   return {
-    storage: new SaveOutboxStorage({
-      getIndexedDB: () => factory as IDBFactory,
-    }),
-    rows: () => structuredClone([...rows.values()]),
+    storage,
+    rows: async () => (await open()).page.evaluate(readRows),
     deletedIds,
     reads,
   };

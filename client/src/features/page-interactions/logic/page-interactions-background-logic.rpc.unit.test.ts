@@ -186,7 +186,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
       payload,
       { accessToken: session.accessToken },
     );
-    expect(outbox.rows()).toMatchObject([
+    expect(await outbox.rows()).toMatchObject([
       { userId: user.uid, payload, attemptCount: 0 },
     ]);
     await logic.cleanup();
@@ -209,7 +209,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     ).rejects.toMatchObject({ errorCode: "ACCOUNT_CHANGED" });
 
     expect(submit).not.toHaveBeenCalled();
-    expect(outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toEqual([]);
     await logic.cleanup();
   });
 
@@ -226,7 +226,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     ).rejects.toBe(failure);
 
     expect(callFunction).not.toHaveBeenCalled();
-    expect(outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toEqual([]);
     await logic.cleanup();
   });
 
@@ -252,7 +252,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     });
     expect(authorizations()).toEqual([`Bearer ${session.accessToken}`]);
     expect(await requests[0].json()).toEqual(payload);
-    expect(outbox.rows()).toMatchObject([
+    expect(await outbox.rows()).toMatchObject([
       { userId: user.uid, payload, attemptCount: 0 },
     ]);
     await logic.cleanup();
@@ -272,13 +272,13 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
     callFunction.mockResolvedValueOnce({ results: [] });
     await logic.saveContentEntityBatch({ items: [] });
-    expect(outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toEqual([]);
     await logic.cleanup();
     getCurrentUser.mockResolvedValue(null);
     reject(failure);
 
     await expect(first).rejects.toBe(failure);
-    expect(outbox.rows()).toMatchObject([
+    expect(await outbox.rows()).toMatchObject([
       {
         userId: user.uid,
         payload: input,
@@ -301,14 +301,14 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     await expect(logic.saveContentEntityBatch(payload)).rejects.toThrow(
       "offline",
     );
-    const [initial] = outbox.rows();
+    const [initial] = await outbox.rows();
     expect(initial).toMatchObject({
       userId: user.uid,
       payload,
       attemptCount: 0,
     });
     await logic.replayQueuedSaveRequests();
-    expect(outbox.rows()).toMatchObject([
+    expect(await outbox.rows()).toMatchObject([
       { id: initial.id, payload, attemptCount: 1, lastErrorMessage: "offline" },
     ]);
     let finish!: () => void;
@@ -326,7 +326,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     );
     await logic.initialize();
     await vi.waitFor(() => expect(callFunction).toHaveBeenCalledTimes(3));
-    const [leased] = outbox.rows();
+    const [leased] = await outbox.rows();
     expect(leased).toMatchObject({ id: initial.id, payload, attemptCount: 1 });
     expect(leased.nextRetryAt).toBeGreaterThan(Date.now());
     await logic.cleanup();
@@ -335,11 +335,11 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     logic.events.listen((event) => {
       events.push(event);
     });
-    expect(outbox.rows()).toEqual([leased]);
+    expect(await outbox.rows()).toEqual([leased]);
     finish();
     await logic.replayQueuedSaveRequests();
 
-    expect(outbox.rows()).toMatchObject([
+    expect(await outbox.rows()).toMatchObject([
       {
         id: initial.id,
         payload: { items: [item] },
@@ -368,13 +368,13 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     );
     const replay = logic.replayQueuedSaveRequests();
     await vi.waitFor(() => expect(getCurrentSession).toHaveBeenCalledTimes(2));
-    const [leased] = outbox.rows();
+    const [leased] = await outbox.rows();
     expect(leased.nextRetryAt).toBeGreaterThan(Date.now());
     await logic.cleanup();
     const failure = new Error("session unavailable");
     reject(failure);
     await replay;
-    expect(outbox.rows()).toEqual([leased]);
+    expect(await outbox.rows()).toEqual([leased]);
     expect(callFunction).toHaveBeenCalledOnce();
     expect(captureError).toHaveBeenCalledExactlyOnceWith(
       failure,
@@ -392,7 +392,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
       responseMode: "receipt" as const,
     };
     await expect(logic.saveContentEntity(payload)).rejects.toThrow("offline");
-    const [queued] = outbox.rows();
+    const [queued] = await outbox.rows();
     expect(queued).toMatchObject({ userId: user.uid, payload });
     callFunction.mockResolvedValueOnce({
       ok: true,
@@ -410,7 +410,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     await logic.cleanup();
     await logic.initialize();
     try {
-      await vi.waitFor(() => expect(outbox.rows()).toEqual([]));
+      await vi.waitFor(async () => expect(await outbox.rows()).toEqual([]));
       expect(outbox.reads).toEqual([user.uid]);
     } finally {
       release();
@@ -419,7 +419,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     }
     expect(outbox.reads).toEqual([user.uid]);
     expect(callFunction).toHaveBeenCalledTimes(2);
-    expect(outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toEqual([]);
     expect(captureError).not.toHaveBeenCalled();
   });
 });
@@ -442,7 +442,7 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
       42,
     );
     expect(reply.error.errorCode).toBe("ACCOUNT_CHANGED");
-    expect(outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toEqual([]);
     await logic.cleanup();
   });
 
@@ -463,7 +463,7 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
     await expect(request).resolves.toBeUndefined();
 
     expect(callFunction).toHaveBeenCalledOnce();
-    expect(outbox.rows()).toMatchObject([
+    expect(await outbox.rows()).toMatchObject([
       { userId: user.uid, payload, source: "direct-save", attemptCount: 0 },
     ]);
   });
