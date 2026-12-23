@@ -1,92 +1,16 @@
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
-import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
-import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import {
   buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
-  setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
-import type { NotesListProps } from "../utils/logic-types";
-import { NotesListLogic } from "./notes-list-logic";
-import { buildEditor, buildSharedSource } from "./test-notes-list-logic";
+import { setupNotesList, SOURCES } from "./test-notes-list-app";
+import { buildSharedSource } from "./test-notes-list-logic";
 
 const OWN_NOTES = "get_current_user_page_annotations_grouped";
-const SOURCES = "list-shared-note-sources-for-content";
 const empty: ContentReferences = { contentEntities: [], tagEntities: [] };
-
-/** A notes list of the first user on a saved page with one own note. */
-async function setupNotesList(options?: {
-  signedOut?: boolean;
-  sourceContext?: NotesListProps["sourceContext"];
-}) {
-  const app = await setupSharedReadApp({
-    entitlements: buildTestEntitlements(),
-    signedOut: options?.signedOut,
-  });
-  const { globalLogic, cloud, modules } = app;
-  const { note, page, externalId } = await seedOwnNote(app);
-  globalLogic.addContentEntitiesToCache([buildSavedPage(page, externalId)]);
-  cloud.setMockResponse(SOURCES, { sources: [] });
-
-  let inputs: Partial<NotesListProps> = {
-    contentEntityId: page,
-    sourceContext: options?.sourceContext,
-  };
-  const withAccount = () =>
-    ({
-      ...inputs,
-      currentUserId: globalLogic.state.user?.id,
-      hasAuthSession: globalLogic.state.hasAuthSession,
-      cachedPublicToken:
-        globalLogic.state.publicTokenByContentEntityId[inputs.contentEntityId!],
-    }) as NotesListProps;
-  const logic = new NotesListLogic({
-    globalLogic,
-    storage: {},
-    services: {
-      logger: app.logger,
-      runtimeConfig: createAppRuntimeConfig(),
-    },
-    bgModules: {
-      search: modules.search.remoteInterface,
-      errorHandling: modules.errorHandling,
-    },
-    initialInputs: withAccount(),
-  } as never);
-  onTestFinished(() => logic.cleanup());
-  const receive = (change: Partial<NotesListProps>) => {
-    inputs = { ...inputs, ...change };
-    logic.receiveInputs(withAccount());
-  };
-  const newNoteEditor = buildEditor({
-    id: DEFAULT_NOTES_EDITOR_ID,
-    content: { type: "doc", content: [{ type: "paragraph" }] },
-  });
-  const openNewNote = () => {
-    globalLogic.registerEditor(
-      DEFAULT_NOTES_EDITOR_ID,
-      newNoteEditor.editor as never,
-    );
-    globalLogic.setActiveEditorId(DEFAULT_NOTES_EDITOR_ID);
-  };
-  const noteIds = () =>
-    globalLogic.state.referencesByContentEntityId[page]?.contentEntityIds.map(
-      ({ id }) => id,
-    );
-  return {
-    ...app,
-    logic,
-    note,
-    externalId,
-    receive,
-    newNoteEditor,
-    openNewNote,
-    noteIds,
-  };
-}
 
 it("releases initialization while the shared restore is still pending", async () => {
   const { logic, webExtAPIs } = await setupNotesList();
