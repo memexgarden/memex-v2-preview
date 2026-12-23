@@ -63,7 +63,7 @@ it("interrupts a PostgREST backend read without cancelling a submitted write", a
   const gate = gatedServiceClient(backend);
   const services = new MemexServicesStorage({ db: gate.db });
   const tokenDigest = `test-digest-${crypto.randomUUID()}`;
-  const instanceId = `instance-${crypto.randomUUID()}`;
+  const instanceId = crypto.randomUUID();
 
   const read = services.resolveUserId(tokenDigest);
   expect(gate.reads).toHaveLength(0);
