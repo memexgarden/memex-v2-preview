@@ -1,4 +1,4 @@
-import { API_DOCS_URL } from "@/features/help/utils/docs-url";
+import { API_DOCS_URL } from "@/features/core/utils/docs-url";
 import {
   ANDROID_PLAY_STORE_URL,
   CHROME_WEBSTORE_DOWNLOAD_URL,
