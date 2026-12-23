@@ -1,0 +1,110 @@
+[
+  {
+    "type": "toolComparisonList",
+    "title": "Where each tool is strongest",
+    "memex": {
+      "title": "Memex is strongest when...",
+      "items": [
+        "Your research starts inside the browser and you want to keep highlights, notes, and screenshots attached to the original source.",
+        "You want to chat with your entire knowledge base and make saved research useful in other AI tools like Claude or ChatGPT.",
+        "You want saved content to become usable data for downstream work in Claude, Codex, MCP clients, search APIs, and custom workflows.",
+        "You collect from the broader web, including social posts, videos, images, PDFs, web pages, and other formats that do not fit neatly into a reading inbox.",
+        "You care about finding saved material later through semantic search, entity recognition, and full-text retrieval.",
+        "You want to annotate web pages, videos, PDFs, and images without leaving the context where the content lives.",
+        "You want PDF summaries, PDF chat, YouTube summaries, web article summaries, and source-linked follow-up questions in one research workflow.",
+        "You want video transcripts and YouTube transcripts with timestamps and timestamped notes on specific moments in videos.",
+        "You want Twitter / x.com summaries for posts, threads, and supported media as part of a broader social research workflow.",
+        "You want multi-target highlights and notes that can reference multiple text sections, images, timestamps, and source snippets.",
+        "You want search across content, notes, and highlights, not only the saved document body.",
+        "You want a full PDF viewer with text-selection annotations, PDF highlights, rectangle annotations, and drawing tools.",
+        "You want a Claude plugin and MCP workflows that can reuse saved knowledge in AI tools instead of leaving highlights locked inside a reading app.",
+        "You want a bookmarking tool or social bookmarking workflow that preserves notes, highlights, transcripts, and source context."
+      ]
+    },
+    "competitor": {
+      "title": "Readwise Reader is strongest when...",
+      "items": [
+        "Your main workflow is saving articles, newsletters, PDFs, and ebooks into a clean reading queue.",
+        "You want a clean reading experience.",
+        "Triaging through reading lists quickly is your goal.",
+        "You want a dedicated reader view instead of working on the original web page.",
+        "You rely on RSS heavily and want a highly capable RSS reader.",
+        "You want text-to-speech for saved reading material.",
+        "You want spaced repetition to resurface past highlights and saved knowledge.",
+        "You want highlights and notes to sync automatically into tools such as Obsidian, Roam, Notion, and other note-taking systems."
+      ]
+    }
+  },
+  {
+    "type": "toolComparisonList",
+    "title": "Where each tool is less ideal",
+    "memex": {
+      "title": "Memex is less ideal when...",
+      "items": [
+        "You mainly want a quiet reading inbox with RSS, newsletters, text-to-speech, and automatic note-app sync.",
+        "You want a strong triaging workflow.",
+        "You want to manage RSS feeds.",
+        "You want to sync into note-taking apps like Roam and Notion. Memex has an Obsidian integration, but it is not a sync yet.",
+        "You prefer to move saved content into a separate reader instead of working on the original source.",
+        "Your primary habit is reviewing highlights inside an existing Readwise workflow."
+      ]
+    },
+    "competitor": {
+      "title": "Readwise Reader is less ideal when...",
+      "items": [
+        "You want to research on the real web and keep annotations attached to the original source context.",
+        "You need broad capture and annotation across social content, images, videos, and other non-article formats.",
+        "You want deep integrations that expose your saved knowledge to Claude, Codex, MCP, search APIs, or custom processing pipelines.",
+        "You need semantic search and entity recognition as a central part of retrieval, not just a reading-library search experience.",
+        "You need video transcripts with timestamps or direct notes on specific moments in a video.",
+        "You want notes that can include images, timestamps, multiple text references, and richer source material, not text-only notes.",
+        "You need search across notes and highlights; Readwise Reader search is mostly limited to content and has a very basic UI, even though it is fast.",
+        "You need more advanced PDF annotations; Readwise Reader's PDF reader is limited to rectangle and text-selection annotations."
+      ]
+    }
+  },
+  {
+    "type": "decisionQa",
+    "title": "Which one should you choose?",
+    "questions": [
+      {
+        "question": "Should you choose Memex or Readwise Reader for web research?",
+        "answer": "Choose Memex if the important part of your workflow happens on the original web page: highlighting, taking notes, capturing source context, searching later, and reusing that material in other tools. Choose Readwise Reader if the important part is moving saved material into a calm reading queue. In my own workflow, this is the most important difference between the two."
+      },
+      {
+        "question": "Which is better for RSS and read-it-later?",
+        "answer": "Choose Readwise Reader if RSS, newsletters, text-to-speech, and a dedicated reading surface are the center of your workflow. Choose Memex when reading is only one part of a broader research process across web pages, PDFs, videos, images, and social content."
+      },
+      {
+        "question": "Which is better for AI workflows and APIs?",
+        "answer": "Choose Memex when you want saved knowledge to feed next-step workflows in tools like Claude, Codex, MCP clients, or custom search APIs. In my view, this is where Memex becomes more than a read-it-later tool: the point is not only saving content, but making that content usable after capture."
+      },
+      {
+        "question": "Which is better for broad content capture?",
+        "answer": "Choose Memex for broader real-web capture across web pages, Twitter / x.com, TikTok, Instagram, PDFs, images, videos, and ebooks. Readwise Reader is strongest for cleaner reading formats such as web articles, PDFs, ebooks, newsletters, and RSS."
+      },
+      {
+        "question": "Which is better for notes and highlights?",
+        "answer": "Choose Memex if you want to take notes and highlights directly on web pages, videos, images, and PDFs. Choose Readwise Reader if your priority is reading, highlighting, and syncing those notes into external note-taking apps."
+      }
+    ]
+  },
+  {
+    "type": "decisionQa",
+    "title": "Pricing: Memex vs Readwise Reader",
+    "questions": [
+      {
+        "question": "How much does Readwise Reader cost?",
+        "answer": "Readwise Reader costs $12.99 per month on a monthly plan, or $9.99 per month when billed yearly. That pricing is simple and predictable for people who want a dedicated reading, RSS, and highlight-review workflow."
+      },
+      {
+        "question": "How much does Memex cost?",
+        "answer": "Memex is priced around usage tokens. It starts at $5 per month, billed yearly, for light-to-moderate use, with a $10 per month option for heavier use. Memex also offers a lifetime plan for $450."
+      },
+      {
+        "question": "Which pricing model is better?",
+        "answer": "Readwise Reader has the simpler subscription model. Memex is more attractive if you want pricing tied more closely to how much you use search, capture, and downstream research workflows, especially because it has a lower yearly starting point and a lifetime option for long-term use."
+      }
+    ]
+  }
+]
