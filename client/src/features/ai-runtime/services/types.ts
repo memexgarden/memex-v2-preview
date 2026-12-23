@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionApprovalDecision,
@@ -70,10 +71,17 @@ export interface AiRuntimeServiceInterface {
   listConnections(
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeConnection[]>;
+  listConnectionsEffect(
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeConnection[], unknown>;
   listConnectionModels(
     connectionId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeModel[]>;
+  listConnectionModelsEffect(
+    connectionId: string,
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeModel[], unknown>;
   refreshConnectionModels(
     connectionId: string,
     options?: AiRuntimeClientOptions,
@@ -90,10 +98,18 @@ export interface AiRuntimeServiceInterface {
     ceremonyId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeSubscriptionCeremony>;
+  getSubscriptionEffect(
+    ceremonyId: string,
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeSubscriptionCeremony, unknown>;
   streamSubscription(
     ceremonyId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AsyncIterable<AiRuntimeSubscriptionCeremony>>;
+  streamSubscriptionEffect(
+    ceremonyId: string,
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AsyncIterable<AiRuntimeSubscriptionCeremony>, unknown>;
   cancelSubscription(ceremonyId: string): Promise<void>;
   submitSubscriptionCode(
     ceremonyId: string,
@@ -117,6 +133,10 @@ export interface AiRuntimeServiceInterface {
     executionId: string,
     options?: AiRuntimeClientOptions,
   ): Promise<AiExecution>;
+  getExecutionEffect(
+    executionId: string,
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiExecution, unknown>;
   streamExecution(
     executionId: string,
     options?: AiRuntimeClientOptions & { after?: number },

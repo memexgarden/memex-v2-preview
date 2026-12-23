@@ -126,6 +126,7 @@ export class ViewerLivePageBridge {
     }
     this.hasDocumentLeft = true;
     this.isFrameReady = false;
+    this.parentBridge.transport.cancelActiveRequests();
     this.pageBridge.cancelPageHelperCalls();
   }
 

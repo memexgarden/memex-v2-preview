@@ -79,3 +79,8 @@ export type RpcEvent = {
   event: string;
   args: unknown[];
 };
+
+export interface RpcCancel {
+  type: "RPC_CANCEL";
+  id: string;
+}
