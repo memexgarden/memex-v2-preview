@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { Cause, Effect, Exit, Result } from "effect";
 import { Pool } from "pg";
@@ -62,7 +63,7 @@ it("interrupts a PostgREST backend read without cancelling a submitted write", a
   const user = await backend.createUser();
   const gate = gatedServiceClient(backend);
   const services = new MemexServicesStorage({ db: gate.db });
-  const tokenDigest = `test-digest-${crypto.randomUUID()}`;
+  const tokenDigest = randomBytes(32).toString("hex");
   const instanceId = crypto.randomUUID();
 
   const read = services.resolveUserId(tokenDigest);
