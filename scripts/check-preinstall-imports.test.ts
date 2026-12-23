@@ -93,3 +93,21 @@ test("checks the benchmark registration that the plan step loads", (t) => {
     /testing\/performance\.project\.mjs -> @playwright\/test$/m,
   );
 });
+
+test("finds each job of a workflow with another indentation", (t) => {
+  const result = check(t, {
+    ".github/workflows/ci.yml": `on: push
+jobs:
+    checks:
+        steps:
+            - run: pnpm install --frozen-lockfile
+            - run: node scripts/after.ts
+    report:
+        steps:
+            - run: node scripts/comment.ts
+`,
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /scripts\/comment\.ts -> effect$/m);
+  assert.doesNotMatch(result.stderr, /after\.ts/);
+});

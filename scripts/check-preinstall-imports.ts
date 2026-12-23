@@ -25,7 +25,10 @@ const LOADED_AT_START: Record<string, string[]> = {
 
 function scriptsBeforeInstall(workflow: string): string[] {
   const text = workflow.replace(/^\s*#.*$/gm, "");
-  const jobs = text.slice(text.search(/^jobs:/m)).split(/^ {2}(?=[\w-]+:)/m);
+  const section = text.split(/^jobs:/m)[1] ?? "";
+  // The first job sets the indentation of all jobs.
+  const indent = section.match(/^ +(?=\S)/m)?.[0] ?? "";
+  const jobs = section.split(new RegExp(`^${indent}(?=[\\w-]+:)`, "m"));
   return jobs.flatMap((job) => {
     const install = job.search(INSTALL);
     return [
