@@ -1484,6 +1484,12 @@
             "testing/e2e/scenarios/search/bulk-select-and-act.e2e.ts"
           ]
         },
+        "search-open-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/content-viewer/phone-reader-search-scope.e2e.ts"
+          ]
+        },
         "search-in-scope": {
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/search/search-in-scope.e2e.ts"]

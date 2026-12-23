@@ -190,9 +190,9 @@ export class LibraryPageObject {
     await this.searchField.press("Enter");
   }
 
-  /** Picks "Use text search", "Use AI search" or "Ask AI". */
+  /** Picks a search mode; "Search this page" shows only over an open page. */
   async chooseSearchMode(
-    option: "Use text search" | "Use AI search" | "Ask AI",
+    option: "Use text search" | "Use AI search" | "Ask AI" | "Search this page",
   ): Promise<void> {
     await this.searchModeSelect.click();
     await this.#screen
