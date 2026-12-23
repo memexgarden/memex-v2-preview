@@ -39,14 +39,8 @@ export async function invokeHostedFunction({
 }: {
   name: string;
   owner?: AbortSignal;
-  invoke: (signal?: AbortSignal) => Promise<unknown>;
+  invoke: () => Effect.Effect<unknown, unknown>;
 }): Promise<unknown> {
   const signal = nestedReadSignal({ owner, name });
-  return runBoundaryEffect(
-    Effect.tryPromise({
-      try: () => invoke(signal),
-      catch: (error) => error,
-    }),
-    { signal },
-  );
+  return runBoundaryEffect(Effect.suspend(invoke), { signal });
 }

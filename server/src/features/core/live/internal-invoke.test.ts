@@ -81,9 +81,7 @@ it.each([
 
 it("does not dispatch new work from a disconnected read", async () => {
   const { controller, services, run } = await setup();
-  const invoke = vi
-    .spyOn(services.cloudFunctions, "invoke")
-    .mockResolvedValue(null);
+  const invoke = vi.spyOn(services.cloudFunctions, "invoke");
   const finished = Promise.withResolvers<void>();
   const response = await run(true, async (deps) => {
     controller.abort();
