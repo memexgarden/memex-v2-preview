@@ -10,7 +10,8 @@ Start here for every task, including delegated work.
 2. Read the listed files in order and follow their applicable links. Repeat
    when changing checkout, entering another phase or after an update.
    A missing configured guide blocks work. A fresh clone needs no setup.
-3. [Core rules](.agents/core/AGENTS.md) and their task gates always apply.
+3. [Shared rules](.agents/core/AGENTS.md), the
+   [Memex addendum](.agents/memex/AGENTS.md) and the gates of their guides always apply.
    Project instructions can add requirements and set configurable defaults.
    Personal preferences apply within those limits. Respect deeper folder
    rules in scope. Never infer team policy from the deployment provider.
@@ -43,7 +44,8 @@ Start here for every task, including delegated work.
 
 ## Custom instructions
 
-Standing rules default to project extensions. When maintaining Memex
+Standing rules default to project extensions. The Git option for private
+project instructions is `memex.projectInstructions`. When maintaining Memex
 upstream, first follow any instruction ownership policy in the active
 project guide. Only explicitly personal preferences go in the personal
 layer. Follow [saving a rule](.agents/core/development/memex-change.md#save-a-rule)
