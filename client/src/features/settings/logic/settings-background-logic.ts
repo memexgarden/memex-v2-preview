@@ -184,12 +184,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
         userId,
         deps: this.deps,
         checkAccount: this.checkRefreshAccount(userId),
-        publish: (settings): Promise<void> =>
-          this.publishSettings(
-            userId,
-            settings,
-            () => this.pendingSettingsRefresh === entry && !owner.aborted,
-          ),
+        publish: (settings) => this.publishSettings(userId, settings),
       }),
       owner,
     );
@@ -290,23 +285,20 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       cachedSettings:
         cachedUser?.id === user.uid ? cachedUser.settings : undefined,
     });
-    await this.publishSettings(user.uid, sanitizedSettings);
+    await runCacheRead(this.publishSettings(user.uid, sanitizedSettings));
     return sanitizedSettings;
   }
-  private async publishSettings(
-    userId: string,
-    settings: UserSettings,
-    current: () => boolean = () => true,
-  ): Promise<void> {
-    await this.deps.updateCachedCurrentUserSettings?.({ userId, settings });
-    const currentUser = await this.deps.services.auth.getCurrentUser();
-    if (current() && currentUser?.uid === userId) {
-      this.events.emitDetached({
-        type: "settingsChanged",
-        userId,
-        settings,
-      });
-    }
+  private publishSettings(userId: string, settings: UserSettings) {
+    return Effect.gen({ self: this }, function* () {
+      const update = this.deps.updateCachedCurrentUserSettings;
+      if (update) yield* cacheRead(() => update({ userId, settings }));
+      const currentUser = yield* cacheRead(() =>
+        this.deps.services.auth.getCurrentUser(),
+      );
+      if (currentUser?.uid === userId) {
+        this.events.emitDetached({ type: "settingsChanged", userId, settings });
+      }
+    });
   }
   async updateSettings(settings: UserSettings): Promise<UserSettings> {
     return this.persistSettings({
@@ -348,7 +340,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
         cachedUser?.id === options.userId ? cachedUser.settings : undefined,
       runtimeConnections: options.runtimeConnections,
     });
-    await this.publishSettings(options.userId, mergedSettings);
+    await runCacheRead(this.publishSettings(options.userId, mergedSettings));
     return mergedSettings;
   }
   private enqueueOpenRouterCredentialMutation<T>(

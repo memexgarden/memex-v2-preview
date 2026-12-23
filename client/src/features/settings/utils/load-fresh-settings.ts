@@ -19,7 +19,7 @@ export function loadFreshSettings({
   userId: string;
   deps: Pick<Deps, "services" | "storage" | "getCachedCurrentUser">;
   checkAccount: Effect.Effect<void, unknown>;
-  publish(settings: UserSettings): Promise<void>;
+  publish(settings: UserSettings): Effect.Effect<void, unknown>;
 }) {
   const cached = Effect.gen(function* () {
     const getUser = deps.getCachedCurrentUser;
@@ -38,7 +38,7 @@ export function loadFreshSettings({
         cachedSettings,
         runtimeConnections,
       });
-      yield* cacheRead(() => publish(merged));
+      yield* publish(merged);
       yield* checkAccount;
       return merged;
     });
