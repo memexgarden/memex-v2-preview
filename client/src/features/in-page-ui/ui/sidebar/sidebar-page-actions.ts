@@ -1,58 +1,84 @@
+import { Effect } from "effect";
 import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode-storage";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { SidebarLogicDependencies } from "./logic-state";
+import {
+  reportedSidebarWrite,
+  type SidebarWriteReportDeps,
+} from "./sidebar-write-report";
 
 type Services = SidebarLogicDependencies["services"];
 type BgModules = SidebarLogicDependencies["bgModules"];
 
 /** Turns on auto mode and reloads the page to apply it. */
-export async function enableAutoModeAndReload(
-  services: Pick<Services, "localStorage">,
-) {
-  await services.localStorage.setItem(AUTO_MODE_STORAGE_KEY, "true");
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person turned on auto mode, and the reload applies it also when the sidebar closed meanwhile.
-  window.location.reload();
+export function enableAutoModeAndReload(
+  deps: SidebarWriteReportDeps & {
+    services: Pick<Services, "localStorage">;
+  },
+): Effect.Effect<void, unknown> {
+  return reportedSidebarWrite(deps, {
+    write: () =>
+      deps.services.localStorage.setItem(AUTO_MODE_STORAGE_KEY, "true"),
+    context: "sidebar-enable-auto-mode",
+    message: "Could not turn on auto mode.",
+  }).pipe(
+    Effect.andThen(Effect.sync(() => window.location.reload())),
+    Effect.uninterruptible,
+  );
 }
 
 /** Opens the Memex Dashboard in a new tab. */
 export async function openMemexDashboard(
   bgModules: Pick<BgModules, "webExtension">,
-) {
-  const dashboardUrl = getMemexUrl("/dashboard");
-
-  if (bgModules.webExtension?.openTab) {
-    await bgModules.webExtension.openTab({
-      url: dashboardUrl,
-    });
+): Promise<void> {
+  const url = getMemexUrl("/dashboard");
+  const { webExtension } = bgModules;
+  if (!webExtension?.openTab) {
+    window.open(url, "_blank", "noopener,noreferrer");
     return;
   }
-
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person asked to open the Dashboard, and no wait comes before this call on this path.
-  window.open(dashboardUrl, "_blank", "noopener,noreferrer");
+  await webExtension.openTab({ url });
 }
 
-/** Asks for the auto update permission, then hides its request card. */
-export async function grantAutoUpdatePermission(deps: {
-  bgModules: Pick<BgModules, "onboarding">;
-  globalLogic: Pick<
-    SidebarLogicDependencies["globalLogic"],
-    "setPermissionRequestVisible"
-  >;
-}): Promise<void> {
+/**
+ * Asks for the auto update permission, then hides its request card. An
+ * extension that reloads ends the request without an error.
+ */
+export function grantAutoUpdatePermission(
+  deps: SidebarWriteReportDeps & {
+    bgModules: Pick<BgModules, "onboarding">;
+    globalLogic: Pick<
+      SidebarLogicDependencies["globalLogic"],
+      "setPermissionRequestVisible"
+    >;
+  },
+): Promise<void> {
+  return Effect.runPromise(
+    reportedSidebarWrite(deps, {
+      write: () => requestAutoUpdatePermission(deps.bgModules),
+      context: "sidebar-grant-auto-update-permission",
+      message: "Could not get the permission for automatic updates.",
+    }).pipe(
+      Effect.andThen(
+        Effect.sync(() => deps.globalLogic.setPermissionRequestVisible(false)),
+      ),
+    ),
+  );
+}
+
+async function requestAutoUpdatePermission(
+  bgModules: Pick<BgModules, "onboarding">,
+): Promise<void> {
   try {
-    await deps.bgModules.onboarding.requestAutoUpdatePermission();
-  } catch (e) {
+    await bgModules.onboarding.requestAutoUpdatePermission();
+  } catch (error) {
     if (
-      e instanceof Error &&
-      e.message.includes("Extension context invalidated")
+      !(error instanceof Error) ||
+      !error.message.includes("Extension context invalidated")
     ) {
-      // Ignore silently
-    } else {
-      throw e;
+      throw error;
     }
   }
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person granted the permission, so its request card hides also when the sidebar closed meanwhile.
-  deps.globalLogic.setPermissionRequestVisible(false);
 }
 
 export function listenToPageInteractions(

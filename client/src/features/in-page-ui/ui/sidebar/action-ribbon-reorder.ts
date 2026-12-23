@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
 import {
   completeActionRibbonDrag,
@@ -11,6 +12,10 @@ import type {
   SidebarLogicDependencies,
   SidebarLogicState,
 } from "./logic-state";
+import {
+  reportedSidebarWrite,
+  type SidebarWriteReportDeps,
+} from "./sidebar-write-report";
 import {
   ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS,
   type ActionRibbonPointerEvent,
@@ -28,7 +33,7 @@ export type ActionRibbonReorder = {
   clickSuppressionTimer: ReturnType<typeof setTimeout> | null;
 };
 
-export type ActionRibbonReorderDeps = {
+export type ActionRibbonReorderDeps = SidebarWriteReportDeps & {
   /** The signal of the sidebar Logic. */
   signal: AbortSignal;
   reorder: ActionRibbonReorder;
@@ -174,6 +179,13 @@ export function endActionRibbonItemPointer(
   void finishActionRibbonReorder(deps);
 }
 
+function logOrderFailure(
+  deps: Pick<ActionRibbonReorderDeps, "logger">,
+  error: unknown,
+): void {
+  deps.logger.error("Failed to persist action ribbon order", { error });
+}
+
 /** Ends the drag and saves the new order of the buttons. */
 export async function finishActionRibbonReorder(deps: ActionRibbonReorderDeps) {
   const { reorder, signal } = deps;
@@ -187,19 +199,19 @@ export async function finishActionRibbonReorder(deps: ActionRibbonReorderDeps) {
     return;
   }
 
-  try {
-    await deps.bgModules.settings.updateActionRibbonOrder(order);
-  } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's new ribbon order is saved also after the page closes, so its failure is still logged.
-    deps.logger.error("Failed to persist action ribbon order", {
-      error,
-    });
-  } finally {
-    if (reorder.pendingOrder === order) {
-      reorder.pendingOrder = null;
-      if (!signal.aborted) {
-        deps.setState({ actionRibbonOrder: undefined });
-      }
+  await Effect.runPromise(
+    reportedSidebarWrite(deps, {
+      write: () => deps.bgModules.settings.updateActionRibbonOrder(order),
+      context: "sidebar-save-action-ribbon-order",
+      message: "Could not save the order of the buttons.",
+    }).pipe(
+      Effect.catch((error) => Effect.sync(() => logOrderFailure(deps, error))),
+    ),
+  );
+  if (reorder.pendingOrder === order) {
+    reorder.pendingOrder = null;
+    if (!signal.aborted) {
+      deps.setState({ actionRibbonOrder: undefined });
     }
   }
 }
