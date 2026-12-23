@@ -20,6 +20,7 @@ export class AppUpdateService implements AppUpdateServiceInterface {
       cache: "no-store",
       signal,
     });
+    signal?.throwIfAborted();
     if (!response.ok) {
       throw new Error(
         `App shell manifest request failed with HTTP ${response.status}`,
@@ -30,6 +31,7 @@ export class AppUpdateService implements AppUpdateServiceInterface {
       protocolVersion?: number;
       entryUrls?: string[];
     } = await response.json();
+    signal?.throwIfAborted();
     if (
       manifest.enabled === false ||
       manifest.protocolVersion !== APP_SHELL_MANIFEST_PROTOCOL_VERSION
@@ -61,13 +63,18 @@ export async function resetAppShellCache(): Promise<void> {
   if (!worker) {
     return;
   }
-  await new Promise<void>((resolve) => {
-    const channel = new MessageChannel();
-    const timeout = window.setTimeout(resolve, APP_SHELL_RESET_TIMEOUT_MS);
-    channel.port1.onmessage = () => {
-      window.clearTimeout(timeout);
-      resolve();
-    };
-    worker.postMessage({ type: APP_SHELL_RESET_MESSAGE }, [channel.port2]);
-  });
+  const channel = new MessageChannel();
+  let timeout: number | undefined;
+  try {
+    await new Promise<void>((resolve) => {
+      timeout = window.setTimeout(resolve, APP_SHELL_RESET_TIMEOUT_MS);
+      channel.port1.onmessage = () => resolve();
+      worker.postMessage({ type: APP_SHELL_RESET_MESSAGE }, [channel.port2]);
+    });
+  } finally {
+    window.clearTimeout(timeout);
+    channel.port1.onmessage = null;
+    channel.port1.close();
+    channel.port2.close();
+  }
 }
