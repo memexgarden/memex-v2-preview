@@ -4,15 +4,13 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { onTestFinished } from "vitest";
-import { createTestBackend } from "~/features/core/tests/api";
+import type { TestBackend } from "~/features/core/tests/api";
 
 /**
  * The real self-hosted server and database, with a network between them that
  * can hold one answer. The test then knows which step the action waits for.
  */
-export async function startAgentActionServer() {
-  const backend = await createTestBackend();
-  onTestFinished(() => backend.close());
+export async function startAgentActionServer(backend: TestBackend) {
   const user = await backend.createUser();
   const { stack } = backend;
   const requests: string[] = [];
@@ -150,7 +148,6 @@ export async function startAgentActionServer() {
     sendAndLeaveDuring(toRequest(action), path);
 
   return {
-    backend,
     user,
     requests,
     run,

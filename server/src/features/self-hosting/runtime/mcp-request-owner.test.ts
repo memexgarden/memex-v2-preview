@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
+import { createTestBackend } from "~/features/core/tests/api";
 import { generateTestApiKey } from "~/features/core/tests/test-app-paths";
 import { startAgentActionServer } from "./test-agent-action-server";
 
@@ -15,7 +16,9 @@ function toolCall(name: string, actionId: string, input: object) {
 }
 
 async function setup() {
-  const server = await startAgentActionServer();
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const server = await startAgentActionServer(backend);
   const apiKey = await generateTestApiKey(server.user);
   const toRequest = (body: unknown) => ({
     path: "/api/mcp",
@@ -25,7 +28,7 @@ async function setup() {
     },
     body,
   });
-  return { ...server, toRequest };
+  return { ...server, backend, toRequest };
 }
 
 it.each([

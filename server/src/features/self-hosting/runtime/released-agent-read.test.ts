@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
+import { createTestBackend } from "~/features/core/tests/api";
 import { startAgentActionServer } from "./test-agent-action-server";
 
 it.each([
@@ -18,7 +19,10 @@ it.each([
 ])(
   "starts no later step of a read when the caller leaves $title",
   async ({ action, during }) => {
-    const { requests, run, runAndLeaveDuring } = await startAgentActionServer();
+    const backend = await createTestBackend();
+    onTestFinished(() => backend.close());
+    const { requests, run, runAndLeaveDuring } =
+      await startAgentActionServer(backend);
     const complete = async () => {
       const start = requests.length;
       const response = await run(action);
