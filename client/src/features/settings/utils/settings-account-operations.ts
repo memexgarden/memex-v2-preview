@@ -52,9 +52,10 @@ export async function openBillingPortal(
 ): Promise<void> {
   return ctx
     .runSettingsTask("billingPortal", async () => {
+      const signal = ctx.getSignal();
       let portalWindow: Window | null = null;
       const closePortalWindow = () => portalWindow?.close();
-      ctx.getSignal().addEventListener("abort", closePortalWindow, {
+      signal.addEventListener("abort", closePortalWindow, {
         once: true,
       });
       try {
@@ -62,7 +63,7 @@ export async function openBillingPortal(
         if (portalWindow) portalWindow.opener = null;
         const { portalUrl } =
           await ctx.deps.bgModules.entitlements.createBillingPortal();
-        if (ctx.getSignal().aborted) {
+        if (signal.aborted) {
           portalWindow?.close();
           return;
         }
@@ -73,6 +74,7 @@ export async function openBillingPortal(
         }
       } catch (error) {
         portalWindow?.close();
+        if (signal.aborted) return;
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -83,7 +85,7 @@ export async function openBillingPortal(
         });
         throw error;
       } finally {
-        ctx.getSignal().removeEventListener("abort", closePortalWindow);
+        signal.removeEventListener("abort", closePortalWindow);
       }
     })
     .catch(() => {

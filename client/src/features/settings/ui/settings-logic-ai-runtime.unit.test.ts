@@ -141,6 +141,28 @@ describe("SettingsLogic AI runtime", () => {
     ).not.toHaveBeenCalled();
   });
 
+  it("reports no failed model refresh after the page closes", async () => {
+    const { logic, bgModules } = createSettingsLogic();
+    await logic.initialize();
+    const list = Promise.withResolvers<unknown[]>();
+    bgModules.aiExecutions.listConnections.mockReturnValueOnce(list.promise);
+    const refresh = logic.refreshAiRuntimeModels().catch(() => undefined);
+    await settled();
+    await logic.cleanup();
+    list.reject(new Error("list failed after close"));
+    await refresh;
+    expect(
+      bgModules.errorHandling.events.emitDetached,
+    ).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: {
+          context: "settings-ai-runtime-models-refresh-failed",
+          errorClass: "yellow",
+        },
+      }),
+    );
+  });
+
   it("opens, closes and finishes the provider connection dialog", async () => {
     const { logic, bgModules } = createSettingsLogic();
     await logic.initialize();

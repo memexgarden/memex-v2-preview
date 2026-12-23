@@ -82,6 +82,7 @@ export async function refreshAiRuntimeModels(
     | undefined;
   await ctx
     .runSettingsTask("aiRuntime", async () => {
+      const signal = ctx.getSignal();
       try {
         ctx.setState({
           aiRuntimeError: null,
@@ -94,7 +95,7 @@ export async function refreshAiRuntimeModels(
               connection.status === "connected" &&
               connection.provider !== "openrouter",
           );
-          if (ctx.getSignal().aborted) return;
+          if (signal.aborted) return;
           const currentSettings = getCurrentRouteSettings(ctx);
           const cachedConnections =
             currentSettings.aiChat.config.providerRuntime.connections;
@@ -128,7 +129,7 @@ export async function refreshAiRuntimeModels(
               }),
             ),
           );
-          if (ctx.getSignal().aborted) return;
+          if (signal.aborted) return;
           const refreshed = modelResults.flatMap((result) =>
             result.status === "fulfilled" ? [result.value] : [],
           );
@@ -143,10 +144,10 @@ export async function refreshAiRuntimeModels(
           );
           if (refreshed.length > 0) {
             await ctx.runSettingsTask("settingsMutation", async () => {
-              if (ctx.getSignal().aborted) return;
+              if (signal.aborted) return;
               const activeConnections =
                 await ctx.deps.bgModules.aiExecutions.listConnections();
-              if (ctx.getSignal().aborted) return;
+              if (signal.aborted) return;
               const providerRuntime =
                 getCurrentRouteSettings(ctx).aiChat.config.providerRuntime;
               const nextConnections = {
@@ -184,7 +185,7 @@ export async function refreshAiRuntimeModels(
                 });
               }
             });
-            if (ctx.getSignal().aborted) return;
+            if (signal.aborted) return;
           }
           if (errors.length > 0) {
             const error = new Error(errors[0]);
@@ -194,6 +195,7 @@ export async function refreshAiRuntimeModels(
             if (refreshed.length === 0) throw error;
           }
         } catch (error) {
+          if (signal.aborted) return;
           ctx.setState({
             aiRuntimeError:
               error instanceof Error ? error.message : String(error),
