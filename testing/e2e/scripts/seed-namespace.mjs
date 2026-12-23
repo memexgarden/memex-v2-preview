@@ -16,6 +16,8 @@ import path from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { parseEnvFile } from "./env-file.mjs";
+import { withFolderLock } from "./folder-lock.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "../../..");
@@ -33,26 +35,6 @@ function seedCatalogHash(catalog = loadSeedCatalog()) {
     .slice(0, 16);
 }
 
-function parseEnvFile(text) {
-  const values = {};
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    let value = trimmed.slice(eq + 1);
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'")))
-    ) {
-      value = value.slice(1, -1);
-    }
-    values[trimmed.slice(0, eq)] = value;
-  }
-  return values;
-}
-
 export function namespaceSeedStatus(home) {
   const envFile = path.join(home, ".env");
   if (!existsSync(envFile)) {
@@ -63,41 +45,6 @@ export function namespaceSeedStatus(home) {
   if (!env.STRIPE_SECRET_KEY?.trim()) missing.push("STRIPE_SECRET_KEY");
   if (!env.OPENROUTER_API_KEY?.trim()) missing.push("OPENROUTER_API_KEY");
   return { ready: missing.length === 0, missing };
-}
-
-function processAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function withSeedLock(home, fn) {
-  const lockDir = path.join(home, "seed.lock");
-  for (;;) {
-    try {
-      await mkdir(lockDir);
-      await writeFile(path.join(lockDir, "pid"), String(process.pid));
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      const pid = Number(
-        await readFile(path.join(lockDir, "pid"), "utf8").catch(() => "0"),
-      );
-      if (pid && !processAlive(pid)) {
-        await rm(lockDir, { recursive: true, force: true });
-        continue;
-      }
-      await sleep(500);
-    }
-  }
-  try {
-    return await fn();
-  } finally {
-    await rm(lockDir, { recursive: true, force: true });
-  }
 }
 
 async function requestJson(baseUrl, urlPath, init) {
@@ -476,7 +423,7 @@ export async function seedNamespace(namespace, options = {}) {
     if (!options.quiet) process.stdout.write(`[e2e-seed] ${line}\n`);
   };
 
-  return withSeedLock(home, async () => {
+  return withFolderLock(path.join(home, "seed.lock"), async () => {
     let existing = null;
     if (!options.reseed && existsSync(seedFile)) {
       try {
