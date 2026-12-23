@@ -210,25 +210,31 @@ test("a closed stream leaves the search of another stream", async () => {
   expect(world.held).toHaveLength(1);
 });
 
-test("streams that close after their results keep the ranked list and its pages", async () => {
+test("a stream that closes after its results keeps the ranked list and the next page", async () => {
   const world = await setup();
-  const readResultsAndLeave = async (input: object) => {
+  const openPage = async (input: object) => {
     const reader = (await world.stream(input)).body!.getReader();
     const { value } = await reader.read();
-    await reader.cancel();
-    return parseEvents(new TextDecoder().decode(value))[0];
+    const [page] = parseEvents(new TextDecoder().decode(value));
+    return { ...page, close: () => reader.cancel() };
   };
   // A new process rebuilds the first session of a library that has content.
-  await readResultsAndLeave({ query: "bread" });
-  await readResultsAndLeave({ query: "bread" });
-  await settled();
-  world.requests.length = 0;
-
-  const first = await readResultsAndLeave({});
+  await (await openPage({ query: "bread" })).close();
+  await (await openPage({ query: "bread" })).close();
+  const first = await openPage({});
   const { searchSessionId } = first.meta;
-  const second = await readResultsAndLeave({ offset: 1, searchSessionId });
-  const third = await readResultsAndLeave({ offset: 2, searchSessionId });
+  await first.close();
   await settled();
+
+  // The second page is ready, so the held read prepares the third page.
+  world.control.hold = "get_content_entities";
+  const second = await openPage({ offset: 1, searchSessionId });
+  await vi.waitFor(() => expect(world.held).toHaveLength(1));
+  await second.close();
+  await settled();
+  world.release();
+  const third = await openPage({ offset: 2, searchSessionId });
+  await third.close();
 
   expect(
     [first, second, third].map(({ results }) => results[0].id).sort(),
@@ -237,10 +243,7 @@ test("streams that close after their results keep the ranked list and its pages"
     true,
     true,
   ]);
-  // The server prepares each next page one time, before a client requests it.
-  expect(
-    world.requests.filter((target) => target === "get_content_entities"),
-  ).toHaveLength(3);
+  expect(world.held).toHaveLength(1);
   expect(world.reported).toEqual([]);
 });
 

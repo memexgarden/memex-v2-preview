@@ -182,7 +182,6 @@ async function streamSearch(
   }
 
   let cancelled = false;
-  let searchFinished = false;
   const streamCancelled = new AbortController();
   const streamSignal = AbortSignal.any(
     [streamCancelled.signal, deps.request?.signal].filter((signal) => !!signal),
@@ -190,8 +189,7 @@ async function streamSearch(
   const stream = new ReadableStream({
     cancel() {
       cancelled = true;
-      // After a search, its session still builds its list and stores its page.
-      if (!searchFinished) streamCancelled.abort();
+      streamCancelled.abort();
     },
     start(controller) {
       void (async () => {
@@ -243,7 +241,6 @@ async function streamSearch(
               searchPhaseTimings = timings;
             },
           });
-          searchFinished = true;
           const serverTiming =
             serverRequest &&
             buildSearchServerTiming({
