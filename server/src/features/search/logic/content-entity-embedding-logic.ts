@@ -26,7 +26,6 @@ export type SyncAndEmbedContentEntityInput = {
   batchSize?: number;
   concurrency?: number;
   errorLabel?: string;
-  signal?: AbortSignal;
 };
 
 type ContentEntityEmbeddingOperationDeps = ContentEmbeddingLogicDeps &
@@ -258,7 +257,6 @@ function generateResolvedEmbeddingsForEntityEffect(params: {
   batchSize?: number;
   concurrency?: number;
   errorLabel: string;
-  signal?: AbortSignal;
 }): Effect.Effect<
   {
     resolvedEmbeddings: ResolvedEmbedding[];
@@ -299,7 +297,6 @@ function generateResolvedEmbeddingsForEntityEffect(params: {
                 throwOnFailure: false,
                 onEmbeddingError: (error, searchChunkId) =>
                   failures.push({ error, searchChunkId }),
-                signal: params.signal,
               }),
             catch: (error) => error,
           })
@@ -317,16 +314,15 @@ function generateResolvedEmbeddingsForEntityEffect(params: {
       concurrency: params.concurrency ?? limiter.maxConcurrency,
       mapper: (item) =>
         Effect.result(
-          limiter.runEffect(async () => {
-            params.signal?.throwIfAborted();
-            return generateImageDescriptionEmbedding({
+          limiter.runEffect(() =>
+            generateImageDescriptionEmbedding({
               deps: params.deps,
               item,
               entityId: params.entityId,
               assetUserId: entityContext.userId,
               billingUserId,
-            });
-          }),
+            }),
+          ),
         ),
     });
     const imageEmbeddings: ResolvedEmbedding[] = [];
@@ -478,7 +474,6 @@ function syncAndEmbedEffect(
           batchSize: input.batchSize,
           concurrency: input.concurrency,
           errorLabel: input.errorLabel ?? "Content embedding error:",
-          signal: input.signal,
         });
 
       const embeddingUpdated = yield* Effect.tryPromise({
@@ -493,15 +488,6 @@ function syncAndEmbedEffect(
           }),
         catch: (error) => error,
       });
-
-      const { signal } = input;
-      if (
-        signal?.aborted &&
-        failures.some(({ error }) => error === signal.reason)
-      ) {
-        // The catch below fails every chunk without a vector, with one report.
-        return yield* Effect.fail(signal.reason);
-      }
 
       if (failures.length > 0) {
         const explicitFailedChunkIds = [
@@ -531,7 +517,11 @@ function syncAndEmbedEffect(
           catch: (error) => error,
         });
 
+        // One stop fails many chunks with the same error, so report it once.
+        const reportedErrors = new Set<unknown>();
         for (const failure of failures) {
+          if (reportedErrors.has(failure.error)) continue;
+          reportedErrors.add(failure.error);
           deps.services.backendSentry.captureException(failure.error, {
             context: "content-embedding-generation",
             extras: {

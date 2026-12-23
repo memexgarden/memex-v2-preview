@@ -1,6 +1,22 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createFakeBackend } from "../../core/live/test-fake-backend";
+import { App } from "@supabase/lite";
+import { createClient } from "@supabase/supabase-js";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import {
+  createDatabaseTemplate,
+  openTestDatabase,
+} from "../../../../../testing/e2e/pglite/database";
+import type { BackendDatabase } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { createBackendStorage } from "../../core/live/backend-storage";
+import { createFakeBackend } from "../../core/live/test-fake-backend";
 
 type MigrationState = {
   migratedCounts: Record<string, number>;
@@ -27,200 +43,215 @@ const { stepIndexingPhase, createInitialState, INDEXING_ENTITY_TIMEOUT_MS } = {
   ...(await loadStep("migration-constants")),
 } as MigrationStep;
 
-const PAGE_ID = "5b3a1c86-0f0f-4b52-9d6f-6f7a5b0f3c11";
-const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
+const ORIGIN = "http://127.0.0.1:54321";
+const SECRET_KEY = `sb_secret_${crypto.randomUUID().replaceAll("-", "")}`;
 const DEADLINE_MESSAGE = `Indexing timed out after ${INDEXING_ENTITY_TIMEOUT_MS}ms`;
+const CHUNK_WRITE = "persist_content_index_chunk_batch";
 
-type HeldStep = "read" | "chunks" | "vectors" | "sync";
-type ChunkRow = { id: string; text: string } & Record<string, unknown>;
+let connection: Awaited<ReturnType<typeof openTestDatabase>>;
+let app: App;
 
-const ARTICLE = {
-  type: "web",
-  external_id: PAGE_URL,
-  metadata: {
-    url: PAGE_URL,
-    title: "Sourdough",
-    summary: "Sourdough is bread made by fermentation.",
-  },
-};
-const VIDEO = {
-  type: "youtube",
-  external_id: "dQw4w9WgXcQ",
-  metadata: {
-    title: "Never Gonna Give You Up",
-    channel_id: "UCuAXFkgsw1L7xaCfnd5JJOw",
-  },
-};
+beforeAll(async () => {
+  connection = await openTestDatabase(await createDatabaseTemplate());
+  app = new App({
+    connection,
+    auth: {
+      enabled: true,
+      jwt_secret: crypto.randomUUID() + crypto.randomUUID(),
+      publishable_key: "sb_publishable_memex_pglite",
+      secret_key: SECRET_KEY,
+      site_url: ORIGIN,
+      email: { enable_confirmations: false },
+    },
+    options: { server: { disableFallback: true } },
+  });
+  await app.init();
+}, 60_000);
 
-/** One library with one saved item. The held step answers after release(). */
-function createLibrary(
-  held?: HeldStep,
-  content = ARTICLE as typeof ARTICLE | typeof VIDEO,
-) {
-  const events: string[] = [];
-  const reached = Promise.withResolvers<void>();
-  const gate = Promise.withResolvers<void>();
-  const step = async (name: HeldStep) => {
-    events.push(name);
-    if (name !== held) return;
-    reached.resolve();
-    await gate.promise;
+afterAll(async () => {
+  await connection?.close();
+});
+
+/** Adds two PostgREST features that the in-process server does not have. */
+async function answerAsPostgrest(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const select = url.searchParams.get("select") ?? "";
+  // PostgREST follows the only direct foreign key. This server also counts
+  // join tables, so name the key for it.
+  url.searchParams.set(
+    "select",
+    select
+      .replace("content_entities!inner", "content_entities!content_id!inner")
+      .replace("text:chunk_text", "text"),
+  );
+  if (!select) url.searchParams.delete("select");
+  const response = await app.fetch(new Request(url, request));
+  if (!select.includes("text:chunk_text") || !response.ok) return response;
+  // `chunk_text` is a computed column, so read it from its SQL function.
+  const rows = (await response.json()) as Array<{ id: string }>;
+  const { rows: texts } = await connection.driver.query<{
+    id: string;
+    text: string;
+  }>(
+    "select c.id, public.chunk_text(c) as text from public.content_search_chunks c where c.id = any($1::uuid[])",
+    [rows.map((row) => row.id)],
+  );
+  const textById = new Map(texts.map((row) => [row.id, row.text]));
+  return Response.json(
+    rows.map((row) => ({ ...row, text: textById.get(row.id) })),
+  );
+}
+
+/** A user with one saved page. Storage, workflows and database schema are real. */
+async function createLibrary() {
+  const sql = connection.driver;
+  const userId = crypto.randomUUID();
+  const url = `https://en.wikipedia.org/wiki/Sourdough?copy=${userId}`;
+  await sql.query(
+    'insert into memex_auth."user" (id, name, email, "emailVerified") values ($1, $2, $2, true)',
+    [userId, `${userId}@example.com`],
+  );
+  await sql.query(
+    "insert into public.user_profiles (id, email) values ($1, $2) on conflict (id) do nothing",
+    [userId, `${userId}@example.com`],
+  );
+  const { rows } = await sql.query<{ id: string }>(
+    `insert into public.content_entities (type, external_id, lifecycle_status, metadata)
+     values ('web', $1, 'enrichment-done', jsonb_build_object(
+       'url', $1::text, 'title', 'Sourdough',
+       'summary', 'Sourdough is bread made by fermentation.')) returning id`,
+    [url],
+  );
+  const pageId = rows[0].id;
+  await sql.query(
+    "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $2, 'web')",
+    [userId, pageId],
+  );
+
+  const requests: string[] = [];
+  let held: { name: string; reached(): void; gate: Promise<void> } | undefined;
+  /** Records a call, and holds its answer when the test asked for that. */
+  const pass = async (name: string) => {
+    requests.push(name);
+    if (held?.name !== name) return;
+    const { reached, gate } = held;
+    held = undefined;
+    reached();
+    await gate;
   };
-  const page = {
-    ...content,
-    id: PAGE_ID,
-    user_id: null,
-    lifecycle_status: "enrichment-done",
+  const holdNext = (name: string) => {
+    const reached = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    held = { name, reached: reached.resolve, gate: gate.promise };
+    return { reached: reached.promise, release: gate.resolve };
   };
-  const chunks = new Map<string, ChunkRow>();
-  const failures: string[] = [];
-  const { workflows, request } = createFakeBackend({
-    storage: {
-      contentBodies: {
-        hydrateBodies: async (metadata: object) => {
-          await step("read");
-          return metadata;
-        },
-      },
-      search: {
-        getIndexingContentEntity: async () => page,
-        hasUserProfile: async () => true,
-        // The channel of the video is not indexed.
-        findContentEntityByTypeAndExternalId: async () => null,
-        hasPriorContentIndexRows: async () => false,
-        persistContentIndexChunkBatch: async (batch: {
-          searchChunkRows: ChunkRow[];
-        }) => {
-          await step("chunks");
-          for (const row of batch.searchChunkRows) {
-            chunks.set(row.id, {
-              embedding_status: "pending",
-              model_version: null,
-              embedding_updated_at: null,
-              ...row,
-            });
-          }
-        },
-        getSearchChunks: async () => [...chunks.values()],
-        getContentEntityUserId: async () => null,
-        getPrimarySearchChunkAnchors: async () => [],
-        getSearchChunkIdsMissingEmbeddings: async (ids: string[]) => ids,
-        updateSearchChunkEmbedding: async (row: { searchChunkId: string }) => {
-          chunks.get(row.searchChunkId)!.embedding_status = "completed";
-          return true;
-        },
-        failSearchChunkEmbeddings: async (params: {
-          chunkIds: string[];
-          errorMessage: string;
-        }) => {
-          for (const id of params.chunkIds) {
-            chunks.get(id)!.embedding_status = `failed: ${params.errorMessage}`;
-          }
-        },
-      },
-      searchQdrant: { updateDenseVectors: async () => undefined },
-      pageInteractions: {
-        setContentEntityMetadataStatus: async (row: { status: string }) => {
-          page.lifecycle_status = row.status;
-        },
+  const db = createClient<BackendDatabase>(ORIGIN, SECRET_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (input, init) => {
+        const response = await answerAsPostgrest(new Request(input, init));
+        await pass(new URL(String(input)).pathname.split("/").at(-1)!);
+        return response;
       },
     },
+  }) as unknown as FunctionHandlerDeps["db"];
+  const storage = createBackendStorage({
+    db,
+    initDb: () => undefined,
+    getServerTimestamp: () => Date.now(),
+    objectStorage: {} as Parameters<
+      typeof createBackendStorage
+    >[0]["objectStorage"],
+    xSync: {} as Parameters<typeof createBackendStorage>[0]["xSync"],
+    searchQdrant: {
+      syncPoints: async () => pass("search index"),
+      updateDenseVectors: async () => undefined,
+      deleteContentPoints: async () => undefined,
+    } as unknown as FunctionHandlerDeps["storage"]["searchQdrant"],
   });
-  const deps = request({
-    userId: "user-1",
-    isServiceRequest: true,
+  // Only the outside services are test doubles.
+  const backend = createFakeBackend({
+    storage: { ...storage },
     services: {
       openRouter: {
         supportsEmbeddings: async () => true,
+        supportsEmbeddingsEffect: undefined,
         generateEmbedding: async () => {
-          await step("vectors");
+          await pass("embedding");
           return [0.1];
         },
       },
-      contentEmbeddingConcurrency: 1,
       logger: { error: () => undefined, warn: () => undefined },
       backendSentry: { captureException: () => undefined },
-    } as unknown as FunctionHandlerDeps["services"],
-    searchWorkflow: {
-      ...workflows.searchWorkflow,
-      syncSearchContentChunks: async () => step("sync"),
-    } as unknown as FunctionHandlerDeps["searchWorkflow"],
-    searchRuntimeWorkflow: {
-      ...workflows.searchRuntimeWorkflow,
-      isFeatureEnabledForUser: async () => false,
     },
-    pageInteractionsRuntimeWorkflow: {
-      ...workflows.pageInteractionsRuntimeWorkflow,
-      failureInbox: {
-        clearAsyncIngestionFailure: async () => undefined,
-        recordAsyncIngestionFailure: async (failure: {
-          failureMessage: string;
-        }) => {
-          failures.push(failure.failureMessage);
-        },
-      },
-    } as unknown as FunctionHandlerDeps["pageInteractionsRuntimeWorkflow"],
   });
-  const query = {
-    select: () => query,
-    eq: () => query,
-    gt: () => query,
-    order: () => query,
-    limit: async () => ({
-      data: [
-        {
-          content_id: PAGE_ID,
-          content_entities: { id: PAGE_ID, type: content.type },
-        },
-      ],
-      error: null,
-    }),
+  const services: FunctionHandlerDeps["services"] = Object.create(
+    backend.deps.services,
+    { contentEmbeddingConcurrency: { value: 1 } },
+  );
+  const deps = backend.request({
+    db,
+    services,
+    userId,
+    isServiceRequest: true,
+  });
+  const migrate = () => {
+    const state = createInitialState({
+      legacyFirebaseUid: "legacy-user",
+      source: "firebase-production",
+      dryRun: false,
+      skipIndexing: false,
+      skipEmbeddings: false,
+      mode: "full",
+    });
+    return { state, step: stepIndexingPhase(deps, state, userId, 10) };
   };
-  const migrationDeps = { ...deps, db: { from: () => query } };
-  const state = createInitialState({
-    legacyFirebaseUid: "legacy-user",
-    source: "firebase-production",
-    dryRun: false,
-    skipIndexing: false,
-    skipEmbeddings: false,
-    mode: "full",
-  });
+  const readPage = async () => {
+    const page = await sql.query<{ lifecycle_status: string }>(
+      "select lifecycle_status from public.content_entities where id = $1",
+      [pageId],
+    );
+    const chunks = await sql.query<{ embedding_status: string }>(
+      `select distinct embedding_status || coalesce(': ' || embedding_last_error, '') as embedding_status
+       from public.content_search_chunks where content_entity_id = $1`,
+      [pageId],
+    );
+    const failures = await sql.query<{ failure_message: string }>(
+      "select failure_message from public.user_failed_url_inbox where normalized_url like $1",
+      [`%${userId}%`],
+    );
+    return {
+      status: page.rows[0].lifecycle_status,
+      chunks: chunks.rows.map((row) => row.embedding_status),
+      failures: failures.rows.map((row) => row.failure_message),
+    };
+  };
   return {
-    events,
-    failures,
-    page,
-    state,
-    run: () => stepIndexingPhase(migrationDeps, state, "user-1", 10),
-    chunkStates: () =>
-      [...chunks.values()].map(({ embedding_status }) => embedding_status),
-    reached: reached.promise,
-    release: gate.resolve,
-  };
-}
-
-type Library = ReturnType<typeof createLibrary>;
-
-async function runToDeadline(library: Library, releaseAfterMs?: number) {
-  const step = library.run();
-  await library.reached;
-  if (releaseAfterMs !== undefined) {
-    setTimeout(library.release, releaseAfterMs);
-  }
-  await vi.advanceTimersByTimeAsync(INDEXING_ENTITY_TIMEOUT_MS);
-  await step;
-  expect(library.state.migratedCounts.indexed_entities).toBe(0);
-  expect(library.state.warnings).toEqual([
-    {
-      code: "INDEXING_FAILED",
-      message: `Failed to index entity ${PAGE_ID}: ${DEADLINE_MESSAGE}`,
-      details: { entityId: PAGE_ID, type: library.page.type },
+    requests,
+    holdNext,
+    migrate,
+    readPage,
+    /** Holds one call past the deadline, then lets the late work continue. */
+    migratePastDeadline: async (name: string) => {
+      const call = holdNext(name);
+      const { state, step } = migrate();
+      await call.reached;
+      await vi.advanceTimersByTimeAsync(INDEXING_ENTITY_TIMEOUT_MS);
+      await step;
+      expect(state.migratedCounts.indexed_entities).toBe(0);
+      expect(state.warnings).toEqual([
+        {
+          code: "INDEXING_FAILED",
+          message: `Failed to index entity ${pageId}: ${DEADLINE_MESSAGE}`,
+          details: { entityId: pageId, type: "web" },
+        },
+      ]);
+      const atDeadline = structuredClone(state);
+      requests.length = 0;
+      call.release();
+      return { expectStateUnchanged: () => expect(state).toEqual(atDeadline) };
     },
-  ]);
-  const stateAtDeadline = structuredClone(library.state);
-  library.release();
-  // The late work ends in this time.
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(library.state).toEqual(stateAtDeadline);
+  };
 }
 
 beforeEach(() => {
@@ -228,63 +259,82 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
 test("an entity that is indexed in time counts and leaves no timer", async () => {
-  const library = createLibrary();
+  const library = await createLibrary();
+  const started = vi.spyOn(globalThis, "setTimeout");
+  const cleared = vi.spyOn(globalThis, "clearTimeout");
 
-  await library.run();
+  const { state, step } = library.migrate();
+  await step;
 
-  expect(library.state.migratedCounts.indexed_entities).toBe(1);
-  expect(library.state.warnings).toEqual([]);
-  expect(library.page.lifecycle_status).toBe("indexing-done");
-  expect(new Set(library.chunkStates())).toEqual(new Set(["completed"]));
-  expect(vi.getTimerCount()).toBe(0);
+  expect(state.migratedCounts.indexed_entities).toBe(1);
+  expect(state.warnings).toEqual([]);
+  expect(await library.readPage()).toEqual({
+    status: "indexing-done",
+    chunks: ["completed"],
+    failures: [],
+  });
+  const deadlines = started.mock.results.filter(
+    (_, index) => started.mock.calls[index]?.[1] === INDEXING_ENTITY_TIMEOUT_MS,
+  );
+  expect(deadlines).toHaveLength(1);
+  expect(cleared).toHaveBeenCalledWith(deadlines[0].value);
 });
 
 test("the deadline stops indexing before the first index write", async () => {
-  const library = createLibrary("read");
+  const library = await createLibrary();
 
-  await runToDeadline(library);
-
-  expect(library.events).toEqual(["read"]);
-  expect(library.failures).toEqual([DEADLINE_MESSAGE]);
-  expect(library.page.lifecycle_status).toBe("enrichment-done");
-  expect(vi.getTimerCount()).toBe(0);
-});
-
-test("an accepted chunk write reaches the search index, and no vector is requested", async () => {
-  const library = createLibrary("chunks");
-
-  await runToDeadline(library);
-
-  expect(library.events).toEqual(["read", "chunks", "sync"]);
-  // The next run sets a failed chunk back to pending.
-  expect(new Set(library.chunkStates())).toEqual(
-    new Set([`failed: ${DEADLINE_MESSAGE}`]),
+  const late = await library.migratePastDeadline("content_entities");
+  await vi.waitFor(async () =>
+    expect(await library.readPage()).toEqual({
+      status: "enrichment-done",
+      chunks: [],
+      failures: [DEADLINE_MESSAGE],
+    }),
   );
-  expect(library.failures).toEqual([DEADLINE_MESSAGE]);
-  expect(library.page.lifecycle_status).toBe("enrichment-done");
+
+  expect(library.requests).not.toContain(CHUNK_WRITE);
+  expect(library.requests).not.toContain("embedding");
+  late.expectStateUnchanged();
 });
 
-test("a vector that was requested before the deadline is kept", async () => {
-  const library = createLibrary("vectors");
+test("an accepted chunk write reaches the search index, and the next run embeds it", async () => {
+  const library = await createLibrary();
 
-  await runToDeadline(library);
+  const late = await library.migratePastDeadline(CHUNK_WRITE);
+  await vi.waitFor(async () =>
+    expect(await library.readPage()).toEqual({
+      status: "enrichment-done",
+      chunks: [`failed: ${DEADLINE_MESSAGE}`],
+      failures: [DEADLINE_MESSAGE],
+    }),
+  );
+  expect(library.requests).toContain("search index");
+  expect(library.requests).not.toContain("embedding");
+  late.expectStateUnchanged();
 
-  expect(new Set(library.chunkStates())).toEqual(new Set(["completed"]));
-  expect(library.page.lifecycle_status).toBe("indexing-done");
-  expect(library.failures).toEqual([]);
+  const next = library.migrate();
+  await next.step;
+
+  expect(next.state.migratedCounts.indexed_entities).toBe(1);
+  expect(await library.readPage()).toEqual({
+    status: "indexing-done",
+    chunks: ["completed"],
+    failures: [],
+  });
 });
 
-test("the deadline ends the wait for the channel of an indexed video", async () => {
-  const library = createLibrary("vectors", VIDEO);
+test("an embedding that was requested before the deadline is kept", async () => {
+  const library = await createLibrary();
 
-  // The wait for the channel takes up to 15 seconds and passes the deadline.
-  await runToDeadline(library, INDEXING_ENTITY_TIMEOUT_MS - 5_000);
+  const late = await library.migratePastDeadline("embedding");
 
-  expect(new Set(library.chunkStates())).toEqual(new Set(["completed"]));
-  expect(library.page.lifecycle_status).toBe("indexing-done");
-  expect(vi.getTimerCount()).toBe(0);
+  await vi.waitFor(async () =>
+    expect((await library.readPage()).chunks).toContain("completed"),
+  );
+  late.expectStateUnchanged();
 });

@@ -128,7 +128,6 @@ export async function runStandardIndexingHandler(
     }) => Promise<void>;
   },
 ): Promise<IndexingHandlerResult> {
-  context.signal?.throwIfAborted();
   let embeddingUpdated = false;
   const effectivePendingEmbeddings =
     (params.pendingEmbeddings?.length ?? 0) > 0
@@ -231,7 +230,6 @@ export async function runStandardIndexingHandler(
             batchSize: params.batchSize,
             concurrency: params.concurrency,
             errorLabel: params.embeddingErrorLabel,
-            signal: context.signal,
           }),
         );
 
@@ -275,7 +273,6 @@ export async function runStandardIndexingHandler(
         concurrency: params.concurrency,
         errorLabel: params.embeddingErrorLabel,
         skipPrepare: persistedSelectorChunks != null,
-        signal: context.signal,
         onEmbeddingError: (error) => embeddingErrors.push(error),
       });
     }

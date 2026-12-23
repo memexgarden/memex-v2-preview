@@ -26,7 +26,7 @@ async function waitForIndexedLinkedInProfile(params: {
 }): Promise<{ id: string; metadata: unknown } | null> {
   const deadline = Date.now() + PROFILE_INDEX_WAIT_TIMEOUT_MS;
 
-  while (Date.now() < deadline && !params.context.signal?.aborted) {
+  while (Date.now() < deadline) {
     const profileRow =
       await params.context.deps.storage.search.findContentEntityByTypeAndExternalId(
         {

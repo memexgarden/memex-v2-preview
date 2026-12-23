@@ -127,11 +127,6 @@ export type IndexingContext = {
   skipEmbedding: boolean;
   skipEmbeddingsRequested: boolean;
   supportsEmbeddings: boolean;
-  /**
-   * Stops work that has not started. A chunk write that started finishes with
-   * its search index sync, so the index never holds half of an entity.
-   */
-  signal?: AbortSignal;
 };
 
 export type IndexingHandlerResult = {

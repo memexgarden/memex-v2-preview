@@ -104,6 +104,42 @@ export type {
   IndexContentResult,
 } from "../indexing/shared/types";
 
+/** A request that was sent finishes, because it is billed. */
+function refuseEmbeddingsAfterStop(
+  deps: FunctionHandlerDeps,
+  signal: AbortSignal,
+): FunctionHandlerDeps {
+  const { openRouter } = deps.services;
+  const generateImageEmbedding =
+    openRouter.generateImageEmbedding?.bind(openRouter);
+  const stoppableOpenRouter: typeof openRouter = Object.assign(
+    Object.create(openRouter),
+    {
+      generateEmbedding: async (
+        ...args: Parameters<typeof openRouter.generateEmbedding>
+      ) => {
+        signal.throwIfAborted();
+        return openRouter.generateEmbedding(...args);
+      },
+      ...(generateImageEmbedding && {
+        generateImageEmbedding: async (
+          ...args: Parameters<typeof generateImageEmbedding>
+        ) => {
+          signal.throwIfAborted();
+          return generateImageEmbedding(...args);
+        },
+      }),
+    },
+  );
+  // Inherit the other services. A copy would run the getter of a service that
+  // needs its own configuration.
+  const services: typeof deps.services = Object.assign(
+    Object.create(deps.services),
+    { openRouter: stoppableOpenRouter },
+  );
+  return { ...deps, services };
+}
+
 export function indexContentEffect(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
@@ -226,10 +262,16 @@ export function indexContentEffect(
     };
 
     yield* failWhenStopped;
+    // The next run of a chat thread skips the chunks that exist, so it would
+    // not embed the chunks that a stopped run left without a vector.
+    const handlerDeps =
+      signal && effectiveType !== "chatThread"
+        ? refuseEmbeddingsAfterStop(deps, signal)
+        : deps;
     const handlerResult = yield* Effect.tryPromise({
       try: () =>
         handler({
-          deps,
+          deps: handlerDeps,
           row,
           contentRow,
           effectiveType,
@@ -242,7 +284,6 @@ export function indexContentEffect(
           skipEmbedding,
           skipEmbeddingsRequested,
           supportsEmbeddings,
-          signal,
         }),
       catch: (error) => error,
     });
@@ -263,7 +304,7 @@ export function indexContent(
   deps: FunctionHandlerDeps,
   options?: { signal?: AbortSignal },
 ): Promise<IndexContentResult> {
-  // The signal does not interrupt the Effect: a stopped run must still record
-  // the chunks that it did not embed.
+  // The signal does not interrupt the Effect. A chunk write that started must
+  // reach the search index, and a stopped run records its failed embeddings.
   return runBoundaryEffect(indexContentEffect(payload, deps, options));
 }

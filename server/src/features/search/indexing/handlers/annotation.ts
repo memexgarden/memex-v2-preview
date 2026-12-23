@@ -58,7 +58,6 @@ export const indexAnnotationContent: IndexingHandler = async (
     row: buildAnnotationChunkRow(context.contentRow),
     userId: context.effectiveUserId,
   });
-  context.signal?.throwIfAborted();
   const persistedChunks = await persistSelectorChunks({
     deps: context.deps,
     parentContentEntityId: context.row.id,
@@ -92,7 +91,6 @@ export const indexAnnotationContent: IndexingHandler = async (
             items: canonicalChunkEmbeddings,
             errorLabel: "Annotation embedding error:",
             skipPrepare: true,
-            signal: context.signal,
             onEmbeddingError: (error) => embeddingErrors.push(error),
           })
         : false;

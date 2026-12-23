@@ -17,7 +17,6 @@ export const indexSelectorContent: IndexingHandler = async (context) => {
     contentRow: context.contentRow,
   });
 
-  context.signal?.throwIfAborted();
   const manualSearchChunk =
     searchableContent != null && context.row.user_id != null
       ? await persistManualSelectorSearchChunk({
@@ -76,7 +75,6 @@ export const indexSelectorContent: IndexingHandler = async (context) => {
             ],
             errorLabel: "Selector embedding error:",
             skipPrepare: true,
-            signal: context.signal,
             onEmbeddingError: (error) => embeddingErrors.push(error),
           });
   } else if (

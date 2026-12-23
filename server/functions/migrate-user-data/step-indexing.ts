@@ -14,16 +14,16 @@ import type { MigrationState } from "./types.ts";
 
 /**
  * Fails at the deadline without a wait for the indexing. The signal stops the
- * steps that have not started. A write that started finishes on its own, and
+ * steps that have not started. A step that started finishes on its own, and
  * its result cannot reach the migration state.
  */
 function indexEntityWithDeadline(
   payload: IndexContentPayload,
   deps: WrapperDeps,
-): Promise<void> {
-  const stop = new AbortController();
-  return runBoundaryEffect(
-    Effect.tryPromise({
+): Effect.Effect<unknown, unknown> {
+  return Effect.suspend(() => {
+    const stop = new AbortController();
+    return Effect.tryPromise({
       try: () => indexContent(payload, deps, { signal: stop.signal }),
       catch: (error) => error,
     }).pipe(
@@ -38,69 +38,72 @@ function indexEntityWithDeadline(
             return Effect.fail(error);
           }),
       }),
-      Effect.asVoid,
-    ),
-  );
+    );
+  });
 }
 
-export async function stepIndexingPhase(
+function stepIndexingPhaseEffect(
   deps: WrapperDeps,
   state: MigrationState,
   userId: string,
   pageSize: number,
-): Promise<void> {
-  if (state.skipIndexing) {
-    completeMigration(state);
-    return;
-  }
-  // Delta runs should not reindex the full library. The full pre-migration
-  // run is responsible for baseline indexing, while delta focuses on data
-  // synchronization and completion.
-  if (state.mode === "delta") {
-    completeMigration(state);
-    return;
-  }
-  const effectivePageSize = Math.min(pageSize, INDEXING_STEP_LIMIT);
-  let query = deps.db
-    .from("user_content_entities")
-    .select("content_id, content_entities!inner(id, type)")
-    .eq("user_id", userId);
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    if (state.skipIndexing) {
+      completeMigration(state);
+      return;
+    }
+    // Delta runs should not reindex the full library. The full pre-migration
+    // run is responsible for baseline indexing, while delta focuses on data
+    // synchronization and completion.
+    if (state.mode === "delta") {
+      completeMigration(state);
+      return;
+    }
+    const effectivePageSize = Math.min(pageSize, INDEXING_STEP_LIMIT);
+    let query = deps.db
+      .from("user_content_entities")
+      .select("content_id, content_entities!inner(id, type)")
+      .eq("user_id", userId);
 
-  const indexingCursor = state.cursors?.indexing;
-  if (typeof indexingCursor === "string" && indexingCursor.trim() !== "") {
-    query = query.gt("content_id", indexingCursor);
-  }
+    const indexingCursor = state.cursors?.indexing;
+    if (typeof indexingCursor === "string" && indexingCursor.trim() !== "") {
+      query = query.gt("content_id", indexingCursor);
+    }
 
-  const { data: libraryRows, error } = await query
-    .order("content_id", { ascending: true })
-    .limit(effectivePageSize);
+    const { data: libraryRows, error } = yield* Effect.tryPromise({
+      try: async () =>
+        query.order("content_id", { ascending: true }).limit(effectivePageSize),
+      catch: (cause) => cause,
+    });
 
-  if (error) {
-    throw new Error(`Failed to fetch entities for indexing: ${error.message}`);
-  }
+    if (error) {
+      return yield* Effect.fail(
+        new Error(`Failed to fetch entities for indexing: ${error.message}`),
+      );
+    }
 
-  const contentItems = (libraryRows ?? [])
-    .map((row) => {
-      const contentEntity = row.content_entities;
-      if (!contentEntity || Array.isArray(contentEntity)) {
-        return null;
-      }
-      return {
-        id: String(contentEntity.id),
-        type: String(contentEntity.type),
-      };
-    })
-    .filter((item): item is { id: string; type: string } => item != null);
+    const contentItems = (libraryRows ?? [])
+      .map((row) => {
+        const contentEntity = row.content_entities;
+        if (!contentEntity || Array.isArray(contentEntity)) {
+          return null;
+        }
+        return {
+          id: String(contentEntity.id),
+          type: String(contentEntity.type),
+        };
+      })
+      .filter((item): item is { id: string; type: string } => item != null);
 
-  if (!contentItems || contentItems.length === 0) {
-    completeMigration(state);
-    return;
-  }
+    if (!contentItems || contentItems.length === 0) {
+      completeMigration(state);
+      return;
+    }
 
-  for (const item of contentItems) {
-    if (!state.dryRun) {
-      try {
-        await indexEntityWithDeadline(
+    for (const item of contentItems) {
+      if (!state.dryRun) {
+        yield* indexEntityWithDeadline(
           {
             entity_id: item.id,
             type: item.type,
@@ -109,28 +112,44 @@ export async function stepIndexingPhase(
             skip_embeddings: Boolean(state.skipEmbeddings),
           },
           deps,
+        ).pipe(
+          Effect.match({
+            onSuccess: () => {
+              state.migratedCounts.indexed_entities++;
+            },
+            onFailure: (err) =>
+              addWarningToState(state, {
+                code: "INDEXING_FAILED",
+                message: `Failed to index entity ${item.id}: ${
+                  err instanceof Error ? err.message : String(err)
+                }`,
+                details: { entityId: item.id, type: item.type },
+              }),
+          }),
         );
+      } else {
         state.migratedCounts.indexed_entities++;
-      } catch (err) {
-        addWarningToState(state, {
-          code: "INDEXING_FAILED",
-          message: `Failed to index entity ${item.id}: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-          details: { entityId: item.id, type: item.type },
-        });
       }
-    } else {
-      state.migratedCounts.indexed_entities++;
+
+      state.cursors = {
+        ...state.cursors,
+        indexing: item.id,
+      };
     }
 
-    state.cursors = {
-      ...state.cursors,
-      indexing: item.id,
-    };
-  }
+    if (contentItems.length < effectivePageSize) {
+      completeMigration(state);
+    }
+  });
+}
 
-  if (contentItems.length < effectivePageSize) {
-    completeMigration(state);
-  }
+export function stepIndexingPhase(
+  deps: WrapperDeps,
+  state: MigrationState,
+  userId: string,
+  pageSize: number,
+): Promise<void> {
+  return runBoundaryEffect(
+    stepIndexingPhaseEffect(deps, state, userId, pageSize),
+  );
 }
