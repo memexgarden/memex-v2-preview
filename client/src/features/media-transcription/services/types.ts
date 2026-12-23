@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
 
 export interface AudioExtractionServiceInterface {
@@ -8,8 +9,11 @@ export interface AudioExtractionServiceInterface {
   extractAudioFromVideo(
     videoElement: HTMLVideoElement,
     options?: { signal?: AbortSignal },
-  ): Promise<{
-    audioBlob: Blob;
-    duration: number;
-  }>;
+  ): Effect.Effect<
+    {
+      audioBlob: Blob;
+      duration: number;
+    },
+    unknown
+  >;
 }
