@@ -252,6 +252,13 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
   ): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
       const signal = ctx.getSignal();
+      const revoke = Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.search.deleteSharedSearchLink({
+            sharedResourceId: link.sharedResourceId,
+          }),
+        catch: (error) => error,
+      });
       const isConfirmed = yield* Effect.tryPromise({
         try: () =>
           ctx.plugins.confirmation.request(
@@ -275,10 +282,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
         message:
           "Could not revoke the shared link. The link may still be public.",
         isShownInline,
-        write: () =>
-          ctx.deps.bgModules.search.deleteSharedSearchLink({
-            sharedResourceId: link.sharedResourceId,
-          }),
+        write: revoke,
       });
       if (Result.isSuccess(revoked)) {
         const { sharedLinks, shareUrl } = ctx.getState();
