@@ -208,7 +208,6 @@ function createAuthUser({
   });
 }
 
-/** Finds the sign-in user; null when no user has this email address. */
 function findAuthUser({
   services,
   email,
