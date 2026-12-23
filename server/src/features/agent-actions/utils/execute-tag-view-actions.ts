@@ -1,5 +1,6 @@
 import type { MemexActionId } from "@app/common/features/agent-actions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { ActionInputError } from "./action-input-error";
 import {
   getOptionalString,
@@ -32,9 +33,6 @@ export async function executeTagAndViewAction({
         },
         requireUserId(deps),
       );
-    case "tags.search": {
-      return listAvailableTags(input, deps);
-    }
     case "tags.update": {
       const tagId = typeof input.tagId === "string" ? input.tagId : "";
       await deps.storage.pageInteractions.updateTagEntity(
@@ -81,7 +79,9 @@ export async function executeTagAndViewAction({
       let tagId = getOptionalString(input.tagId, "tagId");
       if (!tagId) {
         const tagName = getRequiredString(input.tagName, "tagName");
-        const { tags } = await listAvailableTags({ query: tagName }, deps);
+        const { tags } = await runBoundaryEffect(
+          listAvailableTags({ query: tagName }, deps),
+        );
         tagId = tags.find(
           (tag) =>
             tag.name.localeCompare(tagName, undefined, {
@@ -109,10 +109,6 @@ export async function executeTagAndViewAction({
       return invoke({ deps, name: "update-view", input });
     case "views.delete":
       return invoke({ deps, name: "delete-view", input });
-    case "views.get":
-      return invoke({ deps, name: "get-view", input });
-    case "views.list":
-      return invoke({ deps, name: "list-views", input });
     case "views.join":
       return invoke({ deps, name: "join-view", input });
     case "views.enqueue_auto_tag_backfill": {

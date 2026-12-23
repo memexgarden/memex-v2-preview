@@ -136,10 +136,15 @@ async function setupSharedBackground(options?: {
   const second = await signUp();
   const first = await signUp();
   let session = first;
+  const authListeners = new Set<
+    Parameters<AuthService["onAuthStateChanged"]>[0]
+  >();
   const switchTo = async (next: Session) => {
     const { error } = await db.auth.setSession(next);
     if (error) throw error;
     session = next;
+    const user = await services.auth.getCurrentUser();
+    for (const notify of authListeners) notify(user);
   };
   const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: origin });
   const transport = new DirectRpcTransport();
@@ -172,6 +177,12 @@ async function setupSharedBackground(options?: {
       created_at: session.user.created_at,
       isAnonymous: false,
     });
+    override onAuthStateChanged: AuthService["onAuthStateChanged"] = (
+      listener,
+    ) => {
+      authListeners.add(listener);
+      return () => authListeners.delete(listener);
+    };
     override getCurrentSession = async () => ({
       accessToken: session.access_token,
       refreshToken: session.refresh_token,
