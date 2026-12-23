@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { SharingLogic } from "./sharing-logic";
 
 type Answers = Record<string, unknown>;
@@ -21,7 +23,8 @@ export function createSharingLogic(options: {
   const answer =
     (name: string, value: unknown) =>
     async (...args: unknown[]): Promise<unknown> => {
-      calls.push(`${name} ${JSON.stringify(args).slice(1, -1)}`);
+      const inputs = args.filter((arg) => !(arg instanceof AbortSignal));
+      calls.push(`${name} ${JSON.stringify(inputs).slice(1, -1)}`);
       return typeof value === "function" ? value(...args) : value;
     };
   const fake = (name: string, answers: Answers = {}) =>
@@ -76,10 +79,13 @@ export function createSharingLogic(options: {
 
 export async function runSharing<T>(
   options: Parameters<typeof createSharingLogic>[0],
-  operation: (logic: SharingLogic) => Promise<T>,
+  operation: (logic: SharingLogic) => Promise<T> | Effect.Effect<T, unknown>,
 ): Promise<{ calls: string[]; result: T | string }> {
   const { logic, calls } = createSharingLogic(options);
-  const result = await operation(logic).catch((error: Error) => String(error));
+  const work = operation(logic);
+  const result = await (
+    Effect.isEffect(work) ? runBoundaryEffect(work) : work
+  ).catch((error: Error) => String(error));
   return { calls, result };
 }
 

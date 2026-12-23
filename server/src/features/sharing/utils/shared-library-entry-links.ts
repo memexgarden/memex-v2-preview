@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   EnsureSharedLibraryEntryLinkInput,
   EnsureSharedLibraryEntryLinkOutput,
@@ -12,6 +13,7 @@ import type {
   FunctionHandlerDeps,
   SharingRuntimeWorkflow,
 } from "~/features/core/handlers/types";
+import { readEffect } from "~/features/core/utils/read-effect";
 import { DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE } from "../../core/utils/sharing-access";
 import type { SharingStorageInterface } from "../storage/types";
 import {
@@ -198,7 +200,7 @@ async function ensureContentEntityForShare({
   return saved.entity.id;
 }
 
-export async function listSharedLibraryEntryLinks({
+export function listSharedLibraryEntryLinks({
   input,
   userId,
   sharing,
@@ -212,73 +214,97 @@ export async function listSharedLibraryEntryLinks({
     | "getUserLibraryEntryIdForContentId"
     | "listOwnedPublicSharedResources"
   >;
-}): Promise<ListSharedLibraryEntryLinksOutput> {
-  const contentId = input.contentId?.trim();
-  if (contentId) {
-    const sharedResource =
-      await sharing.getOwnedPublicSharedLibraryEntryResourceByContentId({
-        ownerUserId: userId,
-        contentEntityId: contentId,
+}): Effect.Effect<ListSharedLibraryEntryLinksOutput, unknown> {
+  return Effect.gen(function* () {
+    const contentId = input.contentId?.trim();
+    if (contentId) {
+      const sharedResource = yield* readEffect((signal) =>
+        sharing.getOwnedPublicSharedLibraryEntryResourceByContentId(
+          {
+            ownerUserId: userId,
+            contentEntityId: contentId,
+          },
+          signal,
+        ),
+      );
+
+      if (!sharedResource) {
+        return { links: [] };
+      }
+
+      const contentEntity = yield* readEffect((signal) =>
+        sharing.getShareableContentEntityById(
+          {
+            ownerUserId: userId,
+            contentEntityId: contentId,
+          },
+          signal,
+        ),
+      );
+
+      if (!contentEntity) {
+        return { links: [] };
+      }
+
+      const libraryEntryId = yield* readEffect((signal) =>
+        sharing.getUserLibraryEntryIdForContentId(
+          {
+            userId,
+            contentEntityId: contentEntity.id,
+          },
+          signal,
+        ),
+      );
+      if (!libraryEntryId) {
+        return { links: [] };
+      }
+
+      const link = toListedLibraryLinkItem({
+        input,
+        resource: sharedResource,
+        libraryEntryId,
+        contentEntity,
       });
-
-    if (!sharedResource) {
-      return { links: [] };
+      return { links: link ? [link] : [] };
     }
 
-    const contentEntity = await sharing.getShareableContentEntityById({
-      ownerUserId: userId,
-      contentEntityId: contentId,
-    });
+    const resources = yield* readEffect((signal) =>
+      sharing.listOwnedPublicSharedResources(
+        {
+          ownerUserId: userId,
+          resourceType: "library_entry",
+          includeGranted: true,
+        },
+        signal,
+      ),
+    );
 
-    if (!contentEntity) {
-      return { links: [] };
-    }
-
-    const libraryEntryId = await sharing.getUserLibraryEntryIdForContentId({
-      userId,
-      contentEntityId: contentEntity.id,
-    });
-    if (!libraryEntryId) {
-      return { links: [] };
-    }
-
-    const link = toListedLibraryLinkItem({
-      input,
-      resource: sharedResource,
-      libraryEntryId,
-      contentEntity,
-    });
-    return { links: link ? [link] : [] };
-  }
-
-  const resources = await sharing.listOwnedPublicSharedResources({
-    ownerUserId: userId,
-    resourceType: "library_entry",
-    includeGranted: true,
-  });
-
-  return {
-    links: (
-      await Promise.all(
-        resources.map(async (resource) => {
+    const links = yield* Effect.forEach(
+      resources,
+      (resource) =>
+        Effect.gen(function* () {
           if (typeof resource.resource_id !== "string") {
             return null;
           }
+          const contentEntityId = resource.resource_id;
 
-          const contentEntity = await sharing.getShareableContentEntityById({
-            ownerUserId: userId,
-            contentEntityId: resource.resource_id,
-          });
+          const contentEntity = yield* readEffect((signal) =>
+            sharing.getShareableContentEntityById(
+              { ownerUserId: userId, contentEntityId },
+              signal,
+            ),
+          );
 
           if (!contentEntity) {
             return null;
           }
 
-          const libraryEntryId =
-            await sharing.getUserLibraryEntryIdForContentId({
-              userId,
-              contentEntityId: contentEntity.id,
-            });
+          const libraryEntryId = yield* readEffect((signal) =>
+            sharing.getUserLibraryEntryIdForContentId(
+              { userId, contentEntityId: contentEntity.id },
+              signal,
+            ),
+          );
           if (!libraryEntryId) {
             return null;
           }
@@ -290,7 +316,9 @@ export async function listSharedLibraryEntryLinks({
             contentEntity,
           });
         }),
-      )
-    ).filter((link) => link != null),
-  };
+      { concurrency: "unbounded" },
+    );
+
+    return { links: links.filter((link) => link != null) };
+  });
 }
