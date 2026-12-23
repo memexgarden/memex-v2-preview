@@ -515,3 +515,34 @@ it("does not restore an old draft after a newer edit is saved", async () => {
   expect(cached).toMatchObject({ unsaved: false });
   expect(JSON.stringify(cached)).toContain("Second text");
 });
+
+it("keeps the error state when a step throws", async () => {
+  // Stored data of an older version can miss the references.
+  const broken = {
+    ...buildStoredEntry("note-1", "First text"),
+    unsavedReferences: null,
+  } as never;
+  const { globalLogic, errors, logger } = await setupAnnotationSaveTest({
+    stored: [broken, buildStoredEntry("note-2", "Second text")],
+  });
+  await globalLogic.loadUnsavedAnnotationSavesFromLocalStorage();
+  expect(logger.entries).toContainEqual(
+    expect.objectContaining({
+      message: "Failed to load unsaved annotation saves",
+    }),
+  );
+  expect(await globalLogic.retryUnsavedAnnotationSaves()).toEqual({
+    succeeded: ["note-2"],
+    failed: ["note-1"],
+  });
+
+  const malformed = { type: "doc", content: [null] } as never;
+  await expect(
+    globalLogic.saveNoteToPage(malformed, "page-1", "note-3", false, {
+      skipAutoSourceReference: true,
+    }),
+  ).rejects.toThrow();
+  expect(errors).toEqual([
+    expect.stringContaining("Error saving note to page: "),
+  ]);
+});

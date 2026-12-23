@@ -19,6 +19,7 @@ import type {
 import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
 import type { JSONContent } from "@tiptap/core";
 import { resolveOnboardingSubstepIdsForPendingSelectors } from "@/features/onboarding/utils/types";
+import { failOnThrow } from "../utils/fail-on-throw";
 import {
   resolveCachedContentEntityByAnyId,
   annotationReferencesSelectorTargetingContent,
@@ -225,6 +226,7 @@ export class GlobalUIAnnotationSaveQueueController {
               this.applyUnsavedAnnotationSaveEntryToCache(entry);
           }
         }),
+        failOnThrow,
         Effect.catch((error) =>
           Effect.sync(() => {
             if (!signal.aborted)
@@ -336,7 +338,7 @@ export class GlobalUIAnnotationSaveQueueController {
                 this.deps.markOptimisticNotePersisted(id);
               }
               return true;
-            }).pipe(Effect.ensuring(this.finishSave(key))),
+            }).pipe(failOnThrow, Effect.ensuring(this.finishSave(key))),
           );
           if (Result.isFailure(result)) {
             failed.push(id);

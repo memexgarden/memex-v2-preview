@@ -15,6 +15,7 @@ import { getContentEntityReferenceIds } from "@app/common/features/page-interact
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
 import type { JSONContent } from "@tiptap/core";
+import { failOnThrow } from "../utils/fail-on-throw";
 import { getCachedReferencesForEntity } from "../utils/content-reference-cache";
 
 import type { GlobalUIPartDeps } from "./global-ui-host";
@@ -385,7 +386,7 @@ export class GlobalUINoteSaveRequestController {
               }
               if (request.isCurrent())
                 this.deps.markOptimisticNotePersisted(noteId);
-            }),
+            }).pipe(failOnThrow),
           );
           if (Result.isFailure(outcome)) {
             const error = outcome.failure;
