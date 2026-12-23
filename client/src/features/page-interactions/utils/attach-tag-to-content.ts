@@ -147,7 +147,7 @@ export async function attachTagToContentWithRetry(
         provisionedId = id;
       }
       yield* checkAccount;
-      // A failed readback can repeat the same user, tag and content upsert.
+      // Only a rejected write has a retryable error. The unique key makes a repeat safe.
       return yield* tryAsync(() =>
         ctx.deps.storage.pageInteractions.addTagToContentEntity(id, tagId, {
           user_id: userId,
