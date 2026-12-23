@@ -1,4 +1,8 @@
+import { Effect } from "effect";
 import { normalizeNamedEntityText } from "@app/common/features/named-entities/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { createQdrantCollectionEffect } from "../../core/utils/create-qdrant-collection";
+import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import { buildPgTrgmSparseVector } from "../utils/pg-trigram-similarity";
 import {
   chunkArray,
@@ -64,109 +68,115 @@ export class QdrantNamedEntitiesStorage {
     if (this.collectionEnsured && !options?.force) {
       return;
     }
-    const rawMode = this.deps.memoryMode.trim().toLowerCase();
-    if (rawMode && !["disk", "tenant", "balanced", "ram"].includes(rawMode)) {
-      throw new Error(
-        `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${rawMode}": expected disk, tenant, balanced, or ram`,
-      );
-    }
-    const onDisk = rawMode === "disk" || rawMode === "balanced";
-    const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    const exists = await this.request<{ exists?: boolean }>(
-      "GET",
-      `${collectionPath}/exists`,
-    );
-    if (!exists?.exists) {
-      await this.request("PUT", collectionPath, {
-        sparse_vectors: {
-          trigrams: { index: { on_disk: onDisk } },
-          lexical: { modifier: "idf", index: { on_disk: onDisk } },
-        },
-        // Without a memory mode, keep Qdrant's default payload storage.
-        ...(rawMode ? { on_disk_payload: onDisk } : {}),
-      });
-    }
+    await runBoundaryEffect(this.ensureCollectionEffect());
+  }
 
-    const info = await this.request<{
-      config?: {
-        params?: {
-          on_disk_payload?: boolean;
-          sparse_vectors?: {
-            trigrams?: { index?: { on_disk?: boolean } };
-            lexical?: { index?: { on_disk?: boolean } };
-          };
-        };
-      };
-      payload_schema?: Record<
-        string,
-        { params?: { on_disk?: boolean } } | undefined
-      >;
-    }>("GET", collectionPath);
-
-    const params = info?.config?.params;
-    const trigramsOnDisk = Boolean(
-      params?.sparse_vectors?.trigrams?.index?.on_disk,
-    );
-    const lexicalOnDisk = Boolean(
-      params?.sparse_vectors?.lexical?.index?.on_disk,
-    );
-    const payloadOnDisk = Boolean(params?.on_disk_payload);
-    const patch: Record<string, unknown> = {};
-    if (trigramsOnDisk !== onDisk || lexicalOnDisk !== onDisk) {
-      patch.sparse_vectors = {
-        trigrams: { index: { on_disk: onDisk } },
-        lexical: { index: { on_disk: onDisk } },
-      };
-    }
-    if (rawMode && payloadOnDisk !== onDisk) {
-      patch.params = { on_disk_payload: onDisk };
-    }
-    if (Object.keys(patch).length > 0) {
-      await this.request("PATCH", collectionPath, patch);
-    }
-
-    const indexSpecs: Array<{
-      field_name: string;
-      field_schema: string | Record<string, unknown>;
-    }> = [
-      { field_name: "named_entity_id", field_schema: "uuid" },
-      { field_name: "normalized_alias", field_schema: "keyword" },
-      {
-        field_name: "alias_text",
-        field_schema: {
-          type: "text",
-          tokenizer: "prefix",
-          min_token_len: 1,
-          lowercase: true,
-        },
-      },
-      { field_name: "kind", field_schema: "keyword" },
-      { field_name: "extraction_certainty", field_schema: "keyword" },
-    ];
-    const payloadSchema = info?.payload_schema ?? {};
-    for (const spec of indexSpecs) {
-      const existing = payloadSchema[spec.field_name];
-      if (existing) {
-        const existingOnDisk = Boolean(existing.params?.on_disk);
-        if (existingOnDisk === onDisk) {
-          continue;
-        }
-        await this.request(
-          "DELETE",
-          `${collectionPath}/index/${encodeURIComponent(spec.field_name)}?wait=true`,
+  private ensureCollectionEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rawMode = this.deps.memoryMode.trim().toLowerCase();
+      if (rawMode && !["disk", "tenant", "balanced", "ram"].includes(rawMode)) {
+        return yield* Effect.fail(
+          new Error(
+            `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${rawMode}": expected disk, tenant, balanced, or ram`,
+          ),
         );
       }
-      const fieldSchema = onDisk
-        ? typeof spec.field_schema === "string"
-          ? { type: spec.field_schema, on_disk: true }
-          : { ...spec.field_schema, on_disk: true }
-        : spec.field_schema;
-      await this.request("PUT", `${collectionPath}/index?wait=true`, {
-        field_name: spec.field_name,
-        field_schema: fieldSchema,
+      const onDisk = rawMode === "disk" || rawMode === "balanced";
+      const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
+      yield* createQdrantCollectionEffect({
+        request: (method, path, body) => this.requestEffect(method, path, body),
+        collectionPath,
+        definition: {
+          sparse_vectors: {
+            trigrams: { index: { on_disk: onDisk } },
+            lexical: { modifier: "idf", index: { on_disk: onDisk } },
+          },
+          // Without a memory mode, keep Qdrant's default payload storage.
+          ...(rawMode ? { on_disk_payload: onDisk } : {}),
+        },
       });
-    }
-    this.collectionEnsured = true;
+
+      const info = yield* this.requestEffect<{
+        config?: {
+          params?: {
+            on_disk_payload?: boolean;
+            sparse_vectors?: {
+              trigrams?: { index?: { on_disk?: boolean } };
+              lexical?: { index?: { on_disk?: boolean } };
+            };
+          };
+        };
+        payload_schema?: Record<
+          string,
+          { params?: { on_disk?: boolean } } | undefined
+        >;
+      }>("GET", collectionPath);
+
+      const params = info?.config?.params;
+      const trigramsOnDisk = Boolean(
+        params?.sparse_vectors?.trigrams?.index?.on_disk,
+      );
+      const lexicalOnDisk = Boolean(
+        params?.sparse_vectors?.lexical?.index?.on_disk,
+      );
+      const payloadOnDisk = Boolean(params?.on_disk_payload);
+      const patch: Record<string, unknown> = {};
+      if (trigramsOnDisk !== onDisk || lexicalOnDisk !== onDisk) {
+        patch.sparse_vectors = {
+          trigrams: { index: { on_disk: onDisk } },
+          lexical: { index: { on_disk: onDisk } },
+        };
+      }
+      if (rawMode && payloadOnDisk !== onDisk) {
+        patch.params = { on_disk_payload: onDisk };
+      }
+      if (Object.keys(patch).length > 0) {
+        yield* this.requestEffect("PATCH", collectionPath, patch);
+      }
+
+      const indexSpecs: Array<{
+        field_name: string;
+        field_schema: string | Record<string, unknown>;
+      }> = [
+        { field_name: "named_entity_id", field_schema: "uuid" },
+        { field_name: "normalized_alias", field_schema: "keyword" },
+        {
+          field_name: "alias_text",
+          field_schema: {
+            type: "text",
+            tokenizer: "prefix",
+            min_token_len: 1,
+            lowercase: true,
+          },
+        },
+        { field_name: "kind", field_schema: "keyword" },
+        { field_name: "extraction_certainty", field_schema: "keyword" },
+      ];
+      const payloadSchema = info?.payload_schema ?? {};
+      for (const spec of indexSpecs) {
+        const existing = payloadSchema[spec.field_name];
+        if (existing) {
+          const existingOnDisk = Boolean(existing.params?.on_disk);
+          if (existingOnDisk === onDisk) {
+            continue;
+          }
+          yield* this.requestEffect(
+            "DELETE",
+            `${collectionPath}/index/${encodeURIComponent(spec.field_name)}?wait=true`,
+          );
+        }
+        const fieldSchema = onDisk
+          ? typeof spec.field_schema === "string"
+            ? { type: spec.field_schema, on_disk: true }
+            : { ...spec.field_schema, on_disk: true }
+          : spec.field_schema;
+        yield* this.requestEffect("PUT", `${collectionPath}/index?wait=true`, {
+          field_name: spec.field_name,
+          field_schema: fieldSchema,
+        });
+      }
+      this.collectionEnsured = true;
+    });
   }
 
   async upsertAliases(aliases: QdrantNamedEntityAliasRecord[]): Promise<void> {
@@ -366,70 +376,85 @@ export class QdrantNamedEntitiesStorage {
     );
   }
 
-  private async request<T>(
+  private request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return runBoundaryEffect(this.requestEffect<T>(method, path, body));
+  }
+
+  private requestEffect<T>(
     method: string,
     path: string,
     body?: unknown,
-  ): Promise<T> {
-    const headers: Record<string, string> = {};
-    if (body !== undefined) {
-      headers["Content-Type"] = "application/json";
-    }
-    if (this.apiKey) {
-      headers["api-key"] = this.apiKey;
-    }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    let text: string;
-    try {
-      response = await this.fetchImpl(`${this.endpoint}${path}`, {
-        method,
-        headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal: controller.signal,
-      });
-      text = await response.text();
-    } catch (error) {
-      throw new Error(
-        `Qdrant named-entities request ${method} ${path} failed: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+  ): Effect.Effect<T, unknown> {
+    const failed = (reason: string) =>
+      new Error(
+        `Qdrant named-entities request ${method} ${path} failed: ${reason}`,
       );
-    } finally {
-      clearTimeout(timeout);
-    }
-    let parsed:
-      | {
-          result?: T;
-          status?: { error?: string } | string;
+    return Effect.gen({ self: this }, function* () {
+      const headers: Record<string, string> = {};
+      if (body !== undefined) {
+        headers["Content-Type"] = "application/json";
+      }
+      if (this.apiKey) {
+        headers["api-key"] = this.apiKey;
+      }
+      const { response, text } = yield* Effect.tryPromise({
+        try: async (signal) => {
+          const answer = await this.fetchImpl(`${this.endpoint}${path}`, {
+            method,
+            headers,
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+            signal,
+          });
+          return { response: answer, text: await answer.text() };
+        },
+        catch: (error) =>
+          failed(error instanceof Error ? error.message : String(error)),
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: this.timeoutMs,
+          orElse: () => Effect.fail(failed("This operation was aborted")),
+        }),
+      );
+      let parsed:
+        | {
+            result?: T;
+            status?: { error?: string } | string;
+          }
+        | undefined;
+      try {
+        parsed = text ? (JSON.parse(text) as typeof parsed) : undefined;
+      } catch {
+        if (response.ok) {
+          return yield* Effect.fail(
+            new Error(
+              `Qdrant named-entities ${method} ${path} returned invalid JSON`,
+            ),
+          );
         }
-      | undefined;
-    try {
-      parsed = text ? (JSON.parse(text) as typeof parsed) : undefined;
-    } catch {
-      if (response.ok) {
-        throw new Error(
-          `Qdrant named-entities ${method} ${path} returned invalid JSON`,
+      }
+      if (!response.ok) {
+        const detail =
+          (typeof parsed?.status === "object"
+            ? parsed.status?.error
+            : undefined) ||
+          text ||
+          response.statusText;
+        return yield* Effect.fail(
+          new QdrantHttpError(
+            method,
+            response.status,
+            `Qdrant named-entities ${method} ${path} failed (${response.status}): ${detail}`,
+          ),
         );
       }
-    }
-    if (!response.ok) {
-      const detail =
-        (typeof parsed?.status === "object"
-          ? parsed.status?.error
-          : undefined) ||
-        text ||
-        response.statusText;
-      throw new Error(
-        `Qdrant named-entities ${method} ${path} failed (${response.status}): ${detail}`,
-      );
-    }
-    if (parsed?.result == null) {
-      throw new Error(
-        `Qdrant named-entities ${method} ${path} returned no result`,
-      );
-    }
-    return parsed.result;
+      if (parsed?.result == null) {
+        return yield* Effect.fail(
+          new Error(
+            `Qdrant named-entities ${method} ${path} returned no result`,
+          ),
+        );
+      }
+      return parsed.result;
+    });
   }
 }
