@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { UserDoc } from "@app/common/features/users/types";
 import {
   areCacheValuesEqual,
@@ -8,6 +11,7 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 type GlobalUIUserStateControllerDeps = Pick<
   GlobalUIPartDeps,
   | "bgModules"
+  | "getSignal"
   | "getState"
   | "mergeUserDocIntoPublicProfile"
   | "resolveNextEntitlementsForUser"
@@ -20,18 +24,40 @@ type GlobalUIUserStateControllerDeps = Pick<
  * public profile, and follows the content changes of a new user.
  */
 export class GlobalUIUserStateController {
+  private readonly refreshRequests = new LatestRequest(() =>
+    this.deps.getSignal(),
+  );
+
   constructor(private readonly deps: GlobalUIUserStateControllerDeps) {}
 
   private get state() {
     return this.deps.getState();
   }
 
-  getCurrentUser = async (openIfNotLoggedIn = false) => {
-    const user =
-      await this.deps.bgModules.auth.refreshCurrentUser(openIfNotLoggedIn);
-    this.setUserState(user, user != null, {
-      trustUserEntitlements: true,
-    });
+  getCurrentUser = async (openIfNotLoggedIn = false): Promise<void> => {
+    const signal = this.refreshRequests.start();
+    // The host can accept a signed-in user directly during this refresh.
+    const { user: previous, hasAuthSession } = this.state;
+    const isCurrent = () =>
+      !signal.aborted &&
+      previous?.id === this.state.user?.id &&
+      hasAuthSession === this.state.hasAuthSession;
+    let user: UserDoc | null;
+    try {
+      user = await runRpcRead(
+        Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.auth.refreshCurrentUser(openIfNotLoggedIn),
+          catch: (error) => error,
+        }),
+        signal,
+      );
+    } catch (error) {
+      if (isCurrent()) throw error;
+      return;
+    }
+    if (!isCurrent()) return;
+    this.setUserState(user, user != null, { trustUserEntitlements: true });
   };
 
   setUserState(
@@ -59,6 +85,12 @@ export class GlobalUIUserStateController {
         ? this.state.user
         : builtUser;
     const nextUserId = nextUser?.id.trim() ?? null;
+    if (
+      previousUserId !== nextUserId ||
+      hasAuthSession !== this.state.hasAuthSession
+    ) {
+      this.refreshRequests.cancel();
+    }
 
     this.deps.setSharedState({
       user: nextUser,
@@ -86,7 +118,7 @@ export class GlobalUIUserStateController {
           }
         : {}),
     });
-    if (previousUserId !== nextUserId) {
+    if (!this.deps.getSignal().aborted && previousUserId !== nextUserId) {
       this.deps.syncContentChangesSubscription(nextUserId);
     }
   }

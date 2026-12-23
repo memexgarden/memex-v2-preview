@@ -1,16 +1,13 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import {
-  formatAuthError,
-  isAuthSessionMissing,
-} from "@/features/auth/utils/auth-form-errors";
+import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import {
   getPasswordValidationError,
   isPasswordConfirmationError,
 } from "@/features/auth/utils/auth-password-validation";
 import { readAuthRedirectResult } from "@/features/auth/utils/auth-redirect-result";
-import { isRecentlyCreatedAuthUser } from "@/features/auth/utils/recently-created-auth-user";
 import {
   peekPairingProvider,
   type SubscriptionLoginProvider,
@@ -21,7 +18,11 @@ import {
   submitClaudeAuthorizationCode,
 } from "./claude-login-operations";
 import { copyGrokCode, runGrokLogin } from "./grok-login-operations";
-import { completeExistingSession } from "./existing-session-operations";
+import { awaitAccountChange } from "@/features/auth/utils/await-account-change";
+import {
+  completeExistingSessionEffect,
+  subscribePreflightAuthState,
+} from "./existing-session-operations";
 import {
   performOAuthSignIn,
   startSubscriptionLoginInFrame,
@@ -41,8 +42,6 @@ export class AuthPageLogic extends Logic<
   },
   AuthPageLogicState
 > {
-  private unsubscribeMigration?: () => void;
-  private unsubscribeAuthState?: () => void;
   private readonly chatgptRun: SubscriptionLoginRun = { operation: 0 };
   private readonly claudeRun: SubscriptionLoginRun = { operation: 0 };
   private readonly grokRun: SubscriptionLoginRun = { operation: 0 };
@@ -117,64 +116,75 @@ export class AuthPageLogic extends Logic<
   };
 
   protected async onInitialize() {
-    await this.executeTask("initialize", () => this.initializeAuth());
+    await this.executeTask("initialize", () => this.initializeAuthEffect());
   }
 
-  private async initializeAuth(): Promise<void> {
-    try {
-      if (this.currentInputs.chatgptLogin?.resume()) {
-        this.setState({
-          initializeState: "success",
-          preflightStage: "ready",
-        });
-        this.resumeLogin("chatgpt");
-        return;
-      }
-      if (this.currentInputs.claudeLogin?.resume()) {
-        this.setState({
-          initializeState: "success",
-          preflightStage: "ready",
-        });
-        this.resumeLogin("claude");
-        return;
-      }
-      if (this.currentInputs.grokLogin?.resume()) {
-        this.setState({
-          initializeState: "success",
-          preflightStage: "ready",
-        });
-        this.resumeLogin("grok");
-        return;
-      }
-    } catch (error) {
-      this.setState({
-        chatgptPairing: null,
-        claudePairing: null,
-        grokPairing: null,
-        error: formatAuthError(error),
-      });
-      throw new Error(formatAuthError(error));
-    }
-    const { isRecoveryMode, error: redirectError } = readAuthRedirectResult();
-
-    if (isRecoveryMode) {
-      this.setState({ mode: "recovery" });
-    }
-    if (redirectError && !/auth session missing/i.test(redirectError)) {
+  private initializeAuthEffect(): Effect.Effect<void, Error> {
+    const runSignal = this.signal;
+    return Effect.gen({ self: this }, function* () {
       try {
-        this.setState({ error: decodeURIComponent(redirectError) });
-      } catch (decodingError) {
+        if (this.currentInputs.chatgptLogin?.resume()) {
+          this.setState({
+            initializeState: "success",
+            preflightStage: "ready",
+          });
+          this.resumeLogin("chatgpt");
+          return;
+        }
+        if (this.currentInputs.claudeLogin?.resume()) {
+          this.setState({
+            initializeState: "success",
+            preflightStage: "ready",
+          });
+          this.resumeLogin("claude");
+          return;
+        }
+        if (this.currentInputs.grokLogin?.resume()) {
+          this.setState({
+            initializeState: "success",
+            preflightStage: "ready",
+          });
+          this.resumeLogin("grok");
+          return;
+        }
+      } catch (error) {
+        const message = formatAuthError(error);
         this.setState({
-          error: formatAuthError(decodingError),
+          chatgptPairing: null,
+          claudePairing: null,
+          grokPairing: null,
+          error: message,
         });
+        return yield* Effect.fail(new Error(message));
       }
-    }
+      const { isRecoveryMode, error: redirectError } = readAuthRedirectResult();
 
-    const instanceAdminSetup = this.currentInputs.instanceAdminSetup;
-    if (instanceAdminSetup && !isRecoveryMode) {
-      try {
-        const needsAdmin = await instanceAdminSetup.needsAdmin();
-        if (this.signal.aborted) return;
+      if (isRecoveryMode) {
+        this.setState({ mode: "recovery" });
+      }
+      if (redirectError && !/auth session missing/i.test(redirectError)) {
+        try {
+          this.setState({ error: decodeURIComponent(redirectError) });
+        } catch (decodingError) {
+          this.setState({
+            error: formatAuthError(decodingError),
+          });
+        }
+      }
+
+      const instanceAdminSetup = this.currentInputs.instanceAdminSetup;
+      if (instanceAdminSetup && !isRecoveryMode) {
+        const needsAdmin = yield* Effect.tryPromise({
+          try: () => instanceAdminSetup.needsAdmin(),
+          catch: (error) => {
+            const message = formatAuthError(error);
+            this.setState({
+              error: message,
+              preflightStage: "ready",
+            });
+            return new Error(message);
+          },
+        });
         if (needsAdmin) {
           this.setState({
             mode: "create-admin",
@@ -183,57 +193,49 @@ export class AuthPageLogic extends Logic<
           });
           return;
         }
-      } catch (error) {
-        this.setState({
-          error: formatAuthError(error),
-          preflightStage: "ready",
-        });
-        throw new Error(formatAuthError(error));
       }
-    }
 
-    this.unsubscribeMigration =
-      this.currentInputs.preflight?.subscribeMigrationState?.(
-        (migrationState) => {
-          this.setState({ migrationState });
-        },
-      );
-    this.unsubscribeAuthState =
-      this.currentInputs.preflight?.subscribeAuthState?.((hasAuthSession) => {
-        if (!hasAuthSession || isRecoveryMode) {
-          return;
-        }
-
-        const getCurrentUser = this.currentInputs.authService.getCurrentUser;
-        if (!getCurrentUser) {
-          return;
-        }
-
-        void getCurrentUser()
-          .then((user) => {
-            if (!user) {
-              return;
-            }
-            this.setSuccessAndClose({
-              isNewUser: isRecentlyCreatedAuthUser(user),
-            });
-          })
-          .catch((error) => {
-            if (isAuthSessionMissing(error)) {
-              return;
-            }
-            this.setState({
-              error: formatAuthError(error),
-            });
-          });
+      if (this.signal.aborted || runSignal.aborted) return;
+      const unsubscribeMigration =
+        this.currentInputs.preflight?.subscribeMigrationState?.(
+          (migrationState) => {
+            this.setState({ migrationState });
+          },
+        );
+      if (unsubscribeMigration) {
+        this.registerCleanup(unsubscribeMigration);
+      }
+      const initialRead = new AbortController();
+      const options = {
+        isRecoveryMode,
+        getInputs: () => this.currentInputs,
+        setState: this.applyPatch,
+        setSuccessAndClose: (params: AuthSuccessPayload) =>
+          this.setSuccessAndClose(params),
+      };
+      const unsubscribeAuthState = subscribePreflightAuthState({
+        ...options,
+        initialRead,
+        signal: runSignal,
+        reportError: (error) =>
+          this.deps.services.logger.error("Auth session change failed", {
+            error,
+          }),
       });
-
-    await completeExistingSession({
-      isRecoveryMode,
-      signal: this.signal,
-      getInputs: () => this.currentInputs,
-      setState: this.applyPatch,
-      setSuccessAndClose: (params) => this.setSuccessAndClose(params),
+      if (unsubscribeAuthState) this.registerCleanup(unsubscribeAuthState);
+      this.registerCleanup(() => initialRead.abort());
+      if (!initialRead.signal.aborted) {
+        yield* Effect.raceFirst(
+          completeExistingSessionEffect({
+            ...options,
+            signal: initialRead.signal,
+          }),
+          awaitAccountChange(initialRead.signal),
+        );
+      }
+      if (!runSignal.aborted && initialRead.signal.aborted) {
+        this.setState({ preflightStage: "ready" });
+      }
     });
   }
 
@@ -245,10 +247,6 @@ export class AuthPageLogic extends Logic<
     clearTimeout(this.claudeRun.pollTimer);
     this.grokRun.operation++;
     clearTimeout(this.grokRun.pollTimer);
-    this.unsubscribeMigration?.();
-    this.unsubscribeMigration = undefined;
-    this.unsubscribeAuthState?.();
-    this.unsubscribeAuthState = undefined;
   }
 
   private resumeLogin(providerId: SubscriptionLoginProvider): void {
