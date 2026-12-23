@@ -51,6 +51,28 @@ describe("AutoTaggingManagerLogic full library scan count", () => {
     expect(logic.state.fullLibraryScanCount).toBe(3);
   });
 
+  it("drops the count of a draft that changed or a menu that closed", async () => {
+    const { logic, backend } = await setupManager();
+    logic.editRule("r1");
+    for (const [stop, state] of [
+      [() => logic.toggleAddTag("b"), "idle"],
+      [logic.closeSaveMenu, "loading"],
+    ] as const) {
+      const count = Promise.withResolvers<{ eligibleCount: number }>();
+      backend.pageInteractions.getAutoTaggingBackfillEstimate.mockReturnValueOnce(
+        count.promise,
+      );
+      logic.openSaveMenu(RECT);
+      stop();
+      count.resolve({ eligibleCount: 99 });
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(logic.state).toMatchObject({
+        fullLibraryScanCount: null,
+        fullLibraryScanCountState: state,
+      });
+    }
+  });
+
   it("shows and reports a failed count", async () => {
     const { logic, backend } = await setupManager();
     backend.pageInteractions.getAutoTaggingBackfillEstimate.mockRejectedValue(
