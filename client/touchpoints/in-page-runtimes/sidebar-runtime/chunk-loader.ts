@@ -28,18 +28,18 @@ export const SIDEBAR_RUNTIME_SHARED_MODULE_IDS = [
   "react/jsx-dev-runtime",
 ] as const;
 
-export type SidebarRuntimeSharedModuleId =
+type SidebarRuntimeSharedModuleId =
   (typeof SIDEBAR_RUNTIME_SHARED_MODULE_IDS)[number];
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 
-export type SidebarChunkRequire = (specifier: string) => unknown;
+type SidebarChunkRequire = (specifier: string) => unknown;
 
-export interface SidebarChunkModule {
+interface SidebarChunkModule {
   exports: unknown;
 }
 
-export type SidebarChunkFactory = (
+type SidebarChunkFactory = (
   require: SidebarChunkRequire,
   exports: unknown,
   module: SidebarChunkModule,
@@ -111,7 +111,7 @@ function isRelativeSpecifier(specifier: string) {
   return specifier.startsWith("./") || specifier.startsWith("../");
 }
 
-export function createSidebarChunkRegistry(
+function createSidebarChunkRegistry(
   initialOptions: SidebarChunkRegistryOptions,
 ): SidebarChunkRegistry {
   let options = initialOptions;

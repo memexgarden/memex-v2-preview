@@ -26,7 +26,7 @@ import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/ui/pag
 import type { RpcTransport } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { MobilePageHelperHost } from "./bridge";
 
-export interface MountedPageTools {
+interface MountedPageTools {
   globalLogic: ContentScriptGlobalUILogic;
   cleanup(): Promise<void>;
 }
