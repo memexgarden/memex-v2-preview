@@ -100,8 +100,10 @@ export const executeSearchRetrievalRpc = async (
   }
 };
 
+/** `signal` stops each request of this storage. Give it only for reads. */
 export const getRequestScopedPageInteractionsStorage = (
   deps: FunctionHandlerDeps,
+  signal?: AbortSignal,
 ): FunctionHandlerDeps["storage"]["pageInteractions"] => {
   const retrievalAuth = getDirectRpcAuthContext(deps);
   let authorizationHeader = getRequestAuthorizationHeader(deps.request);
@@ -113,6 +115,7 @@ export const getRequestScopedPageInteractionsStorage = (
   }
 
   const routing = getSearchRouting(deps);
+  const clientFetch = routing.clientFetch(fetch, deps.services.logger);
   const userScopedDb = createClient<BackendDatabase>(
     routing.publicUrl,
     apiKey,
@@ -122,7 +125,9 @@ export const getRequestScopedPageInteractionsStorage = (
         autoRefreshToken: false,
       },
       global: {
-        fetch: routing.clientFetch(fetch, deps.services.logger),
+        fetch: signal
+          ? (input, init) => clientFetch(input, { ...init, signal })
+          : clientFetch,
         headers: {
           Authorization: authorizationHeader,
         },
