@@ -78,8 +78,10 @@ export function completeExistingSessionEffect({
 
     if (user && !isRecoveryMode) {
       setState({ preflightStage: "completing-existing-session" });
-      setSuccessAndClose({
-        isNewUser: isRecentlyCreatedAuthUser(user),
+      yield* Effect.try({
+        try: () =>
+          setSuccessAndClose({ isNewUser: isRecentlyCreatedAuthUser(user) }),
+        catch: (error) => error,
       });
     }
   }).pipe(
@@ -145,13 +147,16 @@ export function subscribePreflightAuthState({
         catch: (error) => error,
       }).pipe(
         Effect.tap((user) =>
-          Effect.sync(() => {
-            if (!user || readSignal.aborted) {
-              return;
-            }
-            setSuccessAndClose({
-              isNewUser: isRecentlyCreatedAuthUser(user),
-            });
+          Effect.try({
+            try: () => {
+              if (!user || readSignal.aborted) {
+                return;
+              }
+              setSuccessAndClose({
+                isNewUser: isRecentlyCreatedAuthUser(user),
+              });
+            },
+            catch: (error) => error,
           }),
         ),
         Effect.tapError((error) =>

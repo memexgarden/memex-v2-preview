@@ -283,6 +283,47 @@ describe("auth form start", () => {
     expect(stopSession).toHaveBeenCalledOnce();
   });
 
+  it("shows the error of the host when it rejects a session at start", async () => {
+    const { logic } = createWithUser(async () => oldUser as never, {
+      onSuccess: () => {
+        throw new Error("Host failed");
+      },
+    });
+
+    await logic.initialize().catch(() => {});
+
+    expect(logic.state).toMatchObject({
+      error: "Host failed",
+      initializeState: "error",
+      preflightStage: "ready",
+    });
+  });
+
+  it("reports the error of the host when it rejects a later session", async () => {
+    let report!: (hasSession: boolean) => void;
+    const getCurrentUser = vi
+      .fn(async () => oldUser as never)
+      .mockResolvedValueOnce(null as never);
+    const { logic, logger } = createWithUser(getCurrentUser, {
+      onSuccess: () => {
+        throw new Error("Host failed");
+      },
+      preflight: {
+        subscribeAuthState: (listener) => {
+          report = listener;
+          return vi.fn();
+        },
+      },
+    });
+    await logic.initialize();
+
+    report(true);
+
+    await vi.waitFor(() => expect(logic.state.error).toBe("Host failed"));
+    expect(logger.error).toHaveBeenCalledOnce();
+    await logic.cleanup();
+  });
+
   it("clears every pairing card when a redirect cannot resume", async () => {
     window.history.replaceState(null, "", "/#claude_login=bad");
     const { logic } = createAuthFormLogic({
