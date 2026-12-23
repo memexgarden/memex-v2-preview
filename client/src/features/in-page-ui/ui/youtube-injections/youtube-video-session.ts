@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { LatestRequest } from "@/features/core/logic/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { VideoPlayer } from "@/features/video/types";
 import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
