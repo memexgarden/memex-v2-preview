@@ -81,7 +81,7 @@ function publicImageUrl(
     : null;
 }
 
-/** Returns whether the image was saved. uploadImage reports its own failure. */
+/** uploadImage reports its own failure. */
 function uploadImageFile(
   context: Pick<EditorContext, "deps">,
   imageId: string,
@@ -125,7 +125,6 @@ function insertImageNode(
     .run();
 }
 
-/** Shows the image from its local file, or returns null when its place is gone. */
 function showLocalImage(
   context: ImageUploadContext,
   {

@@ -411,28 +411,35 @@ export class MemexEditorLogic extends Logic<
       await this.editorBootstrapPromise;
     }
     if (signal.aborted) return;
-    this.setEditor(editor);
-    this.registerEditorRef();
-    // The run starts here, because a closed Logic starts no Effect task and the
-    // queued commands must still leave the queue.
-    const bootstrap = Effect.runPromise(
-      this.drainPendingEditorCommands(editor, signal).pipe(
+    this.editorBootstrapPromise = this.executeTask("bootstrapEditor", () =>
+      this.bootstrapEditor(editor, signal),
+    );
+    await this.editorBootstrapPromise;
+  }
+
+  /**
+   * Rule W: the page can close as soon as the editor is ready, and the queued
+   * commands must still leave the queue.
+   */
+  private bootstrapEditor(
+    editor: Editor,
+    signal: AbortSignal,
+  ): Effect.Effect<void> {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        this.setEditor(editor);
+        this.registerEditorRef();
+        yield* this.drainPendingEditorCommands(editor, signal);
+      }).pipe(
         Effect.onExit(() =>
           Effect.sync(() => {
             if (signal.aborted) return;
-            this.setState({
-              isInitialCommandBootstrapComplete: true,
-            });
+            this.setState({ isInitialCommandBootstrapComplete: true });
             this.currentInputs.onEditorReady?.(editor);
           }),
         ),
       ),
     );
-    this.editorBootstrapPromise = this.executeTask(
-      "bootstrapEditor",
-      () => bootstrap,
-    );
-    await this.editorBootstrapPromise;
   }
 
   private notifyInitialDisplayReady() {

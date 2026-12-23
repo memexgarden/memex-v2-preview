@@ -48,23 +48,30 @@ function reportCommandError(
   });
 }
 
-/** Runs one command and waits until the page shows it. Returns false when the editor refused it. */
+function waitForDisplay({
+  getEditorWrapper,
+  editor,
+  signal,
+}: PendingCommandRun): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    yield* Effect.promise(() =>
+      waitForRenderedReferenceDom(getEditorWrapper, editor, signal),
+    );
+    yield* Effect.promise(() => waitForAnimationFrame(signal));
+  });
+}
+
 function showCommand(
   run: PendingCommandRun,
   command: EditorCommandRequest,
 ): Effect.Effect<boolean, unknown> {
-  return Effect.tryPromise({
-    try: async () => {
-      if (!(await run.executeCommand(command))) return false;
-      await waitForRenderedReferenceDom(
-        run.getEditorWrapper,
-        run.editor,
-        run.signal,
-      );
-      await waitForAnimationFrame(run.signal);
-      return true;
-    },
-    catch: (error) => error,
+  return Effect.gen(function* () {
+    const isAccepted = yield* Effect.tryPromise({
+      try: () => run.executeCommand(command),
+      catch: (error) => error,
+    });
+    if (isAccepted) yield* waitForDisplay(run);
+    return isAccepted;
   });
 }
 
@@ -147,14 +154,7 @@ export function runPendingEditorCommandsEffect(
           context.getInputs().editorId,
         ) ?? [];
       if (commands.length === 0) {
-        yield* Effect.promise(async () => {
-          await waitForRenderedReferenceDom(
-            run.getEditorWrapper,
-            run.editor,
-            run.signal,
-          );
-          await waitForAnimationFrame(run.signal);
-        });
+        yield* waitForDisplay(run);
       }
       for (const command of commands) {
         yield* runPendingCommand(context, run, command);
