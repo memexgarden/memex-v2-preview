@@ -19,7 +19,7 @@ const COUNT_KEYS = [
 
 export type TestCounts = Record<(typeof COUNT_KEYS)[number], number>;
 
-export interface FailedTest {
+interface FailedTest {
   title: string;
   file: string;
   status: string;
