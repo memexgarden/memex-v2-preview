@@ -25,6 +25,7 @@ import { getUserId } from "../utils/get-user-id";
 import {
   getCanonicalTagsForContentIdsEffect,
   getContentEntitiesByRpc,
+  getContentEntitiesByRpcEffect,
 } from "./content-entity-query-storage";
 import { getPersonalPageStatusEffect } from "./personal-page-status-storage";
 
@@ -132,7 +133,13 @@ function findContentEntityIdByExternalIdEffect(
   });
 }
 
-export async function findPageEntityByNormalizedUrl(
+export function findPageEntityByNormalizedUrl(
+  ...args: Parameters<typeof findPageEntityByNormalizedUrlEffect>
+): Promise<PageEntity | undefined> {
+  return runBoundaryEffect(findPageEntityByNormalizedUrlEffect(...args));
+}
+
+function findPageEntityByNormalizedUrlEffect(
   db: CommonDataClient,
   normalized_url: string,
   options: {
@@ -140,29 +147,31 @@ export async function findPageEntityByNormalizedUrl(
     includeHtml?: boolean;
     includeFullText?: boolean;
   },
-): Promise<PageEntity | undefined> {
-  const userId = await getUserId(options);
+): Effect.Effect<PageEntity | undefined> {
+  return Effect.gen(function* () {
+    const userId = getUserId(options);
 
-  const entityId = await findContentEntityIdByExternalId(db, {
-    externalId: normalized_url,
-    userId,
+    const entityId = yield* findContentEntityIdByExternalIdEffect(db, {
+      externalId: normalized_url,
+      userId,
+    });
+    if (!entityId) {
+      return undefined;
+    }
+
+    const entities = yield* getContentEntitiesByRpcEffect(
+      db,
+      userId,
+      [entityId],
+      ["web"],
+      undefined,
+      {
+        includeHtml: options?.includeHtml,
+        includeFullText: options?.includeFullText,
+      },
+    );
+    return entities[0] as PageEntity | undefined;
   });
-  if (!entityId) {
-    return undefined;
-  }
-
-  const entities = await getContentEntitiesByRpc(
-    db,
-    userId,
-    [entityId],
-    ["web"],
-    undefined,
-    {
-      includeHtml: options?.includeHtml,
-      includeFullText: options?.includeFullText,
-    },
-  );
-  return entities[0] as PageEntity | undefined;
 }
 
 export async function findPageEntityByExternalId(
@@ -420,14 +429,14 @@ function findWebLibraryContentRowByExternalId(
   });
 }
 
-export async function getPageInfo(
+export function getPageInfo(
   db: CommonDataClient,
   normalized_url: string,
   options: { user_id: string },
-): Promise<PageEntity | null> {
-  const page = await findPageEntityByNormalizedUrl(db, normalized_url, options);
-  if (!page) return null;
-  return page;
+): Effect.Effect<PageEntity | null> {
+  return findPageEntityByNormalizedUrlEffect(db, normalized_url, options).pipe(
+    Effect.map((page) => page ?? null),
+  );
 }
 
 export function getPersonalPageStatus(

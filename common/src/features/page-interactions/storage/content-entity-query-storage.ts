@@ -50,61 +50,73 @@ interface GetContentEntitiesRow {
  * Helper method to fetch content entities using the new get_content_entities RPC.
  * Returns entities as JSONB payloads (already in ContentEntity shape).
  */
-export async function getContentEntitiesByRpc(
+export function getContentEntitiesByRpc(
+  ...args: Parameters<typeof getContentEntitiesByRpcEffect>
+): Promise<ContentEntity[]> {
+  return runBoundaryEffect(getContentEntitiesByRpcEffect(...args));
+}
+
+export function getContentEntitiesByRpcEffect(
   db: CommonDataClient,
   userId: string,
   entityIds?: string[],
   contentTypes?: string[],
   includeSelectors?: boolean,
   options: NormalizeContentEntityOptions = {},
-): Promise<ContentEntity[]> {
-  const requestedEntityIds = entityIds ?? [];
-  const sanitizedEntityIds = requestedEntityIds.filter((id) =>
-    isUuidString(id),
-  );
+): Effect.Effect<ContentEntity[]> {
+  return Effect.gen(function* () {
+    const requestedEntityIds = entityIds ?? [];
+    const sanitizedEntityIds = requestedEntityIds.filter((id) =>
+      isUuidString(id),
+    );
 
-  if (requestedEntityIds.length > 0 && sanitizedEntityIds.length === 0) {
-    return [];
-  }
+    if (requestedEntityIds.length > 0 && sanitizedEntityIds.length === 0) {
+      return [];
+    }
 
-  const { data, error } = await db.rpc("get_content_entities", {
-    p_user_id: userId,
-    p_entity_ids: requestedEntityIds.length > 0 ? sanitizedEntityIds : [],
-    p_content_types: contentTypes ?? [],
-    p_include_selectors: includeSelectors ?? false,
+    const data = yield* readDatabase(() =>
+      db.rpc("get_content_entities", {
+        p_user_id: userId,
+        p_entity_ids: requestedEntityIds.length > 0 ? sanitizedEntityIds : [],
+        p_content_types: contentTypes ?? [],
+        p_include_selectors: includeSelectors ?? false,
+      }),
+    );
+
+    const rows = (data ?? []) as GetContentEntitiesRow[];
+    const entities = rows
+      .map((row) => asContentEntity(row.payload, options))
+      .filter((entity): entity is ContentEntity => entity != null);
+    return yield* attachCanonicalTagsEffect(db, userId, entities);
   });
-
-  if (error) {
-    throw error;
-  }
-
-  const rows = (data ?? []) as GetContentEntitiesRow[];
-  const entities = rows
-    .map((row) => asContentEntity(row.payload, options))
-    .filter((entity): entity is ContentEntity => entity != null);
-  return attachCanonicalTagsToEntities(db, userId, entities);
 }
 
-export async function attachCanonicalTagsToEntities(
+export function attachCanonicalTagsToEntities(
   db: CommonDataClient,
   userId: string,
   entities: ContentEntity[],
 ): Promise<ContentEntity[]> {
-  const contentIds = entities.map((entity) => entity.id).filter(isUuidString);
-  const tagsByContentId = await getCanonicalTagsForContentIds(
-    db,
-    userId,
-    contentIds,
-  );
+  return runBoundaryEffect(attachCanonicalTagsEffect(db, userId, entities));
+}
 
-  return entities.map((entity) => {
-    const contentId = entity.id;
-    return {
-      ...entity,
-      tag_ids: tagsByContentId.get(contentId)?.tagIds ?? [],
-      tag_ratings: tagsByContentId.get(contentId)?.tagRatings ?? {},
-    } as ContentEntity;
-  });
+function attachCanonicalTagsEffect(
+  db: CommonDataClient,
+  userId: string,
+  entities: ContentEntity[],
+): Effect.Effect<ContentEntity[]> {
+  const contentIds = entities.map((entity) => entity.id).filter(isUuidString);
+  return getCanonicalTagsForContentIdsEffect(db, userId, contentIds).pipe(
+    Effect.map((tagsByContentId) =>
+      entities.map((entity) => {
+        const contentId = entity.id;
+        return {
+          ...entity,
+          tag_ids: tagsByContentId.get(contentId)?.tagIds ?? [],
+          tag_ratings: tagsByContentId.get(contentId)?.tagRatings ?? {},
+        } as ContentEntity;
+      }),
+    ),
+  );
 }
 
 type CanonicalTagsByContentId = Map<

@@ -38,10 +38,8 @@ export async function getContentInfoByExternalId(
             { user_id: userId, includeFullText: false },
           );
         if (libraryEntity || !normalizedUrl) return libraryEntity;
-        return yield* Effect.tryPromise({
-          try: () =>
-            pageInteractions.getPageInfo(normalizedUrl, { user_id: userId }),
-          catch: (error) => error,
+        return yield* pageInteractions.getPageInfo(normalizedUrl, {
+          user_id: userId,
         });
       }),
       signal,
