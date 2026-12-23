@@ -266,6 +266,27 @@ describe("Cloud function read cancellation", () => {
     expect(reports).toHaveLength(0);
   });
 
+  it.each(["getAuthClient", "getFunctionRequestHeaders", "getFunctionsUrl"])(
+    "reports synchronous %s failures once",
+    async (method) => {
+      const failure = new Error("Client unavailable");
+      const { service, reports, requests } = setUpCloudFunctionsService({
+        url: LOCAL_URL,
+        deps: {
+          [method]: () => {
+            throw failure;
+          },
+        },
+      });
+      await expect(
+        service.callFunction("search", {}, { captureError: true }),
+      ).rejects.toBe(failure);
+      expect(reports).toHaveLength(1);
+      expect(reports[0]?.error).toBe(failure);
+      expect(requests).toHaveLength(0);
+    },
+  );
+
   it.each(["fetch-tweet", "fetch-youtube-transcript"] as const)(
     "finishes %s because it can save content or bill the user",
     async (name) => {

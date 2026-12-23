@@ -329,7 +329,10 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       }
       if (configured || options.skipJwtCheck) return configured;
 
-      const auth = this.deps.getAuthClient();
+      const auth = yield* Effect.try({
+        try: () => this.deps.getAuthClient(),
+        catch: (error) => error,
+      });
       const session = yield* Effect.tryPromise({
         try: () => auth.getSession(),
         catch: (error) => error,
@@ -396,10 +399,16 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
   }) {
     return Effect.gen({ self: this }, function* () {
       let accessToken = yield* this.callTokenEffect(options);
-      const direct =
-        (options.skipJwtCheck && !accessToken) ||
-        (this.isLocalFunctionsRuntime() &&
-          Object.keys(this.getFunctionRequestHeaders()).length > 0);
+      const { local, direct } = yield* Effect.try({
+        try: () => {
+          const local = this.isLocalFunctionsRuntime();
+          const direct =
+            (options.skipJwtCheck && !accessToken) ||
+            (local && Object.keys(this.getFunctionRequestHeaders()).length > 0);
+          return { local, direct };
+        },
+        catch: (error) => error,
+      });
 
       const invoke = () =>
         Effect.tryPromise({
@@ -440,7 +449,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
 
       for (
         let attempt = 1;
-        attempt <= 5 && this.isTransientLocalFunctionError(error);
+        attempt <= 5 && local && isTransientFunctionError(error);
         attempt++
       ) {
         yield* Effect.sleep(300 * attempt);
