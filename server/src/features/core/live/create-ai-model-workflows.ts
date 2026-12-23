@@ -1,7 +1,6 @@
 import { OpenRouterApiError } from "~/features/open-router/types";
 import { AiChatLogic } from "~/features/ai-billing/logic/ai-chat-logic";
 import { AIModelCatalogLogic } from "~/features/ai-model-catalog/logic/ai-model-catalog-logic";
-import { AiIqService } from "~/features/ai-model-catalog/services/ai-iq-service";
 import { HttpModelCatalogWorkerService } from "~/features/ai-model-catalog/services/http-model-catalog-worker-service";
 import { getEnv, isEmulator } from "../utils/env";
 import type {
@@ -36,7 +35,6 @@ export function createAiModelCatalogWorkflow({
     storage,
     services: {
       openRouter: services.openRouter,
-      aiIq: new AiIqService(),
       modelCatalogWorker: new HttpModelCatalogWorkerService({
         serviceUrl:
           getEnv("BACKGROUND_WORKERS_URL") ||

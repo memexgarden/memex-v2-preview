@@ -2,11 +2,8 @@
   "provenance": {
     "capturedAt": "2026-12-23",
     "redactions": [],
-    "sources": [
-      "https://openrouter.ai/api/v1/models",
-      "https://www.aiiq.org/api/v1/models"
-    ],
-    "note": "One model of each public answer. Other models are left out."
+    "sources": ["https://openrouter.ai/api/v1/models"],
+    "note": "One model of the public answer. Other models are left out."
   },
   "openRouterModel": {
     "id": "anthropic/claude-opus-5.5",
@@ -201,69 +198,5 @@
       "supported_efforts": ["max", "xhigh", "high", "medium", "low"],
       "default_effort": "high"
     }
-  },
-  "aiIqCatalog": {
-    "apiVersion": "1",
-    "methodologyVersion": "2026-09-30-arc-predictive-puzzles",
-    "updatedAt": "2026-12-22T15:26:02.640Z",
-    "models": [
-      {
-        "id": "opus-5.5",
-        "name": "opus-5.5",
-        "provider": "Anthropic",
-        "country": "United States",
-        "modelType": "general",
-        "providerTier": -1,
-        "generationOffset": -1,
-        "rank": 13,
-        "iq": 139,
-        "iqCoverage": {
-          "directDimensions": 7,
-          "evidenceDimensions": 7,
-          "totalDimensions": 7
-        },
-        "dimensions": {
-          "abstract-reasoning": 132,
-          "mathematical-reasoning": 142,
-          "academic-reasoning": 138,
-          "programmatic-reasoning": 151,
-          "computer-use": 143,
-          "reliability": 135,
-          "knowledge-work": 134
-        },
-        "emotionalReasoning": 133,
-        "cost": {
-          "inputPer1M": 4,
-          "outputPer1M": 20,
-          "cacheReadPer1M": 0.2,
-          "cacheWritePer1M": 5,
-          "cacheWrite1hPer1M": 8,
-          "cacheStorageHourlyPer1M": null,
-          "ioPer1M": 24,
-          "usageMultiplier": 1.686,
-          "usageMultiplierSource": "measured",
-          "effectivePer1M": 40.4549,
-          "unit": "USD per 1M I/O Tokens"
-        },
-        "speed": {
-          "responseTimeSec": 746.46,
-          "completionTimeSec": 751.55159936,
-          "completionTimeProvenance": {
-            "seconds": 751.55159936,
-            "kind": "measured",
-            "label": "Artificial Analysis",
-            "description": "Model measurements from Artificial Analysis.",
-            "sourceUrl": null
-          },
-          "medianTokensPerSecond": 98
-        },
-        "parametersB": null,
-        "contextWindow": 1000000,
-        "releaseDate": "2026-09-22",
-        "openSource": false,
-        "updatedAt": "2026-12-22T15:26:02.640Z",
-        "url": "https://www.aiiq.org/models/opus-5.5/"
-      }
-    ]
   }
 }

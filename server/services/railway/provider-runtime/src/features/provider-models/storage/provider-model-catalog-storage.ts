@@ -1,9 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-  AiRuntimeProvider,
-  AiIqCatalog,
-} from "@app/common/features/ai-runtime/types";
-import { parseAiIqCatalog } from "@app/common/features/core/utils/ai/ai-iq-catalog";
+import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 
 export const MODEL_PRICING_URL = "https://openrouter.ai/api/v1/models";
 
@@ -25,23 +21,9 @@ interface ProviderModelCatalogStorageDeps {
   db: SupabaseClient;
 }
 
-/**
- * Reads the shared OpenRouter and AI IQ catalogs. Both stay empty until
- * someone connects OpenRouter, because only that fills them.
- */
+/** Reads the shared OpenRouter models. Empty until someone connects OpenRouter. */
 export class ProviderModelCatalogStorage {
   constructor(private readonly deps: ProviderModelCatalogStorageDeps) {}
-
-  async readCapabilities(signal?: AbortSignal): Promise<AiIqCatalog | null> {
-    let query = this.deps.db
-      .from("ai_model_capability_catalogs")
-      .select("catalog")
-      .eq("source", "ai_iq");
-    if (signal) query = query.abortSignal(signal);
-    const { data, error } = await query.maybeSingle();
-    if (error) throw new Error(error.message);
-    return data && parseAiIqCatalog(data.catalog);
-  }
 
   async listPriceRows(
     signal?: AbortSignal,

@@ -265,30 +265,6 @@ export const AI_RUNTIME_CITATION_INSTRUCTION = [
   "These rules cover Memex sources. When the user explicitly asks for outside research, outside web pages you read are allowed but never citable with {{ref-N}}: name each one with a Markdown link to its URL instead, and keep them apart from Memex citations.",
 ].join("\n");
 
-export const AI_IQ_MODELS_URL = "https://www.aiiq.org/api/v1/models";
-
-export interface AiIqModel extends AiRuntimeJsonObject {
-  id: string;
-  name: string;
-  provider: string;
-  providerTier: number;
-  modelType: string;
-  generationOffset: number | null;
-  releaseDate: string | null;
-  iq: number | null;
-  rank: number | null;
-  dimensions: AiRuntimeJsonObject;
-  iqCoverage: AiRuntimeJsonObject | null;
-  updatedAt: string;
-}
-
-export interface AiIqCatalog {
-  apiVersion: string;
-  methodologyVersion: string;
-  updatedAt: string;
-  models: AiIqModel[];
-}
-
 export const AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID =
   "__provider_account_default__";
 

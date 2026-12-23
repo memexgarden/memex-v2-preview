@@ -1,7 +1,6 @@
 import type { OpenRouterModelCatalogEntry } from "@app/common/features/ai-chat/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { AiIqCatalog } from "@app/common/features/ai-runtime/types";
 
 interface AIModelCatalogStorageDeps {
   db: BackendDatabaseClient;
@@ -10,14 +9,7 @@ interface AIModelCatalogStorageDeps {
 export class AIModelCatalogStorage {
   constructor(private readonly deps: AIModelCatalogStorageDeps) {}
 
-  async hasModelCatalogs(): Promise<boolean> {
-    const { count, error } = await this.deps.db
-      .from("ai_model_capability_catalogs")
-      .select("source", { count: "exact", head: true })
-      .eq("source", "ai_iq");
-    if (error) throw error;
-    if (!count) return false;
-
+  async hasOpenRouterModels(): Promise<boolean> {
     const { data: openRouterModel, error: openRouterError } = await this.deps.db
       .from("openrouter_models")
       .select("id")
@@ -26,23 +18,6 @@ export class AIModelCatalogStorage {
       .maybeSingle();
     if (openRouterError) throw openRouterError;
     return openRouterModel != null;
-  }
-
-  async replaceAiIqCatalog(params: {
-    catalog: AiIqCatalog;
-    refreshedAt: string;
-  }): Promise<void> {
-    const { error } = await this.deps.db
-      .from("ai_model_capability_catalogs")
-      .upsert(
-        {
-          source: "ai_iq",
-          catalog: { ...params.catalog },
-          refreshed_at: params.refreshedAt,
-        },
-        { onConflict: "source" },
-      );
-    if (error) throw error;
   }
 
   async replaceOpenRouterModels(params: {
