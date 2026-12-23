@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { isMemexServicesCredentialKind } from "@app/common/features/core/utils/instance/memex-services-contracts";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import type { EncryptedMemexServicesCredential } from "./types";
 import type { MemexServicesCredentialKind } from "@app/common/features/memex-services/types";
 
@@ -34,17 +35,16 @@ export class MemexServicesStorage {
   }
 
   resolveUserId(tokenDigest: string): Effect.Effect<string | null, unknown> {
-    return Effect.tryPromise({
-      try: async () => {
-        const { data, error } = await this.deps.db.rpc(
-          "memex_resolve_self_hosted_cloud",
-          { p_token_digest: tokenDigest },
-        );
-        if (error) throw error;
-        return data[0]?.user_id ?? null;
-      },
-      catch: (error) => error,
-    });
+    return Effect.map(
+      readPostgrestEffect((signal) =>
+        this.deps.db
+          .rpc("memex_resolve_self_hosted_cloud", {
+            p_token_digest: tokenDigest,
+          })
+          .abortSignal(signal),
+      ),
+      (data) => data[0]?.user_id ?? null,
+    );
   }
 
   disconnect(tokenDigest: string): Effect.Effect<void, unknown> {
@@ -64,16 +64,19 @@ export class MemexServicesStorage {
     MemexServicesCredentialKind | null,
     unknown
   > {
-    return Effect.tryPromise({
-      try: async () => {
-        const { data, error } = await this.deps.db
+    return Effect.gen({ self: this }, function* () {
+      const data = yield* readPostgrestEffect((signal) =>
+        this.deps.db
           .from("instance_memex_services")
           .select("credential_kind")
-          .maybeSingle();
-        if (error) throw error;
-        return data ? parseKind(data.credential_kind) : null;
-      },
-      catch: (error) => error,
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      if (!data) return null;
+      return yield* Effect.try({
+        try: () => parseKind(data.credential_kind),
+        catch: (error) => error,
+      });
     });
   }
 
@@ -81,24 +84,26 @@ export class MemexServicesStorage {
     EncryptedMemexServicesCredential | null,
     unknown
   > {
-    return Effect.tryPromise({
-      try: async () => {
-        const { data, error } = await this.deps.db
+    return Effect.gen({ self: this }, function* () {
+      const data = yield* readPostgrestEffect((signal) =>
+        this.deps.db
           .from("instance_memex_services")
           .select("credential_kind, token_ciphertext, token_iv")
-          .maybeSingle();
-        if (error) throw error;
-        return data
-          ? {
-              kind: parseKind(data.credential_kind),
-              encrypted: {
-                ciphertext: data.token_ciphertext,
-                iv: data.token_iv,
-              },
-            }
-          : null;
-      },
-      catch: (error) => error,
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      if (!data) return null;
+      const kind = yield* Effect.try({
+        try: () => parseKind(data.credential_kind),
+        catch: (error) => error,
+      });
+      return {
+        kind,
+        encrypted: {
+          ciphertext: data.token_ciphertext,
+          iv: data.token_iv,
+        },
+      };
     });
   }
 
