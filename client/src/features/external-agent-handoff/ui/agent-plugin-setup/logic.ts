@@ -177,19 +177,25 @@ export class AgentPluginSetupLogic extends Logic<
       return;
 
     const signal = this.authSignal;
-    const clipboard = this.currentInputs.context.services.clipboard;
+    // `window.open` uses the click's activation, so the copy must start first.
+    const copied =
+      ceremony.provider !== "claude" && ceremony.userCode
+        ? copyTextToClipboard(
+            this.currentInputs.context.services.clipboard,
+            ceremony.userCode,
+          )
+        : Promise.resolve();
+    // The task reports a failed copy, but it can stop before it waits for one.
+    copied.catch(() => undefined);
     const loginWindow = window.open("about:blank", "_blank");
     if (loginWindow) loginWindow.opener = null;
     const url = ceremony.verificationUrl;
     await this.executeTask("login", () =>
       Effect.gen({ self: this }, function* () {
-        if (ceremony.provider !== "claude" && ceremony.userCode) {
-          const code = ceremony.userCode;
-          yield* Effect.tryPromise({
-            try: () => copyTextToClipboard(clipboard, code),
-            catch: (error) => error,
-          });
-        }
+        yield* Effect.tryPromise({
+          try: () => copied,
+          catch: (error) => error,
+        });
         if (signal.aborted || !loginWindow) return;
         loginWindow.location.replace(url);
         this.setState({

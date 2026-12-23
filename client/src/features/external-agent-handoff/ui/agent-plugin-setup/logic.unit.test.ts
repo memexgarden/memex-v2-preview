@@ -101,6 +101,21 @@ async function setup() {
     });
     await request(CEREMONY_PATH);
   }
+  async function showUserCode() {
+    logic.selectAgentPlugin("chatgpt");
+    await answer("/connections", { connections: [] });
+    await answer("/connections/subscription/start", {
+      ceremony: {
+        ...sampleCeremony(),
+        provider: "codex",
+        verificationUrl: "https://example.com/device",
+        userCode: "ABCD-1234",
+      },
+    });
+    await vi.waitFor(() =>
+      expect(logic.state.subscriptionCeremony?.userCode).toBe("ABCD-1234"),
+    );
+  }
   async function openWebApp() {
     logic.selectAgentPlugin("claude");
     await connectSavedAccount("claude");
@@ -117,6 +132,7 @@ async function setup() {
   }
   return {
     logic,
+    services,
     onConnected,
     capturedErrors,
     settingsWrite,
@@ -126,6 +142,7 @@ async function setup() {
     answer,
     connectSavedAccount,
     startSignIn,
+    showUserCode,
     openWebApp,
     changeAccount: () =>
       globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" })),
@@ -202,4 +219,35 @@ it("Back cancels the settings read that waits for the plugin", async () => {
   expect(t.settingsReads[0].aborted).toBe(false);
   t.logic.returnToDestinationSelection();
   await vi.waitFor(() => expect(t.settingsReads[0].aborted).toBe(true));
+});
+
+it("starts the code copy before the login window takes the user activation", async () => {
+  const t = await setup();
+  await t.showUserCode();
+  const order: string[] = [];
+  vi.spyOn(t.services.clipboard, "copyText").mockImplementation(async () => {
+    order.push("copy");
+  });
+  const open = vi.spyOn(window, "open").mockImplementation(() => {
+    order.push("open");
+    return null;
+  });
+  onTestFinished(() => open.mockRestore());
+  const continued = t.logic.continueSubscriptionLogin();
+  expect(order).toEqual(["copy", "open"]);
+  await continued;
+});
+
+it("asks for pop-ups when the login window is blocked and the copy fails", async () => {
+  const t = await setup();
+  await t.showUserCode();
+  vi.spyOn(t.services.clipboard, "copyText").mockRejectedValue(
+    new Error("Copy refused"),
+  );
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  onTestFinished(() => open.mockRestore());
+  await t.logic.continueSubscriptionLogin();
+  expect(t.logic.state.connectionError).toBe(
+    "Allow pop-ups for Memex, then press Continue again.",
+  );
 });
