@@ -59,7 +59,7 @@ export function readDirectPgEffect<T>(params: {
   run: (client: DirectPgClient, signal: AbortSignal) => Promise<T>;
   onError?: (error: unknown) => void;
 }): Effect.Effect<T, unknown> {
-  return Effect.tryPromise({
+  const read = Effect.tryPromise({
     try: async (signal) => {
       let client: DirectPgClient | undefined;
       let discard = false;
@@ -87,6 +87,9 @@ export function readDirectPgEffect<T>(params: {
     },
     catch: (error) => error,
   });
+  // A runner starts the fiber before it applies a signal that is already
+  // aborted. The yield lets that abort arrive before the pool is opened.
+  return Effect.andThen(Effect.yieldNow, read);
 }
 
 /**
