@@ -3,6 +3,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
 import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { TaskQueue } from "@/features/core/utils/tasks";
+import type { NotesSourceSelection } from "../types";
 import type {
   NotesListDependencies,
   NotesListProps,
@@ -21,6 +22,12 @@ export interface NotesListRequests {
  * The parts of NotesListLogic that its operation functions use. The Logic
  * owns the state; each function takes only the members that it needs.
  */
+/** The last source that the reader picked, and the page that was open then. */
+export interface ReaderSourceChoice {
+  contentEntityId: string;
+  source: NotesSourceSelection;
+}
+
 export interface NotesListOperationCore {
   deps: NotesListDependencies;
   getSignal: () => AbortSignal;
@@ -41,12 +48,13 @@ export interface NotesListOperationCore {
   isCurrentContentEntityAnnotation: () => boolean;
   getPublicTokenForNotesLoad: () => string | null | undefined;
   hasCachedSelectedSharedNotes: (sharedResourceId: string) => boolean;
+  /** Selects a source as the reader does, and loads its notes. */
+  selectSource: (source: NotesSourceSelection) => Promise<void>;
   requests: NotesListRequests;
   sharedSourceSelection: {
     /** The public token whose newest shared source was selected. */
     initializedPublicToken: string | null;
-    /** Counts the choices of the reader, not the resets of a new page. */
-    readerChoices: number;
+    readerChoice: ReaderSourceChoice | null;
   };
   /** The author sets whose profiles are loaded or loading. */
   requestedAuthorProfileKeys: Set<string>;
