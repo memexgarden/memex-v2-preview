@@ -292,15 +292,29 @@ export class GlobalUIContentChangesController {
       return;
     }
     this.subscription.cancel();
-    const signal = this.signal;
-    void this.deps.bgModules.pageInteractions
-      .unsubscribeFromContentChanges({
-        subscriptionId: previousSubscriptionId,
-      })
-      .catch((error) => {
-        if (!signal.aborted)
-          this.reportContentChangesError(error, "unsubscribe");
-      });
+    const owner = this.signal;
+    // Teardown still unsubscribes after `owner` aborts.
+    void runTask({
+      deps: this.deps,
+      name: "unsubscribeFromContentChanges",
+      signal: new AbortController().signal,
+      task: () =>
+        Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.pageInteractions.unsubscribeFromContentChanges({
+              subscriptionId: previousSubscriptionId,
+            }),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (!owner.aborted) {
+                this.reportContentChangesError(error, "unsubscribe");
+              }
+            }),
+          ),
+        ),
+    });
   }
 
   /** Stops the content changes subscription on cleanup. */

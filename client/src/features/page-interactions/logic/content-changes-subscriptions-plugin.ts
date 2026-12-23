@@ -146,6 +146,18 @@ export class ContentChangesSubscriptionsPlugin extends LogicPlugin<
         });
         return () => join.cancel();
       },
+      onLeave: (work, onFailure) => {
+        // Channel removal must finish even after the plugin signal aborts.
+        void runTask({
+          name: "leaveContentChanges",
+          signal: new AbortController().signal,
+          deps: this.deps,
+          task: () => work,
+        }).then((result) => {
+          if (result.kind === "error") onFailure(result.error);
+          if (result.kind === "defect") onFailure(new Error(result.message));
+        });
+      },
       onUpdate: (update) => {
         if (signal.aborted) return;
         events.emitDetached(

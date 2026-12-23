@@ -35,6 +35,9 @@ type Session = {
   onJoin: Parameters<
     ContentChangesRealtimeServiceInterface["start"]
   >[0]["onJoin"];
+  onLeave: Parameters<
+    ContentChangesRealtimeServiceInterface["start"]
+  >[0]["onLeave"];
   cancelJoin?: () => void;
   channel?: RealtimeChannel;
   retryId?: ReturnType<typeof globalThis.setTimeout>;
@@ -111,6 +114,7 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
       userId: params.userId,
       onUpdate: params.onUpdate,
       onJoin: params.onJoin,
+      onLeave: params.onLeave,
       retryCount: 0,
       isLive: false,
       // Replays what changed while the client loaded its data or while it
@@ -154,11 +158,20 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     return this.session === session;
   }
 
+  private removeChannel(
+    channel: RealtimeChannel,
+  ): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () => this.deps.db.removeChannel(channel),
+      catch: (error) => error,
+    }).pipe(Effect.asVoid);
+  }
+
   private leave(session: Session): void {
     const channel = session.channel;
     if (!channel) return;
     session.channel = undefined;
-    void this.deps.db.removeChannel(channel).catch((error) => {
+    session.onLeave(this.removeChannel(channel), (error) => {
       if (!this.isCurrent(session)) return;
       this.deps.getServices().errorHandling.captureError(error, {
         context: "content changes Realtime channel removal",

@@ -66,18 +66,34 @@ export class GlobalUIContentProcessingController {
     this.contentProcessingSubscriptions.delete(subscription.contentEntityId);
     if (subscription.retryId != null) clearTimeout(subscription.retryId);
     subscription.watch.cancel();
-    const signal = this.signal;
-    void this.deps.bgModules.pageInteractions
-      .unsubscribeFromContentProcessingRealtime({
-        subscriptionId: subscription.subscriptionId,
-      })
-      .catch((error) => {
-        if (!signal.aborted)
-          this.deps.reportContentProcessingError(
-            error,
-            "unsubscribe-content-processing",
-          );
-      });
+    const owner = this.signal;
+    // Teardown still unsubscribes after `owner` aborts.
+    void runTask({
+      deps: this.deps,
+      name: "unsubscribe-content-processing",
+      signal: new AbortController().signal,
+      task: () =>
+        Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.pageInteractions.unsubscribeFromContentProcessingRealtime(
+              {
+                subscriptionId: subscription.subscriptionId,
+              },
+            ),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (!owner.aborted) {
+                this.deps.reportContentProcessingError(
+                  error,
+                  "unsubscribe-content-processing",
+                );
+              }
+            }),
+          ),
+        ),
+    });
   }
 
   private readonly autoTagging = new Map<string, LatestRequest>();
@@ -218,6 +234,7 @@ export class GlobalUIContentProcessingController {
       signal,
       subscription,
       name: "load-auto-tagging-rules-after-save",
+      errorMessage: "Could not load auto-tagging rules.",
       task: () =>
         Effect.tryPromise({
           try: () => this.deps.plugins.autoTagging.loadRulesIntoCache(),
@@ -252,12 +269,16 @@ export class GlobalUIContentProcessingController {
     subscription,
     name,
     task,
+    errorMessage = "Could not load updates for the saved page.",
+    showToast = true,
     onFailure,
   }: {
     signal: AbortSignal;
     subscription: ContentProcessingSubscription;
     name: string;
     task: () => Effect.Effect<void, unknown>;
+    errorMessage?: string;
+    showToast?: boolean;
     onFailure?: () => void;
   }): Promise<void> {
     const outcome = await runTask({ signal, name, task, deps: this.deps });
@@ -271,11 +292,13 @@ export class GlobalUIContentProcessingController {
       outcome.kind === "error" ? outcome.error : new Error(outcome.message),
       name,
     );
-    this.deps.emitSharedEvent({
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not load updates for the saved page.",
-    });
+    if (showToast) {
+      this.deps.emitSharedEvent({
+        type: "showError",
+        errorCategory: "yellow",
+        message: errorMessage,
+      });
+    }
     if (!signal.aborted) onFailure?.();
   }
 
@@ -306,6 +329,7 @@ export class GlobalUIContentProcessingController {
       signal,
       subscription,
       name: "refresh-content-processing-after-save",
+      showToast: (subscription.failedRefreshCount ?? 0) === 0,
       task: () => this.refreshStatus(subscription, signal),
       onFailure: () => this.scheduleRetry(subscription),
     });

@@ -98,6 +98,10 @@ export interface ContentChangesRealtimeServiceInterface {
       work: Effect.Effect<void, unknown>,
       onFailure: (error: unknown) => void,
     ): () => void;
+    onLeave(
+      work: Effect.Effect<void, unknown>,
+      onFailure: (error: unknown) => void,
+    ): void;
   }): void;
   stop(): void;
 }
