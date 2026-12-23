@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { Content } from "@tiptap/react";
 import type {
   EditorVoiceInputAction,
@@ -28,7 +31,7 @@ export class EditorVoiceInputPlugin
 
   private selectedTextAtRecordingStart: string | undefined;
   private recordingResources: VoiceCaptureServiceInterface | undefined;
-  private recordingStart: AbortController | undefined;
+  private recordingRequest: LatestRequest | undefined;
   constructor(
     deps: EditorVoiceInputLogicDependencies & {
       initialInputs: EditorVoiceInputLogicProps;
@@ -76,7 +79,7 @@ export class EditorVoiceInputPlugin
       this.viewInputs.disabled === true ||
       this.state.isRecording ||
       this.state.processingStage != null ||
-      this.recordingStart != null
+      this.recordingRequest != null
     ) {
       return;
     }
@@ -91,8 +94,9 @@ export class EditorVoiceInputPlugin
       });
       return;
     }
-    const start = new AbortController();
-    this.recordingStart = start;
+    const start = new LatestRequest(this.signal);
+    this.recordingRequest = start;
+    const signal = start.start();
     try {
       const selectedText = this.viewInputs.editorRef?.current
         ?.getSelectedText()
@@ -102,32 +106,44 @@ export class EditorVoiceInputPlugin
         samples: [],
         durationMs: 0,
       });
-      await recordingResources.start({
-        signal: start.signal,
-        sampleIntervalMs: VOICE_WAVEFORM_SAMPLE_INTERVAL_MS,
-        onSample: ({ amplitude, durationMs }) => {
-          if (start.signal.aborted) return;
-          this.setState({
-            samples: [
-              ...this.state.samples.slice(-(VOICE_WAVEFORM_MAX_SAMPLES - 1)),
-              amplitude,
-            ],
-            durationMs,
-          });
-        },
+      const outcome = await runTask({
+        name: "startRecording",
+        signal,
+        deps: this.deps,
+        task: () =>
+          recordingResources
+            .start({
+              signal,
+              sampleIntervalMs: VOICE_WAVEFORM_SAMPLE_INTERVAL_MS,
+              onSample: ({ amplitude, durationMs }) => {
+                if (signal.aborted) return;
+                this.setState({
+                  samples: [
+                    ...this.state.samples.slice(
+                      -(VOICE_WAVEFORM_MAX_SAMPLES - 1),
+                    ),
+                    amplitude,
+                  ],
+                  durationMs,
+                });
+              },
+            })
+            .pipe(
+              Effect.map(() => {
+                this.recordingResources = recordingResources;
+              }),
+            ),
       });
-      if (start.signal.aborted || this.signal.aborted) {
-        recordingResources.release();
-        return;
-      }
-      this.recordingResources = recordingResources;
+      if (signal.aborted || outcome.kind === "interrupted") return;
+      if (outcome.kind === "error") throw outcome.error;
+      if (outcome.kind === "defect") throw new Error(outcome.message);
       this.setState({
         error: null,
         isRecording: true,
         isExpanded: true,
       });
     } catch (recordingError) {
-      if (start.signal.aborted || this.signal.aborted) return;
+      if (signal.aborted) return;
       if (!(recordingError instanceof VoiceCaptureBusyError)) {
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
@@ -146,7 +162,10 @@ export class EditorVoiceInputPlugin
         isExpanded: true,
       });
     } finally {
-      this.recordingStart = undefined;
+      if (this.recordingRequest === start && !this.recordingResources) {
+        start.cancel();
+        this.recordingRequest = undefined;
+      }
     }
   };
   stopRecording = async (action: EditorVoiceInputAction): Promise<void> => {
@@ -181,16 +200,29 @@ export class EditorVoiceInputPlugin
         isExpanded: true,
         isDisabled: true,
       });
-      const audio = await resources.stop();
-      const result = await this.viewInputs.mediaTranscription.processVoiceInput(
-        {
-          userActionId,
-          modelSelection: this.viewInputs.modelSelection,
-          audioBase64: await blobToBase64(audio, this.viewInputs.browserFile),
-          mimeType: audio.type || "audio/webm",
-          cleanup,
-          selectedText,
-        },
+      // The accepted voice command must finish even if the editor closes.
+      const { browserFile, mediaTranscription, modelSelection } =
+        this.viewInputs;
+      const result = await Effect.runPromise(
+        Effect.gen(function* () {
+          const audio = yield* Effect.tryPromise({
+            try: () => resources.stop(),
+            catch: (error) => error,
+          });
+          const audioBase64 = yield* blobToBase64({ blob: audio, browserFile });
+          return yield* Effect.tryPromise({
+            try: () =>
+              mediaTranscription.processVoiceInput({
+                userActionId,
+                modelSelection,
+                audioBase64,
+                mimeType: audio.type || "audio/webm",
+                cleanup,
+                selectedText,
+              }),
+            catch: (error) => error,
+          });
+        }),
       );
       if (this.viewInputs.onTranscription != null) {
         this.viewInputs.onTranscription(
@@ -291,7 +323,8 @@ export class EditorVoiceInputPlugin
     });
   };
   private releaseRecordingResources(): void {
-    this.recordingStart?.abort();
+    this.recordingRequest?.cancel();
+    this.recordingRequest = undefined;
     const resources = this.recordingResources;
     this.recordingResources = undefined;
     resources?.release();
