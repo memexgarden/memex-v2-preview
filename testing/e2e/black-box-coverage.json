@@ -1528,7 +1528,7 @@
         "share-search-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written; overlaps sharing area."
+          "note": "Not reachable: the Share button of the search is hidden."
         },
         "import-url-from-search-bar": {
           "status": "covered",
