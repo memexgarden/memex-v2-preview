@@ -19,6 +19,7 @@ import * as collections from "./qdrant-collection-storage";
 import {
   allowsPrivateHttp,
   requestQdrant,
+  requestQdrantEffect,
   type QdrantConnection,
 } from "./qdrant-request-storage";
 import type {
@@ -84,6 +85,7 @@ export class QdrantSearchStorage {
     this.collection = {
       collectionPath: this.collectionPath,
       request: (...args) => this.request(...args),
+      requestEffect: (...args) => requestQdrantEffect(this.connection, ...args),
     };
   }
 

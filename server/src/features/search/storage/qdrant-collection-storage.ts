@@ -19,6 +19,11 @@ import type {
 
 export interface QdrantCollectionDeps {
   request: (method: string, path: string, body?: unknown) => Promise<unknown>;
+  requestEffect: (
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => Effect.Effect<unknown, unknown>;
   collectionPath: string;
 }
 
@@ -100,14 +105,9 @@ function hasActiveShards(value: unknown): boolean {
 }
 
 export function ensureCollectionEffect({
-  request: sendRequest,
+  requestEffect: request,
   collectionPath,
 }: QdrantCollectionDeps): Effect.Effect<void, unknown> {
-  const request = (...args: Parameters<typeof sendRequest>) =>
-    Effect.tryPromise({
-      try: () => sendRequest(...args),
-      catch: (error) => error,
-    });
   return Effect.gen(function* () {
     const memoryProfile = resolveQdrantMemoryModeProfile();
     const targetQuantization = denseQuantizationConfig(

@@ -335,6 +335,24 @@ describe("Qdrant collection setup", () => {
     expect(describeRequest(requests.at(-1)!)).toBe(`GET ${COLLECTION}/cluster`);
   });
 
+  test("aborts a pending shard request when the wait ends", async () => {
+    vi.useFakeTimers();
+    const { storage, requests, signals } = createTestQdrantHttp(
+      ({ path }) =>
+        path.endsWith("/exists")
+          ? { exists: true }
+          : new Promise<never>(() => {}),
+      { timeoutMs: 60_000 },
+    );
+    const failed = expect(storage.ensureCollection()).rejects.toThrow(
+      "Qdrant collection did not become ready",
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    await failed;
+    expect(requests).toHaveLength(2);
+    expect(signals[1].aborted).toBe(true);
+  });
+
   test("refuses an incompatible collection that another process created", async () => {
     const wrongVectors = existing();
     wrongVectors.config.params.vectors.dense.size = 768;
