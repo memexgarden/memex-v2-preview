@@ -22,7 +22,7 @@ export interface LoggerServiceInterface {
 export interface CryptoServiceInterface {
   randomBytes(length: number): Uint8Array;
   digest(
-    algorithm: AlgorithmIdentifier,
-    data: BufferSource,
+    algorithm: string,
+    data: ArrayBuffer | ArrayBufferView<ArrayBuffer>,
   ): Promise<ArrayBuffer>;
 }
