@@ -7,6 +7,7 @@ import {
   openTestDatabase,
 } from "../../../../../../testing/e2e/pglite/database";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
@@ -19,7 +20,11 @@ import { createDatabaseService } from "@/features/core/live/storage/database-ser
 import { setupStorage } from "@/features/core/live/storage";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
-import { buildTestUser, setupGlobalUILogicTest } from "./global-ui-harness";
+import {
+  buildPageEntity,
+  buildTestUser,
+  setupGlobalUILogicTest,
+} from "./global-ui-harness";
 import {
   buildTestEntitlements,
   setupContentScriptLogicTest,
@@ -131,10 +136,15 @@ async function setupSharedBackground(options?: {
   const second = await signUp();
   const first = await signUp();
   let session = first;
+  const authListeners = new Set<
+    Parameters<AuthService["onAuthStateChanged"]>[0]
+  >();
   const switchTo = async (next: Session) => {
     const { error } = await db.auth.setSession(next);
     if (error) throw error;
     session = next;
+    const user = await services.auth.getCurrentUser();
+    for (const notify of authListeners) notify(user);
   };
   const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: origin });
   const transport = new DirectRpcTransport();
@@ -167,6 +177,12 @@ async function setupSharedBackground(options?: {
       created_at: session.user.created_at,
       isAnonymous: false,
     });
+    override onAuthStateChanged: AuthService["onAuthStateChanged"] = (
+      listener,
+    ) => {
+      authListeners.add(listener);
+      return () => authListeners.delete(listener);
+    };
     override getCurrentSession = async () => ({
       accessToken: session.access_token,
       refreshToken: session.refresh_token,
@@ -234,13 +250,72 @@ async function setupSharedBackground(options?: {
   };
 }
 
-export async function setupSharedReadApp(options?: {
-  /** Leaves the account state unknown, as before the first account read. */
-  accountUnknown?: boolean;
-}) {
-  const bg = await setupSharedBackground();
+type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
+
+/** Adds a saved page with one own note of the first user to the database. */
+export async function seedOwnNote({
+  sql,
+  firstUser,
+}: Pick<SharedReadApp, "sql" | "firstUser">) {
+  const externalId: string = crypto.randomUUID();
+  const { rows } = await sql.query<{ id: string }>(
+    "insert into public.content_entities(user_id,type,metadata,external_id) values ($1,'annotation',$2,null),($1,'web','{}',$3) returning id",
+    [
+      firstUser.id,
+      JSON.stringify({ content: { type: "doc", content: [] } }),
+      externalId,
+    ],
+  );
+  const [note, page] = rows.map((row) => row.id);
+  await sql.query(
+    "insert into public.user_content_entities(user_id,content_id) values ($1,$2),($1,$3)",
+    [firstUser.id, note, page],
+  );
+  await sql.query(
+    "insert into public.content_entities_relationships(source_id,target_id) values ($1,$2)",
+    [note, page],
+  );
+  return { note, page, externalId };
+}
+
+/** A cached page that the server already has. */
+export function buildSavedPage(id: string, externalId?: string) {
+  const page = buildPageEntity(id, { external_id: externalId });
+  return { ...page, unsaved: false } as ContentEntity;
+}
+
+/** Holds each call of one cloud function until the test answers it. */
+export function holdCloudCalls<Input extends object>(
+  cloud: SharedReadApp["cloud"],
+  name: string,
+) {
+  const calls: { input: Input; reply: PromiseWithResolvers<unknown> }[] = [];
+  cloud.setMockResponse(name, (input: Input) => {
+    const reply = Promise.withResolvers<unknown>();
+    onTestFinished(() => reply.resolve({}));
+    calls.push({ input, reply });
+    return reply.promise;
+  });
+  return {
+    calls,
+    async next(index = 0) {
+      await vi.waitFor(() => {
+        if (!calls[index]) throw new Error(`${name} was not called`);
+      });
+      return calls[index];
+    },
+  };
+}
+
+export async function setupSharedReadApp(
+  options?: Parameters<typeof setupSharedBackground>[0] & {
+    /** Starts the global Logic without a user and without a session. */
+    signedOut?: boolean;
+  },
+) {
+  const bg = await setupSharedBackground(options);
   const ui = await setupGlobalUILogicTest({
-    initialUser: options?.accountUnknown ? undefined : bg.firstUser,
+    initialUser: options?.signedOut ? undefined : bg.firstUser,
     modules: bg.modules,
   });
   return { ...ui, ...bg, uiServices: ui.services };

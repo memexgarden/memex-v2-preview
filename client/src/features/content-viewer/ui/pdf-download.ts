@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { BrowserFileServiceInterface } from "@/features/ui-environment/services/types";
@@ -43,7 +44,7 @@ function createPdfBlob(bytes: Uint8Array): Blob {
   return new Blob([arrayBuffer], { type: "application/pdf" });
 }
 
-async function downloadOriginalPdf({
+function downloadOriginalPdfEffect({
   browserFileService,
   document,
   entity,
@@ -56,23 +57,37 @@ async function downloadOriginalPdf({
   document: Pick<PdfViewerDocument, "getBytes">;
   entity: ContentEntity;
   sourceUrl: string;
-}): Promise<void> {
-  const filename = getPdfDownloadFilename({ entity, sourceUrl });
-  const pdfBytes = await document.getBytes();
-  const objectUrl = browserFileService.createObjectUrl(createPdfBlob(pdfBytes));
-
-  try {
-    browserFileService.triggerDownload({ objectUrl, filename });
-  } finally {
-    window.setTimeout(() => browserFileService.revokeObjectUrl(objectUrl), 0);
-  }
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const filename = getPdfDownloadFilename({ entity, sourceUrl });
+    const pdfBytes = yield* Effect.tryPromise({
+      try: () => document.getBytes(),
+      catch: (error) => error,
+    });
+    yield* Effect.try({
+      try: () => {
+        const objectUrl = browserFileService.createObjectUrl(
+          createPdfBlob(pdfBytes),
+        );
+        try {
+          browserFileService.triggerDownload({ objectUrl, filename });
+        } finally {
+          window.setTimeout(
+            () => browserFileService.revokeObjectUrl(objectUrl),
+            0,
+          );
+        }
+      },
+      catch: (error) => error,
+    });
+  });
 }
 
 /**
- * Downloads the original file of the shown PDF. Rejects after it reports and
+ * Downloads the original file of the shown PDF. Fails after it reports and
  * shows a failure.
  */
-export async function downloadViewerPdf({
+export function downloadViewerPdfEffect({
   context,
   onDownloaded,
   resolvedDocument,
@@ -86,9 +101,9 @@ export async function downloadViewerPdf({
   onDownloaded: () => void;
   resolvedDocument: ViewerResolvedDocument;
   signal: AbortSignal;
-}): Promise<void> {
-  try {
-    await downloadOriginalPdf({
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    yield* downloadOriginalPdfEffect({
       browserFileService: context.services.browserFile,
       document: resolvedDocument.document as PdfViewerDocument,
       entity: resolvedDocument.entity,
@@ -98,23 +113,27 @@ export async function downloadViewerPdf({
       return;
     }
     onDownloaded();
-  } catch (error) {
-    context.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "content-viewer:download-original-pdf",
-        errorClass: "red",
-      },
-    });
-    context.events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message:
-        error instanceof Error
-          ? error.message
-          : "Failed to export original PDF",
-    });
-    throw error;
-  }
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        context.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "content-viewer:download-original-pdf",
+            errorClass: "red",
+          },
+        });
+        context.events.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Failed to export original PDF",
+        });
+      }),
+    ),
+    Effect.uninterruptible,
+  );
 }

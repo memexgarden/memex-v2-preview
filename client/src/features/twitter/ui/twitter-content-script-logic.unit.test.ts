@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://x.com/memex/status/11"}
+import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { TwitterContentScriptLogic } from "./twitter-content-script-logic";
@@ -9,6 +10,7 @@ const TWEET_URL = "https://x.com/memex/status/11";
 
 afterEach(() => {
   document.body.innerHTML = "";
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -95,4 +97,40 @@ it("reads the metadata messages of the page only while it runs", async () => {
   sendTweet("12");
   expect(logic.getTweetMetadata("12")).toMatchObject({ external_id: "12" });
   await logic.cleanup();
+});
+
+it("releases the wait for a post when its page leaves", async () => {
+  vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  vi.useFakeTimers();
+  const logic = new TwitterContentScriptLogic({
+    window,
+    document,
+  } as unknown as ContentScriptServicesDeps);
+  const page = new AbortController();
+  const wait = Effect.runPromiseExit(logic.waitForTweetMetadata("11"), {
+    signal: page.signal,
+  });
+  expect(vi.getTimerCount()).toBe(1);
+
+  page.abort();
+  await wait;
+
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("fails and releases the wait when the page rejects the request", async () => {
+  const failure = new DOMException("Invalid target origin", "SyntaxError");
+  vi.spyOn(window, "postMessage").mockImplementation(() => {
+    throw failure;
+  });
+  vi.useFakeTimers();
+  const logic = new TwitterContentScriptLogic({
+    window,
+    document,
+  } as unknown as ContentScriptServicesDeps);
+
+  await expect(
+    Effect.runPromise(Effect.flip(logic.waitForTweetMetadata("11"))),
+  ).resolves.toBe(failure);
+  expect(vi.getTimerCount()).toBe(0);
 });

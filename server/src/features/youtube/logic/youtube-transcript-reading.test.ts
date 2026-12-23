@@ -112,7 +112,7 @@ describe("transcript of a video", () => {
     `);
     expect(world.names()).toEqual([
       "storage.pageInteractions.getYoutubeTranscriptByExternalId",
-      "storage.contentBodies.hydrateBodies",
+      "storage.contentBodies.hydrateBodiesEffect",
     ]);
   });
 

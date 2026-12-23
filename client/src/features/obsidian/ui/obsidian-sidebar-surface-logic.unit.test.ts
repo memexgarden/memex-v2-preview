@@ -210,7 +210,7 @@ describe("ObsidianSidebarSurfaceLogic", () => {
   });
 
   it("waits for a known account state after a failed read, then signs a signed-out page out", async () => {
-    const app = await setupSurface({ accountUnknown: true });
+    const app = await setupSurface({ signedOut: true });
     app.failReads();
     const pane = await app.openPane();
     pane.sendReady();

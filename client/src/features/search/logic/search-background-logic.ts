@@ -1,3 +1,7 @@
+import type {
+  GetViewInput,
+  ListViewsInput,
+} from "@app/common/features/views/types";
 import { Effect } from "effect";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { createEmptySearchResultsRelatedContent } from "../utils/enrich-search-results-related-content";
@@ -102,9 +106,17 @@ export class SearchBackgroundLogic extends LogicWithRPC<
   createView = this.viewRequests.createView;
   updateView = this.viewRequests.updateView;
   deleteView = this.viewRequests.deleteView;
-  getView = this.viewRequests.getView;
+  getView(params: GetViewInput) {
+    return this.withRpcReadSignal((signal) =>
+      this.viewRequests.getView(params, signal),
+    );
+  }
   joinView = this.viewRequests.joinView;
-  listViews = this.viewRequests.listViews;
+  listViews(_params: ListViewsInput) {
+    return this.withRpcReadSignal((signal) =>
+      this.viewRequests.listViews(signal),
+    );
+  }
   shareView = this.viewRequests.shareView;
   deleteSharedViewLink = this.viewRequests.deleteSharedViewLink;
 

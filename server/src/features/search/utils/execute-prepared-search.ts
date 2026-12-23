@@ -163,22 +163,17 @@ function executePreparedSearchEffect(
     const embeddingPreparationStartedAt = Date.now();
     const plannedSearchEmbeddingsResult: PlannedSearchEmbeddingsResult =
       prepared.searchMode !== "lexical" && compiledSearchPlan
-        ? yield* Effect.tryPromise({
-            try: () =>
-              generatePlannedSearchEmbeddings({
-                compiledSearchPlan,
-                originalQueryText:
-                  prepared.searchParams.searchRewrite?.debug?.originalQuery ??
-                  prepared.searchParams.queryText,
-                strictIntentApplied: prepared.searchParams.strictIntentApplied,
-                intentConfidence: prepared.searchParams.intentConfidence,
-                phraseGroups: prepared.searchParams.phraseGroups,
-                forceSemanticAnchorsUpfront:
-                  options?.forceSemanticAnchorsUpfront,
-                speculativeQueryEmbedding: speculativePrefetch?.queryEmbedding,
-                deps,
-              }),
-            catch: (error) => error,
+        ? yield* generatePlannedSearchEmbeddings({
+            compiledSearchPlan,
+            originalQueryText:
+              prepared.searchParams.searchRewrite?.debug?.originalQuery ??
+              prepared.searchParams.queryText,
+            strictIntentApplied: prepared.searchParams.strictIntentApplied,
+            intentConfidence: prepared.searchParams.intentConfidence,
+            phraseGroups: prepared.searchParams.phraseGroups,
+            forceSemanticAnchorsUpfront: options?.forceSemanticAnchorsUpfront,
+            speculativeQueryEmbedding: speculativePrefetch?.queryEmbedding,
+            deps,
           })
         : {
             query: {

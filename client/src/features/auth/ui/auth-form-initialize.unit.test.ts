@@ -217,6 +217,34 @@ describe("auth form start", () => {
     });
   });
 
+  it("discards initial and event reads when the session ends", async () => {
+    const initial = deferred<null>();
+    const next = deferred<null>();
+    let report!: (signedIn: boolean) => void;
+    const read = vi.fn(() => next.promise).mockReturnValueOnce(initial.promise);
+    const { logic, onSuccess } = createWithUser(read, {
+      preflight: {
+        subscribeAuthState: (listener) => {
+          report = listener;
+          return vi.fn();
+        },
+      },
+    });
+    const starting = logic.initialize();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    report(true);
+    await starting;
+    expect(read).toHaveBeenCalledTimes(2);
+    report(false);
+    initial.reject(new Error("Old initial read"));
+    next.reject(new Error("Old event read"));
+    await Promise.allSettled([initial.promise, next.promise]);
+    expect(logic.state.error).toBeNull();
+    expect(logic.state.preflightStage).toBe("ready");
+    expect(onSuccess).not.toHaveBeenCalled();
+    await logic.cleanup();
+  });
+
   it("follows the migration and the session until the page closes", async () => {
     let reportMigration!: (state: "migrating") => void;
     let reportSession!: (hasSession: boolean) => void;
@@ -253,6 +281,47 @@ describe("auth form start", () => {
     await form.logic.cleanup();
     expect(stopMigration).toHaveBeenCalledOnce();
     expect(stopSession).toHaveBeenCalledOnce();
+  });
+
+  it("shows the error of the host when it rejects a session at start", async () => {
+    const { logic } = createWithUser(async () => oldUser as never, {
+      onSuccess: () => {
+        throw new Error("Host failed");
+      },
+    });
+
+    await logic.initialize().catch(() => {});
+
+    expect(logic.state).toMatchObject({
+      error: "Host failed",
+      initializeState: "error",
+      preflightStage: "ready",
+    });
+  });
+
+  it("reports the error of the host when it rejects a later session", async () => {
+    let report!: (hasSession: boolean) => void;
+    const getCurrentUser = vi
+      .fn(async () => oldUser as never)
+      .mockResolvedValueOnce(null as never);
+    const { logic, logger } = createWithUser(getCurrentUser, {
+      onSuccess: () => {
+        throw new Error("Host failed");
+      },
+      preflight: {
+        subscribeAuthState: (listener) => {
+          report = listener;
+          return vi.fn();
+        },
+      },
+    });
+    await logic.initialize();
+
+    report(true);
+
+    await vi.waitFor(() => expect(logic.state.error).toBe("Host failed"));
+    expect(logger.error).toHaveBeenCalledOnce();
+    await logic.cleanup();
   });
 
   it("clears every pairing card when a redirect cannot resume", async () => {

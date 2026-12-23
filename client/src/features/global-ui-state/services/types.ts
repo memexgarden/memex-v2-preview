@@ -1,7 +1,9 @@
+import type { Effect } from "effect";
+
 export interface GlobalUIBrowserServiceInterface {
   getCurrentPageSourceUrlOverride(): string | null;
-  waitForPageLoad(): Promise<void>;
-  waitForYouTubeTitle(previousVideoTitle?: string): Promise<string>;
+  waitForPageLoad(): Effect.Effect<void>;
+  waitForYouTubeTitle(previousVideoTitle?: string): Effect.Effect<string>;
   hasWindow(): boolean;
   hasDocument(): boolean;
   getCurrentUrl(): string;

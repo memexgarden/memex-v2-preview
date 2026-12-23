@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ChatThreadEntity,
@@ -6,6 +7,7 @@ import type {
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
 import type { AgentThreadListOptions } from "../types";
+import { invokeRead } from "../utils/action-input";
 
 export class AgentRuntimeActionsLogic extends Logic<
   FunctionHandlerDeps,
@@ -22,85 +24,107 @@ export class AgentRuntimeActionsLogic extends Logic<
     return this.deps.userId;
   }
 
-  async listThreads(
+  listThreads(
     options: AgentThreadListOptions = {},
-  ): Promise<ChatThreadEntity[]> {
-    const offset = Math.max(0, options.offset ?? 0);
-    const limit = Math.max(0, options.limit ?? 100);
-    const trimmedQuery = options.query?.trim() ?? "";
+  ): Effect.Effect<ChatThreadEntity[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { aiChat } = this.deps.storage;
+      const offset = Math.max(0, options.offset ?? 0);
+      const limit = Math.max(0, options.limit ?? 100);
+      const trimmedQuery = options.query?.trim() ?? "";
+      const { referenceContentEntityId } = options;
 
-    // A saved view may hold a keyword rule, which only the search function
-    // can resolve, so a list filtered by a view goes through it too.
-    if (!trimmedQuery && !options.viewIds?.length) {
-      const threads = await this.deps.storage.aiChat.getThreads("", {
-        referenceContentEntityId: options.referenceContentEntityId,
-        viewIds: options.viewIds,
-      });
-      return threads.slice(offset, offset + limit);
-    }
-
-    let referencingThreadIds: string[] | undefined;
-    if (options.referenceContentEntityId) {
-      referencingThreadIds =
-        await this.deps.storage.aiChat.getReferencingThreadIds(
-          this.userId,
-          options.referenceContentEntityId,
-        );
-      if (referencingThreadIds.length === 0) {
-        return [];
+      // A saved view may hold a keyword rule, which only the search function
+      // can resolve, so a list filtered by a view goes through it too.
+      if (!trimmedQuery && !options.viewIds?.length) {
+        const threads = yield* Effect.tryPromise({
+          try: () =>
+            aiChat.getThreads("", {
+              referenceContentEntityId,
+              viewIds: options.viewIds,
+            }),
+          catch: (error) => error,
+        });
+        return threads.slice(offset, offset + limit);
       }
-    }
 
-    if (!this.deps.invokeRegisteredFunction) {
-      throw new Error("Action execution is unavailable in this runtime");
-    }
+      let referencingThreadIds: string[] | undefined;
+      if (referenceContentEntityId) {
+        referencingThreadIds = yield* Effect.tryPromise({
+          try: async () =>
+            aiChat.getReferencingThreadIds(
+              this.userId,
+              referenceContentEntityId,
+            ),
+          catch: (error) => error,
+        });
+        if (referencingThreadIds.length === 0) {
+          return [];
+        }
+      }
 
-    const rawResult = (await this.deps.invokeRegisteredFunction(
-      "search-content",
-      {
-        query: trimmedQuery || undefined,
-        parseQueryOperators: false,
-        searchMode: "lexical",
-        contentTypes: ["chatThread"],
-        ...(referencingThreadIds
-          ? { contentEntityIds: referencingThreadIds }
-          : {}),
-        ...(options.viewIds?.length ? { viewIds: options.viewIds } : {}),
-        sortBy: "date-desc",
-        limit: 1000,
-        raw: true,
-        includeNotes: false,
-        includeChunkContext: false,
-      },
-    )) as { results?: unknown[]; error?: string } | null;
+      const rawResult = (yield* invokeRead({
+        deps: this.deps,
+        name: "search-content",
+        input: {
+          query: trimmedQuery || undefined,
+          parseQueryOperators: false,
+          searchMode: "lexical",
+          contentTypes: ["chatThread"],
+          ...(referencingThreadIds
+            ? { contentEntityIds: referencingThreadIds }
+            : {}),
+          ...(options.viewIds?.length ? { viewIds: options.viewIds } : {}),
+          sortBy: "date-desc",
+          limit: 1000,
+          raw: true,
+          includeNotes: false,
+          includeChunkContext: false,
+        },
+      })) as { results?: unknown[]; error?: string } | null;
 
-    if (rawResult?.error) {
-      throw new Error(rawResult.error);
-    }
+      if (rawResult?.error) {
+        return yield* Effect.fail(new Error(rawResult.error));
+      }
 
-    const threads = this.deps.storage.aiChat.mapSearchResultsToThreadHistory(
-      Array.isArray(rawResult?.results) ? rawResult.results : [],
-    );
-    return threads.slice(offset, offset + limit);
+      const threads = aiChat.mapSearchResultsToThreadHistory(
+        Array.isArray(rawResult?.results) ? rawResult.results : [],
+      );
+      return threads.slice(offset, offset + limit);
+    });
   }
 
-  getThread(threadId: string): Promise<ChatThreadEntity | null> {
-    return this.deps.storage.aiChat.getThreadEntityForUser(
-      this.userId,
-      threadId,
-    );
+  getThread(threadId: string): Effect.Effect<ChatThreadEntity | null, unknown> {
+    return Effect.tryPromise({
+      try: async () =>
+        this.deps.storage.aiChat.getThreadEntityForUser(this.userId, threadId),
+      catch: (error) => error,
+    });
   }
 
-  async listThreadReferences(threadId: string): Promise<ContentEntity[]> {
-    // References carry their transcripts and the page text derived from
-    // the stored HTML.
-    return hydrateContentEntityBodies({
-      contentBodies: this.deps.storage.contentBodies,
-      entities: await this.deps.storage.aiChat.getThreadReferencesForUser({
-        userId: this.userId,
-        threadId,
-      }),
-      bodies: { html: true, transcripts: true },
+  listThreadReferences(
+    threadId: string,
+  ): Effect.Effect<ContentEntity[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const entities = yield* Effect.tryPromise({
+        try: async () =>
+          this.deps.storage.aiChat.getThreadReferencesForUser({
+            userId: this.userId,
+            threadId,
+          }),
+        catch: (error) => error,
+      });
+      // References carry their transcripts and the page text derived from
+      // the stored HTML.
+      return yield* Effect.tryPromise({
+        try: () =>
+          hydrateContentEntityBodies({
+            contentBodies: this.deps.storage.contentBodies,
+            entities,
+            bodies: { html: true, transcripts: true },
+          }),
+        catch: (error) => error,
+      });
     });
   }
 

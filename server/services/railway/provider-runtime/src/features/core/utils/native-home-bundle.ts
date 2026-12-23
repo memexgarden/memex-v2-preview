@@ -1,4 +1,8 @@
-import { InvalidSubscriptionCredentialError } from "../../provider-state/types";
+import { Effect } from "effect";
+import {
+  IncompleteSubscriptionCredentialError,
+  InvalidSubscriptionCredentialError,
+} from "../../provider-state/types";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
@@ -48,39 +52,86 @@ export async function restoreNativeHomeBundle(
   }
 }
 
-export async function captureCodexCredential(
-  serialized: string,
-  nativeHome: string,
-): Promise<string> {
+function readBundle(serialized: string): NativeHomeBundle {
   const bundle = JSON.parse(serialized) as NativeHomeBundle;
   if (bundle.version !== 1 || !Array.isArray(bundle.files)) {
     throw new Error("Subscription credential bundle is invalid");
   }
-  const content = (await readFile(join(nativeHome, "auth.json"))).toString(
-    "base64",
-  );
-  const auth = JSON.parse(Buffer.from(content, "base64").toString());
-  if (
-    typeof auth.tokens?.access_token !== "string" ||
-    !auth.tokens.access_token.trim() ||
-    typeof auth.tokens?.refresh_token !== "string" ||
-    !auth.tokens.refresh_token.trim()
-  ) {
-    throw new InvalidSubscriptionCredentialError(
-      "Codex subscription credentials are invalid",
-    );
-  }
-  const existing = bundle.files.find((file) => file.path === "auth.json");
-  if (!existing) {
-    throw new Error("Codex subscription credential is missing auth.json");
-  }
-  if (existing.content === content) return serialized;
-  return JSON.stringify({
-    ...bundle,
-    files: bundle.files.map((file) =>
-      file.path === "auth.json" ? { ...file, content } : file,
-    ),
-  } satisfies NativeHomeBundle);
+  return bundle;
+}
+
+function captureCredentialFile(params: {
+  provider: string;
+  path: string;
+  serialized: string;
+  nativeHome: string;
+  update: (file: {
+    bundle: NativeHomeBundle;
+    content: string;
+    credentials: unknown;
+  }) => string;
+}): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const file = yield* Effect.tryPromise({
+      try: () => readFile(join(params.nativeHome, params.path)),
+      catch: (error) => error,
+    });
+    const credentials = yield* Effect.try({
+      try: (): unknown => JSON.parse(file.toString()),
+      // The message of the parser can quote the credential.
+      catch: () =>
+        new IncompleteSubscriptionCredentialError(
+          `${params.provider} subscription credentials file is not complete JSON`,
+        ),
+    });
+    return yield* Effect.try({
+      try: () =>
+        params.update({
+          bundle: readBundle(params.serialized),
+          content: file.toString("base64"),
+          credentials,
+        }),
+      catch: (error) => error,
+    });
+  });
+}
+
+export function captureCodexCredential(
+  serialized: string,
+  nativeHome: string,
+): Effect.Effect<string, unknown> {
+  return captureCredentialFile({
+    provider: "Codex",
+    path: "auth.json",
+    serialized,
+    nativeHome,
+    update: ({ bundle, content, credentials }) => {
+      const auth = credentials as {
+        tokens?: { access_token?: unknown; refresh_token?: unknown };
+      };
+      if (
+        typeof auth.tokens?.access_token !== "string" ||
+        !auth.tokens.access_token.trim() ||
+        typeof auth.tokens?.refresh_token !== "string" ||
+        !auth.tokens.refresh_token.trim()
+      ) {
+        throw new InvalidSubscriptionCredentialError(
+          "Codex subscription credentials are invalid",
+        );
+      }
+      const existing = bundle.files.find((file) => file.path === "auth.json");
+      if (!existing) {
+        throw new Error("Codex subscription credential is missing auth.json");
+      }
+      if (existing.content === content) return serialized;
+      return JSON.stringify({
+        ...bundle,
+        files: bundle.files.map((file) =>
+          file.path === "auth.json" ? { ...file, content } : file,
+        ),
+      } satisfies NativeHomeBundle);
+    },
+  });
 }
 
 function assertValidClaudeOAuth(oauth: unknown): void {
@@ -103,58 +154,62 @@ function assertValidClaudeOAuth(oauth: unknown): void {
   }
 }
 
-export async function captureClaudeCredential(
+export function captureClaudeCredential(
   serialized: string,
   nativeHome: string,
-): Promise<string> {
-  const bundle = JSON.parse(serialized) as NativeHomeBundle;
-  if (bundle.version !== 1 || !Array.isArray(bundle.files)) {
-    throw new Error("Subscription credential bundle is invalid");
-  }
-  const content = (
-    await readFile(join(nativeHome, ".credentials.json"))
-  ).toString("base64");
-  const credentials = JSON.parse(Buffer.from(content, "base64").toString());
-  assertValidClaudeOAuth(credentials?.claudeAiOauth);
+): Effect.Effect<string, unknown> {
+  return captureCredentialFile({
+    provider: "Claude",
+    path: ".credentials.json",
+    serialized,
+    nativeHome,
+    update: ({ bundle, content, credentials }) => {
+      const auth = credentials as { claudeAiOauth?: unknown } | null;
+      assertValidClaudeOAuth(auth?.claudeAiOauth);
 
-  const existing = bundle.files.find(
-    (file) => file.path === ".credentials.json",
-  );
-  if (existing?.content === content) return serialized;
-  const files = existing
-    ? bundle.files.map((file) =>
-        file.path === ".credentials.json" ? { ...file, content } : file,
-      )
-    : [...bundle.files, { path: ".credentials.json", content }];
-  return JSON.stringify({
-    version: bundle.version,
-    files,
-  } satisfies NativeHomeBundle);
+      const existing = bundle.files.find(
+        (file) => file.path === ".credentials.json",
+      );
+      if (existing?.content === content) return serialized;
+      const files = existing
+        ? bundle.files.map((file) =>
+            file.path === ".credentials.json" ? { ...file, content } : file,
+          )
+        : [...bundle.files, { path: ".credentials.json", content }];
+      return JSON.stringify({
+        version: bundle.version,
+        files,
+      } satisfies NativeHomeBundle);
+    },
+  });
 }
 
-export async function captureMuseCredential(
+export function captureMuseCredential(
   serialized: string,
   nativeHome: string,
-): Promise<string> {
-  const bundle = JSON.parse(serialized) as NativeHomeBundle;
-  if (bundle.version !== 1 || !Array.isArray(bundle.files))
-    throw new Error("Subscription credential bundle is invalid");
-  const existing = bundle.files.find((file) => file.path === MUSE_AUTH_FILE);
-  if (!existing)
-    throw new Error("Muse subscription credential file is missing");
-  const content = (await readFile(join(nativeHome, MUSE_AUTH_FILE))).toString(
-    "base64",
-  );
-  const auth: unknown = JSON.parse(Buffer.from(content, "base64").toString());
-  if (!auth || typeof auth !== "object" || Array.isArray(auth))
-    throw new Error("Muse subscription credentials are invalid");
-  if (existing.content === content) return serialized;
-  return JSON.stringify({
-    ...bundle,
-    files: bundle.files.map((file) =>
-      file.path === MUSE_AUTH_FILE ? { ...file, content } : file,
-    ),
-  } satisfies NativeHomeBundle);
+): Effect.Effect<string, unknown> {
+  return captureCredentialFile({
+    provider: "Muse",
+    path: MUSE_AUTH_FILE,
+    serialized,
+    nativeHome,
+    update: ({ bundle, content, credentials: auth }) => {
+      const existing = bundle.files.find(
+        (file) => file.path === MUSE_AUTH_FILE,
+      );
+      if (!existing)
+        throw new Error("Muse subscription credential file is missing");
+      if (!auth || typeof auth !== "object" || Array.isArray(auth))
+        throw new Error("Muse subscription credentials are invalid");
+      if (existing.content === content) return serialized;
+      return JSON.stringify({
+        ...bundle,
+        files: bundle.files.map((file) =>
+          file.path === MUSE_AUTH_FILE ? { ...file, content } : file,
+        ),
+      } satisfies NativeHomeBundle);
+    },
+  });
 }
 
 export interface ClaudeOAuthCredential {
