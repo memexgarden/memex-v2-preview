@@ -9,6 +9,7 @@ export const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
 
 export function makePageInteractionsRpc(
   cloudFunctions?: CommonClientServices["cloudFunctions"],
+  locks: LockManager = navigator.locks,
 ) {
   const getTab = vi.fn(async (id: number) => ({
     id,
@@ -46,10 +47,10 @@ export function makePageInteractionsRpc(
   const { local: localArea } = new MockWebExtAPIs().storage;
   const annotationBackups = new GlobalUIStorage({
     storage: localArea,
-    locks: navigator.locks,
+    locks,
   });
   const deps = {
-    annotationLocks: navigator.locks,
+    annotationLocks: locks,
     annotationBackups,
     services: {
       auth: {
