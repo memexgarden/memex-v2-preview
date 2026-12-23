@@ -1,6 +1,6 @@
 import type { BlogPost } from "@app/common/features/blog/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BlogStorage } from "../storage/blog-storage";
+import type { BlogStorage } from "@app/common/features/blog/storage/blog-storage";
 import type { BlogBackgroundRemoteInterface } from "./types";
 
 export class BlogBackgroundLogic
