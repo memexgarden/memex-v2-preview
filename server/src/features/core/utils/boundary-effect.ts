@@ -66,6 +66,10 @@ export async function runBoundaryEffect<A, E>(
   work: Effect.Effect<A, E>,
   options?: { signal?: AbortSignal },
 ): Promise<A> {
+  // A runner starts the work before it applies a signal that is already aborted.
+  if (options?.signal?.aborted) {
+    throw new RequestCancelledError();
+  }
   const exit = await Effect.runPromiseExit(work, options);
   return unwrapExit(exit, options?.signal);
 }

@@ -1,10 +1,17 @@
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createClient } from "@supabase/supabase-js";
 import { Cause, Effect, Exit, Result } from "effect";
 import { Pool } from "pg";
 import { expect, it, onTestFinished } from "vitest";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import type { BackendDatabase } from "../database/database";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../utils/boundary-effect";
 import { createTestBackend, type TestBackend } from "../tests/api";
 import { MemexServicesStorage } from "../../memex-services/storage/memex-services-storage";
 import {
@@ -13,55 +20,67 @@ import {
   runDirectPgReadTransaction,
 } from "./backend-read-query";
 
-function gatedServiceClient(backend: TestBackend) {
-  const responseReady = Promise.withResolvers<AbortSignal | null | undefined>();
+/** A proxy to the real gateway that holds a read response and a write request. */
+async function gatedServiceClient(backend: TestBackend) {
+  const readHeld = Promise.withResolvers<void>();
+  const readClosed = Promise.withResolvers<void>();
   const writeStarted = Promise.withResolvers<void>();
-  const releaseResponse = Promise.withResolvers<void>();
   const releaseWrite = Promise.withResolvers<void>();
   const reads: string[] = [];
-  const request = withMemexApiRequests(fetch, [backend.stack.baseUrl]);
-  const client = createClient<BackendDatabase>(
-    backend.stack.baseUrl,
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const isWrite = request.url?.endsWith("/memex_connect_self_hosted_cloud");
+    if (isWrite) {
+      writeStarted.resolve();
+      await releaseWrite.promise;
+    }
+    const headers = new Headers(request.headers as Record<string, string>);
+    for (const name of ["host", "connection", "content-length"])
+      headers.delete(name);
+    const upstream = await fetch(new URL(request.url!, backend.stack.baseUrl), {
+      method: request.method,
+      headers,
+      body: chunks.length ? Buffer.concat(chunks) : undefined,
+    });
+    const body = Buffer.from(await upstream.arrayBuffer());
+    if (isWrite) {
+      response.writeHead(upstream.status, {
+        "content-type": upstream.headers.get("content-type") ?? "",
+      });
+      response.end(body);
+      return;
+    }
+    // The real answer is ready. Only the client can end this read now.
+    response.on("close", () => readClosed.resolve());
+    reads.push(request.url!);
+    readHeld.resolve();
+  });
+  server.listen(0, "127.0.0.1");
+  onTestFinished(() => {
+    releaseWrite.resolve();
+    server.close();
+    server.closeAllConnections();
+  });
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  const db = createClient<BackendDatabase>(
+    origin,
     backend.stack.serviceRoleKey,
     {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: {
-        fetch: async (input, init) => {
-          const url = String(input);
-          if (url.endsWith("/memex_connect_self_hosted_cloud")) {
-            writeStarted.resolve();
-            await releaseWrite.promise;
-            return request(input, init);
-          }
-          reads.push(url);
-          // Hold a real response after the driver has observed the signal.
-          const response = await request(input, { ...init, signal: null });
-          responseReady.resolve(init?.signal);
-          await releaseResponse.promise;
-          return response;
-        },
-      },
+      global: { fetch: withMemexApiRequests(fetch, [origin]) },
     },
   );
-  onTestFinished(() => {
-    releaseResponse.resolve();
-    releaseWrite.resolve();
-  });
-  return {
-    db: client,
-    reads,
-    responseReady,
-    writeStarted,
-    releaseResponse,
-    releaseWrite,
-  };
+  return { db, reads, readHeld, readClosed, writeStarted, releaseWrite };
 }
 
 it("interrupts a PostgREST backend read without cancelling a submitted write", async () => {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
   const user = await backend.createUser();
-  const gate = gatedServiceClient(backend);
+  const gate = await gatedServiceClient(backend);
   const services = new MemexServicesStorage({ db: gate.db });
   const tokenDigest = randomBytes(32).toString("hex");
   const instanceId = crypto.randomUUID();
@@ -81,7 +100,7 @@ it("interrupts a PostgREST backend read without cancelling a submitted write", a
     ),
     { signal: controller.signal },
   );
-  const driverSignal = await gate.responseReady.promise;
+  await gate.readHeld.promise;
 
   const pendingWrite = Effect.runPromise(
     services.connect({
@@ -97,11 +116,10 @@ it("interrupts a PostgREST backend read without cancelling a submitted write", a
   expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(
     true,
   );
-  expect(driverSignal?.aborted).toBe(true);
+  await gate.readClosed.promise;
 
   gate.releaseWrite.resolve();
   await pendingWrite;
-  gate.releaseResponse.resolve();
   expect(dependentWorkRan).toBe(false);
 
   const { rows } = await backend.db.query(
@@ -142,23 +160,17 @@ it("keeps original PostgREST failure details in the typed error channel", async 
 
 it("does not acquire a direct pg pool when the signal is already aborted", async () => {
   let poolCalls = 0;
-  const controller = new AbortController();
-  controller.abort();
+  const read = readDirectPgEffect({
+    getPool: async () => {
+      poolCalls += 1;
+      throw new Error("Pool must not be acquired after abort");
+    },
+    run: async () => "unreachable",
+  });
 
-  const exit = await Effect.runPromiseExit(
-    readDirectPgEffect({
-      getPool: async () => {
-        poolCalls += 1;
-        throw new Error("Pool must not be acquired after abort");
-      },
-      run: async () => "unreachable",
-    }),
-    { signal: controller.signal },
-  );
-
-  expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(
-    true,
-  );
+  await expect(
+    runBoundaryEffect(read, { signal: AbortSignal.abort() }),
+  ).rejects.toBeInstanceOf(RequestCancelledError);
   expect(poolCalls).toBe(0);
 });
 

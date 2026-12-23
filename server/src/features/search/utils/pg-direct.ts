@@ -4,7 +4,6 @@ import {
   readDirectPgEffect,
   runDirectPgReadTransaction,
 } from "../../core/storage/backend-read-query";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   directDatabaseUrl,
   getDirectPgPool,
@@ -197,20 +196,25 @@ function buildNamedRpcParams(
   return { params, values };
 }
 
-function runDirectPgQueryEffect<Row extends Record<string, unknown>>(
+type DirectPgAccess = {
+  reportError: ReportDirectPgError;
+  getPool: typeof getDirectPgPool;
+};
+
+function runDirectPgQuery<Row extends Record<string, unknown>>(
   contextName: string,
   sql: string,
   values: unknown[],
   auth: PgAuthContext,
-  reportError: ReportDirectPgError,
+  pg: DirectPgAccess,
   onTiming?: (timing: DirectSearchPgTiming) => void,
 ): Effect.Effect<Row[], unknown> {
   return Effect.suspend(() => {
     const poolStartedAt = performance.now();
     return readDirectPgEffect({
       getPool: () =>
-        getDirectPgPool((error) => reportError(error, "search:pg-pool")),
-      onError: (error) => reportError(error, `search:pg:${contextName}`),
+        pg.getPool((error) => pg.reportError(error, "search:pg-pool")),
+      onError: (error) => pg.reportError(error, `search:pg:${contextName}`),
       run: async (client, signal) => {
         const connectionAcquiredAt = performance.now();
         let queryStartedAt = connectionAcquiredAt;
@@ -226,7 +230,7 @@ function runDirectPgQueryEffect<Row extends Record<string, unknown>>(
             return result.rows;
           },
           onRollbackError: (rollbackError) =>
-            reportError(rollbackError, "search:pg-rollback"),
+            pg.reportError(rollbackError, "search:pg-rollback"),
         });
         if (!signal.aborted) {
           onTiming?.({
@@ -244,29 +248,7 @@ function runDirectPgQueryEffect<Row extends Record<string, unknown>>(
   });
 }
 
-function runDirectPgQuery<Row extends Record<string, unknown>>(
-  contextName: string,
-  sql: string,
-  values: unknown[],
-  auth: PgAuthContext,
-  reportError: ReportDirectPgError,
-  onTiming?: (timing: DirectSearchPgTiming) => void,
-  signal?: AbortSignal,
-): Promise<Row[]> {
-  return runBoundaryEffect(
-    runDirectPgQueryEffect<Row>(
-      contextName,
-      sql,
-      values,
-      auth,
-      reportError,
-      onTiming,
-    ),
-    { signal },
-  );
-}
-
-async function callRpc<Row extends Record<string, unknown>>(
+function callRpc<Row extends Record<string, unknown>>(
   name:
     | "get_content_entities"
     | "get_content_entities_search_hydration"
@@ -278,156 +260,132 @@ async function callRpc<Row extends Record<string, unknown>>(
   types: Record<string, string>,
   args: Record<string, unknown>,
   auth: PgAuthContext,
-  reportError: ReportDirectPgError,
+  pg: DirectPgAccess,
   onTiming?: (timing: DirectSearchPgTiming) => void,
-  signal?: AbortSignal,
-): Promise<Row[]> {
+): Effect.Effect<Row[], unknown> {
   const { params, values } = buildNamedRpcParams(name, types, args);
   values.push(maxDirectPgRows());
   const sql = `SELECT * FROM public.${name}(${params.join(", ")}) LIMIT $${values.length}`;
-  return runDirectPgQuery<Row>(
-    name,
-    sql,
-    values,
-    auth,
-    reportError,
-    onTiming,
-    signal,
-  );
+  return runDirectPgQuery<Row>(name, sql, values, auth, pg, onTiming);
 }
 
-async function callQdrantRerankCandidatesDirect(
-  reportError: ReportDirectPgError,
+function callQdrantRerankCandidatesDirect(
+  pg: DirectPgAccess,
   args: DirectQdrantRerankArgs,
   credentials: { apiKey: string; authorizationHeader: string },
   onTiming?: (timing: DirectSearchPgTiming) => void,
-  signal?: AbortSignal,
-): Promise<DirectQdrantRerankRow[]> {
-  // Only the backend service credential has EXECUTE on this definer function.
-  const key = process.env.MEMEX_SERVICE_ROLE_KEY?.trim();
-  if (
-    !key ||
-    credentials.apiKey !== key ||
-    credentials.authorizationHeader !== `Bearer ${key}`
-  ) {
-    const error = new Error(
-      "Qdrant reranking requires the backend service-role credential",
+): Effect.Effect<DirectQdrantRerankRow[], unknown> {
+  return Effect.suspend(() => {
+    // Only the backend service credential has EXECUTE on this definer function.
+    const key = process.env.MEMEX_SERVICE_ROLE_KEY?.trim();
+    if (
+      !key ||
+      credentials.apiKey !== key ||
+      credentials.authorizationHeader !== `Bearer ${key}`
+    ) {
+      const error = new Error(
+        "Qdrant reranking requires the backend service-role credential",
+      );
+      pg.reportError(error, "search:pg:qdrant_rerank_candidates_v1");
+      return Effect.fail(error);
+    }
+    return callRpc<DirectQdrantRerankRow>(
+      "qdrant_rerank_candidates_v1",
+      rerankTypes,
+      args,
+      { role: "service_role" },
+      pg,
+      onTiming,
     );
-    reportError(error, "search:pg:qdrant_rerank_candidates_v1");
-    throw error;
-  }
-  return callRpc(
-    "qdrant_rerank_candidates_v1",
-    rerankTypes,
-    args,
-    { role: "service_role" },
-    reportError,
-    onTiming,
-    signal,
-  );
+  });
 }
 
 function callGetContentEntitiesDirect(
-  reportError: ReportDirectPgError,
+  pg: DirectPgAccess,
   args: ContentEntityHydrationRpc["Args"],
   authContext: PgAuthContext,
-): Promise<ContentEntityHydrationRpc["Returns"]> {
-  return callRpc(
-    "get_content_entities",
-    hydrationTypes,
-    args,
-    authContext,
-    reportError,
-  );
+): Effect.Effect<ContentEntityHydrationRpc["Returns"], unknown> {
+  return callRpc("get_content_entities", hydrationTypes, args, authContext, pg);
 }
 
 function callGetContentEntitiesSearchHydrationDirect(
-  reportError: ReportDirectPgError,
+  pg: DirectPgAccess,
   args: ContentEntityHydrationRpc["Args"],
   authContext: PgAuthContext,
-): Promise<ContentEntityHydrationRpc["Returns"]> {
-  if (!args.p_entity_ids?.length) return Promise.resolve([]);
+): Effect.Effect<ContentEntityHydrationRpc["Returns"], unknown> {
+  if (!args.p_entity_ids?.length) return Effect.succeed([]);
   return callRpc(
     "get_content_entities_search_hydration",
     hydrationTypes,
     args,
     authContext,
-    reportError,
+    pg,
   );
 }
 
 function callLexicalSearchV2Direct(
-  reportError: ReportDirectPgError,
+  pg: DirectPgAccess,
   args: DirectLexicalSearchArgs,
   authContext: PgAuthContext,
   onTiming?: (timing: DirectSearchPgTiming) => void,
-  signal?: AbortSignal,
-): Promise<DirectLexicalSearchRow[]> {
+): Effect.Effect<DirectLexicalSearchRow[], unknown> {
   return callRpc(
     "lexical_search_v2",
     lexicalSearchTypes,
     args,
     authContext,
-    reportError,
+    pg,
     onTiming,
-    signal,
   );
 }
 
 function callLibraryBrowsePageDirect(
-  reportError: ReportDirectPgError,
+  pg: DirectPgAccess,
   args: DirectLibraryBrowsePageArgs,
   authContext: PgAuthContext,
   onTiming?: (timing: DirectSearchPgTiming) => void,
-  signal?: AbortSignal,
-): Promise<DirectLexicalSearchRow[]> {
+): Effect.Effect<DirectLexicalSearchRow[], unknown> {
   return callRpc(
     "memex_library_browse_page",
     libraryBrowsePageTypes,
     args,
     authContext,
-    reportError,
+    pg,
     onTiming,
-    signal,
   );
 }
 
-async function callGetNamedEntityContentIdsDirect(
-  reportError: ReportDirectPgError,
+function callGetNamedEntityContentIdsDirect(
+  pg: DirectPgAccess,
   args: NamedEntityContentIdsRpc["Args"],
   authContext: PgAuthContext,
-  signal?: AbortSignal,
-): Promise<string[]> {
+): Effect.Effect<string[], unknown> {
   if (
     !args.p_named_entity_ids.length ||
     args.p_content_entity_ids?.length === 0
   ) {
-    return [];
+    return Effect.succeed([]);
   }
   const { params, values } = buildNamedRpcParams(
     "memex_get_named_entity_content_ids",
     namedEntityContentIdsTypes,
     args,
   );
-  const rows = await runDirectPgQuery<{ content_ids: string[] | null }>(
+  return runDirectPgQuery<{ content_ids: string[] | null }>(
     "memex_get_named_entity_content_ids",
     `SELECT public.memex_get_named_entity_content_ids(${params.join(", ")}) AS content_ids`,
     values,
     authContext,
-    reportError,
-    undefined,
-    signal,
-  );
-  return rows[0]?.content_ids ?? [];
+    pg,
+  ).pipe(Effect.map((rows) => rows[0]?.content_ids ?? []));
 }
 
-async function callGetTagIdsByNameDirect(
-  reportError: ReportDirectPgError,
+function callGetTagIdsByNameDirect(
+  pg: DirectPgAccess,
   args: { userId: string; tagNames: string[] },
   authContext: PgAuthContext,
-  signal?: AbortSignal,
-): Promise<{ id: string; name: string }[]> {
-  if (!args.tagNames.length) return [];
+): Effect.Effect<{ id: string; name: string }[], unknown> {
+  if (!args.tagNames.length) return Effect.succeed([]);
   return runDirectPgQuery<{ id: string; name: string }>(
     "user_tags:by-name",
     `SELECT id, name
@@ -438,21 +396,18 @@ async function callGetTagIdsByNameDirect(
          LIMIT $3`,
     [args.userId, args.tagNames, maxDirectPgRows()],
     authContext,
-    reportError,
-    undefined,
-    signal,
+    pg,
   );
 }
 
-async function callGetBrowseTagsDirect(
-  reportError: ReportDirectPgError,
+function callGetBrowseTagsDirect(
+  pg: DirectPgAccess,
   visibleTagIds: string[],
   authContext: PgAuthContext,
-  signal?: AbortSignal,
-): Promise<DirectBrowseTagRow[]> {
+): Effect.Effect<DirectBrowseTagRow[], unknown> {
   const ids = [...new Set(visibleTagIds.filter(isUuidString))];
-  if (!ids.length) return [];
-  const rows = await runDirectPgQuery<RawDirectBrowseTagRow>(
+  if (!ids.length) return Effect.succeed([]);
+  return runDirectPgQuery<RawDirectBrowseTagRow>(
     "user_tags:browse",
     `SELECT id, name, user_id, created_at, updated_at, special_type, tag_type, hidden, external_id, avatar_path
          FROM public.user_tags
@@ -460,21 +415,22 @@ async function callGetBrowseTagsDirect(
          LIMIT $2`,
     [ids, maxDirectPgRows()],
     authContext,
-    reportError,
-    undefined,
-    signal,
+    pg,
+  ).pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({
+        ...row,
+        created_at:
+          row.created_at instanceof Date
+            ? row.created_at.toISOString()
+            : String(row.created_at),
+        updated_at:
+          row.updated_at instanceof Date
+            ? row.updated_at.toISOString()
+            : String(row.updated_at),
+      })),
+    ),
   );
-  return rows.map((row) => ({
-    ...row,
-    created_at:
-      row.created_at instanceof Date
-        ? row.created_at.toISOString()
-        : String(row.created_at),
-    updated_at:
-      row.updated_at instanceof Date
-        ? row.updated_at.toISOString()
-        : String(row.updated_at),
-  }));
 }
 
 /**
@@ -483,76 +439,61 @@ async function callGetBrowseTagsDirect(
  * Only pass root `p_page_ids` returned by the authenticated browse read.
  */
 function callGetBrowseReferencesDirect(
-  reportError: ReportDirectPgError,
+  pg: DirectPgAccess,
   args: DirectBrowseReferencesArgs,
   onTiming?: (timing: DirectSearchPgTiming) => void,
-  signal?: AbortSignal,
-): Promise<BrowseReferencesRpc["Returns"]> {
-  if (!args.p_page_ids.length) return Promise.resolve([]);
+): Effect.Effect<BrowseReferencesRpc["Returns"], unknown> {
+  if (!args.p_page_ids.length) return Effect.succeed([]);
   return callRpc(
     "memex_library_browse_references",
     browseReferencesTypes,
     args,
     { role: "service_role" },
-    reportError,
+    pg,
     onTiming,
-    signal,
   );
 }
 
 function callGetSearchResultNotePresenceDirect(
-  reportError: ReportDirectPgError,
+  pg: DirectPgAccess,
   args: NotePresenceRpc["Args"],
   authContext: PgAuthContext,
   onTiming?: (timing: DirectSearchPgTiming) => void,
-  signal?: AbortSignal,
-): Promise<NotePresenceRpc["Returns"]> {
-  if (!args.p_result_content_entity_ids.length) return Promise.resolve([]);
+): Effect.Effect<NotePresenceRpc["Returns"], unknown> {
+  if (!args.p_result_content_entity_ids.length) return Effect.succeed([]);
   return callRpc(
     "get_search_result_note_presence",
     notePresenceTypes,
     args,
     authContext,
-    reportError,
+    pg,
     onTiming,
-    signal,
   );
 }
 
-export function createDirectSearchQueries(reportError: ReportDirectPgError) {
+export function createDirectSearchQueries(
+  reportError: ReportDirectPgError,
+  getPool: DirectPgAccess["getPool"] = getDirectPgPool,
+) {
+  const pg: DirectPgAccess = { reportError, getPool };
   return {
     callQdrantRerankCandidatesDirect: callQdrantRerankCandidatesDirect.bind(
       null,
-      reportError,
+      pg,
     ),
-    callGetContentEntitiesDirect: callGetContentEntitiesDirect.bind(
-      null,
-      reportError,
-    ),
+    callGetContentEntitiesDirect: callGetContentEntitiesDirect.bind(null, pg),
     callGetContentEntitiesSearchHydrationDirect:
-      callGetContentEntitiesSearchHydrationDirect.bind(null, reportError),
-    callLexicalSearchV2Direct: callLexicalSearchV2Direct.bind(
-      null,
-      reportError,
-    ),
-    callLibraryBrowsePageDirect: callLibraryBrowsePageDirect.bind(
-      null,
-      reportError,
-    ),
+      callGetContentEntitiesSearchHydrationDirect.bind(null, pg),
+    callLexicalSearchV2Direct: callLexicalSearchV2Direct.bind(null, pg),
+    callLibraryBrowsePageDirect: callLibraryBrowsePageDirect.bind(null, pg),
     callGetNamedEntityContentIdsDirect: callGetNamedEntityContentIdsDirect.bind(
       null,
-      reportError,
+      pg,
     ),
-    callGetTagIdsByNameDirect: callGetTagIdsByNameDirect.bind(
-      null,
-      reportError,
-    ),
-    callGetBrowseTagsDirect: callGetBrowseTagsDirect.bind(null, reportError),
-    callGetBrowseReferencesDirect: callGetBrowseReferencesDirect.bind(
-      null,
-      reportError,
-    ),
+    callGetTagIdsByNameDirect: callGetTagIdsByNameDirect.bind(null, pg),
+    callGetBrowseTagsDirect: callGetBrowseTagsDirect.bind(null, pg),
+    callGetBrowseReferencesDirect: callGetBrowseReferencesDirect.bind(null, pg),
     callGetSearchResultNotePresenceDirect:
-      callGetSearchResultNotePresenceDirect.bind(null, reportError),
+      callGetSearchResultNotePresenceDirect.bind(null, pg),
   };
 }

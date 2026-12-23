@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { beginForegroundSearch } from "../utils/qdrant-index-warm-up";
 import type { BackendLogicProps } from "../../core/logic/types";
@@ -44,41 +45,40 @@ type SearchRetrievalDeps = BackendLogicProps<"searchQdrant", "search"> & {
   >;
 };
 
+const fromPromise = <A>(run: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 /** Coordinates retrieval; persistence adapters do not own scope or rollout decisions. */
 export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
   constructor(deps: SearchRetrievalDeps) {
     super({ deps, initialState: {} });
   }
 
-  async execute(input: SearchRetrievalInput): Promise<unknown> {
-    input.signal?.throwIfAborted();
-    const { payload } = input.params;
-    const text =
-      typeof payload.p_query_text === "string"
-        ? payload.p_query_text.trim()
-        : "";
-    const embedding = parseEmbedding(payload.p_query_embedding);
-    const finish = text || embedding ? beginForegroundSearch() : undefined;
-    try {
-      return await this.retrieve(input, text, embedding);
-    } finally {
-      finish?.();
-    }
+  execute(
+    input: Omit<SearchRetrievalInput, "signal">,
+  ): Effect.Effect<unknown, unknown> {
+    return Effect.suspend(() => {
+      const { payload } = input.params;
+      const text =
+        typeof payload.p_query_text === "string"
+          ? payload.p_query_text.trim()
+          : "";
+      const embedding = parseEmbedding(payload.p_query_embedding);
+      const finish = text || embedding ? beginForegroundSearch() : undefined;
+      return this.retrieve(input, text, embedding).pipe(
+        Effect.ensuring(Effect.sync(() => finish?.())),
+      );
+    });
   }
 
-  private async retrieve(
-    input: SearchRetrievalInput,
+  private readonly retrieve = Effect.fnUntraced(function* (
+    this: SearchRetrievalLogic,
+    input: Omit<SearchRetrievalInput, "signal">,
     text: string,
     embedding: number[] | undefined,
-  ): Promise<unknown> {
-    const {
-      params,
-      context,
-      configuration,
-      onTiming,
-      preResolvedScope,
-      signal,
-    } = input;
+  ) {
+    const { params, context, configuration, onTiming, preResolvedScope } =
+      input;
     const startedAt = Date.now();
     const { payload } = params;
     if (typeof payload.p_user_id !== "string")
@@ -89,10 +89,9 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
     );
     // Empty-query browsing remains relational; all text/semantic retrieval uses Qdrant.
     if (!text && !embedding) {
-      const result = await this.deps.services.search.executeSearchRpc({
-        ...context,
-        ...params,
-      });
+      const result = yield* fromPromise(() =>
+        this.deps.services.search.executeSearchRpc({ ...context, ...params }),
+      );
       onTiming?.({
         backend: "postgres",
         scopeMs: 0,
@@ -122,16 +121,17 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       const requestedScopeKey = buildQdrantSearchScopeKey(payload);
       scope =
         preResolvedScope?.scopeKey === requestedScopeKey
-          ? await preResolvedScope.resolve()
+          ? yield* fromPromise(() => preResolvedScope.resolve())
           : compileQdrantSearchScope(
-              await this.deps.services.search.executeSearchRpc({
-                ...context,
-                rpcName: "qdrant_search_content_scope_v1",
-                payload: { p_search_params: payload },
-              }),
+              yield* fromPromise(() =>
+                this.deps.services.search.executeSearchRpc({
+                  ...context,
+                  rpcName: "qdrant_search_content_scope_v1",
+                  payload: { p_search_params: payload },
+                }),
+              ),
             );
     }
-    signal?.throwIfAborted();
     const scopeMs = useDirectUserScope ? 0 : Date.now() - scopeStartedAt;
     if (scope.mode === "postgres_content_ids" && !scope.contentIds.length) {
       onTiming?.({
@@ -193,14 +193,16 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         candidateLimit,
       });
       const candidateStartedAt = Date.now();
-      const candidates = await collectQdrantCandidates({
-        qdrant,
-        queries,
-        embedding,
-        anchors,
-        coverageTerms,
-        signal,
-      });
+      const candidates = yield* fromPromise((signal) =>
+        collectQdrantCandidates({
+          qdrant,
+          queries,
+          embedding,
+          anchors,
+          coverageTerms,
+          signal,
+        }),
+      );
       const matchMode =
         typeof payload.p_query_text_match_mode === "string"
           ? payload.p_query_text_match_mode
@@ -213,16 +215,18 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         embedding &&
         activeNamedEntities &&
         scope.namedEntityContentIds.length > 0
-          ? await resolveNamedEntityChunkRequirements({
-              qdrant,
-              text,
-              matchMode,
-              payload,
-              ranking,
-              namedEntityContentIds: scope.namedEntityContentIds,
-              dense: candidates.dense,
-              signal,
-            })
+          ? yield* fromPromise((signal) =>
+              resolveNamedEntityChunkRequirements({
+                qdrant,
+                text,
+                matchMode,
+                payload,
+                ranking,
+                namedEntityContentIds: scope.namedEntityContentIds,
+                dense: candidates.dense,
+                signal,
+              }),
+            )
           : undefined;
       candidateMs += Date.now() - candidateStartedAt;
       // When direct Qdrant user-scoping runs with a pure excluded-content-type
@@ -230,7 +234,6 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       // the candidate IDs against `v_scope_excluded_content_types`.
       const candidatesInScope =
         !useDirectUserScope || payload.p_scope_expression == null;
-      signal?.throwIfAborted();
       const compositionStartedAt = Date.now();
       const compositionPayload = buildCompositionPayload({
         userId: payload.p_user_id,
@@ -250,7 +253,7 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         rpcName === "qdrant_rerank_candidates_v1" &&
         isDirectPgSearchAvailable();
       const result = usesDirectPg
-        ? await this.deps.directQueries.callQdrantRerankCandidatesDirect(
+        ? yield* this.deps.directQueries.callQdrantRerankCandidatesDirect(
             compositionPayload,
             context,
             (timing) => {
@@ -259,13 +262,14 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
               directPgTiming.queryRoundTripMs += timing.queryRoundTripMs;
               directPgTiming.commitMs += timing.commitMs;
             },
-            signal,
           )
-        : await this.deps.services.search.executeSearchRpc({
-            ...context,
-            rpcName,
-            payload: compositionPayload,
-          });
+        : yield* fromPromise(() =>
+            this.deps.services.search.executeSearchRpc({
+              ...context,
+              rpcName,
+              payload: compositionPayload,
+            }),
+          );
       compositionMs += Date.now() - compositionStartedAt;
       if (!Array.isArray(result))
         throw new Error(
@@ -318,5 +322,5 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       });
       return result;
     }
-  }
+  });
 }

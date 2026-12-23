@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { SearchStorage } from "./search-storage";
 import { testSearchDatabase } from "../utils/test-search-database";
@@ -201,7 +202,7 @@ describe("search pages", () => {
 
   test("reads ranked pages through the direct connection when it is set", async () => {
     vi.stubEnv("MEMEX_DIRECT_DATABASE_URL", "postgres://database.test/memex");
-    const direct = vi.fn(async () => [{ payload: page }]);
+    const direct = vi.fn(() => Effect.succeed([{ payload: page }]));
     const { storage, requests } = createTestSearchDatabase(
       {},
       { callGetContentEntitiesSearchHydrationDirect: direct as never },

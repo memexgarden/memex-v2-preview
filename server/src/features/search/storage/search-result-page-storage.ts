@@ -12,6 +12,7 @@ import {
   type createDirectSearchQueries,
 } from "../utils/pg-direct";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 /** The caller's RLS also permits tag definitions shared through a view. */
 export async function getBrowseTags(
@@ -108,7 +109,7 @@ export async function getRankedPageEntities(
       const load = compact
         ? directQueries.callGetContentEntitiesSearchHydrationDirect
         : directQueries.callGetContentEntitiesDirect;
-      return load(args, { role: "service_role" });
+      return runBoundaryEffect(load(args, { role: "service_role" }));
     }
     const { data, error } = await db.rpc(
       compact

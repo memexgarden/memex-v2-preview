@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntitySearchEvidence,
   NamedEntityKind,
@@ -227,7 +228,9 @@ export const OPENROUTER_RERANK_MODEL = "qwen/qwen3.7-flash";
 export const OPENROUTER_RERANK_FALLBACK_MODEL = "qwen/qwen3.5-flash-02-23";
 
 export interface SearchRetrievalLogicInterface {
-  execute(input: SearchRetrievalInput): Promise<unknown>;
+  execute(
+    input: Omit<SearchRetrievalInput, "signal">,
+  ): Effect.Effect<unknown, unknown>;
 }
 
 export type SearchRetrievalInput = {

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   Database,
   Json,
@@ -50,43 +51,37 @@ export type DirectSearchQueries = {
     args: DirectQdrantRerankArgs,
     credentials: { apiKey: string; authorizationHeader: string },
     onTiming?: (timing: DirectSearchPgTiming) => void,
-    signal?: AbortSignal,
-  ) => Promise<DirectQdrantRerankRow[]>;
+  ) => Effect.Effect<DirectQdrantRerankRow[], unknown>;
   callGetContentEntitiesDirect: (
     args: ContentEntityHydrationRpc["Args"],
     authContext: PgAuthContext,
-  ) => Promise<ContentEntityHydrationRpc["Returns"]>;
+  ) => Effect.Effect<ContentEntityHydrationRpc["Returns"], unknown>;
   callGetContentEntitiesSearchHydrationDirect: (
     args: ContentEntityHydrationRpc["Args"],
     authContext: PgAuthContext,
-  ) => Promise<ContentEntityHydrationRpc["Returns"]>;
+  ) => Effect.Effect<ContentEntityHydrationRpc["Returns"], unknown>;
   callLexicalSearchV2Direct: (
     args: DirectLexicalSearchArgs,
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
-    signal?: AbortSignal,
-  ) => Promise<DirectLexicalSearchRow[]>;
+  ) => Effect.Effect<DirectLexicalSearchRow[], unknown>;
   callLibraryBrowsePageDirect: (
     args: DirectLibraryBrowsePageArgs,
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
-    signal?: AbortSignal,
-  ) => Promise<DirectLexicalSearchRow[]>;
+  ) => Effect.Effect<DirectLexicalSearchRow[], unknown>;
   callGetNamedEntityContentIdsDirect: (
     args: NamedEntityContentIdsRpc["Args"],
     authContext: PgAuthContext,
-    signal?: AbortSignal,
-  ) => Promise<string[]>;
+  ) => Effect.Effect<string[], unknown>;
   callGetTagIdsByNameDirect: (
     args: { userId: string; tagNames: string[] },
     authContext: PgAuthContext,
-    signal?: AbortSignal,
-  ) => Promise<{ id: string; name: string }[]>;
+  ) => Effect.Effect<{ id: string; name: string }[], unknown>;
   callGetBrowseTagsDirect: (
     visibleTagIds: string[],
     authContext: PgAuthContext,
-    signal?: AbortSignal,
-  ) => Promise<DirectBrowseTagRow[]>;
+  ) => Effect.Effect<DirectBrowseTagRow[], unknown>;
   /**
    * `memex_library_browse_references` and its SQL helpers (`memex_browse_reference_ids`,
    * `memex_search_result_note_references`) grant EXECUTE only to `service_role`.
@@ -95,14 +90,12 @@ export type DirectSearchQueries = {
   callGetBrowseReferencesDirect: (
     args: DirectBrowseReferencesArgs,
     onTiming?: (timing: DirectSearchPgTiming) => void,
-    signal?: AbortSignal,
-  ) => Promise<BrowseReferencesRpc["Returns"]>;
+  ) => Effect.Effect<BrowseReferencesRpc["Returns"], unknown>;
   callGetSearchResultNotePresenceDirect: (
     args: NotePresenceRpc["Args"],
     authContext: PgAuthContext,
     onTiming?: (timing: DirectSearchPgTiming) => void,
-    signal?: AbortSignal,
-  ) => Promise<NotePresenceRpc["Returns"]>;
+  ) => Effect.Effect<NotePresenceRpc["Returns"], unknown>;
 };
 
 export type DirectQdrantRerankArgs = Omit<

@@ -15,6 +15,7 @@ import {
   isReadOnlyDemoSearch,
   resolveEffectiveSearchUser,
 } from "../utils/resolve-effective-search-user";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { streamLibraryBrowse } from "../utils/library-browse";
 import { warmUpSearchConnections } from "../utils/stream-search-warm-up";
 import type {
@@ -181,10 +182,14 @@ async function streamSearch(
   }
 
   let cancelled = false;
-  const isCancelled = () => cancelled || deps.request?.signal?.aborted === true;
+  const streamCancelled = new AbortController();
+  const browseSignal = AbortSignal.any(
+    [streamCancelled.signal, deps.request?.signal].filter((signal) => !!signal),
+  );
   const stream = new ReadableStream({
     cancel() {
       cancelled = true;
+      streamCancelled.abort();
     },
     start(controller) {
       void (async () => {
@@ -200,13 +205,15 @@ async function streamSearch(
             !isTwitterBotPreview &&
             deps.userId === userId
           ) {
-            await streamLibraryBrowse(
-              input,
-              effectiveDeps,
-              userId,
-              (event) => controller.enqueue(encodeLine(event)),
-              isCancelled,
-              serverRequest,
+            await runBoundaryEffect(
+              streamLibraryBrowse(
+                input,
+                effectiveDeps,
+                userId,
+                (event) => controller.enqueue(encodeLine(event)),
+                serverRequest,
+              ),
+              { signal: browseSignal },
             );
             return;
           }
@@ -316,7 +323,7 @@ async function streamSearch(
             });
           }
         } catch (error) {
-          if (!isCancelled() && input.streamLibraryBrowse === true) {
+          if (!browseSignal.aborted && input.streamLibraryBrowse === true) {
             deps.services.backendSentry.captureException(error, {
               context: "stream-search:library-browse",
             });
