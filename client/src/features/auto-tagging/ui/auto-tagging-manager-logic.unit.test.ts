@@ -161,6 +161,16 @@ describe("AutoTaggingManagerLogic", () => {
       expect(logic.canUseRuleKind("ai")).toBe(true);
     });
 
+    it("shows the error of a draft that cannot be read", async () => {
+      const { logic, backend } = await setupManager();
+      logic.editRule("r1");
+      logic.setRulesExpression({ type: "group", operator: "AND" } as never);
+      expect(await logic.saveCurrentRule()).toBeNull();
+      expect(logic.state.saveState).toBe("error");
+      expect(logic.state.saveError).toMatch(/undefined/);
+      expect(backend.autoTagging.updateRule).not.toHaveBeenCalled();
+    });
+
     it("shows and reports a failed save, and reports it also after cleanup", async () => {
       const { logic, backend } = await setupManager();
       logic.editRule("r1");
@@ -180,6 +190,22 @@ describe("AutoTaggingManagerLogic", () => {
         "red: Could not save auto-tagging rule",
         "red: Could not save auto-tagging rule",
       ]);
+    });
+  });
+
+  it("does not replace edits with rules that load late", async () => {
+    const { logic, backend } = await setupManager({
+      inputs: { initialRuleId: "r1" },
+    });
+    const load = Promise.withResolvers<ReturnType<typeof rule>[]>();
+    backend.autoTagging.loadRulesIntoCache.mockReturnValueOnce(load.promise);
+    const loading = logic.load();
+    logic.toggleAddTag("b");
+    load.resolve([rule("r1")]);
+    await loading;
+    expect(logic.state).toMatchObject({
+      loadState: "success",
+      addTagIds: ["a", "b"],
     });
   });
 
