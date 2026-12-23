@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
 import type { ClientStorageModuleDeps } from "@app/common/features/core/database/types";
 import type {
   RecentSearchEntry,
@@ -20,26 +22,25 @@ export class SearchPerformanceStorage {
     if (error) throw error;
   }
 
-  async getMySearchPerformanceSummary(params: {
+  getMySearchPerformanceSummary(params: {
     days: number;
-  }): Promise<SearchPerformanceSummary> {
-    const { data, error } = await this.deps.storage.rpc(
-      "get_my_search_performance_summary",
-      { p_days: params.days },
-    );
-    if (error) throw error;
-    return data as SearchPerformanceSummary;
+  }): Effect.Effect<SearchPerformanceSummary> {
+    return readDatabase(() =>
+      this.deps.storage.rpc("get_my_search_performance_summary", {
+        p_days: params.days,
+      }),
+    ).pipe(Effect.map((data) => data as SearchPerformanceSummary));
   }
 
-  async getMyRecentSearches(params: {
+  getMyRecentSearches(params: {
     limit: number;
     before?: string;
-  }): Promise<RecentSearchEntry[]> {
-    const { data, error } = await this.deps.storage.rpc(
-      "get_my_recent_searches",
-      { p_limit: params.limit, p_before: params.before },
-    );
-    if (error) throw error;
-    return (data ?? []) as RecentSearchEntry[];
+  }): Effect.Effect<RecentSearchEntry[]> {
+    return readDatabase(() =>
+      this.deps.storage.rpc("get_my_recent_searches", {
+        p_limit: params.limit,
+        p_before: params.before,
+      }),
+    ).pipe(Effect.map((data) => (data ?? []) as RecentSearchEntry[]));
   }
 }
