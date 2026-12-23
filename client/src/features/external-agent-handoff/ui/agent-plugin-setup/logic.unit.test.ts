@@ -101,7 +101,6 @@ async function setup() {
     });
     await request(CEREMONY_PATH);
   }
-  /** Opens the web app of the agent and returns its reserved tab. */
   async function openWebApp() {
     logic.selectAgentPlugin("claude");
     await connectSavedAccount("claude");
