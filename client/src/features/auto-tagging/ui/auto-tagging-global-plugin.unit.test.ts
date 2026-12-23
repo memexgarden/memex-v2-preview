@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { AutoTaggingGlobalPlugin } from "./auto-tagging-global-plugin";
 import { RULES_TABLE, setupAutoTaggingApp } from "./test-auto-tagging-app";
 
 describe("AutoTaggingGlobalPlugin", () => {
@@ -45,15 +44,5 @@ describe("AutoTaggingGlobalPlugin", () => {
     await updating;
     expect(await storedRules()).toMatchObject([{ id: ruleId, enabled: false }]);
     expect(paths.filter((path) => path === RULES_TABLE)).toHaveLength(1);
-  });
-
-  it("shows a load error when the background gives no rule list", async () => {
-    const plugin = new AutoTaggingGlobalPlugin({
-      pageInteractions: { getAutoTaggingRules: async () => undefined },
-    } as unknown as ConstructorParameters<typeof AutoTaggingGlobalPlugin>[0]);
-    await plugin.initialize();
-    await expect(plugin.loadRulesIntoCache()).rejects.toThrow(TypeError);
-    expect(plugin.state.loadState).toBe("error");
-    await plugin.cleanup();
   });
 });

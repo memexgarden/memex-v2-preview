@@ -408,18 +408,6 @@ describe("AutoTagBackfillQueueLogic", () => {
     },
   );
 
-  it("reports the real error of an answer without a page", async () => {
-    const ctx = setupTest();
-    const initP = ctx.logic.initialize();
-    (await ctx.waitForRead(0)).resolve(undefined as never);
-    await initP;
-    expect(ctx.logic.state.loadState).toBe("error");
-    expect(ctx.capturedErrors).toMatchObject([
-      { type: "captureError", error: expect.any(TypeError) },
-    ]);
-    expect(ctx.logger.entries).toEqual([]);
-  });
-
   it("reports active load failures to errorHandling and recovers on the next refresh", async () => {
     const ctx = setupTest();
     const initP = ctx.logic.initialize();

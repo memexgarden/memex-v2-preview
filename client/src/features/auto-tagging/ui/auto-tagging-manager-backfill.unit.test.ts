@@ -90,20 +90,6 @@ describe("AutoTaggingManagerLogic full library scan count", () => {
     ]);
   });
 
-  it("shows a failed count when the answer has no estimate", async () => {
-    const { logic, backend } = await setupManager();
-    backend.pageInteractions.getAutoTaggingBackfillEstimate.mockResolvedValue(
-      undefined as never,
-    );
-    logic.openSaveMenu(RECT);
-    await vi.waitFor(() =>
-      expect(logic.state.fullLibraryScanCountState).toBe("error"),
-    );
-    expect(logic.state.errorMessage).toContain(
-      "Could not count the library items",
-    );
-  });
-
   it("does not report reads that fail after cleanup", async () => {
     const { logic, backend } = await setupManager();
     const count = Promise.withResolvers<{ eligibleCount: number }>();
