@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
+import type { BackendObjectStorageServiceInterface } from "../../object-storage/types";
 import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import type { BackendDatabase } from "../database/database";
 import { createPageInteractionsStorage } from "./create-page-interactions-storage";
@@ -40,7 +40,7 @@ function createWorld(row: StoredRow | null = null) {
         objects.set(path, new TextDecoder().decode(body as Uint8Array));
         return { data: { path }, error: null };
       },
-    } as Partial<ObjectStorageServiceInterface> as ObjectStorageServiceInterface,
+    } as Partial<BackendObjectStorageServiceInterface> as BackendObjectStorageServiceInterface,
   });
   const storage = createPageInteractionsStorage({
     db,
