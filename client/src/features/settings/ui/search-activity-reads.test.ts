@@ -19,16 +19,6 @@ async function setupPage() {
     "insert into public.user_query_events(user_id,type,query,created_at,applied_filters,search_result_count,search_result_content_entities) select $1,'search-fts','query '||n, now() - n * interval '1 hour','{}','0','[]' from generate_series(1,25) n",
     [app.first.user.id],
   );
-  const requests: Request[] = [];
-  vi.stubGlobal(
-    "Request",
-    class extends Request {
-      constructor(input: RequestInfo | URL, init?: RequestInit) {
-        super(input, init);
-        requests.push(this);
-      }
-    },
-  );
   const transport = new DirectRpcTransport();
   onTestFinished(() => transport.destroy());
   createRpcServer(transport, {
@@ -47,27 +37,23 @@ async function setupPage() {
     } as never,
   });
   onTestFinished(() => page.cleanup());
-  const sent = (name: string) =>
-    requests.filter(({ url }) => url.endsWith(`/${name}`));
-  return { ...app, page, reported, sent };
+  return { ...app, page, reported };
 }
 
 it("aborts both requests when the page closes and reports nothing", async () => {
-  const { page, holdNext, sent, reported } = await setupPage();
+  const { page, holdNext, reported } = await setupPage();
   const gates = [holdNext(SUMMARY), holdNext(RECENT)];
   await page.initialize();
-  await Promise.all(gates.map(({ reached }) => reached));
+  const requests = await Promise.all(gates.map(({ reached }) => reached));
   await page.cleanup();
-  expect(
-    [...sent(SUMMARY), ...sent(RECENT)].map(({ signal }) => signal.aborted),
-  ).toEqual([true, true]);
+  expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, true]);
   for (const { release } of gates) release();
   expect(page.state).toMatchObject({ summary: null, recentSearches: [] });
   expect(reported).toEqual([]);
 });
 
 it("loads the data again when the page opens again", async () => {
-  const { page, holdNext, sent } = await setupPage();
+  const { page, holdNext, paths } = await setupPage();
   const gate = holdNext(RECENT);
   await page.initialize();
   await gate.reached;
@@ -81,7 +67,7 @@ it("loads the data again when the page opens again", async () => {
     }),
   );
   gate.release();
-  expect(sent(RECENT)).toHaveLength(2);
+  expect(paths.filter((path) => path === RECENT)).toHaveLength(2);
   await page.loadMoreRecentSearches();
   expect(page.state.hasMoreRecentSearches).toBe(false);
   expect(page.state.recentSearches.map(({ query }) => query)).toEqual(
