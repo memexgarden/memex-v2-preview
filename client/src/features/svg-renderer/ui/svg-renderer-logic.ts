@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -75,23 +77,33 @@ export class SvgRendererLogic extends Logic<
       loadSvgError: null,
     });
 
-    try {
-      const svgText = await this.currentInputs.svgRendererService.fetchSvg(
-        url,
-        signal,
-      );
-      if (signal.aborted) {
-        return;
-      }
-      this.setState({ svgContent: svgText, loadSvgState: "success" });
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      const err = error instanceof Error ? error : new Error("Unknown error");
-      this.setState({ loadSvgState: "error", loadSvgError: err.message });
-      this.reportImageError(err, "svg-renderer:fetch");
-    }
+    const { svgRendererService } = this.currentInputs;
+    const outcome = await runTask({
+      name: "loadSvg",
+      deps: this.deps,
+      signal,
+      task: () =>
+        svgRendererService.fetchSvg(url, signal).pipe(
+          Effect.map((svgContent) => {
+            if (!signal.aborted)
+              this.setState({ svgContent, loadSvgState: "success" });
+          }),
+        ),
+    });
+    if (
+      signal.aborted ||
+      outcome.kind === "interrupted" ||
+      outcome.kind === "success"
+    )
+      return;
+    const error =
+      outcome.kind === "error" && outcome.error instanceof Error
+        ? outcome.error
+        : new Error(
+            outcome.kind === "defect" ? outcome.message : "Unknown error",
+          );
+    this.setState({ loadSvgState: "error", loadSvgError: error.message });
+    this.reportImageError(error, "svg-renderer:fetch");
   }
 
   handleImageLoad = (): void => {

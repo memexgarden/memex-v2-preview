@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorVoiceInputCollectionPlugin } from "./editor-voice-input-collection-plugin";
 import type { EditorVoiceInputLogicProps } from "../../types";
@@ -11,16 +12,27 @@ afterEach(async () => {
 
 function setup() {
   const recordings: { signal: AbortSignal; released: boolean }[] = [];
+  const stopped = Promise.withResolvers<Blob>();
+  const processVoiceInput = vi.fn(async () => ({ transcript: "", text: "" }));
+  const onTranscription = vi.fn();
   const inputs = (disabled = false) =>
     ({
       modelSelection: { kind: "auto" },
       disabled,
+      onTranscription,
+      browserFile: {
+        readBlobAsDataUrl: (blob: Blob) =>
+          Effect.succeed(`data:${blob.type};base64,`),
+      },
+      mediaTranscription: { processVoiceInput },
       voiceCaptureService: {
         hasMicrophoneAccess: () => true,
         hasRecordingSupport: () => true,
-        start: async ({ signal }: { signal: AbortSignal }) => {
-          recordings.push({ signal, released: false });
-        },
+        start: ({ signal }: { signal: AbortSignal }) =>
+          Effect.sync(() => {
+            recordings.push({ signal, released: false });
+          }),
+        stop: () => stopped.promise,
         release: () => {
           recordings.at(-1)!.released = true;
         },
@@ -32,7 +44,14 @@ function setup() {
         initialInputs,
       } as ConstructorParameters<typeof EditorVoiceInputPlugin>[0]),
   });
-  return { collection, inputs, recordings };
+  return {
+    collection,
+    inputs,
+    recordings,
+    stopped,
+    processVoiceInput,
+    onTranscription,
+  };
 }
 
 describe("voice inputs of the chat composers", () => {
@@ -77,4 +96,19 @@ describe("voice inputs of the chat composers", () => {
     await reopened.startRecording();
     expect(reopened.state.isRecording).toBe(true);
   });
+});
+
+it("submits an accepted recording once when the editor closes before stop completes", async () => {
+  const { collection, inputs, stopped, processVoiceInput, onTranscription } =
+    setup();
+  const controller = collection.get("editor-1", inputs());
+  await collection.initialize();
+  await controller.startRecording();
+  const processing = controller.stopRecording("stop");
+  await collection.cleanup();
+  expect(processVoiceInput).not.toHaveBeenCalled();
+  stopped.resolve(new Blob([], { type: "audio/webm" }));
+  await processing;
+  expect(processVoiceInput).toHaveBeenCalledOnce();
+  expect(onTranscription).toHaveBeenCalledOnce();
 });
