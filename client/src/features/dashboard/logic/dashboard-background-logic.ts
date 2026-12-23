@@ -30,14 +30,14 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
     super({ deps, initialState: {} });
   }
 
-  remoteInterface = {
-    persistStateCachePatch: this.persistStateCachePatch.bind(this),
-    persistBootSearchParams: this.persistBootSearchParams.bind(this),
-    getPersistedValue: this.getPersistedValue.bind(this),
-    setPersistedValue: this.setPersistedValue.bind(this),
-    removePersistedValue: this.removePersistedValue.bind(this),
+  remoteInterface = this.createRemoteInterface({
+    persistStateCachePatch: this.persistStateCachePatch,
+    persistBootSearchParams: this.persistBootSearchParams,
+    getPersistedValue: this.getPersistedValue,
+    setPersistedValue: this.setPersistedValue,
+    removePersistedValue: this.removePersistedValue,
     events: this.events,
-  };
+  });
 
   protected async onInitialize(): Promise<void> {}
 

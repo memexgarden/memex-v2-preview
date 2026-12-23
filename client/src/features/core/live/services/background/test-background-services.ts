@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackgroundServicesDeps, BackgroundServices } from "./types";
 import { TestPageInteractionsServices } from "@/features/page-interactions/services/test-service";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
@@ -45,8 +46,8 @@ export function setupBackgroundTestServices(
     twitter: new TestTwitterService(),
     permissions: new TestPermissionsService(),
     aiRuntime: new (class extends AiRuntimeClientService {
-      async listConnections() {
-        return [];
+      override listConnectionsEffect() {
+        return Effect.succeed([]);
       }
     })({
       getAccessToken: async () => {

@@ -310,6 +310,17 @@ export abstract class BaseGlobalUILogic<
    * Simply acts as a local way to get around the type strictness of the base logic
    */
   private setSharedState(updates: Partial<ExtGlobalUIState>): void {
+    if ("user" in updates && updates.user?.id !== this.state.user?.id) {
+      if (this.state.user) this.parts.currentUserLoad.invalidateBootRead();
+      this.parts.boot.resetLibrary();
+      this.parts.contentCache.cancelPendingReads();
+      this.parts.publicProfiles.cancelPendingReads();
+      updates = {
+        currentUserPublicProfileLoadState: "pristine",
+        currentUserPublicProfileLoadError: null,
+        ...updates,
+      };
+    }
     this.setState(updates as Partial<State>);
   }
 
@@ -346,10 +357,16 @@ export abstract class BaseGlobalUILogic<
   }
 
   protected onInitialize(): Promise<void> {
+    // A restart retains the user and can skip the global load.
+    if (this.state.loadState === "success") {
+      this.parts.backgroundListeners.setupBackgroundListeners();
+    }
+    if (this.state.user) this.refreshContentChangesSubscription();
     return this.parts.globalLoad.initializeGlobalState();
   }
 
   protected async onCleanup() {
+    this.parts.currentUserLoad.invalidateBootRead();
     cleanUpGlobalUIParts({
       parts: this.parts,
       cleanupRpcServer: () => this.cleanupRpcServer?.(),

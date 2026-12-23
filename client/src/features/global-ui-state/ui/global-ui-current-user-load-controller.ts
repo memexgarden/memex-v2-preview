@@ -1,3 +1,10 @@
+import { Effect, Result } from "effect";
+import {
+  cacheRead,
+  runCacheRead,
+  startCacheRead,
+  type PendingCacheRead,
+} from "@/features/core/utils/cache-read";
 import type { CurrentUserBootResult } from "@/features/auth/logic/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
@@ -9,7 +16,6 @@ type GlobalUICurrentUserLoadControllerDeps = Pick<
   | "getState"
   | "refreshGlobalState"
   | "reportContentProcessingError"
-  | "services"
   | "setCurrentUserPublicProfileHydratedUserId"
   | "setSharedState"
   | "setUserState"
@@ -34,143 +40,186 @@ export class GlobalUICurrentUserLoadController {
    * The boot bundle read for the library load. The consumer takes its slot,
    * so later loads use the regular reads.
    */
-  private bootBundleForLibrary: Promise<CurrentUserBootResult | null> | null =
+  private bootRead: PendingCacheRead<CurrentUserBootResult | null> | null =
     null;
+  private librarySlot: Promise<CurrentUserBootResult | null> | null = null;
 
-  async confirmCachedUserSession(
+  invalidateBootRead(): void {
+    this.bootRead?.cancel();
+    this.bootRead = null;
+    this.librarySlot = null;
+  }
+
+  confirmCachedUserSession(
     cachedUserId: string,
     bootBundle: Promise<CurrentUserBootResult | null>,
     options?: { hasAuthSession?: boolean },
   ): Promise<void> {
-    await this.loadCurrentUserStateFromBootBundle(bootBundle, options);
-    if (this.signal.aborted) return;
-    const confirmedUserId = this.state.user?.id ?? null;
-    if (confirmedUserId != null && confirmedUserId !== cachedUserId) {
-      await this.deps.refreshGlobalState({ force: true });
-    }
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        if (this.state.user?.id !== cachedUserId) return;
+        const applied = yield* this.applyBundle(bootBundle, options);
+        if (!applied) return;
+        const confirmedUserId = this.state.user?.id;
+        if (confirmedUserId && confirmedUserId !== cachedUserId) {
+          yield* cacheRead(() => this.deps.refreshGlobalState({ force: true }));
+        }
+      }),
+      this.signal,
+    );
   }
 
-  /**
-   * Starts the boot bundle read and stores its promise for the library load.
-   * The bootstrap applies the public profile if it matches the bundle user.
-   * If the read fails, the bootstrap reports the error and checks the session.
-   */
   startCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
-    const bootBundle = this.deps.bgModules.auth.hydrateCurrentUserBootBundle();
-    // Each consumer handles the failure it receives; this keeps a slot
-    // that nobody takes from raising an unhandled rejection.
-    bootBundle.catch(() => undefined);
-    this.bootBundleForLibrary = bootBundle;
-    return bootBundle;
+    this.invalidateBootRead();
+    const read = startCacheRead(
+      cacheRead(() => this.deps.bgModules.auth.hydrateCurrentUserBootBundle()),
+      this.signal,
+    );
+    this.bootRead = read;
+    this.librarySlot = read.promise;
+    // Session confirmation reports the error. A later library request must
+    // not inherit a rejection from an unclaimed slot.
+    void read.promise.catch(() => {
+      if (this.librarySlot === read.promise) this.librarySlot = null;
+    });
+    return read.promise;
   }
 
-  /**
-   * Applies the user from the boot bundle. Without a bundle (signed out,
-   * auth callback route, new user) the regular hydration runs. A failed
-   * bundle read is reported and leaves the session state as the regular
-   * hydration leaves it after a failure.
-   */
-  async loadCurrentUserStateFromBootBundle(
+  loadCurrentUserStateFromBootBundle(
     bootBundle: Promise<CurrentUserBootResult | null>,
     options?: { hasAuthSession?: boolean },
   ): Promise<void> {
-    let result: CurrentUserBootResult | null;
-    try {
-      result = await bootBundle;
-    } catch (error) {
-      if (this.signal.aborted) return;
-      this.deps.reportContentProcessingError(
-        error,
-        "global-ui-state:boot-bundle",
-      );
-      try {
-        const authUser = await this.deps.bgModules.auth.getCurrentAuthUser();
-        if (this.signal.aborted) return;
-        if (authUser != null && this.state.user != null) return;
-        // Without a user nothing shows the library or the public
-        // profile, so a later load must not take this failed read.
-        this.bootBundleForLibrary = null;
-        this.deps.setUserState(null, authUser != null);
-      } catch (sessionError) {
-        if (this.signal.aborted) return;
+    return runCacheRead(
+      Effect.asVoid(this.applyBundle(bootBundle, options)),
+      this.signal,
+    );
+  }
+
+  private applyBundle(
+    bootBundle: Promise<CurrentUserBootResult | null>,
+    options?: { hasAuthSession?: boolean },
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const result = yield* Effect.result(cacheRead(() => bootBundle));
+      if (this.bootRead?.promise !== bootBundle) return false;
+      if (Result.isFailure(result)) {
         this.deps.reportContentProcessingError(
-          sessionError,
-          "global-ui-state:boot-bundle-session",
+          result.failure,
+          "global-ui-state:boot-bundle",
         );
-        if (this.state.user != null) return;
-        this.bootBundleForLibrary = null;
-        this.deps.setUserState(null, false);
+        const session = yield* Effect.result(
+          cacheRead(() => this.deps.bgModules.auth.getCurrentAuthUser()),
+        );
+        if (this.bootRead?.promise !== bootBundle) return false;
+        if (Result.isFailure(session)) {
+          this.deps.reportContentProcessingError(
+            session.failure,
+            "global-ui-state:boot-bundle-session",
+          );
+          if (!this.state.user) this.deps.setUserState(null, false);
+        } else if (!session.success || !this.state.user) {
+          this.deps.setUserState(null, session.success != null);
+        }
+        return;
       }
-      return;
-    }
-    if (this.signal.aborted) return;
-    if (result == null) {
-      await this.loadCurrentUserState(options);
-      return;
-    }
-    this.deps.setUserState(result.user, true, { trustUserEntitlements: true });
-    const bootUserId = result.user.id.trim();
-    if (result.publicProfile?.userId.trim() === bootUserId) {
-      this.deps.setCurrentUserPublicProfileHydratedUserId(bootUserId);
-      this.deps.applyCurrentUserPublicProfile(result.publicProfile);
-      this.deps.setSharedState({
-        currentUserPublicProfileLoadState: "success",
-        currentUserPublicProfileLoadError: null,
-      });
-    }
-  }
-
-  /**
-   * Takes the boot bundle library slot once. Resolves null when there is no
-   * bundle or it belongs to another user, so the caller uses its regular read.
-   */
-  async takeLibraryBootBundle(
-    userId: string,
-  ): Promise<CurrentUserBootResult | null> {
-    const bootBundle = this.bootBundleForLibrary;
-    this.bootBundleForLibrary = null;
-    const result = bootBundle ? await bootBundle : null;
-    return result?.user.id.trim() === userId ? result : null;
-  }
-
-  async loadCurrentUserState(options?: {
-    hasAuthSession?: boolean;
-  }): Promise<void> {
-    const signal = this.signal;
-    try {
-      let user = await this.deps.bgModules.auth.hydrateCurrentUserProfile();
-      if (signal.aborted) return;
-      if (user == null && options?.hasAuthSession === true) {
-        user = await this.deps.bgModules.auth.refreshCurrentUser(false);
+      const bundle = result.success;
+      if (bundle == null) {
+        return yield* this.readCurrentUserState(options);
       }
-      this.deps.setUserState(user, user != null, {
+      this.deps.setUserState(bundle.user, true, {
         trustUserEntitlements: true,
       });
-      return;
-    } catch (error) {
-      if (!signal.aborted) {
-        this.deps.services.logger.error(
-          "Failed to load current user during UI bootstrap",
-          { error },
+      const userId = bundle.user.id.trim();
+      if (
+        this.state.user?.id.trim() === userId &&
+        bundle.publicProfile?.userId.trim() === userId
+      ) {
+        this.deps.setCurrentUserPublicProfileHydratedUserId(userId);
+        this.deps.applyCurrentUserPublicProfile(bundle.publicProfile);
+        this.deps.setSharedState({
+          currentUserPublicProfileLoadState: "success",
+          currentUserPublicProfileLoadError: null,
+        });
+      }
+      return true;
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.bootRead?.promise === bootBundle) this.bootRead = null;
+        }),
+      ),
+    );
+  }
+
+  takeLibraryBootBundle(userId: string): Promise<CurrentUserBootResult | null> {
+    const slot = this.librarySlot;
+    this.librarySlot = null;
+    if (!slot) return Promise.resolve(null);
+    return runCacheRead(
+      cacheRead(() => slot).pipe(
+        Effect.map((result) =>
+          result?.user.id.trim() === userId ? result : null,
+        ),
+      ),
+      this.signal,
+    );
+  }
+
+  loadCurrentUserState(options?: { hasAuthSession?: boolean }): Promise<void> {
+    return runCacheRead(
+      Effect.asVoid(this.readCurrentUserState(options)),
+      this.signal,
+    );
+  }
+
+  private readCurrentUserState(options?: { hasAuthSession?: boolean }) {
+    const boot = this.bootRead;
+    const userId = this.state.user?.id;
+    const current = () =>
+      this.bootRead === boot && this.state.user?.id === userId;
+    const auth = this.deps.bgModules.auth;
+    return Effect.gen({ self: this }, function* () {
+      let profile = yield* Effect.result(
+        cacheRead(() => auth.hydrateCurrentUserProfile()),
+      );
+      if (!current()) return false;
+      if (
+        Result.isSuccess(profile) &&
+        profile.success == null &&
+        options?.hasAuthSession
+      ) {
+        profile = yield* Effect.result(
+          cacheRead(() => auth.refreshCurrentUser(false)),
+        );
+        if (!current()) return false;
+      }
+      if (Result.isSuccess(profile)) {
+        const user = profile.success;
+        this.deps.setUserState(user, user != null, {
+          trustUserEntitlements: true,
+        });
+        return true;
+      }
+      this.deps.reportContentProcessingError(
+        profile.failure,
+        "global-ui-state:boot-profile",
+      );
+      if (this.state.user != null) return false;
+      const session = yield* Effect.result(
+        cacheRead(() => auth.getCurrentAuthUser()),
+      );
+      if (!current()) return false;
+      if (Result.isFailure(session)) {
+        this.deps.reportContentProcessingError(
+          session.failure,
+          "global-ui-state:boot-profile-session",
         );
       }
-    }
-
-    if (signal.aborted || this.state.user != null) {
-      return;
-    }
-
-    try {
-      const authUser = await this.deps.bgModules.auth.getCurrentAuthUser();
-      this.deps.setUserState(null, authUser != null);
-    } catch (error) {
-      if (!signal.aborted) {
-        this.deps.services.logger.error(
-          "Failed to resolve auth session after UI bootstrap user load failure",
-          { error },
-        );
-      }
-      this.deps.setUserState(null, false);
-    }
+      this.deps.setUserState(
+        null,
+        Result.isSuccess(session) && session.success != null,
+      );
+      return false;
+    });
   }
 }

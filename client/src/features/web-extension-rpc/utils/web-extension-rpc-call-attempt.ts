@@ -8,11 +8,17 @@ export const MISSING_RECEIVER_MESSAGE = "could not establish connection";
 
 export class RpcReceiverUnavailableError extends Error {}
 
+// A remote method can describe a broken connection on a healthy RPC port.
+const responseErrors = new WeakSet<Error>();
+export function isRpcResponseError(error: unknown): boolean {
+  return error instanceof Error && responseErrors.has(error);
+}
+
 interface WebExtensionRpcCallAttempt {
   promise: Promise<unknown>;
   /** False when the request provably never left this context. */
   sent: boolean;
-  cleanup: () => void;
+  streaming: () => boolean;
   getNext: () => Promise<IteratorResult<unknown>>;
 }
 
@@ -24,6 +30,8 @@ export function startWebExtensionRpcCallAttempt({
   signal,
   timeoutMs,
   trace,
+  onStreamEnd,
+  onStreamError,
 }: {
   request: RpcRequest;
   attempt: number;
@@ -33,6 +41,8 @@ export function startWebExtensionRpcCallAttempt({
   /** Zero waits without a timeout. */
   timeoutMs: number;
   trace: WebExtensionRpcTraceFn;
+  onStreamEnd: () => void;
+  onStreamError: (error: Error) => void;
 }): WebExtensionRpcCallAttempt {
   const { id, moduleName, methodName } = request;
   trace("attempt:start", {
@@ -69,13 +79,14 @@ export function startWebExtensionRpcCallAttempt({
     return {
       promise: Promise.reject(err),
       sent: false,
-      cleanup: () => {},
+      streaming: () => false,
       getNext: () => Promise.reject(err),
     };
   }
 
   const lastError = chrome.runtime.lastError;
   if (lastError) {
+    port.disconnect();
     trace("attempt:connect-lastError", {
       id,
       moduleName,
@@ -90,7 +101,7 @@ export function startWebExtensionRpcCallAttempt({
     return {
       promise: Promise.reject(err),
       sent: false,
-      cleanup: () => {},
+      streaming: () => false,
       getNext: () => Promise.reject(err),
     };
   }
@@ -103,7 +114,7 @@ export function startWebExtensionRpcCallAttempt({
   });
 
   const queue: unknown[] = [];
-  let blockingResolvers: {
+  const blockingResolvers: {
     resolve: (value: IteratorResult<unknown>) => void;
     reject: (reason?: unknown) => void;
   }[] = [];
@@ -137,15 +148,21 @@ export function startWebExtensionRpcCallAttempt({
         attempt,
         timeoutMs,
       });
-      handleError(
+      const timeout = new Error(
         `RPC call timeout: ${moduleName}.${methodName} (${timeoutMs}ms)`,
       );
+      // Keep the timeout classification local when callers serialize the error.
+      Object.defineProperty(timeout, "code", { value: "ETIMEDOUT" });
+      handleError(timeout);
     }, timeoutMs);
   };
 
   const cleanup = () => {
     clearTimeoutHandler();
     signal?.removeEventListener("abort", onAbort);
+    port.onMessage.removeListener(processMessage);
+    port.onDisconnect.removeListener(onDisconnect);
+    if (resolvedFirst) onStreamEnd();
     trace("attempt:cleanup", {
       id,
       moduleName,
@@ -159,25 +176,13 @@ export function startWebExtensionRpcCallAttempt({
     }
   };
 
-  const handleError = (
-    incomingError:
-      | string
-      | Error
-      | {
-          message: string;
-          errorCode?: string;
-        },
-  ) => {
+  const handleError = (incomingError: string | Error) => {
     if (hasError || isDone) return;
     hasError = true;
     const err =
-      incomingError instanceof Error ||
-      (typeof DOMException !== "undefined" &&
-        incomingError instanceof DOMException)
-        ? incomingError
-        : typeof incomingError === "string"
-          ? new Error(incomingError)
-          : deserializeRpcError(incomingError);
+      typeof incomingError === "string"
+        ? new Error(incomingError)
+        : incomingError;
     error = err;
     trace("attempt:error", {
       id,
@@ -192,13 +197,16 @@ export function startWebExtensionRpcCallAttempt({
       reject(err);
     }
     cleanup();
+    // Once the first chunk resolves the call, subsequent failures cannot
+    // reach the request's rejection handler.
+    if (resolvedFirst && !signal?.aborted) onStreamError(err);
   };
 
   const onAbort = () => {
     handleError(getRpcAbortError(signal));
   };
 
-  port.onDisconnect.addListener(() => {
+  const onDisconnect = () => {
     const disconnectError = chrome.runtime.lastError;
     if (disconnectError) {
       const errorMessage = disconnectError.message || "";
@@ -225,7 +233,8 @@ export function startWebExtensionRpcCallAttempt({
       });
       handleError("Port disconnected unexpectedly");
     }
-  });
+  };
+  port.onDisconnect.addListener(onDisconnect);
 
   let resolvedFirst = false;
   const processMessage = (response: RpcResponse) => {
@@ -244,7 +253,9 @@ export function startWebExtensionRpcCallAttempt({
     });
 
     if (response.error) {
-      handleError(response.error);
+      const remote = deserializeRpcError(response.error);
+      responseErrors.add(remote);
+      handleError(remote);
       return;
     }
 
@@ -323,7 +334,7 @@ export function startWebExtensionRpcCallAttempt({
       return {
         promise: initialPromise,
         sent: false,
-        cleanup,
+        streaming: () => false,
         getNext: () => Promise.reject(error),
       };
     }
@@ -370,7 +381,7 @@ export function startWebExtensionRpcCallAttempt({
   return {
     promise: initialPromise,
     sent,
-    cleanup,
+    streaming: () => resolvedFirst && !isDone && !hasError,
     getNext: () => {
       if (hasError) return Promise.reject(error);
       if (queue.length > 0)

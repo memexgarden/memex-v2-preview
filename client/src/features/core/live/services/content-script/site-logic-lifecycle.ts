@@ -1,7 +1,8 @@
+import type { LogicPluginLifecycle } from "@app/common/features/core/logic/logic";
 import {
-  InitializationCancelledError,
-  type LogicPluginLifecycle,
-} from "@app/common/features/core/logic/logic";
+  startSiteLogicRun,
+  type SiteLogicLifecycleDeps,
+} from "../../content-script/site-logic-run";
 import type { SiteContentScriptServices } from "./types";
 
 /**
@@ -12,19 +13,6 @@ import type { SiteContentScriptServices } from "./types";
 export interface SiteLogicLifecycle {
   initialize(): Promise<void>;
   cleanup(): Promise<void>;
-}
-
-interface SiteLogicLifecycleDeps {
-  /** The site logic that is there now, also after a late load. */
-  getLogics(): LogicPluginLifecycle[];
-  /**
-   * Site logic that loads after the other logic started. `initialize` does not
-   * wait for it, so a failure goes to `onError`.
-   */
-  lateLogic?: {
-    load(): Promise<LogicPluginLifecycle | undefined>;
-    onError(error: unknown): void;
-  };
 }
 
 export function getSiteLogics(
@@ -46,53 +34,19 @@ export function getSiteLogics(
 export function createSiteLogicLifecycle(
   deps: SiteLogicLifecycleDeps,
 ): SiteLogicLifecycle {
-  let currentRun = 0;
-
-  const start = async (logics: LogicPluginLifecycle[]): Promise<void> => {
-    try {
-      await Promise.all(logics.map((logic) => logic.initialize()));
-    } catch (error) {
-      // The owner stopped the site logic during the start.
-      if (!(error instanceof InitializationCancelledError)) {
-        throw error;
-      }
-    }
-  };
-
-  const startLateLogic = async (
-    run: number,
-    load: () => Promise<LogicPluginLifecycle | undefined>,
-  ): Promise<void> => {
-    const logic = await load();
-    if (logic && run === currentRun) {
-      await start([logic]);
-    }
-  };
-
+  let current: ReturnType<typeof startSiteLogicRun> | undefined;
+  let stopped = Promise.resolve();
   return {
-    async initialize() {
-      currentRun += 1;
-      const run = currentRun;
-      const { lateLogic } = deps;
-      if (lateLogic) {
-        void startLateLogic(run, lateLogic.load).catch(lateLogic.onError);
-      }
-      await start(deps.getLogics());
+    initialize() {
+      current ??= startSiteLogicRun(deps, stopped);
+      return current.initialized;
     },
-    async cleanup() {
-      currentRun += 1;
-      const results = await Promise.allSettled(
-        deps.getLogics().map((logic) => logic.cleanup()),
-      );
-      const errors = results.flatMap((result) =>
-        result.status === "rejected" ? [result.reason as unknown] : [],
-      );
-      if (errors.length === 1) {
-        throw errors[0];
+    cleanup() {
+      if (current) {
+        stopped = current.cleanup();
+        current = undefined;
       }
-      if (errors.length > 1) {
-        throw new AggregateError(errors, "Failed to stop the site logic");
-      }
+      return stopped;
     },
   };
 }
