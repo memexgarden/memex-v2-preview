@@ -72,21 +72,15 @@ export class SearchNamedEntityFilterOptionsLogic extends Logic<
             ),
           );
         }
-        const userEntityIds = yield* Effect.tryPromise({
-          try: (signal) =>
-            namedEntities.getUserNamedEntityIds(params.userId, { signal }),
-          catch: (error) => error,
-        });
+        const userEntityIds = yield* namedEntities.getUserNamedEntityIds(
+          params.userId,
+        );
         if (userEntityIds.length === 0) {
           return { options: [], hasMore: false };
         }
-        const matched = yield* Effect.tryPromise({
-          try: (signal) =>
-            qdrantNamedEntities.matchFilterQuery(
-              { query: normalizedQuery, permittedEntityIds: userEntityIds },
-              { signal },
-            ),
-          catch: (error) => error,
+        const matched = yield* qdrantNamedEntities.matchFilterQuery({
+          query: normalizedQuery,
+          permittedEntityIds: userEntityIds,
         });
         if (matched.length === 0) {
           return { options: [], hasMore: false };
@@ -94,18 +88,11 @@ export class SearchNamedEntityFilterOptionsLogic extends Logic<
         matchedEntityIds = matched;
       }
 
-      const rows = yield* Effect.tryPromise({
-        try: (signal) =>
-          namedEntities.getFilterOptions(
-            {
-              userId: params.userId,
-              limit: limit + 1,
-              namedEntityIds: matchedEntityIds,
-              cursor: params.cursor ?? null,
-            },
-            { signal },
-          ),
-        catch: (error) => error,
+      const rows = yield* namedEntities.getFilterOptions({
+        userId: params.userId,
+        limit: limit + 1,
+        namedEntityIds: matchedEntityIds,
+        cursor: params.cursor ?? null,
       });
 
       const options: NamedEntityFilterOption[] = rows

@@ -91,13 +91,9 @@ export function resolveQueryNamedEntitiesEffect(params: {
           return [];
         }
         const aliasLookupStartedAt = Date.now();
-        const matched = yield* Effect.tryPromise({
-          try: () =>
-            qdrantNamedEntities.matchQueryMentions(
-              { mentions, permittedEntityIds },
-              { signal },
-            ),
-          catch: (error) => error,
+        const matched = yield* qdrantNamedEntities.matchQueryMentions({
+          mentions,
+          permittedEntityIds,
         });
         namedEntityLookupTimings.aliasLookupMs =
           Date.now() - aliasLookupStartedAt;

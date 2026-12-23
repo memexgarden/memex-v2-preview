@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntityKind,
   NamedEntityExtractionCertainty,
@@ -9,28 +10,17 @@ import type {
   QdrantNamedEntityCandidateMatch,
 } from "../types";
 
-/** The signal of a caller that no longer needs the result of a read. */
-export interface NamedEntityReadOptions {
-  signal?: AbortSignal;
-}
-
 export interface NamedEntitiesStorageInterface {
-  getUserNamedEntityIds(
-    userId: string,
-    options?: NamedEntityReadOptions,
-  ): Promise<string[]>;
-  getFilterOptions(
-    params: {
-      userId: string;
-      limit: number;
-      namedEntityIds?: string[] | null;
-      cursor?: {
-        associationCount: number;
-        namedEntityId: string;
-      } | null;
-    },
-    options?: NamedEntityReadOptions,
-  ): Promise<NamedEntityFilterOptionRow[]>;
+  getUserNamedEntityIds(userId: string): Effect.Effect<string[], unknown>;
+  getFilterOptions(params: {
+    userId: string;
+    limit: number;
+    namedEntityIds?: string[] | null;
+    cursor?: {
+      associationCount: number;
+      namedEntityId: string;
+    } | null;
+  }): Effect.Effect<NamedEntityFilterOptionRow[], unknown>;
   findCandidatesByAliases(
     normalizedAliases: string[],
   ): Promise<Map<string, NamedEntityCandidateRecord[]>>;
@@ -261,22 +251,16 @@ export interface QdrantNamedEntitiesStorageInterface {
    * least 4 and a trigram similarity of at least 0.45. Results sort by
    * match method, then similarity, then alias.
    */
-  matchQueryMentions(
-    params: {
-      mentions: QdrantNamedEntityMentionInput[];
-      permittedEntityIds: string[];
-      maxCandidatesPerMention?: number;
-    },
-    options?: NamedEntityReadOptions,
-  ): Promise<QdrantNamedEntityCandidateMatch[]>;
-  matchFilterQuery(
-    params: {
-      query: string;
-      permittedEntityIds: string[];
-      limit?: number;
-    },
-    options?: NamedEntityReadOptions,
-  ): Promise<string[]>;
+  matchQueryMentions(params: {
+    mentions: QdrantNamedEntityMentionInput[];
+    permittedEntityIds: string[];
+    maxCandidatesPerMention?: number;
+  }): Effect.Effect<QdrantNamedEntityCandidateMatch[], unknown>;
+  matchFilterQuery(params: {
+    query: string;
+    permittedEntityIds: string[];
+    limit?: number;
+  }): Effect.Effect<string[], unknown>;
 }
 
 export interface QdrantNamedEntityAliasRecord {

@@ -14,10 +14,7 @@ import {
   type QdrantQueryBatchResult,
   type QdrantQueryPoint,
 } from "../utils/qdrant-alias-matching";
-import type {
-  NamedEntityReadOptions,
-  QdrantNamedEntityAliasRecord,
-} from "./types";
+import type { QdrantNamedEntityAliasRecord } from "./types";
 import type {
   QdrantAliasPointPayload,
   QdrantNamedEntityMentionInput,
@@ -332,61 +329,53 @@ export class QdrantNamedEntitiesStorage {
    * least 4 and a trigram similarity of at least 0.45. Results sort by
    * match method, then similarity, then alias.
    */
-  async matchQueryMentions(
-    params: {
-      mentions: QdrantNamedEntityMentionInput[];
-      permittedEntityIds: string[];
-      maxCandidatesPerMention?: number;
-    },
-    options?: NamedEntityReadOptions,
-  ): Promise<QdrantNamedEntityCandidateMatch[]> {
-    const plan = planMentionSearches(params);
-    if (!plan) {
-      return [];
-    }
-    return rankMentionMatches({
-      plan,
-      results: await this.queryBatchRaw(plan.searches, options),
-      maxCandidatesPerMention: params.maxCandidatesPerMention ?? 32,
+  matchQueryMentions(params: {
+    mentions: QdrantNamedEntityMentionInput[];
+    permittedEntityIds: string[];
+    maxCandidatesPerMention?: number;
+  }): Effect.Effect<QdrantNamedEntityCandidateMatch[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const plan = planMentionSearches(params);
+      if (!plan) {
+        return [];
+      }
+      return rankMentionMatches({
+        plan,
+        results: yield* this.queryBatchRaw(plan.searches),
+        maxCandidatesPerMention: params.maxCandidatesPerMention ?? 32,
+      });
     });
   }
 
-  async matchFilterQuery(
-    params: {
-      query: string;
-      permittedEntityIds: string[];
-      limit?: number;
-    },
-    options?: NamedEntityReadOptions,
-  ): Promise<string[]> {
-    const plan = planFilterSearches(params);
-    if (!plan) {
-      return [];
-    }
-    return selectFilterMatches({
-      plan,
-      results: await this.queryBatchRaw(plan.searches, options),
+  matchFilterQuery(params: {
+    query: string;
+    permittedEntityIds: string[];
+    limit?: number;
+  }): Effect.Effect<string[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const plan = planFilterSearches(params);
+      if (!plan) {
+        return [];
+      }
+      return selectFilterMatches({
+        plan,
+        results: yield* this.queryBatchRaw(plan.searches),
+      });
     });
   }
 
-  private async queryBatchRaw(
+  private queryBatchRaw(
     searches: Array<Record<string, unknown>>,
-    options?: NamedEntityReadOptions,
-  ): Promise<QdrantQueryBatchResult[]> {
+  ): Effect.Effect<QdrantQueryBatchResult[], unknown> {
     if (searches.length === 0) {
-      return [];
+      return Effect.succeed([]);
     }
     const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    return (
-      (await runBoundaryEffect(
-        this.requestEffect<QdrantQueryBatchResult[]>(
-          "POST",
-          `${collectionPath}/points/query/batch`,
-          { searches },
-        ),
-        options,
-      )) ?? []
-    );
+    return this.requestEffect<QdrantQueryBatchResult[]>(
+      "POST",
+      `${collectionPath}/points/query/batch`,
+      { searches },
+    ).pipe(Effect.map((results) => results ?? []));
   }
 
   private request<T>(method: string, path: string, body?: unknown): Promise<T> {
