@@ -16,6 +16,14 @@ function getWritableSelectedSharedReferenceCacheKey(
     : undefined;
 }
 
+function isSamePage(saved: ContentEntity, current: ContentEntity | null) {
+  return (
+    current != null &&
+    (current.id === saved.id ||
+      (saved.external_id != null && current.external_id === saved.external_id))
+  );
+}
+
 /**
  * Saves the content of the active editor as a new or edited note: as a
  * reply of an annotation, into the writable shared source, or as the
@@ -41,9 +49,8 @@ export async function saveNotesListNote(
     saveAsPrivate?: boolean;
   },
 ): Promise<AnnotationEntity["id"] | undefined> {
-  const contentEntity = core.resolveContentEntity(
-    core.getInputs().contentEntityId,
-  );
+  const { contentEntityId } = core.getInputs();
+  const contentEntity = core.resolveContentEntity(contentEntityId);
 
   if (!contentEntity) {
     throw new Error("No content data found");
@@ -147,14 +154,6 @@ export async function saveNotesListNote(
         ...(props.saveAsPrivate === true ? { private: true } : {}),
       },
     );
-    if (sharedResourceIdForSave != null) {
-      core.setState({
-        selectedSource: {
-          type: "sharedResource",
-          sharedResourceId: sharedResourceIdForSave,
-        },
-      });
-    }
   } else {
     // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
     await core.deps.globalLogic.saveNoteToPage(
@@ -166,6 +165,20 @@ export async function saveNotesListNote(
     );
   }
   if (core.getSignal().aborted) return noteId;
+  const currentId = core.getInputs().contentEntityId;
+  if (currentId !== contentEntityId) {
+    const current = core.resolveContentEntity(currentId);
+    if (!isSamePage(contentEntity, current)) return noteId;
+    // The first save can give the page a new ID, which resets the selection.
+    if (sharedResourceIdForSave != null) {
+      core.setState({
+        selectedSource: {
+          type: "sharedResource",
+          sharedResourceId: sharedResourceIdForSave,
+        },
+      });
+    }
+  }
   core.deps.globalLogic.setActiveEditorId(null);
 
   const editor = core.deps.globalLogic.getEditor(DEFAULT_NOTES_EDITOR_ID);

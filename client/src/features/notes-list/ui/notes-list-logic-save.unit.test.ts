@@ -220,6 +220,59 @@ describe("NotesListLogic note save", () => {
   });
 });
 
+it.each([
+  ["another page", { contentEntityId: "page-2" }],
+  ["another source", {}],
+])("keeps %s selected when a shared save finishes", async (_change, change) => {
+  const { logic, globalLogic, initialInputs } = await setupSave({
+    sourceContext: { sharedResourceId: "shared-1" },
+    sources: [buildSharedSource("shared-1")],
+  });
+  const gate = Promise.withResolvers<void>();
+  globalLogic.saveNoteToPage.mockImplementation(() => gate.promise);
+  const saving = logic.saveNote({});
+  await vi.waitFor(() => expect(globalLogic.saveNoteToPage).toHaveBeenCalled());
+  logic.receiveInputs({
+    ...initialInputs,
+    ...change,
+    sourceContext: undefined,
+  });
+  await logic.selectMyNotes();
+  globalLogic.setActiveEditorId.mockClear();
+  gate.resolve();
+  await saving;
+  expect(logic.state.selectedSource).toEqual({ type: "my" });
+  expect(globalLogic.setActiveEditorId).toHaveBeenCalledTimes(
+    "contentEntityId" in change ? 0 : 1,
+  );
+});
+
+it("keeps the shared source when a save gives the page a new ID", async () => {
+  const page = { ...savedPage, external_id: "x" } as ContentEntity;
+  const { logic, globalLogic, globalState, initialInputs } = await setupSave({
+    page,
+    sourceContext: { sharedResourceId: "shared-1" },
+    sources: [buildSharedSource("shared-1")],
+  });
+  globalLogic.saveNoteToPage.mockImplementation(async () => {
+    globalState.contentEntities = {
+      "saved-page": { ...page, id: "saved-page" },
+    };
+    logic.receiveInputs({
+      ...initialInputs,
+      contentEntityId: "saved-page",
+      sourceContext: undefined,
+    });
+    await logic.selectMyNotes();
+  });
+  await logic.saveNote({});
+  expect(logic.state.selectedSource).toEqual({
+    type: "sharedResource",
+    sharedResourceId: "shared-1",
+  });
+  expect(globalLogic.setActiveEditorId).toHaveBeenLastCalledWith(null);
+});
+
 describe("NotesListLogic unsaved notes retry", () => {
   it("saves the unsaved notes again and marks the saved notes", async () => {
     const { logic, globalLogic } = await setupNotesListLogicTest();
