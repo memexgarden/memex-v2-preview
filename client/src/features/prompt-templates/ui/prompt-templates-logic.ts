@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { DEFAULT_PROMPTS } from "../utils/default-prompts";
@@ -147,14 +148,13 @@ export class PromptTemplatesLogic extends Logic<
       ({ id }) => id !== templateId,
     );
 
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("deleteTemplate", async () => {
-      this.templateWriteVersion += 1;
-      this.setTemplates(nextTemplates);
+    await this.executeTask("deleteTemplate", () => {
       let restoreTemplates = previousTemplates;
       let mirrorSyncFailed = false;
-      try {
-        await deleteStoredTemplate(this.deps.bgModules, {
+      return Effect.suspend(() => {
+        this.templateWriteVersion += 1;
+        this.setTemplates(nextTemplates);
+        return deleteStoredTemplate(this.deps.bgModules, {
           target,
           nextTemplates,
           collectionId,
@@ -168,29 +168,40 @@ export class PromptTemplatesLogic extends Logic<
             mirrorSyncFailed = failed;
           },
         });
-        if (!signal.aborted && this.state.editingId === templateId) {
-          this.closeEditor();
-        }
-      } catch (error) {
-        if (!signal.aborted) {
-          this.setTemplates(restoreTemplates);
-          if (
-            restoreTemplates !== previousTemplates &&
-            this.state.editingId === templateId
-          ) {
-            this.setState({ editingId: restoreTemplates[0].id });
-          }
-        }
-        reportTemplateError(this.deps.bgModules, {
-          operation: "delete-template",
-          title: "Could not delete prompt template",
-          error,
-          signal,
-        });
-        throw error;
-      } finally {
-        if (!signal.aborted && mirrorSyncFailed) showMirrorRefreshError();
-      }
+      }).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            if (!signal.aborted && this.state.editingId === templateId) {
+              this.closeEditor();
+            }
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted) {
+              this.setTemplates(restoreTemplates);
+              if (
+                restoreTemplates !== previousTemplates &&
+                this.state.editingId === templateId
+              ) {
+                this.setState({ editingId: restoreTemplates[0].id });
+              }
+            }
+            reportTemplateError(this.deps.bgModules, {
+              operation: "delete-template",
+              title: "Could not delete prompt template",
+              error,
+              signal,
+            });
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!signal.aborted && mirrorSyncFailed) showMirrorRefreshError();
+          }),
+        ),
+        Effect.uninterruptible,
+      );
     });
   }
 
@@ -234,62 +245,81 @@ export class PromptTemplatesLogic extends Logic<
 
   private async loadTemplates() {
     const signal = this.signal;
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("templatesLoad", async () => {
-      try {
-        const stored =
-          await this.deps.bgModules.promptTemplates.getPromptTemplates({
+    await this.executeTask("templatesLoad", () =>
+      Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.promptTemplates.getPromptTemplates({
             collectionId: this.collectionId,
-          });
-        if (signal.aborted) return;
-        this.setTemplates(
-          stored === null
-            ? buildDefaultTemplates(
-                this.currentInputs.promptTemplateDefaults ?? DEFAULT_PROMPTS,
-                this.collectionId,
-              )
-            : sortTemplates(stored),
-          "success",
-        );
-        if (stored != null && stored.length > 0) {
-          void this.syncTemplatesFromStorage();
-        }
-      } catch (error) {
-        reportTemplateError(this.deps.bgModules, {
-          operation: "load-templates",
-          error,
-          signal,
-        });
-        throw error;
-      }
-    });
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap((stored) =>
+          Effect.try({
+            try: () => this.showLoadedTemplates(stored),
+            catch: (error) => error,
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            reportTemplateError(this.deps.bgModules, {
+              operation: "load-templates",
+              error,
+              signal,
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  private showLoadedTemplates(stored: PromptTemplate[] | null): void {
+    this.setTemplates(
+      stored === null
+        ? buildDefaultTemplates(
+            this.currentInputs.promptTemplateDefaults ?? DEFAULT_PROMPTS,
+            this.collectionId,
+          )
+        : sortTemplates(stored),
+      "success",
+    );
+    if (stored != null && stored.length > 0) {
+      void this.syncTemplatesFromStorage();
+    }
   }
 
   private async syncTemplatesFromStorage() {
     if (!this.canWriteTemplates()) return;
     const signal = this.signal;
     const writeVersion = this.templateWriteVersion;
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("templatesSync", async () => {
-      try {
-        const synced =
-          await this.deps.bgModules.promptTemplates.syncPromptTemplates({
+    await this.executeTask("templatesSync", () =>
+      Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.promptTemplates.syncPromptTemplates({
             collectionId: this.collectionId,
-          });
-        if (signal.aborted || writeVersion !== this.templateWriteVersion) {
-          return;
-        }
-        this.setTemplates(sortTemplates(synced), "success");
-      } catch (error) {
-        reportTemplateError(this.deps.bgModules, {
-          operation: "sync-templates",
-          title: "Could not refresh prompt templates",
-          error,
-          signal,
-        });
-        throw error;
-      }
-    });
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap((synced) =>
+          Effect.try({
+            try: () => {
+              if (writeVersion !== this.templateWriteVersion) return;
+              this.setTemplates(sortTemplates(synced), "success");
+            },
+            catch: (error) => error,
+          }),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            reportTemplateError(this.deps.bgModules, {
+              operation: "sync-templates",
+              title: "Could not refresh prompt templates",
+              error,
+              signal,
+            }),
+          ),
+        ),
+      ),
+    );
   }
 
   private canWriteTemplates(): boolean {
@@ -304,31 +334,38 @@ export class PromptTemplatesLogic extends Logic<
     const previousTemplates = this.state.templates;
     const templatesToSave = assignStoredTemplateIds(sortTemplates(templates));
     let saved = false;
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("saveTemplates", async () => {
-      this.templateWriteVersion += 1;
-      this.setTemplates(templatesToSave);
-      try {
-        const result =
-          await this.deps.bgModules.promptTemplates.savePromptTemplate(
+    await this.executeTask("saveTemplates", () =>
+      Effect.tryPromise({
+        try: () => {
+          this.templateWriteVersion += 1;
+          this.setTemplates(templatesToSave);
+          return this.deps.bgModules.promptTemplates.savePromptTemplate(
             templatesToSave,
             { collectionId: this.collectionId },
           );
-        saved = true;
-        if (!signal.aborted && result === "sync-failed") {
-          showMirrorRefreshError();
-        }
-      } catch (error) {
-        if (!signal.aborted) this.setTemplates(previousTemplates);
-        reportTemplateError(this.deps.bgModules, {
-          operation: "save-templates",
-          title: "Could not save prompt templates",
-          error,
-          signal,
-        });
-        throw error;
-      }
-    });
+        },
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((result) => {
+          saved = true;
+          if (!signal.aborted && result === "sync-failed") {
+            showMirrorRefreshError();
+          }
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted) this.setTemplates(previousTemplates);
+            reportTemplateError(this.deps.bgModules, {
+              operation: "save-templates",
+              title: "Could not save prompt templates",
+              error,
+              signal,
+            });
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
     return saved;
   }
 
@@ -373,29 +410,38 @@ export class PromptTemplatesLogic extends Logic<
   async saveEditingTemplate() {
     const { editingId, draft } = this.state;
     if (!editingId || !draft || !this.canWriteTemplates()) return;
-    const signal = this.signal;
 
-    // oxlint-disable-next-line stack/effect-factory -- this split only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("saveEditing", async () => {
-      const template = this.state.templates.find((t) => t.id === editingId);
-      const changes = getDraftTemplateFields(draft);
-      if (template) {
-        const saved = await this.updateTemplate({
-          ...template,
-          ...changes,
-          thinkingLevel: draft.thinkingLevel ?? undefined,
-        });
-        if (!saved) throw new Error("Could not save prompt template");
-      } else {
-        await this.createTemplate({
-          ...changes,
-          thinkingLevel: draft.thinkingLevel,
-        });
-      }
-      if (!signal.aborted && this.state.editingId === editingId) {
-        this.closeEditor();
-      }
+    await this.executeTask("saveEditing", () =>
+      Effect.tryPromise({
+        try: () => this.saveDraft(editingId, draft),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map(() => {
+          if (this.state.editingId === editingId) this.closeEditor();
+        }),
+      ),
+    );
+  }
+
+  private async saveDraft(
+    editingId: string,
+    draft: PromptTemplateDraft,
+  ): Promise<void> {
+    const template = this.state.templates.find((t) => t.id === editingId);
+    const changes = getDraftTemplateFields(draft);
+    if (!template) {
+      await this.createTemplate({
+        ...changes,
+        thinkingLevel: draft.thinkingLevel,
+      });
+      return;
+    }
+    const saved = await this.updateTemplate({
+      ...template,
+      ...changes,
+      thinkingLevel: draft.thinkingLevel ?? undefined,
     });
+    if (!saved) throw new Error("Could not save prompt template");
   }
 
   async toggleTemplateFavorite(templateId: string): Promise<void> {
