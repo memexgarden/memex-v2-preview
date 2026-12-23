@@ -3,6 +3,7 @@ import type {
   AssemblyAIServiceInterface,
   CloudFunctionServiceInterface,
   EdgeRuntimeServiceInterface,
+  WorkOwnershipServiceInterface,
   SafeOutboundRequestServiceInterface,
 } from "./services/types";
 import type { XCredentialSetupServiceInterface } from "../twitter/services/types";
@@ -137,6 +138,7 @@ export interface BackendServicesModules extends CoreServices {
   runtimeConfig: RuntimeConfig;
   edgeRuntime: EdgeRuntimeServiceInterface;
   contentEmbeddingConcurrency: ContentEmbeddingConcurrency;
+  workOwnership: WorkOwnershipServiceInterface;
   crypto: CryptoServiceInterface;
   backendSentry: BackendSentryServiceInterface;
   xCredentialSetup: XCredentialSetupServiceInterface;

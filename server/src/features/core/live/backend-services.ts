@@ -45,6 +45,7 @@ import {
   createPdfIngestionRunnerService,
   createSaveContentBulkImportRunnerService,
 } from "./create-worker-runner-services";
+import { getSharedWorkOwnershipService } from "./work-ownership";
 import { EmojiDataService } from "../../emoji-data/services/emoji-data-service";
 import { BlogService } from "../../blog/services/blog-service";
 import { KindleClippingsService } from "../../kindle-clippings/services/kindle-clippings-service";
@@ -286,6 +287,7 @@ export function createBackendServices(options?: {
     contentEmbeddingConcurrency: parseContentEmbeddingConcurrency(
       getEnv("CONTENT_EMBEDDING_CONCURRENCY"),
     ),
+    workOwnership: getSharedWorkOwnershipService(backendSentry),
     crypto: new CryptoService(globalThis.crypto),
     backendSentry,
     xCredentialSetup: new XCredentialSetupService({
