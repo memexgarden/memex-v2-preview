@@ -42,8 +42,12 @@ export interface NotesListOperationCore {
   getPublicTokenForNotesLoad: () => string | null | undefined;
   hasCachedSelectedSharedNotes: (sharedResourceId: string) => boolean;
   requests: NotesListRequests;
-  /** The public token whose newest shared source was selected. */
-  sharedSourceSelection: { initializedPublicToken: string | null };
+  sharedSourceSelection: {
+    /** The public token whose newest shared source was selected. */
+    initializedPublicToken: string | null;
+    /** Counts the choices of the reader, not the resets of a new page. */
+    readerChoices: number;
+  };
   /** The author sets whose profiles are loaded or loading. */
   requestedAuthorProfileKeys: Set<string>;
   /** Runs one notes export after the other. */

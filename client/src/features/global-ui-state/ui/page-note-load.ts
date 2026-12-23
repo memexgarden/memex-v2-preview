@@ -62,26 +62,6 @@ export function loadPageNoteSourcesEffect(
   });
 }
 
-/** Promise facade for legacy Promise-based callers. */
-export function loadPageNoteSources(
-  policy: PageNoteLoad | undefined,
-  read: (scope: "own" | "shared") => Promise<ContentReferences>,
-  mergeOwn: (references: ContentReferences) => void,
-  mergeShared: (references: ContentReferences) => void,
-): Promise<PageNoteSources | undefined> {
-  return Effect.runPromise(
-    loadPageNoteSourcesEffect(
-      policy,
-      (scope) =>
-        Effect.tryPromise({
-          try: () => read(scope),
-          catch: (error) => error,
-        }),
-      mergeOwn,
-      mergeShared,
-    ),
-  );
-}
 export function combinePageNotes(
   ownReferences: ContentReferences,
   sharedReferences: ContentReferences,

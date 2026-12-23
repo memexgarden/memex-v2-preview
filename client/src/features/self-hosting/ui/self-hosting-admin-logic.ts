@@ -113,6 +113,7 @@ export class SelfHostingAdminLogic extends Logic<
   }
   private refreshRequest = new LatestRequest(this.signal);
   private stopPolling: (() => void) | null = null;
+  private runningRefreshTimer: number | null = null;
   private releaseBackupsHold: (() => void) | null = null;
   private lastBackupsLoadError: string | null = null;
 
@@ -193,6 +194,7 @@ export class SelfHostingAdminLogic extends Logic<
   protected async onInitialize(): Promise<void> {
     this.refreshRequest = new LatestRequest(this.signal);
     this.registerCleanup(() => {
+      this.clearRunningRefreshTimer();
       this.releaseBackupsHold?.();
       this.releaseBackupsHold = null;
     });
@@ -209,6 +211,18 @@ export class SelfHostingAdminLogic extends Logic<
       previous.auth !== this.currentInputs.auth ||
       previous.runtime.publicOrigin !== this.runtime.publicOrigin
     ) {
+      if (previous.runtime.publicOrigin !== this.runtime.publicOrigin) {
+        this.setState({
+          status: null,
+          loading: true,
+          editingBackups: false,
+          backupRunning: false,
+          backupFailure: null,
+          activeAction: null,
+          error: null,
+          notice: null,
+        });
+      }
       this.showCachedBackups();
       this.holdBackups();
       this.startPolling();
@@ -243,51 +257,28 @@ export class SelfHostingAdminLogic extends Logic<
     });
   }
 
+  private clearRunningRefreshTimer(): void {
+    if (this.runningRefreshTimer !== null) {
+      window.clearTimeout(this.runningRefreshTimer);
+      this.runningRefreshTimer = null;
+    }
+  }
+
   /** Loads now and every 30 seconds; a new start resets the interval. */
   private startPolling(): void {
     this.stopPolling?.();
+    this.clearRunningRefreshTimer();
     void this.refresh({ refreshBackups: false });
     const timer = window.setInterval(
       () => void this.refresh(),
       REFRESH_INTERVAL_MS,
     );
-    this.stopPolling = this.registerCleanup(() => window.clearInterval(timer));
-  }
-
-  request = async <T>(pathname: string, init?: RequestInit): Promise<T> => {
-    const ownerSignal = this.signal;
-    const method = init?.method?.toUpperCase() ?? "GET";
-    const signal =
-      method === "GET" || method === "HEAD"
-        ? init?.signal
-          ? combineSignals(ownerSignal, init.signal)
-          : ownerSignal
-        : undefined;
-    const session = await this.currentInputs.auth.refreshIdToken();
-    signal?.throwIfAborted();
-    const response = await fetch(`${this.runtime.publicOrigin}${pathname}`, {
-      ...init,
-      signal,
-      headers: {
-        accept: "application/json",
-        Authorization: `Bearer ${session.accessToken}`,
-        ...(init?.body ? { "Content-Type": "application/json" } : {}),
-        ...init?.headers,
-      },
+    this.stopPolling = this.registerCleanup(() => {
+      window.clearInterval(timer);
+      this.clearRunningRefreshTimer();
+      this.stopPolling = null;
     });
-    const body = (await response.json().catch((error: unknown) => {
-      if (signal?.aborted) throw error;
-      return null;
-    })) as {
-      message?: string;
-    } | null;
-    if (!response.ok) {
-      throw new Error(
-        body?.message ?? `The server returned HTTP ${response.status}`,
-      );
-    }
-    return body as T;
-  };
+  }
 
   private requestEffect<T>(
     pathname: string,
@@ -295,20 +286,49 @@ export class SelfHostingAdminLogic extends Logic<
   ): Effect.Effect<T, unknown> {
     const method = init?.method?.toUpperCase() ?? "GET";
     const isRead = method === "GET" || method === "HEAD";
-    const effect = Effect.tryPromise({
-      try: (requestSignal) =>
-        this.request<T>(
-          pathname,
-          isRead
-            ? {
-                ...init,
-                signal: init?.signal
-                  ? combineSignals(init.signal, requestSignal)
-                  : requestSignal,
-              }
-            : init,
+    const effect = Effect.gen({ self: this }, function* () {
+      const ownerSignal = this.signal;
+      const readSignal = !isRead
+        ? undefined
+        : init?.signal
+          ? combineSignals(ownerSignal, init.signal)
+          : ownerSignal;
+      // Read before the wait, so an accepted write stays with its instance.
+      const { auth, runtime } = this.currentInputs;
+      const session = yield* Effect.tryPromise({
+        try: () => auth.refreshIdToken(),
+        catch: (error) => error,
+      });
+      const response = yield* Effect.tryPromise({
+        try: (requestSignal) =>
+          fetch(`${runtime.publicOrigin}${pathname}`, {
+            ...init,
+            signal: readSignal && combineSignals(readSignal, requestSignal),
+            headers: {
+              accept: "application/json",
+              Authorization: `Bearer ${session.accessToken}`,
+              ...(init?.body ? { "Content-Type": "application/json" } : {}),
+              ...init?.headers,
+            },
+          }),
+        catch: (error) => error,
+      });
+      const body = (yield* Effect.tryPromise({
+        try: () => response.json() as Promise<unknown>,
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) =>
+          readSignal?.aborted ? Effect.fail(error) : Effect.succeed(null),
         ),
-      catch: (error) => error,
+      )) as { message?: string } | null;
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(
+            body?.message ?? `The server returned HTTP ${response.status}`,
+          ),
+        );
+      }
+      return body as T;
     });
     return isRead ? effect : Effect.uninterruptible(effect);
   }
@@ -320,26 +340,33 @@ export class SelfHostingAdminLogic extends Logic<
     operation: () => Effect.Effect<string, unknown>,
   ): Promise<void> => {
     const signal = this.signal;
+    const publicOrigin = this.runtime.publicOrigin;
     return this.executeTask(task, () =>
       Effect.gen({ self: this }, function* () {
         this.setActiveAction(action);
         this.setError(null);
         this.setNotice(null);
         const notice = yield* operation();
-        if (signal.aborted) return;
+        if (signal.aborted || this.runtime.publicOrigin !== publicOrigin) {
+          return;
+        }
         this.setNotice({ action, message: notice });
         yield* Effect.promise(() => this.refresh());
       }).pipe(
         Effect.tapError((caught) =>
           Effect.sync(() => {
-            if (signal.aborted) return;
+            if (signal.aborted || this.runtime.publicOrigin !== publicOrigin) {
+              return;
+            }
             const message = this.captureError(caught, action);
             this.setError({ action, message });
           }),
         ),
         Effect.ensuring(
           Effect.sync(() => {
-            if (!signal.aborted) this.setActiveAction(null);
+            if (!signal.aborted && this.runtime.publicOrigin === publicOrigin) {
+              this.setActiveAction(null);
+            }
           }),
         ),
       ),
@@ -499,8 +526,10 @@ export class SelfHostingAdminLogic extends Logic<
         backupRunning,
         backupFailure: latestBackupFailure(operations),
       });
+      this.clearRunningRefreshTimer();
       if (backupRunning) {
-        window.setTimeout(() => {
+        this.runningRefreshTimer = window.setTimeout(() => {
+          this.runningRefreshTimer = null;
           if (!signal.aborted) void this.refresh();
         }, RUNNING_REFRESH_MS);
       }

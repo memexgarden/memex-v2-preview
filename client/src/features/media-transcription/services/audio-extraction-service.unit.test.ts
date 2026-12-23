@@ -2,6 +2,7 @@
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
+import type { VideoMetadata } from "@app/common/features/media-transcription/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { TestPermissionsService } from "@/features/permissions/services/test-service";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
@@ -15,6 +16,7 @@ import { AudioExtractionService } from "./audio-extraction-service";
 function setup() {
   const transport = new DirectRpcTransport();
   const permissions = new TestPermissionsService();
+  const logger = new MemoryLoggerService();
   const unregister = createRpcServer(transport, {
     permissions: {
       events: new EventEmitter<unknown>(),
@@ -25,7 +27,7 @@ function setup() {
   });
   const service = new AudioExtractionService({
     bgModules: createRpcClient<BackgroundModuleRemoteInterfaces>(transport),
-    logger: new MemoryLoggerService(),
+    logger,
   });
   vi.stubGlobal("fetch", async () => new Response(new Blob()));
   onTestFinished(() => {
@@ -36,7 +38,7 @@ function setup() {
   const owner = new AbortController();
   const video = document.createElement("video");
   video.src = "blob:" + document.URL;
-  return { service, video, owner };
+  return { service, video, owner, logger };
 }
 
 it("closes the decoder on cancellation before the platform returns audio", async () => {
@@ -126,4 +128,17 @@ it("preserves the decoder failure as the cause and closes once", async () => {
   expect(error).toBeInstanceOf(Error);
   if (error instanceof Error) expect(error.cause).toBe(failure);
   expect(close).toHaveBeenCalledOnce();
+});
+
+it("uses the page's video source when the video has no post ID", async () => {
+  const { service, video, logger } = setup();
+  video.src = "https://video.twimg.com/ext_tw_video/clip.mp4";
+  const metadata = { host_content_type: "twitter-tweet" } as VideoMetadata;
+
+  await expect(
+    Effect.runPromise(service.getServerTranscriptionUrl(video, metadata)),
+  ).resolves.toBe(video.src);
+  expect(logger.entries).toMatchObject([
+    { level: "warn", message: "Failed to fetch Twitter video URL" },
+  ]);
 });

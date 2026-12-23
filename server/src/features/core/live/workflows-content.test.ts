@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import type { ImagesStorageInterface } from "~/features/images/storage/types";
 import type { FunctionHandlerDeps } from "../handlers/types";
@@ -199,6 +200,7 @@ describe("workflows that save through the request", () => {
       createSignedImageUploadUrl: async () => ({ signedUrl: "", token: "" }),
       getTransformedImageUrl: () => "http://storage.test/image",
       downloadImageAsset: async () => null,
+      downloadImageAssetEffect: () => Effect.succeed(null),
       getContentEntity: async () => null,
       upsertContentEntity: async ({ id, userId }) => {
         steps.push(["entity", id, userId]);
