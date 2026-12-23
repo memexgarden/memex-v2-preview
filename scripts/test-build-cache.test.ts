@@ -282,7 +282,49 @@ describe("the workflow and the action of the test build", () => {
       workflow,
       /\n {4}name: Browser tests and live start \(\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\)\n/,
     );
-    assert.match(workflow, /\n {4}name: CI passed\n/);
+    assert.match(
+      workflow,
+      /\n {4}name: \$\{\{ .* && 'Ignored label' \|\| 'CI passed' \}\}\n/,
+    );
+  });
+
+  test("only remote drafts run CI and unrelated labels cannot replace a result", () => {
+    const ignored =
+      "github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit')";
+    const optedIn =
+      "contains(github.event.pull_request.labels.*.name, 'remote-babysit')";
+    const eligible =
+      "(github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || " +
+      optedIn +
+      ")";
+    assert.match(workflow, /\blabeled,?\s*\]/);
+    assert.ok(
+      workflow.includes("run-name: ${{ " + ignored + " && 'Ignored label'"),
+    );
+    assert.ok(workflow.includes(optedIn + " && 'Draft CI')"));
+    assert.ok(workflow.includes("group: ${{ " + ignored + " && github.run_id"));
+    assert.ok(
+      workflow.includes(optedIn + " && 'draft-ci' || 'draft') || 'ready'"),
+    );
+    assert.ok(
+      workflow.includes(
+        "name: ${{ " + ignored + " && 'Ignored label' || 'CI passed'",
+      ),
+    );
+    const jobBody = (job: string) =>
+      workflow.split("\n  " + job + ":\n")[1]!.split(/\n {2}\w+:/)[0]!;
+    for (const job of ["plan", "checks", "performance", "passed"]) {
+      assert.ok(jobBody(job).includes(eligible), job);
+    }
+    assert.ok(workflow.includes("if: ${{ always() && " + eligible));
+    for (const job of ["scripts", "build", "tests", "browser"]) {
+      const block = jobBody(job);
+      assert.doesNotMatch(block, /!github\.event\.pull_request\.draft/);
+      assert.match(block, /needs: \[?plan/);
+      if (block.includes("!cancelled()")) {
+        assert.match(block, /needs\.plan\.result == 'success'/);
+      }
+    }
   });
 
   test("the build job calls the action with the key of the plan job", () => {

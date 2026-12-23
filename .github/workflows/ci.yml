@@ -1,36 +1,35 @@
 name: CI
+run-name: ${{ github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit') && 'Ignored label' || (github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'remote-babysit') && 'Draft CI') || format('CI for {0}', github.ref) }}
 
-# Ready pull requests and pushes to develop and main share checks.
 on:
   push:
     branches: [main, develop]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types:
+      [
+        opened,
+        synchronize,
+        reopened,
+        ready_for_review,
+        converted_to_draft,
+        labeled,
+      ]
 
 permissions:
   contents: read
 
 concurrency:
-  # Separate draft and ready groups so a late draft synchronize webhook from
-  # `pr:ship` pushing right before `gh pr ready` never cancels the ready run.
-  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
+  # Ignore unrelated labels without cancelling a draft or ready run.
+  # A late unlabelled push must not cancel the run started by the label.
+  group: ${{ github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit') && github.run_id || 'ci' }}-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft && (contains(github.event.pull_request.labels.*.name, 'remote-babysit') && 'draft-ci' || 'draft') || 'ready' }}
   cancel-in-progress: true
 
-# Each job runs on GitHub's runners, or on the runners that the variable
-# CI_RUNNER names. A private memexgarden repository sets it to `railway`, the
-# label of self-hosted runners of memexgarden/ci-runner. A public one uses
-# GitHub's runners. Jobs on the `railway` runners share a disk, so no job of
-# this file may get a secret or token that can write.
-# docs/agents/ci.md (Runners) has the details.
-#
-# Each job does its own setup. `build` makes the backend and web build once for
-# the tests, the browser checks and the live start.
-# A push to `main` has no pull request, so the draft condition is true there.
-# To run every job without caches, re-run all jobs of the run.
+# A private repository can use shared runners. Keep all tokens read-only
+# and secrets out of these jobs. See docs/agents/ci.md for runner selection.
 jobs:
   plan:
     name: Find a passed run of the same files
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     # A push to `main` reads the list of caches, and a PR checks recent browser runs.
@@ -147,7 +146,7 @@ jobs:
 
   checks:
     name: Checks
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
@@ -173,7 +172,7 @@ jobs:
   scripts:
     name: Script tests
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.scripts-passed != 'true' }}
+    if: ${{ needs.plan.outputs.scripts-passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -197,7 +196,7 @@ jobs:
   build:
     name: Build the test backend
     needs: plan
-    if: ${{ !github.event.pull_request.draft && needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.passed != 'true' || needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+    if: ${{ needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.passed != 'true' || needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -222,7 +221,7 @@ jobs:
   tests:
     name: Tests ${{ matrix.shard }} of 2
     needs: [plan, build]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
@@ -265,7 +264,7 @@ jobs:
   browser:
     name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})
     needs: [plan, build]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
@@ -335,16 +334,10 @@ jobs:
           path: .live-start-passed
           key: ${{ needs.plan.outputs.live-start-key }}
 
-  # The dashboard rendering benchmark of testing/performance.project.mjs, when
-  # a rendering input changed. `pr:check` uses the same selection. An invalid
-  # run, a layout error or an incompatible baseline fails the job. REVIEW flags
-  # are notes: on Linux, unchanged inputs give other counts than the Apple
-  # Silicon baseline. docs/agents/testing.md (Rendering benchmark) has the rest.
-  # Ubuntu 24.04 on a GitHub runner, because the Playwright of the benchmark
-  # cannot install its Chromium on newer images.
+  # The benchmark's Playwright version needs Ubuntu 24.04 for Chromium.
   performance:
     name: Rendering benchmark
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -357,15 +350,12 @@ jobs:
       - name: Run the benchmark
         uses: ./.github/actions/rendering-benchmark
 
-  # GitHub counts a skipped job as passed for a required check, and blocks
-  # merging draft pull requests natively. On ready pull requests and pushes to
-  # `main`, this job aggregates readiness and verifies every skip had a passed
-  # input-hash marker from `plan`. The benchmark has no marker and skips only
-  # on `main`.
+  # A skipped job can satisfy a required check. Give unrelated label
+  # events a different name so they cannot replace the real result.
   passed:
-    name: CI passed
+    name: ${{ github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit') && 'Ignored label' || 'CI passed' }}
     needs: [plan, checks, scripts, build, tests, browser, performance]
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ always() && (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
