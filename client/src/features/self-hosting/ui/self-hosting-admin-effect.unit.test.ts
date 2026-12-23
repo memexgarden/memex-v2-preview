@@ -289,3 +289,39 @@ describe("BackendProfilesPageLogic polling teardown, profile switch, and Rule W"
     expect(statusCalls).toBe(1);
   });
 });
+
+describe("malformed answers of an older server", () => {
+  it("shows and reports an error for performance settings without a catalogue", async () => {
+    (globalThis as Record<string, unknown>)[MEMEX_RUNTIME_CONFIG_GLOBAL] =
+      RUNTIME_A;
+    const captureError = vi.fn();
+    const logic = new PerformanceCardLogic({
+      bgModules: { errorHandling: { events: { emitDetached: captureError } } },
+      adminUpdate: { getPerformance: async () => ({}) },
+      initialInputs: {
+        auth: { refreshIdToken: async () => ({ accessToken: "token-1" }) },
+      },
+    } as never);
+    await logic.initialize();
+    expect(logic.state.loadState).toBe("error");
+    expect(logic.state.loadError).not.toBeNull();
+    expect(captureError).toHaveBeenCalledTimes(1);
+    await logic.cleanup();
+  });
+
+  it("ends the update check with an error for a prompt without a state", async () => {
+    const error = vi.fn();
+    const logic = new SelfHostingUpdateOverlayLogic({
+      logger: { error },
+      adminUpdate: { check: async () => ({}) },
+      initialInputs: {
+        auth: { refreshIdToken: async () => ({ accessToken: "token-1" }) },
+        runtime: RUNTIME_A,
+      },
+    } as never);
+    await logic.initialize();
+    expect(logic.state.refreshState).toBe("error");
+    expect(error).toHaveBeenCalledTimes(1);
+    await logic.cleanup();
+  });
+});

@@ -99,17 +99,21 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      this.setState({
-        visible:
-          prompt.state.updateAvailable &&
-          prompt.release != null &&
-          !prompt.dismissed,
-        release: prompt.release,
-        installedVersion: prompt.state.installedVersion,
-        autoUpdates: prompt.preferences.autoUpdates,
-        updateError: null,
-        continueError: null,
-        refreshState: "success",
+      yield* Effect.try({
+        try: () =>
+          this.setState({
+            visible:
+              prompt.state.updateAvailable &&
+              prompt.release != null &&
+              !prompt.dismissed,
+            release: prompt.release,
+            installedVersion: prompt.state.installedVersion,
+            autoUpdates: prompt.preferences.autoUpdates,
+            updateError: null,
+            continueError: null,
+            refreshState: "success",
+          }),
+        catch: (error) => error,
       });
     }).pipe(
       Effect.tapError((error) =>

@@ -130,22 +130,27 @@ export class MigrationStatusBannerLogic extends Logic<
       if (signal.aborted || !this.connected) {
         return;
       }
-      const status =
-        "status" in result
-          ? (result.status as SelfServeMigrationStatus | null)
-          : null;
-      const visible = status != null && status.dismissedAt == null;
-      if (!status || status.dismissedAt) {
-        clearV1MigrationStarted();
-      } else {
-        markV1MigrationStarted(status);
-      }
-      this.setState({
-        status: visible ? status : null,
-        refreshState: "success",
+      yield* Effect.try({
+        try: () => {
+          const status =
+            "status" in result
+              ? (result.status as SelfServeMigrationStatus | null)
+              : null;
+          const visible = status != null && status.dismissedAt == null;
+          if (!status || status.dismissedAt) {
+            clearV1MigrationStarted();
+          } else {
+            markV1MigrationStarted(status);
+          }
+          this.setState({
+            status: visible ? status : null,
+            refreshState: "success",
+          });
+          this.currentInputs.onVisibilityChange(visible);
+          this.syncPolling(visible ? status : null);
+        },
+        catch: (error) => error,
       });
-      this.currentInputs.onVisibilityChange(visible);
-      this.syncPolling(visible ? status : null);
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {

@@ -160,3 +160,42 @@ describe("MigrationWizardLogic Rule W survival", () => {
     expect(captureError).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("answers and callbacks that throw", () => {
+  it("shows a refresh error when the banner gets no status object", async () => {
+    const logic = new MigrationStatusBannerLogic({
+      auth: { getSelfServeMigrationStatus: async () => null },
+      initialInputs: { onVisibilityChange: vi.fn() },
+    } as never);
+    await logic.initialize();
+    expect(logic.state.refreshState).toBe("error");
+    await expect(logic.refresh()).rejects.toThrow(TypeError);
+    await logic.cleanup();
+  });
+
+  it("shows and reports an error when the migration start gives no object", async () => {
+    const { logic, captureError } = createWizard({
+      startSelfServeMigration: async () => null,
+    });
+    await logic.initialize();
+    await logic.handleV2AuthSuccess();
+    expect(logic.state.step).toBe("error");
+    expect(captureError).toHaveBeenCalledTimes(1);
+    await logic.cleanup();
+  });
+
+  it("reports a navigation that throws and rejects the action", async () => {
+    const { logic, navigate, captureError } = createWizard({
+      getCurrentUser: async () => null,
+    });
+    navigate.mockImplementation(() => {
+      throw new Error("Navigation failed");
+    });
+    await logic.initialize();
+    await expect(logic.continueToProduct()).rejects.toThrow(
+      "Navigation failed",
+    );
+    expect(captureError).toHaveBeenCalledTimes(1);
+    await logic.cleanup();
+  });
+});

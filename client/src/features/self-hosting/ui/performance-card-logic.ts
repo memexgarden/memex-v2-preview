@@ -241,7 +241,10 @@ export class PerformanceCardLogic extends Logic<
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      this.applyLoadedResponse(response, true);
+      yield* Effect.try({
+        try: () => this.applyLoadedResponse(response, true),
+        catch: (error) => error,
+      });
       this.setState({ loadState: "success" });
     }).pipe(
       Effect.tapError((error) =>
@@ -474,7 +477,10 @@ export class PerformanceCardLogic extends Logic<
           catch: (error) => error,
         });
         if (this.signal.aborted) return;
-        this.applyLoadedResponse(response, true);
+        yield* Effect.try({
+          try: () => this.applyLoadedResponse(response, true),
+          catch: (error) => error,
+        });
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
@@ -601,7 +607,10 @@ export class PerformanceCardLogic extends Logic<
       if (signal.aborted) return;
       const finishedNow =
         this.state.pending !== null && response.pending === null;
-      this.applyLoadedResponse(response, finishedNow);
+      yield* Effect.try({
+        try: () => this.applyLoadedResponse(response, finishedNow),
+        catch: (error) => error,
+      });
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {

@@ -122,7 +122,11 @@ export class MigrationWizardLogic extends Logic<
 
       const auth = yield* this.getLegacyAuthSessionEffect();
       if (signal.aborted) return;
-      if (auth.hasUser()) {
+      const hasV1User = yield* Effect.try({
+        try: () => auth.hasUser(),
+        catch: (error) => error,
+      });
+      if (hasV1User) {
         yield* this.handleVerifiedV1SessionEffect(signal);
         return;
       }
@@ -265,7 +269,7 @@ export class MigrationWizardLogic extends Logic<
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      if (!("preflight" in result)) {
+      if (!result || !("preflight" in result)) {
         return yield* Effect.fail(
           new Error("V1 account verification returned an invalid result."),
         );
@@ -333,7 +337,7 @@ export class MigrationWizardLogic extends Logic<
               }),
             catch: (error) => error,
           });
-          if (!("status" in started)) {
+          if (!started || !("status" in started)) {
             return yield* Effect.fail(
               new Error("Migration start returned an invalid result."),
             );
@@ -377,8 +381,11 @@ export class MigrationWizardLogic extends Logic<
           try: () => this.deps.bgModules.auth.signOut(),
           catch: (error) => error,
         });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the last step of the sign-out, so it runs after the wizard closes.
-        this.deps.globalLogic.clearWebsiteAuthentication();
+        yield* Effect.try({
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the last step of the sign-out, so it runs after the wizard closes.
+          try: () => this.deps.globalLogic.clearWebsiteAuthentication(),
+          catch: (error) => error,
+        });
         if (!this.signal.aborted) {
           this.setState({ step: "v2-auth" });
         }
@@ -445,7 +452,10 @@ export class MigrationWizardLogic extends Logic<
         user?.onboardingPath?.status === "in_progress"
           ? "/get-started"
           : "/dashboard";
-      this.currentInputs.navigate(nextPath, { replace: true });
+      yield* Effect.try({
+        try: () => this.currentInputs.navigate(nextPath, { replace: true }),
+        catch: (error) => error,
+      });
     });
   }
 
