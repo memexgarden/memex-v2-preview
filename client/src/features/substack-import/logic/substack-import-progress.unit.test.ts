@@ -138,3 +138,47 @@ it("finishes an RPC import when a paid post cannot be opened", async () => {
     errorClass: "yellow",
   });
 });
+
+const paidPost = "https://on.substack.com/p/paid";
+const paidPostParser: SubstackBrowserParser = {
+  getPublicationUrl: (url) => new URL(url).origin,
+  isPostUrl: () => false,
+  verifySubstackPublication: async () => ({
+    ok: true,
+    publicationUrl: input.url,
+  }),
+  scrapeSubstackArtifacts: async () => ({
+    publicationUrl: input.url,
+    mode: "backfill",
+    totalUrls: 1,
+    attempted: 1,
+    saved: 0,
+    skipped: [{ url: paidPost, reason: "premium_or_inaccessible" }],
+    artifacts: [],
+  }),
+  artifactFromHtml: () => {
+    throw new Error("Post could not be parsed");
+  },
+};
+
+it.each([
+  { label: "address", url: "example", error: "Invalid URL" },
+  { label: "paid post", url: input.url, error: "Post could not be parsed" },
+])(
+  "ends an import with an error when the parser throws on its $label",
+  async ({ url, error }) => {
+    const { browserService, logic } = setup(async () => paidPostParser);
+    vi.spyOn(browserService, "hasHostPermission").mockResolvedValue(true);
+    vi.spyOn(browserService, "extractHtmlFromPopup").mockResolvedValue(
+      "<html></html>",
+    );
+    await logic.initialize();
+
+    expect(await logic.importFromUrl({ url })).toMatchObject({
+      status: "error",
+      lastError: expect.stringContaining(error),
+    });
+    expect((await logic.getStatus()).status).toBe("error");
+    expect((await logic.importFromUrl({ url })).status).toBe("error");
+  },
+);

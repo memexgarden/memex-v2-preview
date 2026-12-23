@@ -145,8 +145,11 @@ export class LoginCompleteOverlayLogic extends Logic<
           catch: (error) => error,
         });
         if (displayMode !== "popup")
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the overlay closes before the owner records the submitted sync.
-          onFirstSyncStarted?.({ marketplaceDomain, syncsPerDay });
+          yield* Effect.try({
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the overlay closes before the owner records the submitted sync.
+            try: () => onFirstSyncStarted?.({ marketplaceDomain, syncsPerDay }),
+            catch: (error) => error,
+          });
         yield* Effect.tryPromise({
           try: () =>
             forceKindleImportSync({

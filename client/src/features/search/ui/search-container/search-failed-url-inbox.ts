@@ -143,17 +143,23 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
 
     const request = <A>(run: () => Promise<A>) =>
       Effect.tryPromise({ try: run, catch: (error) => error });
+    const attempt = <A>(run: () => A) =>
+      Effect.try({ try: run, catch: (error) => error });
     return Effect.runPromise(
       Effect.gen(function* () {
         if (!isUuidString(params.id)) {
-          const trigger =
-            ctx.deps.globalLogic.getPendingUrlImportTrigger(params.id) ??
-            "add-content";
-          ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(params.id);
-          ctx.merges().removePendingSearchEntriesForUrl(params.url);
-          ctx.merges().removePendingSearchEntryResult({
-            id: params.id,
-            url: params.url,
+          const trigger = yield* attempt(() => {
+            const pendingTrigger =
+              ctx.deps.globalLogic.getPendingUrlImportTrigger(params.id);
+            ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(
+              params.id,
+            );
+            ctx.merges().removePendingSearchEntriesForUrl(params.url);
+            ctx.merges().removePendingSearchEntryResult({
+              id: params.id,
+              url: params.url,
+            });
+            return pendingTrigger ?? "add-content";
           });
           yield* request(() =>
             ctx.deps.globalLogic.importDashboardUrls({
@@ -170,12 +176,14 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
           }),
         );
         if (ctx.deps.globalLogic.state.user?.id !== userId) return;
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared cache gets the imported item also when the page has closed.
-        ctx.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
-        ctx.merges().removePendingSearchEntriesForUrl(params.url);
-        ctx.merges().removePendingSearchEntryResult({
-          id: params.id,
-          url: params.url,
+        yield* attempt(() => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared cache gets the imported item also when the page has closed.
+          ctx.deps.globalLogic.addContentEntitiesToCache([importedEntity]);
+          ctx.merges().removePendingSearchEntriesForUrl(params.url);
+          ctx.merges().removePendingSearchEntryResult({
+            id: params.id,
+            url: params.url,
+          });
         });
         yield* request(() =>
           ctx.recordUrlIngestionSuccess({

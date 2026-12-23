@@ -82,6 +82,8 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
     const signal = this.signal;
     const request = <A>(run: () => Promise<A>) =>
       Effect.tryPromise({ try: run, catch: (error) => error });
+    const attempt = <A>(run: () => A) =>
+      Effect.try({ try: run, catch: (error) => error });
     await this.executeTask("save", () =>
       Effect.gen({ self: this }, function* () {
         const dashboardImport = yield* request(() =>
@@ -99,14 +101,16 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
           }),
         );
 
-        inputs.uiContext.globalLogic.addContentEntitiesAndReferencesToCache({
-          entities: preparedImport.contentEntities,
-          referencesByContentEntityId:
-            preparedImport.referencesByContentEntityId,
+        const skippedBooksMessage = yield* attempt(() => {
+          inputs.uiContext.globalLogic.addContentEntitiesAndReferencesToCache({
+            entities: preparedImport.contentEntities,
+            referencesByContentEntityId:
+              preparedImport.referencesByContentEntityId,
+          });
+          return dashboardImport.formatSkippedBooksMessage(
+            preparedImport.skippedBooks,
+          );
         });
-        const skippedBooksMessage = dashboardImport.formatSkippedBooksMessage(
-          preparedImport.skippedBooks,
-        );
         if (skippedBooksMessage) {
           this.emitMessage("yellow", skippedBooksMessage);
         }
@@ -130,12 +134,14 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             }),
           ),
         );
-        inputs.uiContext.globalLogic.addContentEntitiesToCache(
-          dashboardImport.updateDashboardImportContentEntitySaveState({
-            contentEntitiesById:
-              inputs.uiContext.globalLogic.state.contentEntities,
-            importContentEntityIds: preparedImport.importContentEntityIds,
-          }),
+        yield* attempt(() =>
+          inputs.uiContext.globalLogic.addContentEntitiesToCache(
+            dashboardImport.updateDashboardImportContentEntitySaveState({
+              contentEntitiesById:
+                inputs.uiContext.globalLogic.state.contentEntities,
+              importContentEntityIds: preparedImport.importContentEntityIds,
+            }),
+          ),
         );
         yield* request(() =>
           inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
@@ -144,7 +150,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
         );
         if (signal.aborted) return;
         this.emitMessage("green", "Imported Kindle clippings into Memex.");
-        inputs.onClose();
+        yield* attempt(() => inputs.onClose());
       }).pipe(
         Effect.mapError((error) => {
           this.submittedAt = undefined;

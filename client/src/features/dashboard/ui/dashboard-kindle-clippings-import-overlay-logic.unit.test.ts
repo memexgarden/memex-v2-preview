@@ -6,7 +6,7 @@ type LogicInputs = ConstructorParameters<
 >[0]["initialInputs"];
 
 /** An overlay on a parsed clippings file. `finishSave` ends the save. */
-function setup() {
+function setup(readSavedBooks: () => unknown[] = () => []) {
   let finishSave = () => {};
   const steps: string[] = [];
   const saveLastManualImportStartedAt = vi.fn(async () => {});
@@ -14,7 +14,10 @@ function setup() {
   const onClose = vi.fn();
   const uiContext = {
     events: { emitDetached },
-    bgModules: { kindleClippingsTool: { saveLastManualImportStartedAt } },
+    bgModules: {
+      errorHandling: { events: { emitDetached: vi.fn() } },
+      kindleClippingsTool: { saveLastManualImportStartedAt },
+    },
     globalLogic: {
       state: { contentEntities: {} },
       addContentEntitiesAndReferencesToCache: () => {},
@@ -36,7 +39,7 @@ function setup() {
               steps.push("save");
               finishSave = resolve;
             }),
-          updateDashboardImportContentEntitySaveState: () => [],
+          updateDashboardImportContentEntitySaveState: readSavedBooks,
         }),
       },
     },
@@ -108,4 +111,32 @@ it("does not submit the same clippings import again after a restart", async () =
   await second;
   expect(overlay.steps.filter((step) => step === "save")).toHaveLength(1);
   expect(overlay.saveLastManualImportStartedAt).toHaveBeenCalledTimes(1);
+});
+
+it("shows the error and allows a retry when the saved books cannot be read", async () => {
+  const overlay = setup(() => {
+    throw new Error("A saved book has no content");
+  });
+  await overlay.logic.initialize();
+  for (const saves of [1, 2]) {
+    const imported = overlay.logic.handleImport();
+    await vi.waitFor(() =>
+      expect(overlay.steps.filter((step) => step === "save")).toHaveLength(
+        saves,
+      ),
+    );
+    overlay.finishSave();
+    await imported;
+  }
+
+  expect(overlay.logic.state).toMatchObject({
+    saveState: "error",
+    saveError: "A saved book has no content",
+  });
+  expect(overlay.emitDetached).toHaveBeenLastCalledWith({
+    type: "showError",
+    errorCategory: "red",
+    message: "A saved book has no content",
+  });
+  expect(overlay.onClose).not.toHaveBeenCalled();
 });

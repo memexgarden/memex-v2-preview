@@ -239,6 +239,8 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
   ): Effect.Effect<SubstackImportBackgroundState, unknown> {
     const request = <A>(run: () => Promise<A>) =>
       Effect.tryPromise({ try: run, catch: (error) => error });
+    const parse = <A>(run: () => A) =>
+      Effect.try({ try: run, catch: (error) => error });
     return Effect.gen({ self: this }, function* () {
       const url = input.url.trim();
       this.setImportState({
@@ -252,7 +254,9 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
       const substack2markdown = yield* request(() =>
         this.loadSubstack2Markdown(),
       );
-      const publicationUrl = substack2markdown.getPublicationUrl(url);
+      const publicationUrl = yield* parse(() =>
+        substack2markdown.getPublicationUrl(url),
+      );
       yield* request(() => this.ensureHostPermission(publicationUrl));
       const verification = yield* request(() =>
         substack2markdown.verifySubstackPublication({
@@ -273,7 +277,7 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
 
       const mode =
         input.mode ??
-        (substack2markdown.isPostUrl(url)
+        ((yield* parse(() => substack2markdown.isPostUrl(url)))
           ? "single-post"
           : input.since
             ? "delta"
@@ -346,10 +350,9 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
         }
         const html = popup.success;
         const artifact = html
-          ? substack2markdown.artifactFromHtml({
-              html,
-              url: skipped.url,
-            })
+          ? yield* parse(() =>
+              substack2markdown.artifactFromHtml({ html, url: skipped.url }),
+            )
           : null;
         if (!artifact) continue;
         if ((yield* this.currentOwner()) !== this.owner)
