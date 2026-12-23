@@ -1,5 +1,8 @@
 import { Effect } from "effect";
-import { runCloudFunctionTask } from "../utils/cloud-function-task";
+import {
+  runCloudFunctionTask,
+  runCloudFunctionWarmUp,
+} from "../utils/cloud-function-task";
 import type { MemexAuthSession } from "@/features/auth/types";
 import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
@@ -603,7 +606,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       captureError: true,
     });
 
-  async warmUpFunction<Name extends CloudFunctionName>(
+  warmUpFunction<Name extends CloudFunctionName>(
     name: Name,
     input: CloudFunctionMap[Name]["input"],
     options?: {
@@ -611,36 +614,47 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       timeoutMs?: number;
     },
   ): Promise<void> {
-    const timeoutMs = options?.timeoutMs ?? 5_000;
-    if (options?.signal?.aborted) {
-      return;
-    }
-    const controller = new AbortController();
-    const onParentAbort = () => controller.abort();
-    options?.signal?.addEventListener("abort", onParentAbort, {
-      once: true,
+    return runCloudFunctionWarmUp({
+      name,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+      task: () => this.warmUpFunctionEffect(name, input, options?.signal),
     });
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    try {
+  }
+
+  private warmUpFunctionEffect<Name extends CloudFunctionName>(
+    name: Name,
+    input: CloudFunctionMap[Name]["input"],
+    callerSignal?: AbortSignal,
+  ) {
+    return Effect.gen({ self: this }, function* () {
       const accessToken =
         name === "stream-search"
-          ? await this.resolveStreamAccessToken()
+          ? yield* Effect.tryPromise({
+              try: () => this.resolveStreamAccessToken(),
+              catch: (error) => error,
+            })
           : undefined;
-      if (controller.signal.aborted) return;
-      const { error } = await this.invokeFunctionViaDirectFetch(name, input, {
-        accessToken,
-        signal: controller.signal,
+      const { error } = yield* Effect.tryPromise({
+        try: (requestSignal) =>
+          this.invokeFunctionViaDirectFetch(name, input, {
+            accessToken,
+            signal: requestSignal,
+          }),
+        catch: (error) => error,
       });
-      if (error && !options?.signal?.aborted) {
-        throw await normalizeFunctionInvokeError(
-          error,
-          name,
-          this.getResponseErrorDeps(),
-        );
+      if (error && !callerSignal?.aborted) {
+        const normalized = yield* Effect.tryPromise({
+          try: () =>
+            normalizeFunctionInvokeError(
+              error,
+              name,
+              this.getResponseErrorDeps(callerSignal),
+            ),
+          catch: (failure) => failure,
+        });
+        return yield* Effect.fail(normalized);
       }
-    } finally {
-      clearTimeout(timeout);
-      options?.signal?.removeEventListener("abort", onParentAbort);
-    }
+    });
   }
 }
