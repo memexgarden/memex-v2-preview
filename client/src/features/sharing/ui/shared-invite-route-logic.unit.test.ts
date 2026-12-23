@@ -102,4 +102,20 @@ describe("SharedInviteRouteLogic", () => {
 
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it("reports an anonymous claim that fails after the page closed", async () => {
+    const { logic, auth, navigate, captureError } = createLogic();
+    const claim = Promise.withResolvers<never>();
+    auth.ensureAnonymousUserForSharedInvite.mockReturnValueOnce(claim.promise);
+    await logic.initialize();
+    await vi.waitFor(() =>
+      expect(auth.ensureAnonymousUserForSharedInvite).toHaveBeenCalled(),
+    );
+
+    await logic.cleanup();
+    claim.reject(new Error("offline"));
+
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledTimes(1));
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

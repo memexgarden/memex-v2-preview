@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
@@ -26,6 +27,57 @@ export interface OAuthConnectorConsentLogicDependencies {
   authorizationRequest: OAuthAuthorizationRequest;
   accessDeniedRedirectUrl: string;
   assignLocation: (url: string) => void;
+}
+
+/**
+ * Rule W: the person approved the connector, so the grant finishes also when
+ * the page closes. Gives the address that continues in the connector.
+ */
+function grantAuthorization({
+  auth,
+  oauthRelay,
+  endpoint,
+  authorizationRequest,
+}: Pick<
+  OAuthConnectorConsentLogicDependencies,
+  "auth" | "oauthRelay" | "endpoint" | "authorizationRequest"
+>): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const session = yield* Effect.tryPromise({
+      try: () => auth.refreshIdToken(),
+      catch: (error) => error,
+    });
+    const response = yield* Effect.tryPromise({
+      try: () =>
+        oauthRelay.authorize({
+          endpoint,
+          accessToken: session.accessToken,
+          authorizationRequest,
+        }),
+      catch: (error) => error,
+    });
+    const payload = yield* Effect.promise(
+      () =>
+        response.json().catch(() => null) as Promise<{
+          redirectTo?: string;
+          error?: string;
+          error_description?: string;
+        } | null>,
+    );
+    if (!response.ok) {
+      return yield* Effect.fail(
+        new Error(
+          payload?.error_description ??
+            payload?.error ??
+            "Authorization failed.",
+        ),
+      );
+    }
+    if (!payload?.redirectTo) {
+      return yield* Effect.fail(new Error("Missing redirect target."));
+    }
+    return payload.redirectTo;
+  }).pipe(Effect.uninterruptible);
 }
 
 export class OAuthConnectorConsentLogic extends Logic<
@@ -125,48 +177,39 @@ export class OAuthConnectorConsentLogic extends Logic<
       return;
     }
     const { signal } = this;
-    const { oauthRelay, endpoint, authorizationRequest, assignLocation } =
-      this.currentInputs;
-    await this.executeTask("authorize", async () => {
-      try {
-        const session = await this.deps.auth.refreshIdToken();
-        const response = await oauthRelay.authorize({
-          endpoint,
-          accessToken: session.accessToken,
-          authorizationRequest,
-        });
-        const payload = (await response.json().catch(() => null)) as {
-          redirectTo?: string;
-          error?: string;
-          error_description?: string;
-        } | null;
-
-        if (!response.ok) {
-          throw new Error(
-            payload?.error_description ??
-              payload?.error ??
-              "Authorization failed.",
-          );
-        }
-        if (!payload?.redirectTo) {
-          throw new Error("Missing redirect target.");
-        }
-
-        if (signal.aborted) return;
-        assignLocation(payload.redirectTo);
-      } catch (error) {
-        this.deps.errorHandling?.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "oauth connector consent",
-            errorClass: "red",
-          },
-        });
-        throw new Error(error instanceof Error ? error.message : "Try again.");
-      }
+    const { assignLocation } = this.currentInputs;
+    const grant = grantAuthorization({
+      auth: this.deps.auth,
+      ...this.currentInputs,
     });
+    await this.executeTask("authorize", () =>
+      Effect.gen(function* () {
+        const redirectTo = yield* grant;
+        if (signal.aborted) return;
+        yield* Effect.try({
+          try: () => assignLocation(redirectTo),
+          catch: (error) => error,
+        });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.reportAuthorizeFailure(error)),
+        ),
+        Effect.mapError(
+          (error) =>
+            new Error(error instanceof Error ? error.message : "Try again."),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
+
+  private reportAuthorizeFailure(error: unknown): void {
+    this.deps.errorHandling?.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "oauth connector consent", errorClass: "red" },
+    });
+  }
 
   cancel = (): void => {
     this.currentInputs.assignLocation(
