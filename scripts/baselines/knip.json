@@ -551,11 +551,6 @@
         "registerTestBackgroundTaskTracker": {}
       }
     },
-    "server/src/features/core/tests/index.ts": {
-      "unlisted": {
-        "@supabase/realtime-js": {}
-      }
-    },
     "server/src/features/core/tests/mocks.ts": {
       "files": {
         "server/src/features/core/tests/mocks.ts": {}
