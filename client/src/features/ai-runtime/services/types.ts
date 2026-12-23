@@ -104,6 +104,7 @@ export interface AiRuntimeServiceInterface {
   deleteConnection(connectionId: string): Promise<void>;
   getTaskPreference(
     taskKind: AiRuntimeTaskKind,
+    options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeTaskPreference | null>;
   updateTaskPreference(
     taskKind: AiRuntimeTaskKind,

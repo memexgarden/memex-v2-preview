@@ -365,13 +365,17 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
 
   async getTaskPreference(
     taskKind: AiRuntimeTaskKind,
+    options: AiRuntimeClientOptions = {},
   ): Promise<AiRuntimeTaskPreference | null> {
     if (!isProviderRuntimeEnabled()) {
       return null;
     }
     const body = await this.jsonRequest<{
       preference?: AiRuntimeTaskPreference | null;
-    }>(`/preferences/${encodeURIComponent(taskKind)}`, { method: "GET" });
+    }>(`/preferences/${encodeURIComponent(taskKind)}`, {
+      method: "GET",
+      signal: options.signal,
+    });
     return body.preference ?? null;
   }
 
