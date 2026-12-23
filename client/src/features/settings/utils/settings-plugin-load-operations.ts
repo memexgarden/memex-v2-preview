@@ -17,8 +17,16 @@ export async function loadXSyncStatus({
   signal: AbortSignal;
   setState(update: Pick<SettingsGlobalLogicPluginState, "xSyncStatus">): void;
 }): Promise<void> {
-  const owner = deps.getUser()?.id;
-  const active = () => !signal.aborted && deps.getUser()?.id === owner;
+  // A content script starts this read before the profile loads. Then the
+  // account of the auth read owns the result.
+  const profileId = deps.getUser()?.id;
+  let owner = profileId;
+  const active = () => {
+    const current = deps.getUser()?.id;
+    return (
+      !signal.aborted && (current ? !owner || current === owner : !profileId)
+    );
+  };
   if (!active()) return;
   const result = await runTask({
     deps,
@@ -35,7 +43,8 @@ export async function loadXSyncStatus({
           setState({ xSyncStatus: { state: "signed-out" } });
           return;
         }
-        if (owner && owner !== user.uid) return;
+        owner ??= user.uid;
+        if (owner !== user.uid || !active()) return;
         const { status } = yield* Effect.tryPromise({
           try: () => deps.settings.manageXSync({ action: "status" }),
           catch: (error) => error,
@@ -48,7 +57,7 @@ export async function loadXSyncStatus({
   });
   if (
     signal.aborted ||
-    deps.getUser()?.id !== owner ||
+    !active() ||
     result.kind === "success" ||
     result.kind === "interrupted"
   )
