@@ -1,9 +1,9 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import type { TaskState } from "@app/common/features/core/logic/logic";
 import { Logic } from "@app/common/features/core/logic/logic";
-import {
-  AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
-  createProviderRuntimeModelSelectionValue,
-} from "@app/common/features/ai-runtime/types";
-import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { configureGrokPlugin } from "./configure-grok-plugin";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
@@ -49,6 +49,12 @@ interface AgentPluginSetupLogicDependencies {
 }
 
 export interface AgentPluginSetupLogicState {
+  codeState: TaskState;
+  codeError: string | null;
+  launchState: TaskState;
+  launchError: string | null;
+  loginState: TaskState;
+  loginError: string | null;
   selectedAgentPlugin: AgentPluginId | null;
   step: AgentPluginSetupStep;
   connectionState: AgentPluginConnectionState;
@@ -72,8 +78,9 @@ export class AgentPluginSetupLogic extends Logic<
   },
   AgentPluginSetupLogicState
 > {
-  private authAttemptId = 0;
-  private pluginInstallAttemptId = 0;
+  private readonly auth = new LatestRequest(() => this.signal);
+  private readonly install = new LatestRequest(() => this.signal);
+  private authSignal = this.signal;
   private activeSubscriptionOperation: ProviderSubscriptionConnectionOperation | null =
     null;
 
@@ -90,6 +97,12 @@ export class AgentPluginSetupLogic extends Logic<
     super({
       deps,
       initialState: {
+        codeState: "pristine",
+        codeError: null,
+        loginState: "pristine",
+        loginError: null,
+        launchState: "pristine",
+        launchError: null,
         selectedAgentPlugin,
         step: connectionEstablished
           ? "choose-destination"
@@ -111,6 +124,14 @@ export class AgentPluginSetupLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
+    let owner = this.currentUser?.id;
+    this.registerCleanup(
+      this.currentInputs.context.globalLogic.subscribe(() => {
+        if (owner === this.currentUser?.id) return;
+        owner = this.currentUser?.id;
+        this.resetSelection();
+      }),
+    );
     if (
       this.currentInputs.initialAgentPlugin &&
       !this.currentInputs.initialAgentConnectionEstablished
@@ -121,7 +142,7 @@ export class AgentPluginSetupLogic extends Logic<
 
   protected async onCleanup(): Promise<void> {
     this.cancelActiveOAuth();
-    this.pluginInstallAttemptId += 1;
+    this.install.cancel();
   }
 
   private get currentUser(): CurrentUser | null {
@@ -138,58 +159,66 @@ export class AgentPluginSetupLogic extends Logic<
     this.beginOAuth(selectedAgentPlugin);
   };
 
+  private report(error: unknown, context: string): void {
+    this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "yellow" },
+    });
+  }
+
   continueSubscriptionLogin = async (): Promise<void> => {
     const ceremony = this.state.subscriptionCeremony;
     if (
       !ceremony?.verificationUrl ||
-      (!ceremony.userCode && ceremony.provider !== "claude")
-    ) {
+      (!ceremony.userCode && ceremony.provider !== "claude") ||
+      this.state.loginState === "running"
+    )
       return;
-    }
 
-    const attemptId = this.authAttemptId;
-    const copyPromise =
+    const signal = this.authSignal;
+    // `window.open` uses the click's activation, so the copy must start first.
+    const copied =
       ceremony.provider !== "claude" && ceremony.userCode
         ? copyTextToClipboard(
             this.currentInputs.context.services.clipboard,
             ceremony.userCode,
           )
         : Promise.resolve();
+    // The task reports a failed copy, but it can stop before it waits for one.
+    copied.catch(() => undefined);
     const loginWindow = window.open("about:blank", "_blank");
-    if (!loginWindow) {
-      await copyPromise.catch(() => undefined);
-      this.setState({
-        connectionState: "error",
-        connectionError: "Allow pop-ups for Memex, then press Continue again.",
-      });
-      return;
+    if (loginWindow) loginWindow.opener = null;
+    const url = ceremony.verificationUrl;
+    await this.executeTask("login", () =>
+      Effect.gen({ self: this }, function* () {
+        yield* Effect.tryPromise({
+          try: () => copied,
+          catch: (error) => error,
+        });
+        if (signal.aborted || !loginWindow) return;
+        loginWindow.location.replace(url);
+        this.setState({
+          step: "oauth-waiting",
+          connectionState: "connecting",
+          connectionError: null,
+        });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.report(error, "agent-plugin-setup-login")),
+        ),
+      ),
+    );
+    if (signal.aborted || this.state.loginState === "error" || !loginWindow) {
+      loginWindow?.close();
+      if (!signal.aborted)
+        this.setState({
+          connectionState: "error",
+          connectionError: !loginWindow
+            ? "Allow pop-ups for Memex, then press Continue again."
+            : "The code could not be copied automatically. Copy the code above, then try again.",
+        });
     }
-    loginWindow.opener = null;
-
-    try {
-      await copyPromise;
-    } catch {
-      loginWindow.close();
-      if (!this.isCurrentAuthAttempt(attemptId)) return;
-      this.setState({
-        connectionState: "error",
-        connectionError:
-          "The code could not be copied automatically. Copy the code above, then try again.",
-      });
-      return;
-    }
-
-    if (!this.isCurrentAuthAttempt(attemptId)) {
-      loginWindow.close();
-      return;
-    }
-
-    loginWindow.location.replace(ceremony.verificationUrl);
-    this.setState({
-      step: "oauth-waiting",
-      connectionState: "connecting",
-      connectionError: null,
-    });
   };
 
   setClaudeAuthorizationCode = (claudeAuthorizationCode: string): void => {
@@ -208,41 +237,44 @@ export class AgentPluginSetupLogic extends Logic<
       return;
     }
 
-    const attemptId = this.authAttemptId;
+    const signal = this.authSignal;
+    const operation = this.activeSubscriptionOperation;
+    const { aiExecutions } = this.currentInputs.context.bgModules;
     this.setState({
       claudeCodeSubmissionState: "submitting",
       connectionError: null,
     });
-    try {
-      await this.currentInputs.context.bgModules.aiExecutions.submitSubscriptionCode(
-        ceremony.id,
-        code,
-      );
-      if (!this.isCurrentAuthAttempt(attemptId)) return;
+    await this.executeTask("code", () =>
+      Effect.tryPromise({
+        try: () => aiExecutions.submitSubscriptionCode(ceremony.id, code),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.report(error, "agent-plugin-setup-submit-code");
+            if (signal.aborted) operation?.cancel();
+            else
+              this.setState({
+                claudeCodeSubmissionState: "idle",
+                connectionError:
+                  error instanceof Error ? error.message : String(error),
+              });
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
+    if (!signal.aborted && this.state.codeState === "success") {
       this.setState({
         claudeAuthorizationCode: "",
         claudeCodeSubmissionState: "submitted",
-      });
-    } catch (error) {
-      if (this.signal.aborted || attemptId !== this.authAttemptId) return;
-      this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "agent-plugin-setup-submit-code",
-          errorClass: "yellow",
-        },
-      });
-      this.setState({
-        claudeCodeSubmissionState: "idle",
-        connectionError: error instanceof Error ? error.message : String(error),
       });
     }
   };
 
   resetSelection = (): void => {
     this.cancelActiveOAuth();
-    this.pluginInstallAttemptId += 1;
+    this.install.cancel();
     this.setState({
       selectedAgentPlugin: null,
       step: "select-provider",
@@ -255,8 +287,10 @@ export class AgentPluginSetupLogic extends Logic<
   };
 
   returnToDestinationSelection = (): void => {
-    this.pluginInstallAttemptId += 1;
+    this.auth.cancel();
+    this.install.cancel();
     this.setState({
+      launchState: "pristine",
       step: "choose-destination",
       connectionState: "idle",
       connectionError: null,
@@ -275,7 +309,8 @@ export class AgentPluginSetupLogic extends Logic<
     const selectedAgentPlugin = this.state.selectedAgentPlugin;
     if (!selectedAgentPlugin) return;
 
-    this.pluginInstallAttemptId += 1;
+    this.auth.cancel();
+    this.install.cancel();
     this.finishSetup(selectedAgentPlugin);
   };
 
@@ -289,9 +324,10 @@ export class AgentPluginSetupLogic extends Logic<
 
   private beginOAuth(selectedAgentPlugin: AgentPluginId): void {
     this.cancelActiveOAuth();
-    this.pluginInstallAttemptId += 1;
+    this.install.cancel();
 
-    const attemptId = this.authAttemptId;
+    const signal = this.auth.start();
+    this.authSignal = signal;
     this.setState({
       selectedAgentPlugin,
       step: "oauth-code",
@@ -301,29 +337,37 @@ export class AgentPluginSetupLogic extends Logic<
       claudeAuthorizationCode: "",
       claudeCodeSubmissionState: "idle",
     });
-    void this.connectAgentPluginInBackground(selectedAgentPlugin, attemptId);
+    void this.connectAgentPluginInBackground(selectedAgentPlugin, signal);
   }
 
   private cancelActiveOAuth(): void {
-    this.authAttemptId += 1;
-    this.activeSubscriptionOperation?.cancel();
+    this.auth.cancel();
+    if (this.state.claudeCodeSubmissionState === "idle")
+      this.activeSubscriptionOperation?.cancel();
     this.activeSubscriptionOperation = null;
-  }
-
-  private isCurrentAuthAttempt(attemptId: number): boolean {
-    return !this.signal.aborted && attemptId === this.authAttemptId;
+    this.setState({
+      codeState: "pristine",
+      loginState: "pristine",
+      launchState: "pristine",
+    });
   }
 
   private startExternalPluginInstall(
     destination: ExternalAgentLaunchTarget["destination"],
   ): void {
     const selectedAgentPlugin = this.state.selectedAgentPlugin;
-    const target = this.getSelectedExternalAgentLaunchTarget(destination);
-    const installUrl =
-      destination === "web"
-        ? this.getSelectedAgentPluginWebInstallUrl()
-        : this.getSelectedAgentPluginInstallDeepLink();
-    if (!selectedAgentPlugin || !installUrl || !target) return;
+    const prompt = getAgentPluginInstallPrompt(selectedAgentPlugin);
+    if (
+      !selectedAgentPlugin ||
+      !prompt ||
+      this.state.step !== "choose-destination"
+    )
+      return;
+    const target = {
+      provider: getAgentPluginProvider(selectedAgentPlugin),
+      destination,
+    };
+    const installUrl = buildExternalAgentLaunchUrl({ target, prompt });
 
     const appWindow =
       destination === "web" ? window.open("about:blank", "_blank") : null;
@@ -337,79 +381,111 @@ export class AgentPluginSetupLogic extends Logic<
     }
     if (appWindow) appWindow.opener = null;
 
-    const pluginInstallAttemptId = ++this.pluginInstallAttemptId;
+    const signal = this.install.start();
+    const settings = this.currentInputs.context.globalLogic.plugins.settings;
     this.setState({
       step: "plugin-waiting",
       connectionState: "connecting",
       connectionError: null,
     });
 
-    void this.persistSelectedExternalAgentLaunchPreference(destination)
-      .then(() => {
-        if (
-          this.signal.aborted ||
-          pluginInstallAttemptId !== this.pluginInstallAttemptId
-        ) {
-          appWindow?.close();
-          return;
-        }
-        if (destination === "web") {
-          appWindow?.location.replace(installUrl);
-        } else {
-          window.location.assign(installUrl);
-        }
-        return this.waitForExternalPluginConnection(
-          selectedAgentPlugin,
-          pluginInstallAttemptId,
-        );
-      })
-      .then(() => {
-        if (
-          this.signal.aborted ||
-          pluginInstallAttemptId !== this.pluginInstallAttemptId ||
-          this.state.selectedAgentPlugin !== selectedAgentPlugin
-        ) {
-          return;
-        }
-        this.finishSetup(selectedAgentPlugin, {
-          target,
-          window: appWindow,
-        });
-      })
-      .catch((error) => {
+    void this.executeTask("launch", () =>
+      Effect.tryPromise({
+        try: () =>
+          settings.updateSettingConfig(SETTINGS_CONFIG.aiChat.id, {
+            externalAgentLaunchPreference: target,
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.report(error, "agent-plugin-setup-failed")),
+        ),
+        Effect.uninterruptible,
+      ),
+    ).then(() => {
+      if (signal.aborted || this.state.launchState !== "success") {
         appWindow?.close();
-        if (
-          this.signal.aborted ||
-          pluginInstallAttemptId !== this.pluginInstallAttemptId
-        ) {
-          return;
-        }
-        this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "agent-plugin-setup-failed",
-            errorClass: "yellow",
-          },
-        });
-        this.setState({
-          step: "choose-destination",
-          connectionState: "error",
-          connectionError:
-            error instanceof Error ? error.message : String(error),
-        });
+        if (!signal.aborted) this.installFailed(this.state.launchError);
+        return;
+      }
+      void this.watchInstall({
+        selectedAgentPlugin,
+        signal,
+        installUrl,
+        target,
+        appWindow,
       });
+    });
+  }
+
+  private installFailed(connectionError: string | null): void {
+    this.setState({
+      step: "choose-destination",
+      connectionState: "error",
+      connectionError,
+    });
+  }
+
+  private async watchInstall({
+    selectedAgentPlugin,
+    signal,
+    installUrl,
+    target,
+    appWindow,
+  }: {
+    selectedAgentPlugin: AgentPluginId;
+    signal: AbortSignal;
+    installUrl: string;
+    target: ExternalAgentLaunchTarget;
+    appWindow: Window | null;
+  }): Promise<void> {
+    const outcome = await runTask({
+      name: "watchAgentInstall",
+      deps: this.deps,
+      signal,
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          if (appWindow) appWindow.location.replace(installUrl);
+          else window.location.assign(installUrl);
+          while (!signal.aborted) {
+            const settings = yield* Effect.tryPromise({
+              try: () =>
+                this.currentInputs.context.bgModules.settings.refreshSettings(
+                  { afterPending: true },
+                  { signal },
+                ),
+              catch: (error) => error,
+            });
+            if (signal.aborted) return;
+            if (settings.mcpConnected?.[target.provider]) {
+              this.finishSetup(selectedAgentPlugin, {
+                target,
+                window: appWindow,
+              });
+              return;
+            }
+            yield* Effect.sleep(PLUGIN_CONNECTION_POLL_INTERVAL_MS);
+          }
+        }),
+    });
+    if (signal.aborted) return;
+    this.install.cancel();
+    if (outcome.kind === "error" || outcome.kind === "defect") {
+      appWindow?.close();
+      this.report(outcome.error, "agent-plugin-setup-failed");
+      this.installFailed(outcome.message);
+    }
   }
 
   private async connectAgentPluginInBackground(
     selectedAgentPlugin: AgentPluginId,
-    attemptId: number,
+    signal: AbortSignal,
   ): Promise<void> {
     const provider = getAgentPluginProvider(selectedAgentPlugin);
     const installPrompt = getAgentPluginInstallPrompt(selectedAgentPlugin);
     const user = this.currentUser;
     if (!provider || !installPrompt || !user) {
-      if (!this.isCurrentAuthAttempt(attemptId)) return;
+      if (signal.aborted) return;
       this.setState({
         connectionState: "error",
         connectionError: "This agent connection is not available yet.",
@@ -417,158 +493,69 @@ export class AgentPluginSetupLogic extends Logic<
       return;
     }
 
-    try {
-      const operation = this.deps.connectProviderSubscription({
-        aiExecutions: this.currentInputs.context.bgModules.aiExecutions,
-        provider,
-        onCeremonyUpdate: (ceremony) => {
-          if (!this.isCurrentAuthAttempt(attemptId)) return;
-          this.setState({ subscriptionCeremony: ceremony });
-        },
-      });
-      this.activeSubscriptionOperation = operation;
-      const connection = await operation.result;
-      if (!connection || !this.isCurrentAuthAttempt(attemptId)) return;
-      this.activeSubscriptionOperation = null;
+    const outcome = await runTask({
+      name: "connectAgentPlugin",
+      signal,
+      deps: this.deps,
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          const operation = this.deps.connectProviderSubscription({
+            aiExecutions: this.currentInputs.context.bgModules.aiExecutions,
+            provider,
+            onCeremonyUpdate: (ceremony) => {
+              if (signal.aborted) return;
+              this.setState({ subscriptionCeremony: ceremony });
+            },
+          });
+          this.activeSubscriptionOperation = operation;
+          const connection = yield* Effect.tryPromise({
+            try: () => operation.result,
+            catch: (error) => error,
+          });
+          if (!connection || signal.aborted) return;
+          this.activeSubscriptionOperation = null;
 
-      if (this.currentInputs.subscriptionOnly) {
-        this.finishSetup(selectedAgentPlugin);
-        return;
-      }
+          if (this.currentInputs.subscriptionOnly) {
+            this.finishSetup(selectedAgentPlugin);
+            return;
+          }
 
-      if (
-        selectedAgentPlugin === "grok" &&
-        !this.currentInputs.useExternalAppSetupForGrok
-      ) {
-        this.setState({
-          step: "plugin-waiting",
-          connectionState: "connecting",
-          connectionError: null,
-        });
-        await this.configureGrokPlugin(user, attemptId);
-        if (!this.isCurrentAuthAttempt(attemptId)) return;
-        this.finishSetup(selectedAgentPlugin);
-        return;
-      }
+          if (
+            selectedAgentPlugin === "grok" &&
+            !this.currentInputs.useExternalAppSetupForGrok
+          ) {
+            this.setState({
+              step: "plugin-waiting",
+              connectionState: "connecting",
+              connectionError: null,
+            });
+            yield* configureGrokPlugin({
+              aiExecutions: this.currentInputs.context.bgModules.aiExecutions,
+              userId: user.id,
+              source: this.currentInputs.source,
+              signal,
+            });
+            if (signal.aborted) return;
+            this.finishSetup(selectedAgentPlugin);
+            return;
+          }
 
-      this.setState({
-        step: "choose-destination",
-        connectionState: "started",
-        connectionError: null,
-      });
-    } catch (error) {
-      if (this.signal.aborted || attemptId !== this.authAttemptId) return;
-      this.currentInputs.context.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "agent-plugin-setup-connect-subscription",
-          errorClass: "yellow",
-        },
-      });
+          this.setState({
+            step: "choose-destination",
+            connectionState: "started",
+            connectionError: null,
+          });
+        }),
+    });
+    if (signal.aborted) return;
+    if (outcome.kind === "error" || outcome.kind === "defect") {
+      this.report(outcome.error, "agent-plugin-setup-connect-subscription");
       this.activeSubscriptionOperation = null;
       this.setState({
         step:
           this.state.step === "oauth-waiting" ? "oauth-waiting" : "oauth-code",
         connectionState: "error",
-        connectionError: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  private async configureGrokPlugin(
-    user: CurrentUser,
-    attemptId: number,
-  ): Promise<void> {
-    const execution =
-      await this.currentInputs.context.bgModules.aiExecutions.startExecution({
-        version: 1,
-        executionId: generateUUID(),
-        userId: user.id,
-        taskKind: "chat",
-        input: {
-          type: "text",
-          text: "Set up this Grok cloud agent for Memex. Verify the attached Memex MCP by calling its read tool with the path library, and check the actions for searching saved knowledge, saving or indexing a public URL, and retrieving data for an exact URL. Confirm those actions are available and report what was configured.",
-        },
-        instructionProfile: {
-          id: "memex_agent_plugin_install",
-          version: "1",
-          instructions:
-            "Configure the Grok cloud runtime for Memex MCP access. Complete the verification autonomously and report what was configured.",
-        },
-        sourcePackets: [],
-        workspace: { files: [] },
-        toolPolicy: { approval: "writes_and_external" },
-        mcpPolicy: {
-          memexGatewayEnabled: true,
-          servers: [],
-        },
-        resultContract: { type: "text" },
-        metadata: {
-          model: createProviderRuntimeModelSelectionValue(
-            "grok",
-            AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
-          ),
-          source:
-            this.currentInputs.source === "onboarding"
-              ? "get-started-agent-plugin"
-              : "dashboard-ask-agent-plugin",
-          agentPlugin: "grok",
-        },
-      });
-
-    if (this.signal.aborted || attemptId !== this.authAttemptId) return;
-    if (execution.status === "completed") return;
-
-    let completed = false;
-    for await (const event of this.currentInputs.context.bgModules.aiExecutions.streamExecution(
-      execution.id,
-    )) {
-      if (!this.isCurrentAuthAttempt(attemptId)) return;
-      if (event.type === "error") {
-        throw new Error(event.error.message);
-      }
-      if (event.type === "completed") {
-        completed = true;
-        break;
-      }
-    }
-
-    if (!completed) {
-      throw new Error("Grok plugin setup ended before verification completed.");
-    }
-  }
-
-  private async waitForExternalPluginConnection(
-    selectedAgentPlugin: AgentPluginId,
-    attemptId: number,
-  ): Promise<void> {
-    while (!this.signal.aborted && attemptId === this.pluginInstallAttemptId) {
-      const settings =
-        await this.currentInputs.context.bgModules.settings.refreshSettings({
-          afterPending: true,
-        });
-      if (this.signal.aborted || attemptId !== this.pluginInstallAttemptId) {
-        return;
-      }
-      if (
-        settings.mcpConnected?.[getAgentPluginProvider(selectedAgentPlugin)]
-      ) {
-        return;
-      }
-
-      await new Promise<void>((resolve) => {
-        const finish = () => {
-          window.clearTimeout(timer);
-          this.signal.removeEventListener("abort", finish);
-          resolve();
-        };
-        const timer = window.setTimeout(
-          finish,
-          PLUGIN_CONNECTION_POLL_INTERVAL_MS,
-        );
-        this.signal.addEventListener("abort", finish, { once: true });
-        if (this.signal.aborted) finish();
+        connectionError: outcome.message,
       });
     }
   }
@@ -583,49 +570,5 @@ export class AgentPluginSetupLogic extends Logic<
       connectionError: null,
     });
     this.currentInputs.onConnected?.(selectedAgentPlugin, launchContext);
-  }
-
-  private getSelectedAgentPluginWebInstallUrl(): string | null {
-    const installPrompt = this.getAgentPluginSetupPrompt();
-    const target = this.getSelectedExternalAgentLaunchTarget("web");
-    return installPrompt && target
-      ? buildExternalAgentLaunchUrl({ target, prompt: installPrompt })
-      : null;
-  }
-
-  private getSelectedAgentPluginInstallDeepLink(): string | null {
-    const installPrompt = this.getAgentPluginSetupPrompt();
-    const target = this.getSelectedExternalAgentLaunchTarget("desktop");
-    return installPrompt && target
-      ? buildExternalAgentLaunchUrl({ target, prompt: installPrompt })
-      : null;
-  }
-
-  private getSelectedExternalAgentLaunchTarget(
-    destination: ExternalAgentLaunchTarget["destination"],
-  ): ExternalAgentLaunchTarget | null {
-    const selectedAgentPlugin = this.state.selectedAgentPlugin;
-    if (!selectedAgentPlugin) return null;
-
-    const provider = getAgentPluginProvider(selectedAgentPlugin);
-    return { provider, destination };
-  }
-
-  private async persistSelectedExternalAgentLaunchPreference(
-    destination: ExternalAgentLaunchTarget["destination"],
-  ): Promise<void> {
-    const preference = this.getSelectedExternalAgentLaunchTarget(destination);
-    if (!preference) {
-      throw new Error("This agent connection is not available yet.");
-    }
-
-    await this.currentInputs.context.globalLogic.plugins.settings.updateSettingConfig(
-      SETTINGS_CONFIG.aiChat.id,
-      { externalAgentLaunchPreference: preference },
-    );
-  }
-
-  private getAgentPluginSetupPrompt(): string | null {
-    return getAgentPluginInstallPrompt(this.state.selectedAgentPlugin);
   }
 }
