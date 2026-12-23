@@ -111,9 +111,20 @@ export async function startAgentActionServer() {
     };
     holds.push(hold);
     onTestFinished(() => hold.release.resolve());
-    const closed = once(worker, "message");
+    const requestId = crypto.randomUUID();
+    const closed = new Promise<void>((resolve) => {
+      worker.on("message", (closedId) => {
+        if (closedId === requestId) resolve();
+      });
+    });
     const controller = new AbortController();
-    const result = send(request, controller.signal);
+    const result = send(
+      {
+        ...request,
+        headers: { ...request.headers, "x-test-request-id": requestId },
+      },
+      controller.signal,
+    );
     await Promise.race([
       hold.held.promise,
       result.then(async (response) => {
