@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type { GlobalReader } from "@/features/core/logic/global-reader";
@@ -250,8 +251,7 @@ export interface TagsGlobalPluginInterface
   }): Promise<void>;
   searchUserTags(
     params?: SearchUserTagsParams,
-    signal?: AbortSignal,
-  ): Promise<SearchUserTagsResult>;
+  ): Effect.Effect<SearchUserTagsResult, unknown>;
   ensureTagEntitiesLoaded(tagIds: string[]): Promise<TagEntity[]>;
   loadAllTagsIntoCache(options?: {
     force?: boolean;

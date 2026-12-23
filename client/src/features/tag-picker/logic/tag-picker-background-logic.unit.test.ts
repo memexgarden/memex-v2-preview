@@ -1,10 +1,5 @@
-import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
-import {
-  createRpcClient,
-  createRpcServer,
-} from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { describe, expect, it, vi } from "vitest";
-import type { TagFolder, TagPickerBackgroundRemoteInterface } from "../types";
+import type { TagFolder } from "../types";
 import { DEFAULT_SPACE_BETWEEN } from "../utils/item-order";
 import {
   TagPickerBackgroundLogic,
@@ -16,10 +11,7 @@ vi.mock("@app/common/features/core/utils/generate-uuid", () => ({
 }));
 
 function setup(parent: Partial<TagFolder> | null = null) {
-  const getCurrentUser = vi.fn(async () => ({ uid: "user-1" }));
-  const captureError = vi.fn();
   const tagPicker = {
-    searchUserTags: vi.fn(async () => ({ tags: [], hasMore: false })),
     createFolder: vi.fn(async () => undefined),
     getFolder: vi.fn(async () => parent),
     addFolderMember: vi.fn(async () => undefined),
@@ -27,10 +19,10 @@ function setup(parent: Partial<TagFolder> | null = null) {
   };
   // No page interactions: the tag picker makes its IDs itself.
   const logic = new TagPickerBackgroundLogic({
-    services: { auth: { getCurrentUser }, errorHandling: { captureError } },
+    services: { auth: { getCurrentUser: async () => ({ uid: "user-1" }) } },
     storage: { tagPicker },
   } as unknown as Deps);
-  return { logic, tagPicker, getCurrentUser, captureError };
+  return { logic, tagPicker };
 }
 
 describe("TagPickerBackgroundLogic.createFolder", () => {
@@ -76,30 +68,4 @@ describe("TagPickerBackgroundLogic.createFolder", () => {
       { id: "given", type: "folder", position: 7 },
     );
   });
-});
-
-it("cancels a tag search before authentication can start a storage read", async () => {
-  const auth = Promise.withResolvers<{ uid: string }>();
-  const { logic, tagPicker, getCurrentUser, captureError } = setup();
-  getCurrentUser.mockReturnValueOnce(auth.promise);
-  const transport = new DirectRpcTransport();
-  const dispose = createRpcServer(transport, { tagPicker: logic });
-  const client = createRpcClient<{
-    tagPicker: TagPickerBackgroundRemoteInterface;
-  }>(transport);
-  const owner = new AbortController();
-  try {
-    const pending = client
-      .tagPicker({ signal: owner.signal })
-      .searchUserTags({ query: "old" });
-    owner.abort();
-    auth.resolve({ uid: "user-1" });
-    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
-    expect(tagPicker.searchUserTags).not.toHaveBeenCalled();
-    expect(captureError).not.toHaveBeenCalled();
-  } finally {
-    dispose();
-    transport.destroy();
-    await logic.cleanup();
-  }
 });

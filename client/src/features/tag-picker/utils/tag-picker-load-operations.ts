@@ -8,7 +8,7 @@ import type {
   ListViewsOutput,
 } from "@app/common/features/views/types";
 import { Effect } from "effect";
-import { cacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import {
   shouldEnableListModeToggle,
   getAvailableTagFolders,
@@ -57,39 +57,41 @@ function collectContextualTagIdsToHydrate(
   return Array.from(ids);
 }
 
-export async function hydrateMissingContextualTagEntities(
+export function hydrateMissingContextualTagEntities(
   ctx: TagPickerLoadOperationsDeps,
-): Promise<void> {
-  const signal = ctx.getSignal();
-  if (signal.aborted || usesStaticTagSource(ctx)) {
-    return;
-  }
-  const tagIds = collectContextualTagIdsToHydrate(ctx);
-  if (tagIds.length === 0) {
-    return;
-  }
-  try {
-    await ctx.deps.globalLogic.plugins.tags.ensureTagEntitiesLoaded(tagIds);
-  } catch (error) {
-    if (!signal.aborted) {
-      const errorMessage = "Could not load some tags";
-      if (ctx.getState().serverTagsLoadError == null) {
-        ctx.setState({
-          serverTagsLoadState: "error",
-          serverTagsLoadError: errorMessage,
-        });
-      }
-      ctx.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: errorMessage,
-      });
-      ctx.deps.services.logger.error(
-        "Failed to hydrate contextual tag entities",
-        { error },
-      );
-    }
-  }
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const signal = ctx.getSignal();
+    if (signal.aborted || usesStaticTagSource(ctx)) return Effect.void;
+    const tagIds = collectContextualTagIdsToHydrate(ctx);
+    if (tagIds.length === 0) return Effect.void;
+    return cacheRead(() =>
+      ctx.deps.globalLogic.plugins.tags.ensureTagEntitiesLoaded(tagIds),
+    ).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          const errorMessage = "Could not load some tags";
+          if (ctx.getState().serverTagsLoadError == null) {
+            ctx.setState({
+              serverTagsLoadState: "error",
+              serverTagsLoadError: errorMessage,
+            });
+          }
+          ctx.getInputs().events.emitDetached({
+            type: "showError",
+            errorCategory: "yellow",
+            message: errorMessage,
+          });
+          ctx.deps.services.logger.error(
+            "Failed to hydrate contextual tag entities",
+            { error },
+          );
+        }),
+      ),
+    );
+  });
 }
 
 export async function refreshTree(
@@ -126,17 +128,15 @@ export async function refreshTree(
                 }),
               )
             : Effect.void,
-          cacheRead(() =>
-            loadServerTags(ctx, {
-              query: ctx.getState().query.trim(),
-              append: false,
-            }),
-          ),
+          loadServerTags(ctx, {
+            query: ctx.getState().query.trim(),
+            append: false,
+          }),
         ],
         { concurrency: "unbounded" },
       );
       if (signal.aborted) return;
-      yield* cacheRead(() => hydrateMissingContextualTagEntities(ctx));
+      yield* hydrateMissingContextualTagEntities(ctx);
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
@@ -344,8 +344,10 @@ export function retryServerTagLoad(ctx: TagPickerLoadOperationsDeps): void {
     void refreshTree(ctx, { force: false }).catch(() => undefined);
     return;
   }
-  void loadServerTags(ctx, {
-    query: ctx.getState().query.trim(),
-    append: false,
-  }).catch(() => undefined);
+  void runCacheRead(
+    loadServerTags(ctx, {
+      query: ctx.getState().query.trim(),
+      append: false,
+    }),
+  ).catch(() => undefined);
 }

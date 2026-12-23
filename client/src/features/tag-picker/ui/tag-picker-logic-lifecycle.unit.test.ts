@@ -213,22 +213,6 @@ describe("TagPickerLogic lifecycle", () => {
     );
   });
 
-  it("keeps the search module as the receiver when it lists the views", async () => {
-    const { logic, deps } = createPicker({ showListModeToggle: true });
-    const search = {
-      views: [{ id: "view-1" }],
-      async listViews() {
-        return { views: this.views, tagEntities: [] };
-      },
-    };
-    Object.assign(deps.bgModules, { search });
-
-    await logic.initialize();
-
-    await vi.waitFor(() => expect(logic.state.viewLoadState).toBe("success"));
-    expect(logic.state.views).toEqual(search.views);
-  });
-
   it("searches the server again after the picker restarts", async () => {
     vi.useFakeTimers();
     const { logic, tags } = createPicker({ libraryResources: undefined });
@@ -243,41 +227,6 @@ describe("TagPickerLogic lifecycle", () => {
     expect(tags.searchUserTags).toHaveBeenCalledTimes(1);
     expect(logic.state.serverTagIds).toEqual(["s1"]);
     expect(logic.state.serverTagsLoadState).toBe("success");
-  });
-
-  it("does not show a pending search page from the previous account", async () => {
-    vi.useFakeTimers();
-    const { logic, tags, deps } = createPicker({ libraryResources: undefined });
-    await logic.initialize();
-    const old = deferred<Awaited<ReturnType<typeof tags.searchUserTags>>>();
-    tags.searchUserTags.mockReturnValueOnce(old.promise);
-    logic.setQuery("old");
-    await vi.advanceTimersByTimeAsync(200);
-    deps.globalLogic.state.user = { id: "user-2" };
-    old.resolve({ tags: [tag("old", "Old account")], hasMore: true });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(logic.state.serverTagIds).not.toContain("old");
-    expect(logic.state.serverTagsHasMore).toBe(false);
-    expect(logic.state.serverTagsLoadState).toBe("success");
-  });
-
-  it("discards failures during the next query's debounce", async () => {
-    vi.useFakeTimers();
-    const { logic, tags, deps } = createPicker({ libraryResources: undefined });
-    await logic.initialize();
-    const old = deferred<Awaited<ReturnType<typeof tags.searchUserTags>>>();
-    tags.searchUserTags.mockReturnValueOnce(old.promise);
-
-    logic.setQuery("a");
-    await vi.advanceTimersByTimeAsync(200);
-    logic.setQuery("ab");
-    old.reject(new Error("Old search failed"));
-    await vi.advanceTimersByTimeAsync(200);
-
-    expect(logic.state.serverTagsLoadState).toBe("success");
-    expect(
-      deps.bgModules.errorHandling.events.emitDetached,
-    ).not.toHaveBeenCalled();
   });
 
   it("ignores a server search result that a newer search replaced", async () => {

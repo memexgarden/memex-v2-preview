@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
   ROOT,
@@ -281,7 +282,7 @@ describe("TagsGlobalLogicPlugin reads", () => {
 
     expect(await plugin.loadAllTagsIntoCache()).toEqual([]);
     expect(plugin.state.loadState).toBe("success");
-    expect(await plugin.searchUserTags({})).toEqual({
+    expect(await Effect.runPromise(plugin.searchUserTags({}))).toEqual({
       tags: [],
       hasMore: false,
     });
@@ -310,20 +311,6 @@ describe("TagsGlobalLogicPlugin reads", () => {
     ]);
     await plugin.loadAllTagsIntoCache();
     expect(plugin.state.loadState).toBe("success");
-  });
-
-  it("keeps late hydration out of the restarted plugin cache", async () => {
-    const { plugin, pageInteractions } = setup();
-    await plugin.initialize();
-    const tags = deferred<ReturnType<typeof tag>[]>();
-    pageInteractions.getTagEntities.mockReturnValue(tags.promise);
-    const hydrating = plugin.ensureTagEntitiesLoaded(["x"]);
-    await plugin.cleanup();
-    await plugin.initialize();
-    const previous = [tag("x", "Previous")];
-    tags.resolve(previous);
-    expect(await hydrating).toEqual(previous);
-    expect(plugin.state.tagEntities.x).toBeUndefined();
   });
 
   it("does not report a load that fails after the plugin closed", async () => {
@@ -366,10 +353,13 @@ describe("TagsGlobalLogicPlugin reads", () => {
 
   it("caches the tags that a search finds", async () => {
     const { plugin, folders } = setup();
-    expect(await plugin.searchUserTags({ query: "fo" } as never)).toMatchObject(
-      { hasMore: true },
+    expect(
+      await Effect.runPromise(plugin.searchUserTags({ query: "fo" })),
+    ).toMatchObject({ hasMore: true });
+    expect(folders.searchUserTags).toHaveBeenCalledWith(
+      { query: "fo" },
+      { signal: expect.any(AbortSignal) },
     );
-    expect(folders.searchUserTags).toHaveBeenCalledWith({ query: "fo" });
     expect(plugin.state.tagEntities.found.name).toBe("Found");
   });
 

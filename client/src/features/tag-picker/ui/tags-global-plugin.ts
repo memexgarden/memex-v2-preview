@@ -1,4 +1,3 @@
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { Effect, Result } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
@@ -390,35 +389,29 @@ export class TagsGlobalPlugin extends LogicPlugin<
     }
   };
 
-  searchUserTags = async (
+  searchUserTags = (
     params: SearchUserTagsParams = {},
-    request?: AbortSignal,
-  ): Promise<SearchUserTagsResult> => {
+  ): Effect.Effect<SearchUserTagsResult, unknown> => {
     const { signal } = this;
-    const lifetime = new AbortController();
-    try {
-      const result = await runCacheRead(
-        cacheRead((readSignal) =>
-          request
-            ? this.deps.folders.searchUserTags(params, { signal: readSignal })
-            : this.deps.folders.searchUserTags(params),
-        ),
-        request ? combineSignals(signal, request, lifetime.signal) : signal,
-      );
-      signal.throwIfAborted();
-      request?.throwIfAborted();
-      if (result.tags.length > 0) {
-        this.cacheTagEntities(result.tags);
-      }
-      return result;
-    } catch (error) {
-      if (isExpectedLoggedOutLoadError(error)) {
-        return { tags: [], hasMore: false };
-      }
-      throw error;
-    } finally {
-      lifetime.abort();
-    }
+    const userId = this.deps.getGlobalState().user?.id;
+    return cacheRead((readSignal) =>
+      this.deps.folders.searchUserTags(params, { signal: readSignal }),
+    ).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (signal.aborted || this.deps.getGlobalState().user?.id !== userId)
+            return;
+          if (result.tags.length > 0) {
+            this.cacheTagEntities(result.tags);
+          }
+        }),
+      ),
+      Effect.catch((error) =>
+        isExpectedLoggedOutLoadError(error)
+          ? Effect.succeed({ tags: [], hasMore: false })
+          : Effect.fail(error),
+      ),
+    );
   };
 
   ensureTagEntitiesLoaded = async (tagIds: string[]): Promise<TagEntity[]> => {
@@ -434,14 +427,9 @@ export class TagsGlobalPlugin extends LogicPlugin<
     }
     const { signal } = this;
     try {
-      const tags = await runCacheRead(
-        cacheRead(() =>
-          this.deps.pageInteractions.getTagEntities({
-            tag_ids: missingIds,
-          }),
-        ),
-      );
-      if (signal.aborted) return tags;
+      const tags = await this.deps.pageInteractions.getTagEntities({
+        tag_ids: missingIds,
+      });
       if (tags.length > 0) {
         this.cacheTagEntities(tags);
       }
