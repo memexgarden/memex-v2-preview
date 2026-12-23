@@ -44,7 +44,7 @@ export async function loadXSyncStatus({
           return;
         }
         owner ??= user.uid;
-        if (owner !== user.uid || !active()) return;
+        if (signal.aborted || owner !== user.uid || !active()) return;
         const { status } = yield* Effect.tryPromise({
           try: () => deps.settings.manageXSync({ action: "status" }),
           catch: (error) => error,

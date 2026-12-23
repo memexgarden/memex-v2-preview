@@ -144,16 +144,22 @@ export class PdfToolLandingLogic extends Logic<
   }): Promise<void> {
     await this.executeTask("import", () =>
       // A started import finishes after the page closes; only the reader does not open.
-      Effect.uninterruptible(this.importPdfEffect(params)),
+      Effect.uninterruptible(this.importPdfEffect(params, this.currentInputs)),
     );
   }
 
-  private importPdfEffect(params: {
-    localFile?: File;
-    url?: string;
-  }): Effect.Effect<void, Error> {
+  private importPdfEffect(
+    params: { localFile?: File; url?: string },
+    {
+      loadWebPlatform,
+      importPdfUrl,
+    }: Pick<
+      PdfToolLandingLogicDependencies,
+      "loadWebPlatform" | "importPdfUrl"
+    >,
+  ): Effect.Effect<void, Error> {
+    const { signal } = this;
     return Effect.gen({ self: this }, function* () {
-      const { loadWebPlatform, importPdfUrl } = this.currentInputs;
       const { pageInteractions } = yield* openToolSession(loadWebPlatform);
       const { url } = params;
       if (url) {
@@ -161,7 +167,7 @@ export class PdfToolLandingLogic extends Logic<
           try: () => importPdfUrl({ url, pageInteractions }),
           catch: (error) => error,
         });
-        yield* this.openImportedPdfEffect(() => libraryEntryId);
+        yield* this.openImportedPdfEffect(() => libraryEntryId, signal);
         return;
       }
 
@@ -173,7 +179,10 @@ export class PdfToolLandingLogic extends Logic<
         try: () => importPdfToLibrary({ ...params, pageInteractions }),
         catch: (error) => error,
       });
-      yield* this.openImportedPdfEffect(() => getEntityId(importedEntity));
+      yield* this.openImportedPdfEffect(
+        () => getEntityId(importedEntity),
+        signal,
+      );
     }).pipe(
       Effect.mapError((error) => {
         console.error("Failed to import PDF tool file", error);
@@ -187,10 +196,11 @@ export class PdfToolLandingLogic extends Logic<
 
   private openImportedPdfEffect(
     getContentId: () => string,
+    signal: AbortSignal,
   ): Effect.Effect<void, unknown> {
     return Effect.try({
       try: () => {
-        if (!this.signal.aborted) this.openImportedPdf(getContentId());
+        if (!signal.aborted) this.openImportedPdf(getContentId());
       },
       catch: (error) => error,
     });

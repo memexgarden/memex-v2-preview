@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
@@ -86,22 +87,23 @@ export class CurrentWindowTabImportOverlayLogic extends Logic<
     }
 
     this.setState({ saveError: null });
-    await this.executeTask("load", async () => {
-      try {
-        const preview =
-          await this.deps.bgModules.pageInteractions.getCurrentWindowTabImportPreview();
-        this.setState({
-          preview,
-          removedSupportedTabIds: [],
-          activeList:
-            preview.supportedTabs.length > 0 ? "supported" : "unsupported",
-        });
-      } catch (error) {
-        throw error instanceof Error
-          ? error
-          : new Error("Could not load tabs.");
-      }
-    });
+    const { pageInteractions } = this.deps.bgModules;
+    await this.executeTask("load", () =>
+      Effect.tryPromise({
+        try: () => pageInteractions.getCurrentWindowTabImportPreview(),
+        catch: (error) =>
+          error instanceof Error ? error : new Error("Could not load tabs."),
+      }).pipe(
+        Effect.map((preview) =>
+          this.setState({
+            preview,
+            removedSupportedTabIds: [],
+            activeList:
+              preview.supportedTabs.length > 0 ? "supported" : "unsupported",
+          }),
+        ),
+      ),
+    );
   };
 
   activateList = (activeList: CurrentWindowTabImportList) => {
@@ -188,21 +190,30 @@ export class CurrentWindowTabImportOverlayLogic extends Logic<
       return;
     }
 
-    const signal = this.signal;
     this.setState({ loadError: null });
-    await this.executeTask("save", async () => {
-      const tagNames = this.getSelectedTagNames();
-      let result;
-      try {
-        result =
-          await this.deps.bgModules.pageInteractions.saveCurrentWindowTabs({
+    // A submitted import finishes and reports its failure also after the close.
+    await this.executeTask("save", () =>
+      this.importTabs(supportedTabs).pipe(Effect.uninterruptible),
+    );
+  };
+
+  private importTabs(
+    supportedTabs: SupportedCurrentWindowTabImportPreview[],
+  ): Effect.Effect<void, Error> {
+    const signal = this.signal;
+    const tagNames = this.getSelectedTagNames();
+    return Effect.gen({ self: this }, function* () {
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.pageInteractions.saveCurrentWindowTabs({
             tabIds: supportedTabs.map((tab) => tab.tabId),
             ...(tagNames.length > 0 ? { tagNames } : {}),
-          });
-      } catch (error) {
-        this.captureSaveError(error);
-        throw new Error("Could not import tabs.");
-      }
+          }),
+        catch: (error) => {
+          this.captureSaveError(error);
+          return new Error("Could not import tabs.");
+        },
+      });
 
       const failedResults = result.results.filter((item) => !item.ok);
       if (failedResults.length > 0) {
@@ -218,22 +229,25 @@ export class CurrentWindowTabImportOverlayLogic extends Logic<
       }
 
       const failedCount = supportedTabs.length - result.acceptedTabIds.length;
-      if (failedCount > 0) {
-        this.setState({
-          removedSupportedTabIds: [
-            ...new Set([
-              ...this.state.removedSupportedTabIds,
-              ...result.acceptedTabIds,
-            ]),
-          ],
-        });
-        throw new Error(
-          `Could not import ${failedCount} of ${supportedTabs.length} tabs.`,
-        );
+      if (failedCount === 0) {
+        this.currentInputs.onCloseOverlay();
+        return;
       }
-      this.currentInputs.onCloseOverlay();
+      this.setState({
+        removedSupportedTabIds: [
+          ...new Set([
+            ...this.state.removedSupportedTabIds,
+            ...result.acceptedTabIds,
+          ]),
+        ],
+      });
+      yield* Effect.fail(
+        new Error(
+          `Could not import ${failedCount} of ${supportedTabs.length} tabs.`,
+        ),
+      );
     });
-  };
+  }
 
   private captureSaveError(error: unknown): void {
     this.deps.bgModules.errorHandling.events.emitDetached({

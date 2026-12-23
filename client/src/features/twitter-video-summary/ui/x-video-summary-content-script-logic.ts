@@ -511,6 +511,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
   }
 
   private loadLogoEffect(): Effect.Effect<void, Error> {
+    const { signal } = this;
     return Effect.gen({ self: this }, function* () {
       const text = yield* this.deps.assetService.fetchSvg(this.memexLogoUrl);
       const svg = new DOMParser().parseFromString(
@@ -525,6 +526,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return;
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
