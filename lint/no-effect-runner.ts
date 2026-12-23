@@ -1,9 +1,11 @@
-// Effect workflows run at process boundaries (the shared HTTP handler runner,
-// CLI scripts, tests, and central Logic task runners), not directly inside
-// backend Logic, HTTP handlers, Services, Storage, or React presentation
-// components.
-import { describeFile, isListed, type FileDescription } from "./paths.ts";
+import path from "node:path";
 import { definitionOf, type SourceCode } from "./logic-operations.ts";
+import {
+  describeFile,
+  isListed,
+  TEST_FILE,
+  type FileDescription,
+} from "./paths.ts";
 import type {
   AstNode,
   CallExpression,
@@ -124,24 +126,70 @@ function concatenate(left: string[], right: string[]) {
 const isNode = (node: object | undefined): node is AstNode =>
   !!node && "type" in node && typeof node.type === "string";
 
-export const noEffectRunner: Rule = {
+interface RunnerOptions {
+  /** Check every file that Oxlint selects, except test and spec files. */
+  strict?: boolean;
+  /** Exact paths from the lint working directory, with extensions and forward slashes. */
+  boundaryFiles?: string[];
+}
+
+type RunnerContext = RuleContext<RunnerOptions> & {
+  sourceCode: SourceCode;
+  physicalFilename?: string;
+  cwd?: string;
+};
+
+function restriction(context: RunnerContext) {
+  const filename = context.filename ?? context.getFilename();
+  const existing = restrictedMessageId(describeFile(filename));
+  const options = context.options[0];
+  if (existing || !options?.strict) {
+    return existing;
+  }
+  // A project adapter can map several workspaces to one template filename.
+  // Only the file on disk can identify an approved boundary.
+  const physical = context.physicalFilename ?? filename;
+  const relative = path
+    .relative(context.cwd ?? process.cwd(), physical)
+    .split(path.sep)
+    .join("/");
+  if (
+    TEST_FILE.test(relative) ||
+    SPEC_FILE.test(relative) ||
+    options.boundaryFiles?.includes(relative)
+  ) {
+    return null;
+  }
+  return "boundary";
+}
+
+export const noEffectRunner: Rule<RunnerOptions> = {
   meta: {
     type: "problem",
     docs: {
-      description:
-        "Backend Logic, HTTP handlers outside handler-effect.ts, Services, Storage, and React components do not run Effects directly.",
+      description: "Restrict Effect runners to task and process boundaries.",
     },
-    schema: [],
+    schema: [
+      {
+        type: "object",
+        properties: {
+          strict: { type: "boolean" },
+          boundaryFiles: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    ],
     messages: {
+      boundary:
+        "Only approved task and process boundaries can run or forward `{{runner}}`. Return an Effect to the caller or use the task or handler runner. See docs/agents/effect.md.",
       runner:
         "Do not run an Effect with `{{runner}}` in backend Logic, a Service, Storage, or a React component. Return an Effect from backend Logic, Service, and Storage methods, and call Logic actions from components. Run Effects at a boundary such as `executeTask`, `runHandlerEffect`, or a CLI script. See docs/agents/code-architecture.md.",
       handlerRunner:
         "Do not run an Effect directly with `{{runner}}` in an HTTP handler. Use `runHandlerEffect` from `features/core/handlers/handler-effect.ts` so client disconnects map to status 499 instead of server errors. See docs/agents/code-architecture.md.",
     },
   },
-  create(context: RuleContext & { sourceCode: SourceCode }) {
-    const file = describeFile(context.filename ?? context.getFilename());
-    const messageId = restrictedMessageId(file);
+  create(context: RunnerContext) {
+    const messageId = restriction(context);
     if (!messageId) {
       return {};
     }

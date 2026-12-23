@@ -226,3 +226,93 @@ test("resolves the binding at the use and ignores unrelated values", async (cont
     [],
   );
 });
+
+test("strict mode checks all selected layouts and only allows exact boundary files", async (context) => {
+  const task = "common/src/features/core/logic/logic-task.ts";
+  const handler = "server/src/features/core/handlers/handler-effect.ts";
+  const processFile = "tools/launcher/start.mjs";
+  const protectedFiles = [
+    service("runner-service"),
+    "client/src/features/media/storage/cache.ts",
+    "client/src/features/search/ui/page.tsx",
+    "server/src/features/search/logic/search-logic.ts",
+    "server/src/features/search/handlers/search.ts",
+  ];
+  const blocked = [
+    ...protectedFiles,
+    "common/src/features/users/logic/logic-task.ts",
+    "common/src/features/core/logic/logic-task.js",
+    "mobile/src/features/search/ui/search-logic.ts",
+    "mobile/src/features/search/ui/page.tsx",
+    "sdk/src/transport.ts",
+    "provider-runtime/src/features/core/handlers/handler-effect.ts",
+    "provider-runtime/src/features/jobs/logic/job-logic.ts",
+    "server/src/features/core/handlers/handler-effect.js",
+    "functions/jobs/index.ts",
+    "browser/services/worker.ts",
+    "touchpoints/web/src/features/search/ui/search-logic.ts",
+    "tools/launcher/other.mjs",
+    "nested/tools/launcher/start.mjs",
+    "tools/launcher/start.cjs",
+  ];
+  const allowed = [
+    task,
+    handler,
+    processFile,
+    "sdk/run.test.ts",
+    "mobile/worker.spec.tsx",
+  ];
+  const problems = await lint(
+    context,
+    Object.fromEntries(
+      [...blocked, ...allowed].map((file) => [
+        file,
+        file.endsWith(".cjs")
+          ? 'const { Effect } = require("effect"); Effect.runPromise(work);'
+          : runFromEffect("runPromise"),
+      ]),
+    ),
+    {
+      rules: {
+        "stack/no-effect-runner": [
+          "error",
+          {
+            strict: true,
+            boundaryFiles: [
+              task,
+              handler,
+              processFile,
+              ...protectedFiles,
+              "tools/launcher/",
+              "**/other.mjs",
+            ],
+          },
+        ],
+      },
+    },
+  );
+  assert.deepEqual(
+    problems.filter((problem) => problem.endsWith(RULE)),
+    blocked.map((file) => `${file}: stack(no-effect-runner)`).toSorted(),
+  );
+});
+
+test("strict mode has no implicit task or process boundaries", async (context) => {
+  const files = [
+    "common/src/features/core/logic/logic-task.ts",
+    "server/src/features/core/handlers/handler-effect.ts",
+    "server/src/features/core/server/start.ts",
+    "sdk/src/run.ts",
+  ];
+  const problems = await lint(
+    context,
+    Object.fromEntries(files.map((file) => [file, runFromEffect("runSync")])),
+    {
+      rules: { "stack/no-effect-runner": ["error", { strict: true }] },
+    },
+  );
+  assert.deepEqual(
+    problems.filter((problem) => problem.endsWith(RULE)),
+    files.map((file) => `${file}: stack(no-effect-runner)`).toSorted(),
+  );
+});
