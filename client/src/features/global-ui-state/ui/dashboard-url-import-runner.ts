@@ -65,10 +65,13 @@ export function runDashboardUrlImportEffect(
     let receivedSaveResult = false;
     let pendingItems: PendingUrlImportItem[] = [];
     const owner = host.getUserId();
-    // The server keeps an accepted import. Only its display ends here.
+    // The server keeps an accepted import. Its queued links stay hidden until
+    // the owner returns.
     const endForChangedAccount = (): boolean => {
       if (owner === undefined || host.getUserId() === owner) return false;
-      controller.cancelPendingItems(pendingItems);
+      controller.cancelPendingItems(
+        pendingItems.filter((item) => !item.processingRequestId),
+      );
       host.removeCancelledBulkImportProgress(jobId);
       return true;
     };
@@ -236,7 +239,6 @@ export function runDashboardUrlImportEffect(
         }),
       );
       receivedSaveResult = true;
-      if (endForChangedAccount()) return;
       const batchJobId = jobId;
       if (!batchJobId) {
         return;
@@ -281,6 +283,19 @@ export function runDashboardUrlImportEffect(
           entityFetched: true,
         });
       });
+
+      if (endForChangedAccount()) {
+        const queued = progressItems.filter((item) => item.status === "queued");
+        if (owner !== undefined && queued.length > 0) {
+          host.storeQueuedBulkImport(owner, {
+            id: batchJobId,
+            items: queued,
+            tagIds,
+            trigger,
+          });
+        }
+        return;
+      }
 
       host.startBulkImportProgress({
         jobId: batchJobId,

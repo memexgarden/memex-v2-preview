@@ -75,6 +75,11 @@ export class GlobalUIUrlImportsController {
             this.deps.startOptimisticSaveContentBulkImportProgress(params),
           startBulkImportProgress: (params) =>
             this.deps.startSaveContentBulkImportProgress(params),
+          storeQueuedBulkImport: (userId, job) =>
+            this.deps.persistSaveContentBulkImportProgressCache({
+              userId,
+              job: { ...job, isExpanded: false, createdAt: Date.now() },
+            }),
           removeCancelledBulkImportProgress: (jobId) => {
             const progress = this.state.saveContentBulkImportProgress;
             if (!jobId || !progress) return;
@@ -162,7 +167,9 @@ export class GlobalUIUrlImportsController {
   };
 
   clearWebsiteAuthentication = (): void => {
-    this.dashboardUrlImportControllerInstance?.clear();
+    const userId = this.state.user?.id;
+    if (userId) this.dashboardUrlImportControllerInstance?.hideItemsOf(userId);
+    else this.dashboardUrlImportControllerInstance?.clear();
     this.deps.setSharedState({
       user: null,
       hasAuthSession: false,

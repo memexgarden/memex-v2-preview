@@ -28,6 +28,11 @@ export type CachedSaveContentBulkImportProgressJob = {
   createdAt: number;
 };
 
+/** A change of the stored jobs of one account, which need not be signed in. */
+export type StoredBulkImportProgressChange =
+  | { userId: string | undefined; requestIds: Set<string> }
+  | { userId: string; job: CachedSaveContentBulkImportProgressJob };
+
 export type CachedSaveContentBulkImportProgressState = {
   version: typeof SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION;
   userId?: string;

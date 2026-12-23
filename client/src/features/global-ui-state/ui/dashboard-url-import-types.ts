@@ -4,6 +4,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { ExtDependencies } from "@/features/core/live/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import type { CachedSaveContentBulkImportProgressJob } from "./bulk-import-progress-cache";
 import type { EnsureCreditsResult } from "./global-ui-logic-types";
 import type {
   PendingSearchEntry,
@@ -36,6 +37,14 @@ export interface DashboardUrlImportHost {
     tagIds: string[];
     trigger: SaveContentBulkImportProgressTrigger;
   }): void;
+  /** Stores an accepted import of an account that is not signed in now. */
+  storeQueuedBulkImport(
+    userId: string,
+    job: Pick<
+      CachedSaveContentBulkImportProgressJob,
+      "id" | "items" | "tagIds" | "trigger"
+    >,
+  ): void;
   removeCancelledBulkImportProgress(jobId: string | null): void;
   ensureCreditsOrPromptUpgrade(params: {
     source: "shared-url-import";
