@@ -1,7 +1,8 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   ExecuteMemexActionOutput,
-  MemexActionId,
+  MemexMcpToolDefinition,
 } from "@app/common/features/agent-actions/types";
 import {
   toWebMcpToolResult,
@@ -14,6 +15,14 @@ import type {
   InPageMcpServiceDeps,
   InPageMcpServiceInterface,
 } from "./types";
+
+interface DashboardMcpTarget {
+  tools: MemexMcpToolDefinition[];
+  call: (
+    toolName: string,
+    args: Record<string, unknown>,
+  ) => Effect.Effect<unknown, unknown>;
+}
 
 type JsonRpcId = string | number | null;
 
@@ -51,10 +60,6 @@ const asRecord = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
-type DashboardMcpTarget = Awaited<
-  ReturnType<InPageMcpService["compileTarget"]>
->;
-
 export class InPageMcpService implements InPageMcpServiceInterface {
   private api: DashboardInPageMcpApi | null = null;
   private mounted: AbortController | null = null;
@@ -68,24 +73,30 @@ export class InPageMcpService implements InPageMcpServiceInterface {
 
     // Browser agents can discover the endpoint immediately. Load schemas on its
     // first call, or when the browser supports native tool registration.
-    let target: ReturnType<InPageMcpService["compileTarget"]> | undefined;
-    const getTarget = () => (target ??= this.compileTarget());
-    const getToolDefinitions = async () =>
-      (await getTarget()).gateways.map((gateway) => ({
-        name: gateway.name,
-        title: gateway.title,
-        description: gateway.description,
-        annotations: gateway.annotations,
-        inputSchema: gateway.jsonSchema,
-      }));
+    const loadTarget = this.compileTarget();
+    const getToolDefinitions = () =>
+      runBoundaryEffect(
+        loadTarget.pipe(
+          Effect.map(({ tools }) =>
+            tools.map((tool) => ({
+              name: tool.name,
+              title: tool.title,
+              description: tool.description,
+              annotations: tool.annotations,
+              inputSchema: tool.jsonSchema,
+            })),
+          ),
+        ),
+      );
 
     const mounted = new AbortController();
     this.mounted = mounted;
     const callTool = (name: string, args: Record<string, unknown>) =>
       runPageTool({
         signal: mounted.signal,
-        load: Effect.tryPromise({ try: getTarget, catch: (error) => error }),
-        execute: (target) => this.executeTool({ target, name, args }),
+        load: loadTarget,
+        execute: ({ call }) =>
+          call(name, args).pipe(Effect.map(toWebMcpToolResult)),
       });
 
     const request = async (
@@ -168,84 +179,72 @@ export class InPageMcpService implements InPageMcpServiceInterface {
     }));
   }
 
-  private executeTool({
-    target,
-    name,
-    args,
-  }: {
-    target: DashboardMcpTarget;
-    name: string;
-    args: Record<string, unknown>;
-  }): Effect.Effect<WebMcpToolResult, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      if (name === "discover_actions") {
-        const request = typeof args.request === "string" ? args.request : "";
-        const maxActions =
-          typeof args.maxActions === "number" ? args.maxActions : undefined;
-        return toWebMcpToolResult({
-          actions: target.discoverActions({
-            request,
-            maxActions,
+  private compileTarget(): Effect.Effect<DashboardMcpTarget, unknown> {
+    const { handlers } = this.deps;
+    return Effect.gen(function* () {
+      const [
+        { compileMemexMcpTarget },
+        { buildMemexMcpTools },
+        { resolveMemexActionCall },
+      ] = yield* Effect.tryPromise({
+        try: () =>
+          Promise.all([
+            import("@app/common/features/core/utils/agent-actions/agent-action-compiler"),
+            import("@app/common/features/core/utils/agent-actions/agent-action-mcp-tools"),
+            import("@app/common/features/core/utils/agent-actions/agent-action-tree"),
+          ]),
+        catch: (error) => error,
+      });
+      const target = compileMemexMcpTarget<
+        DashboardInPageMcpHandlers,
+        ExecuteMemexActionOutput
+      >({
+        target: "dashboard-ui",
+        executors: {
+          ["dashboard.show_search"]: async ({ action, input, context }) => ({
+            status: "completed",
+            actionId: action.id,
+            output: await context.search(input),
           }),
-        });
-      }
-
-      if (name === "read_action" || name === "write_action") {
-        const { actionId } = args;
-        if (typeof actionId !== "string") {
-          return yield* Effect.fail(new Error(`${name} requires actionId`));
+          ["dashboard.select_view"]: async ({ action, input, context }) => ({
+            status: "completed",
+            actionId: action.id,
+            output: await context.selectView(input),
+          }),
+          ["dashboard.open_views"]: async ({ action, context }) => ({
+            status: "completed",
+            actionId: action.id,
+            output: await context.openViews(),
+          }),
+          ["dashboard.open_settings"]: async ({ action, context }) => ({
+            status: "completed",
+            actionId: action.id,
+            output: await context.openSettings(),
+          }),
+        },
+      });
+      const view = { actions: target.actions, surface: "mcp" as const };
+      const call = Effect.fnUntraced(function* (
+        toolName: string,
+        args: Record<string, unknown>,
+      ) {
+        if (toolName !== "read" && toolName !== "write") {
+          return yield* Effect.fail(
+            new Error(`Unknown dashboard MCP tool: ${toolName}`),
+          );
         }
-        const output = yield* Effect.tryPromise({
-          try: async () =>
-            target.executeAction(
-              {
-                toolName: name,
-                actionId: actionId as MemexActionId,
-                input: asRecord(args.input),
-              },
-              this.deps.handlers,
-            ),
+        const resolved = yield* Effect.try({
+          try: () => resolveMemexActionCall(args, view),
           catch: (error) => error,
         });
-        return toWebMcpToolResult(output);
-      }
-
-      return yield* Effect.fail(
-        new Error(`Unknown dashboard MCP tool: ${name}`),
-      );
-    });
-  }
-
-  private async compileTarget() {
-    const { compileMemexMcpTarget } =
-      await import("@app/common/features/core/utils/agent-actions/agent-action-compiler");
-    return compileMemexMcpTarget<
-      DashboardInPageMcpHandlers,
-      ExecuteMemexActionOutput
-    >({
-      target: "dashboard-ui",
-      executors: {
-        ["dashboard.show_search"]: async ({ action, input, context }) => ({
-          status: "completed",
-          actionId: action.id,
-          output: await context.search(input),
-        }),
-        ["dashboard.select_view"]: async ({ action, input, context }) => ({
-          status: "completed",
-          actionId: action.id,
-          output: await context.selectView(input),
-        }),
-        ["dashboard.open_views"]: async ({ action, context }) => ({
-          status: "completed",
-          actionId: action.id,
-          output: await context.openViews(),
-        }),
-        ["dashboard.open_settings"]: async ({ action, context }) => ({
-          status: "completed",
-          actionId: action.id,
-          output: await context.openSettings(),
-        }),
-      },
+        if (resolved.kind === "answer") return resolved.answer;
+        const { action, input } = resolved;
+        return yield* target.executeAction(
+          { toolName, actionId: action.id, input, surface: view.surface },
+          handlers,
+        );
+      });
+      return { tools: buildMemexMcpTools(view), call };
     });
   }
 

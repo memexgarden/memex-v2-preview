@@ -1,12 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
 } from "@app/common/features/ai-runtime/types";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { buildMcpToolDefinitions } from "./register-tools-from-catalog";
-
-type ToolContext = Parameters<typeof buildMcpToolDefinitions>[0];
+import { createHarness, SHARING_LINK } from "./mcp-tools-test-harness";
 
 const SOURCE_OUTPUT = {
   found: true,
@@ -31,162 +28,12 @@ const SOURCE_OUTPUT = {
   ],
 };
 
-const SHARING_LINK = {
-  sharedResourceId: "shared-1",
-  contentId: "content-1",
-  contentType: "web",
-  accessMode: "public_link",
-  publicToken: "token-1",
-  title: "Title",
-  description: null,
-  createdAt: "2026-01-01T00:00:00.000Z",
-};
-
-function createHarness(context: Partial<ToolContext> = {}) {
-  const invokeRegisteredFunction = vi.fn(
-    async (
-      _name: string,
-      _input: Record<string, unknown>,
-    ): Promise<unknown> => ({
-      status: "completed",
-      output: { done: true },
-    }),
-  );
-  const workflow = {
-    shareLinkOrigin: "https://share.example",
-    executeAction: vi.fn(async (request: { actionId: string }) => ({
-      status: "completed",
-      actionId: request.actionId,
-      output: { ran: request.actionId } as unknown,
-    })) as ReturnType<typeof vi.fn>,
-    searchContentApi: vi.fn() as ReturnType<typeof vi.fn>,
-    listSharedLibraryEntryLinks: vi.fn(async () => ({
-      links: [SHARING_LINK],
-    })) as ReturnType<typeof vi.fn>,
-    isFeatureEnabledForUser: vi.fn(async () => true),
-  };
-  const userDeps = {
-    userId: "user-1",
-    invokeRegisteredFunction,
-    mcpRuntimeWorkflow: workflow,
-  } as unknown as FunctionHandlerDeps;
-  const tools = buildMcpToolDefinitions({
-    userDeps,
-    enforceScopes: false,
-    authType: "apiKey",
-    ...context,
-  });
-  const run = (name: string, args: Record<string, unknown>) => {
-    const tool = tools.find((candidate) => candidate.name === name);
-    if (!tool) {
-      throw new Error(`No tool ${name}`);
-    }
-    return tool.execute(args);
-  };
-  return { tools, run, workflow, invokeRegisteredFunction, userDeps };
-}
-
-describe("MCP tool definitions", () => {
-  it("lists the gateways in order and hides the write tool without a write scope", () => {
-    expect(createHarness().tools.map((tool) => tool.name)).toEqual([
-      "discover_actions",
-      "read_action",
-      "write_action",
-    ]);
-    expect(
-      createHarness({
-        enforceScopes: true,
-        grantedScopes: ["api:read"],
-      }).tools.map((tool) => tool.name),
-    ).toEqual(["discover_actions", "read_action"]);
-  });
-
-  it("lists the enabled purposes and then the actions of one purpose", async () => {
-    const { run, workflow } = createHarness();
-    workflow.isFeatureEnabledForUser.mockResolvedValue(false);
-
-    const purposes = (await run("discover_actions", {})).structuredContent
-      .purposes as { purpose: string }[];
-    expect(purposes.map(({ purpose }) => purpose)).toEqual([
-      "search_library",
-      "fetch_url",
-      "modify_library",
-      "buy_credits",
-    ]);
-    const { actions } = (
-      await run("discover_actions", { purpose: "search_library" })
-    ).structuredContent as { actions: { id: string; description: string }[] };
-    expect(actions).toContainEqual(
-      expect.objectContaining({
-        id: "library.search",
-        description: "Use if you have one specific query.",
-      }),
-    );
-    await expect(
-      run("discover_actions", { purpose: "sharing" }),
-    ).rejects.toThrow("Memex purpose sharing is not available");
-  });
-
-  it("gives an agent run at most eight action cards with the agent approval mode", async () => {
-    const { run } = createHarness({
-      authType: "runtime",
-      enforceScopes: true,
-      grantedScopes: ["api:read", "api:write"],
-    });
-
-    const { actions } = (
-      await run("discover_actions", {
-        request: "delete tag view search library",
-        maxActions: 50,
-      })
-    ).structuredContent as { actions: { id: string; approval: string }[] };
-
-    expect(actions.length).toBe(8);
-    expect(actions.every((action) => typeof action.approval === "string")).toBe(
-      true,
-    );
-  });
-
-  it("rejects an action without its scope, its purpose or its gateway", async () => {
-    const readOnly = createHarness({
-      enforceScopes: true,
-      grantedScopes: ["api:read"],
-    });
-    await expect(
-      readOnly.run("read_action", { actionId: "tags.create", input: {} }),
-    ).rejects.toThrow("Connector token is missing required scope: api:write");
-
-    const { run, workflow } = createHarness();
-    await expect(
-      run("read_action", { actionId: "library.get_entities", input: {} }),
-    ).rejects.toThrow(
-      "Action library.get_entities is not available through read_action",
-    );
-    await expect(
-      run("read_action", { actionId: "tags.create", input: {} }),
-    ).rejects.toThrow("it cannot run through read_action");
-    expect(workflow.executeAction).not.toHaveBeenCalled();
-  });
-
-  it("does not let an agent run do an action that needs the user's approval", async () => {
-    const { run, workflow, invokeRegisteredFunction } = createHarness({
-      authType: "runtime",
-    });
-
-    await expect(
-      run("write_action", { actionId: "tags.delete", input: {} }),
-    ).rejects.toThrow("tags.delete needs the user's approval");
-    expect(workflow.executeAction).not.toHaveBeenCalled();
-    expect(invokeRegisteredFunction).not.toHaveBeenCalled();
-  });
-});
-
 describe("MCP action execution", () => {
   it("runs a read action in the MCP workflow and labels the result as untrusted", async () => {
-    const { run, workflow, userDeps } = createHarness();
+    const { run, workflow, userDeps } = await createHarness();
 
-    const response = await run("read_action", {
-      actionId: "tags.search",
+    const response = await run("read", {
+      path: "tags.search",
       input: { query: "a" },
     });
 
@@ -206,32 +53,33 @@ describe("MCP action execution", () => {
   });
 
   it.each([
-    "tags.create",
-    "tags.delete",
-    "tags.ensure_in_folder",
-    "tags.remove_from_contents",
-    "tags.update",
-  ])("runs %s as the user", async (actionId) => {
-    const { run, workflow, invokeRegisteredFunction } = createHarness();
+    ["tags.create", { name: "Reading" }],
+    ["tags.delete", { tagId: "tag-1" }],
+    ["tags.ensure_in_folder", { tagName: "Reading", folderName: "Topics" }],
+    ["tags.remove_from_contents", { contentIds: ["a"], tagId: "tag-1" }],
+    ["tags.update", { tagId: "tag-1", name: "Reading" }],
+    ["x.credentials.prepare", {}],
+  ])("runs %s as the user", async (actionId, input) => {
+    const { run, workflow, invokeRegisteredFunction } = await createHarness();
 
-    await run("write_action", { actionId, input: { a: 1 } });
+    await run("write", { path: actionId, input });
 
     expect(invokeRegisteredFunction).toHaveBeenCalledWith("execute-action", {
       actionId,
-      input: { a: 1 },
+      input,
     });
     expect(workflow.executeAction).not.toHaveBeenCalled();
   });
 
   it("summarizes a search and fails when the search is incomplete", async () => {
-    const { run, workflow } = createHarness();
+    const { run, workflow } = await createHarness();
     workflow.searchContentApi.mockResolvedValueOnce({
       results: [],
       meta: { returnedCount: 3 },
     });
 
-    const response = await run("read_action", {
-      actionId: "library.search",
+    const response = await run("read", {
+      path: "library.search",
       input: { query: "q" },
     });
     expect(response.structuredContent.output).toEqual({
@@ -249,12 +97,12 @@ describe("MCP action execution", () => {
       meta: { returnedCount: 0 },
     });
     await expect(
-      run("read_action", { actionId: "library.search", input: {} }),
+      run("read", { path: "library.search", input: {} }),
     ).rejects.toThrow("Search incomplete: index offline");
   });
 
   it("reports the verified tag of tags.ensure_on_contents", async () => {
-    const { run, invokeRegisteredFunction } = createHarness();
+    const { run, invokeRegisteredFunction } = await createHarness();
     invokeRegisteredFunction.mockResolvedValueOnce({
       status: "completed",
       output: {
@@ -264,8 +112,8 @@ describe("MCP action execution", () => {
       },
     });
 
-    const response = await run("write_action", {
-      actionId: "tags.ensure_on_contents",
+    const response = await run("write", {
+      path: "tags.ensure_on_contents",
       input: { contentIds: ["a", "b"], tagName: "Reading" },
     });
 
@@ -278,20 +126,23 @@ describe("MCP action execution", () => {
       status: "input_required",
     });
     await expect(
-      run("write_action", { actionId: "tags.ensure_on_contents", input: {} }),
+      run("write", {
+        path: "tags.ensure_on_contents",
+        input: { contentIds: ["a"], tagName: "Reading" },
+      }),
     ).rejects.toThrow("The tag was not attached");
   });
 
   it("changes the access of an existing sharing link only when it differs", async () => {
-    const { run, invokeRegisteredFunction } = createHarness();
+    const { run, invokeRegisteredFunction } = await createHarness();
     invokeRegisteredFunction.mockImplementation(async (name) =>
       name === "ensure-shared-library-entry-link"
         ? SHARING_LINK
         : { accessMode: "public_link_contribute" },
     );
 
-    await run("write_action", {
-      actionId: "sharing.create_link",
+    await run("write", {
+      path: "sharing.create_link",
       input: { contentId: "content-1", access: "view" },
     });
     expect(invokeRegisteredFunction.mock.calls).toEqual([
@@ -301,8 +152,8 @@ describe("MCP action execution", () => {
       ],
     ]);
 
-    const response = await run("write_action", {
-      actionId: "sharing.create_link",
+    const response = await run("write", {
+      path: "sharing.create_link",
       input: { contentId: "content-1", access: "collaborate" },
     });
     expect(invokeRegisteredFunction).toHaveBeenLastCalledWith(
@@ -316,10 +167,10 @@ describe("MCP action execution", () => {
   });
 
   it("lists the sharing links with the access filter", async () => {
-    const { run, workflow, userDeps } = createHarness();
+    const { run, workflow, userDeps } = await createHarness();
 
-    const response = await run("read_action", {
-      actionId: "sharing.list_links",
+    const response = await run("read", {
+      path: "sharing.list_links",
       input: { contentId: "content-1", access: "collaborate" },
     });
 
@@ -337,33 +188,36 @@ describe("MCP action execution", () => {
   });
 
   it("fails when the runtime cannot invoke a function as the user", async () => {
-    const { run, userDeps } = createHarness();
+    const { run, userDeps } = await createHarness();
     userDeps.invokeRegisteredFunction = undefined;
 
     await expect(
-      run("write_action", { actionId: "library.save_url", input: {} }),
+      run("write", {
+        path: "library.save_url",
+        input: { url: "https://example.com/a" },
+      }),
     ).rejects.toThrow("Action execution is unavailable in this runtime");
     await expect(
-      run("write_action", { actionId: "tags.create", input: {} }),
+      run("write", { path: "tags.create", input: { name: "Reading" } }),
     ).rejects.toThrow("Action execution is unavailable in this runtime");
   });
 
   it("fails when an action needs more input", async () => {
-    const { run, workflow } = createHarness();
+    const { run, workflow } = await createHarness();
     workflow.executeAction.mockResolvedValueOnce({
       status: "input_required",
       question: "Which tag?",
     });
 
     await expect(
-      run("read_action", { actionId: "tags.search", input: {} }),
+      run("read", { path: "tags.search", input: {} }),
     ).rejects.toThrow("tags.search requires input: Which tag?");
   });
 });
 
 describe("MCP source results", () => {
   const read = (
-    harness: ReturnType<typeof createHarness>,
+    harness: Awaited<ReturnType<typeof createHarness>>,
     output: unknown,
     actionId = "library.get_saved_content_by_url",
   ) => {
@@ -372,11 +226,14 @@ describe("MCP source results", () => {
       actionId,
       output,
     });
-    return harness.run("read_action", { actionId, input: {} });
+    return harness.run("read", {
+      path: actionId,
+      input: { url: "https://example.com/a" },
+    });
   };
 
   it("gives an external client the source summary without an envelope", async () => {
-    const response = await read(createHarness(), SOURCE_OUTPUT);
+    const response = await read(await createHarness(), SOURCE_OUTPUT);
 
     expect(response.content[0].text).toContain(
       "Fetched 1 source with 2 citable chunks and 1 annotation.",
@@ -390,7 +247,7 @@ describe("MCP source results", () => {
 
   it("gives an agent run the source registration envelope with trimmed IDs", async () => {
     const response = await read(
-      createHarness({
+      await createHarness({
         authType: "runtime",
         sourceProtocolVersion: AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
       }),
@@ -410,7 +267,7 @@ describe("MCP source results", () => {
   });
 
   it("rejects an agent run without the source protocol", async () => {
-    const harness = createHarness({ authType: "runtime" });
+    const harness = await createHarness({ authType: "runtime" });
 
     await expect(read(harness, SOURCE_OUTPUT)).rejects.toThrow(
       "Runtime full-content fetch requires source protocol version",
@@ -419,7 +276,7 @@ describe("MCP source results", () => {
   });
 
   it("accepts an empty not-found result", async () => {
-    const response = await read(createHarness(), {
+    const response = await read(await createHarness(), {
       found: false,
       sources: [],
       annotations: [],
@@ -457,7 +314,7 @@ describe("MCP source results", () => {
       },
     ],
   ])("rejects %s", async (message, output) => {
-    await expect(read(createHarness(), output)).rejects.toThrow(
+    await expect(read(await createHarness(), output)).rejects.toThrow(
       `library.get_saved_content_by_url returned ${message}`,
     );
   });
@@ -465,7 +322,7 @@ describe("MCP source results", () => {
   it("rejects an empty content-processing request ID", async () => {
     await expect(
       read(
-        createHarness({
+        await createHarness({
           sourceProtocolVersion:
             AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
         }),
