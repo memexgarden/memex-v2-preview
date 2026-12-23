@@ -46,14 +46,6 @@ export type AutoTaggingBackfillRow = {
   contentTitle: string;
 };
 
-export type AutoTaggingBackfillClaim = {
-  requestId: string;
-  userId: string;
-  contentEntityId: string;
-  contentType: string | null;
-  ruleId: string;
-};
-
 export type AutoTaggingFailedStageRow = {
   contentEntityId: string;
   error: string | null;
@@ -155,10 +147,14 @@ export interface AutoTaggingStorageInterface {
     offset: number;
     includeCompleted: boolean;
   }): Promise<AutoTaggingBackfillQueueItem[]>;
-  claimBackfillRequests(params: {
-    limit: number;
-    staleAfterMinutes: number;
-  }): Promise<AutoTaggingBackfillClaim[]>;
+  listUnfinishedBackfills(params: { updatedSince: string }): Promise<string[]>;
+  listUnfinishedBackfillRequestIds(params: {
+    batchId: string;
+  }): Promise<string[]>;
+  failQueuedBackfillRows(params: {
+    batchId: string;
+    message: string;
+  }): Promise<void>;
   listSavedBackfillRows(params: {
     userId: string;
     contentEntityIds?: string[];
@@ -192,20 +188,15 @@ export interface AutoTaggingStorageInterface {
   listUserLibraryContentEntityIds(userId: string): Promise<string[]>;
   listFailedAutoTaggingRows(params: {
     userId: string;
-    failedSince?: string;
   }): Promise<AutoTaggingFailedStageRow[]>;
   /** Reads the user's auto-tagging outcomes in ID batches, subject to the PostgREST row limit per query. */
   listAutoTaggingOutcomeRows(params: {
     userId: string;
     contentEntityIds: string[];
   }): Promise<AutoTaggingOutcomeRow[]>;
-  /**
-   * Connected AI runtime accounts, without credentials. `connectedSince`
-   * keeps only accounts validated (or reconnected) at or after that time.
-   */
+  /** Connected AI runtime accounts, without credentials. */
   listConnectedAiRuntimeConnections(params: {
     userId?: string;
-    connectedSince?: string;
   }): Promise<AutoTaggingConnectedAccountRow[]>;
   getContentTagIds(params: {
     userId: string;
