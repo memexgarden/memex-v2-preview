@@ -113,17 +113,15 @@ meet() {
 if [ "$*" = "run review:local" ]; then
   meet review check
   if [ "\${REVIEW_STATUS:-0}" = 0 ] && [ -n "$AGENT_REVIEW_RESULT" ]; then
-    printf '{"head":"%s","base":"%s","pull":%s,"text":%s%s}' "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "\${LOCAL_PULL:-null}" "\${LOCAL_TEXT:-null}" "\${LOCAL_APPROVED:-}" > "$AGENT_REVIEW_RESULT"
+    printf '{"head":"%s","base":"%s","pull":%s,"text":%s%s}' "$(git rev-parse HEAD)" "$(git merge-base HEAD origin/main)" "\${LOCAL_PULL:-null}" "\${LOCAL_TEXT:-null}" "\${LOCAL_APPROVED:-}" > "$AGENT_REVIEW_RESULT"
   fi
   exit "\${REVIEW_STATUS:-0}"
 fi
 case "$*" in "run ci:checks"|"run ci:checks:fast")
-  # Another worktree fetches a newer main during the first MOVE_MAIN runs.
-  n=$(cat "$CALLS.moves" 2>/dev/null || printf 0)
-  if [ "$n" -lt "\${MOVE_MAIN:-0}" ]; then
-    printf "%s" "$((n + 1))" > "$CALLS.moves"
-    printf "%s" "$n" > "$UPSTREAM/\${MOVE_FILE:-main-$n.txt}"
-    git -C "$UPSTREAM" add . && git -C "$UPSTREAM" commit -q -m "Move main $n" && git -C "$UPSTREAM" push -q origin main && git fetch -q origin main || exit 5
+  # Another worktree fetches a newer main during the checks.
+  if [ -n "$MOVE_FILE" ]; then
+    printf "main" > "$UPSTREAM/$MOVE_FILE"
+    git -C "$UPSTREAM" add . && git -C "$UPSTREAM" commit -q -m "Move main" && git -C "$UPSTREAM" push -q origin main && git fetch -q origin main || exit 5
   fi
   meet check review
   # A test of pr-ready.ts in the checks would get the HEAD of this project.

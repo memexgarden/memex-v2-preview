@@ -43,8 +43,10 @@ it finds an issue that is not closed, [harden the feature](fast-mode.md#harden-t
 1. Load testing, review, publishing and deployment. Confirm destination,
    approvals and deployment prerequisites. Check existing review, merge and
    rollout state before resuming.
-2. Integrate the latest base. Open or reuse a draft where supported. Include
-   intent, checks and safe evidence. Repeat affected UI and black-box checks.
+2. Merge the base only for a conflict or when the change needs something
+   new from it. Without pull request CI, integrate the latest base. Open or
+   reuse a draft where supported. Include intent, checks and safe evidence.
+   Repeat affected UI and black-box checks after a change.
 3. Use the required project or bundled shipping command when it performs
    local verification and reporting. Otherwise run
    `pnpm run publish:verify <base-ref>` on the clean integrated branch.
@@ -52,8 +54,12 @@ it finds an issue that is not closed, [harden the feature](fast-mode.md#harden-t
    separately. Resolve findings and reverify changes. Complete extra
    reporting and wait for required checks and approvals. Never bypass a
    refusal by switching paths.
-4. Recheck base and head. If either moved, integrate and verify again.
-   Merge the reviewed head through the host with a merge commit. Only for a local repository without a forge or required CI, use `git merge --no-ff <verified-head>` in the clean
+4. Recheck the head. If it moved, verify again. With pull request CI, a moved
+   base needs no update without a conflict. The
+   [merge queue](../../../docs/agents/ci.md#merge-queue) or the push to `main`
+   tests the combination. Otherwise integrate a moved base and verify again.
+   Merge the reviewed head through the host with a merge commit, or add it to
+   the merge queue. Only for a local repository without a forge or required CI, use `git merge --no-ff <verified-head>` in the clean
    destination worktree. Confirm both parents and the verified tree.
 5. Hand the actual merged revision to the deployment guide. Report the live
    link and outcome or the last completed stage and any blocker.

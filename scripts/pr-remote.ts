@@ -204,7 +204,7 @@ export function remoteShip({
     command("rev-parse", "HEAD").stdout !== head ||
     command("status", "--porcelain").stdout ||
     !passed ||
-    passed.base !== command("rev-parse", "origin/main").stdout ||
+    passed.base !== command("merge-base", "HEAD", "origin/main").stdout ||
     requireCI(current) !== run ||
     !signOff({ pull: current, passed })
   ) {
