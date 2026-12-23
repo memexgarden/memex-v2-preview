@@ -110,6 +110,11 @@ meet() {
 [ "$*" = "$COMMIT_DURING" ] && git commit --allow-empty -q -m During
 [ "$*" = "$EDIT_DURING" ] && : > during.txt
 [ "$*" = "run ci:local:project" ] && [ -n "$BENCHMARK_FLAG" ] && echo "[render-benchmark] REVIEW $BENCHMARK_FLAG"
+# Another worktree fetches a newer main during a step.
+if [ -n "$MOVE_FILE" ] && [ "$*" = "\${MOVE_DURING:-run ci:checks}" ]; then
+  printf "main" > "$UPSTREAM/$MOVE_FILE"
+  git -C "$UPSTREAM" add . && git -C "$UPSTREAM" commit -q -m "Move main" && git -C "$UPSTREAM" push -q origin main && git fetch -q origin main || exit 5
+fi
 if [ "$*" = "run review:local" ]; then
   meet review check
   if [ "\${REVIEW_STATUS:-0}" = 0 ] && [ -n "$AGENT_REVIEW_RESULT" ]; then
@@ -118,11 +123,6 @@ if [ "$*" = "run review:local" ]; then
   exit "\${REVIEW_STATUS:-0}"
 fi
 case "$*" in "run ci:checks"|"run ci:checks:fast")
-  # Another worktree fetches a newer main during the checks.
-  if [ -n "$MOVE_FILE" ]; then
-    printf "main" > "$UPSTREAM/$MOVE_FILE"
-    git -C "$UPSTREAM" add . && git -C "$UPSTREAM" commit -q -m "Move main" && git -C "$UPSTREAM" push -q origin main && git fetch -q origin main || exit 5
-  fi
   meet check review
   # A test of pr-ready.ts in the checks would get the HEAD of this project.
   [ -n "$PR_READY_HEAD" ] && echo "PR_READY_HEAD reached a check." && exit 4
