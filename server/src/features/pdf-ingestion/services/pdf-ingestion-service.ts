@@ -1,10 +1,12 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { Client } from "pg";
 import type {
   PdfAutoTagDispatchInput,
   PdfIngestionServiceInterface,
 } from "../types";
 import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
+
+// Both functions answer only after they finished their work.
+const DEFAULT_TIMEOUT_MS = 300_000;
 
 export type PdfIngestionServiceConfig = {
   logger: LoggerServiceInterface;
@@ -16,7 +18,6 @@ export type PdfIngestionServiceConfig = {
   indexTimeoutMs?: number;
   autoTagTimeoutMs?: number;
   fetchImpl?: typeof fetch;
-  createPgClient?: () => Client;
 };
 export class PdfIngestionService implements PdfIngestionServiceInterface {
   private readonly functionsUrl: string;
@@ -29,8 +30,8 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
     this.functionsUrl = deps.functionsUrl;
     this.functionsApiKey = deps.functionsApiKey ?? "";
     this.functionsApiKeySource = deps.functionsApiKeySource ?? "none";
-    this.indexTimeoutMs = deps.indexTimeoutMs ?? 15_000;
-    this.autoTagTimeoutMs = deps.autoTagTimeoutMs ?? 15_000;
+    this.indexTimeoutMs = deps.indexTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.autoTagTimeoutMs = deps.autoTagTimeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   }
 
@@ -52,14 +53,7 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
       timeoutMs: this.indexTimeoutMs,
     });
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      this.deps.logger.error(
-        "[pdf-ingestion-runner] index-content dispatch failed",
-        { status: response.status, contentEntityId, body },
-      );
-      return;
-    }
+    await this.#assertSucceeded("index-content", response);
     this.deps.logger.info(
       "[pdf-ingestion-runner] index-content dispatch succeeded",
       { contentEntityId },
@@ -92,59 +86,27 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
       timeoutMs: this.autoTagTimeoutMs,
     });
 
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      this.deps.logger.error(
-        "[pdf-ingestion-runner] auto-tag-content dispatch failed",
-        {
-          status: response.status,
-          contentEntityId,
-          userId,
-          processingRequestId,
-          body,
-        },
-      );
-      return;
-    }
+    await this.#assertSucceeded("auto-tag-content", response);
     this.deps.logger.info(
       "[pdf-ingestion-runner] auto-tag-content dispatch succeeded",
       { contentEntityId, userId, processingRequestId },
     );
   }
 
-  async startNotifications({
-    channel,
-    onNotification,
-    onError,
-    onEnd,
-  }: {
-    channel: string;
-    onNotification(payload: string): void;
-    onError(error: Error): void;
-    onEnd(): void;
-  }) {
-    if (!this.deps.createPgClient) {
-      throw new Error("PDF ingestion notification client is not configured");
+  async #assertSucceeded(functionName: string, response: Response) {
+    const body = await response.text();
+    if (!response.ok) {
+      throw new Error(
+        `${functionName} failed with status ${response.status}: ${body}`,
+      );
     }
-    const client = this.deps.createPgClient();
-    client.on("error", onError);
-    client.on("end", onEnd);
-    client.on("notification", (event) => {
-      if (event?.channel === channel) {
-        onNotification(event.payload?.trim() || "");
-      }
-    });
-    await client.connect();
-    await client.query(`LISTEN ${channel}`);
-    return () => client.end();
-  }
-
-  startInterval(callback: () => void, intervalMs: number) {
-    return setInterval(callback, intervalMs);
-  }
-
-  stopInterval(handle: ReturnType<typeof setInterval>) {
-    clearInterval(handle);
+    const result = JSON.parse(body) as {
+      success?: boolean;
+      message?: string;
+    } | null;
+    if (result?.success === false) {
+      throw new Error(result.message ?? `${functionName} did not succeed`);
+    }
   }
 
   async #invokeFunction({
@@ -171,7 +133,9 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(
-        Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 15_000,
+        Number.isFinite(timeoutMs) && timeoutMs > 0
+          ? timeoutMs
+          : DEFAULT_TIMEOUT_MS,
       ),
     });
   }
