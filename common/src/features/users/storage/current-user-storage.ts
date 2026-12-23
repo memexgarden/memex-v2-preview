@@ -1,3 +1,7 @@
+import { Effect } from "effect";
+import { readDatabaseRow } from "../../core/storage/database-row-read";
+import { readDatabase } from "../../core/storage/storage-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { requireUserId } from "@app/common/features/core/database/database-helpers";
 import { isMissingMemexHandleAvailabilityRpcError } from "../utils/users-storage-errors";
@@ -13,6 +17,11 @@ type UserMemexHandleRpcRow = {
   memex_handle: string | null;
 };
 
+/** A database query that has not started and that a signal can stop. */
+export interface DatabaseQuery<Result> {
+  abortSignal(signal: AbortSignal): PromiseLike<Result>;
+}
+
 /** What the current user reads need from the users storage. */
 export interface CurrentUserReadDeps {
   storage: CommonDataClient;
@@ -21,28 +30,31 @@ export interface CurrentUserReadDeps {
     | (<Data>(
         fn: string,
         args: Record<string, unknown>,
-      ) => Promise<{ data: Data | null; error: unknown }>)
+      ) => DatabaseQuery<{ data: Data | null; error: unknown }>)
     | null;
 }
 
 export async function readCurrentUserProfileVersion(
   deps: CurrentUserReadDeps,
   userId: string,
+  options?: { signal?: AbortSignal },
 ): Promise<{
   userId: string;
   updated_at: number;
   betaChannel: boolean;
 } | null> {
   requireUserId(userId);
-  if (deps.callRpc) {
-    const { data, error } = await deps.callRpc<UserProfileVersionRpcRow[]>(
-      "memex_get_current_user_profile_version",
-      {},
+  const { callRpc } = deps;
+  if (callRpc) {
+    const data = await runBoundaryEffect(
+      readDatabase(() =>
+        callRpc<UserProfileVersionRpcRow[]>(
+          "memex_get_current_user_profile_version",
+          {},
+        ),
+      ),
+      options,
     );
-
-    if (error) {
-      throw error;
-    }
 
     const row = data?.[0];
     if (!row || typeof row.user_id !== "string") {
@@ -61,13 +73,19 @@ export async function readCurrentUserProfileVersion(
     };
   }
 
-  const { data, error } = await deps.storage
-    .from("user_profiles")
-    .select("id, updated_at, beta_channel")
-    .eq("id", userId)
-    .maybeSingle();
+  const data = await runBoundaryEffect(
+    readDatabaseRow((signal) =>
+      deps.storage
+        .from("user_profiles")
+        .select("id, updated_at, beta_channel")
+        .eq("id", userId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.catchDefect(() => Effect.succeed(null))),
+    options,
+  );
 
-  if (error || !data) {
+  if (!data) {
     return null;
   }
 
@@ -86,20 +104,23 @@ export async function readCurrentUserProfileVersion(
 export async function readCurrentUserMemexHandle(
   deps: CurrentUserReadDeps,
   userId: string,
+  options?: { signal?: AbortSignal },
 ): Promise<{
   userId: string;
   memexHandle: string | null;
 } | null> {
   requireUserId(userId);
-  if (deps.callRpc) {
-    const { data, error } = await deps.callRpc<UserMemexHandleRpcRow[]>(
-      "memex_get_current_user_memex_handle",
-      {},
+  const { callRpc } = deps;
+  if (callRpc) {
+    const data = await runBoundaryEffect(
+      readDatabase(() =>
+        callRpc<UserMemexHandleRpcRow[]>(
+          "memex_get_current_user_memex_handle",
+          {},
+        ),
+      ),
+      options,
     );
-
-    if (error) {
-      throw error;
-    }
 
     const row = data?.[0];
     if (!row || typeof row.user_id !== "string") {
@@ -113,13 +134,19 @@ export async function readCurrentUserMemexHandle(
     };
   }
 
-  const { data, error } = await deps.storage
-    .from("user_public_profiles")
-    .select("user_id, memex_handle")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const data = await runBoundaryEffect(
+    readDatabaseRow((signal) =>
+      deps.storage
+        .from("user_public_profiles")
+        .select("user_id, memex_handle")
+        .eq("user_id", userId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.catchDefect(() => Effect.succeed(null))),
+    options,
+  );
 
-  if (error || !data) {
+  if (!data) {
     return null;
   }
 
@@ -136,35 +163,45 @@ export async function readMemexHandleAvailability(
     handle: string;
     currentUserId?: string | null;
   },
+  options?: { signal?: AbortSignal },
 ): Promise<boolean> {
   const normalizedHandle = params.handle.trim();
-  if (!normalizedHandle || !deps.callRpc) {
+  const { callRpc } = deps;
+  if (!normalizedHandle || !callRpc) {
     return false;
   }
 
-  const { data, error } = await deps.callRpc<boolean>(
-    "is_memex_handle_available",
-    {
-      p_handle: normalizedHandle,
-      p_current_user_id: params.currentUserId ?? null,
-    },
+  const data = await runBoundaryEffect(
+    readDatabase(() =>
+      callRpc<boolean>("is_memex_handle_available", {
+        p_handle: normalizedHandle,
+        p_current_user_id: params.currentUserId ?? null,
+      }),
+    ).pipe(
+      Effect.catchDefect((error) =>
+        Effect.sync(() => {
+          throw toAvailabilityError(error);
+        }),
+      ),
+    ),
+    options,
   );
 
-  if (error) {
-    if (isMissingMemexHandleAvailabilityRpcError(error)) {
-      throw new Error(
-        "Memex handle availability RPC is unavailable. Apply the database migration and reload the PostgREST schema cache.",
-      );
-    }
+  return data === true;
+}
 
-    console.error(
-      "Failed to check Memex handle availability:",
-      JSON.stringify(error, null, 2),
-    );
-    throw new Error(
-      `Failed to check Memex handle availability: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+function toAvailabilityError(error: unknown): Error {
+  if (isMissingMemexHandleAvailabilityRpcError(error)) {
+    return new Error(
+      "Memex handle availability RPC is unavailable. Apply the database migration and reload the PostgREST schema cache.",
     );
   }
 
-  return data === true;
+  console.error(
+    "Failed to check Memex handle availability:",
+    JSON.stringify(error, null, 2),
+  );
+  return new Error(
+    `Failed to check Memex handle availability: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+  );
 }

@@ -32,6 +32,9 @@ import type {
   CommonStorageModuleDeps,
   CreateResult,
 } from "@app/common/features/core/database/types";
+import { readDatabaseRow } from "../../core/storage/database-row-read";
+import { readDatabase } from "../../core/storage/storage-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { requireUserId } from "@app/common/features/core/database/database-helpers";
 import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import { getTwitterHandleFromPublicProfileMetadata } from "@app/common/features/core/utils/settings/public-profile-metadata";
@@ -42,6 +45,7 @@ import {
   readCurrentUserProfileVersion,
   readMemexHandleAvailability,
   type CurrentUserReadDeps,
+  type DatabaseQuery,
 } from "./current-user-storage";
 import {
   consumeUsageBalanceViaRpc,
@@ -66,7 +70,8 @@ type RpcClient<Data> = {
   rpc: (
     fn: string,
     args: Record<string, unknown>,
-  ) => Promise<{ data: Data | null; error: unknown }>;
+  ) => Promise<{ data: Data | null; error: unknown }> &
+    DatabaseQuery<{ data: Data | null; error: unknown }>;
 };
 
 export class UsersStorage {
@@ -96,6 +101,17 @@ export class UsersStorage {
     return this.deps.storage as typeof this.deps.storage & RpcClient<Data>;
   }
 
+  private readRpc<Data>(
+    fn: string,
+    args: Record<string, unknown>,
+    options?: { signal?: AbortSignal },
+  ): Promise<Data | null> {
+    return runBoundaryEffect(
+      readDatabase(() => this.getRpcClient<Data>().rpc(fn, args)),
+      options,
+    );
+  }
+
   private getCurrentUserReadDeps(): CurrentUserReadDeps {
     return {
       storage: this.deps.storage,
@@ -106,7 +122,10 @@ export class UsersStorage {
     };
   }
 
-  async getPageUserProfile(userId: string): Promise<PageUserProfile | null> {
+  async getPageUserProfile(
+    userId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<PageUserProfile | null> {
     requireUserId(userId);
     if (!this.canUseRpc()) {
       const user = await this.getUser(userId);
@@ -125,72 +144,80 @@ export class UsersStorage {
         : null;
     }
 
-    const { data, error } = await this.getRpcClient<
-      PageUserProfileRpcRow[]
-    >().rpc("memex_get_page_user_profile", {
-      p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
-    });
-
-    if (error) {
-      throw error;
-    }
+    const data = await this.readRpc<PageUserProfileRpcRow[]>(
+      "memex_get_page_user_profile",
+      { p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS },
+      options,
+    );
 
     return mapPageUserProfile(data?.[0]);
   }
 
-  async getCurrentUserProfileVersion(userId: string): Promise<{
+  async getCurrentUserProfileVersion(
+    userId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<{
     userId: string;
     updated_at: number;
     betaChannel: boolean;
   } | null> {
-    return readCurrentUserProfileVersion(this.getCurrentUserReadDeps(), userId);
+    return readCurrentUserProfileVersion(
+      this.getCurrentUserReadDeps(),
+      userId,
+      options,
+    );
   }
 
-  async getCurrentUserMemexHandle(userId: string): Promise<{
+  async getCurrentUserMemexHandle(
+    userId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<{
     userId: string;
     memexHandle: string | null;
   } | null> {
-    return readCurrentUserMemexHandle(this.getCurrentUserReadDeps(), userId);
+    return readCurrentUserMemexHandle(
+      this.getCurrentUserReadDeps(),
+      userId,
+      options,
+    );
   }
 
   async getCurrentUserEntitlement(
     userId: string,
+    options?: { signal?: AbortSignal },
   ): Promise<UsageEntitlement | null> {
     requireUserId(userId);
     if (!this.canUseRpc()) {
-      return this.getEntitlement(userId);
+      return readEntitlement(this.deps.storage, userId, options);
     }
 
-    const { data, error } = await this.getRpcClient<unknown>().rpc(
+    const data = await this.readRpc<unknown>(
       "memex_get_current_user_entitlements",
       {},
+      options,
     );
-
-    if (error) {
-      throw error;
-    }
 
     return mapEntitlements(data) ?? null;
   }
 
-  async getCurrentUserSettings(userId: string): Promise<UserSettings | null> {
+  async getCurrentUserSettings(
+    userId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<UserSettings | null> {
     requireUserId(userId);
     if (!this.canUseRpc()) {
-      return this.getUserSettingsForSettingsRoute(userId);
+      return this.getUserSettingsForSettingsRoute(userId, options);
     }
 
-    const { data, error } = await this.getRpcClient<unknown>().rpc(
+    const data = await this.readRpc<unknown>(
       "memex_get_current_user_settings",
       // The default shortlist lives in the app constants, so the read
       // passes it in to join the shortlist's catalog details.
       {
         p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
       },
+      options,
     );
-
-    if (error) {
-      throw error;
-    }
 
     return data == null
       ? null
@@ -201,16 +228,19 @@ export class UsersStorage {
 
   private async getPublicProfileRowByUserId(
     userId: string,
+    options?: { signal?: AbortSignal },
   ): Promise<UserPublicProfileRow | null> {
-    const { data, error } = await this.deps.storage
-      .from("user_public_profiles")
-      .select("*")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
+    const data = await runBoundaryEffect(
+      readDatabaseRow((signal) =>
+        this.deps.storage
+          .from("user_public_profiles")
+          .select("*")
+          .eq("user_id", userId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      ),
+      options,
+    );
 
     return (data as UserPublicProfileRow | null) ?? null;
   }
@@ -437,21 +467,34 @@ export class UsersStorage {
       .map(mapPublicProfileRowToPublicUserProfile);
   }
 
-  async fetchProfile(userId: string): Promise<PublicUserProfile | null> {
+  async fetchProfile(
+    userId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<PublicUserProfile | null> {
     const normalizedUserId = userId.trim();
     if (!normalizedUserId) {
       return null;
     }
 
-    const profile = await this.getPublicProfileRowByUserId(normalizedUserId);
+    const profile = await this.getPublicProfileRowByUserId(
+      normalizedUserId,
+      options,
+    );
     return profile ? mapPublicProfileRowToPublicUserProfile(profile) : null;
   }
 
-  async isMemexHandleAvailable(params: {
-    handle: string;
-    currentUserId?: string | null;
-  }): Promise<boolean> {
-    return readMemexHandleAvailability(this.getCurrentUserReadDeps(), params);
+  async isMemexHandleAvailable(
+    params: {
+      handle: string;
+      currentUserId?: string | null;
+    },
+    options?: { signal?: AbortSignal },
+  ): Promise<boolean> {
+    return readMemexHandleAvailability(
+      this.getCurrentUserReadDeps(),
+      params,
+      options,
+    );
   }
 
   async findUserIdByApiKey(apiKey: string): Promise<string | null> {
@@ -491,16 +534,19 @@ export class UsersStorage {
 
   async getUserSettingsForSettingsRoute(
     userId: string,
+    options?: { signal?: AbortSignal },
   ): Promise<UserSettings | null> {
-    const { data, error } = await this.deps.storage
-      .from("user_profiles")
-      .select("settings")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
+    const data = await runBoundaryEffect(
+      readDatabaseRow((signal) =>
+        this.deps.storage
+          .from("user_profiles")
+          .select("settings")
+          .eq("id", userId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      ),
+      options,
+    );
 
     return data?.settings == null
       ? null

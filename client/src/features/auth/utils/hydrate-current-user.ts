@@ -64,7 +64,7 @@ export async function hydrateCurrentUser(
   }
 }
 
-const call = <A>(work: () => Promise<A>) =>
+const call = <A>(work: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
 
 function runHydration(
@@ -102,8 +102,8 @@ function runHydration(
       if (
         !authUser ||
         !cached ||
-        !(yield* call(() =>
-          isCachedCurrentUserStale(context, authUser, cached),
+        !(yield* call((readSignal) =>
+          isCachedCurrentUserStale(context, authUser, cached, readSignal),
         ))
       ) {
         return cached;
@@ -139,8 +139,8 @@ function runHydration(
       if (restoredUser) currentUser.setUser(restoredUser);
       if (
         restoredUser &&
-        !(yield* call(() =>
-          isCachedCurrentUserStale(context, authUser, restoredUser),
+        !(yield* call((readSignal) =>
+          isCachedCurrentUserStale(context, authUser, restoredUser, readSignal),
         ))
       ) {
         if (signal.aborted) return null;
@@ -155,7 +155,7 @@ function runHydration(
     }
     let effectiveAuthUser = authUser;
     let user = authUser
-      ? yield* call(() => readUserDoc(context, authUser))
+      ? yield* call((readSignal) => readUserDoc(context, authUser, readSignal))
       : null;
 
     if (authUser && !user) {
@@ -177,10 +177,10 @@ function runHydration(
             }),
           );
         }
-        const profile = yield* call(() =>
+        const profile = yield* call((readSignal) =>
           timeDashboardLoad(
             "auth.handle-auth-user-update:wait-for-user-doc",
-            () => waitForUserDoc(context, authUser),
+            () => waitForUserDoc(context, authUser, undefined, readSignal),
           ),
         );
         if (!profile) {

@@ -20,13 +20,15 @@ type ReadUserDocContext = Pick<AuthOperationContext, "userStorage"> & {
 export async function readUserDoc(
   { userStorage, currentUser }: ReadUserDocContext,
   authUser: AuthUser,
+  signal?: AbortSignal,
 ): Promise<UserDoc | null> {
   return timeDashboardLoad("auth.user-doc:get-page-user-profile", async () => {
     const pageProfile =
       typeof userStorage.getPageUserProfile === "function"
-        ? await userStorage.getPageUserProfile(authUser.uid)
+        ? await userStorage.getPageUserProfile(authUser.uid, { signal })
         : null;
     if (!pageProfile) {
+      signal?.throwIfAborted();
       return userStorage.getUser(authUser.uid);
     }
     if (pageProfile.userId !== authUser.uid) {
@@ -44,14 +46,16 @@ export async function waitForUserDoc(
   context: ReadUserDocContext,
   authUser: AuthUser,
   attempts = USER_DOC_RETRY_ATTEMPTS,
+  signal?: AbortSignal,
 ): Promise<UserDoc | null> {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const user = await readUserDoc(context, authUser);
+    const user = await readUserDoc(context, authUser, signal);
     if (user) {
       return user;
     }
     if (attempt < attempts - 1) {
       await sleep(USER_DOC_RETRY_INTERVAL_MS);
+      signal?.throwIfAborted();
     }
   }
   return null;
@@ -61,6 +65,7 @@ export async function isCachedCurrentUserStale(
   { userStorage, logger }: Pick<AuthOperationContext, "userStorage" | "logger">,
   authUser: AuthUser,
   user: UserDoc,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   if (user.id !== authUser.uid) {
     return true;
@@ -74,8 +79,11 @@ export async function isCachedCurrentUserStale(
     betaChannel: boolean;
   } | null = null;
   try {
-    version = await userStorage.getCurrentUserProfileVersion(authUser.uid);
+    version = await userStorage.getCurrentUserProfileVersion(authUser.uid, {
+      signal,
+    });
   } catch (error) {
+    if (signal?.aborted) throw error;
     logger.warn(
       "Failed to check cached user profile freshness; refreshing profile",
       { error },
@@ -89,8 +97,10 @@ export async function isCachedCurrentUserStale(
   try {
     currentEntitlements = await userStorage.getCurrentUserEntitlement(
       authUser.uid,
+      { signal },
     );
   } catch (error) {
+    if (signal?.aborted) throw error;
     logger.warn(
       "Failed to check cached user entitlement freshness; refreshing profile",
       { error },

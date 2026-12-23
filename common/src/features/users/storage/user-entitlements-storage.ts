@@ -1,3 +1,5 @@
+import { readDatabaseRow } from "../../core/storage/database-row-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   ConsumeUserUsageBalanceResult,
   PatchUserEntitlementsInput,
@@ -51,16 +53,19 @@ export interface UserEntitlementsWriteDeps {
 export async function readEntitlement(
   storage: CommonDataClient,
   userId: string,
+  options?: { signal?: AbortSignal },
 ): Promise<UsageEntitlement | null> {
-  const { data, error } = await storage
-    .from("user_profiles")
-    .select("entitlements")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
+  const data = await runBoundaryEffect(
+    readDatabaseRow((signal) =>
+      storage
+        .from("user_profiles")
+        .select("entitlements")
+        .eq("id", userId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ),
+    options,
+  );
 
   return mapEntitlements(data?.entitlements) ?? null;
 }
