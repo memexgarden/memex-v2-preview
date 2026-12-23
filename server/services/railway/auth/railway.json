@@ -2,7 +2,7 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "RAILPACK",
-    "buildCommand": "pnpm --dir server/services/railway/auth install --frozen-lockfile --prod"
+    "buildCommand": "pnpm --dir server/launcher install --frozen-lockfile --prod --ignore-workspace && pnpm --dir server/services/railway/auth install --frozen-lockfile --prod"
   },
   "deploy": {
     "startCommand": "/bin/sh server/launcher/exec.sh auth --mode railway --service-env-only --cache-dir /app/.memex-programs",

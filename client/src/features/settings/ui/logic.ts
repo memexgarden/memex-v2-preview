@@ -180,7 +180,9 @@ export class SettingsLogic<
     });
     return current;
   }
-  private readonly instanceAdminAccessRequest = new LatestRequest(this.signal);
+  private readonly instanceAdminAccessRequest = new LatestRequest(
+    () => this.signal,
+  );
   /** What the operation functions in `utils/` read and write through. */
   private readonly ctx: SettingsOperationContext = {
     deps: this.deps,
