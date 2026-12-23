@@ -163,9 +163,10 @@ export async function fetchStripeJson<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
+  const timeout = AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS);
   const response = await fetch(`https://api.stripe.com/v1/${path}`, {
     ...init,
-    signal: init?.signal ?? AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
+    signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
   });
 
   if (!response.ok) {

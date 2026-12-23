@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   AvailablePlan,
   CurrentBillingSummary,
@@ -69,7 +70,7 @@ function buildSummaryFromPlan(params: {
 }
 
 type BillingSummaryDeps = BackendLogicProps<never, "stripe"> & {
-  users: Pick<UsersAccountLogic, "getUser">;
+  users: Pick<UsersAccountLogic, "getUserEffect">;
   catalog: BillingCatalogConfig;
   webAppOrigin: string;
 };
@@ -82,65 +83,71 @@ export class EntitlementsBillingSummaryLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async getCurrentBillingSummary(
+  getCurrentBillingSummary(
     userId: string | null,
-  ): Promise<CurrentBillingSummary> {
-    const { users, services, catalog, webAppOrigin } = this.deps;
+  ): Effect.Effect<CurrentBillingSummary, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { users, services, catalog, webAppOrigin } = this.deps;
 
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
+      }
 
-    const manageUrl = `${normalizeMemexPublicOrigin(webAppOrigin)}/dashboard?pricing=1`;
-    const user = await users.getUser(userId);
-    if (!user) {
-      return buildTrialSummary(manageUrl);
-    }
+      const manageUrl = `${normalizeMemexPublicOrigin(webAppOrigin)}/dashboard?pricing=1`;
+      const user = yield* users.getUserEffect(userId);
+      if (!user) {
+        return buildTrialSummary(manageUrl);
+      }
 
-    if (user.entitlements?.currentPlanId === PAYG_BILLING_PLAN_ID) {
-      return {
-        kind: "payg",
-        planName: "Pay as you go",
-        usageBalanceMicrosIncluded: 0,
-        manageUrl,
-        nextRenewalAt: null,
-      };
-    }
+      if (user.entitlements?.currentPlanId === PAYG_BILLING_PLAN_ID) {
+        return {
+          kind: "payg",
+          planName: "Pay as you go",
+          usageBalanceMicrosIncluded: 0,
+          manageUrl,
+          nextRenewalAt: null,
+        };
+      }
 
-    const availablePlans = buildAvailablePlans(catalog);
-    const storedPlan = resolveAvailablePlanById(
-      availablePlans,
-      user.entitlements?.currentPlanId,
-    );
+      const availablePlans = buildAvailablePlans(catalog);
+      const storedPlan = resolveAvailablePlanById(
+        availablePlans,
+        user.entitlements?.currentPlanId,
+      );
 
-    const billingId = user.entitlements?.lemonsqueezyId?.trim();
+      const billingId = user.entitlements?.lemonsqueezyId?.trim();
 
-    if (billingId && (storedPlan == null || storedPlan.isSubscription)) {
-      const priceIds = await services.stripe.getSubscriptionPriceIds(billingId);
-      const stripePlan = priceIds
-        .map((priceId) =>
-          resolveAvailablePlanById(
-            availablePlans,
-            resolveBillingPlanByPriceId(priceId, catalog.stripePriceIds)?.id,
-          ),
-        )
-        .find((plan): plan is AvailablePlan => plan != null);
+      if (billingId && (storedPlan == null || storedPlan.isSubscription)) {
+        const priceIds = yield* Effect.tryPromise({
+          try: (signal) =>
+            services.stripe.getSubscriptionPriceIds(billingId, signal),
+          catch: (error) => error,
+        });
+        const stripePlan = priceIds
+          .map((priceId) =>
+            resolveAvailablePlanById(
+              availablePlans,
+              resolveBillingPlanByPriceId(priceId, catalog.stripePriceIds)?.id,
+            ),
+          )
+          .find((plan): plan is AvailablePlan => plan != null);
 
-      if (stripePlan) {
+        if (stripePlan) {
+          return buildSummaryFromPlan({
+            plan: stripePlan,
+            manageUrl,
+          });
+        }
+      }
+
+      if (storedPlan) {
         return buildSummaryFromPlan({
-          plan: stripePlan,
+          plan: storedPlan,
           manageUrl,
         });
       }
-    }
 
-    if (storedPlan) {
-      return buildSummaryFromPlan({
-        plan: storedPlan,
-        manageUrl,
-      });
-    }
-
-    return buildTrialSummary(manageUrl, user.entitlements);
+      return buildTrialSummary(manageUrl, user.entitlements);
+    });
   }
 }

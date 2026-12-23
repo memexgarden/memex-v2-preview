@@ -2,6 +2,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import { verifyStripeSignature } from "./stripe-signature";
 import type { StripeWebhookEvent } from "../types";
@@ -35,7 +36,7 @@ export async function stripeWebhook(
 
   try {
     const event = JSON.parse(rawBody) as StripeWebhookEvent;
-    const message = await logic.process(event);
+    const message = await runHandlerEffect(logic.process(event));
     return new Response(message, { status: 200 });
   } catch (error: unknown) {
     // Stripe redelivers an event after a 5xx response. Log the error and

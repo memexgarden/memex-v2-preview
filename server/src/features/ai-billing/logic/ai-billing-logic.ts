@@ -8,6 +8,7 @@ import type {
   BackendServicesModules,
   BackendStorageModules,
 } from "../../core/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { balanceFromRow } from "../utils/storage-results";
 import { AiProviderGatewayError } from "../utils/provider-gateway-contract";
 import { sanitizeUserSettingsForProfileCache } from "@app/common/features/core/utils/settings/user-settings-serialization";
@@ -43,7 +44,9 @@ export class AiBillingLogic extends Logic<
   ): Promise<{ balance: ModelCreditBalance }> {
     return {
       balance: balanceFromRow(
-        await this.deps.storage.aiBilling.getModelCreditBalance(userId),
+        await runBoundaryEffect(
+          this.deps.storage.aiBilling.getModelCreditBalance(userId),
+        ),
       ),
     };
   }
@@ -52,8 +55,9 @@ export class AiBillingLogic extends Logic<
     activity: ModelCreditActivity;
   }> {
     return {
-      activity:
-        await this.deps.storage.aiBilling.getModelCreditActivity(userId),
+      activity: await runBoundaryEffect(
+        this.deps.storage.aiBilling.getModelCreditActivity(userId),
+      ),
     };
   }
 

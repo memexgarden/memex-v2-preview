@@ -443,7 +443,10 @@ export class StripeService implements StripeServiceInterface {
   }
 
   /** The card saved most recently to the customer, or null when none is saved. */
-  async getSavedCard(customerId: string): Promise<StripeSavedCard | null> {
+  async getSavedCard(
+    customerId: string,
+    signal?: AbortSignal,
+  ): Promise<StripeSavedCard | null> {
     const paymentMethods =
       await fetchStripeJson<StripePaymentMethodListResponse>(
         `customers/${encodeURIComponent(customerId)}/payment_methods?type=card&limit=1`,
@@ -453,6 +456,7 @@ export class StripeService implements StripeServiceInterface {
             ...this.authHeader,
             "Stripe-Version": STRIPE_API_VERSION,
           },
+          signal,
         },
       );
     const paymentMethod = paymentMethods.data?.[0];
@@ -550,12 +554,16 @@ export class StripeService implements StripeServiceInterface {
     );
   }
 
-  async getSubscriptionPriceIds(subscriptionId: string): Promise<string[]> {
+  async getSubscriptionPriceIds(
+    subscriptionId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
     const payload = await fetchStripeJson<StripeSubscriptionResponse>(
       `subscriptions/${encodeURIComponent(subscriptionId)}`,
       {
         method: "GET",
         headers: this.authHeader,
+        signal,
       },
     );
 

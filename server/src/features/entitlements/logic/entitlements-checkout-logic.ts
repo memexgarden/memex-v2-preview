@@ -136,12 +136,14 @@ export class EntitlementsCheckoutLogic extends Logic<
       }
 
       if (payload.payment != null) {
+        // A payment that Stripe took adds its credits before an interruption
+        // takes effect.
         return yield* this.chargeSharedPaymentToken({
           userId,
           selectedPlan,
           payment: payload.payment,
           idempotencyKey,
-        });
+        }).pipe(Effect.uninterruptible);
       }
 
       if (payload.useSavedCard === true) {
@@ -284,22 +286,19 @@ export class EntitlementsCheckoutLogic extends Logic<
 
       const usageBalanceMicrosIncluded =
         getBillingPlanIncludedUsageBalanceMicros(selectedPlan);
-      const didClaimPayment = yield* Effect.tryPromise({
-        try: () =>
-          this.deps.storage.entitlements.applyBillingWebhookEntitlements({
-            provider: "stripe-agentic-commerce",
-            eventKey: payment.paymentIntentId,
-            eventType: "payment_intent.succeeded",
-            resourceId: payment.paymentIntentId,
-            userId,
-            productId: priceId,
-            usageBalancePaygMicrosDelta: usageBalanceMicrosIncluded,
-            currentPlanId: selectedPlan.id,
-            status: "active",
-            updatedAtMs: Date.now(),
-          }),
-        catch: (error) => error,
-      });
+      const didClaimPayment =
+        yield* this.deps.storage.entitlements.applyBillingWebhookEntitlements({
+          provider: "stripe-agentic-commerce",
+          eventKey: payment.paymentIntentId,
+          eventType: "payment_intent.succeeded",
+          resourceId: payment.paymentIntentId,
+          userId,
+          productId: priceId,
+          usageBalancePaygMicrosDelta: usageBalanceMicrosIncluded,
+          currentPlanId: selectedPlan.id,
+          status: "active",
+          updatedAtMs: Date.now(),
+        });
 
       return {
         status: "succeeded",
@@ -332,10 +331,7 @@ export class EntitlementsCheckoutLogic extends Logic<
 
       const user = yield* this.deps.users.getUserEffect(userId);
       const email = user?.email?.trim();
-      const customerId = yield* Effect.tryPromise({
-        try: () => this.getOrCreateStripeCustomerId(userId, email),
-        catch: (error) => error,
-      });
+      const customerId = yield* this.getOrCreateStripeCustomerId(userId, email);
       const { checkoutUrl } = yield* Effect.tryPromise({
         try: () =>
           this.deps.services.stripe.createCheckout({
@@ -360,48 +356,71 @@ export class EntitlementsCheckoutLogic extends Logic<
     });
   }
 
-  private async getOrCreateStripeCustomerId(
+  private getOrCreateStripeCustomerId(
     userId: string,
     email?: string,
-  ): Promise<string | null> {
-    const { storage, services } = this.deps;
-    const storedCustomerId =
-      await storage.entitlements.getStripeCustomerId(userId);
-    if (storedCustomerId || !services.stripe.createCustomer) {
-      return storedCustomerId;
-    }
+  ): Effect.Effect<string | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { storage, services } = this.deps;
+      const storedCustomerId =
+        yield* storage.entitlements.getStripeCustomerId(userId);
+      const createCustomer = services.stripe.createCustomer;
+      if (storedCustomerId || !createCustomer) {
+        return storedCustomerId;
+      }
 
-    const stripeCustomerId = await services.stripe.createCustomer({
-      userId,
-      ...(email?.length ? { email } : {}),
-    });
-    return storage.entitlements.saveStripeCustomerId({
-      userId,
-      stripeCustomerId,
+      // A customer that Stripe made is stored before an interruption takes effect.
+      return yield* Effect.tryPromise({
+        try: () =>
+          createCustomer.call(services.stripe, {
+            userId,
+            ...(email?.length ? { email } : {}),
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap((stripeCustomerId) =>
+          storage.entitlements.saveStripeCustomerId({
+            userId,
+            stripeCustomerId,
+          }),
+        ),
+        Effect.uninterruptible,
+      );
     });
   }
 
-  private async findSavedCard(userId: string) {
-    const { storage, services } = this.deps;
-    const customerId = await storage.entitlements.getStripeCustomerId(userId);
-    if (!customerId || !services.stripe.getSavedCard) {
-      return null;
-    }
-    const card = await services.stripe.getSavedCard(customerId);
-    return card ? { customerId, card } : null;
+  private findSavedCard(userId: string) {
+    return Effect.gen({ self: this }, function* () {
+      const { storage, services } = this.deps;
+      const customerId =
+        yield* storage.entitlements.getStripeCustomerId(userId);
+      const getSavedCard = services.stripe.getSavedCard;
+      if (!customerId || !getSavedCard) {
+        return null;
+      }
+      const card = yield* Effect.tryPromise({
+        try: (signal) => getSavedCard.call(services.stripe, customerId, signal),
+        catch: (error) => error,
+      });
+      return card ? { customerId, card } : null;
+    });
   }
 
-  async getSavedCard(userId: string | null): Promise<GetSavedCardOutput> {
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
+  getSavedCard(
+    userId: string | null,
+  ): Effect.Effect<GetSavedCardOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
+      }
 
-    const savedCard = await this.findSavedCard(userId);
-    return {
-      card: savedCard
-        ? { brand: savedCard.card.brand, last4: savedCard.card.last4 }
-        : null,
-    };
+      const savedCard = yield* this.findSavedCard(userId);
+      return {
+        card: savedCard
+          ? { brand: savedCard.card.brand, last4: savedCard.card.last4 }
+          : null,
+      };
+    });
   }
 
   /**
@@ -414,13 +433,8 @@ export class EntitlementsCheckoutLogic extends Logic<
     purchaseId: string,
   ): Effect.Effect<CheckoutOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const { services, storage, users } = this.deps;
-
-      const savedCard = yield* Effect.tryPromise({
-        try: () => this.findSavedCard(userId),
-        catch: (error) => error,
-      });
-      const chargeSavedCard = services.stripe.chargeSavedCard;
+      const savedCard = yield* this.findSavedCard(userId);
+      const chargeSavedCard = this.deps.services.stripe.chargeSavedCard;
       if (!savedCard || !chargeSavedCard) {
         return yield* this.createCreditPackCheckout(
           userId,
@@ -429,68 +443,91 @@ export class EntitlementsCheckoutLogic extends Logic<
         );
       }
 
-      const charge = yield* Effect.tryPromise({
-        try: () =>
-          chargeSavedCard.call(services.stripe, {
-            customerId: savedCard.customerId,
-            paymentMethodId: savedCard.card.paymentMethodId,
-            amountCents: selectedPlan.amount * 100,
-            metadata: {
-              user_id: userId,
-              price_id: selectedPlan.id,
-              source: SAVED_CARD_PAYMENT_SOURCE,
-            },
-            idempotencyKey: `credit-pack:${userId}:${purchaseId}`,
-          }),
-        catch: (error) => error,
-      });
-      if (charge.status === "card-error") {
+      // As for a shared payment token: the charge and its credits are one step.
+      const payment = yield* Effect.gen({ self: this }, function* () {
+        const charge = yield* Effect.tryPromise({
+          try: () =>
+            chargeSavedCard.call(this.deps.services.stripe, {
+              customerId: savedCard.customerId,
+              paymentMethodId: savedCard.card.paymentMethodId,
+              amountCents: selectedPlan.amount * 100,
+              metadata: {
+                user_id: userId,
+                price_id: selectedPlan.id,
+                source: SAVED_CARD_PAYMENT_SOURCE,
+              },
+              idempotencyKey: `credit-pack:${userId}:${purchaseId}`,
+            }),
+          catch: (error) => error,
+        });
+        return charge.status === "card-error"
+          ? charge
+          : yield* this.grantSavedCardPayment({
+              userId,
+              selectedPlan,
+              paymentIntentId: charge.paymentIntentId,
+            });
+      }).pipe(Effect.uninterruptible);
+      if (payment.status === "card-error") {
         return yield* this.createCreditPackCheckout(
           userId,
           selectedPlan,
-          charge.message,
+          payment.message,
         );
       }
 
+      return {
+        ...payment,
+        entitlement: yield* this.readEntitlement(userId),
+      };
+    });
+  }
+
+  private grantSavedCardPayment({
+    userId,
+    selectedPlan,
+    paymentIntentId,
+  }: {
+    userId: string;
+    selectedPlan: BillingPlanCatalogEntry;
+    paymentIntentId: string;
+  }) {
+    return Effect.gen({ self: this }, function* () {
       const usageBalanceMicrosIncluded =
         getBillingPlanIncludedUsageBalanceMicros(selectedPlan);
-      const existingPlanId = (yield* Effect.tryPromise({
-        try: () => users.getEntitlement(userId),
-        catch: (error) => error,
-      }))?.currentPlanId;
-      const didClaimPayment = yield* Effect.tryPromise({
-        try: () =>
-          storage.entitlements.applyBillingWebhookEntitlements({
-            provider: "stripe",
-            eventKey: charge.paymentIntentId,
-            eventType: "payment_intent.succeeded",
-            resourceId: charge.paymentIntentId,
-            userId,
-            productId: selectedPlan.id,
-            usageBalancePaygMicrosDelta: usageBalanceMicrosIncluded,
-            currentPlanId:
-              existingPlanId == null || isCreditPackPlanId(existingPlanId)
-                ? selectedPlan.id
-                : null,
-            status: "active",
-            updatedAtMs: Date.now(),
-          }),
-        catch: (error) => error,
-      });
-
-      const entitlement = yield* Effect.tryPromise({
-        try: () => users.getEntitlement(userId),
-        catch: (error) => error,
-      });
+      const existingPlanId = (yield* this.readEntitlement(userId))
+        ?.currentPlanId;
+      const didClaimPayment =
+        yield* this.deps.storage.entitlements.applyBillingWebhookEntitlements({
+          provider: "stripe",
+          eventKey: paymentIntentId,
+          eventType: "payment_intent.succeeded",
+          resourceId: paymentIntentId,
+          userId,
+          productId: selectedPlan.id,
+          usageBalancePaygMicrosDelta: usageBalanceMicrosIncluded,
+          currentPlanId:
+            existingPlanId == null || isCreditPackPlanId(existingPlanId)
+              ? selectedPlan.id
+              : null,
+          status: "active",
+          updatedAtMs: Date.now(),
+        });
       return {
-        status: "succeeded",
+        status: "succeeded" as const,
         planId: selectedPlan.id,
-        paymentIntentId: charge.paymentIntentId,
+        paymentIntentId,
         usageBalanceMicrosGranted: didClaimPayment
           ? usageBalanceMicrosIncluded
           : 0,
-        entitlement,
       };
+    });
+  }
+
+  private readEntitlement(userId: string) {
+    return Effect.tryPromise({
+      try: () => this.deps.users.getEntitlement(userId),
+      catch: (error) => error,
     });
   }
 }

@@ -34,16 +34,16 @@ export function createLazyStripeService(params: {
       ),
     getCheckoutSessionPriceIds: async (sessionId) =>
       (await getStripe()).getCheckoutSessionPriceIds(sessionId),
-    getSubscriptionPriceIds: async (subscriptionId) =>
-      (await getStripe()).getSubscriptionPriceIds(subscriptionId),
+    getSubscriptionPriceIds: async (subscriptionId, signal) =>
+      (await getStripe()).getSubscriptionPriceIds(subscriptionId, signal),
     getSubscriptionUserId: async (subscriptionId) =>
       (await getStripe()).getSubscriptionUserId(subscriptionId),
     getDisputeContext: async (disputeId) =>
       (await getStripe()).getDisputeContext(disputeId),
     createCustomer: async (options) =>
       (await getStripe()).createCustomer(options),
-    getSavedCard: async (customerId) =>
-      (await getStripe()).getSavedCard(customerId),
+    getSavedCard: async (customerId, signal) =>
+      (await getStripe()).getSavedCard(customerId, signal),
     chargeSavedCard: async (options) =>
       (await getStripe()).chargeSavedCard(options),
   };

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
@@ -26,36 +27,42 @@ export class V1SubscriberGrantLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async grantIfEligible(params: {
+  grantIfEligible(params: {
     userId: string;
     email: string;
     entitlements: UsageEntitlement | null | undefined;
     now: number;
     eligibilityConfirmed?: boolean;
-  }): Promise<V1SubscriberGrantResult> {
-    if (hasActivePaidPlan(params.entitlements)) {
-      return { status: "already_entitled" };
-    }
-
-    if (params.eligibilityConfirmed !== true) {
-      if (this.deps.services.stripe.isConfigured?.() === false) {
-        return { status: "not_eligible" };
+  }): Effect.Effect<V1SubscriberGrantResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { stripe } = this.deps.services;
+      if (hasActivePaidPlan(params.entitlements)) {
+        return { status: "already_entitled" };
       }
-      if (
-        !(await this.deps.services.stripe.hasCustomerWithEmail(params.email))
-      ) {
-        return { status: "not_eligible" };
-      }
-    }
 
-    const grant = await this.deps.storage.entitlements.grantV1CustomerFreeYear({
-      userId: params.userId,
-      now: params.now,
+      if (params.eligibilityConfirmed !== true) {
+        if (stripe.isConfigured?.() === false) {
+          return { status: "not_eligible" };
+        }
+        const hasStripeCustomer = yield* Effect.tryPromise({
+          try: () => stripe.hasCustomerWithEmail(params.email),
+          catch: (error) => error,
+        });
+        if (!hasStripeCustomer) {
+          return { status: "not_eligible" };
+        }
+      }
+
+      const grant =
+        yield* this.deps.storage.entitlements.grantV1CustomerFreeYear({
+          userId: params.userId,
+          now: params.now,
+        });
+      if (!grant.applied) {
+        return { status: "already_granted" };
+      }
+
+      return { status: "granted", expiresAt: grant.expiresAt };
     });
-    if (!grant.applied) {
-      return { status: "already_granted" };
-    }
-
-    return { status: "granted", expiresAt: grant.expiresAt };
   }
 }
