@@ -18,7 +18,7 @@
     "lint:fix": "pnpm run lint --fix",
     "dev": "pnpm run serve && pnpm run dev:watch",
     "dev:railway": "pnpm run serve && pnpm run dev:watch:railway",
-    "dev:watch": "concurrently --kill-others-on-fail \"pnpm run check:watch\" \"pnpm run serve:functions\" \"pnpm run watch:prepare:functions\" \"pnpm run watch:runtime\" \"pnpm run serve:background-workers\" \"pnpm run serve:provider-runtime:watch\"",
+    "dev:watch": "concurrently --kill-others-on-fail \"pnpm run serve:functions\" \"pnpm run watch:prepare:functions\" \"pnpm run watch:runtime\" \"pnpm run serve:background-workers\" \"pnpm run serve:provider-runtime:watch\"",
     "dev:watch:railway": "pnpm run dev:watch",
     "prepare:functions": "cd .. && pnpm run prepare:functions",
     "test": "vitest run --silent=passed-only",

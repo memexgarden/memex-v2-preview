@@ -25,7 +25,7 @@ pnpm run validate:touched client/src/changed-file.tsx common/changed-file.ts
 
 - It lints the files and runs React Compiler on the touched `.ts`/`.tsx` files. A component the compiler newly skips fails the run: it would lose its memoization without any other error. The components in `scripts/checks/react-compiler-required.json` must always compile; never add their skip to the baseline. The pre-commit hook runs the same compiler check on staged files.
 - Add `--typecheck` only when the change affects public types, cross-workspace contracts, `tsconfig` or package wiring, generated types, or another broad TypeScript surface.
-- Do not run package-wide typechecks repeatedly while work is still in progress. Use focused lint/touched validation during iteration, then run one affected-area source typecheck before handoff when the implementation is complete.
+- Do not run package-wide typechecks repeatedly while work is still in progress, and do not keep a typecheck watcher (`check:*:watch`) running. Use focused lint/touched validation during iteration, then run the one-shot type check of the area you changed (`pnpm run check:backend`, `pnpm run check:ext`, `pnpm run check:common`, or `pnpm run check:mobile`) before handoff.
 - Regular typecheck commands exclude test files. Run a test file typecheck when the change adds or changes tests, and in CI:
   - `pnpm run check:ext:tests`
   - `pnpm run check:backend:tests`
