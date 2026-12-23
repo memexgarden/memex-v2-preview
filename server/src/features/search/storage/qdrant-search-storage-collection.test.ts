@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { QdrantHttpError } from "../utils/qdrant-http-error";
+import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import { QdrantSearchStorage } from "./qdrant-search-storage";
 import {
   testQdrantHttp,
