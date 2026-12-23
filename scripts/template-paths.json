@@ -382,6 +382,8 @@
     "scripts/check-node-version.ts",
     "scripts/check-pnpm-version.test.ts",
     "scripts/check-pnpm-version.ts",
+    "scripts/check-preinstall-imports.test.ts",
+    "scripts/check-preinstall-imports.ts",
     "scripts/create-migration.test.ts",
     "scripts/create-migration.ts",
     "scripts/dev-database.ts",
