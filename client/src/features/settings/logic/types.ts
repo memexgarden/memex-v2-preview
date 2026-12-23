@@ -48,6 +48,7 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
     options?: {
       requireTools?: boolean;
     },
+    rpcOptions?: RpcCallOptions,
   ): Promise<OpenRouterModelSummary[]>;
   generateMcpApiKey(): Promise<{
     apiKey: string;

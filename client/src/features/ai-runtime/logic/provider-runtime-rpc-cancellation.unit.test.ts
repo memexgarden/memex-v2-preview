@@ -68,6 +68,19 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
         signal: AbortSignal,
       ) => rpcClient.aiExecutions({ signal }).getTaskPreference("auto_tagging"),
     },
+    {
+      name: "resolveTaskSelection",
+      expectedPath: `/preferences/chat/selection?connectionId=${CAPTURED_CONNECTION_ID}`,
+      invoke: (
+        rpcClient: ReturnType<typeof setupLazyRpcHarness>["rpcClient"],
+        signal: AbortSignal,
+      ) =>
+        rpcClient.aiExecutions.resolveTaskSelection(
+          "chat",
+          { connectionId: CAPTURED_CONNECTION_ID },
+          { signal },
+        ),
+    },
   ])(
     "propagates per-call RPC abort to provider runtime fetch for $name through lazyBackgroundModule",
     async ({ name, expectedPath, invoke }) => {
