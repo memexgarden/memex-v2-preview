@@ -427,7 +427,11 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     }
     globalLogic.showFullScreenOverlay(
       "ai-provider-connection-required",
-      { provider: "openrouter", onConnected: continueRequest },
+      {
+        provider: "openrouter",
+        subtitle: "Add an API key to use OpenRouter models in Memex's chat.",
+        onConnected: continueRequest,
+      },
       "document-body",
       false,
       true,

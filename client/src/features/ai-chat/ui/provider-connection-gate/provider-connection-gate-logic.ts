@@ -262,6 +262,11 @@ export class ProviderConnectionGateLogic extends Logic<
     void this.connectSubscription(provider);
   };
 
+  /** Ref of the key field of the provider that the gate opened for. */
+  focusKeyField = (element: HTMLInputElement | null): void => {
+    element?.focus();
+  };
+
   setApiKeyDraft = (provider: ConnectionProvider, value: string): void => {
     this.setState({
       apiKeyDrafts: {

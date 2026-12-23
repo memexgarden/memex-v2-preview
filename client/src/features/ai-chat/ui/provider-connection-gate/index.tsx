@@ -410,6 +410,11 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
               {isExpanded && state.connectionMethod === "api_key" && (
                 <div className={"flex min-w-0 flex-col items-stretch gap-3"}>
                   <Input
+                    ref={
+                      provider === props.defaultProvider
+                        ? logic.focusKeyField
+                        : undefined
+                    }
                     aria-label={`${PROVIDERS[provider].label} API key`}
                     value={state.apiKeyDrafts[provider]}
                     type={"password"}

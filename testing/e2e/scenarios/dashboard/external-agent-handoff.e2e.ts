@@ -64,7 +64,7 @@ test("Ask offers subscription setup in the phone layout", async ({
     .click();
   const openRouterKey = new ProviderKeyDialogPageObject(screen, "OpenRouter");
   await expect(sheets.sheet(name)).toBeHidden();
-  await expect(openRouterKey.keyField).toBeVisible();
+  await expect(openRouterKey.keyField).toBeFocused();
   await evidence.capture("openrouter-key", openRouterKey.dialog);
 });
 
@@ -88,7 +88,7 @@ test("OpenRouter in agent setup connects a key and asks in Memex's own chat", as
   await library.agentSetupButton("OpenRouter").click();
 
   await expect(library.agentSetup).toBeHidden();
-  await expect(openRouterKey.keyField).toBeVisible();
+  await expect(openRouterKey.keyField).toBeFocused();
   await evidence.capture("openrouter-key", openRouterKey.dialog);
   await openRouterKey.saveKey(providerApiKey("openrouter"));
 
