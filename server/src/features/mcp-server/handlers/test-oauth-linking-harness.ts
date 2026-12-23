@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
 import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { isFeatureEnabledForUser } from "~/features/feature-flags/logic/feature-flags-logic";
 import type { SelfHostedServerConfig } from "~/features/self-hosting/runtime/config";
 import { createPublicGatewayRuntime } from "~/features/self-hosting/runtime/public-gateway-runtime";
 import { McpServerLogic } from "../utils/mcp-server";
@@ -44,6 +45,7 @@ function createMcpDeps(params: {
     storage: {
       mcpServer: params.storage,
       user: {
+        getUser: async () => null,
         getUserSettings: async () => null,
         findUserIdByApiKey: async () => null,
       },
@@ -70,7 +72,7 @@ function createMcpDeps(params: {
     },
     mcpRuntimeWorkflow: {
       chargeUsageBalance: async () => undefined,
-      isFeatureEnabledForUser: async () => false,
+      isFeatureEnabledForUser,
     },
   } as unknown as FunctionHandlerDeps;
 }
