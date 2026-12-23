@@ -90,7 +90,7 @@ export function mode(): "remote" | "local" {
   const workflow = path.join(root, ".github/workflows/ci.yml");
   if (
     !existsSync(workflow) ||
-    !/^run-name:.*'remote-babysit'.*'Draft CI'/m.test(
+    !/^run-name:[^#\n]*'remote-babysit'[^#\n]*'Draft CI'/m.test(
       readFileSync(workflow, "utf8"),
     )
   ) {
@@ -181,7 +181,9 @@ export function remoteShip({
   let pull = publishedPull();
   if (!pull.draft) {
     if (!update || pull.head.sha === head) {
-      fail("Remote preparation requires a draft or a new commit for pr:push.");
+      fail(
+        "Remote preparation requires a draft or a new commit for pr:push. Use --local to publish this commit with local checks.",
+      );
     }
     execute("gh", "pr", "ready", String(pull.number), "--undo", "--repo", repo);
     const draft = publishedPull();

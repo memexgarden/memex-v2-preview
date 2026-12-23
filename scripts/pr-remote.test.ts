@@ -104,11 +104,14 @@ test("only a public repository with active draft CI selects hosted checks", (t) 
   }
   // A comment about the label does not make drafts run the workflow.
   const file = path.join(x.root, ".github/workflows/ci.yml");
-  writeFileSync(
-    file,
-    readFileSync(file, "utf8").replace(/^run-name:.*$/m, "run-name: CI"),
-  );
-  assert.equal(mode({ VISIBILITY: "PUBLIC" }), "local");
+  const workflow = readFileSync(file, "utf8");
+  for (const name of ["CI", "CI # 'remote-babysit' selects 'Draft CI'"]) {
+    writeFileSync(
+      file,
+      workflow.replace(/^run-name:.*$/m, `run-name: ${name}`),
+    );
+    assert.equal(mode({ VISIBILITY: "PUBLIC" }), "local", name);
+  }
   git(x.root, "remote", "set-url", "origin", "git@example.test:acme/app.git");
   git(x.root, "checkout", "--", ".github");
   assert.equal(mode({ VISIBILITY: "PUBLIC" }), "local");
@@ -123,6 +126,12 @@ test("the first publication uses the selected checks", (t) => {
   assert.match(hosted.output, /Use --local/);
   assert.match(x.calls(), /labels\[\]=remote-babysit/);
   assert.doesNotMatch(x.calls(), /run ci:checks|run review|gh pr ready/);
+  const again = x.run("ship-all", {
+    PULLS: pullRequest(false, "old"),
+    VISIBILITY: "PUBLIC",
+  });
+  assert.equal(again.status, 1);
+  assert.match(again.output, /requires a draft.*Use --local/);
   const done = x.run("ship-all", { ...draft(x.root), VISIBILITY: "PUBLIC" });
   assert.equal(done.status, 0, done.output);
   assert.match(x.calls(), /agent-review-local-pass[\s\S]*gh pr ready 7/);
