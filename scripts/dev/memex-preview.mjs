@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import process from "node:process";
 import { loadLauncherConfig } from "../../server/launcher/config.mjs";
+import { PROXIED_BACKEND_PORT_SPECS } from "../../server/launcher/socket-sleep.mjs";
 
 function available(port) {
   return new Promise((resolve, reject) => {
@@ -76,7 +77,15 @@ async function chooseOffset() {
     // Browsers block port 10080.
     if (3002 + offset === 10080) continue;
     const { ports } = await loadLauncherConfig({ portOffset: offset });
-    const checks = [3002 + offset, 5369 + offset, ...Object.values(ports)];
+    const proxiedBackendPorts = Object.values(PROXIED_BACKEND_PORT_SPECS).map(
+      (spec) => spec.base + offset,
+    );
+    const checks = [
+      3002 + offset,
+      5369 + offset,
+      ...Object.values(ports),
+      ...proxiedBackendPorts,
+    ];
     if ((await Promise.all(checks.map(available))).every(Boolean))
       return offset;
   }

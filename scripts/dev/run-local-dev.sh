@@ -68,6 +68,9 @@ if [[ "${1:-}" == --worktree ]]; then
     # Keep hosted database, service, and launcher overrides out of the preview.
     exec env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" TMPDIR="${TMPDIR:-/tmp}" \
         LANG="${LANG:-en_US.UTF-8}" TERM="${TERM:-dumb}" \
+        ${MEMEX_DEV_KEEP_AFTER_SESSION:+MEMEX_DEV_KEEP_AFTER_SESSION="$MEMEX_DEV_KEEP_AFTER_SESSION"} \
+        ${MEMEX_IDLE_SLEEP_MINUTES:+MEMEX_IDLE_SLEEP_MINUTES="$MEMEX_IDLE_SLEEP_MINUTES"} \
+        ${MEMEX_REALTIME_IDLE_SLEEP_MINUTES:+MEMEX_REALTIME_IDLE_SLEEP_MINUTES="$MEMEX_REALTIME_IDLE_SLEEP_MINUTES"} \
         node scripts/dev/memex-preview.mjs
 fi
 
