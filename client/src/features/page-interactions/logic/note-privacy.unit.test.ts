@@ -93,6 +93,27 @@ it("keeps the queued privacy when the change fails", async () => {
   await f.logic.cleanup();
 });
 
+it("reports a queued privacy that cannot come back after a failed change", async () => {
+  const f = setup();
+  await expect(f.save("queued")).rejects.toThrow("offline");
+  const enqueue = f.outbox.storage.enqueueSaveRequest;
+  vi.spyOn(f.outbox.storage, "enqueueSaveRequest")
+    .mockImplementationOnce(enqueue)
+    .mockReturnValueOnce(
+      Effect.sync(() => {
+        throw new Error("storage failed");
+      }),
+    );
+  await expect(f.setPrivate(true)).rejects.toThrow("offline");
+  expect(f.captureError).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "storage failed" }),
+    expect.objectContaining({
+      context: "page-interactions:restore-queued-privacy",
+    }),
+  );
+  await f.logic.cleanup();
+});
+
 it("does not send the change when the queued save cannot be updated", async () => {
   const f = setup();
   await expect(f.save("queued")).rejects.toThrow("offline");

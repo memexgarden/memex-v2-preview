@@ -41,12 +41,12 @@ export function setNotePrivacy(
         Effect.tapError(() =>
           queued
             ? queue(queued).pipe(
-                Effect.catch((error) =>
+                Effect.catchCause((cause) =>
                   Effect.sync(() =>
                     reportFailure(
                       deps,
                       "page-interactions:restore-queued-privacy",
-                      error,
+                      Cause.squash(cause),
                     ),
                   ),
                 ),
