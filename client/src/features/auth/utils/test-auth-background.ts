@@ -431,6 +431,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
 
   return {
     logic,
+    deps,
     server,
     users,
     trace,
