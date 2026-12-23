@@ -13,6 +13,7 @@ import {
   deleteNoteAndQueuedSaves,
   deletePageAndQueuedSaves,
 } from "./delete-queued-saves";
+import { setNotePrivacy } from "./note-privacy";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
@@ -223,16 +224,27 @@ export function deletePage(
   );
 }
 
-export async function setAnnotationPrivate(
+export function setAnnotationPrivate(
   ctx: OperationContext,
   params: {
     annotationId: string;
     isPrivate: boolean;
   },
 ): Promise<void> {
-  await requireCurrentUserId(ctx.deps);
-  await ctx.deps.services.cloudFunctions.callFunction(
-    "set-annotation-private",
-    params,
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      yield* setNotePrivacy(ctx.deps, {
+        ...params,
+        userId: yield* currentUserId(ctx),
+        send: Effect.tryPromise({
+          try: () =>
+            ctx.deps.services.cloudFunctions.callFunction(
+              "set-annotation-private",
+              params,
+            ),
+          catch: (error) => error,
+        }),
+      });
+    }),
   );
 }

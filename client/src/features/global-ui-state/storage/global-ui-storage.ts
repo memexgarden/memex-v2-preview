@@ -124,6 +124,35 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     );
   }
 
+  /** Keeps a retry of the draft from undoing a later privacy change. */
+  setDraftPrivacy(params: {
+    userId: string;
+    annotationId: string;
+    isPrivate: boolean;
+  }): Effect.Effect<void, unknown> {
+    const isDraft = (entry: Draft) =>
+      entry.annotationId === params.annotationId &&
+      entry.noteEntity.user_id === params.userId;
+    return this.withDraftLock(
+      Effect.gen({ self: this }, function* () {
+        const drafts = yield* this.drafts();
+        if (!drafts.some(isDraft)) return;
+        yield* this.storeDrafts(
+          drafts.map((entry) => {
+            if (!isDraft(entry)) return entry;
+            const { private: _private, ...noteEntity } = entry.noteEntity;
+            return {
+              ...entry,
+              noteEntity: params.isPrivate
+                ? { ...noteEntity, private: true }
+                : noteEntity,
+            };
+          }),
+        );
+      }),
+    );
+  }
+
   setUnsavedAnnotationSaves(
     value: UnsavedAnnotationSavesUpdate,
   ): Effect.Effect<void, unknown> {
