@@ -8,6 +8,7 @@ import {
 } from "@app/common/features/page-interactions/types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import type { RenderCapability } from "@embedpdf/react-pdf-viewer";
+import { Effect } from "effect";
 import type {
   PdfDocumentRendererProps,
   PdfRendererContext,
@@ -35,7 +36,12 @@ import {
   buildDrawingSelectorFromEmbedPdfAnnotation,
   buildImageSelectorFromEmbedPdfRectangle,
   buildTextSelectorFromEmbedPdfAnnotations,
+  getPdfAnnotationSelectorIdForPersistence,
 } from "./embedpdf-selector-building";
+import { submitSelectorWrite } from "./embedpdf-selector-write-order";
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 export function cacheEmbedPdfSelectorReference(params: {
   selector: PersistedEmbedPdfSelector;
@@ -118,7 +124,7 @@ export function shouldConfirmEmbedPdfAnnotationBeforePersistence(params: {
   );
 }
 
-export async function saveEmbedPdfPaintedAnnotationSelector(params: {
+type SelectorSaveParams = {
   annotation: PdfAnnotationObject;
   annotations?: PdfAnnotationObject[];
   render: RenderCapability | null;
@@ -135,150 +141,134 @@ export async function saveEmbedPdfPaintedAnnotationSelector(params: {
     selector: PersistedEmbedPdfSelector & { unsaved: true };
     imageEntity: ImageContentEntity | null;
   }) => void | Promise<void>;
-}): Promise<
-  ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity | null
-> {
-  if (
-    getAnnotationMemexSelectorId(params.annotation) &&
-    !params.allowMemexSelectorId
-  ) {
-    return null;
-  }
-  if (!isPaintedPdfAnnotation(params.annotation)) {
-    return null;
-  }
+};
 
-  const targetContentId = getPdfSelectorTargetContentId(
-    params.resolvedDocument.entity,
-  );
-  await Promise.resolve();
-  const appearancePatch =
-    params.getAppearancePatch?.() ?? params.appearancePatch;
-  const annotation = applyEmbedPdfAnnotationAppearancePatch(
-    params.annotation,
-    appearancePatch,
-  );
-  const annotations = (params.annotations ?? [params.annotation]).map(
-    (annotation) =>
-      applyEmbedPdfAnnotationAppearancePatch(annotation, appearancePatch),
-  );
-  const selectors = nativeAnnotationToSelectors(annotation);
-  const selectorsWithText =
-    params.text &&
-    isTextMarkupAnnotation(annotation) &&
-    !selectors.some((selector) => selector.type === "TextQuoteSelector")
-      ? [
-          {
-            type: "TextQuoteSelector" as const,
-            exact: params.text,
-          },
-          ...selectors,
-        ]
-      : selectors;
-  const existingEntity =
-    params.context.globalLogic.state.contentEntities?.[annotation.id];
-  const shouldUpdateExistingSelector =
-    existingEntity?.type === "selector" &&
-    (existingEntity.selector_type === "image" ||
-      existingEntity.selector_type === "drawing" ||
-      existingEntity.selector_type === "text_selector");
+type BuiltSelector = {
+  selector: PersistedEmbedPdfSelector;
+  imageEntity: ImageContentEntity | null;
+  snapshot: EmbedPdfImageSnapshot | null;
+};
 
-  let selector:
-    ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity;
-  let imageEntity: ImageContentEntity | null = null;
-  let snapshot: EmbedPdfImageSnapshot | null = null;
+function buildSelectorOfAnnotation(
+  params: SelectorSaveParams,
+  targetContentId: string,
+): Effect.Effect<BuiltSelector, unknown> {
+  return attempt(async () => {
+    const appearancePatch =
+      params.getAppearancePatch?.() ?? params.appearancePatch;
+    const annotation = applyEmbedPdfAnnotationAppearancePatch(
+      params.annotation,
+      appearancePatch,
+    );
+    const annotations = (params.annotations ?? [params.annotation]).map(
+      (annotation) =>
+        applyEmbedPdfAnnotationAppearancePatch(annotation, appearancePatch),
+    );
+    const selectors = nativeAnnotationToSelectors(annotation);
 
-  if (isRectLikeAnnotation(annotation)) {
-    if (!params.render) {
-      throw new Error("EmbedPDF render plugin is unavailable");
+    if (isRectLikeAnnotation(annotation)) {
+      if (!params.render) {
+        throw new Error("EmbedPDF render plugin is unavailable");
+      }
+      return buildImageSelectorFromEmbedPdfRectangle({
+        annotation,
+        render: params.render,
+        documentId: params.documentId,
+        context: params.context,
+        resolvedDocument: params.resolvedDocument,
+        targetContentId,
+        selectors,
+      });
     }
-    const builtSelector = await buildImageSelectorFromEmbedPdfRectangle({
-      annotation,
-      render: params.render,
-      documentId: params.documentId,
-      context: params.context,
-      resolvedDocument: params.resolvedDocument,
-      targetContentId,
-      selectors,
-    });
-    selector = builtSelector.selector;
-    imageEntity = builtSelector.imageEntity;
-    snapshot = builtSelector.snapshot;
-  } else if (isTextMarkupAnnotation(annotation)) {
-    selector = buildTextSelectorFromEmbedPdfAnnotations({
-      annotations,
-      context: params.context,
-      resolvedDocument: params.resolvedDocument,
-      targetContentId,
-      text: params.text,
-    });
-  } else {
-    selector = buildDrawingSelectorFromEmbedPdfAnnotation({
-      annotation,
-      context: params.context,
-      resolvedDocument: params.resolvedDocument,
-      targetContentId,
-      selectors,
-    });
-  }
+    if (isTextMarkupAnnotation(annotation)) {
+      return {
+        selector: buildTextSelectorFromEmbedPdfAnnotations({
+          annotations,
+          context: params.context,
+          resolvedDocument: params.resolvedDocument,
+          targetContentId,
+          text: params.text,
+        }),
+        imageEntity: null,
+        snapshot: null,
+      };
+    }
+    return {
+      selector: buildDrawingSelectorFromEmbedPdfAnnotation({
+        annotation,
+        context: params.context,
+        resolvedDocument: params.resolvedDocument,
+        targetContentId,
+        selectors,
+      }),
+      imageEntity: null,
+      snapshot: null,
+    };
+  });
+}
 
-  if (params.onOptimisticSelector) {
-    await params.onOptimisticSelector({
-      selector: {
-        ...selector,
-        unsaved: true,
-      },
-      imageEntity,
-    });
-  }
-
-  if (params.skipPersistence) {
-    return selector;
-  }
-
-  const { globalLogic } = params.context;
-  const rectangleEntities = imageEntity ? [selector, imageEntity] : [];
-  const previousEntities = globalLogic.state.contentEntities;
-  globalLogic.addContentEntitiesToCache(rectangleEntities);
-  const optimisticEntities = globalLogic.state.contentEntities;
-
-  let savedEntity: ContentEntity | undefined;
-  try {
-    const unsavedPdfReference = await buildPdfUnsavedReference({
-      entity: params.resolvedDocument.entity,
-      document: params.resolvedDocument.document,
-      sourceUrl: params.resolvedDocument.sourceUrl,
-      uploadPdfSourceForIngestion:
-        params.context.bgModules.pageInteractions.uploadPdfSourceForIngestion,
-    });
+/** Sends the selector and its image. Resolves the entity of a new selector. */
+function sendSelector(
+  params: SelectorSaveParams & {
+    targetContentId: string;
+    userId: string | undefined;
+    isStored: boolean;
+  },
+  { selector, imageEntity, snapshot }: BuiltSelector,
+): Effect.Effect<ContentEntity | undefined, unknown> {
+  const { context, resolvedDocument } = params;
+  const { pageInteractions } = context.bgModules;
+  return Effect.gen(function* () {
+    const unsavedPdfReference = yield* attempt(() =>
+      buildPdfUnsavedReference({
+        entity: resolvedDocument.entity,
+        document: resolvedDocument.document,
+        sourceUrl: resolvedDocument.sourceUrl,
+        uploadPdfSourceForIngestion:
+          pageInteractions.uploadPdfSourceForIngestion,
+      }),
+    );
     if (snapshot && imageEntity) {
       // Wait for the local outbox commit. The background module sends
       // the image independently of the selector save.
-      await stagePdfImageSnapshot({
-        context: params.context,
-        imageId: imageEntity.id,
-        snapshot,
-        sourceUrl: params.resolvedDocument.sourceUrl,
-        sourceTitle: params.resolvedDocument.entity.title,
-      });
+      yield* attempt(() =>
+        stagePdfImageSnapshot({
+          context,
+          imageId: imageEntity.id,
+          snapshot,
+          sourceUrl: resolvedDocument.sourceUrl,
+          sourceTitle: resolvedDocument.entity.title,
+        }),
+      );
     }
 
-    if (shouldUpdateExistingSelector) {
-      await params.context.bgModules.pageInteractions.updateSelector({
-        selector,
-      });
-    } else {
-      savedEntity =
-        await params.context.bgModules.pageInteractions.saveContentEntity({
-          data: selector,
-          ...(unsavedPdfReference
-            ? { unsavedReferences: [unsavedPdfReference] }
-            : {}),
-          sourceContentId: targetContentId,
-        });
+    if (params.isStored) {
+      yield* attempt(() => pageInteractions.updateSelector({ selector }));
+      return undefined;
     }
-  } catch (error) {
-    for (const { id } of rectangleEntities) {
+    return yield* attempt(() =>
+      pageInteractions.saveContentEntity({
+        data: selector,
+        ...(unsavedPdfReference
+          ? { unsavedReferences: [unsavedPdfReference] }
+          : {}),
+        sourceContentId: params.targetContentId,
+        ...(params.userId !== undefined && { expectedUserId: params.userId }),
+      }),
+    );
+  });
+}
+
+/** Shows a rectangle before its save ends. Returns the undo for a failure. */
+function cacheOptimisticEntities(
+  { globalLogic }: Pick<PdfRendererContext, "globalLogic">,
+  entities: ContentEntity[],
+): () => void {
+  const previousEntities = globalLogic.state.contentEntities;
+  globalLogic.addContentEntitiesToCache(entities);
+  const optimisticEntities = globalLogic.state.contentEntities;
+  return () => {
+    for (const { id } of entities) {
       const previousEntity = previousEntities[id];
       const optimisticEntity = optimisticEntities[id];
       if (
@@ -293,39 +283,107 @@ export async function saveEmbedPdfPaintedAnnotationSelector(params: {
         globalLogic.removeViewerSelectorFromCache(id);
       }
     }
-    throw error;
-  }
+  };
+}
 
-  let persistedSelector = selector;
-  if (savedEntity) {
-    const savedRelatedEntities =
-      (
-        savedEntity as ContentEntity & {
-          entities?: ContentEntity[];
-        }
-      ).entities ?? [];
-    const savedRelatedSelector =
-      savedRelatedEntities.find(
-        (
-          entity,
-        ): entity is
-          ImageSelectorEntity | DrawingSelectorEntity | TextSelectorEntity =>
-          entity.id === selector.id && isEmbedPdfReferenceableSelector(entity),
-      ) ?? null;
-    if (savedRelatedSelector) {
-      persistedSelector = savedRelatedSelector;
-    } else if (isEmbedPdfReferenceableSelector(savedEntity)) {
-      persistedSelector = stripRelatedEntitiesPayload(savedEntity);
-    }
-    params.context.globalLogic.addContentEntitiesToCache([
-      ...savedRelatedEntities,
-    ]);
+/**
+ * Saves the selector of a painted annotation. The save finishes after the
+ * viewer closes. Resolves `null` when there is nothing to save, or when the
+ * account changed during the save.
+ */
+export function saveEmbedPdfPaintedAnnotationSelector(
+  params: SelectorSaveParams,
+): Promise<PersistedEmbedPdfSelector | null> {
+  const { annotation, context } = params;
+  const { globalLogic } = context;
+  if (
+    (getAnnotationMemexSelectorId(annotation) &&
+      !params.allowMemexSelectorId) ||
+    !isPaintedPdfAnnotation(annotation)
+  ) {
+    return Promise.resolve(null);
   }
+  const userId = globalLogic.state.user?.id;
 
-  cacheEmbedPdfSelectorReference({
-    selector: persistedSelector,
-    imageEntity,
-    context: params.context,
-  });
-  return persistedSelector;
+  return Effect.runPromise(
+    submitSelectorWrite({
+      globalLogic,
+      selectorId: getPdfAnnotationSelectorIdForPersistence(annotation),
+      userId,
+      write: ({ writes, isNewest, isSameAccount }) =>
+        Effect.gen(function* () {
+          const targetContentId = getPdfSelectorTargetContentId(
+            params.resolvedDocument.entity,
+          );
+          // A color of the same click must be in the patch.
+          yield* Effect.promise(() => Promise.resolve());
+          const existingEntity =
+            globalLogic.state.contentEntities?.[annotation.id];
+          const isStored =
+            existingEntity != null &&
+            isEmbedPdfReferenceableSelector(existingEntity);
+          const built = yield* buildSelectorOfAnnotation(
+            params,
+            targetContentId,
+          );
+          const { selector, imageEntity } = built;
+
+          const { onOptimisticSelector } = params;
+          if (onOptimisticSelector) {
+            yield* attempt(async () =>
+              onOptimisticSelector({
+                selector: { ...selector, unsaved: true },
+                imageEntity,
+              }),
+            );
+          }
+          if (params.skipPersistence) {
+            return selector;
+          }
+
+          const undoOptimisticEntities = cacheOptimisticEntities(
+            context,
+            imageEntity ? [...(isNewest() ? [selector] : []), imageEntity] : [],
+          );
+          const savedEntity = yield* sendSelector(
+            { ...params, targetContentId, userId, isStored },
+            built,
+          ).pipe(Effect.tapError(() => Effect.sync(undoOptimisticEntities)));
+
+          const relatedEntities =
+            (savedEntity as { entities?: ContentEntity[] } | undefined)
+              ?.entities ?? [];
+          const relatedSelector = relatedEntities.find(
+            (entity): entity is PersistedEmbedPdfSelector =>
+              entity.id === selector.id &&
+              isEmbedPdfReferenceableSelector(entity),
+          );
+          const persistedSelector =
+            relatedSelector ??
+            (savedEntity && isEmbedPdfReferenceableSelector(savedEntity)
+              ? stripRelatedEntitiesPayload(savedEntity)
+              : selector);
+          writes.stored = persistedSelector;
+          writes.rebuilt = true;
+          if (!isSameAccount()) {
+            return null;
+          }
+          globalLogic.addContentEntitiesToCache(
+            relatedEntities.filter((entity) => entity.id !== selector.id),
+          );
+          // A later color stays, and a later delete keeps the selector away.
+          const shownSelector = isNewest()
+            ? persistedSelector
+            : globalLogic.state.contentEntities[selector.id];
+          if (shownSelector && isEmbedPdfReferenceableSelector(shownSelector)) {
+            cacheEmbedPdfSelectorReference({
+              selector: shownSelector,
+              imageEntity,
+              context,
+            });
+          }
+          return persistedSelector;
+        }),
+    }),
+  );
 }
