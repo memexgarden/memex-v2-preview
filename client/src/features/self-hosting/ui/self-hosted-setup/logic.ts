@@ -6,15 +6,15 @@ import type {
   AdminUpdateCredentials,
   AdminUpdateServiceInterface,
   InstanceSetupFeatures,
-} from "@/features/self-hosting/services/types";
+} from "../../services/types";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import {
   SIGN_UP_PROVIDERS,
   SIGN_UP_PROVIDER_IDS,
   type SignUpProvider,
-} from "@/features/self-hosting/ui/sign-up-providers";
-import type { SetupConnection } from "@/features/self-hosting/ui/provider-credentials-dialog";
-import { verifyProviderCredentials } from "@/features/self-hosting/ui/verify-provider-credentials";
+} from "../sign-up-providers";
+import type { SetupConnection } from "../provider-credentials-dialog";
+import { verifyProviderCredentials } from "../verify-provider-credentials";
 
 const SETUP_STEPS = [
   "ai-search",

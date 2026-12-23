@@ -4,7 +4,7 @@ import type { OptionsContextType } from "@/features/core/live/options-script/typ
 import type {
   OAuthAuthorizationRequest,
   OAuthRelayServiceInterface,
-} from "../services/oauth-relay-service";
+} from "../services/types";
 
 export interface OAuthConnectorConsentLogicState {
   verifyClientState: TaskState;

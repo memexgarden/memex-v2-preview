@@ -2,7 +2,7 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   getMcpSetupProvider,
   type McpSetupProviderId,
-} from "@/features/onboarding/utils/mcp-setup-providers";
+} from "../../../utils/mcp-setup-providers";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getClientPublicEndpoints } from "@/features/core/utils/api-url";
 

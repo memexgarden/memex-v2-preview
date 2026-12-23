@@ -2,11 +2,11 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type {
   MemexHostAuthSessionMessage,
   MemexSidebarHostMessage,
-} from "@/features/obsidian/utils/sidebar-iframe-bridge";
+} from "../../utils/sidebar-iframe-bridge";
 import type { useUIContext } from "@/features/core/live/ui/context-provider";
-import type { ObsidianSidebarBridgeServiceInterface } from "../services/bridge";
+import type { ObsidianSidebarEmbedBridgeServiceInterface } from "../../services/types";
 export interface ObsidianSidebarLogicDependencies {
-  bridgeService: ObsidianSidebarBridgeServiceInterface;
+  bridgeService: ObsidianSidebarEmbedBridgeServiceInterface;
   context: ReturnType<typeof useUIContext>;
 }
 export interface ObsidianSidebarLogicState {

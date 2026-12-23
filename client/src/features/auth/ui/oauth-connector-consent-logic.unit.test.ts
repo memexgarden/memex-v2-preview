@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  OAuthRelayService,
-  type OAuthAuthorizationRequest,
-} from "../services/oauth-relay";
+import { OAuthRelayService } from "../services/oauth-relay-service";
+import type { OAuthAuthorizationRequest } from "../services/types";
 import { OAuthConnectorConsentLogic } from "./oauth-connector-consent-logic";
 import {
   resolveOAuthAuthorizationClientUrl,
@@ -90,7 +88,7 @@ describe("OAuthConnectorConsentLogic + OAuthRelayService", () => {
       auth: { refreshIdToken } as never,
       errorHandling: { events: { emitDetached } } as never,
       initialInputs: {
-        oauthRelay: new OAuthRelayService(fakeFetch),
+        oauthRelay: new OAuthRelayService({ fetch: fakeFetch }),
         endpoint: resolveOAuthAuthorizationCompleteUrl(
           baseAuthRequest.resource,
         ),
@@ -159,7 +157,7 @@ describe("OAuthConnectorConsentLogic + OAuthRelayService", () => {
     const logic = new OAuthConnectorConsentLogic({
       auth: { refreshIdToken } as never,
       initialInputs: {
-        oauthRelay: new OAuthRelayService(fakeFetch),
+        oauthRelay: new OAuthRelayService({ fetch: fakeFetch }),
         endpoint: resolveOAuthAuthorizationCompleteUrl(
           baseAuthRequest.resource,
         ),
@@ -231,7 +229,7 @@ describe("OAuthConnectorConsentLogic + OAuthRelayService", () => {
       } as never,
       errorHandling: { events: { emitDetached } } as never,
       initialInputs: {
-        oauthRelay: new OAuthRelayService(fakeFetch),
+        oauthRelay: new OAuthRelayService({ fetch: fakeFetch }),
         endpoint: resolveOAuthAuthorizationCompleteUrl(
           baseAuthRequest.resource,
         ),

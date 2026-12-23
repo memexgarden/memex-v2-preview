@@ -17,10 +17,13 @@ import {
   PreviousButton,
   StepLayout,
   renderAnimatedQuestionTitle,
-} from "../step-layout";
-import { InstanceSetupLogic, type SetupStep } from "./logic";
+} from "@/features/core/ui/components/step-layout";
+import {
+  InstanceSetupLogic,
+  type SetupStep,
+} from "@/features/self-hosting/ui/self-hosted-setup/logic";
 import { EMBED_MODEL } from "@app/common/features/core/utils/search/embedding-model";
-import { SetupContentTypes } from "./content-types";
+import { SetupContentTypes } from "@/features/entitlements/ui/setup-content-types";
 import { ProviderCredentialsDialog } from "@/features/self-hosting/ui/provider-credentials-dialog";
 import {
   SIGN_UP_PROVIDERS,

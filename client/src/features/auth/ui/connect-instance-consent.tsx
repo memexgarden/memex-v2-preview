@@ -1,5 +1,5 @@
-import type { FC, ReactNode } from "react";
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
+import type { ComponentType, FC, ReactNode } from "react";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import {
   MEMEX_SERVICES_MIN_BALANCE_MICROS,
   type ConnectSelfHostedInstanceRequest,
@@ -13,7 +13,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { Button } from "@/features/core/ui/coss/button";
 import { MessagePanel } from "@/features/core/ui/components/message-panel";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { AddCreditsView } from "@/features/entitlements/ui/add-credits";
+import type { AddCreditsViewProps } from "@/features/entitlements/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { ConnectInstanceConsentLogic } from "./connect-instance-consent-logic";
 import { ConnectInstanceFrameLogic } from "./connect-instance-frame-logic";
@@ -54,7 +54,8 @@ export const ConnectInstanceConsent: FC<{
   request: ConnectSelfHostedInstanceRequest;
   email: string;
   connectInstanceApproval: ConnectInstanceApprovalBackgroundRemoteInterface;
-}> = ({ context, request, email, connectInstanceApproval }) => {
+  AddCreditsView: ComponentType<AddCreditsViewProps>;
+}> = ({ context, request, email, connectInstanceApproval, AddCreditsView }) => {
   const { logic, state } = useLogic({
     LogicClass: ConnectInstanceConsentLogic,
     deps: {

@@ -7,7 +7,7 @@ import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import {
   MCP_SETUP_PROVIDERS,
   getMcpSetupProvider,
-} from "@/features/onboarding/utils/mcp-setup-providers";
+} from "../../../utils/mcp-setup-providers";
 import { CopyButtonWithFeedback } from "@/features/core/ui/components/copy-button";
 import { Textarea } from "@/features/core/ui/coss/textarea";
 import {

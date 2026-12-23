@@ -6,7 +6,7 @@ import {
   TabsPanel,
   TabsTab,
 } from "@/features/core/ui/coss/tabs";
-import { getContentCreditPriceItem } from "@/features/entitlements/ui/credit-price-rows";
+import { getContentCreditPriceItem } from "./credit-price-rows";
 import { CoinsIcon, StarIcon } from "@/features/icons/ui";
 import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { formatCreditsPrice } from "@app/common/features/core/utils/billing/usage-balance";

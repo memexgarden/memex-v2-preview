@@ -19,12 +19,12 @@ import {
 } from "@app/common/features/core/utils/onboarding/onboarding-flow";
 import { isNativeTouchPresentation } from "@/features/core/utils/host-environment";
 import { isLandingDemoSignupConversionSearch } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
-import { getOnboardingStepCopy } from "@/features/onboarding/ui/step-copy";
+import { getOnboardingStepCopy } from "../step-copy";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   getWebsiteDownloadInfo,
   type WebsiteDownloadInfo,
-} from "@/features/onboarding/utils/download-target";
+} from "../../utils/download-target";
 import { KINDLE_IMPORT_ONBOARDING_QUERY_PARAM } from "@/features/kindle-import/types";
 import type {
   GetStartedPageLogicDependencies,

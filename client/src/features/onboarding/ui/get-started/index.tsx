@@ -6,10 +6,7 @@ import {
 } from "@/features/core/ui/coss/card";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
-import { Fragment, lazy, Suspense, type ReactNode } from "react";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
-import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
+import { Fragment, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SupportedContentIcons } from "@/features/core/ui/components/supported-content-pills";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
@@ -32,7 +29,7 @@ import {
   StepLayout,
   renderAnimatedQuestionTitle,
   renderQuestionDescription,
-} from "./step-layout";
+} from "@/features/core/ui/components/step-layout";
 
 const QUESTIONNAIRE_PAGE_TITLES: Record<QuestionnairePageId, string> = {
   "mcp-setup": "Let your agents talk to Memex",
@@ -93,31 +90,12 @@ function McpSetupQuestionnairePage(props: {
     </StepLayout>
   );
 }
-const InstanceSetupGate = lazy(() =>
-  import("./self-hosted-setup").then((module) => ({
-    default: module.InstanceSetupGate,
-  })),
-);
-const runtime = getMemexWebRuntimeConfig();
-const isSelfHostedInstance =
-  runtime != null && runtime.publicOrigin !== HOSTED_MEMEX_PUBLIC_ORIGIN;
-
-/** A self-hosted instance's admin sets up the instance first; then everyone gets the personal steps. */
-export default function GetStartedRoute(deps: GetStartedPageDeps) {
-  if (!isSelfHostedInstance) return <GetStartedPage {...deps} />;
-  return (
-    <Suspense fallback={<FullPageLoadingFallback />}>
-      <InstanceSetupGate>
-        <GetStartedPage {...deps} />
-      </InstanceSetupGate>
-    </Suspense>
-  );
-}
-
-function GetStartedPage({
+/** The personal get-started steps. */
+export default function GetStartedPage({
   startKindleImportLogin,
   preloadDashboard,
-}: GetStartedPageDeps) {
+  loadingFallback,
+}: GetStartedPageDeps & { loadingFallback: ReactNode }) {
   const context = useUIContext();
   const navigate = useNavigate();
   const location = useLocation();
@@ -174,7 +152,7 @@ function GetStartedPage({
   const questionPageTitle =
     QUESTIONNAIRE_PAGE_TITLES[currentQuestionnairePageId];
   if (shouldRedirectGetStartedToDashboard) {
-    return <FullPageLoadingFallback />;
+    return loadingFallback;
   }
   if (isKindleImportInstallStep) {
     return (

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error Cloudflare Pages worker runtime is plain ESM JS without declaration files.
-import { CloudflarePagesWorkerLogic } from "../../../edge/cloudflare-pages-runtime.js";
+import { CloudflarePagesWorkerLogic } from "../../../../touchpoints/web/edge/cloudflare-pages-runtime.js";
 import {
   getOAuthAuthorizeRouteState,
   resolveConnectorProviderIcon,

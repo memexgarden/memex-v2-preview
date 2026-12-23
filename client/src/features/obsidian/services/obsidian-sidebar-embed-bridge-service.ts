@@ -1,21 +1,16 @@
-import { type MemexSidebarHostMessage } from "@/features/obsidian/utils/sidebar-iframe-bridge";
 import {
   OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
   isMemexSidebarHostMessage,
-} from "@/features/obsidian/utils/sidebar-iframe-bridge";
-export interface ObsidianSidebarBridgeServiceInterface {
-  installOpenExternalUrlBridge(): () => void;
-  listenForHostMessages(
-    listener: (message: MemexSidebarHostMessage) => void,
-  ): () => void;
-  notifyReady(): void;
-  scheduleNextFrame(callback: () => void): void;
-}
-export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServiceInterface {
-  constructor(private readonly browserWindow: Window) {}
+  type MemexSidebarHostMessage,
+} from "../utils/sidebar-iframe-bridge";
+import type { ObsidianSidebarEmbedBridgeServiceInterface } from "./types";
+
+/** The hosted dashboard's side of the bridge to the Obsidian sidebar that frames it. */
+export class ObsidianSidebarEmbedBridgeService implements ObsidianSidebarEmbedBridgeServiceInterface {
+  constructor(private readonly deps: { window: Window }) {}
   installOpenExternalUrlBridge(): () => void {
-    const originalWindowOpen = this.browserWindow.open.bind(this.browserWindow);
-    this.browserWindow.open = ((
+    const originalWindowOpen = this.deps.window.open.bind(this.deps.window);
+    this.deps.window.open = ((
       url?: string | URL,
       target?: string,
       features?: string,
@@ -24,13 +19,10 @@ export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServic
         return originalWindowOpen(url, target, features);
       }
       const resolvedUrl = this.resolveExternalUrl(String(url));
-      if (
-        resolvedUrl == null ||
-        this.browserWindow.parent === this.browserWindow
-      ) {
+      if (resolvedUrl == null || this.deps.window.parent === this.deps.window) {
         return originalWindowOpen(url, target, features);
       }
-      this.browserWindow.parent.postMessage(
+      this.deps.window.parent.postMessage(
         {
           type: "memex:iframe:open-external-url",
           bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
@@ -41,7 +33,7 @@ export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServic
       return null;
     }) as Window["open"];
     return () => {
-      this.browserWindow.open = originalWindowOpen;
+      this.deps.window.open = originalWindowOpen;
     };
   }
   listenForHostMessages(
@@ -49,22 +41,21 @@ export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServic
   ): () => void {
     const handleMessage = (event: MessageEvent): void => {
       if (
-        event.source !== this.browserWindow.parent ||
+        event.source !== this.deps.window.parent ||
         !isMemexSidebarHostMessage(event.data)
       ) {
         return;
       }
       listener(event.data);
     };
-    this.browserWindow.addEventListener("message", handleMessage);
-    return () =>
-      this.browserWindow.removeEventListener("message", handleMessage);
+    this.deps.window.addEventListener("message", handleMessage);
+    return () => this.deps.window.removeEventListener("message", handleMessage);
   }
   notifyReady(): void {
-    if (this.browserWindow.parent === this.browserWindow) {
+    if (this.deps.window.parent === this.deps.window) {
       return;
     }
-    this.browserWindow.parent.postMessage(
+    this.deps.window.parent.postMessage(
       {
         type: "memex:iframe:ready",
         bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
@@ -73,11 +64,11 @@ export class ObsidianSidebarBridgeService implements ObsidianSidebarBridgeServic
     );
   }
   scheduleNextFrame(callback: () => void): void {
-    this.browserWindow.requestAnimationFrame(callback);
+    this.deps.window.requestAnimationFrame(callback);
   }
   private resolveExternalUrl(url: string): string | null {
     try {
-      const resolved = new URL(url, this.browserWindow.location.href);
+      const resolved = new URL(url, this.deps.window.location.href);
       if (resolved.protocol !== "https:" && resolved.protocol !== "http:") {
         return null;
       }

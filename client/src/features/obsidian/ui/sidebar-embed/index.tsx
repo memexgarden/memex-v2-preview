@@ -4,12 +4,12 @@ import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
-import { ObsidianSidebarBridgeService } from "../services/bridge";
+import type { ObsidianSidebarEmbedBridgeServiceInterface } from "../../services/types";
 import { ObsidianSidebarLogic } from "./logic";
-const bridgeService = new ObsidianSidebarBridgeService(window);
 export const ObsidianHostedDashboardSurface: FC<{
+  bridgeService: ObsidianSidebarEmbedBridgeServiceInterface;
   children: ReactNode;
-}> = ({ children }) => {
+}> = ({ bridgeService, children }) => {
   const context = useUIContext();
   const websiteInputs1: ConstructorParameters<
     typeof ObsidianSidebarLogic

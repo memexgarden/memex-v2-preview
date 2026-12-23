@@ -1,7 +1,7 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ConnectInstanceFrameMessage } from "@app/common/features/core/utils/instance/memex-services-contracts";
 import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/types";
-import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/connect-instance-approval-background-logic";
+import type { ConnectInstanceApprovalBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
 type Dependencies = Pick<

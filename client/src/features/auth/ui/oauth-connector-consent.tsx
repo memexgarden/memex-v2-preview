@@ -27,7 +27,7 @@ import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import type {
   OAuthAuthorizationRequest,
   OAuthRelayServiceInterface,
-} from "../services/oauth-relay-service";
+} from "../services/types";
 import { OAuthConnectorConsentLogic } from "./oauth-connector-consent-logic";
 import {
   getOAuthAuthorizeRouteState,
@@ -300,12 +300,11 @@ export const OAuthConnectorConsent: FC<{
         className="w-full max-w-xs animate-in fade-in zoom-in-98 slide-in-from-bottom-3 duration-300 ease-out fill-mode-both motion-reduce:animate-none"
       >
         <CardHeader className="justify-items-center text-center">
-          <div className="mb-2.5 flex items-center justify-center gap-4 pt-4">
+          <div className="mb-2.5 flex items-center justify-center gap-4 pt-4 text-foreground">
             <Icon
               icon={providerIcon.icon}
               originalImage={providerIcon.originalImage}
               size={40}
-              className="text-foreground"
             />
             <ArrowRightIcon
               aria-hidden="true"

@@ -4,14 +4,13 @@ import { getPublishableKey } from "@/features/core/utils/api-url";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
-import { BackgroundSentryErrorHandlingService } from "@/features/error-handling/services/background-sentry-error-handling-service";
-import { StepLayout, renderAnimatedQuestionTitle } from "../step-layout";
-import { mountSetupPage } from "./mount";
+import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import {
-  SIGN_UP_PROVIDERS,
-  type SignUpProvider,
-} from "@/features/self-hosting/ui/sign-up-providers";
+  StepLayout,
+  renderAnimatedQuestionTitle,
+} from "@/features/core/ui/components/step-layout";
+import { mountSetupPage, type SetupPageApp } from "./mount";
+import { SIGN_UP_PROVIDERS, type SignUpProvider } from "../sign-up-providers";
 
 interface ProviderCheck {
   verify(
@@ -52,13 +51,11 @@ const providerCheck: ProviderCheck = {
   },
 };
 
-const errorHandling = new BackgroundSentryErrorHandlingService({
-  logger: new ConsoleLoggerService({ minLevel: "debug" }),
-});
 type CheckDependencies = {
   accessToken: string | null;
   provider: SignUpProvider;
   service: ProviderCheck;
+  errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
 };
 
 class VerifySignInLogic extends Logic<
@@ -73,7 +70,7 @@ class VerifySignInLogic extends Logic<
   }
 
   protected async onInitialize() {
-    const { accessToken, provider, service } = this.deps;
+    const { accessToken, provider, service, errorHandling } = this.deps;
     if (!accessToken) {
       this.complete(
         "Sign-up did not complete. Check the client credentials and callback URL in your provider settings.",
@@ -103,10 +100,11 @@ class VerifySignInLogic extends Logic<
 function VerifySignInPage({
   provider,
   accessToken,
+  errorHandling,
 }: Omit<CheckDependencies, "service">) {
   const { state } = useLogic({
     LogicClass: VerifySignInLogic,
-    deps: { provider, accessToken, service: providerCheck },
+    deps: { provider, accessToken, service: providerCheck, errorHandling },
   });
   const label = SIGN_UP_PROVIDERS[provider].label;
   const title = state.loading
@@ -131,7 +129,15 @@ function VerifySignInPage({
   );
 }
 
-export function renderVerifySignIn(provider: SignUpProvider) {
+export function renderVerifySignIn({
+  provider,
+  app,
+  errorHandling,
+}: {
+  provider: SignUpProvider;
+  app: SetupPageApp;
+  errorHandling: CheckDependencies["errorHandling"];
+}) {
   const url = new URL(window.location.href);
   const accessToken = new URLSearchParams(url.hash.slice(1)).get(
     "access_token",
@@ -139,6 +145,11 @@ export function renderVerifySignIn(provider: SignUpProvider) {
   url.hash = "";
   window.history.replaceState(window.history.state, "", url.href);
   mountSetupPage(
-    <VerifySignInPage provider={provider} accessToken={accessToken} />,
+    app,
+    <VerifySignInPage
+      provider={provider}
+      accessToken={accessToken}
+      errorHandling={errorHandling}
+    />,
   );
 }
