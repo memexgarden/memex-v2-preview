@@ -372,6 +372,12 @@ export class SearchLogic extends Logic<
   getResultLinkUrl = this.parts.keyboard.getResultLinkUrl;
   handleSelect = this.parts.keyboard.handleSelect;
   handleSelectSummary = this.parts.keyboard.handleSelectSummary;
+  private lastScrolledSummaryFailure = 0;
+  claimSummaryScroll = (count: number) => {
+    if (count <= this.lastScrolledSummaryFailure) return false;
+    this.lastScrolledSummaryFailure = count;
+    return true;
+  };
   selectSummaryErrorForEntity = this.select(
     (state, entityId: string) =>
       state.selectSummaryErrorEntityId === entityId &&

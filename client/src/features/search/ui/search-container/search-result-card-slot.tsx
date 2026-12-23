@@ -86,6 +86,7 @@ export type SearchResultCardShared = Pick<
   onResultCardHeightMayChange: ResultCardHeightChangeHandler;
   snippets: SearchLogicState["snippets"];
   detailsStore: ComponentProps<typeof SearchResultDetailsProvider>["store"];
+  claimSummaryScroll: SearchLogic["claimSummaryScroll"];
   selectSummaryErrorForEntity: SearchLogic["selectSummaryErrorForEntity"];
   contentEntitiesById: Record<string, ContentEntity>;
   referencesByContentEntityId: SearchResultCacheSnapshot["referencesByContentEntityId"];
@@ -267,6 +268,7 @@ export const SearchResultCardSlot = ({
       shouldShowReferenceModeSelector={shouldShowReferenceModeSelector}
       selectedReferenceMode={shared.selectedReferenceMode}
       isReferenceModeLoading={shared.isReferenceModeLoading}
+      claimSummaryScroll={shared.claimSummaryScroll}
       selectSummaryErrorCount={selectSummaryErrorCount}
       onDeleteEntity={shared.onDeleteEntity}
       onSelectEntity={shared.onSelectEntity}
