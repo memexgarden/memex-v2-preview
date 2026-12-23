@@ -85,20 +85,22 @@ export async function startAgentActionServer() {
   });
   const [port] = await once(worker, "message");
 
-  const run = (action: AgentAction, signal?: AbortSignal) =>
-    fetch("http://127.0.0.1:" + port + "/api/v1/functions/execute-action", {
+  const send: SendRequest = ({ path, headers, body }, signal) =>
+    fetch("http://127.0.0.1:" + port + path, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-agent-service-token": token,
-        "x-memex-user-id": user.id,
-      },
+      headers: { "Content-Type": "application/json", ...headers },
       signal,
-      body: JSON.stringify(action),
+      body: JSON.stringify(body),
     });
+  const toRequest = (action: AgentAction): AgentRequest => ({
+    path: "/api/v1/functions/execute-action",
+    headers: { "x-agent-service-token": token, "x-memex-user-id": user.id },
+    body: action,
+  });
+  const run = (action: AgentAction) => send(toRequest(action));
 
-  /** Leaves while the action waits for `path`, then lets the answer through. */
-  const runAndLeaveDuring = async (action: AgentAction, path: string) => {
+  /** Leaves while the server waits for `path`, then lets the answer through. */
+  const sendAndLeaveDuring = async (request: AgentRequest, path: string) => {
     const hold = {
       path,
       held: Promise.withResolvers<void>(),
@@ -108,12 +110,12 @@ export async function startAgentActionServer() {
     onTestFinished(() => hold.release.resolve());
     const closed = once(worker, "message");
     const controller = new AbortController();
-    const result = run(action, controller.signal);
+    const result = send(request, controller.signal);
     await Promise.race([
       hold.held.promise,
       result.then(async (response) => {
         throw new Error(
-          `Action finished before ${path}: ${response.status} ${await response.text()}`,
+          `The request finished before ${path}: ${response.status} ${await response.text()}`,
         );
       }),
     ]);
@@ -130,10 +132,32 @@ export async function startAgentActionServer() {
     hold.release.resolve();
   };
 
-  return { backend, user, requests, run, runAndLeaveDuring };
+  const runAndLeaveDuring = (action: AgentAction, path: string) =>
+    sendAndLeaveDuring(toRequest(action), path);
+
+  return {
+    backend,
+    user,
+    requests,
+    run,
+    runAndLeaveDuring,
+    send,
+    sendAndLeaveDuring,
+  };
 }
 
 interface AgentAction {
   actionId: string;
   input: Record<string, unknown>;
 }
+
+interface AgentRequest {
+  path: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+type SendRequest = (
+  request: AgentRequest,
+  signal?: AbortSignal,
+) => Promise<Response>;
