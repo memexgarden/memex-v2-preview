@@ -125,11 +125,7 @@ describe("Codex launch and first messages", () => {
                 url: MEMEX_SERVER.url,
                 http_headers: MEMEX_SERVER.metadata.headers,
                 required: true,
-                enabled_tools: [
-                  "discover_actions",
-                  "read_action",
-                  "write_action",
-                ],
+                enabled_tools: ["read", "write"],
                 default_tools_approval_mode: "approve",
               },
             },
@@ -330,7 +326,7 @@ describe("Codex running turn", () => {
           item: {
             id: "call-1",
             type: "mcpToolCall",
-            tool: "read_action",
+            tool: "read",
             status: "failed",
             result: { content: [{ text: "no scope" }] },
           },
