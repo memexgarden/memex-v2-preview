@@ -66,7 +66,7 @@ test("an aborted write leaves the queue and is never sent", async () => {
   expect(database.open.size).toBe(LIMIT);
   database.answer("row-0");
   await vi.waitFor(() => expect(database.received).toContain("next"));
-  for (const row of [...database.open.keys()]) database.answer(row);
+  for (const row of database.open.keys()) database.answer(row);
   await Promise.all([...writes, next]);
   expect(database.received.filter((row) => row.startsWith("stopped"))).toEqual(
     [],
@@ -90,6 +90,6 @@ test("queued writes start in order, one for each slot that opens", async () => {
   database.answer("row-2");
   await vi.waitFor(() => expect(database.received).toContain("third"));
 
-  for (const row of [...database.open.keys()]) database.answer(row);
+  for (const row of database.open.keys()) database.answer(row);
   await Promise.all([...writes, ...queued]);
 });
