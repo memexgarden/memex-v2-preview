@@ -9,6 +9,7 @@ export class PostgrestSearchService implements SearchServiceInterface {
     apiKey: string;
     authorizationHeader: string;
     payload: Record<string, unknown>;
+    signal?: AbortSignal;
   }): Promise<unknown> {
     const response = await this.deps.fetch(
       `${params.apiUrl}/api/v1/rest/rpc/${params.rpcName}`,
@@ -21,6 +22,7 @@ export class PostgrestSearchService implements SearchServiceInterface {
           Authorization: params.authorizationHeader,
         },
         body: JSON.stringify(params.payload),
+        signal: params.signal,
       },
     );
     const responseBody = await this.parseResponseBody(response);

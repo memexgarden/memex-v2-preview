@@ -89,8 +89,12 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
     );
     // Empty-query browsing remains relational; all text/semantic retrieval uses Qdrant.
     if (!text && !embedding) {
-      const result = yield* fromPromise(() =>
-        this.deps.services.search.executeSearchRpc({ ...context, ...params }),
+      const result = yield* fromPromise((signal) =>
+        this.deps.services.search.executeSearchRpc({
+          ...context,
+          ...params,
+          signal,
+        }),
       );
       onTiming?.({
         backend: "postgres",
@@ -123,11 +127,12 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         preResolvedScope?.scopeKey === requestedScopeKey
           ? yield* fromPromise(() => preResolvedScope.resolve())
           : compileQdrantSearchScope(
-              yield* fromPromise(() =>
+              yield* fromPromise((signal) =>
                 this.deps.services.search.executeSearchRpc({
                   ...context,
                   rpcName: "qdrant_search_content_scope_v1",
                   payload: { p_search_params: payload },
+                  signal,
                 }),
               ),
             );
@@ -263,11 +268,12 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
               directPgTiming.commitMs += timing.commitMs;
             },
           )
-        : yield* fromPromise(() =>
+        : yield* fromPromise((signal) =>
             this.deps.services.search.executeSearchRpc({
               ...context,
               rpcName,
               payload: compositionPayload,
+              signal,
             }),
           );
       compositionMs += Date.now() - compositionStartedAt;

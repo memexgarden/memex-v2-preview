@@ -23,6 +23,8 @@ export interface SearchServiceInterface {
     apiKey: string;
     authorizationHeader: string;
     payload: Record<string, unknown>;
+    /** Stops the request. The database can still finish the statement. */
+    signal?: AbortSignal;
   }): Promise<unknown>;
 }
 
