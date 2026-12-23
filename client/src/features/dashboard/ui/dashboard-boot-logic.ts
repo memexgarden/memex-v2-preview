@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
@@ -10,6 +11,7 @@ import type {
   useUICapabilities,
 } from "@/features/core/live/ui/ui-capabilities";
 import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { getDashboardLoadBenchmark } from "@/features/core/utils/dashboard-load-benchmark";
 import { preloadResultCardModulesInBackground } from "@/features/core/live/ui/lazy-ui-modules";
 import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
@@ -58,7 +60,6 @@ export class DashboardBootLogic extends Logic<
   DashboardBootState
 > {
   private hasStartedKindleImport = false;
-  private kindleImportGeneration = 0;
   private hasPreloadedSettingsUI = false;
   private hasScheduledResultCardPreload = false;
   private readonly resultCardPreload = new AbortController();
@@ -111,7 +112,6 @@ export class DashboardBootLogic extends Logic<
   protected async onCleanup(): Promise<void> {
     this.resultCardPreload.abort();
     this.currentInputs.props.globalLogic.releaseDeferredBootBundle();
-    this.kindleImportGeneration += 1;
     this.cancelSettingsPreloadIdle?.();
     this.cancelSettingsPreloadIdle = null;
   }
@@ -257,7 +257,6 @@ export class DashboardBootLogic extends Logic<
       return;
     }
     this.hasStartedKindleImport = true;
-    const generation = ++this.kindleImportGeneration;
     const emit = (errorCategory: "red" | "yellow", message: string) => {
       props.events.emitDetached({
         type: "showError",
@@ -282,43 +281,65 @@ export class DashboardBootLogic extends Logic<
         }),
       );
     };
-    void this.runKindleAuthIntentImport({
-      isCurrent: () => generation === this.kindleImportGeneration,
-      markImportEntities,
-      emit,
-    });
+    void Effect.runPromise(
+      this.runKindleAuthIntentImport({
+        markImportEntities,
+        emit,
+      }),
+    );
   }
 
-  /** Saves the Kindle import stored before the auth redirect. */
-  private async runKindleAuthIntentImport(ctx: {
-    isCurrent: () => boolean;
+  /**
+   * Saves the Kindle import stored before the auth redirect, for the account
+   * that is signed in at the start.
+   */
+  private runKindleAuthIntentImport(ctx: {
     markImportEntities: (
       dashboardImport: KindleDashboardImportModule,
       preparedImport: PreparedKindleDashboardImport,
       params: { state?: "saving" | "error"; error?: string },
     ) => void;
     emit: (errorCategory: "red" | "yellow", message: string) => void;
-  }): Promise<void> {
-    const { props } = this.currentInputs;
-    const { isCurrent, markImportEntities, emit } = ctx;
-    const importStateStorage = props.bgModules.kindleClippingsTool;
-    let dashboardImport: KindleDashboardImportModule | null = null;
-    let preparedImport: PreparedKindleDashboardImport | null = null;
-    try {
-      const storedImport = await importStateStorage.getLastImportState();
-      if (!storedImport || !isCurrent()) {
-        return;
-      }
-      dashboardImport = await this.loadKindleDashboardImport();
-      if (!isCurrent()) {
-        return;
-      }
-      preparedImport =
-        await dashboardImport.prepareDashboardImport(storedImport);
-      if (!isCurrent()) {
-        return;
-      }
-      props.globalLogic.addContentEntitiesAndReferencesToCache({
+  }): Effect.Effect<void> {
+    const { props, kindleImport } = this.currentInputs;
+    const { markImportEntities, emit } = ctx;
+    const signal = this.signal;
+    const { bgModules, globalLogic } = props;
+    const importStateStorage = bgModules.kindleClippingsTool;
+    const userId = globalLogic.state.user?.id;
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    const request = <A>(run: () => Promise<A>) =>
+      Effect.tryPromise({ try: run, catch: (error) => error });
+    const capture = (error: unknown, context: string) =>
+      bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: { context, errorClass: "yellow" },
+      });
+    let markFailed: ((message: string) => void) | undefined;
+
+    return Effect.gen({ self: this }, function* () {
+      const storedImport = yield* request(() =>
+        importStateStorage.getLastImportState(),
+      );
+      if (!storedImport || signal.aborted) return;
+      // The import code loads only when an import runs.
+      const dashboardImport = yield* request(() =>
+        kindleImport.loadDashboardImport(),
+      );
+      if (signal.aborted) return;
+      const preparedImport = yield* request(() =>
+        dashboardImport.prepareDashboardImport(storedImport),
+      );
+      if (signal.aborted) return;
+      if (!isSameAccount())
+        return yield* Effect.fail(new AccountChangedError());
+      markFailed = (message) =>
+        markImportEntities(dashboardImport, preparedImport, {
+          state: "error",
+          error: message,
+        });
+      globalLogic.addContentEntitiesAndReferencesToCache({
         entities: preparedImport.contentEntities,
         referencesByContentEntityId: preparedImport.referencesByContentEntityId,
       });
@@ -331,80 +352,60 @@ export class DashboardBootLogic extends Logic<
       const skippedBooksMessage = dashboardImport.formatSkippedBooksMessage(
         preparedImport.skippedBooks,
       );
-      if (skippedBooksMessage) {
-        emit("yellow", skippedBooksMessage);
-      }
-      const importToSave = preparedImport;
-      const loadedDashboardImport = dashboardImport;
-      await props.globalLogic.runWithTabBlocking(() =>
-        loadedDashboardImport.savePreparedDashboardImport({
-          importData: importToSave,
-          cloudFunctions: {
-            callFunction: (_name, input) =>
-              props.bgModules.pageInteractions.saveContentEntityBatch(input),
-          },
-          contentLookup: {
-            getContentEntities: ({ contentIds }) =>
-              props.bgModules.pageInteractions.getContentEntities({
-                contentIds,
-              }),
-          },
-        }),
-      );
-      if (!isCurrent()) {
-        return;
-      }
-      markImportEntities(dashboardImport, preparedImport, {});
-      await importStateStorage.saveLastManualImportStartedAt(
-        storedImport.manualImportStartedAt ?? storedImport.savedAt,
-      );
-      await importStateStorage.deleteLastImportState().catch((error) => {
-        props.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "kindle-import:delete-saved-import-state",
-            errorClass: "yellow",
-          },
-        });
-        if (isCurrent()) {
-          emit(
-            "yellow",
-            "Kindle clippings were saved. The pending import could not be cleared.",
-          );
-        }
-      });
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to save Kindle import.";
-      if (dashboardImport && preparedImport && isCurrent()) {
-        markImportEntities(dashboardImport, preparedImport, {
-          state: "error",
-          error: message,
-        });
-      }
-      emit("red", message);
-    }
-  }
+      if (skippedBooksMessage) emit("yellow", skippedBooksMessage);
 
-  /** The import code loads only when an import runs. */
-  private async loadKindleDashboardImport(): Promise<KindleDashboardImportModule> {
-    const { props, kindleImport } = this.currentInputs;
-    try {
-      return await kindleImport.loadDashboardImport();
-    } catch (error) {
-      props.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "Failed to load the Kindle import",
-          errorClass: "yellow",
-        },
-      });
-      throw error;
-    }
+      yield* request(() =>
+        globalLogic.runWithTabBlocking(() =>
+          dashboardImport.savePreparedDashboardImport({
+            importData: preparedImport,
+            cloudFunctions: {
+              callFunction: (_name, input) =>
+                bgModules.pageInteractions.saveContentEntityBatch({
+                  ...input,
+                  expectedUserId: userId,
+                }),
+            },
+            contentLookup: {
+              getContentEntities: ({ contentIds }) =>
+                bgModules.pageInteractions.getContentEntities({ contentIds }),
+            },
+          }),
+        ),
+      );
+      if (signal.aborted) return;
+      if (isSameAccount())
+        markImportEntities(dashboardImport, preparedImport, {});
+      yield* request(() =>
+        importStateStorage.saveLastManualImportStartedAt(
+          storedImport.manualImportStartedAt ?? storedImport.savedAt,
+        ),
+      );
+      yield* request(() => importStateStorage.deleteLastImportState()).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            capture(error, "kindle-import:delete-saved-import-state");
+            if (signal.aborted) return;
+            emit(
+              "yellow",
+              "Kindle clippings were saved. The pending import could not be cleared.",
+            );
+          }),
+        ),
+      );
+    }).pipe(
+      Effect.catchDefect((defect) => Effect.fail(defect)),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          capture(error, "kindle-import:saved-clippings-import");
+          const message =
+            error instanceof Error
+              ? error.message
+              : "Failed to save Kindle import.";
+          if (!signal.aborted && isSameAccount()) markFailed?.(message);
+          emit("red", message);
+        }),
+      ),
+    );
   }
 
   private watchExtensionInstall(): void {

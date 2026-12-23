@@ -60,6 +60,10 @@ export type SaveContentForCurrentAccount = SaveContentItemInput & {
   expectedUserId?: string;
 };
 
+export type SaveContentBatchForCurrentAccount = SaveContentBatchInput & {
+  expectedUserId?: string;
+};
+
 export type PageInteractionsEvent =
   | { type: "pageInfo"; message: string }
   | { type: "tags"; message: string }
@@ -312,7 +316,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     options?: RpcCallOptions,
   ): Promise<SavedContentEntityWithJob>;
   saveContentEntityBatch(
-    params: SaveContentBatchInput,
+    params: SaveContentBatchForCurrentAccount,
   ): Promise<SaveContentBatchOutput>;
   addNoteToContent(
     params: AddNoteToContentInput,
