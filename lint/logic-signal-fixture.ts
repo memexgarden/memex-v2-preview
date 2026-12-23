@@ -4,7 +4,6 @@ import type { TestContext } from "node:test";
 import { lint } from "./lint-fixture.ts";
 
 const file = (name: string) => `client/src/features/notes/ui/${name}.ts`;
-/** A UI Logic whose `load()` has this body. */
 export const logic = (body: string) =>
   `class NotesLogic extends Logic { async load() { ${body} } }\n`;
 

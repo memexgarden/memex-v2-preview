@@ -55,7 +55,6 @@ export const signalRequests = (
 ) => {
   const known = new Map<Node, boolean>();
 
-  /** `new LatestRequest(this.signal)` or `new LatestRequest(() => this.signal)`. */
   const isRequest = (expression: MaybeNode) => {
     const node = unwrap(expression);
     if (node?.type !== "NewExpression" || !node.callee) {
@@ -91,8 +90,10 @@ export const signalRequests = (
         owner,
         (target) =>
           target.type === "MemberExpression" &&
-          target.object?.type === "ThisExpression" &&
-          (memberName(target) === name || memberName(target) === "[]"),
+          // Any object can be another name for `this`.
+          (memberName(target) === name ||
+            (memberName(target) === "[]" &&
+              memberPath(source, target).root?.type === "ThisExpression")),
       ).every(isRequest)
     );
   };

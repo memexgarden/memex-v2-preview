@@ -36,6 +36,12 @@ test("follows each wait on its own path to the call", async (context) => {
       breakBeforeReturn: logic(
         `while (more()) { if (ready) { await read(); if (done) break; return; } } ${publish}`,
       ),
+      continueBeforeReturn: logic(
+        `for (const id of ids) { if (ready) { await read(); switch (id) { case 1: continue; } return; } } ${publish}`,
+      ),
+      labelBeforeReturn: logic(
+        `all: for (const id of ids) { if (ready) { await read(); for (const x of xs) { if (x) break all; } return; } } ${publish}`,
+      ),
       guardTooEarly: logic(
         `${run} if (ready) { ${stop} await read(); } ${publish}`,
       ),
@@ -80,6 +86,12 @@ test("follows each wait on its own path to the call", async (context) => {
       branchReturns: logic(`if (ready) { return await read(); } ${publish}`),
       branchReturnsLater: logic(
         `if (ready) { await read(); log(); return; } ${publish}`,
+      ),
+      branchReturnsAfterLoop: logic(
+        `if (ready) { await read(); for (const x of xs) { if (x) continue; log(); } return; } ${publish}`,
+      ),
+      branchReturnsAfterSwitch: logic(
+        `if (ready) { await read(); switch (kind) { case 1: log(); break; } return; } ${publish}`,
       ),
       branchReturnsBare: logic(`if (ready) return await read(); ${publish}`),
       branchThrows: logic(
@@ -183,6 +195,14 @@ test("accepts a signal only from the owner or its request", async (context) => {
       startOfUnknown: logic(start),
       startReassigned: withField(
         "request = new LatestRequest(() => this.signal); reset() { this.request = other; }",
+        start,
+      ),
+      startReassignedByAlias: withField(
+        "request = new LatestRequest(() => this.signal); reset() { const owner = this; owner.request = other; }",
+        start,
+      ),
+      startReassignedByKey: withField(
+        "request = new LatestRequest(() => this.signal); reset(key: string) { const owner = this; owner[key] = other; }",
         start,
       ),
       startOfInput: logic(

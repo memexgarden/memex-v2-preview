@@ -188,11 +188,12 @@ A signal counts when it comes from the owner of the work:
   `Plugin` class
 - `start()` of a `LatestRequest` that this file creates with one of these
   signals
+- `signal` or `getSignal()` of the context of an operation function
 - a parameter with the type `AbortSignal`, or with a type in this file that
   has a required `signal: AbortSignal`
 
-The rule does not follow a type from another file. Give such a function the
-signal as its own parameter.
+The rule does not follow the type of another parameter to its file. Pass the
+signal of such an object as its own parameter.
 
 To migrate, capture the signal before the first wait, then set
 `"architecture/logic-signal": ["error", { "strict": true }]` in the lint

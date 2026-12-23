@@ -50,12 +50,33 @@ export const commonOwner = (a: Node, b: Node) => {
   return owner;
 };
 
-/** Whether the node holds a `break` or `continue`, which can skip later statements. */
+const loops = new Set([
+  "DoWhileStatement",
+  "ForInStatement",
+  "ForOfStatement",
+  "ForStatement",
+  "WhileStatement",
+]);
+
+/** Whether a `break` or `continue` in the node can skip the statements after it. */
 const jumps = (node: Node) => {
   let found = false;
-  walk(node as AstNode, ({ type }) => {
-    found ||= type === "BreakStatement" || type === "ContinueStatement";
-    return !found && !functionTypes.has(type);
+  walk(node as AstNode, (part) => {
+    const breaks = part.type === "BreakStatement";
+    if (breaks || part.type === "ContinueStatement") {
+      const endsIn = ({ type }: Node) =>
+        loops.has(type) || (breaks && type === "SwitchStatement");
+      let target: Node | undefined = part;
+      while (target && target !== node && !endsIn(target)) {
+        target = target.parent;
+      }
+      // A label can name a statement around the node.
+      found ||=
+        Boolean((part as AstNode & { label?: Node }).label) ||
+        !target ||
+        !endsIn(target);
+    }
+    return !found && !functionTypes.has(part.type);
   });
   return found;
 };
