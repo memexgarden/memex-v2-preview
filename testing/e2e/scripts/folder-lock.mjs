@@ -6,6 +6,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -24,6 +25,56 @@ export function processAlive(pid) {
 async function release(folder, own) {
   await rename(folder, own);
   await rm(own, { recursive: true, force: true });
+}
+
+/**
+ * Takes the lock if no live process holds it, else returns null. `abandoned`
+ * tells that the last holder stopped without a release.
+ */
+export async function tryFolderLock(folder) {
+  await mkdir(path.dirname(folder), { recursive: true });
+  const own = await mkdtemp(`${folder}.`);
+  await writeFile(path.join(own, "pid"), String(process.pid));
+  let abandoned = false;
+  for (;;) {
+    try {
+      await rename(own, folder);
+      return { abandoned, release: () => release(folder, own) };
+    } catch (error) {
+      if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) {
+        await rm(own, { recursive: true, force: true });
+        throw error;
+      }
+    }
+    const pid = lockHolder(folder);
+    if (pid && processAlive(pid)) {
+      await rm(own, { recursive: true, force: true });
+      return null;
+    }
+    // Without a holder, another process released the lock just now.
+    if (!pid) continue;
+    try {
+      await release(folder, `${own}.stopped`);
+      abandoned = true;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+}
+
+function lockHolder(folder) {
+  try {
+    return Number(readFileSync(path.join(folder, "pid"), "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/** Whether a live process holds the lock now. */
+export function folderLockHeld(folder) {
+  const pid = lockHolder(folder);
+  return pid !== undefined && processAlive(pid);
 }
 
 /** Runs `fn` while no other process holds the lock. A dead process holds none. */

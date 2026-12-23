@@ -10,9 +10,15 @@ import {
   CACHE_REL_DIR,
   computeBuildKey,
   findCachedBuild,
-  selectAndroidTarget,
-  selectIosSimulator,
+  selectAndroidAvd,
 } from "./local-mobile-review-plan.mjs";
+import {
+  leaseAndroidPort,
+  leaseIosSimulator,
+  leasedByReview,
+  shutDownSimulator,
+} from "./mobile-device-lease.mjs";
+import { emulatorArgs } from "../../testing/e2e/mobile/scripts/emulator-args.mjs";
 
 const ADB_CALL_MS = 5_000;
 const ANDROID_READY_MS = 240_000;
@@ -21,20 +27,18 @@ function log(line) {
   console.log(`[local-mobile-review] ${line}`);
 }
 
-export function detectIosSimulator() {
-  if (process.platform !== "darwin") return null;
-  try {
-    const raw = execFileSync("xcrun", ["simctl", "list", "devices", "-j"], {
+export const preferredIosUdid =
+  process.env.MEMEX_MOBILE_REVIEW_IOS_DEVICE_ID?.trim() ||
+  process.env.E2E_MOBILE_DEVICE_ID?.trim() ||
+  undefined;
+
+export function listSimulators() {
+  if (process.platform !== "darwin") return {};
+  return JSON.parse(
+    execFileSync("xcrun", ["simctl", "list", "devices", "-j"], {
       encoding: "utf8",
-    });
-    const preferred =
-      process.env.MEMEX_MOBILE_REVIEW_IOS_DEVICE_ID?.trim() ||
-      process.env.E2E_MOBILE_DEVICE_ID?.trim() ||
-      undefined;
-    return selectIosSimulator(JSON.parse(raw), preferred);
-  } catch {
-    return null;
-  }
+    }),
+  );
 }
 
 function androidSdkDir() {
@@ -45,49 +49,99 @@ function androidSdkDir() {
   );
 }
 
-export function detectAndroidTarget() {
-  let runningSerials = [];
+function runningEmulators() {
+  return execFileSync("adb", ["devices"], {
+    encoding: "utf8",
+    timeout: ADB_CALL_MS,
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+    .split("\n")
+    .slice(1)
+    .map((line) => line.trim().split(/\s+/)[0])
+    .filter((serial) => serial.startsWith("emulator-"));
+}
+
+function avdOf(serial) {
   try {
-    const out = execFileSync("adb", ["devices"], {
-      encoding: "utf8",
-      timeout: ADB_CALL_MS,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    runningSerials = out
-      .split("\n")
-      .slice(1)
-      .map((line) => line.trim().split(/\s+/))
-      .filter((parts) => parts.length >= 2 && parts[1] === "device")
-      .map((parts) => parts[0]);
+    return adb(serial, "emu", "avd", "name").split(/\r?\n/)[0];
+  } catch {
+    return null; // It is starting or stopping.
+  }
+}
+
+/** The AVD that a review can boot, or null on a machine without Android. */
+export function detectAndroidAvd() {
+  const emulatorBin = path.join(androidSdkDir(), "emulator/emulator");
+  if (!existsSync(emulatorBin)) return null;
+  let running;
+  try {
+    running = runningEmulators();
   } catch {
     return null;
   }
-
-  let avds = [];
-  const emulatorBin = path.join(androidSdkDir(), "emulator/emulator");
-  if (existsSync(emulatorBin)) {
-    try {
-      avds = execFileSync(emulatorBin, ["-list-avds"], {
-        encoding: "utf8",
-        timeout: ADB_CALL_MS,
-        stdio: ["ignore", "pipe", "pipe"],
-      })
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean);
-    } catch {
-      avds = [];
-    }
-  }
-
-  return selectAndroidTarget({
-    runningSerials,
+  const avds = execFileSync(emulatorBin, ["-list-avds"], {
+    encoding: "utf8",
+    timeout: ADB_CALL_MS,
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return selectAndroidAvd({
     avds,
-    preferredSerial: process.env.MEMEX_MOBILE_REVIEW_ANDROID_SERIAL?.trim(),
+    lockedAvds: running
+      .filter((serial) => !leasedByReview(serial))
+      .map(avdOf)
+      .filter(Boolean),
     preferredAvd:
       process.env.MEMEX_MOBILE_REVIEW_ANDROID_AVD?.trim() ||
       process.env.E2E_FULL_ANDROID_AVD?.trim(),
   });
+}
+
+function stopEmulator(serial) {
+  try {
+    adb(serial, "emu", "kill");
+  } catch {
+    // It already stopped.
+  }
+}
+
+/**
+ * Leases a device that no other review, T3 Code or person uses. `release`
+ * shuts it down, so no simulator or emulator stays behind.
+ */
+async function leaseDevice(platform) {
+  const leased =
+    platform === "ios"
+      ? await leaseIosSimulator({
+          simctlJson: listSimulators(),
+          preferredUdid: preferredIosUdid,
+        })
+      : await leaseAndroidPort({
+          runningSerials: runningEmulators(),
+          stopEmulator,
+        });
+  if (!leased) {
+    throw new Error(
+      platform === "ios" && preferredIosUdid
+        ? `Simulator ${preferredIosUdid} is in use. Unset the device ID to use a free one.`
+        : `No free ${platform} device: every one is booted or leased by another review.`,
+    );
+  }
+  const id = platform === "ios" ? leased.udid : leased.serial;
+  // A simulator that a person named and booted stays as it was.
+  const keep =
+    platform === "ios" && preferredIosUdid && leased.state === "Booted";
+  return {
+    id,
+    port: leased.port,
+    async release() {
+      if (platform === "android") stopEmulator(id);
+      else if (!keep) shutDownSimulator(id);
+      await leased.release();
+    },
+  };
 }
 
 function runCommand(repoRoot, command, args, options = {}) {
@@ -97,13 +151,18 @@ function runCommand(repoRoot, command, args, options = {}) {
       stdio: "inherit",
       ...options,
     });
+    children.add(child);
     child.on("error", (error) => {
+      children.delete(child);
       console.error(
         `[local-mobile-review] Failed to run ${command}: ${error.message}`,
       );
       resolve(1);
     });
-    child.on("exit", (code, signal) => resolve(code ?? (signal ? 1 : 0)));
+    child.on("exit", (code, signal) => {
+      children.delete(child);
+      resolve(code ?? (signal ? 1 : 0));
+    });
   });
 }
 
@@ -250,63 +309,47 @@ function androidNotReady(serial) {
   }
 }
 
-async function bootAndroidAvd(target) {
-  const port = /^emulator-(\d+)$/.exec(target.serial)?.[1];
-  if (!port) {
-    throw new Error(`Invalid Android emulator serial: ${target.serial}`);
-  }
+async function bootAndroidAvd({ avd, serial, port }) {
   const emulatorBin = path.join(androidSdkDir(), "emulator/emulator");
-  log(`Booting Android AVD ${target.avd} on ${target.serial}...`);
+  log(`Booting Android AVD ${avd} on ${serial}...`);
   let exited = false;
-  const proc = spawn(
-    emulatorBin,
-    [
-      "-avd",
-      target.avd,
-      "-port",
-      port,
-      "-no-window",
-      "-no-audio",
-      "-no-boot-anim",
-      "-no-snapshot-save",
-    ],
-    { stdio: "ignore" },
-  );
+  const proc = spawn(emulatorBin, emulatorArgs({ avd, port, shared: true }), {
+    stdio: "ignore",
+  });
   proc.on("exit", () => {
     exited = true;
   });
   const started = Date.now();
-  let problem = androidNotReady(target.serial);
+  let problem = androidNotReady(serial);
   while (problem) {
+    interrupted.signal.throwIfAborted();
     if (exited) {
-      throw new Error(
-        `Android emulator ${target.avd} exited before becoming ready.`,
-      );
+      throw new Error(`Android emulator ${avd} exited before becoming ready.`);
     }
     if (Date.now() - started > ANDROID_READY_MS) {
       proc.kill("SIGTERM");
       throw new Error(
-        `Android emulator ${target.serial} was not ready after ${ANDROID_READY_MS / 1000} s: ${problem}`,
+        `Android emulator ${serial} was not ready after ${ANDROID_READY_MS / 1000} s: ${problem}`,
       );
     }
     await new Promise((resolve) => setTimeout(resolve, 1_000));
-    problem = androidNotReady(target.serial);
+    problem = androidNotReady(serial);
   }
   // Prepare Chrome so share-from-browser scenarios skip first-run prompts.
   adb(
-    target.serial,
+    serial,
     "shell",
     'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line',
   );
   adb(
-    target.serial,
+    serial,
     "shell",
     "pm",
     "grant",
     "com.android.chrome",
     "android.permission.POST_NOTIFICATIONS",
   );
-  adb(target.serial, "shell", "am", "force-stop", "com.android.chrome");
+  adb(serial, "shell", "am", "force-stop", "com.android.chrome");
   return proc;
 }
 
@@ -323,32 +366,38 @@ function stopAgentDeviceDaemon(repoRoot, agentDeviceBin, deviceId) {
   }
 }
 
+const interrupted = new AbortController();
+const children = new Set();
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    // The runs then end, and the `finally` below gives the device back.
+    interrupted.abort(new Error(`Stopped by ${signal}.`));
+    for (const child of children) child.kill(signal);
+  });
+}
+
 export async function runMobileE2e({
   repoRoot,
   e2eBin,
   agentDeviceBin,
   namespace,
   platform,
-  deviceId,
   appPath,
   scenarios,
-  androidTarget,
+  androidAvd,
 }) {
-  let emulatorProc = null;
-  const outputDir = `testing/e2e/.artifacts/local-mobile-review-${platform}`;
-  const stateRoot = path.join(CACHE_REL_DIR, "agent-device");
+  const device = await leaseDevice(platform);
   try {
-    if (
-      platform === "android" &&
-      androidTarget &&
-      !androidTarget.alreadyRunning
-    ) {
-      emulatorProc = await bootAndroidAvd(androidTarget);
+    if (platform === "android") {
+      await bootAndroidAvd({
+        avd: androidAvd,
+        serial: device.id,
+        port: device.port,
+      });
     }
-    const appId =
-      platform === "android" ? "garden.memex.mobile" : "garden.memex.go.main";
+    interrupted.signal.throwIfAborted();
     log(
-      `Running ${scenarios.length ? scenarios.join(", ") : "full mobile suite"} on ${platform} (${deviceId})...`,
+      `Running ${scenarios.length ? scenarios.join(", ") : "full mobile suite"} on ${platform} (${device.id})...`,
     );
     return await runCommand(
       repoRoot,
@@ -358,7 +407,7 @@ export async function runMobileE2e({
         "--config",
         "e2e.mobile.config.ts",
         "--output",
-        outputDir,
+        `testing/e2e/.artifacts/local-mobile-review-${platform}`,
         ...scenarios,
       ],
       {
@@ -367,25 +416,21 @@ export async function runMobileE2e({
           E2E_NAMESPACE: namespace,
           E2E_MOBILE_PLATFORM: platform,
           E2E_MOBILE_PROVIDER: "testing/e2e/mobile/local-device-provider.ts",
-          E2E_MOBILE_APP_ID: appId,
+          E2E_MOBILE_APP_ID:
+            platform === "android"
+              ? "garden.memex.mobile"
+              : "garden.memex.go.main",
           E2E_MOBILE_APP_PATH: appPath,
-          E2E_MOBILE_DEVICE_ID: deviceId,
-          E2E_MOBILE_AGENT_DEVICE_STATE_ROOT: stateRoot,
+          E2E_MOBILE_DEVICE_ID: device.id,
+          E2E_MOBILE_AGENT_DEVICE_STATE_ROOT: path.join(
+            CACHE_REL_DIR,
+            "agent-device",
+          ),
         },
       },
     );
   } finally {
-    stopAgentDeviceDaemon(repoRoot, agentDeviceBin, deviceId);
-    if (
-      platform === "android" &&
-      androidTarget &&
-      !androidTarget.alreadyRunning
-    ) {
-      try {
-        adb(deviceId, "emu", "kill");
-      } catch {
-        emulatorProc?.kill("SIGTERM");
-      }
-    }
+    stopAgentDeviceDaemon(repoRoot, agentDeviceBin, device.id);
+    await device.release();
   }
 }

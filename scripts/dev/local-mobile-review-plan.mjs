@@ -15,6 +15,7 @@ import {
   MOBILE_APP_BUNDLE_PATHSPECS,
   MOBILE_SHARE_RECEPTOR_PATHSPECS,
 } from "../deploy/release/mobile-inputs.mjs";
+import { mobileRoot } from "../deploy/release/mobile-closure.mjs";
 
 export const SHARE_SCENARIO_PATH =
   "testing/e2e/mobile/mobile-saved-page/share-url-from-browser.e2e.ts";
@@ -295,8 +296,8 @@ function parseRuntimeVersion(runtimeKey) {
   return [Number(match[1]), Number(match[2])];
 }
 
-/** Selects the best available iPhone simulator from `xcrun simctl list devices -j` output. */
-export function selectIosSimulator(simctlJson, preferredUdid) {
+/** iPhone simulators in order of preference: the newest iOS runtime first. */
+export function iosCandidates(simctlJson, preferredUdid) {
   const entries = [];
   for (const [runtime, devices] of Object.entries(simctlJson?.devices ?? {})) {
     if (!runtime.toLowerCase().includes("ios")) continue;
@@ -306,46 +307,57 @@ export function selectIosSimulator(simctlJson, preferredUdid) {
       entries.push({ ...device, runtime, major, minor });
     }
   }
-  if (preferredUdid) {
-    const exact = entries.find((d) => d.udid === preferredUdid);
-    return exact ?? null;
-  }
-  const iphones = entries
+  if (preferredUdid) return entries.filter((d) => d.udid === preferredUdid);
+  return entries
     .filter((d) => d.name.includes("iPhone"))
-    .sort((a, b) => {
-      const bootedDiff =
-        (b.state === "Booted" ? 1 : 0) - (a.state === "Booted" ? 1 : 0);
-      if (bootedDiff !== 0) return bootedDiff;
-      if (b.major !== a.major) return b.major - a.major;
-      return b.minor - a.minor;
-    });
-  return iphones[0] ?? null;
+    .sort((a, b) => b.major - a.major || b.minor - a.minor);
 }
 
-/** Picks an Android target (running emulator serial or AVD to boot headless). */
-export function selectAndroidTarget({
-  runningSerials = [],
-  avds = [],
-  preferredSerial,
-  preferredAvd,
-}) {
-  if (preferredSerial && runningSerials.includes(preferredSerial)) {
-    return { serial: preferredSerial, avd: null, alreadyRunning: true };
-  }
-  const firstEmulator = runningSerials.find((s) => s.startsWith("emulator-"));
-  if (firstEmulator) {
-    return { serial: firstEmulator, avd: null, alreadyRunning: true };
-  }
+// adb finds emulators on the even ports from 5554 to 5584. The first two are
+// the defaults of Android Studio and other tools.
+export function androidPortCandidates() {
+  return Array.from({ length: 14 }, (_, index) => 5558 + index * 2);
+}
+
+/**
+ * Picks the AVD to boot. One without the Play Store, because a Play image
+ * updates its apps after a cold boot. `lockedAvds` run in an emulator that
+ * does not share them (see `emulatorArgs`).
+ */
+export function selectAndroidAvd({ avds, lockedAvds = [], preferredAvd }) {
   if (avds.length === 0) return null;
-  const chosenAvd =
-    (preferredAvd && avds.includes(preferredAvd) ? preferredAvd : null) ??
-    avds.find((name) => !/play/i.test(name)) ??
-    avds[0];
-  return {
-    serial: preferredSerial || "emulator-5556",
-    avd: chosenAvd,
-    alreadyRunning: false,
-  };
+  const usable = avds.filter((name) => !/play/i.test(name));
+  const wanted =
+    preferredAvd && avds.includes(preferredAvd)
+      ? [preferredAvd]
+      : usable.length > 0
+        ? usable
+        : avds;
+  const avd = wanted.find((name) => !lockedAvds.includes(name));
+  if (!avd) {
+    throw new Error(
+      `Another program runs ${wanted.join(" and ")}, so this review cannot start an emulator. Stop one, or create another AVD.`,
+    );
+  }
+  return avd;
+}
+
+/** The changed files that are part of the mobile app. */
+export function filesInMobileApp(files, closure) {
+  const outside = new Set(closure);
+  return files.filter(
+    (file) => file.startsWith(`${mobileRoot}/`) || outside.has(file),
+  );
+}
+
+/** Pathspecs of what the app bundle reads, without unrelated shared code. */
+export function mobileBundlePathspecs(closure) {
+  return [
+    ...MOBILE_APP_BUNDLE_PATHSPECS.filter(
+      (spec) => spec.startsWith(`${mobileRoot}/`) || spec.startsWith(":("),
+    ),
+    ...closure,
+  ];
 }
 
 function extractEnvValue(text, key) {
@@ -387,7 +399,7 @@ export function validatePrerequisites({
   webBuildStale,
   hasE2eBin,
   hasAgentDeviceBin,
-  iosSimulator,
+  hasIosSimulator,
   preferredIosUdid,
   isMacOs,
   primaryProgramCacheHint,
@@ -402,7 +414,7 @@ export function validatePrerequisites({
     errors.push(
       "Local mobile review requires macOS with Xcode iOS Simulator support.",
     );
-  } else if (!iosSimulator) {
+  } else if (!hasIosSimulator) {
     errors.push(
       preferredIosUdid
         ? `No available iOS simulator with UDID ${preferredIosUdid}. Check \`xcrun simctl list devices available\` or unset E2E_MOBILE_DEVICE_ID.`

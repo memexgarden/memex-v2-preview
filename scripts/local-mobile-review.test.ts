@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { shellClosure } from "./deploy/release/mobile-closure.mjs";
 import {
   MOBILE_APP_BUNDLE_PATHSPECS,
   MOBILE_SHARE_RECEPTOR_PATHSPECS,
@@ -13,10 +14,10 @@ import {
   computeBuildKey,
   computePassKey,
   decideReviewMode,
+  filesInMobileApp,
   findCachedBuild,
   readPassCache,
-  selectAndroidTarget,
-  selectIosSimulator,
+  selectAndroidAvd,
   SHARE_SCENARIO_PATH,
   validatePrerequisites,
   writePassRecord,
@@ -252,82 +253,119 @@ test("findCachedBuild selects exact key for full runs and newest matching namesp
   }
 });
 
-test("selectIosSimulator prefers booted iPhone, then newest iOS runtime", () => {
-  const simctl = {
-    devices: {
-      "com.apple.CoreSimulator.SimRuntime.iOS-18-0": [
-        {
-          udid: "OLD-BOOTED",
-          name: "iPhone 16",
-          state: "Booted",
-          isAvailable: true,
-        },
-      ],
-      "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
-        {
-          udid: "NEW-SHUTDOWN",
-          name: "iPhone 18 Pro",
-          state: "Shutdown",
-          isAvailable: true,
-        },
-        {
-          udid: "NEW-IPAD",
-          name: "iPad Pro",
-          state: "Booted",
-          isAvailable: true,
-        },
-      ],
-    },
-  };
-  assert.equal(selectIosSimulator(simctl)?.udid, "OLD-BOOTED");
-  assert.equal(
-    selectIosSimulator(simctl, "NEW-SHUTDOWN")?.udid,
-    "NEW-SHUTDOWN",
-  );
-
-  const allShutdown = {
-    devices: {
-      "com.apple.CoreSimulator.SimRuntime.iOS-18-2": [
-        {
-          udid: "IOS18",
-          name: "iPhone 16 Pro",
-          state: "Shutdown",
-          isAvailable: true,
-        },
-      ],
-      "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
-        {
-          udid: "IOS27",
-          name: "iPhone 18 Pro",
-          state: "Shutdown",
-          isAvailable: true,
-        },
-      ],
-    },
-  };
-  assert.equal(selectIosSimulator(allShutdown)?.udid, "IOS27");
+const simulators = (states: Record<string, string>) => ({
+  devices: {
+    "com.apple.CoreSimulator.SimRuntime.iOS-18-0": [
+      { udid: "OLD", name: "iPhone 16", state: states.OLD, isAvailable: true },
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
+      { udid: "IPAD", name: "iPad Pro", state: "Shutdown", isAvailable: true },
+      { udid: "NEW", name: "iPhone 18", state: states.NEW, isAvailable: true },
+    ],
+  },
 });
 
-test("selectAndroidTarget picks running emulator first, then non-Play AVD, or null when unavailable", () => {
-  assert.deepEqual(
-    selectAndroidTarget({
-      runningSerials: ["emulator-5554"],
-      avds: ["memex_android_36_e2e2"],
-    }),
-    { serial: "emulator-5554", avd: null, alreadyRunning: true },
+async function withLeaseRoot(
+  run: (lease: typeof import("./dev/mobile-device-lease.mjs")) => Promise<void>,
+) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "mobile-leases-"));
+  const previous = process.env.MEMEX_MOBILE_LEASE_ROOT;
+  process.env.MEMEX_MOBILE_LEASE_ROOT = root;
+  try {
+    await run(await import(`./dev/mobile-device-lease.mjs?root=${root}`));
+  } finally {
+    if (previous === undefined) delete process.env.MEMEX_MOBILE_LEASE_ROOT;
+    else process.env.MEMEX_MOBILE_LEASE_ROOT = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("two reviews never get the same simulator, nor one that somebody uses", async () => {
+  await withLeaseRoot(async ({ leaseIosSimulator }) => {
+    const claimed = new Set<string>();
+    const simctlJson = simulators({ OLD: "Shutdown", NEW: "Shutdown" });
+    const first = await leaseIosSimulator({ simctlJson, claimed });
+    const second = await leaseIosSimulator({ simctlJson, claimed });
+    assert.equal(first?.udid, "NEW");
+    assert.equal(second?.udid, "OLD");
+    assert.equal(await leaseIosSimulator({ simctlJson, claimed }), null);
+
+    await first?.release();
+    const booted = simulators({ OLD: "Shutdown", NEW: "Booted" });
+    assert.equal(
+      await leaseIosSimulator({ simctlJson: booted, claimed }),
+      null,
+      "a simulator that somebody booted is not free",
+    );
+    assert.equal(
+      await leaseIosSimulator({ simctlJson, claimed: new Set(["NEW"]) }),
+      null,
+      "a simulator that an agent-device session drives is not free",
+    );
+    const again = await leaseIosSimulator({ simctlJson, claimed });
+    assert.equal(again?.udid, "NEW");
+  });
+});
+
+test("a review takes over the simulator that a killed review left booted", async () => {
+  await withLeaseRoot(async ({ leaseIosSimulator }) => {
+    const root = String(process.env.MEMEX_MOBILE_LEASE_ROOT);
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+    mkdirSync(path.join(root, "NEW"));
+    writeFileSync(path.join(root, "NEW", "pid"), String(gone));
+    const lease = await leaseIosSimulator({
+      simctlJson: simulators({ OLD: "Shutdown", NEW: "Booted" }),
+      claimed: new Set(),
+    });
+    assert.equal(lease?.udid, "NEW");
+  });
+});
+
+test("reviews that start together get their own emulator ports and never stop a running emulator", async () => {
+  await withLeaseRoot(async ({ leaseAndroidPort }) => {
+    const stopEmulator = () => assert.fail("stopped an emulator in use");
+    const runningSerials = ["emulator-5554", "emulator-5558"];
+    for (let round = 0; round < 25; round += 1) {
+      const leases = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          leaseAndroidPort({ runningSerials, stopEmulator }),
+        ),
+      );
+      const serials = leases.map((lease) => lease?.serial);
+      assert.equal(new Set(serials).size, 4);
+      assert.ok(!serials.includes("emulator-5558"));
+      await Promise.all(leases.map((lease) => lease?.release()));
+    }
+  });
+});
+
+test("selectAndroidAvd skips the Play Store image and an AVD that another program locks", () => {
+  const avds = ["memex_google_play_36", "memex_a", "memex_b"];
+  assert.equal(selectAndroidAvd({ avds }), "memex_a");
+  assert.equal(selectAndroidAvd({ avds, lockedAvds: ["memex_a"] }), "memex_b");
+  assert.throws(
+    () => selectAndroidAvd({ avds, lockedAvds: ["memex_a", "memex_b"] }),
+    /Another program runs memex_a and memex_b/,
   );
+  assert.equal(selectAndroidAvd({ avds: [] }), null);
+});
+
+test("shared code outside the mobile app does not count as an app change", () => {
+  const closure = shellClosure(repoRoot);
   assert.deepEqual(
-    selectAndroidTarget({
-      runningSerials: [],
-      avds: ["memex_google_play_36", "memex_android_36_e2e2"],
-    }),
-    {
-      serial: "emulator-5556",
-      avd: "memex_android_36_e2e2",
-      alreadyRunning: false,
-    },
+    filesInMobileApp(
+      [
+        "client/touchpoints/mobile/src/app.ts",
+        "common/src/features/agent-actions/types.ts",
+        "common/src/features/core/logic/use-logic-state.ts",
+      ],
+      closure,
+    ),
+    [
+      "client/touchpoints/mobile/src/app.ts",
+      "common/src/features/core/logic/use-logic-state.ts",
+    ],
   );
-  assert.equal(selectAndroidTarget({ runningSerials: [], avds: [] }), null);
 });
 
 test("validatePrerequisites returns actionable startup instructions for every missing prerequisite", () => {
@@ -339,7 +377,7 @@ test("validatePrerequisites returns actionable startup instructions for every mi
     webBuildStale: false,
     hasE2eBin: false,
     hasAgentDeviceBin: false,
-    iosSimulator: null,
+    hasIosSimulator: false,
     isMacOs: true,
     primaryProgramCacheHint: "/tmp/programs",
   });
@@ -362,7 +400,7 @@ test("validatePrerequisites returns actionable startup instructions for every mi
     webBuildStale: true,
     hasE2eBin: true,
     hasAgentDeviceBin: true,
-    iosSimulator: { udid: "IOS27", name: "iPhone 18 Pro" },
+    hasIosSimulator: true,
     isMacOs: true,
   });
   assert.equal(staleAndMissingKeys.length, 3);

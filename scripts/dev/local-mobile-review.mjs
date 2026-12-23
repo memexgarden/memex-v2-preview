@@ -24,6 +24,7 @@ import {
   formatShareReceptorViolations,
 } from "../checks/check-share-receptor-paths.mjs";
 import { checkReleaseNotes } from "../deploy/release/check-release-notes.mjs";
+import { shellClosure } from "../deploy/release/mobile-closure.mjs";
 import {
   compareNativeFingerprintsAgainstBase,
   computeNativeFingerprints,
@@ -32,9 +33,12 @@ import {
   CACHE_REL_DIR,
   computePassKey,
   decideReviewMode,
+  filesInMobileApp,
   hashPathspecs,
+  iosCandidates,
   listChangedFiles,
   MOBILE_APP_BUNDLE_PATHSPECS,
+  mobileBundlePathspecs,
   MOBILE_E2E_PATHSPECS,
   MOBILE_SHARE_RECEPTOR_PATHSPECS,
   readNamespaceKeysStatus,
@@ -46,9 +50,10 @@ import {
   writePassRecord,
 } from "./local-mobile-review-plan.mjs";
 import {
-  detectAndroidTarget,
-  detectIosSimulator,
+  detectAndroidAvd,
   ensureAppBuild,
+  listSimulators,
+  preferredIosUdid,
   runMobileE2e,
 } from "./local-mobile-review-runner.mjs";
 
@@ -128,10 +133,12 @@ async function main() {
   }
 
   const base = resolveMergeBase(repoRoot, process.env, values.base);
-  const bundleChanged = listChangedFiles(
-    repoRoot,
-    base.commit,
-    MOBILE_APP_BUNDLE_PATHSPECS,
+  // Most shared code is not in the app. A change there needs no app build.
+  const closure = shellClosure(repoRoot);
+  const bundlePathspecs = mobileBundlePathspecs(closure);
+  const bundleChanged = filesInMobileApp(
+    listChangedFiles(repoRoot, base.commit, MOBILE_APP_BUNDLE_PATHSPECS),
+    closure,
   );
   const shareReceptorChanged = listChangedFiles(
     repoRoot,
@@ -171,17 +178,16 @@ async function main() {
     log(notesResult.message);
   }
 
-  const iosSimulator = detectIosSimulator();
-  const androidTarget = detectAndroidTarget();
-  const platforms = androidTarget ? ["ios", "android"] : ["ios"];
-  if (!androidTarget) {
-    log("No Android emulator or AVD available; running iOS only.");
+  const androidAvd = detectAndroidAvd();
+  const platforms = androidAvd ? ["ios", "android"] : ["ios"];
+  if (!androidAvd) {
+    log("No Android AVD available; running iOS only.");
   }
 
   const nativeFingerprints =
     nativeComparison.current ??
     (await computeNativeFingerprints(repoRoot, ["ios", "android"]));
-  const bundleHash = hashPathspecs(repoRoot, MOBILE_APP_BUNDLE_PATHSPECS);
+  const bundleHash = hashPathspecs(repoRoot, bundlePathspecs);
   const shareReceptorHash = hashPathspecs(
     repoRoot,
     MOBILE_SHARE_RECEPTOR_PATHSPECS,
@@ -249,10 +255,9 @@ async function main() {
     webBuildStale,
     hasE2eBin: existsSync(e2eBin),
     hasAgentDeviceBin: existsSync(agentDeviceBin),
-    iosSimulator,
-    preferredIosUdid:
-      process.env.MEMEX_MOBILE_REVIEW_IOS_DEVICE_ID?.trim() ||
-      process.env.E2E_MOBILE_DEVICE_ID?.trim(),
+    hasIosSimulator:
+      iosCandidates(listSimulators(), preferredIosUdid).length > 0,
+    preferredIosUdid,
     isMacOs: process.platform === "darwin",
     primaryProgramCacheHint: primaryCheckoutProgramCache(repoRoot),
   });
@@ -283,18 +288,15 @@ async function main() {
     });
     buildKeys[platform] = built.buildKey;
 
-    const deviceId =
-      platform === "ios" ? iosSimulator.udid : androidTarget.serial;
     const code = await runMobileE2e({
       repoRoot,
       e2eBin,
       agentDeviceBin,
       namespace,
       platform,
-      deviceId,
       appPath: built.appPath,
       scenarios: decision.scenarios,
-      androidTarget: platform === "android" ? androidTarget : null,
+      androidAvd,
     });
     if (code !== 0) {
       console.error(
@@ -305,7 +307,10 @@ async function main() {
   }
 
   // An edit during the run would make the pass describe untested inputs.
-  const postBundleHash = hashPathspecs(repoRoot, MOBILE_APP_BUNDLE_PATHSPECS);
+  const postBundleHash = hashPathspecs(
+    repoRoot,
+    mobileBundlePathspecs(shellClosure(repoRoot)),
+  );
   const postShareHash = hashPathspecs(
     repoRoot,
     MOBILE_SHARE_RECEPTOR_PATHSPECS,
