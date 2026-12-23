@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   MEMEX_EXTENSION_COMMANDS,
   type MemexExtensionCommand,
@@ -14,7 +15,7 @@ export class SubstackImportBridgeService implements SubstackImportBridgeServiceI
       hasRuntimeId: (options: { excludedIds: string[] }) => boolean;
       sendCommandBridgeMessage: (
         command: MemexExtensionCommand,
-      ) => Promise<MemexExtensionCommandResponse>;
+      ) => Effect.Effect<MemexExtensionCommandResponse, Error>;
     },
   ) {}
 
@@ -28,15 +29,19 @@ export class SubstackImportBridgeService implements SubstackImportBridgeServiceI
     });
   }
 
-  async sendStartImportCommand(input: SubstackImportInput): Promise<void> {
-    const response = await this.deps.sendCommandBridgeMessage({
-      type: MEMEX_EXTENSION_COMMANDS.substackImportStart,
-      ...input,
+  sendStartImportCommand(
+    input: SubstackImportInput,
+  ): Effect.Effect<void, Error> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* this.deps.sendCommandBridgeMessage({
+        type: MEMEX_EXTENSION_COMMANDS.substackImportStart,
+        ...input,
+      });
+      if (response.status !== "success") {
+        return yield* Effect.fail(
+          new Error(response.message ?? "Substack import could not be started"),
+        );
+      }
     });
-    if (response.status !== "success") {
-      throw new Error(
-        response.message ?? "Substack import could not be started",
-      );
-    }
   }
 }

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { KindleImportNotebookDomResponse } from "../utils/messages";
 
 export type RuntimeMessageListener = Parameters<
@@ -50,6 +51,8 @@ export interface KindleImportBridgeServiceInterface {
   sendStartLoginCommand(input: {
     marketplaceDomain?: string;
     syncsPerDay: number;
-  }): Promise<void>;
-  sendForceSyncCommand(input?: { marketplaceDomain?: string }): Promise<void>;
+  }): Effect.Effect<void, Error>;
+  sendForceSyncCommand(input?: {
+    marketplaceDomain?: string;
+  }): Effect.Effect<void, Error>;
 }
