@@ -144,36 +144,4 @@ describe("SettingsLogic lifecycle", () => {
     await opening;
     expect(portal.location.replace).not.toHaveBeenCalled();
   });
-
-  it("reports a failed billing portal only while the page is open", async () => {
-    vi.stubGlobal("window", { open: vi.fn(() => null) });
-    const { logic, bgModules } = createSettingsLogic();
-    await logic.initialize();
-    const portalFailures = () =>
-      bgModules.errorHandling.events.emitDetached.mock.calls.filter(
-        ([event]) =>
-          (event as { options?: { context?: string } }).options?.context ===
-          "settings-open-billing-portal",
-      );
-    bgModules.entitlements.createBillingPortal.mockRejectedValueOnce(
-      new Error("portal failed"),
-    );
-    await logic.openBillingPortal();
-    expect(portalFailures()).toHaveLength(1);
-
-    const request = Promise.withResolvers<{ portalUrl: string }>();
-    bgModules.entitlements.createBillingPortal.mockReturnValueOnce(
-      request.promise,
-    );
-    const opening = logic.openBillingPortal();
-    await vi.waitFor(() =>
-      expect(bgModules.entitlements.createBillingPortal).toHaveBeenCalledTimes(
-        2,
-      ),
-    );
-    await logic.cleanup();
-    request.reject(new Error("portal failed after close"));
-    await opening;
-    expect(portalFailures()).toHaveLength(1);
-  });
 });

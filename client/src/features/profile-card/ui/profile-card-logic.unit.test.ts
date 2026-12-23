@@ -1,47 +1,50 @@
-// @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ProfileCardLogic,
-  type ProfileCardLogicDeps,
-} from "./profile-card-logic";
-
-afterEach(() => {
-  vi.useRealTimers();
-});
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { ProfileCardLogic } from "./profile-card-logic";
 
 async function openCard() {
-  vi.useFakeTimers();
-  const profile = Promise.withResolvers<never>();
-  const emitDetached = vi.fn();
+  const app = await setupSharedReadApp();
+  const started = Promise.withResolvers<void>();
+  const response = Promise.withResolvers<never>();
+  app.cloud.setMockResponse("get-user-profiles-by-ids", () => {
+    started.resolve();
+    return response.promise;
+  });
   const logic = new ProfileCardLogic({
-    globalLogic: { loadPublicUserProfileById: () => profile.promise },
-    errorHandling: { events: { emitDetached } },
-    initialInputs: { userId: "user-1", cachedProfile: null },
-  } as unknown as ProfileCardLogicDeps & {
-    initialInputs: { userId: string; cachedProfile: null };
+    globalLogic: app.globalLogic,
+    errorHandling: app.bgModules.errorHandling,
+    initialInputs: { userId: app.second.user.id, cachedProfile: null },
   });
   await logic.initialize();
+  onTestFinished(() => logic.cleanup());
   logic.scheduleOpen();
-  await vi.advanceTimersByTimeAsync(300);
+  await started.promise;
   expect(logic.state.loadState).toBe("running");
-  return { logic, profile, emitDetached };
+  const reports = () =>
+    app.capturedErrors.filter(
+      (event) =>
+        event.type === "captureError" &&
+        event.options?.context === "profile-card:load-profile",
+    );
+  return { logic, response, reports };
 }
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 describe("ProfileCardLogic failed profile load", () => {
   it("shows and reports the failure while the card is mounted", async () => {
-    const { logic, profile, emitDetached } = await openCard();
-    profile.reject(new Error("profile failed"));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(logic.state.loadError).toBe("profile failed");
-    expect(emitDetached).toHaveBeenCalledTimes(1);
-    await logic.cleanup();
+    const { logic, response, reports } = await openCard();
+    response.reject(new Error("profile failed"));
+    await vi.waitFor(() => expect(logic.state.loadState).toBe("error"));
+    expect(logic.state.loadError).toContain("profile failed");
+    await vi.waitFor(() => expect(reports()).toHaveLength(1));
   });
 
   it("reports nothing after the card unmounts", async () => {
-    const { logic, profile, emitDetached } = await openCard();
+    const { logic, response, reports } = await openCard();
     await logic.cleanup();
-    profile.reject(new Error("profile failed"));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(emitDetached).not.toHaveBeenCalled();
+    response.reject(new Error("profile failed"));
+    await settled();
+    expect(reports()).toEqual([]);
   });
 });

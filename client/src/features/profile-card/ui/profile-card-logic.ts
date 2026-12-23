@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
@@ -164,35 +166,47 @@ export class ProfileCardLogic extends Logic<
     const { signal } = this;
     const requestId = ++this.profileLoadRequestId;
     this.setState({ loadState: "running", loadError: null });
-    try {
-      const profile =
-        await this.deps.globalLogic.loadPublicUserProfileById(userId);
-      if (signal.aborted || requestId !== this.profileLoadRequestId) {
-        return;
-      }
-      this.setState({
-        profileState: { userId, profile: profile ?? null },
-        loadState: "success",
-      });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: error instanceof Error ? error : new Error(String(error)),
-        options: {
-          context: "profile-card:load-profile",
-          errorClass: "red",
-        },
-      });
-      if (requestId !== this.profileLoadRequestId) {
-        return;
-      }
-      this.setState({
-        profileState: { userId, profile: null },
-        loadState: "error",
-        loadError: error instanceof Error ? error.message : String(error),
-      });
+    const outcome = await runTask({
+      name: "loadProfile",
+      signal,
+      deps: this.deps,
+      task: () =>
+        Effect.tryPromise({
+          try: (viewer) =>
+            this.deps.globalLogic.loadPublicUserProfileById(userId, viewer),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map((profile) => {
+            if (requestId !== this.profileLoadRequestId) return;
+            this.setState({
+              profileState: { userId, profile: profile ?? null },
+              loadState: "success",
+            });
+          }),
+        ),
+    });
+    if (
+      signal.aborted ||
+      outcome.kind === "success" ||
+      outcome.kind === "interrupted"
+    ) {
+      return;
     }
+    const { error } = outcome;
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error: error instanceof Error ? error : new Error(String(error)),
+      options: {
+        context: "profile-card:load-profile",
+        errorClass: "red",
+      },
+    });
+    if (requestId !== this.profileLoadRequestId) return;
+    this.setState({
+      profileState: { userId, profile: null },
+      loadState: "error",
+      loadError: error instanceof Error ? error.message : String(error),
+    });
   }
 
   private clearPendingOpen = (): void => {

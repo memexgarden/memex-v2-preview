@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
@@ -53,40 +55,39 @@ export async function openBillingPortal(
   return ctx
     .runSettingsTask("billingPortal", async () => {
       const signal = ctx.getSignal();
-      let portalWindow: Window | null = null;
-      const closePortalWindow = () => portalWindow?.close();
-      signal.addEventListener("abort", closePortalWindow, {
-        once: true,
+      // Open during the click, or the browser blocks the window.
+      const portalWindow = window.open("about:blank", "_blank");
+      if (portalWindow) portalWindow.opener = null;
+      const outcome = await runTask({
+        name: "billingPortal",
+        signal,
+        deps: ctx.deps,
+        task: () =>
+          Effect.tryPromise({
+            try: () => ctx.deps.bgModules.entitlements.createBillingPortal(),
+            catch: (error) => error,
+          }).pipe(
+            Effect.map(({ portalUrl }) => {
+              if (portalWindow) {
+                portalWindow.location.replace(portalUrl);
+              } else {
+                window.open(portalUrl, "_blank", "noopener,noreferrer");
+              }
+            }),
+          ),
       });
-      try {
-        portalWindow = window.open("about:blank", "_blank");
-        if (portalWindow) portalWindow.opener = null;
-        const { portalUrl } =
-          await ctx.deps.bgModules.entitlements.createBillingPortal();
-        if (signal.aborted) {
-          portalWindow?.close();
-          return;
-        }
-        if (portalWindow) {
-          portalWindow.location.replace(portalUrl);
-        } else {
-          window.open(portalUrl, "_blank", "noopener,noreferrer");
-        }
-      } catch (error) {
-        portalWindow?.close();
-        if (signal.aborted) return;
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "settings-open-billing-portal",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      } finally {
-        signal.removeEventListener("abort", closePortalWindow);
-      }
+      if (outcome.kind === "success") return;
+      portalWindow?.close();
+      if (signal.aborted || outcome.kind === "interrupted") return;
+      ctx.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error: outcome.error,
+        options: {
+          context: "settings-open-billing-portal",
+          errorClass: "yellow",
+        },
+      });
+      throw outcome.error;
     })
     .catch(() => {
       // The task reports the failure beside the Manage button.
