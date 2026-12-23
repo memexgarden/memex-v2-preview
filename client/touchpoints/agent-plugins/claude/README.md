@@ -48,7 +48,7 @@ Start a new session after installing the plugin so Claude loads its tools. Savin
 
 ## Data and permissions
 
-The plugin connects only to the hosted Memex MCP at `https://memex.garden/api/mcp`. It sends the arguments of requested Memex operations and receives the matching results. Discovery names `read_action` for retrieval and `write_action` for changes; the server rejects an action sent to the wrong tool. Write tools declare that they modify data so Claude can ask for confirmation.
+The plugin connects only to the hosted Memex MCP at `https://memex.garden/api/mcp`. It sends the arguments of requested Memex operations and receives the matching results. The `read` tool only retrieves and the `write` tool makes changes; the server rejects an action sent to the wrong tool. The write tool declares that it modifies data so Claude can ask for confirmation.
 
 The skill supports library search, saving public URLs, tags, and sharing links. Saved content and metadata are stored by Memex under its [Privacy Policy](https://memex.garden/privacy/). The plugin runs no local server, background monitor, or prompt-upload hook. Reading a URL in a prompt does not automatically save it.
 
