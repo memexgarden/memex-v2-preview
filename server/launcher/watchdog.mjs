@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import process from "node:process";
-import { privateWrite } from "./config.mjs";
+import { writeJsonAtomic } from "./activator-common.mjs";
 
 const runWatchdog = Effect.fnUntraced(function* () {
   const specPath = process.argv[2];
@@ -66,7 +66,7 @@ const runWatchdog = Effect.fnUntraced(function* () {
       startedAt: new Date().toISOString(),
       restartCount,
     };
-    yield* privateWrite(spec.pidFile, `${JSON.stringify(record, null, 2)}\n`);
+    yield* writeJsonAtomic(spec.pidFile, record);
   });
 
   const stopActiveChild = Effect.fnUntraced(function* () {

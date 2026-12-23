@@ -1,5 +1,6 @@
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -12,6 +13,7 @@ import type {
 } from "@/features/core/live/background-worker/common";
 import type {
   AiRuntimeApprovalDecisionInput,
+  AiRuntimeSubscriptionCeremony,
   CreateAiRuntimeApiKeyConnectionInput,
   StartAiRuntimeSubscriptionInput,
   UpdateAiRuntimeTaskPreferenceInput,
@@ -38,13 +40,13 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
 
   remoteInterface = {
     resolveTaskSelection: this.resolveTaskSelection.bind(this),
-    listConnections: this.listConnections.bind(this),
-    listConnectionModels: this.listConnectionModels.bind(this),
+    listConnections: this.listConnections,
+    listConnectionModels: this.listConnectionModels,
     refreshConnectionModels: this.refreshConnectionModels.bind(this),
     createApiKeyConnection: this.createApiKeyConnection.bind(this),
     startSubscription: this.startSubscription.bind(this),
-    getSubscription: this.getSubscription.bind(this),
-    streamSubscription: this.streamSubscription.bind(this),
+    getSubscription: this.getSubscription,
+    streamSubscription: this.streamSubscription,
     cancelSubscription: this.cancelSubscription.bind(this),
     submitSubscriptionCode: this.submitSubscriptionCode.bind(this),
     validateConnection: this.validateConnection.bind(this),
@@ -52,7 +54,7 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     getTaskPreference: this.getTaskPreference,
     updateTaskPreference: this.updateTaskPreference.bind(this),
     startExecution: this.startExecution.bind(this),
-    getExecution: this.getExecution.bind(this),
+    getExecution: this.getExecution,
     streamExecution: this.streamExecution,
     decideApproval: this.decideApproval.bind(this),
     steerExecution: this.steerExecution.bind(this),
@@ -85,16 +87,21 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     }
   }
 
-  async listConnections() {
-    return this.runtimeService.listConnections({
-      signal: this.rpcSignal,
-    });
+  listConnections() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.runtimeService.listConnectionsEffect({ signal }), signal),
+    );
   }
 
-  async listConnectionModels(connectionId: string) {
-    return this.runtimeService.listConnectionModels(connectionId, {
-      signal: this.rpcSignal,
-    });
+  listConnectionModels(connectionId: string) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.listConnectionModelsEffect(connectionId, {
+          signal,
+        }),
+        signal,
+      ),
+    );
   }
 
   async refreshConnectionModels(connectionId: string) {
@@ -115,25 +122,43 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     return ceremony;
   }
 
-  async getSubscription(ceremonyId: string) {
-    return this.runtimeService.getSubscription(ceremonyId, {
-      signal: this.rpcSignal,
-    });
+  getSubscription(ceremonyId: string) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.getSubscriptionEffect(ceremonyId, { signal }),
+        signal,
+      ),
+    );
   }
 
-  async *streamSubscription(ceremonyId: string) {
-    const stream = await this.runtimeService.streamSubscription(ceremonyId, {
-      signal: this.rpcSignal,
-    });
-    for await (const ceremony of stream) {
-      this.events.emitDetached({ type: "subscriptionChanged", ceremony });
-      if (ceremony.connection) {
-        this.events.emitDetached({
-          type: "connectionChanged",
-          connection: ceremony.connection,
-        });
+  async *streamSubscription(
+    ceremonyId: string,
+  ): AsyncIterableIterator<AiRuntimeSubscriptionCeremony> {
+    const rpcContextSignal = this.rpcContext?.signal;
+    const lifetime = rpcContextSignal ? new AbortController() : undefined;
+    const signal =
+      rpcContextSignal && lifetime
+        ? combineSignals(this.signal, rpcContextSignal, lifetime.signal)
+        : this.signal;
+
+    try {
+      const stream = await runRpcRead(
+        this.runtimeService.streamSubscriptionEffect(ceremonyId, { signal }),
+        signal,
+      );
+      for await (const ceremony of stream) {
+        signal.throwIfAborted();
+        this.events.emitDetached({ type: "subscriptionChanged", ceremony });
+        if (ceremony.connection) {
+          this.events.emitDetached({
+            type: "connectionChanged",
+            connection: ceremony.connection,
+          });
+        }
+        yield ceremony;
       }
-      yield ceremony;
+    } finally {
+      lifetime?.abort();
     }
   }
 
@@ -186,10 +211,13 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     return execution;
   }
 
-  async getExecution(executionId: string) {
-    return this.runtimeService.getExecution(executionId, {
-      signal: this.rpcSignal,
-    });
+  getExecution(executionId: string) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.getExecutionEffect(executionId, { signal }),
+        signal,
+      ),
+    );
   }
 
   async *streamExecution(
