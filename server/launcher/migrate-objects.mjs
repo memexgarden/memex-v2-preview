@@ -31,7 +31,7 @@ function unescapeXml(value) {
     .replace(/&apos;/g, "'");
 }
 
-// Minimal AWS SigV4 path-style S3 client using Node built-ins only (no extra deps).
+// Minimal AWS SigV4 path-style S3 client.
 const s3Request = Effect.fnUntraced(function* ({
   endpoint,
   region = "us-east-1",
