@@ -10,6 +10,7 @@ const WEB_ONLY = [
   "entitlements/logic/onboarding-offer-background-logic.ts",
   "demo-mode/logic/landing-demo-session-background-logic.ts",
   "website-session/logic/website-session-background-logic.ts",
+  "blog/logic/blog-background-logic.ts",
 ];
 const TAG_PICKER = "tag-picker/logic/tag-picker-background-logic.ts";
 

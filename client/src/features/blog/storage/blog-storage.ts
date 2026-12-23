@@ -1,13 +1,11 @@
-import { BlogPost } from "@app/common/features/blog/types";
+import type { BlogPost } from "@app/common/features/blog/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 
-export type { BlogPost };
-
 export class BlogStorage {
-  constructor(private db: CommonDataClient) {}
+  constructor(private readonly deps: { db: CommonDataClient }) {}
 
   async getPost(slug: string): Promise<BlogPost | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("blog_posts")
       .select("data")
       .eq("slug", slug)
@@ -22,7 +20,7 @@ export class BlogStorage {
   }
 
   async getAllPosts(): Promise<BlogPost[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("blog_posts")
       .select("data")
       .order("published_at", { ascending: false });
