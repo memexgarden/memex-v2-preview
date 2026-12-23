@@ -1,13 +1,21 @@
+import { Effect } from "effect";
+import { io } from "./io.mjs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  DEFAULT_REALTIME_DB_POOL,
-  DEFAULT_REALTIME_REPLICA_POOL,
-  DEFAULT_REST_DB_POOL,
-  applyPostgresPerformanceArgs,
-  assertPostgresMaxConnections,
-} from "./postgres-performance.mjs";
+import { applyPostgresPerformanceArgs } from "./postgres-performance.mjs";
+import { readConfiguredSettings } from "./performance-values.mjs";
+import { IDLE_SLEEP_SERVICES } from "./socket-sleep.mjs";
+export {
+  NATIVE_SOCKET_SLEEP_SERVICES,
+  PROXIED_SOCKET_SLEEP_SERVICES,
+  ALL_SOCKET_SLEEP_SERVICES,
+  resolveIdleSleepMinutes,
+  resolveServiceIdleSleepMinutes,
+  resolveSocketListenPort,
+  resolveProxiedBackendPort,
+} from "./socket-sleep.mjs";
+export { validatePerformanceValues } from "./performance-values.mjs";
 
 const launcherDir = path.dirname(fileURLToPath(import.meta.url));
 const PERFORMANCE_PROFILES_PATH = path.join(
@@ -65,112 +73,6 @@ const FUNCTIONS_SERVICES = [
   "functions-serverless",
 ];
 
-const IDLE_SLEEP_SERVICES = ["core", "workers", "provider-runtime"];
-
-export const NATIVE_SOCKET_SLEEP_SERVICES = new Set([
-  "workers",
-  "provider-runtime",
-]);
-export const PROXIED_SOCKET_SLEEP_SERVICES = new Set([
-  "qdrant",
-  "realtime",
-  "rest",
-  "object-storage",
-]);
-export const ALL_SOCKET_SLEEP_SERVICES = new Set([
-  ...NATIVE_SOCKET_SLEEP_SERVICES,
-  ...PROXIED_SOCKET_SLEEP_SERVICES,
-]);
-
-const PROXIED_BACKEND_PORT_SPECS = {
-  qdrant: {
-    envKey: "MEMEX_QDRANT_BACKEND_PORT",
-    base: 16333,
-    servicePortEnv: "QDRANT_PORT",
-  },
-  realtime: {
-    envKey: "MEMEX_REALTIME_BACKEND_PORT",
-    base: 14000,
-    servicePortEnv: "REALTIME_INTERNAL_PORT",
-  },
-  rest: {
-    envKey: "MEMEX_REST_BACKEND_PORT",
-    base: 13000,
-    servicePortEnv: "PGRST_SERVER_PORT",
-  },
-  "object-storage": {
-    envKey: "MEMEX_OBJECT_STORAGE_BACKEND_PORT",
-    base: 17070,
-    servicePortEnv: "MEMEX_OBJECT_STORAGE_PORT",
-  },
-};
-
-function parseIdleSleepMinutesValue(raw) {
-  if (!raw || raw === "0") return 0;
-  if (!/^\d+$/.test(raw)) return 0;
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
-}
-
-function parseIdleSleepMinutesFromEnv(env) {
-  return parseIdleSleepMinutesValue(
-    readTrimmedEnv(env, "MEMEX_IDLE_SLEEP_MINUTES"),
-  );
-}
-
-function parseRealtimeIdleSleepMinutesFromEnv(env) {
-  const raw = readTrimmedEnv(env, "MEMEX_REALTIME_IDLE_SLEEP_MINUTES");
-  if (raw) {
-    return parseIdleSleepMinutesValue(raw);
-  }
-  return parseIdleSleepMinutesFromEnv(env);
-}
-
-export function resolveIdleSleepMinutes(config) {
-  if (config?.mode === "railway") return 0;
-  return parseIdleSleepMinutesFromEnv(config?.env);
-}
-
-export function resolveServiceIdleSleepMinutes(serviceName, config) {
-  if (config?.mode === "railway") return 0;
-  if (!ALL_SOCKET_SLEEP_SERVICES.has(serviceName)) return 0;
-  if (serviceName === "realtime") {
-    return parseRealtimeIdleSleepMinutesFromEnv(config?.env);
-  }
-  return parseIdleSleepMinutesFromEnv(config?.env);
-}
-
-export function resolveSocketListenPort(serviceName, config) {
-  if (serviceName === "qdrant") return config.ports.qdrant;
-  if (serviceName === "realtime") return config.ports.realtimeInternal;
-  if (serviceName === "rest") return config.ports.rest;
-  if (serviceName === "object-storage") return config.ports.objectStorage;
-  if (serviceName === "workers") return config.ports.workers;
-  if (serviceName === "provider-runtime") return config.ports.providerRuntime;
-  throw new Error(`No socket listen port defined for service "${serviceName}"`);
-}
-
-export function resolveProxiedBackendPort(serviceName, config, publicPort) {
-  const spec = PROXIED_BACKEND_PORT_SPECS[serviceName];
-  const rawOverride = config?.env?.[spec.envKey]?.trim();
-  if (rawOverride) {
-    const parsed = Number(rawOverride);
-    if (
-      !Number.isInteger(parsed) ||
-      parsed < 1 ||
-      parsed > 65535 ||
-      parsed === publicPort
-    ) {
-      throw new Error(
-        `Invalid ${spec.envKey}: ${rawOverride} (must be 1..65535 and distinct from ${publicPort})`,
-      );
-    }
-    return parsed;
-  }
-  const offsetPort = spec.base + (config?.portOffset ?? 0);
-  return offsetPort === publicPort ? publicPort + 10000 : offsetPort;
-}
-
 // Loads Realtime's code on demand and sizes the Erlang VM and its worker sets
 // for one person or a small team. ERL_ZFLAGS is appended last, so the release's
 // own defaults do not override it.
@@ -186,15 +88,18 @@ const REALTIME_COMPACT_MEMORY_ENV = {
 
 const profilesCache = new Map();
 
-export async function loadPerformanceProfiles(
+export const loadPerformanceProfilesEffect = Effect.fnUntraced(function* (
   profilesPath = PERFORMANCE_PROFILES_PATH,
 ) {
   const resolved = path.resolve(profilesPath);
   if (!profilesCache.has(resolved)) {
-    const parsed = JSON.parse(await readFile(resolved, "utf8"));
+    const parsed = JSON.parse(yield* io(() => readFile(resolved, "utf8")));
     profilesCache.set(resolved, parsed);
   }
   return profilesCache.get(resolved);
+});
+export function loadPerformanceProfiles(profilesPath) {
+  return Effect.runPromise(loadPerformanceProfilesEffect(profilesPath));
 }
 
 export function sortServicesForRestart(serviceNames) {
@@ -211,99 +116,6 @@ export function sortServicesForRestart(serviceNames) {
     if (leftIdx !== rightIdx) return leftIdx - rightIdx;
     return left.localeCompare(right);
   });
-}
-
-function readTrimmedEnv(env, key) {
-  const value = env?.[key];
-  if (typeof value !== "string") return "";
-  return value.trim();
-}
-
-function parseSettingValue(setting, rawValue, sourceLabel = setting.env) {
-  if (setting.type === "boolean") {
-    if (typeof rawValue === "boolean") return rawValue;
-    if (typeof rawValue === "string") {
-      const normalized = rawValue.trim().toLowerCase();
-      if (["true", "1", "on"].includes(normalized)) return true;
-      if (["false", "0", "off"].includes(normalized)) return false;
-    }
-    throw new Error(
-      `Invalid boolean value for ${sourceLabel}: ${JSON.stringify(rawValue)}`,
-    );
-  }
-
-  if (setting.type === "enum") {
-    const allowed = (setting.options ?? []).map((option) => option.value);
-    const normalized =
-      typeof rawValue === "string" ? rawValue.trim() : String(rawValue);
-    if (!allowed.includes(normalized)) {
-      throw new Error(
-        `Invalid value for ${sourceLabel}: ${JSON.stringify(rawValue)}. Expected one of: ${allowed.join(", ")}`,
-      );
-    }
-    return normalized;
-  }
-
-  const numeric =
-    typeof rawValue === "number"
-      ? rawValue
-      : typeof rawValue === "string" && rawValue.trim().length > 0
-        ? Number(rawValue.trim())
-        : Number.NaN;
-  if (
-    !Number.isInteger(numeric) ||
-    (typeof setting.min === "number" && numeric < setting.min) ||
-    (typeof setting.max === "number" && numeric > setting.max)
-  ) {
-    throw new Error(
-      `Invalid integer value for ${sourceLabel}: ${JSON.stringify(rawValue)} (expected ${setting.min}..${setting.max})`,
-    );
-  }
-  return numeric;
-}
-
-function serializeSettingEnvValue(setting, value) {
-  if (setting.type === "boolean") return value ? "true" : "false";
-  return String(value);
-}
-
-export function validatePerformanceValues(values, profiles) {
-  if (!values || typeof values !== "object" || Array.isArray(values)) {
-    throw new Error("Performance settings values must be an object");
-  }
-  const byId = new Map(
-    profiles.settings.map((setting) => [setting.id, setting]),
-  );
-  const settingValues = {};
-  const envVars = {};
-
-  for (const [id, rawValue] of Object.entries(values)) {
-    const setting = byId.get(id);
-    if (!setting) {
-      throw new Error(`Unknown performance setting "${id}"`);
-    }
-    const parsed = parseSettingValue(setting, rawValue, id);
-    settingValues[id] = parsed;
-    envVars[setting.env] = serializeSettingEnvValue(setting, parsed);
-  }
-
-  if (settingValues["postgres.maxConnections"] !== undefined) {
-    const restPool = settingValues["rest.dbPool"] ?? DEFAULT_REST_DB_POOL;
-    const realtimeDbPool =
-      settingValues["realtime.dbPoolSize"] ?? DEFAULT_REALTIME_DB_POOL;
-    const realtimeReplicaPool =
-      settingValues["realtime.dbPoolSize"] !== undefined
-        ? Math.max(1, settingValues["realtime.dbPoolSize"])
-        : DEFAULT_REALTIME_REPLICA_POOL;
-    assertPostgresMaxConnections({
-      maxConnections: settingValues["postgres.maxConnections"],
-      restPool,
-      realtimeDbPool,
-      realtimeReplicaPool,
-    });
-  }
-
-  return { settingValues, envVars };
 }
 
 function splitTokens(raw) {
@@ -364,22 +176,12 @@ function buildRealtimeErlAflags(existingErlAflags, schedulers) {
   return tokens.join(" ");
 }
 
-function readConfiguredSettings(env, profiles) {
-  const parsed = {};
-  for (const setting of profiles.settings) {
-    const raw = readTrimmedEnv(env, setting.env);
-    if (!raw) continue;
-    parsed[setting.id] = parseSettingValue(setting, raw, setting.env);
-  }
-  return parsed;
-}
-
-export async function buildPostgresPerformanceArgs(
+export const buildPostgresPerformanceArgs = Effect.fnUntraced(function* (
   baseArgs,
   config,
   { serviceEnv = null, profiles: providedProfiles = null } = {},
 ) {
-  const profiles = providedProfiles ?? (await loadPerformanceProfiles());
+  const profiles = providedProfiles ?? (yield* loadPerformanceProfilesEffect());
   const pgEnv = {
     ...(config?.env ?? {}),
     ...(serviceEnv ?? {}),
@@ -390,14 +192,14 @@ export async function buildPostgresPerformanceArgs(
     values: pgValues,
     isRailway: config?.mode === "railway",
   });
-}
+});
 
-export async function applyPerformanceSettings(
+export const applyPerformanceSettings = Effect.fnUntraced(function* (
   registry,
   config,
   providedProfiles = null,
 ) {
-  const profiles = providedProfiles ?? (await loadPerformanceProfiles());
+  const profiles = providedProfiles ?? (yield* loadPerformanceProfilesEffect());
 
   const getServicePerfEnv = (service) => ({
     ...(config?.env ?? {}),
@@ -407,7 +209,7 @@ export async function applyPerformanceSettings(
   // Postgres
   const postgres = registry.get("postgres");
   if (postgres) {
-    postgres.args = await buildPostgresPerformanceArgs(postgres.args, config, {
+    postgres.args = yield* buildPostgresPerformanceArgs(postgres.args, config, {
       serviceEnv: postgres.env,
       profiles,
     });
@@ -702,4 +504,4 @@ export async function applyPerformanceSettings(
   }
 
   return registry;
-}
+});
