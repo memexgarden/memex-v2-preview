@@ -127,3 +127,24 @@ it("sends no edit while the queue still holds an older one", async () => {
   expect(await outbox.rows()).toEqual([]);
   await logic.cleanup();
 });
+
+it("counts a malformed answer as a failure and continues with the next save", async () => {
+  const { logic, outbox, callFunction, captureError, save } = note();
+  await expect(save("queued")).rejects.toThrow("offline");
+  const page = { data: { url: "https://example.com" } };
+  await expect(logic.saveContentEntity(page)).rejects.toThrow("offline");
+  callFunction
+    .mockResolvedValueOnce({ entity: {}, entities: [null], isNew: false })
+    .mockResolvedValueOnce({});
+  await logic.replayQueuedSaveRequests();
+  expect(await outbox.rows()).toMatchObject([
+    { payload: { data: { text: "queued" } }, attemptCount: 1 },
+  ]);
+  expect(captureError).toHaveBeenCalledWith(
+    expect.any(TypeError),
+    expect.objectContaining({
+      context: "page-interactions:save-outbox-replay",
+    }),
+  );
+  await logic.cleanup();
+});

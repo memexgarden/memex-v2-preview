@@ -56,7 +56,7 @@ export function SearchResultReferenceModeSelect({
       <SelectTrigger
         aria-label={"Reference content"}
         size="sm"
-        className={cn("min-w-44", undefined)}
+        className={cn("w-auto", "min-w-0", "md:min-w-44")}
       >
         <SelectValue />
       </SelectTrigger>

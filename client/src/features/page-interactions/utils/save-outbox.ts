@@ -322,7 +322,18 @@ function replayQueuedSaveRequests({
               failure = { error };
             }
           } else if (request.functionName === "save-content-entity") {
-            failure = readSaveReply(request.payload, reply.success, events);
+            const { payload } = request;
+            // A malformed answer counts as a failure, or this row would be sent
+            // again after each lease and stop the rows after it.
+            const read = yield* Effect.result(
+              Effect.try({
+                try: () => readSaveReply(payload, reply.success, events),
+                catch: (error) => error,
+              }),
+            );
+            failure = Result.isFailure(read)
+              ? { error: read.failure }
+              : read.success;
           }
 
           if (failure) {

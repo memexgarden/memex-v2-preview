@@ -546,3 +546,41 @@ it("keeps the error state when a step throws", async () => {
     expect.stringContaining("Error saving note to page: "),
   ]);
 });
+
+it("keeps the note as a draft when a step throws after the save was accepted", async () => {
+  const { globalLogic, errors, getStored } = await setupAnnotationSaveTest({
+    save: async () => ({ entities: [null] }),
+  });
+  globalLogic.addContentEntitiesToCache([
+    { ...buildPageEntity("page-1"), unsaved: true } as never,
+  ]);
+
+  const saved = await globalLogic.saveNoteToPage(
+    buildNote("First text"),
+    "page-1",
+    "note-1",
+  );
+
+  expect(saved).toBe("note-1");
+  expect((await getStored()).map((entry) => entry.annotationId)).toEqual([
+    "note-1",
+  ]);
+  expect(errors).toEqual([expect.stringContaining("We saved it to local")]);
+  expect(globalLogic["hasInFlightSourceContentSave"]("page-1")).toBe(false);
+});
+
+it("continues with the next draft when a step throws after a retry", async () => {
+  const { globalLogic } = await setupAnnotationSaveTest({
+    save: async (request) => ({
+      entities: request.annotationId === "note-1" ? [null] : [],
+    }),
+    stored: [
+      buildStoredEntry("note-1", "First text"),
+      buildStoredEntry("note-2", "Second text"),
+    ],
+  });
+  expect(await globalLogic.retryUnsavedAnnotationSaves()).toEqual({
+    succeeded: ["note-2"],
+    failed: ["note-1"],
+  });
+});
