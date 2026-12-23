@@ -96,9 +96,9 @@ export function openBillingPortal(
 export function refreshEntitlements(
   ctx: Pick<SettingsOperationContext, "deps" | "runSettingsTask">,
 ): Promise<void> {
-  return ctx.runSettingsTask("entitlementsRefresh", () =>
-    ctx.deps.globalLogic.refreshEntitlementsOnce(),
-  );
+  return ctx.runSettingsTask("entitlementsRefresh", async () => {
+    await ctx.deps.globalLogic.refreshEntitlementsOnce();
+  });
 }
 
 export function showDeleteAccountConfirmation(
