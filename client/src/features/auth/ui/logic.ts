@@ -18,8 +18,8 @@ import {
   submitClaudeAuthorizationCode,
 } from "./claude-login-operations";
 import { copyGrokCode, runGrokLogin } from "./grok-login-operations";
+import { awaitAccountChange } from "@/features/auth/utils/await-account-change";
 import {
-  awaitAccountChange,
   completeExistingSessionEffect,
   subscribePreflightAuthState,
 } from "./existing-session-operations";

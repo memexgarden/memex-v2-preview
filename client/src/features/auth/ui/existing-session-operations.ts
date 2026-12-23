@@ -11,20 +11,6 @@ import type {
   AuthSuccessPayload,
 } from "./logic-types";
 
-export function awaitAccountChange(signal: AbortSignal): Effect.Effect<void> {
-  return Effect.callback<void>((resume) => {
-    const onAbort = () => resume(Effect.void);
-    if (signal.aborted) {
-      onAbort();
-      return;
-    }
-    signal.addEventListener("abort", onAbort, { once: true });
-    return Effect.sync(() => {
-      signal.removeEventListener("abort", onAbort);
-    });
-  });
-}
-
 /** Finishes the sign-in page for a user who has a session, after the extension sync. */
 export function completeExistingSessionEffect({
   isRecoveryMode,

@@ -3,7 +3,7 @@ import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import { createReader } from "@/features/core/logic/global-reader";
-import { awaitAccountChange } from "./existing-session-operations";
+import { awaitAccountChange } from "../utils/await-account-change";
 import type { App } from "@/features/core/types";
 
 interface AuthState {

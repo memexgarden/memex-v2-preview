@@ -2,7 +2,10 @@ import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
-import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
+import {
+  getDashboardLoadBenchmark,
+  timeDashboardLoad,
+} from "@/features/core/utils/dashboard-load-benchmark";
 import {
   setupExtensionSessionLink,
   type ExtensionSessionLinkSetupContext,
@@ -15,6 +18,7 @@ import {
   hydrateCurrentUser,
   type HydrationContext,
 } from "./hydrate-current-user";
+import { awaitAccountChange } from "./await-account-change";
 import type { AuthOperationContext } from "./operation-context";
 
 type AuthUserReadContext = ExtensionSessionLinkSideDeps &
@@ -24,65 +28,74 @@ type AuthUserReadContext = ExtensionSessionLinkSideDeps &
  * Starts the sign-in link and the auth listener, then reads the first auth
  * user. The profile loads later, on request.
  */
-export async function startAuthSession(
+export function startAuthSession(
   context: ExtensionSessionLinkSetupContext &
     Pick<AuthOperationContext, "authSession"> & {
       signal: AbortSignal;
     },
-): Promise<void> {
+): Effect.Effect<void> {
   const { logger, authSession, currentUser, events, signal } = context;
-  if (context.disableExtensionAuthSync) {
-    context.setSyncState("success");
-    authSession.setInitialLinkRun(Promise.resolve());
-  } else {
-    const linkRun = timeDashboardLoad(
-      "auth.initialize:setup-extension-session-link",
-      () => setupExtensionSessionLink(context),
+  const clearProfile = Effect.promise(() =>
+    currentUser.clear().catch(() => undefined),
+  );
+  return Effect.gen(function* () {
+    if (context.disableExtensionAuthSync) {
+      context.setSyncState("success");
+      authSession.setInitialLinkRun(Promise.resolve());
+    } else {
+      const linkRun = timeDashboardLoad(
+        "auth.initialize:setup-extension-session-link",
+        () => setupExtensionSessionLink(context),
+      );
+      authSession.setInitialLinkRun(linkRun);
+      // Captured in the run; waitForSync callers still see it.
+      linkRun.catch(() => undefined);
+    }
+    const readSignal = combineSignals(signal, authSession.accountSignal);
+    context.registerCleanup(listenForAuthChanges(context));
+    const hadBootstrappedUser = currentUser.user != null;
+    let initialAuthReadSucceeded = true;
+    const benchmark = getDashboardLoadBenchmark();
+    const phase = "auth.initialize:get-current-user";
+    benchmark?.begin(phase);
+    yield* Effect.raceFirst(
+      readAuthUserAfterInitialLinkRestore(context).pipe(
+        Effect.match({
+          onSuccess: (authUser) => {
+            if (!readSignal.aborted) authSession.setAuthUser(authUser);
+          },
+          onFailure: (error) => {
+            if (readSignal.aborted) return;
+            initialAuthReadSucceeded = false;
+            authSession.failInitialRead();
+            logger.error(
+              "Failed to read current auth user during auth bootstrap",
+              { error },
+            );
+          },
+        }),
+      ),
+      awaitAccountChange(readSignal),
     );
-    authSession.setInitialLinkRun(linkRun);
-    // Captured in the run; waitForSync callers still see it.
-    linkRun.catch(() => undefined);
-  }
-  const readSignal = combineSignals(signal, authSession.accountSignal);
-  context.registerCleanup(listenForAuthChanges(context));
-  const hadBootstrappedUser = currentUser.user != null;
-  let initialAuthReadSucceeded = true;
-  try {
-    const authUser = await timeDashboardLoad(
-      "auth.initialize:get-current-user",
-      () =>
-        runRpcRead(readAuthUserAfterInitialLinkRestore(context), readSignal),
-    );
+    benchmark?.end(phase);
     if (signal.aborted) return;
-    if (!readSignal.aborted) authSession.setAuthUser(authUser);
-  } catch (error) {
-    if (signal.aborted) return;
-    if (!readSignal.aborted) {
-      initialAuthReadSucceeded = false;
-      authSession.failInitialRead();
-      logger.error("Failed to read current auth user during auth bootstrap", {
-        error,
+    authSession.completeInitialRead();
+    if (initialAuthReadSucceeded && authSession.authUser == null) {
+      yield* clearProfile;
+      if (signal.aborted || authSession.authUser != null) return;
+      events.emitDetached({
+        type: "authStateChanged",
+        user: null,
+        hasAuthSession: false,
       });
+    } else if (
+      hadBootstrappedUser &&
+      authSession.authUser != null &&
+      currentUser.user?.id !== authSession.authUser.uid
+    ) {
+      yield* clearProfile;
     }
-  }
-  authSession.completeInitialRead();
-  if (initialAuthReadSucceeded && authSession.authUser == null) {
-    await currentUser.clear().catch(() => undefined);
-    if (signal.aborted || authSession.authUser != null) {
-      return;
-    }
-    events.emitDetached({
-      type: "authStateChanged",
-      user: null,
-      hasAuthSession: false,
-    });
-  } else if (
-    hadBootstrappedUser &&
-    authSession.authUser != null &&
-    currentUser.user?.id !== authSession.authUser.uid
-  ) {
-    await currentUser.clear().catch(() => undefined);
-  }
+  });
 }
 
 /** Loads the profile again for each other user; returns the unsubscribe. */

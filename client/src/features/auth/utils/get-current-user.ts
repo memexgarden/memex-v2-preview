@@ -1,8 +1,8 @@
 import { Effect } from "effect";
-import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import { awaitAccountChange } from "./await-account-change";
 import { commitCurrentUser } from "./commit-current-user";
 import {
   hydrateCurrentUser,
@@ -68,47 +68,57 @@ export async function getCurrentUser(
 }
 
 /** Reads the profile again, also when the one in memory can be current. */
-export async function refreshCurrentUser(
+export function refreshCurrentUser(
   context: HydrationContext,
   openIfNotLoggedIn = false,
 ): Promise<UserDoc | null> {
-  const { auth, authSession, currentUser } = context;
-  const authUser = await auth.getCurrentUser();
-  if (!authUser) {
-    await clearSignedOutUser(context, openIfNotLoggedIn);
-    return null;
-  }
-  const signal = authSession.profileSignal(authUser.uid);
-  let user: UserDoc | null;
-  try {
-    user = await runRpcRead(
-      withUserHydrationTimeoutEffect(
-        Effect.tryPromise({
-          try: () => readUserDoc(context, authUser),
-          catch: (error) => error,
-        }),
-        "Auth user profile refresh",
-      ),
-      signal,
-    );
-  } catch (error) {
-    if (!signal.aborted || authSession.authUser === undefined) throw error;
-    return refreshCurrentUser(context, openIfNotLoggedIn);
-  }
-  if (user) {
-    currentUser.setUser(user);
-    currentUser.setHydratedAuthUserId(authUser.uid);
-    await currentUser.persist();
-    return user;
-  }
-  await withUserHydrationTimeout(
-    hydrateCurrentUser(context, authUser),
-    "Auth user refresh hydration",
+  return Effect.runPromise(
+    refreshCurrentUserEffect(context, openIfNotLoggedIn),
   );
-  if (currentUser.user && currentUser.user.id === authUser.uid) {
-    return currentUser.user;
-  }
-  return null;
+}
+
+function refreshCurrentUserEffect(
+  context: HydrationContext,
+  openIfNotLoggedIn: boolean,
+): Effect.Effect<UserDoc | null, unknown> {
+  const { auth, authSession, currentUser } = context;
+  const call = <A>(work: () => Promise<A>) =>
+    Effect.tryPromise({ try: work, catch: (error) => error });
+  return Effect.gen(function* () {
+    const authUser = yield* call(() => auth.getCurrentUser());
+    if (!authUser) {
+      yield* call(() => clearSignedOutUser(context, openIfNotLoggedIn));
+      return null;
+    }
+    const signal = authSession.profileSignal(authUser.uid);
+    const user = yield* Effect.raceFirst(
+      withUserHydrationTimeoutEffect(
+        call(() => readUserDoc(context, authUser)),
+        "Auth user profile refresh",
+      ).pipe(
+        Effect.catch((error) =>
+          signal.aborted ? Effect.succeed(null) : Effect.fail(error),
+        ),
+      ),
+      awaitAccountChange(signal).pipe(Effect.as(null)),
+    );
+    if (signal.aborted) {
+      return authSession.authUser === undefined
+        ? yield* Effect.fail(signal.reason)
+        : yield* refreshCurrentUserEffect(context, openIfNotLoggedIn);
+    }
+    if (user) {
+      currentUser.setUser(user);
+      currentUser.setHydratedAuthUserId(authUser.uid);
+      yield* call(() => currentUser.persist());
+      return user;
+    }
+    yield* withUserHydrationTimeoutEffect(
+      call(() => hydrateCurrentUser(context, authUser)),
+      "Auth user refresh hydration",
+    );
+    return currentUser.user?.id === authUser.uid ? currentUser.user : null;
+  });
 }
 
 /** Loads the profile of the session; null when it belongs to another user. */

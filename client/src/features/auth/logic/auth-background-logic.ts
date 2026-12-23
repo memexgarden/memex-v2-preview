@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   OAuthProviderId,
   AuthSessionPayload,
@@ -320,11 +321,13 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     this.registerCleanup(
       listenForExtensionOAuthResults(this.operationContext()),
     );
-    await startAuthSession({
-      ...this.operationContext(),
-      signal: runSignal,
-      registerCleanup: (cleanup) => this.registerCleanup(cleanup),
-    });
+    await Effect.runPromise(
+      startAuthSession({
+        ...this.operationContext(),
+        signal: runSignal,
+        registerCleanup: (cleanup) => this.registerCleanup(cleanup),
+      }),
+    );
   }
   getCurrentAuthUser(): Promise<AuthUser | null> {
     return getCurrentAuthUser(this.operationContext());
