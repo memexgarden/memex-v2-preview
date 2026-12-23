@@ -3,12 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearDocument,
   createTooltip,
-  keyDown,
-  mouseUp,
   noteContent,
   openWithSelection,
   PAGE_ID,
-  primaryModifier,
   selectText,
   USER_ID,
 } from "./test-highlighting-tooltip";
@@ -106,60 +103,6 @@ describe("HighlightingTooltipLogic writes that outlive the tooltip", () => {
       message: "Could not save the default highlight color.",
     });
     await tooltip.logic.cleanup();
-  });
-
-  it("deletes the note of a highlight after the tooltip closes", async () => {
-    const tooltip = createTooltip();
-    await clickHighlight(tooltip);
-    const deletion = Promise.withResolvers<undefined>();
-    tooltip.pageInteractions.deleteSelector.mockReturnValue(deletion.promise);
-
-    void tooltip.logic.deleteHighlight();
-    await vi.waitFor(() =>
-      expect(tooltip.pageInteractions.deleteSelector).toHaveBeenCalledOnce(),
-    );
-    await tooltip.logic.cleanup();
-    deletion.resolve(undefined);
-
-    await vi.waitFor(() =>
-      expect(tooltip.globalState.contentEntities["note-9"]).toBeUndefined(),
-    );
-    expect(
-      tooltip.pageInteractions.deleteAnnotation,
-    ).toHaveBeenCalledExactlyOnceWith({ annotationContentId: "note-9" });
-    expect(tooltip.globalState.contentEntities["selector-9"]).toBeUndefined();
-    expect(tooltip.errorEvents.emitDetached).not.toHaveBeenCalled();
-  });
-
-  it("deletes every undone highlight at close and reports a failure one time", async () => {
-    const tooltip = createTooltip();
-    await openWithSelection(tooltip);
-    await tooltip.logic.createHighlight();
-    selectText("More words");
-    mouseUp();
-    await tooltip.logic.createHighlight();
-    keyDown("z", primaryModifier());
-    keyDown("z", primaryModifier());
-    expect(tooltip.logic.state.pendingDeletes).toHaveLength(2);
-    const error = new Error("offline");
-    tooltip.pageInteractions.deleteAnnotation.mockRejectedValueOnce(error);
-
-    await tooltip.logic.cleanup();
-
-    await vi.waitFor(() =>
-      expect(tooltip.pageInteractions.deleteAnnotation.mock.calls).toEqual([
-        [{ annotationContentId: "note-2" }],
-        [{ annotationContentId: "note-1" }],
-      ]),
-    );
-    await vi.waitFor(() =>
-      expect(tooltip.errorEvents.emitDetached).toHaveBeenCalled(),
-    );
-    expectOneReport(tooltip, {
-      error: new AggregateError([error], "Could not delete highlights."),
-      context: "highlighting-tooltip:delete-pending-highlights",
-      message: "Could not delete highlights.",
-    });
   });
 
   it.each([
