@@ -5,6 +5,7 @@ import type {
 import { isRecord } from "@app/common/features/page-interactions/utils/is-record";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { withReadSignal } from "~/features/core/storage/backend-read-query";
 import {
   offloadContentBodies,
   type PageBodyStorage,
@@ -278,11 +279,15 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
 
   async listContentEntityLookupRows(
     contentEntityIds: string[],
+    signal?: AbortSignal,
   ): Promise<ContentEntityLookupRow[]> {
-    const { data, error } = await this.deps.db
-      .from("content_entities")
-      .select("id, type, user_id, external_id")
-      .in("id", contentEntityIds);
+    const { data, error } = await withReadSignal(
+      this.deps.db
+        .from("content_entities")
+        .select("id, type, user_id, external_id")
+        .in("id", contentEntityIds),
+      signal,
+    );
 
     if (error) throw error;
     return data ?? [];

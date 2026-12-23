@@ -108,6 +108,7 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   contentEntityExists(contentEntityId: string): Promise<boolean>;
   listContentEntityLookupRows(
     contentEntityIds: string[],
+    signal?: AbortSignal,
   ): Promise<ContentEntityLookupRow[]>;
   getStoredContentEntity(params: {
     contentEntityId?: string;

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
 import { GetContentReferencesLogic } from "./get-content-references-logic";
@@ -58,7 +59,7 @@ function createBackend(world: {
       }
     : null;
   const asked: string[] = [];
-  const logic = new GetContentReferencesLogic({
+  const reads = new GetContentReferencesLogic({
     storage: {
       pageInteractions: {
         listContentEntityLookupRows: async (ids: string[]) =>
@@ -106,6 +107,13 @@ function createBackend(world: {
       }),
     },
   } as never);
+  type Request = Parameters<typeof reads.getReferences>[0];
+  const logic = {
+    getReferences: (request: Request) =>
+      Effect.runPromise(reads.getReferences(request)),
+    getReferencedContent: (request: Request) =>
+      Effect.runPromise(reads.getReferencedContent(request)),
+  };
   return { logic, asked };
 }
 
