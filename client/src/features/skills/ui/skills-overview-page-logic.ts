@@ -1,4 +1,5 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
 import type { SkillMetadata } from "../types";
 
 export interface SkillsOverviewState {
@@ -78,16 +79,25 @@ export class SkillsOverviewPageLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
-    await this.executeTask("load", async () => {
-      try {
-        const { loadAllSkillMetadata } = await import("../utils/library");
-        const skills = await loadAllSkillMetadata();
-        this.replaceFilters({ skills });
-      } catch (error) {
-        this.replaceFilters({ skills: [] });
-        throw error;
-      }
-    });
+    await this.executeTask("load", () => this.loadSkillsEffect());
+  }
+
+  private loadSkillsEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { loadAllSkillMetadata } = yield* Effect.tryPromise({
+        try: () => import("../utils/library"),
+        catch: (error) => error,
+      });
+      const skills = yield* Effect.tryPromise({
+        try: () => loadAllSkillMetadata(),
+        catch: (error) => error,
+      });
+      this.replaceFilters({ skills });
+    }).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => this.replaceFilters({ skills: [] })),
+      ),
+    );
   }
 
   setQuery = (query: string) => this.replaceFilters({ query });
