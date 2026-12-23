@@ -169,7 +169,6 @@ type PageIdentity = {
   userId: string;
 };
 
-/** The data of a post, a profile or a video, which has no page HTML. */
 async function buildEntityData(
   ctx: OperationContext,
   data: PageInput["data"],

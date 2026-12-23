@@ -14,7 +14,6 @@ import {
 } from "./resolve-client-content-entity-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 
-/** Saves a page with the session of `userId`, the account that saves it. */
 export function savePageData(
   ctx: OperationContext,
   content: ContentEntity & { url: string },
