@@ -3,6 +3,7 @@ import {
   MCP_CREATE_SHARING_LINK_INPUT_SCHEMA,
   MCP_ENSURE_TAG_ON_CONTENTS_INPUT_SCHEMA,
   MCP_LIST_SHARING_LINKS_INPUT_SCHEMA,
+  MCP_MULTI_SEARCH_INPUT_SCHEMA,
   MCP_SAVE_CONTENT_BY_URL_INPUT_SCHEMA,
   MCP_SEARCH_CONTENT_INPUT_SCHEMA,
 } from "./agent-action-mcp-schemas";
@@ -23,7 +24,8 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    bindings: { agent: "multi_search_content", mcp: "execute_action" },
+    bindings: { agent: "read", mcp: "read" },
+    inputSchema: MCP_MULTI_SEARCH_INPUT_SCHEMA,
     inputSummary: `Input: { queries: [2–6 distinct lightweight library.search query objects], iterationReason, priorAssessment? }. Keep specific names, model numbers, and versions in each query for automatic entity resolution in hybrid and semantic search. namedEntityIds is an explicit restrictive filter requiring known Memex IDs. contentTypes must use exact stored values: ${PERSISTED_CONTENT_ENTITY_TYPES_DOC}. Use "twitter" for tweets or X posts. Use at most three iterations unless exhaustive research was explicitly requested, never repeat a normalized query/filter combination, and stop when candidates saturate or satisfy the specific-item or broad-coverage condition.`,
   }),
   defineAction({
@@ -36,11 +38,11 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:read"],
     bindings: {
-      agent: "search_content",
-      mcp: "search_content",
+      agent: "read",
+      mcp: "read",
       api: "search-content",
     },
-    mcp: { inputSchema: MCP_SEARCH_CONTENT_INPUT_SCHEMA, order: 2 },
+    inputSchema: MCP_SEARCH_CONTENT_INPUT_SCHEMA,
     inputSummary: `Optional query and filters. Hybrid and semantic search automatically resolve specific names in query to known entities and prioritize relevant associated passages; broad concepts remain semantic terms. Preserve names, model numbers, and versions in query. Use namedEntityIds only to explicitly restrict results to known Memex entity IDs. Use tagName for one exact tag name (including spaces) or tagId for one exact tag ID. For multiple tags, use tag or tag_ids. contentTypes must use exact stored values (${PERSISTED_CONTENT_ENTITY_TYPES_DOC}); use "twitter" for tweets or X posts and "web" for websites. sortBy is date-asc or date-desc.`,
   }),
   defineAction({
@@ -59,8 +61,8 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:read"],
     bindings: {
-      agent: "get_saved_content_by_url",
-      mcp: "execute_action",
+      agent: "read",
+      mcp: "read",
     },
     sourceProjection: {
       type: "agent_source_documents",
@@ -81,7 +83,7 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    bindings: { agent: "inspect_contents", mcp: "execute_action" },
+    bindings: { agent: "read", mcp: "read" },
     sourceProjection: {
       type: "agent_source_documents",
       sourcesField: "sources",
@@ -105,8 +107,8 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:read"],
     bindings: {
-      agent: "get_content_entities",
-      mcp: "execute_action",
+      agent: "read",
+      mcp: "read",
       api: "get-content-entities",
     },
     inputSummary: "One or more saved content IDs.",
@@ -121,8 +123,8 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: { agent: "required" },
     requiredScopes: ["api:write"],
     bindings: {
-      agent: "hydrate_references",
-      mcp: "execute_action",
+      agent: "write",
+      mcp: "write",
       api: "execute-action",
     },
     inputSummary: "Content IDs, URLs, or content entities to resolve.",
@@ -136,7 +138,7 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: [],
-    bindings: { agent: "request_user_input" },
+    bindings: { agent: "read" },
     inputSummary: "A concise question and optional reason.",
   }),
   defineAction({
@@ -167,13 +169,13 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "write",
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
-    bindings: { mcp: "save_content_by_url", api: "save-content-by-url" },
-    mcp: { inputSchema: MCP_SAVE_CONTENT_BY_URL_INPUT_SCHEMA, order: 6 },
+    bindings: { mcp: "write", api: "save-content-by-url" },
+    inputSchema: MCP_SAVE_CONTENT_BY_URL_INPUT_SCHEMA,
     inputSummary:
       "Input: { url, title?, description?, html?, tags?, includeHtml? }. Execute once for every public URL supplied by the user. The save queues indexing and any supported social, video, audio, metadata, or transcript processing.",
   }),
   defineAction({
-    id: "annotations.create",
+    id: "notes.create",
     title: "Create an annotation",
     description:
       "Create a note or highlight on saved content or a URL, using selected text for documents and timestamp ranges for YouTube videos.",
@@ -191,12 +193,12 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: { mcp: "none", api: "none" },
     requiredScopes: ["api:write"],
     bindings: {
-      agent: "execute_action",
-      mcp: "execute_action",
+      agent: "write",
+      mcp: "write",
       api: "execute-action",
     },
     inputSummary:
-      "Exactly one content ID or URL plus a text selection for documents or a time range for YouTube; optional note text and privacy.",
+      "Input: { contentId } or { url }, exactly one, plus textRange { quote, start?, end?, prefix?, suffix?, pageNumber? } for documents or timeRange { startTime, endTime, text? } in seconds for YouTube. Optional text (the note) and private.",
   }),
   defineAction({
     id: "sharing.create_link",
@@ -208,10 +210,10 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
     bindings: {
-      mcp: "create_sharing_link",
+      mcp: "write",
       api: "ensure-shared-library-entry-link",
     },
-    mcp: { inputSchema: MCP_CREATE_SHARING_LINK_INPUT_SCHEMA, order: 9 },
+    inputSchema: MCP_CREATE_SHARING_LINK_INPUT_SCHEMA,
     inputSummary: "Saved content ID and view or collaborate access.",
   }),
   defineAction({
@@ -223,10 +225,10 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:read"],
     bindings: {
-      mcp: "list_sharing_links",
+      mcp: "read",
       api: "list-shared-library-entry-links",
     },
-    mcp: { inputSchema: MCP_LIST_SHARING_LINKS_INPUT_SCHEMA, order: 10 },
+    inputSchema: MCP_LIST_SHARING_LINKS_INPUT_SCHEMA,
     inputSummary: "Optional content, type, and access filters.",
   }),
   defineAction({
@@ -238,11 +240,11 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:write"],
     bindings: {
-      agent: "execute_action",
-      mcp: "execute_action",
+      agent: "write",
+      mcp: "write",
       api: "execute-action",
     },
-    inputSummary: "Tag name and optional tag metadata.",
+    inputSummary: "Input: { name }.",
   }),
   defineAction({
     id: "tags.search",
@@ -262,8 +264,8 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:read"],
     bindings: {
-      agent: "execute_action",
-      mcp: "execute_action",
+      agent: "read",
+      mcp: "read",
       api: "execute-action",
     },
     inputSummary:
@@ -278,11 +280,11 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:write"],
     bindings: {
-      agent: "execute_action",
-      mcp: "execute_action",
+      agent: "write",
+      mcp: "write",
       api: "execute-action",
     },
-    inputSummary: "Tag ID and fields to update.",
+    inputSummary: "Input: { tagId, name? }.",
   }),
   defineAction({
     id: "tags.delete",
@@ -294,11 +296,11 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
     bindings: {
-      agent: "execute_action",
-      mcp: "execute_action",
+      agent: "write",
+      mcp: "write",
       api: "execute-action",
     },
-    inputSummary: "Tag ID.",
+    inputSummary: "Input: { tagId }.",
   }),
   defineAction({
     id: "tags.ensure_on_contents",
@@ -311,14 +313,11 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:write"],
     bindings: {
-      agent: "execute_action",
-      mcp: "ensure_tag_on_contents",
+      agent: "write",
+      mcp: "write",
       api: "execute-action",
     },
-    mcp: {
-      inputSchema: MCP_ENSURE_TAG_ON_CONTENTS_INPUT_SCHEMA,
-      order: 7,
-    },
+    inputSchema: MCP_ENSURE_TAG_ON_CONTENTS_INPUT_SCHEMA,
     inputSummary:
       "Agent: contentResults [{ handle, selections }] from a current-run library.search, or use a resolved source document id as handle with selections [0], plus one literal flat tagName. MCP/API: contentIds[] and literal flat tagName. Slashes are part of the tag name. No folder or hierarchy operations are performed.",
   }),
@@ -339,8 +338,8 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: "none",
     requiredScopes: ["api:write"],
     bindings: {
-      agent: "execute_action",
-      mcp: "execute_action",
+      agent: "write",
+      mcp: "write",
       api: "execute-action",
     },
     inputSummary:
@@ -354,7 +353,7 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "write",
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
-    bindings: { mcp: "execute_action", api: "create-view" },
+    bindings: { mcp: "write", api: "create-view" },
     inputSummary:
       "View title, boolean expression and AI-filter definitions. Managed tag and rule IDs are never supplied.",
   }),
@@ -367,7 +366,7 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "write",
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
-    bindings: { mcp: "execute_action", api: "update-view" },
+    bindings: { mcp: "write", api: "update-view" },
     inputSummary:
       "View ID and public fields to update; AI filters use stable view-local IDs, never managed tag or rule IDs.",
   }),
@@ -379,7 +378,7 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "write",
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
-    bindings: { mcp: "execute_action", api: "delete-view" },
+    bindings: { mcp: "write", api: "delete-view" },
     inputSummary: "View ID.",
   }),
   defineAction({
@@ -391,7 +390,7 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    bindings: { mcp: "execute_action", api: "get-view" },
+    bindings: { mcp: "read", api: "get-view" },
     inputSummary: "View ID or public token.",
   }),
   defineAction({
@@ -402,22 +401,23 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     effect: "read",
     approval: "none",
     requiredScopes: ["api:read"],
-    bindings: { mcp: "execute_action", api: "list-views" },
+    bindings: { mcp: "read", api: "list-views" },
     inputSummary: "No input.",
   }),
   defineAction({
-    id: "views.share",
+    id: "sharing.share_view",
     title: "Share a view",
     description: "Create or update a share link for a saved Memex view.",
     intents: ["view", "share view", "public view"],
     effect: "external",
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
-    bindings: { mcp: "execute_action", api: "share-view" },
-    inputSummary: "View ID and sharing configuration.",
+    bindings: { mcp: "write", api: "share-view" },
+    inputSummary:
+      'Input: { viewId, accessMode: "public_link" | "public_link_contribute" | "granted", granteeEmails?, granteeUserIds? }. "granted" needs at least one grantee.',
   }),
   defineAction({
-    id: "views.delete_share_link",
+    id: "sharing.unshare_view",
     title: "Delete a view share link",
     description: "Revoke a shared Memex view link.",
     intents: ["view", "share view", "revoke view"],
@@ -425,10 +425,11 @@ export const MEMEX_ACTION_CATALOG: readonly MemexActionDefinition[] = [
     approval: AGENT_APPROVAL_REQUIRED,
     requiredScopes: ["api:write"],
     bindings: {
-      mcp: "execute_action",
+      mcp: "write",
       api: "delete-shared-view-link",
     },
-    inputSummary: "Shared view link ID.",
+    inputSummary:
+      "Input: { sharedResourceId }, returned by sharing.share_view and views.list.",
   }),
   ...MEMEX_SECONDARY_ACTIONS,
 ];

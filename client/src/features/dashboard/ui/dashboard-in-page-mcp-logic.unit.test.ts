@@ -64,14 +64,18 @@ describe("DashboardInPageMcpLogic", () => {
 
     await logic.initialize();
     expect(isServedOnPage()).toBe(true);
-    await vi.waitFor(() => expect(registered).not.toHaveLength(0));
-    const readAction = registered.find(
-      ({ tool }) => tool.name === "read_action",
-    );
-    await readAction?.tool.execute({
-      actionId: "dashboard.open_settings",
-      input: {},
+    await vi.waitFor(() => expect(registered).not.toHaveLength(0), 5000);
+    expect(registered.map(({ tool }) => tool.name)).toEqual(["read"]);
+    const [{ tool: readTool }] = registered;
+    expect(
+      (await readTool.execute({ path: "dashboard" })).structuredContent,
+    ).toMatchObject({
+      actions: expect.arrayContaining([
+        expect.objectContaining({ path: "dashboard.open_settings" }),
+      ]),
     });
+    expect(openSettingsRoute).not.toHaveBeenCalled();
+    await readTool.execute({ path: "dashboard.open_settings", input: {} });
     expect(openSettingsRoute).toHaveBeenCalledOnce();
 
     await logic.cleanup();
