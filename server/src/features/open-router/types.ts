@@ -201,6 +201,11 @@ export interface OpenRouterProxyChatOptions {
   signal?: AbortSignal;
 }
 
+/** The signal of a caller that no longer needs the answer. */
+export interface OpenRouterCallOptions {
+  signal?: AbortSignal;
+}
+
 export interface OpenRouterServiceInterface {
   hasApiKey(): boolean;
   /** Its own key, or the memex.garden account of a self-hosted instance. */
@@ -239,7 +244,7 @@ export interface OpenRouterServiceInterface {
   generateEmbedding(
     text: string,
     billingContext: OpenRouterBillingContext,
-    apiKey?: string,
+    options?: OpenRouterCallOptions,
   ): Promise<number[]>;
   generateEmbeddingWithUsage?(
     text: string,
@@ -249,7 +254,7 @@ export interface OpenRouterServiceInterface {
   generateEmbeddings(
     texts: string[],
     billingContext: OpenRouterBillingContext,
-    apiKey?: string,
+    options?: OpenRouterCallOptions,
   ): Promise<number[][]>;
   generateEmbeddingsWithUsage?(
     texts: string[],

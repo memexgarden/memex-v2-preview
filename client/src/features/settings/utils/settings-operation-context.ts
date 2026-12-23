@@ -39,6 +39,10 @@ export interface SettingsOperationContext {
     name: TaskName<SettingsLogicState>,
     task: () => Promise<Result>,
   ) => Promise<Result>;
+  runSettingsEffect: (
+    name: TaskName<SettingsLogicState>,
+    task: () => Effect.Effect<void, unknown>,
+  ) => Promise<void>;
   executeTask: (
     name: TaskName<SettingsLogicState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
