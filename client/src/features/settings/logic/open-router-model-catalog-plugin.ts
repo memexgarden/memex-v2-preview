@@ -58,13 +58,12 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
         // AI chat's full model list is loaded only when its shortlist editor
         // opens, so it reads the tool-capable list without the shared cache.
         if (options?.requireTools) {
-          const readModels = cacheRead(() =>
+          const readModels =
             this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels({
               modelIds:
                 normalizedModelIds.length > 0 ? normalizedModelIds : undefined,
               requireTools: true,
-            }),
-          );
+            });
           const models = yield* readModels;
           if (models.length > 0 || normalizedModelIds.length > 0) return models;
           // A new installation has no list until someone first needs it.
@@ -87,21 +86,7 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
         if (normalizedModelIds.length === 0) {
           if (this.allModels) return this.allModels;
           if (!this.allModelsLoad) {
-            const load = runCacheRead(
-              cacheRead(() =>
-                this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels(),
-              ).pipe(
-                Effect.map((models) => {
-                  this.allModels = models;
-                  this.cacheModels(models);
-                  return models;
-                }),
-              ),
-              owner,
-            ).finally(() => {
-              if (this.allModelsLoad === load) this.allModelsLoad = null;
-            });
-            this.allModelsLoad = load;
+            this.allModelsLoad = this.loadAllModels(owner);
           }
           const all = this.allModelsLoad;
           return yield* cacheRead(() => all);
@@ -163,22 +148,36 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
     );
   }
 
-  private loadModelsById(modelIds: string[]): Promise<void> {
+  private loadAllModels(owner: AbortSignal): Promise<OpenRouterModelSummary[]> {
     const load = runCacheRead(
-      cacheRead(() =>
-        this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels({
-          modelIds,
-        }),
-      ).pipe(
+      this.deps.storage.aiModelCatalog.listAvailableOpenRouterModels().pipe(
         Effect.map((models) => {
+          this.allModels = models;
           this.cacheModels(models);
-          const returnedModelIds = new Set(models.map((model) => model.id));
-          for (const modelId of modelIds) {
-            if (!returnedModelIds.has(modelId))
-              this.unavailableModelIds.add(modelId);
-          }
+          return models;
         }),
       ),
+      owner,
+    ).finally(() => {
+      if (this.allModelsLoad === load) this.allModelsLoad = null;
+    });
+    return load;
+  }
+
+  private loadModelsById(modelIds: string[]): Promise<void> {
+    const load = runCacheRead(
+      this.deps.storage.aiModelCatalog
+        .listAvailableOpenRouterModels({ modelIds })
+        .pipe(
+          Effect.map((models) => {
+            this.cacheModels(models);
+            const returnedModelIds = new Set(models.map((model) => model.id));
+            for (const modelId of modelIds) {
+              if (!returnedModelIds.has(modelId))
+                this.unavailableModelIds.add(modelId);
+            }
+          }),
+        ),
       this.signal,
     ).finally(() => {
       for (const id of modelIds) {

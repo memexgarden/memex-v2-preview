@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
@@ -128,7 +129,15 @@ export function setupSettingsBackgroundLogic(
         getUserSettingsForSettingsRoute: async () => account.settings,
         setUserSettings,
       },
-      aiModelCatalog: { listAvailableOpenRouterModels: listModels },
+      aiModelCatalog: {
+        listAvailableOpenRouterModels: (
+          ...args: Parameters<typeof listModels>
+        ) =>
+          Effect.tryPromise({
+            try: () => listModels(...args),
+            catch: (error) => error,
+          }),
+      },
     },
     localSettingsStorage: new SettingsLocalStorage({
       storage: {
