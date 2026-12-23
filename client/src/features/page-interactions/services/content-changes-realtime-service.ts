@@ -32,15 +32,15 @@ const MAX_REMEMBERED_USERS = 8;
 type Session = {
   userId: string;
   onUpdate(update: ContentChangesRealtimeUpdate): void;
-  onJoin: Parameters<
+  runSubscriptionTask: Parameters<
     ContentChangesRealtimeServiceInterface["start"]
-  >[0]["onJoin"];
+  >[0]["runSubscriptionTask"];
   onLeave: Parameters<
     ContentChangesRealtimeServiceInterface["start"]
   >[0]["onLeave"];
   cancelJoin?: () => void;
   channel?: RealtimeChannel;
-  retryId?: ReturnType<typeof globalThis.setTimeout>;
+  cancelRetry?: () => void;
   retryCount: number;
   /** Joined and receiving changes as they happen. */
   isLive: boolean;
@@ -49,7 +49,7 @@ type Session = {
   hiddenAt: number | null;
   seenMessageIds: Set<string>;
   pendingEntityIds: Set<string>;
-  batchId?: ReturnType<typeof globalThis.setTimeout>;
+  cancelBatch?: () => void;
   removeVisibilityListener?: () => void;
 };
 
@@ -113,7 +113,7 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     const session: Session = {
       userId: params.userId,
       onUpdate: params.onUpdate,
-      onJoin: params.onJoin,
+      runSubscriptionTask: params.runSubscriptionTask,
       onLeave: params.onLeave,
       retryCount: 0,
       isLive: false,
@@ -139,8 +139,8 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     this.rememberReceivedUntil(session.userId, receivedUntil);
     session.cancelJoin?.();
     session.removeVisibilityListener?.();
-    if (session.retryId) globalThis.clearTimeout(session.retryId);
-    if (session.batchId) globalThis.clearTimeout(session.batchId);
+    session.cancelRetry?.();
+    session.cancelBatch?.();
     this.leave(session);
   }
 
@@ -183,10 +183,8 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
   private rejoin(session: Session): void {
     if (!this.isCurrent(session)) return;
     this.leave(session);
-    if (session.retryId) {
-      globalThis.clearTimeout(session.retryId);
-      session.retryId = undefined;
-    }
+    session.cancelRetry?.();
+    session.cancelRetry = undefined;
     this.join(session);
   }
 
@@ -221,35 +219,61 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     session.receivedUntil = receivedUntil;
   }
 
+  private schedule({
+    session,
+    delay,
+    callback,
+  }: {
+    session: Session;
+    delay: number;
+    callback: () => void;
+  }) {
+    return session.runSubscriptionTask(
+      Effect.delay(Effect.sync(callback), delay),
+      (error) => {
+        this.deps.getServices().errorHandling.captureError(error, {
+          context: "content changes Realtime timer",
+          errorClass: "yellow",
+        });
+      },
+    );
+  }
+
   private scheduleRetry(session: Session): void {
-    if (!this.isCurrent(session) || session.retryId) return;
+    if (!this.isCurrent(session) || session.cancelRetry) return;
     const delay = Math.min(MAX_RETRY_DELAY_MS, 1_000 * 2 ** session.retryCount);
     session.retryCount += 1;
-    session.retryId = globalThis.setTimeout(() => {
-      session.retryId = undefined;
-      if (this.isCurrent(session)) this.join(session);
-    }, delay);
+    session.cancelRetry = this.schedule({
+      session,
+      delay,
+      callback: () => {
+        session.cancelRetry = undefined;
+        if (this.isCurrent(session)) this.join(session);
+      },
+    });
   }
 
   private requestResync(session: Session): void {
     session.pendingEntityIds.clear();
-    if (session.batchId) {
-      globalThis.clearTimeout(session.batchId);
-      session.batchId = undefined;
-    }
+    session.cancelBatch?.();
+    session.cancelBatch = undefined;
     session.onUpdate({ type: "resyncRequired" });
   }
 
   private queueEntityIds(session: Session, entityIds: string[]): void {
     for (const entityId of entityIds) session.pendingEntityIds.add(entityId);
-    if (session.batchId || session.pendingEntityIds.size === 0) return;
-    session.batchId = globalThis.setTimeout(() => {
-      session.batchId = undefined;
-      if (!this.isCurrent(session)) return;
-      const changedIds = [...session.pendingEntityIds];
-      session.pendingEntityIds.clear();
-      session.onUpdate({ type: "changed", entityIds: changedIds });
-    }, BATCH_DELAY_MS);
+    if (session.cancelBatch || session.pendingEntityIds.size === 0) return;
+    session.cancelBatch = this.schedule({
+      session,
+      delay: BATCH_DELAY_MS,
+      callback: () => {
+        session.cancelBatch = undefined;
+        if (!this.isCurrent(session)) return;
+        const changedIds = [...session.pendingEntityIds];
+        session.pendingEntityIds.clear();
+        session.onUpdate({ type: "changed", entityIds: changedIds });
+      },
+    });
   }
 
   private rememberMessage(session: Session, id: string | null): boolean {
@@ -265,15 +289,18 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
 
   private join(session: Session): void {
     session.cancelJoin?.();
-    session.cancelJoin = session.onJoin(this.openChannel(session), (error) => {
-      if (!this.isCurrent(session)) return;
-      this.leave(session);
-      this.deps.getServices().errorHandling.captureError(error, {
-        context: "content changes Realtime subscription",
-        errorClass: "yellow",
-      });
-      this.scheduleRetry(session);
-    });
+    session.cancelJoin = session.runSubscriptionTask(
+      this.openChannel(session),
+      (error) => {
+        if (!this.isCurrent(session)) return;
+        this.leave(session);
+        this.deps.getServices().errorHandling.captureError(error, {
+          context: "content changes Realtime subscription",
+          errorClass: "yellow",
+        });
+        this.scheduleRetry(session);
+      },
+    );
   }
 
   private openChannel(session: Session): Effect.Effect<void, unknown> {
