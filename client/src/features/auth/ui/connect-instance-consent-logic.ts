@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ConnectInstanceFrameMessage } from "@app/common/features/core/utils/instance/memex-services-contracts";
 import type { ConnectSelfHostedInstanceRequest } from "@app/common/features/memex-services/types";
@@ -41,31 +42,44 @@ export class ConnectInstanceConsentLogic extends Logic<Dependencies, State> {
   }
 
   connect = async (): Promise<void> => {
-    const { instanceId, tokenDigest } = this.currentInputs.request;
-    await this.executeTask("connect", async () => {
-      try {
-        const { balanceMicros } =
-          await this.deps.entitlements.connectSelfHostedInstance({
-            instanceId,
-            tokenDigest,
-          });
-        if (this.signal.aborted) return;
-        this.deps.connectInstanceApproval.approve(this.currentInputs.request);
-        this.setState({ balanceMicros });
-        this.tellInstance({ type: "memex-services:connected" });
-      } catch (error) {
-        this.deps.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "connect self-hosted instance",
-            errorClass: "red",
-          },
+    const { signal } = this;
+    const { request } = this.currentInputs;
+    await this.executeTask("connect", () =>
+      Effect.gen({ self: this }, function* () {
+        const { balanceMicros } = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.entitlements.connectSelfHostedInstance({
+              instanceId: request.instanceId,
+              tokenDigest: request.tokenDigest,
+            }),
+          catch: (error) => error,
         });
-        throw error;
-      }
-    });
+        if (signal.aborted) return;
+        yield* Effect.try({
+          try: () => {
+            this.deps.connectInstanceApproval.approve(request);
+            this.setState({ balanceMicros });
+            this.tellInstance({ type: "memex-services:connected" });
+          },
+          catch: (error) => error,
+        });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.reportConnectFailure(error)),
+        ),
+        // Rule W: a submitted connection and its failure report finish also when the page closes.
+        Effect.uninterruptible,
+      ),
+    );
   };
+
+  private reportConnectFailure(error: unknown): void {
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "connect self-hosted instance", errorClass: "red" },
+    });
+  }
 
   /** The account has credits: the instance closes the frame. */
   finish = (): void => {

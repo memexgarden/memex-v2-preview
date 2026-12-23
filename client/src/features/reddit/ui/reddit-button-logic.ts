@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -57,85 +58,15 @@ export class RedditButtonLogic extends Logic<
       this.currentInputs.permalink,
     );
     const saveRequest = { id: generateUUID(), url: permalink };
-    const signal = this.signal;
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("load", async () => {
-      try {
-        this.currentInputs.events.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "reddit",
-          status: "saving",
+    const { signal } = this;
+    await this.executeTask("load", () =>
+      Effect.gen({ self: this }, function* () {
+        yield* saveRedditPostEffect({
+          permalink,
           saveRequest,
+          deps: this.deps,
+          events: this.currentInputs.events,
         });
-        let entity: ContentEntity;
-        const externalId = getContentIdForUrl(permalink);
-        const result =
-          await this.deps.bgModules.pageInteractions.getContentInfoByExternalId(
-            { externalId },
-          );
-
-        entity = result.page as ContentEntity;
-
-        if (
-          typeof window !== "undefined" &&
-          window.location.hostname.includes("reddit.com") &&
-          !result.page
-        ) {
-          const { services } = this.deps;
-          if (!hasSiteContentScriptServices(services)) {
-            throw new Error(
-              "The Reddit button needs the extension content script",
-            );
-          }
-          entity = await services.reddit.getPostDataByPermalink(permalink);
-          entity =
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saved this post, so the save finishes after the button leaves the page.
-            await this.deps.bgModules.pageInteractions.createPageFromData({
-              data: {
-                ...entity,
-                url: permalink,
-              },
-            });
-        } else if (result.page) {
-          const externalId = getContentIdForUrl(permalink);
-          const result =
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save notification stays at "saving" until this read of the user's save ends.
-            await this.deps.bgModules.pageInteractions.getContentInfoByExternalId(
-              { externalId },
-            );
-          if (!result.page) {
-            throw new Error("Reddit post not found");
-          }
-          entity = result.page;
-        } else {
-          entity =
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saved this post, so the save finishes after the button leaves the page.
-            await this.deps.bgModules.pageInteractions.createPageFromData({
-              data: {
-                ...entity,
-                url: permalink,
-              },
-            });
-        }
-
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finished, so the other parts of the page show the post as saved without this button.
-        this.deps.globalLogic.addContentEntitiesToCache([entity]);
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save notification stays at "saving" until this event ends it.
-        this.currentInputs.events.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "reddit",
-          status: "success",
-          saveRequest: { ...saveRequest, entity },
-        });
-
-        if (isOnboardingRedditUrl(permalink)) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the finished save completes the onboarding step of the user.
-          this.currentInputs.events.emitDetached({
-            type: "onboarding_completeSubsteps",
-            substepIds: ["save-reddit-feed-post"],
-          });
-        }
-
         if (
           !signal.aborted &&
           typeof window !== "undefined" &&
@@ -149,25 +80,120 @@ export class RedditButtonLogic extends Logic<
             forceOpen: true,
           });
         }
-      } catch (err) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save of the user runs after cleanup, so its failure is still reported.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error: err,
-          options: {
-            context: "reddit:save-post",
-            errorClass: "yellow",
-          },
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save notification stays at "saving" until this event shows the failure.
-        this.currentInputs.events.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "reddit",
-          status: "error",
-          saveRequest,
-        });
-        throw err;
-      }
-    });
+      }),
+    );
   };
+}
+
+interface SaveRedditPostParams {
+  permalink: string;
+  saveRequest: { id: string; url: string };
+  deps: RedditButtonLogicDeps;
+  events: RedditButtonLogicProps["events"];
+}
+
+/**
+ * The save finishes also after the button leaves the page. Its notification
+ * stays at "saving" until this operation shows the result.
+ */
+function saveRedditPostEffect({
+  permalink,
+  saveRequest,
+  deps,
+  events,
+}: SaveRedditPostParams): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      events.emitDetached({
+        type: "showSaveNotification",
+        notificationType: "reddit",
+        status: "saving",
+        saveRequest,
+      });
+      const entity = yield* savePostEntityEffect(deps, permalink);
+      yield* Effect.try({
+        try: () => {
+          deps.globalLogic.addContentEntitiesToCache([entity]);
+          events.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "reddit",
+            status: "success",
+            saveRequest: { ...saveRequest, entity },
+          });
+          if (isOnboardingRedditUrl(permalink)) {
+            events.emitDetached({
+              type: "onboarding_completeSubsteps",
+              substepIds: ["save-reddit-feed-post"],
+            });
+          }
+        },
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: { context: "reddit:save-post", errorClass: "yellow" },
+          });
+          events.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "reddit",
+            status: "error",
+            saveRequest,
+          });
+        }),
+      ),
+    ),
+  );
+}
+
+function savePostEntityEffect(
+  {
+    bgModules,
+    services,
+  }: Pick<RedditButtonLogicDeps, "bgModules" | "services">,
+  permalink: string,
+): Effect.Effect<ContentEntity, unknown> {
+  const { pageInteractions } = bgModules;
+  const readSavedPost = () =>
+    Effect.tryPromise({
+      try: () =>
+        pageInteractions.getContentInfoByExternalId({
+          externalId: getContentIdForUrl(permalink),
+        }),
+      catch: (error) => error,
+    });
+  return Effect.gen(function* () {
+    const { page } = yield* readSavedPost();
+    if (page) {
+      const { page: currentPage } = yield* readSavedPost();
+      return (
+        currentPage ?? (yield* Effect.fail(new Error("Reddit post not found")))
+      );
+    }
+    let post: ContentEntity | null = null;
+    if (
+      typeof window !== "undefined" &&
+      window.location.hostname.includes("reddit.com")
+    ) {
+      if (!hasSiteContentScriptServices(services)) {
+        return yield* Effect.fail(
+          new Error("The Reddit button needs the extension content script"),
+        );
+      }
+      post = yield* Effect.tryPromise({
+        try: () => services.reddit.getPostDataByPermalink(permalink),
+        catch: (error) => error,
+      });
+    }
+    return yield* Effect.tryPromise({
+      try: () =>
+        pageInteractions.createPageFromData({
+          data: { ...(post as ContentEntity), url: permalink },
+        }),
+      catch: (error) => error,
+    });
+  });
 }

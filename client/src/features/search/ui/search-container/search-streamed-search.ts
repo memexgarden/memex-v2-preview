@@ -77,6 +77,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
   ): Effect.Effect<void, unknown> =>
     Effect.callback<void, unknown>((resume) => {
       const resolveInitialResults = () => resume(Effect.void);
+      const pageSignal = ctx.getSignal();
       const signal = ctx.streams().getSearchSignal();
       if (signal.aborted || options.searchId !== ctx.runtime.latestSearchId) {
         resolveInitialResults();
@@ -181,6 +182,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
             catch: (error) => error,
           });
           if (
+            pageSignal.aborted ||
             signal.aborted ||
             options.searchId !== ctx.runtime.latestSearchId
           ) {
@@ -439,6 +441,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             if (
+              pageSignal.aborted ||
               signal.aborted ||
               reader.signal.aborted ||
               options.searchId !== ctx.runtime.latestSearchId
