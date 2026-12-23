@@ -94,19 +94,28 @@ export class AudioExtractionService implements AudioExtractionServiceInterface {
           `Failed to fetch URL in content script: ${response.statusText}`,
         );
       }
-      const blob = await response.blob();
-      signal?.throwIfAborted();
-      const arrayBuffer = await blob.arrayBuffer();
+      const arrayBuffer = await response.arrayBuffer();
       signal?.throwIfAborted();
 
-      // 2. Decode the audio track to PCM
       const audioContext = new AudioContext();
-      const audioBuffer = await audioContext
-        .decodeAudioData(arrayBuffer)
-        .finally(() => audioContext.close());
+      // decodeAudioData cannot be interrupted. Release the device while it finishes.
+      const closeOnAbort = () => {
+        void audioContext.close().catch((error) => {
+          this.deps.logger.warn("Failed to close cancelled audio decoder", {
+            error,
+          });
+        });
+      };
+      signal?.addEventListener("abort", closeOnAbort, { once: true });
+      let audioBuffer: AudioBuffer;
+      try {
+        audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+      } finally {
+        signal?.removeEventListener("abort", closeOnAbort);
+        if (!signal?.aborted) await audioContext.close();
+      }
       signal?.throwIfAborted();
 
-      // 3. Downsample to 16kHz Mono (Ideal for transcription & memory safety)
       const targetSampleRate = 16000;
       const offlineCtx = new OfflineAudioContext(
         1, // Mono
@@ -119,7 +128,15 @@ export class AudioExtractionService implements AudioExtractionServiceInterface {
       source.connect(offlineCtx.destination);
       source.start();
 
-      const renderedBuffer = await offlineCtx.startRendering();
+      const disconnect = () => source.disconnect();
+      signal?.addEventListener("abort", disconnect, { once: true });
+      let renderedBuffer: AudioBuffer;
+      try {
+        renderedBuffer = await offlineCtx.startRendering();
+      } finally {
+        signal?.removeEventListener("abort", disconnect);
+        if (!signal?.aborted) disconnect();
+      }
       signal?.throwIfAborted();
 
       const audioBlob = this.audioBufferToWav(renderedBuffer);
@@ -132,6 +149,7 @@ export class AudioExtractionService implements AudioExtractionServiceInterface {
       signal?.throwIfAborted();
       throw new Error(
         `Audio extraction failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+        { cause: error },
       );
     }
   }

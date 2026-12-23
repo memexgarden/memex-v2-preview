@@ -10,28 +10,49 @@ export interface BrowserFileServiceDeps {
 export class BrowserFileService implements BrowserFileServiceInterface {
   constructor(private readonly deps: BrowserFileServiceDeps) {}
 
-  readBlobAsText(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = this.deps.createFileReader();
-      reader.addEventListener("load", () => {
-        resolve(reader.result?.toString() ?? "");
-      });
-      reader.addEventListener("error", () => reject(reader.error));
-      reader.addEventListener("abort", () => {
-        reject(new DOMException("File read was aborted.", "AbortError"));
-      });
-      reader.readAsText(blob);
-    });
+  readBlobAsText(blob: Blob, signal?: AbortSignal): Promise<string> {
+    return this.read(signal, (reader) => reader.readAsText(blob));
   }
 
-  readBlobAsDataUrl(blob: Blob): Promise<string> {
+  readBlobAsDataUrl(blob: Blob, signal?: AbortSignal): Promise<string> {
+    return this.read(signal, (reader) => reader.readAsDataURL(blob));
+  }
+
+  private read(
+    signal: AbortSignal | undefined,
+    start: (reader: FileReader) => void,
+  ): Promise<string> {
     return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
       const reader = this.deps.createFileReader();
-      reader.addEventListener("load", () => {
+      const cleanup = () => {
+        signal?.removeEventListener("abort", cancel);
+        reader.onload = reader.onerror = reader.onabort = null;
+      };
+      const cancel = () => {
+        cleanup();
+        reader.abort();
+        reject(signal?.reason);
+      };
+      reader.onload = () => {
+        cleanup();
         resolve(reader.result?.toString() ?? "");
-      });
-      reader.addEventListener("error", reject);
-      reader.readAsDataURL(blob);
+      };
+      reader.onerror = () => {
+        cleanup();
+        reject(reader.error);
+      };
+      reader.onabort = () => {
+        cleanup();
+        reject(new DOMException("File read was aborted.", "AbortError"));
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        start(reader);
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
     });
   }
 

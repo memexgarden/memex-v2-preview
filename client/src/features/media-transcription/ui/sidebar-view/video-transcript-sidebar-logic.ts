@@ -168,28 +168,18 @@ export class VideoTranscriptSidebarLogic extends Logic<
       signal: requestSignal,
       deps: this.deps,
       task: () =>
-        Effect.tryPromise({
-          try: async () => {
-            const transcript = await this.readTranscript({
-              videoElement,
-              videoMetadata: requestMetadata,
-              videoIdentifiers,
-              signal: requestSignal,
-            });
-            if (
-              requestSignal.aborted ||
-              this.signal.aborted ||
-              transcript === null
-            ) {
-              return;
+        this.readTranscript({
+          videoElement,
+          videoMetadata: requestMetadata,
+          videoIdentifiers,
+          signal: requestSignal,
+        }).pipe(
+          Effect.map((transcript) => {
+            if (!requestSignal.aborted) {
+              this.setState({ transcript, loadState: "success" });
             }
-            this.setState({
-              transcript,
-              loadState: "success",
-            });
-          },
-          catch: (error) => error,
-        }),
+          }),
+        ),
     });
 
     if (
@@ -255,7 +245,7 @@ export class VideoTranscriptSidebarLogic extends Logic<
     }
   }
 
-  private async readTranscript({
+  private readTranscript({
     videoElement,
     videoMetadata,
     videoIdentifiers,
@@ -265,61 +255,57 @@ export class VideoTranscriptSidebarLogic extends Logic<
     videoMetadata: VideoMetadata;
     videoIdentifiers: string[];
     signal: AbortSignal;
-  }): Promise<TranscriptSegment[] | null> {
-    const existingTranscription =
-      await this.deps.bgModules.mediaTranscription.findExistingTranscription(
-        videoIdentifiers,
-        { signal },
-      );
-    if (signal.aborted || this.signal.aborted) {
-      return null;
-    }
+  }): Effect.Effect<TranscriptSegment[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { mediaTranscription } = this.deps.bgModules;
+      const { audioExtraction, browserFile } = this.deps.services;
+      const existing = yield* Effect.tryPromise({
+        try: () =>
+          mediaTranscription.findExistingTranscription(videoIdentifiers, {
+            signal,
+          }),
+        catch: (error) => error,
+      });
+      if (existing) return existing.transcript;
 
-    if (existingTranscription) {
-      return existingTranscription.transcript;
-    }
-
-    // The server fetches and transcribes remote media URLs; only
-    // page-local blob: sources are extracted in the browser.
-    const audioUrl =
-      await this.deps.services.audioExtraction.getServerTranscriptionUrl(
-        videoElement,
-        videoMetadata,
-      );
-    if (signal.aborted || this.signal.aborted) {
-      return null;
-    }
-
-    let audioBase64: string | null = null;
-    if (audioUrl == null) {
-      const { audioBlob } =
-        await this.deps.services.audioExtraction.extractAudioFromVideo(
-          videoElement,
-          { signal },
-        );
-      if (signal.aborted || this.signal.aborted) {
-        return null;
+      const audioUrl = yield* Effect.tryPromise({
+        try: () =>
+          audioExtraction.getServerTranscriptionUrl(
+            videoElement,
+            videoMetadata,
+          ),
+        catch: (error) => error,
+      });
+      let audioBase64: string | null = null;
+      if (audioUrl == null) {
+        const { audioBlob } = yield* Effect.tryPromise({
+          try: () =>
+            audioExtraction.extractAudioFromVideo(videoElement, { signal }),
+          catch: (error) => error,
+        });
+        audioBase64 = yield* Effect.tryPromise({
+          try: () =>
+            blobToBase64(audioBlob, {
+              readBlobAsDataUrl: (blob) =>
+                browserFile.readBlobAsDataUrl(blob, signal),
+            }),
+          catch: (error) => error,
+        });
       }
-      audioBase64 = await blobToBase64(
-        audioBlob,
-        this.deps.services.browserFile,
-      );
-      if (signal.aborted || this.signal.aborted) {
-        return null;
-      }
-    }
 
-    const result = await this.deps.bgModules.mediaTranscription.transcribeMedia(
-      audioBase64,
-      videoMetadata,
-      videoIdentifiers,
-      audioUrl ?? undefined,
-    );
-    if (signal.aborted || this.signal.aborted) {
-      return null;
-    }
-
-    return result.transcript;
+      // Once submitted, transcription belongs to the background worker.
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          mediaTranscription.transcribeMedia(
+            audioBase64,
+            videoMetadata,
+            videoIdentifiers,
+            audioUrl ?? undefined,
+          ),
+        catch: (error) => error,
+      });
+      return result.transcript;
+    });
   }
 
   private bindVideo(): void {

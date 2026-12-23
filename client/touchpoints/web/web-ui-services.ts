@@ -85,8 +85,8 @@ export function setupWebUIServices(
     audioExtraction: {
       getServerTranscriptionUrl: async (...args) =>
         (await audio()).getServerTranscriptionUrl(...args),
-      extractAudioFromVideo: async (element) =>
-        (await audio()).extractAudioFromVideo(element),
+      extractAudioFromVideo: async (...args) =>
+        (await audio()).extractAudioFromVideo(...args),
     },
     kindleImportBridge: {
       canUseDirectExtensionRuntime: () => false,

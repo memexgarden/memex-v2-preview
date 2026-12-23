@@ -5,8 +5,8 @@ export interface PointerTrackingServiceInterface {
 }
 
 export interface BrowserFileServiceInterface {
-  readBlobAsText(blob: Blob): Promise<string>;
-  readBlobAsDataUrl(blob: Blob): Promise<string>;
+  readBlobAsText(blob: Blob, signal?: AbortSignal): Promise<string>;
+  readBlobAsDataUrl(blob: Blob, signal?: AbortSignal): Promise<string>;
   createObjectUrl(blob: Blob): string;
   revokeObjectUrl(objectUrl: string): void;
   triggerDownload(params: {
