@@ -3,7 +3,6 @@ import { combineSignals } from "@app/common/features/core/utils/combine-signals"
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
 import { extractTwitterVideoMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
-import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { UIServicesDeps } from "@/features/core/live/services/content-script/types";
 
 import type { AudioExtractionServiceInterface } from "./types";
@@ -19,24 +18,22 @@ export class AudioExtractionService implements AudioExtractionServiceInterface {
    * Returns a media URL the server can fetch and transcribe, or null when the
    * video only has a page-local `blob:` source.
    */
-  async getServerTranscriptionUrl(
+  getServerTranscriptionUrl(
     videoElement: HTMLVideoElement,
     metadata?: VideoMetadata,
-    options?: { signal?: AbortSignal },
-  ): Promise<string | null> {
-    // Twitter plays videos from MSE `blob:` URLs; the tweet carries the MP4 URL.
-    if (metadata?.host_content_type === "twitter-tweet") {
-      const tweetVideoUrl = await runRpcRead(
-        this.readTweetVideoUrl(metadata),
-        options?.signal ?? new AbortController().signal,
-      );
-      if (tweetVideoUrl) {
-        return tweetVideoUrl;
+  ): Effect.Effect<string | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // Twitter plays videos from MSE `blob:` URLs; the tweet carries the MP4 URL.
+      if (metadata?.host_content_type === "twitter-tweet") {
+        const tweetVideoUrl = yield* this.readTweetVideoUrl(metadata);
+        if (tweetVideoUrl) {
+          return tweetVideoUrl;
+        }
       }
-    }
 
-    const url = videoElement.currentSrc || videoElement.src;
-    return url && !url.startsWith("blob:") ? url : null;
+      const url = videoElement.currentSrc || videoElement.src;
+      return url && !url.startsWith("blob:") ? url : null;
+    });
   }
 
   private readTweetVideoUrl(
