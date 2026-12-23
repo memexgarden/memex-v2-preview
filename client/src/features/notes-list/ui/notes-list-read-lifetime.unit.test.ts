@@ -2,8 +2,11 @@
 import { expect, it } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
 import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
+import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import {
   buildEditor,
+  buildSharedSource,
+  referencesWithSources,
   CONTENT_ID,
   setupNotesListLogicTest,
 } from "./test-notes-list-logic";
@@ -117,4 +120,56 @@ it("stops waiting for source discovery after cleanup", async () => {
   await logic.cleanup();
   await pending;
   read.resolve({ sources: [] });
+});
+
+async function setupPendingSharedSave() {
+  const shared = crypto.randomUUID();
+  const page = buildPageEntity(CONTENT_ID);
+  const next = buildPageEntity(crypto.randomUUID());
+  const setup = await setupNotesListLogicTest({
+    globalState: { contentEntities: { [page.id]: page, [next.id]: next } },
+    loadNotesForContentId: async () =>
+      referencesWithSources([buildSharedSource(shared)]),
+  });
+  const { logic, globalLogic, editors, initialInputs } = setup;
+  await logic.selectSharedNoteSource(shared);
+  globalLogic.getActiveEditor.mockReturnValue(buildEditor().editor);
+  const newNoteEditor = buildEditor({ id: DEFAULT_NOTES_EDITOR_ID });
+  editors[DEFAULT_NOTES_EDITOR_ID] = newNoteEditor.editor;
+  const write = Promise.withResolvers<void>();
+  globalLogic.saveNoteToPage.mockReturnValueOnce(write.promise);
+  const id = crypto.randomUUID();
+  const submitted = logic.saveNote({ id });
+  await expect.poll(() => globalLogic.saveNoteToPage.mock.calls.length).toBe(1);
+  const openNextPage = () =>
+    logic.receiveInputs({ ...initialInputs, contentEntityId: next.id });
+  return { ...setup, id, submitted, write, openNextPage, newNoteEditor };
+}
+
+it("keeps the source of the next page when a shared save finishes", async () => {
+  const { logic, id, submitted, write, openNextPage } =
+    await setupPendingSharedSave();
+  openNextPage();
+  expect(logic.state.selectedSource).toEqual({ type: "my" });
+  write.resolve();
+  expect(await submitted).toBe(id);
+  expect(logic.state.selectedSource).toEqual({ type: "my" });
+});
+
+it("keeps a source that the reader picks while a shared save runs", async () => {
+  const { logic, submitted, write } = await setupPendingSharedSave();
+  await logic.selectMyNotes();
+  write.resolve();
+  await submitted;
+  expect(logic.state.selectedSource).toEqual({ type: "my" });
+});
+
+it("leaves the editor of the next page alone when a save finishes", async () => {
+  const { globalLogic, submitted, write, openNextPage, newNoteEditor } =
+    await setupPendingSharedSave();
+  openNextPage();
+  write.resolve();
+  await submitted;
+  expect(globalLogic.setActiveEditorId).not.toHaveBeenCalledWith(null);
+  expect(newNoteEditor.calls).toEqual([]);
 });

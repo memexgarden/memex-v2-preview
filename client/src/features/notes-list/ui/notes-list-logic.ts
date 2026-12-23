@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -504,7 +505,7 @@ export class NotesListLogic extends Logic<
   ) => exportNotesListNotes(this.operations, format, notes);
 
   saveNote = (props: Parameters<typeof saveNotesListNote>[1]) =>
-    saveNotesListNote(this.operations, props);
+    Effect.runPromise(saveNotesListNote(this.operations, props));
 
   cancelNoteEdit = (id?: string) => {
     if (id) {
