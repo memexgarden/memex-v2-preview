@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import type { CurrentUserBootResult } from "../logic/types";
 import { isWebAuthCallbackRoute } from "./auth-user-checks";
+import { commitCurrentUserEffect } from "./commit-current-user";
 import { mapPageProfileToUserDoc } from "./current-user-profile";
 import type { AuthOperationContext } from "./operation-context";
 import { withUserHydrationTimeout } from "./user-hydration-timeout";
@@ -11,53 +13,71 @@ import { withUserHydrationTimeout } from "./user-hydration-timeout";
  * is no session, on the auth callback route, or when the user has no
  * profile yet; a failed read is thrown to the caller.
  */
-export async function hydrateCurrentUserBootBundle({
-  userStorage,
-  isWebApp,
-  currentUser,
-  events,
-  getCurrentAuthUser,
-}: Pick<
-  AuthOperationContext,
-  "userStorage" | "isWebApp" | "currentUser" | "events" | "getCurrentAuthUser"
->): Promise<CurrentUserBootResult | null> {
+export async function hydrateCurrentUserBootBundle(
+  context: Pick<
+    AuthOperationContext,
+    | "authSession"
+    | "userStorage"
+    | "isWebApp"
+    | "currentUser"
+    | "events"
+    | "getCurrentAuthUser"
+  >,
+): Promise<CurrentUserBootResult | null> {
+  const {
+    authSession,
+    userStorage,
+    isWebApp,
+    currentUser,
+    getCurrentAuthUser,
+  } = context;
   const authUser = await getCurrentAuthUser();
   if (!authUser || isWebAuthCallbackRoute(isWebApp)) {
     return null;
   }
 
-  const bootRead = (async (): Promise<CurrentUserBootResult | null> => {
-    await currentUser.restore(authUser);
-    const previousUser = currentUser.user;
-    const bundle = await userStorage.getCurrentUserBootBundle();
-    const latestAuthUser = await getCurrentAuthUser();
-    if (
-      latestAuthUser?.uid !== authUser.uid ||
-      bundle.userId !== authUser.uid ||
-      !bundle.profile
-    ) {
-      return null;
-    }
-    const user = mapPageProfileToUserDoc({
-      authUser,
-      pageProfile: bundle.profile,
-      currentUser: currentUser.user,
-    });
-    currentUser.setUser(user);
-    if (JSON.stringify(previousUser) !== JSON.stringify(user)) {
-      await currentUser.persist();
-      events.emitDetached({
-        type: "authStateChanged",
-        user,
-        hasAuthSession: true,
+  const signal = authSession.profileSignal(authUser.uid);
+  const call = <A>(work: () => Promise<A>) =>
+    Effect.tryPromise({ try: work, catch: (error) => error });
+  // Cleanup leaves the session unknown; the caller must not read a sign-out.
+  const endOldRead = Effect.suspend(() =>
+    authSession.authUser === undefined
+      ? Effect.fail(signal.reason)
+      : Effect.succeed(null),
+  );
+  const bootRead = Effect.runPromise(
+    Effect.gen(function* () {
+      yield* currentUser.restore(authUser, signal);
+      if (signal.aborted) return yield* endOldRead;
+      const previousUser = currentUser.user;
+      const bundle = yield* call(() => userStorage.getCurrentUserBootBundle());
+      const latestAuthUser = yield* call(() => getCurrentAuthUser());
+      if (signal.aborted) return yield* endOldRead;
+      if (
+        latestAuthUser?.uid !== authUser.uid ||
+        bundle.userId !== authUser.uid ||
+        !bundle.profile
+      ) {
+        return null;
+      }
+      const user = mapPageProfileToUserDoc({
+        authUser,
+        pageProfile: bundle.profile,
+        currentUser: currentUser.user,
       });
-    }
-    return {
-      user,
-      publicProfile: bundle.publicProfile,
-      libraryResources: bundle.libraryResources,
-    };
-  })();
+      if (JSON.stringify(previousUser) === JSON.stringify(user)) {
+        currentUser.setUser(user);
+      } else {
+        yield* commitCurrentUserEffect(context, { user, signal });
+        if (signal.aborted) return yield* endOldRead;
+      }
+      return {
+        user,
+        publicProfile: bundle.publicProfile,
+        libraryResources: bundle.libraryResources,
+      } satisfies CurrentUserBootResult;
+    }),
+  );
 
   const hydration = bootRead.then((result) =>
     result ? result.user : currentUser.user,
