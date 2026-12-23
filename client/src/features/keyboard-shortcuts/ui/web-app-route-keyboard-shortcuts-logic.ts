@@ -1,10 +1,14 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { isDashboardRootPath } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
-import { postMobileWebViewReady } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { isAuthLikePath } from "./web-app-boot-state";
+
+/** Tells the native shell of the mobile app that the route has painted. */
+export type RouteReadyAnnouncement = {
+  isNeeded(pathname: string): boolean;
+  post(): void;
+};
 
 type WebAppRouteKeyboardShortcutsLogicDeps = {
+  routeReadyAnnouncement: RouteReadyAnnouncement;
   keyboardShortcuts: Pick<
     OptionsContextType["services"]["keyboardShortcuts"],
     "initialize"
@@ -12,6 +16,33 @@ type WebAppRouteKeyboardShortcutsLogicDeps = {
   bgModules: Pick<OptionsContextType["bgModules"], "errorHandling">;
   events: OptionsContextType["events"];
 };
+
+/**
+ * Starts the service of the whole app and reports a failure. The start
+ * outlives the route, so it takes no signal.
+ */
+async function startKeyboardShortcuts({
+  keyboardShortcuts,
+  bgModules,
+}: Pick<
+  WebAppRouteKeyboardShortcutsLogicDeps,
+  "keyboardShortcuts" | "bgModules"
+>): Promise<boolean> {
+  try {
+    await keyboardShortcuts.initialize();
+    return true;
+  } catch (error) {
+    bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "web-app:keyboard-shortcuts-initialize",
+        errorClass: "yellow",
+      },
+    });
+    return false;
+  }
+}
 
 /**
  * Starts the keyboard shortcuts once the route's content has mounted, so they
@@ -29,14 +60,13 @@ export class WebAppRouteKeyboardShortcutsLogic extends Logic<
     if (
       typeof window !== "undefined" &&
       typeof window.requestAnimationFrame === "function" &&
-      !isDashboardRootPath(window.location.pathname) &&
-      !isAuthLikePath(window.location.pathname)
+      this.deps.routeReadyAnnouncement.isNeeded(window.location.pathname)
     ) {
       let readyTimer: ReturnType<typeof setTimeout> | null = null;
       const frameId = window.requestAnimationFrame(() => {
         readyTimer = setTimeout(() => {
           readyTimer = null;
-          postMobileWebViewReady("app");
+          this.deps.routeReadyAnnouncement.post();
         }, 0);
       });
       this.registerCleanup(() => {
@@ -47,26 +77,16 @@ export class WebAppRouteKeyboardShortcutsLogic extends Logic<
         }
       });
     }
-    try {
-      await this.deps.keyboardShortcuts.initialize();
-    } catch (error) {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "web-app:keyboard-shortcuts-initialize",
-          errorClass: "yellow",
-        },
-      });
-      if (this.signal.aborted) {
-        return;
-      }
-      this.deps.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message:
-          "Keyboard shortcuts could not start. Reload the page to try again.",
-      });
+    const signal = this.signal;
+    const isStarted = await startKeyboardShortcuts(this.deps);
+    if (isStarted || signal.aborted) {
+      return;
     }
+    this.deps.events.emitDetached({
+      type: "showError",
+      errorCategory: "yellow",
+      message:
+        "Keyboard shortcuts could not start. Reload the page to try again.",
+    });
   }
 }
