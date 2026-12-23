@@ -1,6 +1,7 @@
 import { readFile, readdir, statfs } from "node:fs/promises";
 import path from "node:path";
 import { parseIdleSleepMinutes } from "@app/common/features/core/utils/runtime-idle-sleep";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { createObjectStorageService } from "~/features/core/live/object-storage";
 import type { SelfHostedServerConfig } from "./config";
 import type { ReleaseRuntime } from "./release-runtime";
@@ -73,6 +74,7 @@ async function readOperations(stateRoot: string) {
 export function createDiagnosticsRuntime(params: {
   config: SelfHostedServerConfig;
   releaseRuntime: ReleaseRuntime;
+  logger: LoggerServiceInterface;
 }) {
   const checkHttpService = async (input: {
     name: string;
@@ -186,7 +188,9 @@ export function createDiagnosticsRuntime(params: {
 
   const checkStorage = async (): Promise<DiagnosticCheck> => {
     try {
-      const { data, error } = await createObjectStorageService().listBuckets();
+      const { data, error } = await createObjectStorageService({
+        logger: params.logger,
+      }).listBuckets();
       if (error) throw error;
       const names = new Set((data ?? []).map((bucket) => bucket.name));
       const required = ["images", "media", "pdf-assets", "content-bodies"];

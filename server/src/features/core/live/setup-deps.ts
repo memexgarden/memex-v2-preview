@@ -5,6 +5,7 @@ import {
 } from "./workflows";
 import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket";
 import { createRoutedDatabaseClient } from "~/features/self-hosting/runtime/database-client";
+import { backendLogger } from "~/features/core/live/backend-logger";
 import { createBackendServices } from "~/features/core/live/backend-services";
 import { createObjectStorageAccess } from "~/features/core/live/object-storage";
 import type { BackendContext } from "~/features/core/handlers/wrapper-types";
@@ -25,7 +26,8 @@ export function setupDatabaseDeps(options?: {
     );
   }
 
-  const db = createRoutedDatabaseClient(options?.fetch);
+  const logger = options?.services?.logger ?? backendLogger;
+  const db = createRoutedDatabaseClient({ logger, fetch: options?.fetch });
   const getServerTimestamp = () => Date.now();
 
   const services =
@@ -42,7 +44,7 @@ export function setupDatabaseDeps(options?: {
       );
     },
     db,
-    ...createObjectStorageAccess(options?.fetch),
+    ...createObjectStorageAccess({ logger, fetch: options?.fetch }),
     getServerTimestamp,
   });
 

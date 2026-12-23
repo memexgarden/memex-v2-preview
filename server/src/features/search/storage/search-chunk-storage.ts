@@ -144,19 +144,6 @@ export async function getPrimarySearchChunkAnchors(
   return data ?? [];
 }
 
-export async function getSearchChunkIdsForEntityIds(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-): Promise<string[]> {
-  if (contentEntityIds.length === 0) return [];
-  const { data, error } = await db
-    .from("content_search_chunks")
-    .select("id")
-    .in("content_entity_id", contentEntityIds);
-  if (error) throw error;
-  return (data ?? []).map((row) => row.id);
-}
-
 export async function getSearchChunkIdsForSelector(
   db: BackendDatabaseClient,
   selectorId: string,

@@ -106,6 +106,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     return createDiagnosticsRuntime({
       config,
       releaseRuntime,
+      logger,
     });
   });
   const getPerformanceRuntime = createLazyLoader(async () => {

@@ -6,7 +6,7 @@ import {
   patchContentProcessingResult,
 } from "~/features/content-processing/utils/processing-requests";
 import { JevEvaluationLogic } from "~/features/typesafe/logic/jev-evaluation-logic";
-import { isFeatureEnabledForUser } from "~/features/feature-flags/logic/feature-flags-logic";
+import { FeatureFlagsLogic } from "~/features/feature-flags/logic/feature-flags-logic";
 import { resolveLandingDemoOwnerUserId } from "~/features/auth/utils/landing-demo";
 import { resolveMediaRangeTextFromYoutubeEntity } from "~/features/page-interactions/utils/media-range-selector-text";
 import { normalizeWebContentEntitiesForResponse } from "~/features/page-interactions/utils/normalize-web-content-entity";
@@ -35,7 +35,8 @@ export function createSearchRuntimeWorkflow({
     markContentProcessingStageRunning,
     markContentProcessingStageSkipped,
     patchContentProcessingResult,
-    isFeatureEnabledForUser,
+    isFeatureEnabledForUser: (deps, userId, flagId) =>
+      new FeatureFlagsLogic(deps).isFeatureEnabledForUser(userId, flagId),
     executeProviderRuntimeTask,
     recordUserQueryEvent,
     resolveApiRouting,

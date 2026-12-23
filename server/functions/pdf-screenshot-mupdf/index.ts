@@ -43,10 +43,12 @@ export function resolvePdfSource(
 
 async function screenshotPdf(
   input: PdfScreenshotInput,
-  _deps: WrapperDeps,
+  { services }: WrapperDeps,
 ): Promise<PdfScreenshotOutput> {
   const logic = new PdfScreenshotLogic(
-    new PdfScreenshotStorage(createObjectStorageService(fetch)),
+    new PdfScreenshotStorage(
+      createObjectStorageService({ logger: services.logger, fetch }),
+    ),
     createPdfSourceService(),
     new MupdfService(),
   );

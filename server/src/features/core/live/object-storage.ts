@@ -1,3 +1,4 @@
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import type { ObjectStorageAccess } from "../../object-storage/types";
 import { resolveApiRouting } from "../utils/api-routing";
@@ -7,25 +8,31 @@ type ObjectStorageOptions = ConstructorParameters<
   typeof ObjectStorageService
 >[0];
 
+type RoutedObjectStorageOptions = {
+  logger: LoggerServiceInterface;
+  fetch?: typeof globalThis.fetch;
+  key?: string;
+};
+
 // Memex object storage for backend code: requests leave through the same
 // routing as the backend's API client, which sends them to the storage gateway.
-function resolveObjectStorageOptions(
-  fetchImpl: typeof globalThis.fetch,
-  key: string,
-): ObjectStorageOptions {
+function resolveObjectStorageOptions({
+  logger,
+  fetch: fetchImpl = globalThis.fetch,
+  key = requireEnv("MEMEX_STORAGE_KEY"),
+}: RoutedObjectStorageOptions): ObjectStorageOptions {
   const routing = resolveApiRouting(getEnv);
   return {
-    fetch: routing.clientFetch(fetchImpl),
+    fetch: routing.clientFetch(fetchImpl, logger),
     publicOrigin: routing.publicUrl,
     serviceKey: key,
   };
 }
 
 export function createObjectStorageService(
-  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
-  key = requireEnv("MEMEX_STORAGE_KEY"),
+  options: RoutedObjectStorageOptions,
 ): ObjectStorageService {
-  return new ObjectStorageService(resolveObjectStorageOptions(fetchImpl, key));
+  return new ObjectStorageService(resolveObjectStorageOptions(options));
 }
 
 export function openObjectStorage(
@@ -47,8 +54,7 @@ export function openObjectStorage(
 }
 
 export function createObjectStorageAccess(
-  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
-  key = requireEnv("MEMEX_STORAGE_KEY"),
+  options: RoutedObjectStorageOptions,
 ): ObjectStorageAccess {
-  return openObjectStorage(resolveObjectStorageOptions(fetchImpl, key));
+  return openObjectStorage(resolveObjectStorageOptions(options));
 }
