@@ -66,6 +66,20 @@ it("loads and saves the storage settings with the given Service", async () => {
   await logic.cleanup();
 });
 
+it("reads the current storage settings after a restart", async () => {
+  const { logic, adminUpdate } = setup();
+  await logic.initialize();
+  const before = logic.state;
+  await logic.cleanup();
+
+  const settings = { ...LOCAL, editable: false };
+  adminUpdate.getStorage.mockResolvedValueOnce(settings);
+  await logic.initialize();
+
+  expect(logic.state).toEqual({ ...before, settings });
+  await logic.cleanup();
+});
+
 it("shows and reports a failed save, and keeps the last settings", async () => {
   const { logic, adminUpdate, captureError } = setup();
   await logic.initialize();
