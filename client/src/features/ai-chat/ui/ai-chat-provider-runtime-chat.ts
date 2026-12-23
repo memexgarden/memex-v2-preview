@@ -105,6 +105,33 @@ export async function runAgentChat(
   );
 }
 
+function followExecution(
+  ctx: Pick<AIChatOperationContext, "deps">,
+  session: ActiveChatStreamSession,
+  {
+    executionId,
+    onEvent,
+  }: {
+    executionId: string;
+    onEvent: (event: AiExecutionEvent) => "stop" | void;
+  },
+): Promise<"completed" | "interrupted"> {
+  return consumeAsyncIterable({
+    name: "aiChatProviderStream",
+    iterable: ctx.deps.bgModules.aiExecutions.streamExecution(
+      executionId,
+      {},
+      { timeoutMs: 0, signal: session.viewSignal },
+    ),
+    signal: session.viewSignal,
+    deps: ctx.deps,
+    onIterator: (iterator) => {
+      session.providerIterator = iterator;
+    },
+    onItem: onEvent,
+  });
+}
+
 async function runProviderRuntimeChat(
   ctx: Pick<
     AIChatOperationContext,
@@ -415,19 +442,9 @@ async function runProviderRuntimeChat(
   };
   let streamOutcome: "completed" | "interrupted";
   try {
-    streamOutcome = await consumeAsyncIterable({
-      name: "aiChatProviderStream",
-      iterable: ctx.deps.bgModules.aiExecutions.streamExecution(
-        execution.id,
-        {},
-        { timeoutMs: 0, signal: session.viewSignal },
-      ),
-      signal: session.viewSignal,
-      deps: ctx.deps,
-      onIterator: (iterator) => {
-        session.providerIterator = iterator;
-      },
-      onItem: handleProviderEvent,
+    streamOutcome = await followExecution(ctx, session, {
+      executionId: execution.id,
+      onEvent: handleProviderEvent,
     });
   } finally {
     closeProviderIteratorForSession(ctx, session);
