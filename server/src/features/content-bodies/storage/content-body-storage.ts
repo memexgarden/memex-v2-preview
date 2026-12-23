@@ -233,10 +233,12 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
               return Effect.succeed(entry);
             }
             const ref = entry.transcript_ref;
-            return Effect.map(this.readBodyEffect(ref), (text) => ({
-              ...entry,
-              transcript: JSON.parse(text),
-            }));
+            return Effect.flatMap(this.readBodyEffect(ref), (text) =>
+              Effect.try({
+                try: () => ({ ...entry, transcript: JSON.parse(text) }),
+                catch: (cause) => cause,
+              }),
+            );
           },
           { concurrency: BODY_TRANSFER_CONCURRENCY },
         );

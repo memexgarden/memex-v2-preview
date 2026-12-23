@@ -32,6 +32,17 @@ function encodeObjectPath(bucket: string, path: string): string {
   return segments.map(encodeURIComponent).join("/");
 }
 
+// An invalid path is a failure that callers can handle, not a defect.
+function encodeObjectPathEffect(
+  bucket: string,
+  path: string,
+): Effect.Effect<string, unknown> {
+  return Effect.try({
+    try: () => encodeObjectPath(bucket, path),
+    catch: (cause) => cause,
+  });
+}
+
 function transformQuery(transform?: ObjectStorageTransform): string {
   if (!transform) return "";
   const query = new URLSearchParams();
@@ -146,8 +157,9 @@ export class ObjectStorageEffectsService implements ObjectStorageEffectsServiceI
   ): Effect.Effect<ObjectStorageResult<{ path: string }>, unknown> {
     return Effect.gen({ self: this }, function* () {
       const path = normalizeObjectPath(params.path);
+      const objectPath = yield* encodeObjectPathEffect(params.bucket, path);
       const result = yield* this.requestEffect(
-        `/object/${encodeObjectPath(params.bucket, path)}`,
+        `/object/${objectPath}`,
         {
           method: "POST",
           headers: {
@@ -177,7 +189,10 @@ export class ObjectStorageEffectsService implements ObjectStorageEffectsServiceI
     transform?: ObjectStorageTransform;
   }): Effect.Effect<ObjectStorageResult<Blob>, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const objectPath = encodeObjectPath(params.bucket, params.path);
+      const objectPath = yield* encodeObjectPathEffect(
+        params.bucket,
+        params.path,
+      );
       return yield* this.requestEffect(
         params.transform
           ? `/render/image/authenticated/${objectPath}${transformQuery(params.transform)}`
@@ -225,8 +240,12 @@ export class ObjectStorageEffectsService implements ObjectStorageEffectsServiceI
     expiresIn: number;
   }): Effect.Effect<ObjectStorageResult<{ signedUrl: string }>, unknown> {
     return Effect.gen({ self: this }, function* () {
+      const objectPath = yield* encodeObjectPathEffect(
+        params.bucket,
+        params.path,
+      );
       const result = yield* this.jsonEffect<{ signedURL: string }>(
-        `/object/sign/${encodeObjectPath(params.bucket, params.path)}`,
+        `/object/sign/${objectPath}`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -253,15 +272,19 @@ export class ObjectStorageEffectsService implements ObjectStorageEffectsServiceI
   > {
     return Effect.gen({ self: this }, function* () {
       const path = normalizeObjectPath(params.path);
+      const objectPath = yield* encodeObjectPathEffect(params.bucket, path);
       const result = yield* this.jsonEffect<{ url: string; token: string }>(
-        `/object/upload/sign/${encodeObjectPath(params.bucket, path)}`,
+        `/object/upload/sign/${objectPath}`,
         {
           method: "POST",
           headers: { "x-upsert": String(params.upsert ?? false) },
         },
       );
       if (result.error) return result;
-      const signedUrl = new URL(this.storageUrl + result.data.url);
+      const signedUrl = yield* Effect.try({
+        try: () => new URL(this.storageUrl + result.data.url),
+        catch: (cause) => cause,
+      });
       return {
         data: {
           signedUrl: signedUrl.toString(),

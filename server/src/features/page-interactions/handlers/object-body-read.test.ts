@@ -237,8 +237,23 @@ async function setup(
     },
   } as FunctionHandlerDeps["pageInteractionsRuntimeWorkflow"];
 
+  const storeTranscriptText = async (text: string) => {
+    const path = `${id}/transcript/${crypto.randomUUID()}.json`;
+    const { error } = await adminStorage.upload({
+      bucket: CONTENT_BODIES_STORAGE_BUCKET,
+      path,
+      body: new TextEncoder().encode(text),
+      contentType: "application/json",
+      upsert: true,
+    });
+    if (error) throw error;
+    uploadedTargets.push({ bucket: CONTENT_BODIES_STORAGE_BUCKET, path });
+    return { path, bytes: text.length, sha256: "0".repeat(64) };
+  };
+
   return {
     backend,
+    storeTranscriptText,
     id,
     pdfSourcePath,
     deps,
@@ -332,4 +347,25 @@ it("hydrates the stored YouTube transcript from real object storage without tran
   expect(result.transcript.length).toBe(transcriptSegments.length);
   expect(result.transcript[0]?.text).toBe(transcriptSegments[0]?.text.trim());
   expect(getAudioFetchCalls()).toBe(0);
+}, 60_000);
+
+it("recovers the stored transcript when the saved entity points to invalid JSON", async () => {
+  const { id, deps, reads, storeTranscriptText } = await setup("youtube");
+  const transcriptRef = await storeTranscriptText('{"en": [');
+  deps.sharingRuntimeWorkflow = {
+    saveContentEntity: async () => ({
+      entity: {
+        id,
+        type: "youtube",
+        media: [{ type: "video", transcript_ref: transcriptRef }],
+      },
+    }),
+  } as unknown as FunctionHandlerDeps["sharingRuntimeWorkflow"];
+
+  const result = await fetchYoutubeTranscript(
+    { videoId, language: "en" },
+    deps,
+  );
+  expect(result.transcript).toHaveLength(transcriptSegments.length);
+  expect(reads).toHaveLength(2);
 }, 60_000);

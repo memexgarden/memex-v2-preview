@@ -25,11 +25,14 @@ export function hydrateContentEntityBodiesEffect<
       params.entities as Array<T & Record<string, unknown>>,
       params.bodies,
     );
-    return params.bodies.html
-      ? normalizeWebContentEntities(hydrated, {
+    if (!params.bodies.html) return hydrated;
+    return yield* Effect.try({
+      try: () =>
+        normalizeWebContentEntities(hydrated, {
           includeHtml: params.keepHtml,
-        })
-      : hydrated;
+        }),
+      catch: (cause) => cause,
+    });
   });
 }
 

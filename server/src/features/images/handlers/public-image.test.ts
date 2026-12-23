@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import { ObjectStorageError } from "@app/common/features/object-storage/types";
@@ -184,4 +185,21 @@ it("releases the viewer before a late download finishes and lets an accepted upl
   expect(response.bodyUsed).toBe(false);
   await response.body?.cancel();
   expect(world.capture).not.toHaveBeenCalled();
+});
+
+it("fails without a request when a stored image path is relative", async () => {
+  const world = await setup();
+  const result = await Effect.runPromise(
+    world.images
+      .downloadImageAssetEffect({
+        storagePath: "images/../avatars",
+        throwOnError: true,
+      })
+      .pipe(Effect.result),
+  );
+  expect(result).toMatchObject({
+    _tag: "Failure",
+    failure: { message: "Invalid storage object path" },
+  });
+  expect(world.requests).toHaveLength(0);
 });
