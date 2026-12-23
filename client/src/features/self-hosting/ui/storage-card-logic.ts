@@ -36,7 +36,7 @@ type Dependencies = {
 };
 
 export class StorageCardLogic extends Logic<Dependencies, State> {
-  private readonly loadRequest = new LatestRequest(this.signal);
+  private readonly loadRequest = new LatestRequest(() => this.signal);
 
   constructor(deps: Dependencies) {
     super({

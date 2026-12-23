@@ -71,7 +71,7 @@ export class WelcomeScreenLogic extends Logic<
     setState: (updates) => this.setState(updates),
     getSignal: () => this.signal,
     registerCleanup: (cleanup) => this.registerCleanup(cleanup),
-    ...createWelcomeScreenSessions(this.signal),
+    ...createWelcomeScreenSessions(() => this.signal),
   };
   /**
    * The operations of the screen, made once. The view model handlers come
