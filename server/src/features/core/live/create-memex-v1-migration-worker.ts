@@ -19,7 +19,7 @@ import type { BackendContext } from "../handlers/wrapper-types";
 import { getEnv } from "../utils/env";
 import { createBackendServices } from "./backend-services";
 import { createProcessSentryService } from "./create-process-sentry-service";
-import { createObjectStorageService } from "./object-storage";
+import { createObjectStorageAccess } from "./object-storage";
 import { createConfiguredBackendStorage as createBackendStorage } from "./setup-storage";
 import { createBackendWorkflows } from "./workflows";
 
@@ -55,7 +55,7 @@ export function createMemexV1MigrationWorker(options: {
       );
     },
     db,
-    objectStorage: createObjectStorageService(),
+    ...createObjectStorageAccess(),
     getServerTimestamp,
   });
   const backendContext: BackendContext = {
