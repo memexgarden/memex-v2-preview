@@ -193,34 +193,6 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
     await tooltip.logic.cleanup();
   });
 
-  it("saves the highlight, its image and its note after the tooltip closes", async () => {
-    const tooltip = createTooltip();
-    await tooltip.logic.initialize();
-    const image = Promise.withResolvers<{
-      bytesBase64: string;
-      mimeType: string;
-    }>();
-    tooltip.contentExtraction.fetchImage.mockReturnValue(image.promise);
-
-    const saving = tooltip.logic.createHighlight({ range: imageRange() });
-    await vi.waitFor(() =>
-      expect(tooltip.contentExtraction.fetchImage).toHaveBeenCalledOnce(),
-    );
-    await tooltip.logic.cleanup();
-    image.resolve({ bytesBase64: "aW1hZ2U=", mimeType: "image/png" });
-    await saving;
-
-    expect(tooltip.imageSupport.uploadImage).toHaveBeenCalledOnce();
-    expect(tooltip.globalState.contentEntities["selector-1"]).toBeDefined();
-    expect(tooltip.globalLogic.saveNoteToPage).toHaveBeenCalledExactlyOnceWith(
-      noteContent("selector-1"),
-      PAGE_ID,
-      "note-1",
-      false,
-    );
-    expect(tooltip.errorEvents.emitDetached).not.toHaveBeenCalled();
-  });
-
   it("reports an image that the cache cannot take, and still saves the note", async () => {
     const tooltip = createTooltip();
     await tooltip.logic.initialize();

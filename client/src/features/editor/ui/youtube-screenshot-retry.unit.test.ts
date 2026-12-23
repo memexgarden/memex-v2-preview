@@ -1,152 +1,165 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { createTestImageSupportBackground } from "@/features/images/logic/test-image-support-background";
 import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
 import { retryYoutubeScreenshotEffect } from "./youtube-screenshot-retry";
 
-function setup() {
-  const upload = Promise.withResolvers<{ success: boolean }>();
+const SCREENSHOT = { base64: "aW1hZ2U=", mimeType: "image/png" };
+
+/** The real pill, image Logic and events. The player and the server are doubles. */
+function setup(answer?: () => Promise<unknown>) {
+  const background = createTestImageSupportBackground({ answer });
   const player = {
-    setCurrentTime: vi.fn(),
+    setCurrentTime: () => undefined,
     getCurrentTime: () => 0,
-    getScreenshot: vi.fn(async () => ({
-      base64: "aW1hZ2U=",
-      mimeType: "image/png",
-    })),
+    getScreenshot: async () => SCREENSHOT,
   };
-  const findFirstVideoPlayer = vi.fn(async (): Promise<unknown> => player);
-  const uploadImage = vi.fn((_image: unknown) => upload.promise);
-  const captured = vi.fn();
-  const shown = vi.fn();
+  const video = { findFirstVideoPlayer: async (): Promise<unknown> => player };
+  const captured: ErrorHandlingBackgroundEvent[] = [];
+  const errorEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
+  errorEvents.listen((event) => void captured.push(event));
+  const shown: ExtUIEvent[] = [];
+  const events = new EventEmitter<ExtUIEvent>();
+  events.listen((event) => void shown.push(event));
   const image = new ImageReferencePillPlugin({});
   const deps = {
-    services: { video: { findFirstVideoPlayer } },
+    services: { video },
     bgModules: {
-      imageSupport: { uploadImage },
-      errorHandling: { events: { emitDetached: captured } },
+      imageSupport: background.logic,
+      errorHandling: { events: errorEvents },
     },
-    events: { emitDetached: shown },
+    events,
   };
   const retry = () =>
-    image.runScreenshotRetry(() =>
-      retryYoutubeScreenshotEffect({
-        deps: deps as never,
-        image,
-        imageId: "image-1",
-        fileName: "image-1",
-        screenshotTime: undefined,
-      }),
-    );
-  return {
-    captured,
-    findFirstVideoPlayer,
-    image,
-    player,
-    retry,
-    shown,
-    upload,
-    uploadImage,
-  };
-}
-
-function expectOneReport(test: ReturnType<typeof setup>, error: Error): void {
-  expect(test.captured.mock.calls).toEqual([
-    [
+    Promise.resolve(
+      image.runScreenshotRetry(() =>
+        retryYoutubeScreenshotEffect({
+          deps: deps as never,
+          image,
+          imageId: "image-1",
+          fileName: "image-1",
+          screenshotTime: undefined,
+        }),
+      ),
+    ).catch(() => undefined);
+  const expectOneReport = (error: Error) => {
+    expect(captured).toEqual([
       {
         type: "captureError",
         error,
         options: { context: "editor:retry-screenshot", errorClass: "red" },
       },
-    ],
-  ]);
-  expect(test.shown.mock.calls).toEqual([
-    [
+    ]);
+    expect(shown).toEqual([
       {
         type: "showError",
         errorCategory: "red",
         message: `Error regenerating screenshot: ${error.message}`,
       },
-    ],
-  ]);
+    ]);
+  };
+  return {
+    images: background.images,
+    captured,
+    expectOneReport,
+    image,
+    player,
+    retry,
+    shown,
+    video,
+  };
 }
 
 describe("retryYoutubeScreenshotEffect", () => {
-  it("shows the new screenshot and uploads it", async () => {
-    const test = setup();
-    test.upload.resolve({ success: true });
-    await test.retry();
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
-    expect(test.uploadImage).toHaveBeenCalledExactlyOnceWith({
-      id: "image-1",
-      bytes: "aW1hZ2U=",
-      mimeType: "image/png",
+  it("shows the new screenshot and stores it under the image of the pill", async () => {
+    const { captured, image, images, retry, shown } = setup();
+    await retry();
+
+    expect([...images.keys()]).toEqual(["image-1"]);
+    expect(images.get("image-1")).toMatchObject({
+      bytesBase64: SCREENSHOT.base64,
+      mimeType: SCREENSHOT.mimeType,
       skipContentEntitySave: true,
-      description: "",
-      fileName: "image-1",
       isReference: true,
       sourceUrl: window.location.href,
-      sourceTitle: document.title,
     });
-    expect(test.image.state).toMatchObject({
-      imageSrc: "data:image/png;base64,aW1hZ2U=",
+    expect(image.state).toMatchObject({
+      imageSrc: `data:${SCREENSHOT.mimeType};base64,${SCREENSHOT.base64}`,
       imageLoadFailed: false,
       isImageLoading: false,
       retryScreenshotState: "success",
     });
-    expect(test.captured).not.toHaveBeenCalled();
-    expect(test.shown).not.toHaveBeenCalled();
+    expect(captured).toEqual([]);
+    expect(shown).toEqual([]);
   });
 
-  it("uploads the screenshot when the pill closes during the capture", async () => {
-    const test = setup();
-    const screenshot = Promise.withResolvers<{
-      base64: string;
-      mimeType: string;
-    }>();
-    test.player.getScreenshot.mockReturnValue(screenshot.promise);
-    test.upload.resolve({ success: true });
+  it("stores the screenshot when the pill closes during the capture", async () => {
+    const { captured, image, images, player, retry } = setup();
+    const started = Promise.withResolvers<void>();
+    const screenshot = Promise.withResolvers<typeof SCREENSHOT>();
+    player.getScreenshot = () => {
+      started.resolve();
+      return screenshot.promise;
+    };
 
-    const retrying = test.retry();
+    void retry();
+    await started.promise;
+    await image.cleanup();
+    expect(images.size).toBe(0);
+    screenshot.resolve(SCREENSHOT);
+
     await vi.waitFor(() =>
-      expect(test.player.getScreenshot).toHaveBeenCalledOnce(),
+      expect(images.get("image-1")).toMatchObject({
+        bytesBase64: SCREENSHOT.base64,
+      }),
     );
-    await test.image.cleanup();
-    screenshot.resolve({ base64: "aW1hZ2U=", mimeType: "image/png" });
+    expect(captured).toEqual([]);
+  });
+
+  it.each([
+    { name: "while the pill is open", closes: false },
+    { name: "after the pill closes", closes: true },
+  ])("reports a refused upload one time, $name", async ({ closes }) => {
+    const started = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<never>();
+    const { captured, expectOneReport, image, images, retry } = setup(() => {
+      started.resolve();
+      return reply.promise;
+    });
+    const error = new Error("offline");
+    const retrying = retry();
+    await started.promise;
+
+    if (closes) await image.cleanup();
+    reply.reject(error);
     await retrying;
 
-    await vi.waitFor(() => expect(test.uploadImage).toHaveBeenCalledOnce());
-    expect(test.captured).not.toHaveBeenCalled();
-  });
-
-  it("reports a failed upload one time, also after the pill closes", async () => {
-    for (const closeDuringUpload of [false, true]) {
-      const test = setup();
-      const error = new Error("offline");
-      const retrying = Promise.resolve(test.retry()).catch(() => undefined);
-      await vi.waitFor(() => expect(test.uploadImage).toHaveBeenCalledOnce());
-
-      if (closeDuringUpload) await test.image.cleanup();
-      test.upload.reject(error);
-      await retrying;
-
-      await vi.waitFor(() => expect(test.captured).toHaveBeenCalled());
-      expectOneReport(test, error);
-    }
+    await vi.waitFor(() => expect(captured).toHaveLength(1));
+    expectOneReport(error);
+    expect(images.size).toBe(0);
   });
 
   it("reports a player call that throws", async () => {
-    const test = setup();
+    const { expectOneReport, image, images, retry, video } = setup();
     const error = new Error("player is gone");
-    test.findFirstVideoPlayer.mockImplementation(() => {
+    video.findFirstVideoPlayer = () => {
       throw error;
-    });
-    await Promise.resolve(test.retry()).catch(() => undefined);
+    };
+    await retry();
 
-    expectOneReport(test, error);
-    expect(test.image.state).toMatchObject({
+    expectOneReport(error);
+    expect(image.state).toMatchObject({
       imageLoadFailed: true,
       isImageLoading: false,
       retryScreenshotState: "error",
     });
-    expect(test.uploadImage).not.toHaveBeenCalled();
+    expect(images.size).toBe(0);
   });
 });
