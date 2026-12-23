@@ -539,7 +539,10 @@ export class ReaderSidebarLogic extends Logic<
       if (signal.aborted || this.state.content?.type !== "youtube-transcript") {
         return;
       }
-      const currentTime = player?.getCurrentTime();
+      const currentTime = yield* Effect.try({
+        try: () => player?.getCurrentTime(),
+        catch: (error) => error,
+      });
       if (currentTime != null) {
         this.updateVideoTime(currentTime);
       }
@@ -614,7 +617,10 @@ export class ReaderSidebarLogic extends Logic<
       if (signal.aborted) {
         return;
       }
-      player?.setCurrentTime(time);
+      yield* Effect.try({
+        try: () => player?.setCurrentTime(time),
+        catch: (error) => error,
+      });
     });
   }
 }
