@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   ContentProcessingPendingError,
   type ContentProcessingStage,
@@ -34,85 +36,108 @@ function getStageStatus(
   return row.auto_tagging_status as ContentProcessingStageStatus;
 }
 
-export async function waitForContentProcessingStage(params: {
+type StageWaitParams = {
   deps: FunctionHandlerDeps;
   requestId?: string;
   stage: ContentProcessingStage;
   timeoutMs?: number;
   pollIntervalMs?: number;
   stopWhenCanonicalChunksReady?: boolean;
-}): Promise<void> {
-  if (!params.requestId) {
-    return;
-  }
+};
 
-  const timeoutMs = params.timeoutMs ?? DEFAULT_STAGE_WAIT_TIMEOUT_MS;
-  const pollIntervalMs =
-    params.pollIntervalMs ?? DEFAULT_STAGE_WAIT_POLL_INTERVAL_MS;
-  const deadline = Date.now() + timeoutMs;
-  const waitForCanonicalChunks =
-    params.stage === "indexing" && params.stopWhenCanonicalChunksReady === true;
-
-  while (true) {
-    const data = waitForCanonicalChunks
-      ? await params.deps.storage.contentProcessing.loadIndexingWaitStatus(
-          params.requestId,
-        )
-      : await params.deps.storage.contentProcessing.loadWaitStatus(
-          params.requestId,
-        );
-    if (!data) {
-      throw new Error(
-        `Content processing request ${params.requestId} was not found`,
-      );
-    }
-
-    const status = getStageStatus(
-      data as Pick<
-        ContentProcessingRequestRow,
-        | "fetch_status"
-        | "enrichment_status"
-        | "indexing_status"
-        | "auto_tagging_status"
-      >,
-      params.stage,
-    );
-
-    if (status === "completed" || status === "skipped") {
+const waitForStageEffect = (
+  params: StageWaitParams,
+): Effect.Effect<void, unknown> =>
+  Effect.gen(function* () {
+    const { requestId } = params;
+    if (!requestId) {
       return;
     }
 
-    if ("indexing_checkpoint" in data) {
-      const checkpoint = data.indexing_checkpoint as {
-        indexingStartedAt?: unknown;
-        result?: { success?: unknown };
-      } | null;
-      if (
-        status === "running" &&
-        data.indexing_started_at != null &&
-        checkpoint?.indexingStartedAt === data.indexing_started_at &&
-        checkpoint?.result?.success === true
-      ) {
+    const { contentProcessing } = params.deps.storage;
+    const timeoutMs = params.timeoutMs ?? DEFAULT_STAGE_WAIT_TIMEOUT_MS;
+    const pollIntervalMs =
+      params.pollIntervalMs ?? DEFAULT_STAGE_WAIT_POLL_INTERVAL_MS;
+    const deadline = Date.now() + timeoutMs;
+    const waitForCanonicalChunks =
+      params.stage === "indexing" &&
+      params.stopWhenCanonicalChunksReady === true;
+
+    while (true) {
+      const data = yield* Effect.tryPromise({
+        try: () =>
+          waitForCanonicalChunks
+            ? contentProcessing.loadIndexingWaitStatus(requestId)
+            : contentProcessing.loadWaitStatus(requestId),
+        catch: (error) => error,
+      });
+      if (!data) {
+        return yield* Effect.fail(
+          new Error(`Content processing request ${requestId} was not found`),
+        );
+      }
+
+      const status = getStageStatus(
+        data as Pick<
+          ContentProcessingRequestRow,
+          | "fetch_status"
+          | "enrichment_status"
+          | "indexing_status"
+          | "auto_tagging_status"
+        >,
+        params.stage,
+      );
+
+      if (status === "completed" || status === "skipped") {
         return;
       }
-    }
 
-    if (status === "failed" || data.overall_status === "failed") {
-      throw new Error(
-        data.last_error_message ??
-          `Content processing ${params.stage} stage failed`,
-      );
-    }
+      if ("indexing_checkpoint" in data) {
+        const checkpoint = data.indexing_checkpoint as {
+          indexingStartedAt?: unknown;
+          result?: { success?: unknown };
+        } | null;
+        if (
+          status === "running" &&
+          data.indexing_started_at != null &&
+          checkpoint?.indexingStartedAt === data.indexing_started_at &&
+          checkpoint?.result?.success === true
+        ) {
+          return;
+        }
+      }
 
-    if (Date.now() >= deadline) {
-      throw new ContentProcessingPendingError(
-        `Content processing ${params.stage} stage is still pending`,
-        params.requestId,
-        data.current_stage,
-        pollIntervalMs,
-      );
-    }
+      if (status === "failed" || data.overall_status === "failed") {
+        return yield* Effect.fail(
+          new Error(
+            data.last_error_message ??
+              `Content processing ${params.stage} stage failed`,
+          ),
+        );
+      }
 
-    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-  }
+      if (Date.now() >= deadline) {
+        return yield* Effect.fail(
+          new ContentProcessingPendingError(
+            `Content processing ${params.stage} stage is still pending`,
+            requestId,
+            data.current_stage,
+            pollIntervalMs,
+          ),
+        );
+      }
+
+      yield* Effect.sleep(pollIntervalMs);
+    }
+  });
+
+/**
+ * A disposable read passes its request signal, so that the wait ends with the
+ * reader. Accepted work passes no signal and waits to the end.
+ */
+export function waitForContentProcessingStage({
+  signal,
+  ...params
+}: StageWaitParams & { signal?: AbortSignal }): Promise<void> {
+  return runBoundaryEffect(waitForStageEffect(params), { signal });
 }

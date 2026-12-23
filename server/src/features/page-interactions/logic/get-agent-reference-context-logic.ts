@@ -244,6 +244,7 @@ async function getAgentReferenceContext(
             deps,
             requestId: activeRequest.id,
             stage: "enrichment",
+            signal: deps.request.signal,
           });
         }
         const [fullEntity] = await getContentEntities(

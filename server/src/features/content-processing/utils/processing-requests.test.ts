@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { ContentProcessingPendingError } from "../types";
 import {
   failCurrentContentProcessingStage,
@@ -349,6 +350,27 @@ describe("the wait for a stage", () => {
       retryAfterMs: 1,
     });
   });
+
+  test("ends at once when the caller cancels it", async () => {
+    const caller = new AbortController();
+    const storage = createStorage({
+      loadWaitStatus: { indexing_status: "running" },
+    });
+    const waiting = waitForContentProcessingStage({
+      deps: storage.deps,
+      requestId: "request",
+      stage: "indexing",
+      timeoutMs: 100,
+      pollIntervalMs: 60_000,
+      signal: caller.signal,
+    });
+    await Promise.resolve();
+
+    caller.abort();
+
+    await expect(waiting).rejects.toBeInstanceOf(RequestCancelledError);
+    expect(storage.inputsOf("loadWaitStatus")).toHaveLength(1);
+  }, 1_000);
 
   test("ends at the stored chunks of the same indexing run", async () => {
     const running = (indexingStartedAt: string) => ({
