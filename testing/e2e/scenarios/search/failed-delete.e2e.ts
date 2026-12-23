@@ -1,7 +1,7 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { signIn, test } from "../../fixtures.ts";
-import { addCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
+import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 
 // Every delete of a saved page goes through this backend function.
@@ -17,7 +17,7 @@ describe("a delete that fails", () => {
     evidence,
   }) => {
     const account = await accounts.create();
-    const [wikipedia, mdn] = await addCapturedPagesFromTwoDomains(account);
+    const [wikipedia, mdn] = await saveCapturedPagesFromTwoDomains(account);
     const libraryRows = () =>
       backend.rows(account, "user_content_entities", {
         content_id: `eq.${wikipedia.id}`,
