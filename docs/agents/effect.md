@@ -44,7 +44,23 @@ private readonly notesLoad = new CachedLoad<void, Note[]>({
 });
 ```
 
-Preserve shared reads, `LatestRequest` ordering and submitted writes on cleanup.
+### Interruption and submitted writes
+
+`executeTask` runs Effects with the Logic signal. An interruption alone
+restores the previous task fields without an error report. After cleanup,
+the fields return on restart. A Promise callback must check its own signal.
+Returning normally counts as success.
+
+`LatestRequest.start()` cancels the previous request. `CachedLoad` shares a
+pending read per key. Reset discards the read. A merged write cancels the
+current attempt and starts a fresh one. Both helpers forward owner
+cancellation without requiring `AbortSignal.any`.
+
+For a submitted write that must finish after cleanup, protect the write and
+its required cache changes with `Effect.uninterruptible`. Keep the page
+signal out of that request. Check the original signal before any later
+page action. [Keyed saves](keyed-saves.md) already run independently of the
+page signal, including saves still in the queue.
 
 ## Backend
 

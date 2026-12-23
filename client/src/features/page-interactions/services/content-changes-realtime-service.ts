@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
 import { isRealtimeEnabled } from "@/features/core/utils/api-url";
 import {
@@ -31,6 +32,13 @@ const MAX_REMEMBERED_USERS = 8;
 type Session = {
   userId: string;
   onUpdate(update: ContentChangesRealtimeUpdate): void;
+  onJoin: Parameters<
+    ContentChangesRealtimeServiceInterface["start"]
+  >[0]["onJoin"];
+  onLeave: Parameters<
+    ContentChangesRealtimeServiceInterface["start"]
+  >[0]["onLeave"];
+  cancelJoin?: () => void;
   channel?: RealtimeChannel;
   retryId?: ReturnType<typeof globalThis.setTimeout>;
   retryCount: number;
@@ -105,6 +113,8 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     const session: Session = {
       userId: params.userId,
       onUpdate: params.onUpdate,
+      onJoin: params.onJoin,
+      onLeave: params.onLeave,
       retryCount: 0,
       isLive: false,
       // Replays what changed while the client loaded its data or while it
@@ -116,7 +126,7 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     };
     this.session = session;
     session.removeVisibilityListener = this.listenToVisibility(session);
-    void this.join(session);
+    this.join(session);
   }
 
   stop(): void {
@@ -127,6 +137,7 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
       ? (session.hiddenAt ?? Date.now())
       : session.receivedUntil;
     this.rememberReceivedUntil(session.userId, receivedUntil);
+    session.cancelJoin?.();
     session.removeVisibilityListener?.();
     if (session.retryId) globalThis.clearTimeout(session.retryId);
     if (session.batchId) globalThis.clearTimeout(session.batchId);
@@ -147,11 +158,26 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     return this.session === session;
   }
 
+  private removeChannel(
+    channel: RealtimeChannel,
+  ): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () => this.deps.db.removeChannel(channel),
+      catch: (error) => error,
+    }).pipe(Effect.asVoid);
+  }
+
   private leave(session: Session): void {
     const channel = session.channel;
     if (!channel) return;
     session.channel = undefined;
-    void this.deps.db.removeChannel(channel);
+    session.onLeave(this.removeChannel(channel), (error) => {
+      if (!this.isCurrent(session)) return;
+      this.deps.getServices().errorHandling.captureError(error, {
+        context: "content changes Realtime channel removal",
+        errorClass: "yellow",
+      });
+    });
   }
 
   private rejoin(session: Session): void {
@@ -161,7 +187,7 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
       globalThis.clearTimeout(session.retryId);
       session.retryId = undefined;
     }
-    void this.join(session);
+    this.join(session);
   }
 
   // A page that comes back after a while rejoins, so a socket that died in
@@ -201,7 +227,7 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     session.retryCount += 1;
     session.retryId = globalThis.setTimeout(() => {
       session.retryId = undefined;
-      if (this.isCurrent(session)) void this.join(session);
+      if (this.isCurrent(session)) this.join(session);
     }, delay);
   }
 
@@ -237,24 +263,48 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
     return true;
   }
 
-  private async join(session: Session): Promise<void> {
-    try {
-      const realtime = await loadRealtime(this.deps.db);
+  private join(session: Session): void {
+    session.cancelJoin?.();
+    session.cancelJoin = session.onJoin(this.openChannel(session), (error) => {
       if (!this.isCurrent(session)) return;
-      const accessToken = (await getRealtimeSession(this.deps.db))
-        ?.access_token;
-      if (!this.isCurrent(session)) return;
-      if (!accessToken) {
-        throw new Error(
-          "No authenticated session available for the content changes Realtime subscription.",
+      this.leave(session);
+      this.deps.getServices().errorHandling.captureError(error, {
+        context: "content changes Realtime subscription",
+        errorClass: "yellow",
+      });
+      this.scheduleRetry(session);
+    });
+  }
+
+  private openChannel(session: Session): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const realtime = yield* Effect.tryPromise({
+        try: () => loadRealtime(this.deps.db),
+        catch: (error) => error,
+      });
+      const auth = yield* Effect.tryPromise({
+        try: () => getRealtimeSession(this.deps.db),
+        catch: (error) => error,
+      });
+      if (!auth?.access_token || auth.user.id !== session.userId) {
+        return yield* Effect.fail(
+          new Error(
+            "No authenticated session available for the content changes Realtime subscription.",
+          ),
         );
       }
-      await realtime.setAuth(accessToken);
+      yield* Effect.tryPromise({
+        try: () => realtime.setAuth(auth.access_token),
+        catch: (error) => error,
+      });
       if (!this.isCurrent(session) || session.channel) return;
 
       const replaySince = session.receivedUntil - REPLAY_MARGIN_MS;
       const canReplay = Date.now() - replaySince <= REPLAY_WINDOW_MS;
-      if (!canReplay) this.requestResync(session);
+      if (!canReplay) {
+        this.requestResync(session);
+        if (!this.isCurrent(session)) return;
+      }
       const channel = realtime.channel(TOPIC_PREFIX + session.userId, {
         config: {
           private: true,
@@ -270,6 +320,7 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
             : {}),
         },
       });
+      session.channel = channel;
       let replayedCount = 0;
       channel.on("broadcast", { event: CHANGE_EVENT }, (message) => {
         if (!this.isCurrent(session) || session.channel !== channel) {
@@ -303,7 +354,6 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
         this.queueEntityIds(session, parsed.entityIds);
       });
 
-      session.channel = channel;
       channel.subscribe((status, error) => {
         if (!this.isCurrent(session) || session.channel !== channel) {
           return;
@@ -338,14 +388,6 @@ export class ContentChangesRealtimeService implements ContentChangesRealtimeServ
           );
         this.scheduleRetry(session);
       });
-    } catch (error) {
-      this.deps.getServices().errorHandling.captureError(error, {
-        context: "content changes Realtime subscription",
-        errorClass: "yellow",
-      });
-      if (!this.isCurrent(session)) return;
-      this.leave(session);
-      this.scheduleRetry(session);
-    }
+    });
   }
 }

@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reportableFailure } from "@app/common/features/error-handling/utils/failure-report";
+import {
+  AccountChangedError,
+  isAccountChangedError,
+} from "@/features/core/utils/require-current-account";
+import { getRpcAbortError, isAbortError } from "../web-extension-rpc";
 import type { RpcRequest, RpcResponse } from "../../types";
 import {
   installFakeChromeRuntime,
@@ -388,6 +394,42 @@ describe("WebExtensionRpcTransport cancellation", () => {
 });
 
 describe("WebExtensionRpcTransport server", () => {
+  it.each([
+    getRpcAbortError(),
+    new DOMException("The operation timed out.", "TimeoutError"),
+    new AccountChangedError(),
+  ])(
+    "preserves the caller's error checks across a port ($name)",
+    async (original) => {
+      const { transport, connections, onError } = setup();
+      const server = new WebExtensionRpcTransport({});
+      server.register("auth", {
+        getCurrentUser() {
+          throw original;
+        },
+      });
+      const result = outcomeOf(transport.call("auth", "getCurrentUser", []));
+      await flush();
+      expect(result.error).toBeInstanceOf(Error);
+      expect(result.error).not.toBe(original);
+      expect(result.error).toMatchObject({ message: original.message });
+      expect(isAbortError(result.error)).toBe(isAbortError(original));
+      expect(isAccountChangedError(result.error)).toBe(
+        isAccountChangedError(original),
+      );
+      expect(reportableFailure(result.error)?.kind).toBe(
+        reportableFailure(original)?.kind,
+      );
+      expect(onError).toHaveBeenCalledExactlyOnceWith(result.error, {
+        moduleName: "auth",
+        methodName: "getCurrentUser",
+      });
+      expect(connections[0].isClosed()).toBe(true);
+      server.destroy();
+      transport.destroy();
+    },
+  );
+
   it("gives the method the calling tab and a signal that ends with the port", async () => {
     const { transport, connections } = setup({}, { callingTabId: 42 });
     const contexts: { callingTabId?: number; signal: AbortSignal }[] = [];

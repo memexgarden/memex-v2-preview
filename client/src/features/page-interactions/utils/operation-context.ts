@@ -17,6 +17,7 @@ export interface PageInteractionsBackgroundDeps extends BackgroundModuleDeps {
 /** What an operation of the page-interactions Background Logic receives. */
 export interface OperationContext {
   deps: PageInteractionsBackgroundDeps;
+  getRunSignal: () => AbortSignal;
   events: { emitDetached(event: PageInteractionsEvent): void };
   /** The tab of the current RPC call. Read it when the operation starts. */
   getCallingTabId: () => number | undefined;
