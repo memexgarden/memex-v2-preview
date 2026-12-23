@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { BlogBackgroundRemoteInterface } from "../background";
-import type { BlogPost } from "../storage";
+import type { BlogBackgroundRemoteInterface } from "../logic/types";
+import type { BlogPost } from "@app/common/features/blog/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 
 type BlogPostPageLogicProps = {

@@ -5,14 +5,14 @@ import type { FC } from "react";
 import { useParams } from "react-router-dom";
 import { SEOMeta } from "@/features/core/ui/website-seo";
 import { createBreadcrumbSchema } from "@/features/core/utils/website/seo-schemas";
-import type { BlogPost } from "../storage";
-import type { BlogBackgroundRemoteInterface } from "../background";
+import type { BlogPost } from "@app/common/features/blog/types";
+import type { BlogBackgroundRemoteInterface } from "../logic/types";
 import {
   getWebsiteUrl,
   SHARED_OG_IMAGE_URLS,
 } from "@/features/core/utils/website/site-config";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { BlogPostPageLogic } from "./logic";
+import { BlogPostPageLogic } from "./blog-post-page-logic";
 export const BlogPostPage: FC<{
   background: BlogBackgroundRemoteInterface;
   errorHandling: ConstructorParameters<
