@@ -4,10 +4,6 @@ import {
   type SharedLinkUrlMode,
 } from "@app/common/features/core/utils/content/shared-link-url";
 import { ANONYMOUS_LANDING_DEMO_QUERY_PARAM } from "@app/common/features/demo-mode/types";
-import {
-  LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-  LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
-} from "./website/features/landing-demo-toast/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {
@@ -30,6 +26,8 @@ type ReadRouteLogicInputs = {
 
 interface ReadRouteDeps {
   initialInputs: ReadRouteLogicInputs;
+  /** Query parameters of the host page that stay when the route id changes. */
+  hostQueryParams: readonly string[];
   loadImportUrlToLibrary(): Promise<{
     importUrlToLibrary(params: {
       url: string;
@@ -256,8 +254,7 @@ export class ReadRouteLogic extends Logic<
     const currentParams = new URLSearchParams(locationSearch);
     for (const key of [
       ANONYMOUS_LANDING_DEMO_QUERY_PARAM,
-      LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-      LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
+      ...this.deps.hostQueryParams,
     ]) {
       const value = currentParams.get(key);
       if (value != null) {

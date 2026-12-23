@@ -1,0 +1,90 @@
+import type { ComponentType, FC, ReactNode } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import {
+  buildSharedAskPath,
+  getViewerToolModeForSharedLinkMode,
+  type SharedLinkUrlTarget,
+} from "@app/common/features/core/utils/content/shared-link-url";
+import { useLogic } from "@/features/core/logic/use-logic";
+import type { ViewerPageProps } from "./page";
+import { ReadRouteLogic } from "./read-route-logic";
+
+const loadImportUrlToLibrary = () => import("../utils/import-url-to-library");
+
+export const ReadRouteContent: FC<{
+  context: OptionsContextType;
+  target: Extract<
+    SharedLinkUrlTarget,
+    {
+      kind: "content" | "externalUrl";
+    }
+  >;
+  onLastBack?: () => void;
+  ContentViewerPage: ComponentType<Omit<ViewerPageProps, "pageBridgeRuntime">>;
+  loadingFallback: ReactNode;
+  hostQueryParams: readonly string[];
+}> = ({
+  context,
+  target,
+  onLastBack,
+  ContentViewerPage,
+  loadingFallback,
+  hostQueryParams,
+}) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const targetKind = target.kind;
+  const readRouteInputs: ConstructorParameters<
+    typeof ReadRouteLogic
+  >[0]["initialInputs"] = {
+    targetKind,
+    targetContentId: target.kind === "content" ? target.contentId : undefined,
+    targetUrl: target.kind === "externalUrl" ? target.url : undefined,
+    targetMode: target.mode,
+    targetInviteToken: target.inviteToken,
+    targetSharedResourceId:
+      target.kind === "content" ? target.sharedResourceId : undefined,
+    pageInteractions: context.bgModules.pageInteractions,
+    search: context.bgModules.search,
+    locationSearch: location.search,
+    navigate,
+  };
+  const { logic: readRouteLogic, state: readRouteState } = useLogic({
+    LogicClass: ReadRouteLogic,
+    deps: { loadImportUrlToLibrary, hostQueryParams },
+    inputs: readRouteInputs,
+  });
+  const { resolution } = readRouteState;
+  if (!resolution) {
+    return loadingFallback;
+  }
+  if (resolution.kind === "ask") {
+    return (
+      <Navigate
+        to={buildSharedAskPath({
+          threadContentEntityId: resolution.threadContentEntityId,
+        })}
+        replace={true}
+      />
+    );
+  }
+  return (
+    <ContentViewerPage
+      context={context}
+      onLastBack={onLastBack}
+      routeContentId={resolution.contentId}
+      routeUrl={resolution.url}
+      routeSelectorId={resolution.selectorId}
+      routeMode={resolution.mode}
+      publicNoteId={resolution.publicNoteId}
+      sharedPublicToken={resolution.inviteToken}
+      sharedResourceId={resolution.sharedResourceId}
+      isRouteUrlImportManaged={targetKind === "externalUrl"}
+      sharedToolMode={
+        getViewerToolModeForSharedLinkMode(resolution.mode) ?? undefined
+      }
+      onSavedContentEntityId={readRouteLogic.handleSavedContentEntityId}
+    />
+  );
+};

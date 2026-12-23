@@ -12,7 +12,7 @@ import { BackgroundSentryErrorHandlingService } from "@/features/error-handling/
 
 import { shouldRunDashboardBoot } from "./dashboard-boot-route";
 import { getDashboardRouteBoot } from "./web-app-boot-state";
-import type { WebsiteBootResult } from "./website-entry-logic";
+import type { WebsiteBootResult } from "./website-context-logic";
 
 const websiteSetupErrors = new BackgroundSentryErrorHandlingService({
   logger: new ConsoleLoggerService({ minLevel: "debug" }),
