@@ -1,3 +1,4 @@
+import type { Scope } from "effect";
 import { validateApiKey } from "../../subscription-auth/utils/validate-api-key";
 import type { handleExecutionRequest } from "../../provider-execution/handlers/execution-routes";
 import { createLoginBridges } from "../../subscription-auth/adapters/login-bridges";
@@ -49,7 +50,10 @@ import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storag
 import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
 
 /** Constructs the Services, Storage and Logic of the provider runtime, once per process. */
-export function createProviderRuntime(env: ProviderRuntimeEnv) {
+export function createProviderRuntime(
+  env: ProviderRuntimeEnv,
+  options: { processScope?: Scope.Scope } = {},
+) {
   const db = createClient(env.apiUrl, env.serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: withMemexApiRequests(fetch, [env.apiUrl]) },
@@ -127,6 +131,7 @@ export function createProviderRuntime(env: ProviderRuntimeEnv) {
     env.memexMcpUrl,
     credentials,
     executionCapacity,
+    options.processScope,
   );
   const taskPreferences = new TaskPreferenceLogic({ storage });
   const taskSelection = new TaskSelectionLogic({
@@ -263,6 +268,7 @@ export function createProviderRuntime(env: ProviderRuntimeEnv) {
         executionRequests,
         eventPublisher,
         storage,
+        processScope: options.processScope,
       }),
   };
 

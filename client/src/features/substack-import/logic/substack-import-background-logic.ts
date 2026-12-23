@@ -56,11 +56,12 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
   SubstackImportBackgroundEvent,
   SubstackImportBackgroundRemoteInterface
 > {
-  remoteInterface: SubstackImportBackgroundRemoteInterface = {
-    events: this.events,
-    getStatus: () => this.getStatus(),
-    importFromUrl: (input) => this.importFromUrl(input),
-  };
+  remoteInterface: SubstackImportBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      events: this.events,
+      getStatus: this.getStatus,
+      importFromUrl: this.importFromUrl,
+    });
 
   constructor(deps: SubstackImportBackgroundDeps) {
     super({

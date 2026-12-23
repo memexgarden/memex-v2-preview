@@ -14,7 +14,7 @@ export interface CloudFunctionServiceInterface {
     functionName: string,
     body: unknown,
     options?: { headers?: Record<string, string> },
-  ): Promise<unknown>;
+  ): Effect.Effect<unknown, unknown>;
   callInternal<Output = unknown>(
     options: InternalCallCloudFunctionOptions,
   ): Promise<Output>;

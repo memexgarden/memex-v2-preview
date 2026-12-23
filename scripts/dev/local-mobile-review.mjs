@@ -18,6 +18,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { primaryCheckoutProgramCache } from "../../testing/e2e/scripts/primary-checkout.mjs";
 import {
   checkShareReceptorPaths,
   formatShareReceptorViolations,
@@ -58,28 +59,6 @@ const agentDeviceBin = path.join(repoRoot, "node_modules/.bin/agent-device");
 
 function log(line) {
   console.log(`[local-mobile-review] ${line}`);
-}
-
-function primaryCheckoutProgramCacheHint() {
-  if (existsSync(path.join(repoRoot, ".cache/native-backend/programs"))) {
-    return null;
-  }
-  try {
-    const first = execFileSync(
-      "git",
-      ["worktree", "list", "--porcelain", "-z"],
-      { cwd: repoRoot, encoding: "utf8" },
-    )
-      .split("\0")[0]
-      ?.slice("worktree ".length);
-    if (first) {
-      const candidate = path.join(first, ".cache/native-backend/programs");
-      if (existsSync(candidate)) return candidate;
-    }
-  } catch {
-    // Ignore worktree lookup errors.
-  }
-  return null;
 }
 
 async function isNamespaceReachable(baseUrl) {
@@ -275,7 +254,7 @@ async function main() {
       process.env.MEMEX_MOBILE_REVIEW_IOS_DEVICE_ID?.trim() ||
       process.env.E2E_MOBILE_DEVICE_ID?.trim(),
     isMacOs: process.platform === "darwin",
-    primaryProgramCacheHint: primaryCheckoutProgramCacheHint(),
+    primaryProgramCacheHint: primaryCheckoutProgramCache(repoRoot),
   });
   if (prereqErrors.length > 0) {
     console.error(

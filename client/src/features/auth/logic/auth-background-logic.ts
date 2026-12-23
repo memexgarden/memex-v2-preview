@@ -164,7 +164,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   }
   markCurrentUserFeaturebaseSignedUp = async (): Promise<UserDoc | null> =>
     markCurrentUserFeaturebaseSignedUp(this.operationContext());
-  remoteInterface: AuthBackgroundRemoteInterface = {
+  remoteInterface: AuthBackgroundRemoteInterface = this.createRemoteInterface({
     getCurrentAuthUser: this.getCurrentAuthUser,
     hydrateCurrentUserProfile: this.hydrateCurrentUserProfile,
     hydrateCurrentUserBootBundle: this.hydrateCurrentUserBootBundle,
@@ -208,23 +208,19 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     waitForSync: this.waitForSync,
     resolveTwitterBotDashboardViewer: this.resolveTwitterBotDashboardViewer,
     claimTwitterBotAccount: this.claimTwitterBotAccount,
-    storeTwitterClaimDashboardNotice:
-      this.storeTwitterClaimDashboardNotice.bind(this),
-    consumeTwitterClaimDashboardNotice:
-      this.consumeTwitterClaimDashboardNotice.bind(this),
-    preflightSelfServeMigration: this.preflightSelfServeMigration.bind(this),
-    startSelfServeMigration: this.startSelfServeMigration.bind(this),
-    getSelfServeMigrationStatus: this.getSelfServeMigrationStatus.bind(this),
-    dismissSelfServeMigration: this.dismissSelfServeMigration.bind(this),
-    storeXSyncConnectProviderToken:
-      this.storeXSyncConnectProviderToken.bind(this),
+    storeTwitterClaimDashboardNotice: this.storeTwitterClaimDashboardNotice,
+    consumeTwitterClaimDashboardNotice: this.consumeTwitterClaimDashboardNotice,
+    preflightSelfServeMigration: this.preflightSelfServeMigration,
+    startSelfServeMigration: this.startSelfServeMigration,
+    getSelfServeMigrationStatus: this.getSelfServeMigrationStatus,
+    dismissSelfServeMigration: this.dismissSelfServeMigration,
+    storeXSyncConnectProviderToken: this.storeXSyncConnectProviderToken,
     storeXSyncConnectProviderTokenFromUrl:
-      this.storeXSyncConnectProviderTokenFromUrl.bind(this),
-    startXSyncConnect: this.startXSyncConnect.bind(this),
-    consumeXSyncConnectProviderToken:
-      this.consumeXSyncConnectProviderToken.bind(this),
+      this.storeXSyncConnectProviderTokenFromUrl,
+    startXSyncConnect: this.startXSyncConnect,
+    consumeXSyncConnectProviderToken: this.consumeXSyncConnectProviderToken,
     events: this.events,
-  };
+  });
   async waitForSync() {
     await (this.plugins.authSession.initialLinkRun ?? Promise.resolve());
   }
