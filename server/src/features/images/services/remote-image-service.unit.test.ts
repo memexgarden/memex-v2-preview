@@ -104,6 +104,21 @@ describe("RemoteImageService", () => {
     expect(errors).toEqual([]);
   });
 
+  it("interrupts without logging when the download signal is aborted", async () => {
+    const { logger, errors } = createLogger();
+    const outbound = new SafeOutboundRequestService(vi.fn(), PUBLIC_DNS);
+    const service = new RemoteImageService({ outbound, logger });
+    const exit = await Effect.runPromiseExit(
+      service.downloadAsBase64Effect("https://example.com/slow.png", {
+        signal: AbortSignal.abort(),
+      }),
+    );
+    expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(
+      true,
+    );
+    expect(errors).toEqual([]);
+  });
+
   it("returns undefined and logs on non-raster or HTTP error responses", async () => {
     const fetchMock = vi
       .fn<typeof globalThis.fetch>()

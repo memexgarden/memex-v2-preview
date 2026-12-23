@@ -81,6 +81,7 @@ export class RemoteImageService implements RemoteImageServiceInterface {
         mimeType: contentType,
       })),
       Effect.catch((error) => {
+        if (options?.signal?.aborted) return Effect.interrupt;
         this.deps.logger.error("Failed to download image", { error });
         return Effect.succeed(undefined);
       }),
