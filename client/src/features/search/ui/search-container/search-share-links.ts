@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SearchLogicCore } from "./search-logic-core";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
@@ -129,27 +129,34 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     await loadPromise;
   };
 
-  const fetchSharedSearchLinks = (): Effect.Effect<void, Error> =>
+  /** Reads for the signed-in user, and reads again when the account changes during the read. */
+  const readForCurrentUser = <A>(
+    read: (signal: AbortSignal) => Promise<A>,
+    failureMessage: string,
+  ): Effect.Effect<A, Error> =>
     Effect.gen(function* () {
-      const { globalLogic, bgModules } = ctx.deps;
+      const { globalLogic } = ctx.deps;
       const userId = globalLogic.state.user?.id;
-      const { links } = yield* cacheRead((signal) =>
-        bgModules.search.listSharedSearchLinks(
+      const result = yield* Effect.result(cacheRead(read));
+      if (userId !== globalLogic.state.user?.id) {
+        return yield* readForCurrentUser(read, failureMessage);
+      }
+      if (Result.isSuccess(result)) return result.success;
+      const error = result.failure;
+      return yield* Effect.fail(
+        error instanceof Error ? error : new Error(failureMessage),
+      );
+    });
+
+  const fetchSharedSearchLinks = (): Effect.Effect<void, Error> =>
+    readForCurrentUser(
+      (signal) =>
+        ctx.deps.bgModules.search.listSharedSearchLinks(
           { accessMode: "public_link" },
           { signal },
         ),
-      ).pipe(
-        Effect.mapError((error) =>
-          error instanceof Error
-            ? error
-            : new Error("Failed to load shared links"),
-        ),
-      );
-      if (userId !== globalLogic.state.user?.id) {
-        return yield* fetchSharedSearchLinks();
-      }
-      ctx.setState({ sharedLinks: links });
-    });
+      "Failed to load shared links",
+    ).pipe(Effect.map(({ links }) => ctx.setState({ sharedLinks: links })));
 
   const createSharedSearchLink = async () => {
     await ctx.executeTask("shareCreation", () =>
@@ -330,19 +337,11 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
         return;
       }
 
-      const userId = globalLogic.state.user?.id;
-      const { links } = yield* cacheRead((signal) =>
-        bgModules.search.listVisitedSharedSearchLinks({}, { signal }),
-      ).pipe(
-        Effect.mapError((error) =>
-          error instanceof Error
-            ? error
-            : new Error("Failed to load visited shared links"),
-        ),
+      const { links } = yield* readForCurrentUser(
+        (signal) =>
+          bgModules.search.listVisitedSharedSearchLinks({}, { signal }),
+        "Failed to load visited shared links",
       );
-      if (userId !== globalLogic.state.user?.id) {
-        return yield* fetchVisitedSharedSearchLinks();
-      }
       ctx.setState({ visitedSharedLinks: links });
       globalLogic.setVisitedSharedLinks(links);
     });
