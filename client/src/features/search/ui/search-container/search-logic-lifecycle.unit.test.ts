@@ -8,6 +8,13 @@ import {
   startDashboard,
 } from "./test-search-logic";
 
+const contextsOf = (
+  errors: Awaited<ReturnType<typeof startDashboard>>["errors"],
+) =>
+  errors.flatMap((event) =>
+    event.type === "captureError" ? [event.options?.context] : [],
+  );
+
 describe("SearchLogic writes that finish after cleanup", () => {
   it("shows the red error of a failed delete that ends after cleanup", async () => {
     const deletion = deferred();
@@ -28,6 +35,132 @@ describe("SearchLogic writes that finish after cleanup", () => {
     expect(shownErrors).toEqual([
       expect.objectContaining({ type: "showError", errorCategory: "red" }),
     ]);
+  });
+
+  it("reports a visited link removal that fails after cleanup one time", async () => {
+    const removal = deferred();
+    const { logic, errors, shownErrors, settle } = await startDashboard({
+      answers: {
+        "search.deleteVisitedSharedSearchLink": () => removal.promise,
+      },
+    });
+    logic.plugins.confirmation.mountDialog();
+
+    const finished = logic.deleteVisitedSharedSearchLink({
+      sharedResourceId: "123e4567-e89b-42d3-a456-426614174000",
+    } as never);
+    logic.plugins.confirmation.confirm();
+    await settle();
+    await logic.cleanup();
+    removal.reject(new Error("Server unavailable"));
+    await finished;
+    await settle();
+
+    expect(contextsOf(errors)).toEqual([
+      "search-visited-shared-link-removal-failed",
+    ]);
+    expect(shownErrors).toEqual([
+      {
+        type: "showError",
+        errorCategory: "red",
+        message: "Server unavailable",
+      },
+    ]);
+  });
+
+  it("shows a failed visited link removal beside the open list only", async () => {
+    const { logic, errors, shownErrors, settle } = await startDashboard({
+      answers: {
+        "search.deleteVisitedSharedSearchLink": () =>
+          Promise.reject(new Error("Server unavailable")),
+      },
+    });
+    logic.plugins.confirmation.mountDialog();
+
+    const finished = logic.deleteVisitedSharedSearchLink({
+      sharedResourceId: "123e4567-e89b-42d3-a456-426614174000",
+    } as never);
+    logic.plugins.confirmation.confirm();
+    await finished;
+    await settle();
+
+    expect(logic.state).toMatchObject({
+      visitedSharedLinksLoadError: "Server unavailable",
+      deletingVisitedSharedResourceId: null,
+    });
+    expect(contextsOf(errors)).toEqual([
+      "search-visited-shared-link-removal-failed",
+    ]);
+    expect(shownErrors).toEqual([]);
+  });
+
+  it("reports a page that fails to open for annotating after cleanup one time", async () => {
+    const opening = deferred();
+    const { logic, services, errors, shownErrors, settle } =
+      await startDashboard({
+        answers: {
+          "pageInteractions.openPageWithSidebar": () => opening.promise,
+        },
+      });
+    vi.spyOn(services.webExtension, "hasRuntimeId").mockReturnValue(true);
+
+    const finished = logic.annotateResult(fixtureResults[0]);
+    await settle();
+    await logic.cleanup();
+    opening.reject(new Error("The tab could not open"));
+    await finished;
+    await settle();
+
+    expect(contextsOf(errors)).toEqual(["search:annotate-result-failed"]);
+    expect(shownErrors).toEqual([
+      expect.objectContaining({ type: "showError", errorCategory: "red" }),
+    ]);
+  });
+
+  it("reports search preferences that fail to save after cleanup one time", async () => {
+    const save = deferred();
+    const { logic, errors, shownErrors, callsTo, settle } =
+      await startDashboard({
+        answers: { "dashboard.persistStateCachePatch": () => save.promise },
+      });
+    expect(callsTo("dashboard", "persistStateCachePatch")).toEqual([]);
+
+    logic.toggleFilters();
+    await settle();
+    expect(callsTo("dashboard", "persistStateCachePatch")).toHaveLength(1);
+    await logic.cleanup();
+    save.reject(new Error("Storage is full"));
+    await settle();
+
+    expect(contextsOf(errors)).toEqual([
+      "search-dashboard-preferences-save-failed",
+    ]);
+    expect(shownErrors).toHaveLength(1);
+  });
+
+  it("reports a failed URL retry that ends after cleanup one time", async () => {
+    const retry = deferred();
+    const { logic, errors, callsTo, settle } = await startDashboard({
+      answers: {
+        "pageInteractions.retryFailedUrlInboxEntry": () => retry.promise,
+      },
+    });
+    const loads = callsTo("pageInteractions", "listFailedUrlInboxEntries");
+
+    const finished = logic.retryFailedUrlInboxEntry({
+      id: "123e4567-e89b-42d3-a456-426614174000",
+      url: fixtureResults[0].url ?? "",
+    });
+    await settle();
+    await logic.cleanup();
+    retry.reject(new Error("Server unavailable"));
+    await expect(finished).rejects.toThrow("Server unavailable");
+    await settle();
+
+    expect(contextsOf(errors)).toEqual(["failed-url-inbox-retry"]);
+    expect(
+      callsTo("pageInteractions", "listFailedUrlInboxEntries"),
+    ).toHaveLength(loads.length);
   });
 
   it("imports a mobile share once when the page closes during its removal", async () => {

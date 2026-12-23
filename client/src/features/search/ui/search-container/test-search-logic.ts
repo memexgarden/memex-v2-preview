@@ -330,6 +330,7 @@ export async function createSearchLogicHarness(options?: {
 
   return {
     logic,
+    services,
     globalLogic,
     inputs,
     logger,
