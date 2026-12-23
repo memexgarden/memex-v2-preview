@@ -310,8 +310,30 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     includeNotes?: boolean;
     includeNamedEntities?: boolean;
   }): Promise<SearchResultsRelatedContent> {
-    const { auth } = this.deps.services;
     const storage = this.deps.storage.pageInteractions;
+    const empty = createEmptySearchResultsRelatedContent();
+    return this.readForUser(
+      async (user) =>
+        params.results.length === 0
+          ? empty
+          : loadSearchResultsRelatedContent({
+              ...params,
+              storage,
+              userId: user.uid,
+            }),
+      empty,
+    );
+  }
+
+  /**
+   * Runs one read for the signed-in user and stops when the caller cancels
+   * it. Without a user the result is `signedOut`.
+   */
+  private readForUser<Value>(
+    read: (user: { uid: string }, signal: AbortSignal) => Promise<Value>,
+    signedOut: Value,
+  ): Promise<Value> {
+    const { auth } = this.deps.services;
     return this.withRpcReadSignal((signal) =>
       runRpcRead(
         Effect.gen(function* () {
@@ -319,15 +341,9 @@ export class SearchBackgroundLogic extends LogicWithRPC<
             try: () => auth.getCurrentUser(),
             catch: (error) => error,
           });
-          if (!user || params.results.length === 0)
-            return createEmptySearchResultsRelatedContent();
+          if (!user) return signedOut;
           return yield* Effect.tryPromise({
-            try: () =>
-              loadSearchResultsRelatedContent({
-                ...params,
-                storage,
-                userId: user.uid,
-              }),
+            try: () => read(user, signal),
             catch: (error) => error,
           });
         }),
@@ -341,17 +357,19 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     limit?: number;
     cursor?: NamedEntityFilterCursor;
   }) {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return { options: [], hasMore: false };
-    }
-    return this.deps.services.cloudFunctions.callFunction(
-      "search-named-entity-filter-options",
-      {
-        query: params.query,
-        limit: params.limit,
-        cursor: params.cursor,
-      },
+    const { cloudFunctions } = this.deps.services;
+    return this.readForUser(
+      (_user, signal) =>
+        cloudFunctions.callFunction(
+          "search-named-entity-filter-options",
+          {
+            query: params.query,
+            limit: params.limit,
+            cursor: params.cursor,
+          },
+          { signal },
+        ),
+      { options: [], hasMore: false },
     );
   }
 
@@ -360,16 +378,17 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     limit?: number;
     offset?: number;
   }) {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return [];
-    }
-    return this.deps.storage.pageInteractions.getWebDomainFilterOptions({
-      user_id: user.uid,
-      query: params.query,
-      limit: params.limit,
-      offset: params.offset,
-    });
+    const { pageInteractions } = this.deps.storage;
+    return this.readForUser(
+      (user) =>
+        pageInteractions.getWebDomainFilterOptions({
+          user_id: user.uid,
+          query: params.query,
+          limit: params.limit,
+          offset: params.offset,
+        }),
+      [],
+    );
   }
 
   async submitNamedEntityFeedback(params: {
@@ -413,27 +432,16 @@ export class SearchBackgroundLogic extends LogicWithRPC<
       return {};
     }
 
-    const { auth } = this.deps.services;
     const storage = this.deps.storage.pageInteractions;
-    return this.withRpcReadSignal((signal) =>
-      runRpcRead(
-        Effect.gen(function* () {
-          const user = yield* Effect.tryPromise({
-            try: () => auth.getCurrentUser(),
-            catch: (error) => error,
-          });
-          if (!user || params.results.length === 0) return {};
-          return yield* Effect.tryPromise({
-            try: () =>
-              storage.loadSearchResultNotePresence({
-                results: params.results,
-                user_id: user.uid,
-              }),
-            catch: (error) => error,
-          });
-        }),
-        signal,
-      ),
+    return this.readForUser<SearchResultNotePresenceResult>(
+      async (user) =>
+        params.results.length === 0
+          ? {}
+          : storage.loadSearchResultNotePresence({
+              results: params.results,
+              user_id: user.uid,
+            }),
+      {},
     );
   }
 
