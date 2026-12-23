@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ViewListItem } from "@app/common/features/views/types";
 import type {
@@ -17,7 +18,7 @@ export interface ViewsRouteOperationCore {
   setState: (updates: Partial<ViewsRouteState>) => void;
   executeTask: (
     name: TaskName<ViewsRouteState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
   /** Runs a write after the earlier writes; a closed route still finishes it. */
   runQueuedMutation: (

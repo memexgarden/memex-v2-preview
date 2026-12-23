@@ -162,6 +162,7 @@ export async function setupViewsRouteLogicTest(options?: {
 
   return {
     logic,
+    globalReader: deps.globalReader,
     capturedErrors,
     emitted,
     copied,
