@@ -1,7 +1,10 @@
+import { Effect } from "effect";
 import type {
   OpenRouterBillingCredential,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import type { SubscriptionCredentialLease } from "../types";
 import { Logic } from "@app/common/features/core/logic/logic";
@@ -108,38 +111,77 @@ export class ProviderConnectionsLogic extends Logic<
     return { connection, created: true };
   }
 
-  async discoverModels(params: {
+  discoverModels(params: {
     userId: string;
     connectionId: string;
+    signal: AbortSignal;
   }): Promise<AiRuntimeModel[]> {
-    const stored = await this.deps.storage.getConnectionCredential(
-      params.userId,
-      params.connectionId,
-    );
-    const refreshableSubscription =
-      stored.connection.authMode === "subscription" &&
-      (stored.connection.provider === "codex" ||
-        stored.connection.provider === "claude" ||
-        stored.connection.provider === "muse");
-    if (!refreshableSubscription) return this.deps.listModels(stored);
-    const lease = await this.deps.acquireCredentials(params);
-    try {
-      try {
-        return await this.deps.listModels({
+    return runRuntimeEffect(this.discoverModelsEffect(params));
+  }
+
+  private discoverModelsEffect(params: {
+    userId: string;
+    connectionId: string;
+    signal: AbortSignal;
+  }): Effect.Effect<AiRuntimeModel[], unknown> {
+    const { userId, connectionId, signal } = params;
+    return Effect.gen({ self: this }, function* () {
+      const stored = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.storage.getConnectionCredential(userId, connectionId),
+        catch: (error) => error,
+      });
+      const refreshableSubscription =
+        stored.connection.authMode === "subscription" &&
+        (stored.connection.provider === "codex" ||
+          stored.connection.provider === "claude" ||
+          stored.connection.provider === "muse");
+      if (!refreshableSubscription) {
+        return yield* Effect.tryPromise({
+          try: () => this.deps.listModels({ ...stored, signal }),
+          catch: (error) => error,
+        });
+      }
+      return yield* Effect.acquireUseRelease(
+        Effect.tryPromise({
+          try: () => this.deps.acquireCredentials({ userId, connectionId }),
+          catch: (error) => error,
+        }),
+        (lease) => this.listLeasedModels(lease, signal),
+        (lease) =>
+          Effect.tryPromise({
+            try: () => lease.close(),
+            catch: (error) => error,
+          }),
+      );
+    });
+  }
+
+  private listLeasedModels(
+    lease: SubscriptionCredentialLease,
+    signal: AbortSignal,
+  ): Effect.Effect<AiRuntimeModel[], unknown> {
+    return Effect.tryPromise({
+      try: () =>
+        this.deps.listModels({
           connection: lease.connection,
           credential: lease.credential,
           nativeHome: lease.path,
-          signal: lease.signal,
-        });
-      } catch (error) {
-        // Keep newly rotated credentials even when a later provider call fails.
-        await lease.flush();
-        if (subscriptionAuthenticationFailure(error))
-          await lease.requireReauthentication();
-        throw error;
-      }
-    } finally {
-      await lease.close();
-    }
+          signal: combineSignals(signal, lease.signal),
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.tryPromise({
+          try: async () => {
+            // Keep newly rotated credentials even when a later provider call fails.
+            await lease.flush();
+            if (subscriptionAuthenticationFailure(error))
+              await lease.requireReauthentication();
+          },
+          catch: (reason) => reason,
+        }),
+      ),
+    );
   }
 }

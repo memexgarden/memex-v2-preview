@@ -262,7 +262,7 @@ async function shutdown(): Promise<void> {
             server.close(() => resolve());
           })
         : Promise.resolve();
-      modelCatalogRefresh.stop();
+      const discoveriesEnded = modelCatalogRefresh.stop();
       subscriptionKeepAlive.stop();
       subscriptionAuth.shutdown();
       credentials.shutdown();
@@ -270,6 +270,7 @@ async function shutdown(): Promise<void> {
       yield* Effect.all(
         [
           executionCoordinator.shutdown().pipe(Effect.ignore),
+          Effect.promise(() => discoveriesEnded),
           ...Array.from(pendingRequests, (pending) =>
             Effect.promise(() => pending).pipe(Effect.ignore),
           ),
