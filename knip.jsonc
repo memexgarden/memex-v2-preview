@@ -20,6 +20,8 @@
   ],
   "workspaces": {
     ".": {
+      // `scripts/checks/check-ui.mjs` gives the second configuration to oxlint.
+      "oxlint": [".oxlintrc.json", "scripts/checks/ui.oxlintrc.json"],
       "entry": [
         "e2e*.config.ts",
         "testing/e2e/*.config.ts",
@@ -119,6 +121,9 @@
     },
     "common": {},
     "server": {
+      // Private operator scripts, which are not in this repository, run in this
+      // package and import it.
+      "ignoreDependencies": ["google-auth-library"],
       "entry": [
         "functions/*/index.ts",
         "launcher/core.mjs",
