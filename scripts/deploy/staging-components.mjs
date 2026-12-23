@@ -114,7 +114,7 @@ export const COMPONENT_SPECS = {
       "client/touchpoints/self-hosting/runtime-dependencies/package.json",
       "scripts/build-tools/build-edge-functions.mjs",
       "scripts/build-tools/generate-self-hosted-function-options.mjs",
-      "scripts/deploy/compile-railway-function-snapshot.mjs",
+      "scripts/deploy/stage-compiled-functions.mjs",
       "scripts/edge-functions",
       "scripts/deploy/build-staging-artifacts.mjs",
       "scripts/deploy/build-staging-functions.mjs",
