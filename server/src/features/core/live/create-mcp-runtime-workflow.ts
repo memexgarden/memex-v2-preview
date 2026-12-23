@@ -1,4 +1,5 @@
 import { AgentActionDiscoveryLogic } from "~/features/agent-actions/logic/agent-action-discovery-logic";
+import { isAgentReadAction } from "~/features/agent-actions/utils/agent-read-actions";
 import { runAgentAction } from "./run-agent-action";
 import { McpClientSourcesLogic } from "~/features/mcp-server/logic/mcp-client-sources-logic";
 import { resolveAuthenticatedRequestUser } from "~/features/mcp-server/utils/oauth";
@@ -51,6 +52,7 @@ export function createMcpRuntimeWorkflow({
         language,
       ),
     isFeatureEnabledForUser,
+    isReadAction: isAgentReadAction,
     listActiveClientSourcesForUser: (userId) =>
       mcpClientSources.listActiveClientSourcesForUser(userId),
     listSharedLibraryEntryLinks,
