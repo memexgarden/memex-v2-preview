@@ -161,12 +161,13 @@ export class ProfileCardLogic extends Logic<
       return;
     }
 
+    const { signal } = this;
     const requestId = ++this.profileLoadRequestId;
     this.setState({ loadState: "running", loadError: null });
     try {
       const profile =
         await this.deps.globalLogic.loadPublicUserProfileById(userId);
-      if (this.signal.aborted || requestId !== this.profileLoadRequestId) {
+      if (signal.aborted || requestId !== this.profileLoadRequestId) {
         return;
       }
       this.setState({
@@ -174,6 +175,7 @@ export class ProfileCardLogic extends Logic<
         loadState: "success",
       });
     } catch (error) {
+      if (signal.aborted) return;
       this.deps.errorHandling.events.emitDetached({
         type: "captureError",
         error: error instanceof Error ? error : new Error(String(error)),
@@ -182,7 +184,7 @@ export class ProfileCardLogic extends Logic<
           errorClass: "red",
         },
       });
-      if (this.signal.aborted || requestId !== this.profileLoadRequestId) {
+      if (requestId !== this.profileLoadRequestId) {
         return;
       }
       this.setState({
