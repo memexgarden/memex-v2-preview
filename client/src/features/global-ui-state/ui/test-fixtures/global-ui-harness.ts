@@ -10,7 +10,10 @@ import {
   type UserDoc,
   type UserSettings,
 } from "@app/common/features/users/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type {
+  BackgroundModuleRemoteInterfaces,
+  CoreBackgroundModules,
+} from "@/features/core/live/background-worker/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
@@ -60,6 +63,7 @@ type GlobalUIHarnessInputs = ConstructorParameters<
 >[0]["initialInputs"];
 
 type GlobalUIHarnessOptions = {
+  modules?: CoreBackgroundModules;
   remote?: GlobalUIHarnessRemote;
   remoteEvents?: Record<string, EventEmitter<unknown>>;
   initialUser?: UserDoc;
@@ -89,19 +93,23 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
   const rpcTransport = new DirectRpcTransport();
   const disposeRpcServer = createRpcServer(
     rpcTransport,
-    Object.fromEntries(
-      [...moduleNames].map((name) => [
-        name,
-        {
-          events:
-            name === "errorHandling"
-              ? errorHandlingEvents
-              : (remoteEvents[name] ?? new EventEmitter<unknown>()),
-          remoteInterface: remote[name] ?? {},
-        },
-      ]),
-    ),
+    options?.modules ??
+      Object.fromEntries(
+        [...moduleNames].map((name) => [
+          name,
+          {
+            events:
+              name === "errorHandling"
+                ? errorHandlingEvents
+                : (remoteEvents[name] ?? new EventEmitter<unknown>()),
+            remoteInterface: remote[name] ?? {},
+          },
+        ]),
+      ),
   );
+  const stopCapture = options?.modules?.errorHandling.events.listen((event) => {
+    capturedErrors.push(event);
+  });
   const bgModules: BackgroundModuleRemoteInterfaces =
     createRpcClient<BackgroundModuleRemoteInterfaces>(rpcTransport);
   const runtimeConfig = createAppRuntimeConfig();
@@ -150,6 +158,7 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
 
   onTestFinished(async () => {
     await globalLogic.cleanup();
+    stopCapture?.();
     disposeRpcServer();
     rpcTransport.destroy();
     logicRpcTransport.destroy();

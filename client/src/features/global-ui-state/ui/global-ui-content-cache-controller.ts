@@ -1,3 +1,10 @@
+import { Effect } from "effect";
+import {
+  cacheRead,
+  runCacheRead,
+  startCacheRead,
+  type PendingCacheRead,
+} from "@/features/core/utils/cache-read";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtGlobalUIState } from "../types";
 import type {
@@ -37,7 +44,7 @@ type GlobalUIContentCacheControllerDeps = Pick<
   | "getSignal"
   | "getState"
   | "plugins"
-  | "services"
+  | "reportContentProcessingError"
   | "setSharedState"
 >;
 
@@ -60,38 +67,38 @@ export class GlobalUIContentCacheController {
 
   private pendingAnnotationReferenceHydrations = new Map<
     AnnotationEntity["id"],
-    Promise<void>
+    PendingCacheRead<void> & { token?: string }
   >();
 
-  hydrateAnnotationReferencesIntoCache = async (
+  cancelPendingReads(): void {
+    for (const read of this.pendingAnnotationReferenceHydrations.values())
+      read.cancel();
+    this.pendingAnnotationReferenceHydrations.clear();
+  }
+
+  hydrateAnnotationReferencesIntoCache = (
     annotationIds: AnnotationEntity["id"][],
+    viewer?: AbortSignal,
   ): Promise<void> => {
-    if (!this.deps.ensureValidContext()) {
-      return;
-    }
-
-    const uniqueAnnotationIds = [...new Set(annotationIds)].filter(
-      (annotationId) => annotationId?.length > 0,
-    );
-    if (uniqueAnnotationIds.length === 0) {
-      return;
-    }
-
-    await Promise.allSettled(
-      uniqueAnnotationIds.map((annotationId) =>
-        this.hydrateAnnotationReferenceIntoCache(annotationId),
+    if (!this.deps.ensureValidContext()) return Promise.resolve();
+    return runCacheRead(
+      Effect.forEach(
+        [...new Set(annotationIds)].filter(Boolean),
+        (id) => cacheRead(() => this.hydrateAnnotationReferenceIntoCache(id)),
+        { concurrency: "unbounded", discard: true },
       ),
+      viewer,
     );
   };
 
-  private async hydrateAnnotationReferenceIntoCache(
+  private hydrateAnnotationReferenceIntoCache(
     annotationId: AnnotationEntity["id"],
   ): Promise<void> {
-    const existingHydration =
-      this.pendingAnnotationReferenceHydrations.get(annotationId);
-    if (existingHydration) {
-      return existingHydration;
-    }
+    const pending = this.pendingAnnotationReferenceHydrations;
+    const token = this.state.publicTokenByContentEntityId[annotationId];
+    const existing = pending.get(annotationId);
+    if (existing && existing.token === token) return existing.promise;
+    existing?.cancel();
 
     const cachedAnnotation = this.state.contentEntities[annotationId];
     if (cachedAnnotation?.type === "annotation") {
@@ -126,22 +133,21 @@ export class GlobalUIContentCacheController {
             },
           },
         });
-        return;
+        return Promise.resolve();
       }
     }
 
-    const hydrationPromise = (async () => {
-      const signal = this.signal;
-      try {
-        const references =
-          await this.deps.bgModules.pageInteractions.getReferencedContentForContentId(
-            {
-              contentId: annotationId,
-              publicToken:
-                this.state.publicTokenByContentEntityId[annotationId],
-            },
-          );
-
+    const isCurrent = () =>
+      pending.get(annotationId) === read &&
+      this.state.publicTokenByContentEntityId[annotationId] === token;
+    const work = cacheRead(() =>
+      this.deps.bgModules.pageInteractions.getReferencedContentForContentId({
+        contentId: annotationId,
+        publicToken: token,
+      }),
+    ).pipe(
+      Effect.map((references) => {
+        if (!isCurrent()) return;
         const contentEntities: ExtGlobalUIState["contentEntities"] = {
           ...this.state.contentEntities,
           ...Object.fromEntries(
@@ -175,6 +181,7 @@ export class GlobalUIContentCacheController {
               []);
 
         this.deps.plugins.tags.cacheTagEntities(Object.values(nextTagEntities));
+        if (!isCurrent()) return;
         this.deps.setSharedState({
           contentEntities,
           referencesByContentEntityId: {
@@ -185,29 +192,39 @@ export class GlobalUIContentCacheController {
             },
           },
         });
-      } catch (error) {
-        if (!signal.aborted) {
-          this.deps.services.logger.error(
-            "Failed to hydrate annotation references",
-            { annotationId, error },
+      }),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!isCurrent()) return;
+          this.deps.reportContentProcessingError(
+            error,
+            "global-ui-state:annotation-references",
           );
-        }
-      } finally {
-        this.pendingAnnotationReferenceHydrations.delete(annotationId);
-      }
-    })();
-
-    this.pendingAnnotationReferenceHydrations.set(
-      annotationId,
-      hydrationPromise,
+          this.deps.setSharedState({
+            notesLoadStateByContentEntityId: {
+              ...this.state.notesLoadStateByContentEntityId,
+              [annotationId]: "error",
+            },
+          });
+        }),
+      ),
     );
-    return hydrationPromise;
+    const read: PendingCacheRead<void> & { token?: string } = {
+      ...startCacheRead(work, this.signal),
+      token,
+    };
+    pending.set(annotationId, read);
+    read.promise = read.promise.finally(() => {
+      if (pending.get(annotationId) === read) pending.delete(annotationId);
+    });
+    return read.promise;
   }
 
   replaceContentEntityCache = (
     contentEntities: ExtGlobalUIState["contentEntities"],
     referencesByContentEntityId?: ExtGlobalUIState["referencesByContentEntityId"],
   ): void => {
+    this.cancelPendingReads();
     this.deps.setSharedState({
       contentEntities,
       ...(referencesByContentEntityId ? { referencesByContentEntityId } : {}),

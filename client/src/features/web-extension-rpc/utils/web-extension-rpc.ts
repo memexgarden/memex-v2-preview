@@ -65,16 +65,11 @@ export function isAbortError(error: unknown, signal?: AbortSignal): boolean {
   );
 }
 
-function isTrailingSignalRpcOptions(
+function isTrailingRpcOptions(
   args: unknown[],
   lastArg: unknown,
 ): lastArg is RpcCallOptions {
-  if (
-    args.length < 2 ||
-    !lastArg ||
-    typeof lastArg !== "object" ||
-    Array.isArray(lastArg)
-  ) {
+  if (!lastArg || typeof lastArg !== "object" || Array.isArray(lastArg)) {
     return false;
   }
   const proto = Object.getPrototypeOf(lastArg);
@@ -91,8 +86,43 @@ function isTrailingSignalRpcOptions(
         key === "tabId" ||
         key === "extraRetries",
     ) &&
-    isAbortSignal((lastArg as { signal?: unknown }).signal)
+    ("signal" in lastArg && lastArg.signal !== undefined
+      ? isAbortSignal(lastArg.signal) && (args.length > 1 || keys.length > 1)
+      : keys.some((key) => key !== "signal"))
   );
+}
+
+export function rejectedRemoteCall(error: Error): RemoteCall<never> {
+  const rejected = Promise.reject<never>(error);
+  // Stream consumers receive the rejection through next().
+  void rejected.catch(() => undefined);
+  const iterator: AsyncIterableIterator<never> = {
+    next: () => Promise.reject(error),
+    return: () => Promise.resolve({ done: true, value: undefined }),
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+  };
+  return Object.assign(rejected, iterator);
+}
+
+export function containsRpcSignal(args: unknown[]): boolean {
+  const seen = new Set<object>();
+  function contains(value: unknown): boolean {
+    if (value === null || typeof value !== "object" || seen.has(value))
+      return false;
+    if (isAbortSignal(value)) return true;
+    if (ArrayBuffer.isView(value)) return false;
+    seen.add(value);
+    if (value instanceof Map) {
+      for (const [key, item] of value)
+        if (contains(key) || contains(item)) return true;
+    } else if (value instanceof Set) {
+      for (const item of value) if (contains(item)) return true;
+    }
+    return Object.values(value).some(contains);
+  }
+  return args.some(contains);
 }
 
 export interface RpcClientObserver {
@@ -158,14 +188,7 @@ export function createRpcClientForModule<
           let callOptions = options;
           let callArgs = args;
 
-          // Legacy support for passing options as the last argument
-          if (
-            lastArg &&
-            typeof lastArg === "object" &&
-            ("timeoutMs" in lastArg ||
-              "tabId" in lastArg ||
-              isTrailingSignalRpcOptions(args, lastArg))
-          ) {
+          if (isTrailingRpcOptions(args, lastArg)) {
             callOptions = { ...callOptions, ...(lastArg as object) };
             callArgs = args.slice(0, -1);
           }
@@ -209,7 +232,7 @@ export function createRpcClient<TModules>(
   transport: RpcTransport,
   defaultOptions?: RpcCallOptions,
   observer?: RpcClientObserver,
-): RemoteClient<TModules> {
+): RemoteClient<{ [Name in keyof TModules]: RemoteClient<TModules[Name]> }> {
   // oxlint-disable-next-line typescript/no-explicit-any
   const createProxy = (options?: RpcCallOptions): any => {
     const proxy = (...args: unknown[]) => {

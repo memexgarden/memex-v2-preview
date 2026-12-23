@@ -238,6 +238,7 @@
     "check:knip": "knip --no-progress --check-suppressions --treat-config-hints-as-errors --suppressions-location scripts/baselines/knip.json",
     "check:lint-rules": "pnpm run test:lint-rules",
     "check:scripts": "pnpm run test:scripts",
+    "check": "pnpm run ci:checks",
     "ci:checks:fast": "MEMEX_FULL_CHECK_CONFIRMED=1 pnpm run --workspace-concurrency=2 --aggregate-output --no-bail \"/^check:(?!(scripts|ui|coss|registry|style-guide|vendor|template-owned-files)$)[^:]+$/\"",
     "ci:checks": "pnpm run ci:checks:fast && pnpm run test:scripts",
     "review:local": "node scripts/agent-review-local.ts",

@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { KeyedSavesPlugin, PAGE_SAVE_SKIPPED } from "./keyed-saves-plugin.js";
 
 function deferred() {
@@ -18,6 +20,60 @@ async function setupPlugin() {
 }
 
 describe("KeyedSavesPlugin", () => {
+  it("keeps tagged field messages local and reports only the original defect", async () => {
+    const logger = new MemoryLoggerService();
+    const saves = new KeyedSavesPlugin({ services: { logger } });
+    const invalid = {
+      _tag: "Invalid",
+      message: "Check the fields",
+      issues: [{ path: "title", message: "Give a title" }],
+    };
+    const defect = Object.assign(new Error("Internal detail"), {
+      issues: invalid.issues,
+    });
+    const first = saves.save("a", () => Effect.fail(invalid));
+    const second = saves.save("b", () => Effect.die(defect));
+    expect(await Promise.all([first, second])).toEqual([false, false]);
+    expect(saves.state.errorsByKey).toEqual({
+      a: invalid.message,
+      b: "An unexpected error occurred",
+    });
+    expect(saves.state.fieldErrorsByKey).toEqual({
+      a: { title: "Give a title" },
+    });
+    expect(logger.entries).toHaveLength(1);
+    expect(logger.entries[0]?.fields?.error).toBe(defect);
+    const before = saves.state;
+    expect(await saves.save("a", () => Effect.interrupt)).toBe(false);
+    expect(saves.state).toEqual(before);
+    expect(logger.entries).toHaveLength(1);
+  });
+
+  it("drains queued item and page Effects after cleanup", async () => {
+    const saves = await setupPlugin();
+    const gate = deferred();
+    const order: string[] = [];
+    const record = (step: string) =>
+      Effect.sync(() => {
+        order.push(step);
+      });
+    const first = saves.save("a", () => Effect.promise(() => gate.promise));
+    const next = saves.save("a", () => record("second"));
+    const page = saves.savePage(() => record("page"));
+    const later = saves.save("b", () => record("later"));
+    await saves.cleanup();
+    gate.resolve();
+    expect(await Promise.all([first, next, page, later])).toEqual([
+      true,
+      true,
+      undefined,
+      true,
+    ]);
+    expect(order).toEqual(["second", "page", "later"]);
+    await saves.initialize();
+    expect(saves.state.pendingByKey).toEqual({});
+  });
+
   it("starts a save in the call, also while a save of another key runs", async () => {
     const saves = await setupPlugin();
     const first = deferred();

@@ -1,3 +1,6 @@
+import { Effect, Result } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { createReader } from "@/features/core/logic/global-reader";
@@ -27,7 +30,6 @@ import {
   buildTagLibrary,
   deleteFromTagLibrary,
   getRootFolderId,
-  isExpectedLoggedOutLoadError,
   mergeTagEntities,
   moveInTagFolders,
   normalizeTagId,
@@ -70,6 +72,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
   }
 
   setCachedLibraryTags(snapshot: Partial<TagsGlobalLogicPluginState>): void {
+    if (snapshot.loadState && snapshot.loadState !== "running")
+      this.loadAllTagsPromise = null;
     const next: Partial<TagsGlobalLogicPluginState> = { ...snapshot };
     if (
       snapshot.loadState !== undefined &&
@@ -453,31 +457,43 @@ export class TagsGlobalPlugin extends LogicPlugin<
       }
     }
 
-    const loadPromise = (async () => {
-      // A reload keeps loaded tags in `success` until the new ones
-      // replace them.
-      if (this.state.loadState !== "success") {
-        this.setState({ loadState: "running", loadError: null });
-      }
+    // A reload keeps loaded tags in `success` until the new ones
+    // replace them.
+    if (this.state.loadState !== "success") {
+      this.setState({ loadState: "running", loadError: null });
+    }
 
-      try {
-        const resources = await this.deps.loadLibraryResourcesIntoGlobalCache({
-          ...options,
-          requireFullTags: true,
-        });
+    const loadPromise: Promise<TagEntity[] | undefined> = runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.result(
+          cacheRead(() =>
+            this.deps.loadLibraryResourcesIntoGlobalCache({
+              ...options,
+              requireFullTags: true,
+            }),
+          ),
+        );
+        if (Result.isSuccess(result)) {
+          const resources = result.success;
+          const library = buildTagLibrary(resources);
+          if (this.loadAllTagsPromise !== loadPromise)
+            return Object.values(library.tagEntities);
 
-        const library = buildTagLibrary(resources);
+          this.setState({
+            loadState: "success",
+            loadError: null,
+            foldersLoadState: "success",
+            foldersLoadError: null,
+            ...library,
+          });
 
-        this.setState({
-          loadState: "success",
-          loadError: null,
-          foldersLoadState: "success",
-          foldersLoadError: null,
-          ...library,
-        });
-
-        return Object.values(library.tagEntities);
-      } catch (error) {
+          return Object.values(library.tagEntities);
+        }
+        const error = result.failure;
+        if (this.loadAllTagsPromise !== loadPromise)
+          return yield* Effect.fail(error);
+        if (error instanceof Error && error.name === "AbortError")
+          return yield* Effect.fail(error);
         if (isExpectedLoggedOutLoadError(error)) {
           // Without a user the library is empty.
           this.setState({
@@ -491,21 +507,28 @@ export class TagsGlobalPlugin extends LogicPlugin<
           return [];
         }
 
+        // The library owner has already reported its own failure.
+        if (this.state.loadState === "error") return yield* Effect.fail(error);
         this.setState({
           loadState: "error",
           loadError: error instanceof Error ? error.message : String(error),
         });
         // The current signal: a restarted plugin waits for this load too.
-        if (this.signal.aborted) throw error;
-        this.deps.captureError?.(error, "tags-plugin:load-all-tags", "yellow");
-        this.deps.events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Error loading tags: " + (error as Error).message,
-        });
-        throw error;
-      }
-    })();
+        if (!this.signal.aborted) {
+          this.deps.captureError?.(
+            error,
+            "tags-plugin:load-all-tags",
+            "yellow",
+          );
+          this.deps.events.emitDetached({
+            type: "showError",
+            errorCategory: "yellow",
+            message: "Error loading tags: " + (error as Error).message,
+          });
+        }
+        return yield* Effect.fail(error);
+      }),
+    );
 
     this.loadAllTagsPromise = loadPromise;
 

@@ -1,4 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
+import {
+  json,
+  setUpCloudFunctionsService,
+} from "@/features/cloud-functions/services/test-fixtures/cloud-functions-service-setup";
+import type { CommonClientServices } from "@/features/core/live/services/types";
+import { createOutbox } from "./test-save-outbox";
+import type { PageInteractionsEvent } from "./types";
 import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
 import { createRpcServer } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
@@ -6,7 +14,8 @@ import { createWebExtensionRpcServerListener } from "@/features/web-extension-rp
 import { lazyBackgroundModule } from "@/features/core/live/background-worker/lazy-module";
 
 const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
-function make() {
+
+function make(cloudFunctions?: CommonClientServices["cloudFunctions"]) {
   const getTab = vi.fn(async (id: number) => ({
     id,
     url: "https://x.com/a/status/12345",
@@ -15,9 +24,19 @@ function make() {
     supportedTabs: [],
     unsupportedTabs: [],
   }));
-  const callFunction = vi.fn(async (..._a: any[]) => {
-    throw new Error("offline");
-  });
+  const callFunction = vi.fn<(...args: unknown[]) => Promise<unknown>>(
+    async () => {
+      throw new Error("offline");
+    },
+  );
+  const user = { uid: "u" };
+  const getCurrentUser = vi.fn(async (): Promise<typeof user | null> => user);
+  const session = { accessToken: "t" };
+  const getCurrentSession = vi.fn(
+    async (): Promise<typeof session | null> => session,
+  );
+  const captureError = vi.fn();
+  const outbox = createOutbox();
   const upsert = vi.fn(async (..._a: any[]) => undefined);
   const stop = vi.fn();
   const start = vi.fn();
@@ -33,15 +52,15 @@ function make() {
   const deps: any = {
     services: {
       auth: {
-        getCurrentUser: async () => ({ uid: "u" }),
-        getCurrentSession: async () => ({ accessToken: "t" }),
+        getCurrentUser,
+        getCurrentSession,
         getCurrentUserWithAccessToken: async () => ({
           user: { uid: "u" },
           accessToken: "t",
         }),
       },
-      cloudFunctions: { callFunction, call: callFunction },
-      errorHandling: { captureError: vi.fn() },
+      cloudFunctions: cloudFunctions ?? { callFunction, call: callFunction },
+      errorHandling: { captureError },
       runtimeConfig: { publicOrigin: "o" },
       contentChangesRealtime: { start, stop },
       contentProcessingRealtime: {},
@@ -57,10 +76,7 @@ function make() {
         upsertFailedUrlInboxEntry: upsert,
       },
       failedUrlInbox: new Proxy({}, { get: () => upsert }),
-      saveOutbox: {
-        listDueSaveRequests: async () => [],
-        enqueueSaveRequest: async () => undefined,
-      },
+      saveOutbox: outbox.storage,
     },
     contentScriptRpcClient: () => ({
       lifecycle: {
@@ -90,6 +106,13 @@ function make() {
   };
   return {
     logic: new PageInteractionsBackgroundLogic(deps),
+    callFunction,
+    getCurrentUser,
+    user,
+    getCurrentSession,
+    session,
+    captureError,
+    outbox,
     getTab,
     preview,
     upsert,
@@ -98,7 +121,7 @@ function make() {
     closeTab: (id: number) => tabRemoved(id),
   };
 }
-function viaPort(module: any) {
+function viaPort(module: any, disconnect?: AbortSignal) {
   const t = new DirectRpcTransport();
   createRpcServer(t, { pageInteractions: module } as any);
   const listener = createWebExtensionRpcServerListener({
@@ -117,7 +140,15 @@ function viaPort(module: any) {
             onMsg = f;
           },
         },
-        onDisconnect: { addListener() {}, removeListener() {} },
+        onDisconnect: {
+          addListener(listener: () => void) {
+            disconnect?.addEventListener("abort", listener);
+          },
+          removeListener(listener: () => void) {
+            disconnect?.removeEventListener("abort", listener);
+            if (disconnect?.aborted) resolve(undefined);
+          },
+        },
         postMessage: resolve,
       } as any);
       onMsg({
@@ -129,7 +160,314 @@ function viaPort(module: any) {
       });
     });
 }
+describe("PageInteractionsBackgroundLogic save outbox", () => {
+  it("uses the owner session and keeps a failed receipt after sign-out", async () => {
+    const transport = new TestCloudFunctionsService();
+    const submit = vi.spyOn(transport, "callFunction");
+    const { logic, getCurrentUser, getCurrentSession, session, user, outbox } =
+      make(transport);
+    const payload = {
+      data: { url: "https://example.com/a" },
+      responseMode: "receipt" as const,
+    };
+    const failure = new Error("offline");
+    transport.setMockResponse("save-content-entity", async () => {
+      getCurrentUser.mockResolvedValue(null);
+      throw failure;
+    });
+
+    await expect(logic.saveContentEntity(payload)).rejects.toBe(failure);
+
+    expect(getCurrentSession).toHaveBeenCalledExactlyOnceWith({
+      userId: user.uid,
+    });
+    expect(submit).toHaveBeenCalledExactlyOnceWith(
+      "save-content-entity",
+      payload,
+      { accessToken: session.accessToken },
+    );
+    expect(await outbox.rows()).toMatchObject([
+      { userId: user.uid, payload, attemptCount: 0 },
+    ]);
+    await logic.cleanup();
+  });
+
+  it("rejects a stale account before submitting a save", async () => {
+    const transport = new TestCloudFunctionsService();
+    const { logic, getCurrentUser, getCurrentSession, user, outbox } =
+      make(transport);
+    const submit = vi.fn();
+    transport.setMockResponse("save-content-entity", submit);
+    getCurrentUser.mockResolvedValue(null);
+    getCurrentSession.mockResolvedValueOnce(null);
+
+    await expect(
+      logic.saveContentEntity({
+        data: { url: "https://example.com/a" },
+        expectedUserId: user.uid,
+      }),
+    ).rejects.toMatchObject({ errorCode: "ACCOUNT_CHANGED" });
+
+    expect(submit).not.toHaveBeenCalled();
+    expect(await outbox.rows()).toEqual([]);
+    await logic.cleanup();
+  });
+
+  it("propagates a session lookup failure before sending or queuing a save", async () => {
+    const { logic, getCurrentSession, callFunction, outbox } = make();
+    const failure = new Error("session unavailable");
+    getCurrentSession.mockRejectedValueOnce(failure);
+
+    await expect(
+      logic.saveContentEntity({
+        data: { url: "https://example.com/a" },
+        responseMode: "receipt",
+      }),
+    ).rejects.toBe(failure);
+
+    expect(callFunction).not.toHaveBeenCalled();
+    expect(await outbox.rows()).toEqual([]);
+    await logic.cleanup();
+  });
+
+  it("keeps a rejected live receipt pinned to its original session", async () => {
+    const { service, authorizations, requests } = setUpCloudFunctionsService({
+      signedIn: true,
+      replies: [() => json({ message: "Invalid JWT" }, 401)],
+    });
+    const { logic, getCurrentSession, user, outbox } = make(service);
+    const session = { accessToken: "owner-token" };
+    getCurrentSession.mockResolvedValueOnce(session);
+    const payload = {
+      data: { url: "https://example.com/a" },
+      responseMode: "receipt" as const,
+    };
+
+    await expect(logic.saveContentEntity(payload)).rejects.toThrow(
+      "Invalid JWT",
+    );
+
+    expect(getCurrentSession).toHaveBeenCalledExactlyOnceWith({
+      userId: user.uid,
+    });
+    expect(authorizations()).toEqual([`Bearer ${session.accessToken}`]);
+    expect(await requests[0].json()).toEqual(payload);
+    expect(await outbox.rows()).toMatchObject([
+      { userId: user.uid, payload, attemptCount: 0 },
+    ]);
+    await logic.cleanup();
+  });
+
+  it("keeps a failed save with its owner while another save finishes", async () => {
+    const { logic, callFunction, getCurrentUser, user, outbox } = make();
+    const failure = new Error("offline");
+    let reject!: (error: Error) => void;
+    callFunction.mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    const input = { data: { url: "https://example.com/a" } };
+    const first = logic.saveContentEntity(input);
+    await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
+    callFunction.mockResolvedValueOnce({ results: [] });
+    await logic.saveContentEntityBatch({ items: [] });
+    expect(await outbox.rows()).toEqual([]);
+    await logic.cleanup();
+    getCurrentUser.mockResolvedValue(null);
+    reject(failure);
+
+    await expect(first).rejects.toBe(failure);
+    expect(await outbox.rows()).toMatchObject([
+      {
+        userId: user.uid,
+        payload: input,
+        source: "direct-save",
+        attemptCount: 0,
+      },
+    ]);
+  });
+
+  it("settles a claimed batch once without publishing into a restarted run", async () => {
+    const { logic, callFunction, outbox, user, captureError } = make();
+    const item = { data: { url: "https://example.com/a" } };
+    const payload = {
+      items: [
+        { data: { url: "https://example.com/b" } },
+        item,
+        { data: { url: "https://example.com/c" } },
+      ],
+    };
+    await expect(logic.saveContentEntityBatch(payload)).rejects.toThrow(
+      "offline",
+    );
+    const [initial] = await outbox.rows();
+    expect(initial).toMatchObject({
+      userId: user.uid,
+      payload,
+      attemptCount: 0,
+    });
+    await logic.replayQueuedSaveRequests();
+    expect(await outbox.rows()).toMatchObject([
+      { id: initial.id, payload, attemptCount: 1, lastErrorMessage: "offline" },
+    ]);
+    let finish!: () => void;
+    callFunction.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            results: [
+              { ok: true, queued: true },
+              { ok: false, error: "offline" },
+              { ok: false, errorCode: "SAVE_CONTENT_INSUFFICIENT_CREDITS" },
+            ],
+          });
+      }),
+    );
+    await logic.initialize();
+    await vi.waitFor(() => expect(callFunction).toHaveBeenCalledTimes(3));
+    const [leased] = await outbox.rows();
+    expect(leased).toMatchObject({ id: initial.id, payload, attemptCount: 1 });
+    expect(leased.nextRetryAt).toBeGreaterThan(Date.now());
+    await logic.cleanup();
+    await logic.initialize();
+    const events: PageInteractionsEvent[] = [];
+    logic.events.listen((event) => {
+      events.push(event);
+    });
+    expect(await outbox.rows()).toEqual([leased]);
+    finish();
+    await logic.replayQueuedSaveRequests();
+
+    expect(await outbox.rows()).toMatchObject([
+      {
+        id: initial.id,
+        payload: { items: [item] },
+        attemptCount: 2,
+        nextRetryAt: Number.MAX_SAFE_INTEGER,
+        lastErrorMessage: "offline",
+      },
+    ]);
+    expect(outbox.reads).toEqual([user.uid, user.uid]);
+    expect(callFunction).toHaveBeenCalledTimes(3);
+    expect(captureError).toHaveBeenCalledTimes(2);
+    expect(events).toEqual([]);
+    await logic.cleanup();
+  });
+
+  it("reports a session failure after cleanup while the claim stays leased", async () => {
+    const { logic, outbox, getCurrentSession, captureError, callFunction } =
+      make();
+    const input = { data: { url: "https://example.com/a" } };
+    await expect(logic.saveContentEntity(input)).rejects.toThrow("offline");
+    let reject!: (error: Error) => void;
+    getCurrentSession.mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    const replay = logic.replayQueuedSaveRequests();
+    await vi.waitFor(() => expect(getCurrentSession).toHaveBeenCalledTimes(2));
+    const [leased] = await outbox.rows();
+    expect(leased.nextRetryAt).toBeGreaterThan(Date.now());
+    await logic.cleanup();
+    const failure = new Error("session unavailable");
+    reject(failure);
+    await replay;
+    expect(await outbox.rows()).toEqual([leased]);
+    expect(callFunction).toHaveBeenCalledOnce();
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      failure,
+      expect.objectContaining({
+        context: "page-interactions:save-outbox-replay",
+      }),
+    );
+  });
+
+  it("releases a pending account lookup before a new run claims work", async () => {
+    const { logic, getCurrentUser, outbox, user, captureError, callFunction } =
+      make();
+    const payload = {
+      data: { url: "https://example.com/a" },
+      responseMode: "receipt" as const,
+    };
+    await expect(logic.saveContentEntity(payload)).rejects.toThrow("offline");
+    const [queued] = await outbox.rows();
+    expect(queued).toMatchObject({ userId: user.uid, payload });
+    callFunction.mockResolvedValueOnce({
+      ok: true,
+      processingRequestId: queued.id,
+    });
+    let release!: () => void;
+    getCurrentUser.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ uid: "old-account" });
+        }),
+    );
+    await logic.initialize();
+    const pending = logic.replayQueuedSaveRequests();
+    await logic.cleanup();
+    await logic.initialize();
+    try {
+      await vi.waitFor(async () => expect(await outbox.rows()).toEqual([]));
+      expect(outbox.reads).toEqual([user.uid]);
+    } finally {
+      release();
+      await pending;
+      await logic.cleanup();
+    }
+    expect(outbox.reads).toEqual([user.uid]);
+    expect(callFunction).toHaveBeenCalledTimes(2);
+    expect(await outbox.rows()).toEqual([]);
+    expect(captureError).not.toHaveBeenCalled();
+  });
+});
+
 describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
+  it("refuses to retry an account-scoped save after the account changes", async () => {
+    const { logic, callFunction, getCurrentUser, user, outbox } = make();
+    callFunction.mockImplementationOnce(async () => {
+      getCurrentUser.mockResolvedValue({ uid: "another-account" });
+      throw new Error("offline");
+    });
+    const reply = await viaPort(logic)(
+      "saveContentEntity",
+      [
+        {
+          data: { url: "https://example.com/a" },
+          expectedUserId: user.uid,
+        },
+      ],
+      42,
+    );
+    expect(reply.error.errorCode).toBe("ACCOUNT_CHANGED");
+    expect(await outbox.rows()).toEqual([]);
+    await logic.cleanup();
+  });
+
+  it("transfers a submitted receipt save to the outbox after disconnect", async () => {
+    const { logic, callFunction, user, outbox } = make();
+    const port = new AbortController();
+    const payload = {
+      data: { url: "https://example.com/a" },
+      responseMode: "receipt",
+    };
+    const request = viaPort(logic, port.signal)(
+      "saveContentEntity",
+      [payload],
+      42,
+    );
+    port.abort();
+    await logic.cleanup();
+    await expect(request).resolves.toBeUndefined();
+
+    expect(callFunction).toHaveBeenCalledOnce();
+    expect(await outbox.rows()).toMatchObject([
+      { userId: user.uid, payload, source: "direct-save", attemptCount: 0 },
+    ]);
+  });
+
   it.each(["eager", "lazy"])(
     "saveCurrentPage over the extension port (%s module)",
     async (mode) => {
