@@ -1,4 +1,11 @@
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import {
+  runFunctionHandler,
+  type FunctionHandlerReturn,
+} from "../../core/handlers/handler-effect";
+import type {
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+} from "../../core/handlers/types";
 import {
   isRegisteredStreamFunctionName,
   isRegisteredUnaryFunctionName,
@@ -15,7 +22,7 @@ async function loadUnaryHandler<Name extends RegisteredUnaryFunctionName>(
   (
     input: RegisteredFunctionIOMap[Name]["input"],
     deps: FunctionHandlerDeps,
-  ) => Promise<RegisteredFunctionIOMap[Name]["output"]>
+  ) => FunctionHandlerReturn<RegisteredFunctionIOMap[Name]["output"]>
 > {
   switch (name) {
     case "agent-create-user": {
@@ -402,7 +409,7 @@ async function loadStreamHandler<Name extends RegisteredStreamFunctionName>(
   (
     input: RegisteredFunctionIOMap[Name]["input"],
     deps: FunctionHandlerDeps,
-  ) => Promise<Response>
+  ) => FunctionHandlerReturn<Response>
 > {
   switch (name) {
     case "stream-search": {
@@ -420,6 +427,7 @@ export async function invokeDirectFunction<
   name: Name,
   input: RegisteredFunctionIOMap[Name]["input"],
   deps: FunctionHandlerDeps,
+  options?: Pick<FunctionHandlerOptions, "demoAccess" | "cancelOnDisconnect">,
 ): Promise<RegisteredFunctionIOMap[Name]["output"]> {
   if (!isRegisteredUnaryFunctionName(name)) {
     throw new Error(
@@ -428,9 +436,12 @@ export async function invokeDirectFunction<
   }
 
   const handler = await loadUnaryHandler(name);
-  return handler(input as never, deps) as Promise<
-    RegisteredFunctionIOMap[Name]["output"]
-  >;
+  return runFunctionHandler({
+    handler,
+    input,
+    deps,
+    options,
+  }) as Promise<RegisteredFunctionIOMap[Name]["output"]>;
 }
 
 export async function invokeDirectStreamFunction<
@@ -439,6 +450,7 @@ export async function invokeDirectStreamFunction<
   name: Name,
   input: RegisteredFunctionIOMap[Name]["input"],
   deps: FunctionHandlerDeps,
+  options?: Pick<FunctionHandlerOptions, "demoAccess" | "cancelOnDisconnect">,
 ): Promise<Response> {
   if (!isRegisteredStreamFunctionName(name)) {
     throw new Error(
@@ -447,5 +459,10 @@ export async function invokeDirectStreamFunction<
   }
 
   const handler = await loadStreamHandler(name);
-  return handler(input as never, deps);
+  return runFunctionHandler({
+    handler,
+    input,
+    deps,
+    options,
+  }) as Promise<Response>;
 }

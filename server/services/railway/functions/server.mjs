@@ -200,9 +200,10 @@ export function createFunctionsRuntime({
 
     async function forwardToTier({ request, response, url, endpoint, slug }) {
       const disconnected = new AbortController();
-      response.once("close", () => {
+      const onResponseClose = () => {
         if (!response.writableFinished) disconnected.abort();
-      });
+      };
+      response.once("close", onResponseClose);
       let sizeError;
       try {
         const forwarded = await toWebRequest({
@@ -246,6 +247,7 @@ export function createFunctionsRuntime({
             headers,
           }),
           target: response,
+          signal: disconnected.signal,
         });
       } catch (error) {
         if (disconnected.signal.aborted) return;
@@ -270,6 +272,8 @@ export function createFunctionsRuntime({
             }),
           );
         }
+      } finally {
+        response.off("close", onResponseClose);
       }
     }
 
@@ -323,9 +327,10 @@ export function createFunctionsRuntime({
       }
 
       const disconnected = new AbortController();
-      response.once("close", () => {
+      const onResponseClose = () => {
         if (!response.writableFinished) disconnected.abort();
-      });
+      };
+      response.once("close", onResponseClose);
       let sizeError;
       try {
         const { default: handler, handleProtectedRequest } =
@@ -364,13 +369,40 @@ export function createFunctionsRuntime({
           ? await handleProtectedRequest(webRequest, projectJwt.verifyRequest)
           : await handler(webRequest);
         if (sizeError) throw sizeError;
+        if (
+          disconnected.signal.aborted ||
+          response.destroyed ||
+          response.writableEnded
+        ) {
+          await result?.body
+            ?.cancel(disconnected.signal.reason)
+            .catch(() => undefined);
+          return;
+        }
         await writeWebResponse({
           requestMethod: request.method,
           source: result,
           target: response,
+          signal: disconnected.signal,
         });
       } catch (error) {
         if (disconnected.signal.aborted) return;
+        const cancelled =
+          error &&
+          typeof error === "object" &&
+          (("name" in error && error.name === "RequestCancelledError") ||
+            ("httpStatus" in error && error.httpStatus === 499));
+        if (cancelled) {
+          if (
+            !response.headersSent &&
+            !response.destroyed &&
+            !response.writableEnded
+          ) {
+            response.writeHead(499, { "Content-Type": "application/json" });
+            response.end(JSON.stringify({ error: "Request cancelled" }));
+          }
+          return;
+        }
         const oversize =
           error instanceof RequestBodyTooLargeError || !!sizeError;
         if (!oversize) console.error(`Function ${slug} failed`, error);
@@ -388,6 +420,8 @@ export function createFunctionsRuntime({
             }),
           );
         }
+      } finally {
+        response.off("close", onResponseClose);
       }
     };
   }

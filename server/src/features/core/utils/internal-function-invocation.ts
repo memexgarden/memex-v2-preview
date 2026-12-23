@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "./boundary-effect";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
@@ -43,7 +44,9 @@ async function invokeRegisteredFunctionOnce({
     return deps.invokeFunction("enrich-content", payload as EnrichContentInput);
   }
 
-  return deps.services.cloudFunctions.invoke(functionName, payload);
+  return runBoundaryEffect(
+    deps.services.cloudFunctions.invoke(functionName, payload),
+  );
 }
 
 async function invokeRegisteredFunctionAndEnsureSuccess<Output>({

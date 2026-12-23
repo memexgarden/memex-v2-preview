@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { AiExecution } from "../../core/types";
 import { ExecutionCapacity } from "./execution-capacity";
 import {
@@ -327,7 +328,7 @@ describe("ExecutionCoordinator controls", () => {
       .poll(() => scenario.live.some((e) => e.type === "message_delta"))
       .toBe(true);
     const { userId, executionId } = scenario.request;
-    await scenario.coordinator.cancel(userId, executionId);
+    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
     expect(process.written).toEqual([{ cancel: true }]);
     process.end(1);
     await scenario.settle();
@@ -347,13 +348,13 @@ describe("ExecutionCoordinator controls", () => {
     });
     const { userId, executionId } = scenario.request;
     await scenario.create();
-    await scenario.coordinator.cancel(userId, executionId);
+    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
     await scenario.settle();
     expect(scenario.processes).toHaveLength(0);
     expect(scenario.lastCall("updateExecution")?.status).toBe("cancelled");
     status = "completed";
     await expect(
-      scenario.coordinator.cancel(userId, executionId),
+      runRuntimeEffect(scenario.coordinator.cancel(userId, executionId)),
     ).rejects.toThrow("Execution is already terminal");
   });
 
@@ -435,7 +436,7 @@ describe("ExecutionCoordinator controls", () => {
     await scenario.create();
     await expect.poll(() => scenario.processes.length).toBe(1);
     const before = scenario.log.length;
-    await scenario.coordinator.shutdown();
+    await runRuntimeEffect(scenario.coordinator.shutdown());
     expect(scenario.log.slice(before)).toMatchInlineSnapshot(`
       [
         "credential.shutdown",

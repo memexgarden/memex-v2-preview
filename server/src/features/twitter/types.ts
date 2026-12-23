@@ -1,4 +1,5 @@
 import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
+import type { Effect } from "effect";
 import type {
   TwitterProfileBioLink,
   TweetContentEntity,
@@ -42,6 +43,35 @@ export interface TwitterServiceInterface {
     accessToken: string;
   }): Promise<TwitterAuthenticatedUserProfile>;
   fetchRemoteImageAsset(sourceUrl: string): Promise<TwitterRemoteImageAsset>;
+  fetchBroadcastEffect?(
+    broadcastId: string,
+  ): Effect.Effect<TwitterBroadcast, unknown>;
+  fetchTweetEffect?(
+    tweetId: string,
+    params?: {
+      bearerToken?: string;
+      provider?: SaveContentProvider;
+    },
+  ): Effect.Effect<unknown, unknown>;
+  fetchUserProfileByUsernameEffect?(
+    username: string,
+    params?: { provider?: SaveContentProvider },
+  ): Effect.Effect<unknown, unknown>;
+  resolveTcoUrlEffect?(url: string): Effect.Effect<string, unknown>;
+  fetchPublicXUserProfileByUsernameEffect?(
+    username: string,
+    params?: { bearerToken?: string; provider?: SaveContentProvider },
+  ): Effect.Effect<TwitterAuthenticatedUserProfile, unknown>;
+  fetchPublicXUserProfileByUserIdEffect?(
+    userId: string,
+    params?: { bearerToken?: string },
+  ): Effect.Effect<TwitterAuthenticatedUserProfile, unknown>;
+  fetchAuthenticatedUserProfileEffect?(params: {
+    accessToken: string;
+  }): Effect.Effect<TwitterAuthenticatedUserProfile, unknown>;
+  fetchRemoteImageAssetEffect?(
+    sourceUrl: string,
+  ): Effect.Effect<TwitterRemoteImageAsset, unknown>;
 }
 
 export interface TwitterBroadcast {

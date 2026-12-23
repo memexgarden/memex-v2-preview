@@ -69,31 +69,32 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
   } | null = null;
   private openRouterCredentialMutationQueue: Promise<void> = Promise.resolve();
   private xCredentialMutationQueue: Promise<void> = Promise.resolve();
-  remoteInterface: SettingsBackgroundRemoteInterface = {
-    getSettings: this.getSettings,
-    refreshSettings: this.refreshSettings,
-    getSettingsForSettingsRoute: this.getSettingsForSettingsRoute,
-    updateSettings: this.updateSettings,
-    updateSettingsForSettingsRoute: this.updateSettingsForSettingsRoute,
-    updateActionRibbonOrder: this.updateActionRibbonOrder,
-    saveOpenRouterApiKey: this.saveOpenRouterApiKey,
-    removeOpenRouterApiKey: this.removeOpenRouterApiKey,
-    manageXSync: this.manageXSync,
-    getXDeveloperCredentialStatus: this.getXDeveloperCredentialStatus,
-    saveXDeveloperCredentials: this.saveXDeveloperCredentials,
-    removeXDeveloperCredentials: this.removeXDeveloperCredentials,
-    fetchOpenRouterModels: this.fetchOpenRouterModels,
-    refreshOpenRouterModels: this.refreshOpenRouterModels,
-    generateMcpApiKey: this.generateMcpApiKey,
-    getSensitiveSettingHints: this.getSensitiveSettingHints,
-    getMcpApiKey: this.getMcpApiKey,
-    markMobileAppSeen: this.markMobileAppSeen,
-    uninstallSelf: this.uninstallSelf,
-    clearLocalAuthToken: this.clearLocalAuthToken.bind(this),
-    setLocalSetting: this.setLocalSetting,
-    getLocalSetting: this.getLocalSetting,
-    events: this.events,
-  };
+  remoteInterface: SettingsBackgroundRemoteInterface =
+    this.createRemoteInterface({
+      getSettings: this.getSettings,
+      refreshSettings: this.refreshSettings,
+      getSettingsForSettingsRoute: this.getSettingsForSettingsRoute,
+      updateSettings: this.updateSettings,
+      updateSettingsForSettingsRoute: this.updateSettingsForSettingsRoute,
+      updateActionRibbonOrder: this.updateActionRibbonOrder,
+      saveOpenRouterApiKey: this.saveOpenRouterApiKey,
+      removeOpenRouterApiKey: this.removeOpenRouterApiKey,
+      manageXSync: this.manageXSync,
+      getXDeveloperCredentialStatus: this.getXDeveloperCredentialStatus,
+      saveXDeveloperCredentials: this.saveXDeveloperCredentials,
+      removeXDeveloperCredentials: this.removeXDeveloperCredentials,
+      fetchOpenRouterModels: this.fetchOpenRouterModels,
+      refreshOpenRouterModels: this.refreshOpenRouterModels,
+      generateMcpApiKey: this.generateMcpApiKey,
+      getSensitiveSettingHints: this.getSensitiveSettingHints,
+      getMcpApiKey: this.getMcpApiKey,
+      markMobileAppSeen: this.markMobileAppSeen,
+      uninstallSelf: this.uninstallSelf,
+      clearLocalAuthToken: this.clearLocalAuthToken,
+      setLocalSetting: this.setLocalSetting,
+      getLocalSetting: this.getLocalSetting,
+      events: this.events,
+    });
   async clearLocalAuthToken(): Promise<void> {
     this.deps.localSettingsStorage.clearLocalAuthToken();
   }

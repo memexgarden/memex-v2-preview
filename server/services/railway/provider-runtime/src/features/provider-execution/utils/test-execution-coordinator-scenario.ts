@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { Scope } from "effect";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -172,7 +173,9 @@ export function setupCoordinator(
     capacity?: ExecutionCapacity;
     /** Runs while the provider process starts, before the run is active. */
     onProcessStart?: () => Promise<void>;
+    onWorkspaceAcquire?: () => Promise<void>;
     closeCredential?: () => Promise<void>;
+    processScope?: Scope.Scope;
   } = {},
 ) {
   const request = options.request ?? toolFreeRequest();
@@ -353,6 +356,7 @@ export function setupCoordinator(
     } as unknown as CoordinatorParameters[3],
     {
       acquire: async () => {
+        if (options.onWorkspaceAcquire) await options.onWorkspaceAcquire();
         log.push("workspace.acquire");
         return {
           path: "/workspaces/run",
@@ -371,6 +375,7 @@ export function setupCoordinator(
       settled: async () => undefined,
     },
     options.capacity,
+    options.processScope,
   );
   const lastCall = (name: keyof StorageOperations) =>
     calls.findLast((call) => call.name === name)?.params;
@@ -382,6 +387,7 @@ export function setupCoordinator(
   };
   return {
     coordinator,
+    events,
     request,
     connection,
     session,

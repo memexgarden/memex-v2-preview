@@ -106,6 +106,7 @@ import type {
 import type { ContentProcessingOperations } from "../../content-processing/types";
 import type { CompleteOnboardingOutput } from "@app/common/features/onboarding/handlers/types";
 
+import type { FunctionHandlerReturn } from "./handler-effect";
 export type { FunctionHandlerOptions } from "./function-handler-options";
 
 export type BackgroundFunctionTaskTracker = {
@@ -458,4 +459,4 @@ export type FunctionRequestContext = Pick<
 export type FunctionHandler<Input = unknown, Output = unknown> = (
   input: Input,
   deps: FunctionHandlerDeps,
-) => Promise<Output | Response>;
+) => FunctionHandlerReturn<Output>;

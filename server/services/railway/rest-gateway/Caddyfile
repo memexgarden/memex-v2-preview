@@ -26,9 +26,8 @@
 # apikey and x-api-key headers and apikey query parameter.
 #
 # Each request first gets a route class (vars gw_class) from path matchers.
-# The CORS, key and RBAC steps then run once, in a fixed order, for the
-# classes that need them, so Caddy compiles each CEL expression once instead
-# of once per route. The per-route handle blocks below only proxy.
+# The CORS, key and RBAC steps then run once, in a fixed order, so Caddy
+# compiles each CEL expression once. The per-route handle blocks only proxy.
 #
 # Route classes:
 #   open       open Auth routes and storage: key translation, no key required
@@ -303,6 +302,7 @@
 
 :{$MEMEX_GATEWAY_LISTEN_PORT:8000} {
 	log {
+		level {$MEMEX_GATEWAY_LOG_LEVEL:INFO}
 		output stdout
 		format filter {
 			request>headers>X-Memex-Key delete
