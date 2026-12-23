@@ -177,10 +177,8 @@ export class MemexClient {
   private postCommand<ResponseBody>(
     path: string,
     body: JsonBody,
-    { signal, ...options }: MemexRequestOptions = {},
+    { signal: _signal, ...options }: MemexRequestOptions = {},
   ): Promise<ResponseBody> {
-    // Rule W: the caller can withdraw only before dispatch.
-    signal?.throwIfAborted();
     return this.postJson(path, body, options);
   }
 

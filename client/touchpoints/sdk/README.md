@@ -55,9 +55,9 @@ The Promise rejects with the signal's reason. A custom `fetch` must honor
 `init.signal` through the response body read to stop network activity.
 The SDK stops waiting even if the host ignores the signal.
 
-An already aborted signal prevents a save, note or signup request from
-starting. After dispatch, the Promise reports the command's result even
-if the caller aborts.
+Save, note and signup requests ignore `signal`. The Promise reports the
+command's result even if the caller passes an aborted signal or aborts
+while the request runs.
 
 ## Auth
 

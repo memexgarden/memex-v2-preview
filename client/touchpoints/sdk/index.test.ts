@@ -1,8 +1,38 @@
 import { describe, expect, it } from "vitest";
 import { MemexApiError, MemexClient } from "./index.js";
 
+const COMMAND_METHODS = [
+  "saveContentByUrl",
+  "saveContentEntity",
+  "addNoteToContent",
+  "agentCreateUser",
+] as const;
+
+type CommandMethod = (typeof COMMAND_METHODS)[number];
+
+function callCommand(params: {
+  client: MemexClient;
+  method: CommandMethod;
+  options: { signal: AbortSignal };
+}): Promise<unknown> {
+  const { client, method, options } = params;
+  switch (method) {
+    case "saveContentByUrl":
+      return client.saveContentByUrl({ url: import.meta.url }, options);
+    case "saveContentEntity":
+      return client.saveContentEntity({ data: {} }, options);
+    case "addNoteToContent":
+      return client.addNoteToContent({ note: "" }, options);
+    case "agentCreateUser":
+      return client.agentCreateUser(
+        { targetUserEmail: "" },
+        { ...options, agentServiceToken: "" },
+      );
+  }
+}
+
 describe("MemexClient request lifetime", () => {
-  it("rejects already cancelled calls before the transport starts", async () => {
+  it("rejects already cancelled reads before the transport starts", async () => {
     let dispatched = false;
     const client = new MemexClient({
       fetch: async () => {
@@ -12,11 +42,31 @@ describe("MemexClient request lifetime", () => {
     });
     const signal = AbortSignal.abort();
     await expect(client.search({}, { signal })).rejects.toBe(signal.reason);
-    await expect(
-      client.saveContentEntity({ data: {} }, { signal }),
-    ).rejects.toBe(signal.reason);
     expect(dispatched).toBe(false);
   });
+
+  it.each(COMMAND_METHODS)(
+    "completes %s even with an already aborted signal",
+    async (method) => {
+      let transportSignal: AbortSignal | null | undefined;
+      let dispatched = false;
+      const client = new MemexClient({
+        fetch: async (_, init) => {
+          dispatched = true;
+          transportSignal = init?.signal;
+          return Response.json({});
+        },
+      });
+      const result = await callCommand({
+        client,
+        method,
+        options: { signal: AbortSignal.abort() },
+      });
+      expect(dispatched).toBe(true);
+      expect(transportSignal).toBeUndefined();
+      expect(result).toEqual({});
+    },
+  );
 
   it("cancels one search while another on the same client stays active", async () => {
     const signals: (AbortSignal | null | undefined)[] = [];
@@ -66,35 +116,23 @@ describe("MemexClient request lifetime", () => {
     },
   );
 
-  it.each([
-    "saveContentByUrl",
-    "saveContentEntity",
-    "addNoteToContent",
-    "agentCreateUser",
-  ] as const)("preserves the failure of %s after dispatch", async (method) => {
-    const owner = new AbortController();
-    const failure = new TypeError();
-    const client = new MemexClient({
-      fetch: async (_, init) => {
-        owner.abort();
-        init?.signal?.throwIfAborted();
-        throw failure;
-      },
-    });
-    const options = { signal: owner.signal };
-    const submit = {
-      saveContentByUrl: () =>
-        client.saveContentByUrl({ url: import.meta.url }, options),
-      saveContentEntity: () => client.saveContentEntity({ data: {} }, options),
-      addNoteToContent: () => client.addNoteToContent({ note: "" }, options),
-      agentCreateUser: () =>
-        client.agentCreateUser(
-          { targetUserEmail: "" },
-          { ...options, agentServiceToken: "" },
-        ),
-    };
-    await expect(submit[method]()).rejects.toBe(failure);
-  });
+  it.each(COMMAND_METHODS)(
+    "preserves the failure of %s after dispatch",
+    async (method) => {
+      const owner = new AbortController();
+      const failure = new TypeError();
+      const client = new MemexClient({
+        fetch: async (_, init) => {
+          owner.abort();
+          init?.signal?.throwIfAborted();
+          throw failure;
+        },
+      });
+      await expect(
+        callCommand({ client, method, options: { signal: owner.signal } }),
+      ).rejects.toBe(failure);
+    },
+  );
 
   it("preserves the API error when an error response has no JSON body", async () => {
     const response = new Response(null, {
