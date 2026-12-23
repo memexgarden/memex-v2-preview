@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { DynamicComparisonPage } from "@/features/comparison/ui/dynamic-page";
 import { getWebsiteDownloadInfo } from "@/features/onboarding/utils/download-target";
 
-/** Gives the comparison page the download icon of the visitor's platform. */
+/** Supplies the icon here, because the onboarding helper is private to its feature. */
 export const AppComparisonPage = (
   props: Omit<ComponentProps<typeof DynamicComparisonPage>, "downloadIcon">,
 ) => (

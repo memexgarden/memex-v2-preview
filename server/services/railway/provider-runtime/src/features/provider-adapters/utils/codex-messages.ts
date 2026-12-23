@@ -66,11 +66,7 @@ export function codexThreadMessage(
           required: true,
           ...(server.id === "memex"
             ? {
-                enabled_tools: [
-                  "discover_actions",
-                  "read_action",
-                  "write_action",
-                ],
+                enabled_tools: ["read", "write"],
               }
             : {}),
           // The Memex gateway applies the action catalogue's

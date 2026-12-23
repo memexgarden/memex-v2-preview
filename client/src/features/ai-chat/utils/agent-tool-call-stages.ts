@@ -172,10 +172,24 @@ export function getAgentToolCallAriaLabel(stage: AgentToolCallStage): string {
   return `${stage.title}${metadata}: ${getAgentToolCallStatusLabel(stage.status)}`;
 }
 
+/** The path of a Memex read or write call. Tools of the provider use path for files. */
+function getMemexToolCallPath(
+  payload: Record<string, unknown>,
+): string | undefined {
+  const toolName = getAgentActivityPayloadString(payload, "toolName") ?? "";
+  return /memex.*(read|write)$/i.test(toolName)
+    ? getAgentActivityPayloadString(
+        getAgentToolCallInvocationInput(payload) ?? {},
+        "path",
+      )
+    : undefined;
+}
+
 function getAgentToolCallActionId(
   payload: Record<string, unknown>,
 ): string | undefined {
   return (
+    getMemexToolCallPath(payload) ??
     getAgentActivityPayloadString(payload, "actionId") ??
     getAgentActivityPayloadString(payload, "action_id") ??
     getAgentActivityPayloadString(

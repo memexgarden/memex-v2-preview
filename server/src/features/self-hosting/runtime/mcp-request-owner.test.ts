@@ -6,12 +6,12 @@ import { startAgentActionServer } from "./test-agent-action-server";
 // The first query of an MCP request finds the owner of its API key.
 const SIGN_IN = "/user_profiles";
 
-function toolCall(name: string, actionId: string, input: object) {
+function toolCall(name: string, path: string, input: object) {
   return {
     jsonrpc: "2.0",
     id: crypto.randomUUID(),
     method: "tools/call",
-    params: { name, arguments: { actionId, input } },
+    params: { name, arguments: { path, input } },
   };
 }
 
@@ -35,14 +35,14 @@ it.each([
   { title: "a write", before: [] },
   {
     title: "a batch that also reads",
-    before: [toolCall("read_action", "views.list", {})],
+    before: [toolCall("read", "views.list", {})],
   },
 ])(
   "stores the view of $title when the caller leaves during sign-in",
   async ({ before }) => {
     const { backend, user, sendAndLeaveDuring, toRequest } = await setup();
     const title = `Web pages ${crypto.randomUUID()}`;
-    const create = toolCall("write_action", "views.create", {
+    const create = toolCall("write", "views.create", {
       title,
       scope: {
         version: 1,
@@ -90,7 +90,7 @@ it.each([
       where id = $1`,
       [user.id],
     );
-    const read = toRequest(toolCall("read_action", actionId, input));
+    const read = toRequest(toolCall("read", actionId, input));
 
     const complete = async () => {
       const start = requests.length;
