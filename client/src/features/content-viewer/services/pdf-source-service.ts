@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { PdfSourceServiceInterface } from "./types";
 
 export interface PdfSourceServiceDeps {
@@ -45,14 +47,45 @@ export class PdfSourceService implements PdfSourceServiceInterface {
     return proxyUrl.toString();
   }
 
-  async fetchPdfSource(sourceUrl: string): Promise<Uint8Array> {
-    const response = await this.deps.fetch(this.getRequestUrl(sourceUrl));
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch PDF source: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    return new Uint8Array(await response.arrayBuffer());
+  fetchPdfSource(
+    sourceUrl: string,
+    owner?: AbortSignal,
+  ): Effect.Effect<Uint8Array, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (owner?.aborted) {
+        return yield* Effect.fail(owner.reason);
+      }
+      const fiberSignal = yield* Effect.abortSignal;
+      const signal = owner ? combineSignals(owner, fiberSignal) : fiberSignal;
+      const requestUrl = this.getRequestUrl(sourceUrl);
+      const response = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.fetch(requestUrl, { signal }).then((res) => {
+            if (signal.aborted || !res.ok) {
+              void res.body?.cancel().catch(() => undefined);
+              if (signal.aborted) {
+                signal.throwIfAborted();
+              }
+            }
+            return res;
+          }),
+        catch: (error) => error,
+      });
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(
+            `Failed to fetch PDF source: ${response.status} ${response.statusText}`,
+          ),
+        );
+      }
+      const buffer = yield* Effect.tryPromise({
+        try: () => response.arrayBuffer(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) {
+        return yield* Effect.fail(signal.reason);
+      }
+      return new Uint8Array(buffer);
+    }).pipe(Effect.scoped);
   }
 }
