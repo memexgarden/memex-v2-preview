@@ -228,7 +228,7 @@ export function readKindleImportStateForUser(
 export function syncKindleImportNow(
   core: Pick<
     ActionBarKindleImportCore,
-    "deps" | "getState" | "setState" | "getInputs" | "getSignal" | "executeTask"
+    "deps" | "getState" | "setState" | "getInputs" | "executeTask"
   >,
 ): void {
   if (core.getState().isKindleImportSyncing) {
@@ -236,7 +236,6 @@ export function syncKindleImportNow(
   }
 
   core.setState({ isKindleImportSyncing: true });
-  const signal = core.getSignal();
   const userId = core.deps.globalLogic.state.user?.id;
   void core.executeTask("requestKindleImportSync", () =>
     Effect.tryPromise({
@@ -262,10 +261,8 @@ export function syncKindleImportNow(
           core.deps.services.logger.error("Failed to sync Kindle import", {
             error,
           });
-          if (
-            !signal.aborted &&
-            core.deps.globalLogic.state.user?.id === userId
-          )
+          // The flag stays set over a close, so a reopened action bar needs this too.
+          if (core.deps.globalLogic.state.user?.id === userId)
             core.setState({ isKindleImportSyncing: false });
         }),
       ),
