@@ -198,6 +198,23 @@ describe("WelcomeScreenLogic construction and initialize", () => {
 });
 
 describe("WelcomeScreenLogic sidebar visibility load", () => {
+  it("reads the stored visibility again after a restart", async () => {
+    const t = await start({ initialize: false });
+    await t.logic.initialize();
+    const before = t.logic.state;
+    await t.logic.cleanup();
+    const visible = !before.mobileActionSidebarVisible;
+    await t.app.background.welcome.setMobileActionSidebarVisibility(visible);
+
+    await t.logic.initialize();
+    await t.flush();
+
+    expect(t.logic.state).toEqual({
+      ...before,
+      mobileActionSidebarVisible: visible,
+    });
+  });
+
   it("applies the stored visibility", async () => {
     const t = await start({ initialize: false });
     await t.app.background.welcome.setMobileActionSidebarVisibility(false);
@@ -473,10 +490,9 @@ describe("WelcomeScreenLogic cleanup and restart", () => {
     }
 
     expect(read).toHaveBeenCalledTimes(1);
-    // Records current behaviour: the second load never reaches "success".
     expect(t.logic.state).toEqual({
       ...loadedState,
-      loadSidebarVisibilityState: "running",
+      loadSidebarVisibilityState: "success",
     });
     expect(themeScripts(t).map((scripts) => scripts.length)).toEqual([
       2, 2, 0, 2,
