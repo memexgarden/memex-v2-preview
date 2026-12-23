@@ -81,8 +81,9 @@ it("releases the open sign-in stream when the caller cancels", async () => {
 
 it("stops waiting for saved connections when the caller cancels", async () => {
   const t = setup();
-  await t.request("GET", "/connections");
+  const list = await t.request("GET", "/connections");
   t.operation.cancel();
+  await waitFor(() => list.signal?.aborted === true, "connection list abort");
   expect(await t.operation.result).toBeNull();
   expect(t.calls).toHaveLength(1);
 });

@@ -50,7 +50,7 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
     taskKind: AiRuntimeTaskKind,
     selection?: { connectionId?: string; modelId?: string },
   ): Promise<AiRuntimeTaskSelection>;
-  listConnections(): Promise<AiRuntimeConnection[]>;
+  listConnections(rpcOptions?: RpcCallOptions): Promise<AiRuntimeConnection[]>;
   listConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>;
   /** Rediscovers the connection's models from its provider. */
   refreshConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>;

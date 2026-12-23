@@ -105,7 +105,10 @@ export const connectProviderSubscription: ConnectProviderSubscription = ({
     });
 
   const connect = Effect.gen(function* () {
-    const connections = yield* attempt(() => aiExecutions.listConnections());
+    const connections = yield* attempt(() =>
+      // A lone signal reads as call data, so the default timeout goes with it.
+      aiExecutions.listConnections({ signal, timeoutMs: undefined }),
+    );
     for (const connection of connections) {
       if (
         connection.provider !== provider ||
