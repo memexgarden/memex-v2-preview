@@ -41,7 +41,7 @@ export class AiSearchSetupLogic extends Logic<
   { frame: MemexGardenFramePlugin }
 > {
   readonly instanceUrl = `${getApiUrl()}/dashboard`;
-  private readonly loadRequest = new LatestRequest(this.signal);
+  private readonly loadRequest = new LatestRequest(() => this.signal);
   private readonly prompted = new Set<SearchQualityWarning>();
   private settings: InstanceFeatureSettings | null = null;
   private handledOpenRequest = 0;

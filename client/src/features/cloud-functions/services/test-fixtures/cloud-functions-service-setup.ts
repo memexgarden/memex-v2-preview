@@ -44,11 +44,13 @@ export async function collect(stream: AsyncIterable<unknown>) {
 export function setUpCloudFunctionsService({
   url = HOSTED_URL,
   signedIn = false,
+  beforeRefresh,
   replies = [],
   deps = {},
 }: {
   url?: string;
   signedIn?: boolean;
+  beforeRefresh?: () => Promise<void>;
   replies?: Reply[];
   deps?: Partial<Deps>;
 } = {}) {
@@ -75,9 +77,15 @@ export function setUpCloudFunctionsService({
     stored.set(STORAGE_KEY, JSON.stringify(createSession("old-token")));
   }
   const auth = new MemexAuthClientService({
-    request: Object.assign(async () => createSession("new-token"), {
-      ensureSelected: () => {},
-    }) as never,
+    request: Object.assign(
+      async () => {
+        await beforeRefresh?.();
+        return createSession("new-token");
+      },
+      {
+        ensureSelected: () => {},
+      },
+    ) as never,
     storageKey: STORAGE_KEY,
     storage: {
       getItem: async (key) => stored.get(key) ?? null,
