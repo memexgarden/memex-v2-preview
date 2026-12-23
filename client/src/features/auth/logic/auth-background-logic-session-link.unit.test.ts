@@ -1,3 +1,5 @@
+import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
+import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
@@ -154,6 +156,44 @@ describe("AuthBackgroundLogic sign-in link", () => {
     expect(activeProfile).toHaveBeenCalledTimes(1);
     await next.logic.cleanup();
   });
+
+  it.each(["cleanup", "change"])(
+    "releases a pending web session read on %s",
+    async (action) => {
+      vi.stubGlobal("window", {
+        location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+      });
+      const t = createAuthBackground({
+        getActiveBackendProfile: activeProfile,
+        isWebApp: true,
+        sessionLink: true,
+      });
+      const release = t.hold("auth.restoreLinkedExtensionSession");
+      const starting = t.logic.initialize();
+      await vi.waitFor(() =>
+        expect(t.trace).toContain("auth.restoreLinkedExtensionSession"),
+      );
+      try {
+        if (action === "cleanup") {
+          const cancelled = expect(starting).rejects.toBeInstanceOf(
+            InitializationCancelledError,
+          );
+          await t.logic.cleanup();
+          await cancelled;
+          expect(t.authListeners.handlers.size).toBe(0);
+        } else {
+          const account = authUser(LOCAL_LANDING_DEMO_OWNER_USER_ID);
+          t.authListeners.send(account);
+          await starting;
+          await expect(t.logic.getCurrentAuthUser()).resolves.toBe(account);
+        }
+      } finally {
+        release();
+        await settle();
+        await t.logic.cleanup();
+      }
+    },
+  );
 
   it("restores on the web app before it reports no session", async () => {
     vi.stubGlobal("window", {
