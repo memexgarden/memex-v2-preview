@@ -24,6 +24,11 @@ import {
   getReferenceCacheKeysForEntity,
   resolveCachedContentEntityByAnyId,
 } from "../utils/content-reference-cache";
+import {
+  replacesNoteAccess,
+  withoutNotesOfPreviousAccess,
+  type NoteReadAccess,
+} from "../utils/note-read-scope";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUINotesLoadControllerDeps = Pick<
@@ -181,7 +186,7 @@ export class GlobalUINotesLoadController {
   private readonly scopes = new Map<
     string,
     {
-      identity: string;
+      access: NoteReadAccess;
       reads: Map<string, PendingCacheRead<ContentReferences | void>>;
     }
   >();
@@ -212,55 +217,50 @@ export class GlobalUINotesLoadController {
     if (!this.deps.ensureValidContext() || this.signal.aborted) return;
     const { user, hasAuthSession } = this.state;
     const cachedToken = this.state.publicTokenByContentEntityId[contentId];
-    const identity = JSON.stringify([
-      user?.id,
+    const access: NoteReadAccess = {
+      userId: user?.id,
       hasAuthSession,
-      resolvedPublicToken,
+      publicToken: resolvedPublicToken,
       publicNoteId,
-      isAnnotationTarget ? sharedResourceId : undefined,
-    ]);
+      annotationResourceId: isAnnotationTarget ? sharedResourceId : undefined,
+    };
     const key = targetEntity?.id ?? contentId;
     const previous = this.scopes.get(key);
-    if (previous && previous.identity !== identity) {
+    const replaced =
+      previous !== undefined && replacesNoteAccess(previous.access, access);
+    if (replaced) {
       for (const read of previous.reads.values()) read.cancel();
-      const refs = { ...this.state.referencesByContentEntityId };
-      const states = { ...this.state.notesLoadStateByContentEntityId };
-      const aliases = getReferenceCacheKeysForEntity(this.state, contentId);
-      for (const id of new Set([
-        ...Object.keys(refs),
-        ...Object.keys(states),
-      ])) {
-        if (
-          aliases.includes(id) ||
-          (id.startsWith("shared:") &&
-            aliases.some((alias) => id.endsWith(":" + alias)))
-        ) {
-          delete refs[id];
-          delete states[id];
-        }
-      }
-      this.deps.setSharedState({
-        referencesByContentEntityId: refs,
-        notesLoadStateByContentEntityId: states,
-      });
+      this.deps.setSharedState(
+        withoutNotesOfPreviousAccess({
+          state: this.state,
+          contentId,
+          submittedIds: new Set(
+            user && previous.access.userId === user.id
+              ? this.deps.getAnnotationIdsAwaitingReadConfirmation()
+              : [],
+          ),
+        }),
+      );
     }
     const scope =
-      previous?.identity === identity
-        ? previous
-        : {
-            identity,
-            reads: new Map<
-              string,
-              PendingCacheRead<ContentReferences | void>
-            >(),
-          };
+      previous && !replaced ? previous : { access, reads: new Map() };
+    scope.access = {
+      ...access,
+      publicToken: resolvedPublicToken ?? scope.access.publicToken,
+      publicNoteId: publicNoteId ?? scope.access.publicNoteId,
+    };
     this.scopes.set(key, scope);
+    const readKey = JSON.stringify([
+      referenceCacheKey,
+      resolvedPublicToken,
+      publicNoteId,
+    ]);
     const pageRead =
       !sharedResourceId &&
       !resolvedPublicToken &&
       !publicNoteId &&
       !isAnnotationTarget;
-    const pending = scope.reads.get(referenceCacheKey);
+    const pending = scope.reads.get(readKey);
     if (pending) {
       // Page subscribers observe the owner's load state and handle failure there.
       if (pageRead) return;
@@ -477,8 +477,8 @@ export class GlobalUINotesLoadController {
         });
         throw error;
       })
-      .finally(() => scope.reads.delete(referenceCacheKey));
-    scope.reads.set(referenceCacheKey, { promise, cancel: read.cancel });
+      .finally(() => scope.reads.delete(readKey));
+    scope.reads.set(readKey, { promise, cancel: read.cancel });
     return promise;
   };
 
