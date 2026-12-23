@@ -1,3 +1,5 @@
+import { Cause, Effect } from "effect";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchRelatedContent } from "./search-related-content";
@@ -35,48 +37,52 @@ export interface SearchResultProcessingContext extends Pick<
 export function createSearchResultProcessing(
   ctx: SearchResultProcessingContext,
 ) {
-  const hydrateMissingTagEntities = async (
+  const hydrateMissingTagEntities = (
     entities: ContentEntity[],
     searchId: number,
-  ): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (signal.aborted) {
-      return;
-    }
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const signal = ctx.getSignal();
+      if (signal.aborted) {
+        return;
+      }
 
-    const existingTagEntities =
-      ctx.deps.globalLogic.plugins.tags.state.tagEntities ?? {};
-    const missingTagIds = Array.from(
-      new Set(entities.flatMap((entity) => entity.tag_ids ?? [])),
-    ).filter((tagId) => existingTagEntities[tagId] == null);
+      const existingTagEntities =
+        ctx.deps.globalLogic.plugins.tags.state.tagEntities ?? {};
+      const missingTagIds = Array.from(
+        new Set(entities.flatMap((entity) => entity.tag_ids ?? [])),
+      ).filter((tagId) => existingTagEntities[tagId] == null);
 
-    if (missingTagIds.length === 0) {
-      return;
-    }
+      if (missingTagIds.length === 0) {
+        return;
+      }
 
-    const fetchedTags =
-      await ctx.deps.bgModules.pageInteractions.getTagEntities({
-        tag_ids: missingTagIds,
+      const fetchedTags = yield* Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.pageInteractions.getTagEntities({
+            tag_ids: missingTagIds,
+          }),
+        catch: (error) => error,
       });
-    if (
-      signal.aborted ||
-      fetchedTags.length === 0 ||
-      searchId !== ctx.runtime.latestSearchId
-    ) {
-      return;
-    }
+      if (
+        signal.aborted ||
+        fetchedTags.length === 0 ||
+        searchId !== ctx.runtime.latestSearchId
+      ) {
+        return;
+      }
 
-    const nextTagEntities = {
-      ...(ctx.deps.globalLogic.plugins.tags.state.tagEntities ?? {}),
-    };
-    for (const tag of fetchedTags) {
-      nextTagEntities[tag.id] = tag;
-    }
+      const nextTagEntities = {
+        ...(ctx.deps.globalLogic.plugins.tags.state.tagEntities ?? {}),
+      };
+      for (const tag of fetchedTags) {
+        nextTagEntities[tag.id] = tag;
+      }
 
-    ctx.deps.globalLogic.plugins.tags.cacheTagEntities(
-      Object.values(nextTagEntities),
-    );
-  };
+      ctx.deps.globalLogic.plugins.tags.cacheTagEntities(
+        Object.values(nextTagEntities),
+      );
+    });
 
   const hydrateSearchResultOptionalData = (params: {
     results: SearchResultEntity[];
@@ -94,7 +100,7 @@ export function createSearchResultProcessing(
       params.extraEntities,
       params.referencedEntities,
     );
-    void hydrateMissingTagEntities(
+    const hydrateTags = hydrateMissingTagEntities(
       [
         ...params.results,
         ...(params.extraEntities ?? []),
@@ -102,23 +108,29 @@ export function createSearchResultProcessing(
         ...nestedTargetEntities,
       ],
       params.searchId,
-    ).catch((error) => {
-      if (signal.aborted) {
-        return;
-      }
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-result-tag-hydration-failed",
-          errorClass: "yellow",
-        },
-      });
-      ctx.deps.services.logger.error(
-        "Failed to hydrate tag entities for search results",
-        { error },
-      );
-    });
+    ).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          if (signal.aborted) {
+            return;
+          }
+          const error = Cause.squash(cause);
+          ctx.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search-result-tag-hydration-failed",
+              errorClass: "yellow",
+            },
+          });
+          ctx.deps.services.logger.error(
+            "Failed to hydrate tag entities for search results",
+            { error },
+          );
+        }),
+      ),
+    );
+    void runSearch(hydrateTags, signal, undefined);
     ctx.related().hydrateSearchResultRelationships({
       results: params.results,
       searchId: params.searchId,
