@@ -109,7 +109,7 @@ it("drops a queued request when its client disconnects", async () => {
 
 it("times out a request that is still in the queue after 20 seconds", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  // These fetches do not answer their own timeout, so they keep the places.
+  // These fetches never settle, so only the deadline of the proxy ends them.
   const fetched = vi.fn();
   vi.stubGlobal("fetch", (url: string) => {
     fetched(new URL(url).pathname);
@@ -202,4 +202,14 @@ it("answers the queue without a fetch during a rate limit", async () => {
   expect((await active[0]!.response).status).toBe(429);
   expect((await queued.response).status).toBe(429);
   expect(calls.has("/queued")).toBe(false);
+});
+
+it("answers 502 and frees the place when the fetch throws", async () => {
+  vi.stubGlobal("fetch", () => {
+    throw new TypeError("Invalid header");
+  });
+
+  for (let request = 0; request <= WIKIMEDIA_LIMIT; request += 1) {
+    expect((await open(`/throws-${request}`).response).status).toBe(502);
+  }
 });
