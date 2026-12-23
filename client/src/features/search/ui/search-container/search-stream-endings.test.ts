@@ -16,7 +16,6 @@ const firstPage = [
   },
 ];
 
-/** Answers each text search with the next list of stream events. */
 async function startTextSearch(streams: object[][]) {
   const app = await setupSearchApp();
   const inputs: unknown[] = [];
