@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { SubstackImportInput } from "../logic/types";
 import type { SubstackImportBridgeServiceInterface } from "../services/types";
@@ -20,7 +21,10 @@ export async function startSubstackImportFlow(params: {
       }
       return;
     }
-    await params.bridgeService.sendStartImportCommand(params.input);
+    // An accepted import command finishes after its page closes, so it has no signal.
+    await Effect.runPromise(
+      params.bridgeService.sendStartImportCommand(params.input),
+    );
   } catch (error) {
     params.bgModules.errorHandling.events.emitDetached({
       type: "captureError",

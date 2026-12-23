@@ -106,15 +106,30 @@ export function setupWebUIServices(
     },
     kindleImportBridge: {
       canUseDirectExtensionRuntime: () => false,
-      sendStartLoginCommand: async (input) =>
-        (await kindle()).sendStartLoginCommand(input),
-      sendForceSyncCommand: async (input) =>
-        (await kindle()).sendForceSyncCommand(input),
+      sendStartLoginCommand: (input) =>
+        Effect.tryPromise({
+          try: () => kindle(),
+          catch: (error) => error as Error,
+        }).pipe(
+          Effect.flatMap((service) => service.sendStartLoginCommand(input)),
+        ),
+      sendForceSyncCommand: (input) =>
+        Effect.tryPromise({
+          try: () => kindle(),
+          catch: (error) => error as Error,
+        }).pipe(
+          Effect.flatMap((service) => service.sendForceSyncCommand(input)),
+        ),
     },
     substackImportBridge: {
       canUseDirectExtensionRuntime: () => false,
-      sendStartImportCommand: async (input) =>
-        (await substack()).sendStartImportCommand(input),
+      sendStartImportCommand: (input) =>
+        Effect.tryPromise({
+          try: () => substack(),
+          catch: (error) => error as Error,
+        }).pipe(
+          Effect.flatMap((service) => service.sendStartImportCommand(input)),
+        ),
     },
     voiceCapture: {
       hasMicrophoneAccess: () => navigator.mediaDevices?.getUserMedia != null,
