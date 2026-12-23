@@ -342,17 +342,19 @@ export class PdfDocumentRendererLogic extends Logic<
       const pdfBytes = new ArrayBuffer(bytes.byteLength);
       new Uint8Array(pdfBytes).set(bytes);
       const url = yield* Effect.try({
-        try: () =>
-          browserFile.createObjectUrl(
+        try: () => {
+          const url = browserFile.createObjectUrl(
             new Blob([pdfBytes], { type: "application/pdf" }),
-          ),
+          );
+          // Cleanup and the next load revoke the URL that is held here.
+          this.objectUrl = { browserFile, url };
+          return url;
+        },
         catch: (error) => error,
       });
       if (signal.aborted) {
-        browserFile.revokeObjectUrl(url);
         return;
       }
-      this.objectUrl = { browserFile, url };
       this.setState({
         pdfObjectUrl: url,
         loadDocumentState: "success",

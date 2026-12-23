@@ -121,9 +121,9 @@ export class ContentChangesSubscriptionsPlugin extends LogicPlugin<
     )
       return;
     this.pendingContentChangesSubscriptions.delete(subscriptionId);
-    const cancelled = read.aborted;
+    if (read.aborted) return;
     request.cancel();
-    if (cancelled || outcome.kind === "interrupted") return;
+    if (outcome.kind === "interrupted") return;
     if (outcome.kind === "error") throw outcome.error;
     if (outcome.kind === "defect") throw new Error(outcome.message);
     if (!userId) throw new Error("User ID is required");

@@ -135,9 +135,7 @@ function listenForAuthChanges(
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (hydrationSignal.aborted) {
-            return;
-          }
+          if (signal.aborted || hydrationSignal.aborted) return;
           logger.error("Failed to hydrate user after auth change", { error });
           events.emitDetached({
             type: "authStateChanged",
