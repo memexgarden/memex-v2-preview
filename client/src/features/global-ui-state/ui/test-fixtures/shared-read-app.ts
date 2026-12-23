@@ -7,6 +7,7 @@ import {
   openTestDatabase,
 } from "../../../../../../testing/e2e/pglite/database";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import { AuthService } from "@/features/auth/services/auth-service";
@@ -19,6 +20,10 @@ import { setupStorage } from "@/features/core/live/storage";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { buildTestUser, setupGlobalUILogicTest } from "./global-ui-harness";
+import {
+  buildTestEntitlements,
+  setupContentScriptLogicTest,
+} from "./content-script-harness";
 
 const origin = "http://127.0.0.1:54321";
 const key = "sb_publishable_memex_pglite_e2e";
@@ -44,7 +49,9 @@ afterAll(async () => {
   await connection?.close();
 });
 
-export async function setupSharedReadApp() {
+async function setupSharedBackground(options?: {
+  entitlements?: UsageEntitlement;
+}) {
   // Keep the Node test environment for PGlite's migration files.
   const page = new Window({ url: origin });
   vi.stubGlobal("window", page);
@@ -105,8 +112,12 @@ export async function setupSharedReadApp() {
       [id, email],
     );
     await connection.driver.query(
-      "insert into public.user_profiles (id, email) values ($1, $2) on conflict (id) do nothing",
-      [id, email],
+      "insert into public.user_profiles (id, email, entitlements) values ($1, $2, coalesce($3::jsonb, '{}'::jsonb)) on conflict (id) do nothing",
+      [
+        id,
+        email,
+        options?.entitlements ? JSON.stringify(options.entitlements) : null,
+      ],
     );
     await connection.driver.query(
       "insert into public.user_public_profiles (user_id, display_name) values ($1, $2) on conflict (user_id) do nothing",
@@ -139,6 +150,11 @@ export async function setupSharedReadApp() {
     getFunctionsUrl: () => origin,
   };
   const services = setupBackgroundTestServices(deps);
+  // PGlite does not run a Realtime WebSocket server.
+  services.contentProcessingRealtime = {
+    subscribe: () => undefined,
+    unsubscribe: () => undefined,
+  };
   services.auth = new (class extends AuthService {
     override getCurrentUser = async () => ({
       uid: session.user.id,
@@ -172,19 +188,24 @@ export async function setupSharedReadApp() {
   });
   onTestFinished(async () => {
     await modules.settings.cleanup();
+    await modules.pageInteractions.cleanup();
+    await modules.auth.cleanup();
     transport.destroy();
   });
+  const entitlements = options?.entitlements
+    ? { entitlements: options.entitlements }
+    : {};
   const firstUser = buildTestUser({
     id: first.user.id,
     email: first.user.email!,
+    ...entitlements,
   });
   const secondUser = buildTestUser({
     id: second.user.id,
     email: second.user.email!,
+    ...entitlements,
   });
-  const ui = await setupGlobalUILogicTest({ initialUser: firstUser, modules });
   return {
-    ...ui,
     cloud,
     first,
     second,
@@ -198,4 +219,30 @@ export async function setupSharedReadApp() {
     storage,
     sql: connection.driver,
   };
+}
+
+export async function setupSharedReadApp() {
+  const bg = await setupSharedBackground();
+  const ui = await setupGlobalUILogicTest({
+    initialUser: bg.firstUser,
+    modules: bg.modules,
+  });
+  return { ...ui, ...bg };
+}
+
+export async function setupSharedContentScriptApp(
+  options: Omit<
+    Parameters<typeof setupContentScriptLogicTest>[0],
+    "modules" | "user"
+  >,
+) {
+  const bg = await setupSharedBackground({
+    entitlements: buildTestEntitlements(),
+  });
+  const cs = await setupContentScriptLogicTest({
+    ...options,
+    modules: bg.modules,
+    user: bg.firstUser,
+  });
+  return { ...cs, ...bg };
 }
