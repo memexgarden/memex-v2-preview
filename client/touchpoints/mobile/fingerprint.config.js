@@ -18,7 +18,6 @@ const config = {
     "credentials.json",
     "credentials/**/*",
     ".secrets/**/*",
-    "certs/**/*",
     "keys/**/*",
     "**/*.pem",
     "**/*.p8",
@@ -59,25 +58,6 @@ const config = {
       reasons: ["nativeAppUpdatePlugin"],
     },
   ],
-  // app.config.ts attaches updates.codeSigning* only when gitignored ./certs/certificate.pem
-  // exists on disk; strip those keys so clean checkouts and signed release runners agree.
-  fileHookTransform(source, chunk, isEndOfFile) {
-    if (
-      source.type === "contents" &&
-      source.id === "expoConfig" &&
-      isEndOfFile &&
-      typeof chunk === "string"
-    ) {
-      const parsed = JSON.parse(chunk);
-      if (parsed && typeof parsed === "object" && parsed.updates) {
-        delete parsed.updates.codeSigningCertificate;
-        delete parsed.updates.codeSigningMetadata;
-      }
-      return JSON.stringify(parsed);
-    }
-
-    return chunk;
-  },
 };
 
 module.exports = config;

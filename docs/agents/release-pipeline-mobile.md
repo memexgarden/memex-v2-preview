@@ -23,9 +23,8 @@ tests, docs, store listings and fastlane metadata. The over-the-air hash also
 includes `pnpm-lock.yaml` and `patches`, because exact JavaScript dependency
 versions end up in the bundle.
 
-Updates are signed. The update workflow signs with
-`EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY`, and every store build embeds
-`EXPO_UPDATES_CODE_SIGNING_CERTIFICATE`. A store build stops without it.
+Updates are not signed with a key of our own, because EAS Update accepts such
+signatures only on a paid Expo plan. Apps load them over HTTPS from Expo.
 
 ## Store builds
 
@@ -77,8 +76,8 @@ the local review requires both files to be updated: the agent writes them from
   `APP_STORE_CONNECT_API_KEY_BASE64`.
 - Android: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `GOOGLE_SERVICE_ACCOUNT_JSON`.
-- Both: `EXPO_TOKEN`, `EXPO_UPDATES_CODE_SIGNING_CERTIFICATE`,
-  `E2E_OPENROUTER_API_KEY`, and optionally `E2E_STRIPE_SECRET_KEY`.
+- Both: `EXPO_TOKEN`, `E2E_OPENROUTER_API_KEY`, and optionally
+  `E2E_STRIPE_SECRET_KEY`.
 
 ## Local mobile review
 

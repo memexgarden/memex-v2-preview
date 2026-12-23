@@ -111,8 +111,6 @@ Secrets go in the Actions secrets of the product repository.
 | --------------------------------------------------------------------------------- | ----------------------------- |
 | `MEMEX_OPS_DISPATCH_TOKEN`                                                        | Start and watch backend runs  |
 | `EXPO_TOKEN`                                                                      | Mobile                        |
-| `EXPO_UPDATES_CODE_SIGNING_PRIVATE_KEY`                                           | Signing over-the-air updates  |
-| `EXPO_UPDATES_CODE_SIGNING_CERTIFICATE`                                           | Signing over-the-air updates  |
 | `E2E_OPENROUTER_API_KEY`                                                          | Release build check           |
 | iOS and Android signing and store secrets                                         | See the mobile document       |
 | `CHROME_WEB_STORE_CLIENT_ID`, `_CLIENT_SECRET`, `_REFRESH_TOKEN`, `_EXTENSION_ID` | Extension                     |
