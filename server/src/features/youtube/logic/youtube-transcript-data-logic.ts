@@ -54,11 +54,12 @@ export class YoutubeTranscriptDataLogic extends Logic<
   // Loads the stored transcript (object storage) back into the video entry.
   async hydrateStoredYoutubeTranscript<
     T extends Partial<YoutubeVideoLikeContentEntity>,
-  >(entity: T): Promise<T> {
+  >(entity: T, signal?: AbortSignal): Promise<T> {
     if (!entity.media) return entity;
     const { media } = await this.deps.storage.contentBodies.hydrateBodies(
       { media: entity.media },
       { transcripts: true },
+      signal,
     );
     return { ...entity, media };
   }

@@ -78,13 +78,17 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
     return { path, bytes: bytes.byteLength, sha256 };
   }
 
-  async readBody(ref: ContentBodyRef): Promise<string> {
+  async readBody(ref: ContentBodyRef, signal?: AbortSignal): Promise<string> {
     const { data, error } = await this.deps.objectStorage.download({
       bucket: CONTENT_BODIES_STORAGE_BUCKET,
       path: ref.path,
+      signal,
     });
     if (error) throw error;
-    return data.text();
+    signal?.throwIfAborted();
+    const text = await data.text();
+    signal?.throwIfAborted();
+    return text;
   }
 
   async removeBodies(paths: string[]): Promise<void> {
@@ -203,14 +207,16 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
   async hydrateBodies<T extends object>(
     target: T,
     options: ContentBodyHydrationOptions,
+    signal?: AbortSignal,
   ): Promise<T> {
+    signal?.throwIfAborted();
     const next: MetadataRecord = { ...(target as MetadataRecord) };
     if (options.html) {
       if (isContentBodyRef(next.html_ref)) {
-        next.html = await this.readBody(next.html_ref);
+        next.html = await this.readBody(next.html_ref, signal);
       }
       if (isContentBodyRef(next.full_text_ref)) {
-        next.full_text = await this.readBody(next.full_text_ref);
+        next.full_text = await this.readBody(next.full_text_ref, signal);
       }
     }
     if (options.transcripts && Array.isArray(next.media)) {
@@ -218,20 +224,23 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
         if (!isRecord(entry) || !isContentBodyRef(entry.transcript_ref)) {
           return entry;
         }
-        const text = await this.readBody(entry.transcript_ref);
+        const text = await this.readBody(entry.transcript_ref, signal);
         return { ...entry, transcript: JSON.parse(text) };
       });
     }
+    signal?.throwIfAborted();
     return next as T;
   }
 
   async hydrateManyBodies<T extends object>(
     targets: T[],
     options: ContentBodyHydrationOptions,
+    signal?: AbortSignal,
   ): Promise<T[]> {
+    signal?.throwIfAborted();
     if (!options.html && !options.transcripts) return targets;
     return mapInBatches(targets, (target) =>
-      this.hydrateBodies(target, options),
+      this.hydrateBodies(target, options, signal),
     );
   }
 }

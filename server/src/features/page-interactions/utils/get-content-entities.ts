@@ -22,7 +22,7 @@ export type GetContentEntitiesDeps = {
 };
 
 type GetContentEntitiesContext = GetContentEntitiesDeps &
-  Pick<FunctionHandlerDeps, "userId">;
+  Pick<FunctionHandlerDeps, "userId"> & { signal?: AbortSignal };
 
 // Stored page HTML and media transcripts load only when the caller asks.
 function loadRequestedBodies(
@@ -38,6 +38,7 @@ function loadRequestedBodies(
       transcripts: input.includeTranscript === true,
     },
     keepHtml: true,
+    signal: deps.signal,
   });
 }
 
@@ -45,12 +46,14 @@ export async function getContentEntities(
   input: GetContentEntitiesInput,
   deps: GetContentEntitiesContext,
 ): Promise<GetContentEntitiesOutput> {
+  deps.signal?.throwIfAborted();
   const publicToken = input.publicToken?.trim();
   const publicNoteId = input.publicNoteId?.trim();
   const sharedResourceId = input.sharedResourceId?.trim();
   if (publicNoteId) {
     const publicNote =
       await deps.storage.sharing.getPublicAnnotationById(publicNoteId);
+    deps.signal?.throwIfAborted();
     if (!publicNote) {
       return [];
     }
@@ -67,6 +70,7 @@ export async function getContentEntities(
           publicNote.owner_user_id,
           publicNote.id,
         );
+      deps.signal?.throwIfAborted();
       const referencedEntity = references.contentEntities.find(
         (entity) => entity.id === requestedContentId,
       );
@@ -104,6 +108,7 @@ export async function getContentEntities(
     if (sharedResourceId) {
       const sharedResource =
         await deps.storage.sharing.getSharedResourceById(sharedResourceId);
+      deps.signal?.throwIfAborted();
       if (
         !sharedResource ||
         sharedResource.resource_type !== "library_entry" ||
@@ -120,6 +125,7 @@ export async function getContentEntities(
               sharedResourceId,
               granteeUserId: deps.userId,
             });
+      deps.signal?.throwIfAborted();
       if (
         !isOwner &&
         !activeGrant &&
@@ -157,6 +163,7 @@ export async function getContentEntities(
           ownerUserId: sharedResource.owner_user_id,
           contentEntityId: sharedResource.resource_id,
         });
+      deps.signal?.throwIfAborted();
       if (
         !contentEntity ||
         !(await deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(
@@ -171,6 +178,7 @@ export async function getContentEntities(
         throw new Error("Requested content is outside the shared scope");
       }
 
+      deps.signal?.throwIfAborted();
       const entities = await loadRequestedBodies(
         await deps.storage.pageInteractions.getDirectContentEntitiesByIds(
           [requestedContentId],
@@ -200,6 +208,7 @@ export async function getContentEntities(
           includeHtml: input.includeHtml,
         },
       );
+    deps.signal?.throwIfAborted();
     // Transcript reads also cover the caller's own rows and the shared
     // content outside their library (posts read without saving them), the
     // rows the client's direct read returned before transcripts moved to
@@ -244,6 +253,7 @@ export async function getContentEntities(
       deps,
       publicToken,
     });
+  deps.signal?.throwIfAborted();
   if (sharedAccess.resourceType !== "library_entry") {
     throw new Error("Public token is not valid for content entity access");
   }
@@ -288,6 +298,7 @@ export async function getContentEntities(
     throw new Error("Requested content is outside the shared scope");
   }
 
+  deps.signal?.throwIfAborted();
   const entities = await loadRequestedBodies(
     await deps.storage.pageInteractions.getDirectContentEntitiesByIds(
       [requestedContentId],

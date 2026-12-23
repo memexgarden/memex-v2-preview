@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   PrepareImageUploadInput,
   PrepareImageUploadOutput,
@@ -61,7 +62,7 @@ export interface ImageAnalysisWorkflow {
 }
 
 export interface PublicImageLogicInterface {
-  execute(): Promise<Response>;
+  execute(): Effect.Effect<Response, unknown>;
 }
 
 export class ImageRenderError extends Error {

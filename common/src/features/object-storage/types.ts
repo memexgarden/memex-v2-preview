@@ -25,6 +25,7 @@ export type ObjectStorageResult<T> =
 export interface ObjectStorageServiceInterface {
   upload(params: ObjectUpload): Promise<ObjectStorageResult<{ path: string }>>;
   download(params: {
+    signal?: AbortSignal;
     bucket: string;
     path: string;
     transform?: ObjectStorageTransform;
@@ -39,6 +40,7 @@ export interface ObjectStorageServiceInterface {
     toPath: string;
   }): Promise<ObjectStorageResult<{ message: string }>>;
   createSignedUrl(params: {
+    signal?: AbortSignal;
     bucket: string;
     path: string;
     expiresIn: number;

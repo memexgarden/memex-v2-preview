@@ -66,6 +66,8 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
     path: string,
     init: RequestInit = {},
   ): Promise<ObjectStorageResult<Response>> {
+    const { signal } = init;
+    signal?.throwIfAborted();
     const headers = new Headers(init.headers);
     headers.set("x-memex-key", this.deps.serviceKey);
     headers.set("authorization", `Bearer ${this.deps.serviceKey}`);
@@ -76,6 +78,7 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
         headers,
       });
     } catch (error) {
+      signal?.throwIfAborted();
       return {
         data: null,
         error: new ObjectStorageError(
@@ -85,8 +88,10 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
         ),
       };
     }
+    signal?.throwIfAborted();
     if (response.ok) return { data: response, error: null };
     const text = await response.text().catch(() => "");
+    signal?.throwIfAborted();
     let body: { message?: string; statusCode?: string; code?: string } = {};
     try {
       body = JSON.parse(text);
@@ -109,7 +114,10 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
   ): Promise<ObjectStorageResult<T>> {
     const result = await this.request(path, init);
     if (result.error) return result;
-    return { data: (await result.data.json()) as T, error: null };
+    init.signal?.throwIfAborted();
+    const data = (await result.data.json()) as T;
+    init.signal?.throwIfAborted();
+    return { data, error: null };
   }
 
   async upload(
@@ -141,6 +149,7 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
   }
 
   async download(params: {
+    signal?: AbortSignal;
     bucket: string;
     path: string;
     transform?: ObjectStorageTransform;
@@ -150,9 +159,13 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
       params.transform
         ? `/render/image/authenticated/${objectPath}${transformQuery(params.transform)}`
         : `/object/${objectPath}`,
+      { signal: params.signal },
     );
     if (result.error) return result;
-    return { data: await result.data.blob(), error: null };
+    params.signal?.throwIfAborted();
+    const data = await result.data.blob();
+    params.signal?.throwIfAborted();
+    return { data, error: null };
   }
 
   remove(params: {
@@ -183,6 +196,7 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
   }
 
   async createSignedUrl(params: {
+    signal?: AbortSignal;
     bucket: string;
     path: string;
     expiresIn: number;
@@ -192,6 +206,7 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
       {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: params.signal,
         body: JSON.stringify({ expiresIn: params.expiresIn }),
       },
     );

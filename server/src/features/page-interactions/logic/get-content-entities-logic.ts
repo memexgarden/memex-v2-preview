@@ -14,10 +14,12 @@ export class GetContentEntitiesLogic extends Logic<
   execute({
     input,
     userId,
+    signal,
   }: {
     input: GetContentEntitiesInput;
     userId: string | null;
+    signal?: AbortSignal;
   }) {
-    return getContentEntities(input, { ...this.deps, userId });
+    return getContentEntities(input, { ...this.deps, userId, signal });
   }
 }

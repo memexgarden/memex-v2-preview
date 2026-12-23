@@ -40,9 +40,10 @@ export function createYoutubeSaveEnrichmentWorkflow(): YoutubeSaveEnrichmentWork
 
 export function createYoutubeTranscriptWorkflow(): YoutubeTranscriptWorkflow {
   return {
-    hydrateStoredTranscript: (entity, deps) =>
+    hydrateStoredTranscript: (entity, deps, signal) =>
       createYoutubeTranscriptDataLogic(deps).hydrateStoredYoutubeTranscript(
         entity,
+        signal,
       ),
     getMetadata: (deps, ...params) =>
       createYoutubeTranscriptDataLogic(deps).getYoutubeMetadataData(

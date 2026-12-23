@@ -20,6 +20,7 @@ export interface ImagesStorageInterface {
     storagePath: string;
     transform?: ImageRenderTransform;
     throwOnError?: boolean;
+    signal?: AbortSignal;
   }): Promise<Blob | null>;
   getContentEntity(entityId: string): Promise<ImageContentEntityRow | null>;
   upsertContentEntity(params: {

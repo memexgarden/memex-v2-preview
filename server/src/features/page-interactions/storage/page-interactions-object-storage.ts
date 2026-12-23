@@ -29,13 +29,16 @@ export class PageInteractionsObjectStorage {
     bucket: string;
     path: string;
     expiresIn: number;
+    signal?: AbortSignal;
   }): Promise<string | null> {
     const { data, error } = await this.deps.objectStorage.createSignedUrl({
       bucket: params.bucket,
       path: params.path,
       expiresIn: params.expiresIn,
+      signal: params.signal,
     });
 
+    params.signal?.throwIfAborted();
     if (error || !data?.signedUrl) return null;
     return data.signedUrl;
   }

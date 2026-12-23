@@ -17,11 +17,15 @@ export async function hydrateContentEntityBodies<
   entities: T[];
   bodies: ContentBodyHydrationOptions;
   keepHtml?: boolean;
+  signal?: AbortSignal;
 }): Promise<T[]> {
+  params.signal?.throwIfAborted();
   const hydrated = await params.contentBodies.hydrateManyBodies(
     params.entities as Array<T & Record<string, unknown>>,
     params.bodies,
+    params.signal,
   );
+  params.signal?.throwIfAborted();
   return params.bodies.html
     ? normalizeWebContentEntities(hydrated, {
         includeHtml: params.keepHtml,

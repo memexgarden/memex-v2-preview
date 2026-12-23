@@ -21,6 +21,7 @@ export interface PageInteractionsObjectStorageInterface {
     bucket: string;
     path: string;
     expiresIn: number;
+    signal?: AbortSignal;
   }): Promise<string | null>;
   uploadStorageObject(params: {
     bucket: string;
@@ -170,6 +171,7 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   }): Promise<boolean>;
   getLatestPdfIngestionSourcePath(
     contentEntityId: string,
+    signal?: AbortSignal,
   ): Promise<string | null>;
   findActivePdfIngestionJobId(contentEntityId: string): Promise<string | null>;
   createPdfIngestionJob(row: PdfIngestionJobInsert): Promise<string>;

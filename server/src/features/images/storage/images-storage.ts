@@ -54,12 +54,15 @@ export class ImagesStorage implements ImagesStorageInterface {
     storagePath: string;
     transform?: ImageRenderTransform;
     throwOnError?: boolean;
+    signal?: AbortSignal;
   }): Promise<Blob | null> {
     const { data, error } = await this.deps.objectStorage.download({
       bucket: params.bucket ?? "images",
       path: params.storagePath,
       transform: params.transform,
+      signal: params.signal,
     });
+    params.signal?.throwIfAborted();
     if (params.throwOnError && error && error.code !== "NoSuchKey") {
       throw error;
     }

@@ -4,14 +4,19 @@ import type { PdfIngestionJobInsert, PdfIngestionJobRow } from "./types";
 export async function getLatestPdfIngestionSourcePath(
   db: BackendDatabaseClient,
   contentEntityId: string,
+  signal?: AbortSignal,
 ): Promise<string | null> {
-  const { data, error } = await db
+  signal?.throwIfAborted();
+  const query = db
     .from("pdf_ingestion_jobs")
     .select("source_storage_path")
     .eq("content_entity_id", contentEntityId)
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(1);
+  const { data, error } = await (
+    signal ? query.abortSignal(signal) : query
+  ).maybeSingle();
+  signal?.throwIfAborted();
 
   if (error) throw error;
   return data?.source_storage_path ?? null;

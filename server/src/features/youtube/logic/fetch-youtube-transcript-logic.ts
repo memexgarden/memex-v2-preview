@@ -133,7 +133,9 @@ function buildYoutubeSaveData(params: {
   };
 }
 
-function tryPromise<A>(tryFn: () => Promise<A>): Effect.Effect<A, unknown> {
+function tryPromise<A>(
+  tryFn: (signal: AbortSignal) => Promise<A>,
+): Effect.Effect<A, unknown> {
   return Effect.tryPromise({
     try: tryFn,
     catch: (error) => error,
@@ -159,10 +161,11 @@ function loadStoredYoutubeEntityEffect(params: {
     if (entity?.type !== "youtube" && entity?.type !== "youtubeShorts") {
       return null;
     }
-    return yield* tryPromise(() =>
+    return yield* tryPromise((signal) =>
       params.deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
         entity,
         params.deps,
+        signal,
       ),
     );
   });
