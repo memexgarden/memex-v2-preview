@@ -49,8 +49,19 @@ export class MobileSignInPageObject {
     return this.#screen.getByRole("button", "Connect self-hosted instance");
   }
 
+  // iOS drops a tap that arrives within about a second after the WebView first
+  // shows its page: the page gets no touch event. The button only opens the
+  // form, so a second tap is safe.
   async openEmailLogIn(): Promise<void> {
     await this.continueWithEmailButton.tap();
+    try {
+      await this.switchToLogInButton.waitFor({
+        state: "visible",
+        timeout: 5_000,
+      });
+    } catch {
+      await this.continueWithEmailButton.tap();
+    }
     await this.switchToLogInButton.tap();
   }
 
