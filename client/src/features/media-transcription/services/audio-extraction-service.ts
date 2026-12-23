@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
 import { extractTwitterVideoMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
@@ -51,89 +53,147 @@ export class AudioExtractionService implements AudioExtractionServiceInterface {
    * Decodes a page-local `blob:` video source to WAV. Only for sources the
    * server cannot fetch; remote URLs go through getServerTranscriptionUrl.
    */
-  async extractAudioFromVideo(
+  extractAudioFromVideo(
     videoElement: HTMLVideoElement,
     options?: { signal?: AbortSignal },
-  ): Promise<{
-    audioBlob: Blob;
-    duration: number;
-  }> {
-    const signal = options?.signal;
-    signal?.throwIfAborted();
-
-    const hasPermission =
-      await this.deps.bgModules.permissions.hasFullPageAccess();
-    signal?.throwIfAborted();
-
-    if (!hasPermission) {
-      await this.deps.bgModules.webExtension.openOptionsPage({
-        queryParameters: {
-          request_permissions: "video-transcription",
-        },
+  ): Effect.Effect<{ audioBlob: Blob; duration: number }, unknown> {
+    const owner = options?.signal;
+    const extract = Effect.gen({ self: this }, function* () {
+      if (owner?.aborted) return yield* Effect.fail(owner.reason);
+      const hasPermission = yield* Effect.tryPromise({
+        try: () => this.deps.bgModules.permissions.hasFullPageAccess(),
+        catch: (error) => error,
       });
-      throw new Error(
-        "Memex needs permission to access websites to transcribe videos. A new tab has been opened to grant this permission.",
-      );
-    }
-
-    const url = videoElement.currentSrc || videoElement.src;
-
-    if (!url) {
-      throw new Error("No video source found");
-    }
-    if (!url.startsWith("blob:")) {
-      throw new Error("Only blob: video sources are extracted in the browser");
-    }
-
-    try {
-      // Blob URLs are page-local, so fetch them in the content script origin
-      const response = await (signal ? fetch(url, { signal }) : fetch(url));
-      signal?.throwIfAborted();
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch URL in content script: ${response.statusText}`,
+      if (owner?.aborted) return yield* Effect.fail(owner.reason);
+      if (!hasPermission) {
+        yield* Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.webExtension.openOptionsPage({
+              queryParameters: { request_permissions: "video-transcription" },
+            }),
+          catch: (error) => error,
+        });
+        return yield* Effect.fail(
+          new Error(
+            "Memex needs permission to access websites to transcribe videos. A new tab has been opened to grant this permission.",
+          ),
         );
       }
-      const blob = await response.blob();
-      signal?.throwIfAborted();
-      const arrayBuffer = await blob.arrayBuffer();
-      signal?.throwIfAborted();
 
-      // 2. Decode the audio track to PCM
-      const audioContext = new AudioContext();
-      const audioBuffer = await audioContext
-        .decodeAudioData(arrayBuffer)
-        .finally(() => audioContext.close());
-      signal?.throwIfAborted();
+      const url = videoElement.currentSrc || videoElement.src;
+      if (!url) return yield* Effect.fail(new Error("No video source found"));
+      if (!url.startsWith("blob:")) {
+        return yield* Effect.fail(
+          new Error("Only blob: video sources are extracted in the browser"),
+        );
+      }
 
-      // 3. Downsample to 16kHz Mono (Ideal for transcription & memory safety)
-      const targetSampleRate = 16000;
-      const offlineCtx = new OfflineAudioContext(
-        1, // Mono
-        audioBuffer.duration * targetSampleRate,
-        targetSampleRate,
+      const scope = yield* Effect.abortSignal;
+      const signal = owner ? combineSignals(owner, scope) : scope;
+      return yield* this.extractBlob(url, signal).pipe(
+        Effect.mapError((error) =>
+          signal.aborted
+            ? signal.reason
+            : new Error(
+                `Audio extraction failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+                { cause: error },
+              ),
+        ),
       );
+    }).pipe(Effect.scoped);
+    if (!owner) return extract;
+    // The platform cannot interrupt decoding or rendering. Stop waiting and
+    // release those resources even when the caller supplies only a signal.
+    return Effect.raceFirst(
+      extract,
+      Effect.callback<never, unknown>((resume) => {
+        const abort = () => resume(Effect.fail(owner.reason));
+        if (owner.aborted) return abort();
+        owner.addEventListener("abort", abort, { once: true });
+        return Effect.sync(() => owner.removeEventListener("abort", abort));
+      }),
+    );
+  }
 
-      const source = offlineCtx.createBufferSource();
-      source.buffer = audioBuffer;
-      source.connect(offlineCtx.destination);
-      source.start();
-
-      const renderedBuffer = await offlineCtx.startRendering();
-      signal?.throwIfAborted();
-
-      const audioBlob = this.audioBufferToWav(renderedBuffer);
-
-      return {
-        audioBlob,
-        duration: audioBuffer.duration,
-      };
-    } catch (error) {
-      signal?.throwIfAborted();
-      throw new Error(
-        `Audio extraction failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+  private extractBlob(url: string, signal: AbortSignal) {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: () => fetch(url, { signal }),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return yield* Effect.fail(signal.reason);
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(
+            `Failed to fetch URL in content script: ${response.statusText}`,
+          ),
+        );
+      }
+      const bytes = yield* Effect.tryPromise({
+        try: () => response.arrayBuffer(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return yield* Effect.fail(signal.reason);
+      const audio = yield* Effect.acquireUseRelease(
+        Effect.try({ try: () => new AudioContext(), catch: (error) => error }),
+        (context) =>
+          Effect.tryPromise({
+            try: () => context.decodeAudioData(bytes),
+            catch: (error) => error,
+          }),
+        (context) =>
+          Effect.tryPromise({
+            try: () => context.close(),
+            catch: (error) => error,
+          }).pipe(
+            Effect.tapError((error) =>
+              Effect.sync(() => {
+                if (signal.aborted)
+                  this.deps.logger.warn(
+                    "Failed to close cancelled audio decoder",
+                    { error },
+                  );
+              }),
+            ),
+          ),
       );
-    }
+      if (signal.aborted) return yield* Effect.fail(signal.reason);
+      const sampleRate = 16000;
+      const offline = yield* Effect.try({
+        try: () =>
+          new OfflineAudioContext(1, audio.duration * sampleRate, sampleRate),
+        catch: (error) => error,
+      });
+      const rendered = yield* Effect.acquireUseRelease(
+        Effect.try({
+          try: () => offline.createBufferSource(),
+          catch: (error) => error,
+        }),
+        (source) =>
+          Effect.tryPromise({
+            try: () => {
+              source.buffer = audio;
+              source.connect(offline.destination);
+              source.start();
+              return offline.startRendering();
+            },
+            catch: (error) => error,
+          }),
+        (source) =>
+          Effect.try({
+            try: () => source.disconnect(),
+            catch: (error) => error,
+          }),
+      );
+      if (signal.aborted) return yield* Effect.fail(signal.reason);
+      return yield* Effect.try({
+        try: () => ({
+          audioBlob: this.audioBufferToWav(rendered),
+          duration: audio.duration,
+        }),
+        catch: (error) => error,
+      });
+    });
   }
 
   private audioBufferToWav(buffer: AudioBuffer): Blob {
