@@ -31,7 +31,6 @@ export async function setupSearchApp() {
     ...app,
     logic,
     shownErrors,
-    /** The contexts of the reported errors that contain `part`. */
     reportsOf: (part: string) =>
       capturedErrors.flatMap((event) =>
         event.type === "captureError" && event.options?.context?.includes(part)
