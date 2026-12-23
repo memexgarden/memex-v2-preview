@@ -268,14 +268,10 @@ export class VideoTranscriptSidebarLogic extends Logic<
       });
       if (existing) return existing.transcript;
 
-      const audioUrl = yield* Effect.tryPromise({
-        try: () =>
-          audioExtraction.getServerTranscriptionUrl(
-            videoElement,
-            videoMetadata,
-          ),
-        catch: (error) => error,
-      });
+      const audioUrl = yield* audioExtraction.getServerTranscriptionUrl(
+        videoElement,
+        videoMetadata,
+      );
       let audioBase64: string | null = null;
       if (audioUrl == null) {
         const { audioBlob } = yield* audioExtraction.extractAudioFromVideo(

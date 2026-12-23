@@ -104,10 +104,52 @@ export type {
   IndexContentResult,
 } from "../indexing/shared/types";
 
+/** A request that was sent finishes, because it is billed. */
+function refuseEmbeddingsAfterStop(
+  deps: FunctionHandlerDeps,
+  signal: AbortSignal,
+): FunctionHandlerDeps {
+  const { openRouter } = deps.services;
+  const generateImageEmbedding =
+    openRouter.generateImageEmbedding?.bind(openRouter);
+  const stoppableOpenRouter: typeof openRouter = Object.assign(
+    Object.create(openRouter),
+    {
+      generateEmbedding: async (
+        ...args: Parameters<typeof openRouter.generateEmbedding>
+      ) => {
+        signal.throwIfAborted();
+        return openRouter.generateEmbedding(...args);
+      },
+      ...(generateImageEmbedding && {
+        generateImageEmbedding: async (
+          ...args: Parameters<typeof generateImageEmbedding>
+        ) => {
+          signal.throwIfAborted();
+          return generateImageEmbedding(...args);
+        },
+      }),
+    },
+  );
+  // Inherit the other services. A copy would run the getter of a service that
+  // needs its own configuration.
+  const services: typeof deps.services = Object.assign(
+    Object.create(deps.services),
+    { openRouter: stoppableOpenRouter },
+  );
+  return { ...deps, services };
+}
+
 export function indexContentEffect(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Effect.Effect<IndexContentResult, unknown> {
+  const signal = options?.signal;
+  const failWhenStopped = Effect.try({
+    try: () => signal?.throwIfAborted(),
+    catch: (error) => error,
+  });
   return Effect.gen(function* () {
     const normalizedRequest = normalizeIndexContentPayload(payload);
     const entityId = normalizedRequest.entityId;
@@ -193,6 +235,7 @@ export function indexContentEffect(
     const skipEmbeddingsRequested =
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
+    yield* failWhenStopped;
     const defaultSummary = yield* Effect.tryPromise({
       try: () =>
         deps.contentSummaryWorkflow.enrichDefaultContentSummary({
@@ -218,10 +261,17 @@ export function indexContentEffect(
       ...((row.metadata ?? {}) as Record<string, unknown>),
     };
 
+    yield* failWhenStopped;
+    // The next run of a chat thread skips the chunks that exist, so it would
+    // not embed the chunks that a stopped run left without a vector.
+    const handlerDeps =
+      signal && effectiveType !== "chatThread"
+        ? refuseEmbeddingsAfterStop(deps, signal)
+        : deps;
     const handlerResult = yield* Effect.tryPromise({
       try: () =>
         handler({
-          deps,
+          deps: handlerDeps,
           row,
           contentRow,
           effectiveType,
@@ -252,6 +302,9 @@ export function indexContentEffect(
 export function indexContent(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Promise<IndexContentResult> {
-  return runBoundaryEffect(indexContentEffect(payload, deps));
+  // The signal does not interrupt the Effect. A chunk write that started must
+  // reach the search index, and a stopped run records its failed embeddings.
+  return runBoundaryEffect(indexContentEffect(payload, deps, options));
 }
