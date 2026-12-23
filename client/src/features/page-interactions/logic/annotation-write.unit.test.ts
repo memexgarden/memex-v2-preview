@@ -133,9 +133,12 @@ it("counts a malformed answer as a failure and continues with the next save", as
   await expect(save("queued")).rejects.toThrow("offline");
   const page = { data: { url: "https://example.com" } };
   await expect(logic.saveContentEntity(page)).rejects.toThrow("offline");
-  callFunction
-    .mockResolvedValueOnce({ entity: {}, entities: [null], isNew: false })
-    .mockResolvedValueOnce({});
+  // Two saves of the same millisecond have no fixed order.
+  callFunction.mockImplementation(async (_name, input) =>
+    "url" in (input as typeof page).data
+      ? {}
+      : { entity: {}, entities: [null], isNew: false },
+  );
   await logic.replayQueuedSaveRequests();
   expect(await outbox.rows()).toMatchObject([
     { payload: { data: { text: "queued" } }, attemptCount: 1 },
