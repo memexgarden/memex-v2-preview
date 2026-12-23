@@ -514,7 +514,8 @@ export class EdgeDependencyCompiler {
     };
   }
 
-  /** The specialized source of each template module, by file name. */
+  // Many functions select the same dependencies, and printing a template is
+  // slow, so equal selections share one result.
   templates(profile) {
     return new Map(
       Object.keys(this.sources).map((kind) => {

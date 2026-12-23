@@ -184,8 +184,8 @@ async function compileEntry({ entry, profile, templates }) {
             const packageName = args.path.startsWith("@")
               ? args.path.split("/").slice(0, 2).join("/")
               : args.path.split("/")[0];
-            // Existing installed packages are pinned in emitted npm
-            // specifiers. A missing package remains a build error.
+            // dependencies.json pins the installed version. A missing package
+            // remains a build error.
             const version = await installedVersion(packageName);
             require.resolve(args.path);
             return external(
