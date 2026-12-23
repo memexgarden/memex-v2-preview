@@ -2,8 +2,8 @@ import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { Effect } from "effect";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { Logic } from "@app/common/features/core/logic/logic";
+import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { buildVideoTimestampSelector } from "@/features/core/utils/video-timestamp-note";
@@ -43,20 +43,29 @@ type XVideoSummaryContentScriptLogicDeps = ContentScriptServicesDeps & {
   supportsCss: (condition: string) => boolean;
 };
 
+interface XVideoSummaryContentScriptState {
+  loadLogoState: TaskState;
+  loadLogoError: string | null;
+}
+
 export class XVideoSummaryContentScriptLogic extends Logic<
   XVideoSummaryContentScriptLogicDeps,
-  Record<string, never>
+  XVideoSummaryContentScriptState
 > {
   private memexLogoUrl: string;
   private uiEvents?: EventEmitter<ExtUIEvent>;
   private errorListener?: AbortSignal;
   private pendingLogoError = false;
   private globalReader?: VideoSummaryGlobalReader;
-  private memexLogoSvgPromise: Promise<SVGSVGElement | null> | null = null;
+  private logo: SVGSVGElement | null = null;
+  private logoLoad: Promise<void> | null = null;
   private unsubscribeEvents: (() => void) | null = null;
 
   constructor(deps: XVideoSummaryContentScriptLogicDeps) {
-    super({ deps, initialState: {} });
+    super({
+      deps,
+      initialState: { loadLogoState: "pristine", loadLogoError: null },
+    });
     this.memexLogoUrl = this.deps.webExtAPIs.runtime.getURL(
       ICON_EXT_PATH_REGISTRY.memexLogoSolid ?? "",
     );
@@ -131,7 +140,8 @@ export class XVideoSummaryContentScriptLogic extends Logic<
   }
 
   protected override async onInitialize(): Promise<void> {
-    this.memexLogoSvgPromise = null;
+    this.logo = null;
+    this.logoLoad = null;
     this.registerCleanup(() => {
       this.pendingLogoError = false;
     });
@@ -488,58 +498,45 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     fallbackIcon: HTMLImageElement,
   ): Promise<void> {
     const { signal } = this;
-    this.memexLogoSvgPromise ??= this.loadMemexLogoSvg(signal);
-    const logo = await this.memexLogoSvgPromise;
-    if (signal.aborted || !logo || !fallbackIcon.isConnected) {
+    this.logoLoad ??= this.executeTask("loadLogo", () => this.loadLogoEffect());
+    await this.logoLoad;
+    if (signal.aborted || !this.logo || !fallbackIcon.isConnected) {
       return;
     }
 
-    const svg = logo.cloneNode(true) as SVGSVGElement;
+    const svg = this.logo.cloneNode(true) as SVGSVGElement;
     svg.setAttribute("width", String(fallbackIcon.width));
     svg.setAttribute("height", String(fallbackIcon.height));
     fallbackIcon.replaceWith(svg);
   }
 
-  private async loadMemexLogoSvg(
-    signal: AbortSignal,
-  ): Promise<SVGSVGElement | null> {
-    let logo: SVGSVGElement | null = null;
-    const outcome = await runTask({
-      name: "loadMemexLogoSvg",
-      deps: this.deps,
-      signal,
-      task: () =>
-        Effect.tryPromise({
-          try: (requestSignal) =>
-            this.deps.assetService.fetchSvg(this.memexLogoUrl, requestSignal),
-          catch: (error) => error,
-        }).pipe(
-          Effect.map((text) => {
-            const svg = new DOMParser().parseFromString(
-              text,
-              "image/svg+xml",
-            ).documentElement;
-            if (!(svg instanceof SVGSVGElement)) {
-              throw new Error("Invalid Memex logo SVG");
-            }
-            forceSvgWhite(svg);
-            logo = svg;
-          }),
-        ),
-    });
-    if (signal.aborted || outcome.kind === "interrupted") return null;
-    if (outcome.kind !== "success") {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: outcome.error,
-        options: {
-          context: "twitter-video-summary:load-logo",
-          errorClass: "yellow",
-        },
-      });
-      this.pendingLogoError = true;
-      this.showPendingLogoError();
-    }
-    return logo;
+  private loadLogoEffect(): Effect.Effect<void, Error> {
+    return Effect.gen({ self: this }, function* () {
+      const text = yield* this.deps.assetService.fetchSvg(this.memexLogoUrl);
+      const svg = new DOMParser().parseFromString(
+        text,
+        "image/svg+xml",
+      ).documentElement;
+      if (!(svg instanceof SVGSVGElement)) {
+        return yield* Effect.fail(new Error("Invalid Memex logo SVG"));
+      }
+      forceSvgWhite(svg);
+      this.logo = svg;
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "twitter-video-summary:load-logo",
+              errorClass: "yellow",
+            },
+          });
+          this.pendingLogoError = true;
+          this.showPendingLogoError();
+        }),
+      ),
+    );
   }
 }

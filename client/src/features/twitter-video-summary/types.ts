@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
 export interface VideoSummaryGlobalReader {
@@ -7,5 +8,5 @@ export interface VideoSummaryGlobalReader {
 }
 
 export interface TwitterVideoSummaryAssetServiceInterface {
-  fetchSvg(url: string, signal?: AbortSignal): Promise<string>;
+  fetchSvg(url: string): Effect.Effect<string, Error>;
 }

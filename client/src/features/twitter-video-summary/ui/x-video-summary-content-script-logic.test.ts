@@ -3,6 +3,7 @@
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { XVideoSummaryContentScriptLogic } from "./x-video-summary-content-script-logic";
 
@@ -79,10 +80,14 @@ async function start({
       },
     },
     assetService: {
-      fetchSvg: (url: string, signal?: AbortSignal) => {
-        logoLoads.push(url);
-        return loadLogo(signal);
-      },
+      fetchSvg: (url: string) =>
+        Effect.tryPromise({
+          try: (signal) => {
+            logoLoads.push(url);
+            return loadLogo(signal);
+          },
+          catch: (error) => error as Error,
+        }),
     },
   } as unknown as ConstructorParameters<
     typeof XVideoSummaryContentScriptLogic
