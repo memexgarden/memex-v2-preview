@@ -17,6 +17,7 @@ import {
   invokeDirectFunction,
   invokeDirectStreamFunction,
 } from "~/features/core/live/direct-invoke";
+import { nestedReadSignal } from "~/features/core/live/internal-invoke";
 import { loadRegisteredFunctionOptions } from "~/features/core/live/generated-options";
 import type {
   RegisteredFunctionName,
@@ -233,12 +234,11 @@ export function createSelfHostedFunctionRuntime({
         const nestedOptions = await loadRegisteredFunctionOptions(name);
         const nestedUserId = invokeOptions?.userId ?? userId;
         const isBackgroundWorker = backgroundWorkerFunctionNames.has(name);
-        const shouldDetachSignal =
-          isBackgroundWorker ||
-          detachNestedSignals ||
-          !shouldCancelHandlerOnDisconnect(request, nestedOptions);
-        // Rule W: detached background workers and steps of an accepted mutation
-        // must not inherit the HTTP caller's disconnect signal.
+        const shouldDetachSignal = !nestedReadSignal({
+          owner: detachNestedSignals ? undefined : request.signal,
+          name,
+          options: nestedOptions,
+        });
         const nestedRequest = shouldDetachSignal
           ? new Request(request.url, {
               method: request.method,
@@ -253,19 +253,23 @@ export function createSelfHostedFunctionRuntime({
           authClaims: nestedUserId === userId ? authClaims : null,
           detachNestedSignals: shouldDetachSignal,
         });
+        const invocationOptions = {
+          ...nestedOptions,
+          cancelOnDisconnect: !shouldDetachSignal,
+        };
         if (isUnary) {
           return invokeDirectFunction(
             name,
             input as never,
             nestedDependencies,
-            nestedOptions,
+            invocationOptions,
           );
         }
         return invokeDirectStreamFunction(
           name,
           input as never,
           nestedDependencies,
-          nestedOptions,
+          invocationOptions,
         );
       },
     };
