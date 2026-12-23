@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { CREDIT_PRICE_ROWS, type WebsitePriceItem } from "../credit-price-rows";
 import {
   X_OWN_KEY_SAVE_USAGE_MICROS,
@@ -99,14 +100,23 @@ export class CreditsPricingLogic extends Logic<Deps, State> {
     if (stop == null) {
       return;
     }
-    await this.executeTask("buy", async () => {
-      if (stop.variantId == null) {
-        await this.currentInputs.startFree();
-        return;
-      }
-      window.location.assign(buildCheckoutUrl(stop.variantId));
-    });
+    await this.executeTask("buy", () => this.buyEffect(stop.variantId));
   };
+
+  private buyEffect(
+    variantId: CreditsPricingStop["variantId"],
+  ): Effect.Effect<void, unknown> {
+    if (variantId == null) {
+      return Effect.tryPromise({
+        try: () => this.currentInputs.startFree(),
+        catch: (error) => error,
+      });
+    }
+    return Effect.try({
+      try: () => window.location.assign(buildCheckoutUrl(variantId)),
+      catch: (error) => error,
+    });
+  }
 }
 
 export function getItemPrices(selfHosted: boolean) {
