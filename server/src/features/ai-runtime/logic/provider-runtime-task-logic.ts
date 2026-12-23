@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "@app/common/features/ai-runtime/services/types";
-import { AIProviderConnectionRequiredError } from "@app/common/features/core/errors/ai-connection-errors";
+import { AIProviderConnectionRequiredError } from "@app/common/features/core/utils/ai-connection-errors";
 import {
   AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
   createProviderRuntimeModelSelectionValue,

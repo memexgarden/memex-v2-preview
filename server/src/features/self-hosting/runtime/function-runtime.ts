@@ -1,5 +1,5 @@
 import { jsonResponse, withHeaders } from "./function-response";
-import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
+import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";

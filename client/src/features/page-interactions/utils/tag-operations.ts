@@ -1,4 +1,4 @@
-import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
+import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import {
   getSpecialTagTypeFromTag,
   getTagTypeFromTag,

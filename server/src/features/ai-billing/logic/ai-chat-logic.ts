@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { AIProviderConnectionRequiredError } from "@app/common/features/core/errors/ai-connection-errors";
+import { AIProviderConnectionRequiredError } from "@app/common/features/core/utils/ai-connection-errors";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import {
   hasActiveAiChatSubscription,

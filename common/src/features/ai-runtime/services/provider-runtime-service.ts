@@ -13,7 +13,7 @@ import type {
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
 } from "./types";
-import { AiConnectionUnavailableError } from "@app/common/features/core/errors/ai-connection-errors";
+import { AiConnectionUnavailableError } from "@app/common/features/core/utils/ai-connection-errors";
 
 const SUMMARY_ADMISSION_TIMEOUT_MS = 120_000;
 
