@@ -1,4 +1,7 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { BlogBackgroundRemoteInterface } from "../logic/types";
 import type { BlogPost } from "@app/common/features/blog/types";
@@ -28,7 +31,7 @@ export class BlogPostPageLogic extends Logic<
     }
   }
 
-  private requestId = 0;
+  private readonly postRequest = new LatestRequest(() => this.signal);
   constructor(deps: {
     errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
     initialInputs: BlogPostPageLogicProps;
@@ -50,39 +53,43 @@ export class BlogPostPageLogic extends Logic<
   }
 
   private async refreshBlogPostPage(): Promise<void> {
-    void this.loadPost();
+    this.loadPost();
   }
   private ready = false;
 
-  private async loadPost(): Promise<void> {
-    const requestId = ++this.requestId;
-    if (this.currentInputs.post) {
-      this.setState({
-        post: this.currentInputs.post,
-        loadState: "success",
-        loadError: null,
-      });
+  private loadPost(): void {
+    const signal = this.postRequest.start();
+    const { background, post, slug } = this.currentInputs;
+    if (post) {
+      this.setState({ post, loadState: "success", loadError: null });
       return;
     }
-    const signal = this.signal;
     this.setState({ post: null, loadState: "running", loadError: null });
-    try {
-      const post = await this.currentInputs.background.getPost(
-        this.currentInputs.slug!,
-      );
-      if (!signal.aborted && requestId === this.requestId)
-        this.setState({ post, loadState: "success" });
-    } catch (error) {
+    void runTask({
+      name: "load",
+      deps: this.deps,
+      signal,
+      task: () =>
+        Effect.tryPromise({
+          try: () => background.getPost(slug!),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map((loaded) => {
+            if (signal.aborted) return;
+            this.setState({ post: loaded, loadState: "success" });
+          }),
+        ),
+    }).then((outcome) => {
       if (signal.aborted) return;
-      this.deps.errorHandling.captureError(error, {
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+      this.deps.errorHandling.captureError(outcome.error, {
         context: "Load blog post",
         errorClass: "red",
       });
-      if (requestId === this.requestId)
-        this.setState({
-          loadState: "error",
-          loadError: "Could not load the blog post.",
-        });
-    }
+      this.setState({
+        loadState: "error",
+        loadError: "Could not load the blog post.",
+      });
+    });
   }
 }
