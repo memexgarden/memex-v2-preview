@@ -85,6 +85,11 @@ function setup() {
   };
 }
 
+const throwing = (message: string) => () =>
+  Effect.sync(() => {
+    throw new Error(message);
+  });
+
 const refused = () =>
   new Error("refused", {
     cause: { context: new Response(null, { status: 403 }) },
@@ -149,6 +154,25 @@ it("keeps the queued save and the draft when the server refuses the delete", asy
   await f.logic.cleanup();
 });
 
+it("reports a queued save that cannot come back after a refused delete", async () => {
+  const f = setup();
+  await expect(f.save("queued")).rejects.toThrow("offline");
+  f.deleteFailsWith(refused());
+  vi.spyOn(f.outbox.storage, "enqueueSaveRequest").mockImplementation(
+    throwing("storage failed"),
+  );
+  await expect(
+    f.logic.deleteAnnotation({ annotationContentId: CONTENT_ID }),
+  ).rejects.toThrow("refused");
+  expect(f.captureError).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "storage failed" }),
+    expect.objectContaining({
+      context: "page-interactions:restore-queued-saves",
+    }),
+  );
+  await f.logic.cleanup();
+});
+
 it("does not replay the save when the answer of the delete is lost", async () => {
   const f = setup();
   await expect(f.save("queued")).rejects.toThrow("offline");
@@ -164,35 +188,37 @@ it("does not replay the save when the answer of the delete is lost", async () =>
   await f.logic.cleanup();
 });
 
-it("sends no page delete and keeps all saves when one cannot be removed", async () => {
-  const f = setup();
-  await expect(f.save("first")).rejects.toThrow("offline");
-  await expect(f.save("second", OTHER_NOTE_ID)).rejects.toThrow("offline");
-  f.goOnline();
-  f.callFunction.mockClear();
-  const remove = f.outbox.storage.deleteSaveRequest;
-  let removals = 0;
-  vi.spyOn(f.outbox.storage, "deleteSaveRequest").mockImplementation(
-    (id, throwOnError) =>
-      ++removals === 2
-        ? Effect.fail(new Error("storage failed"))
-        : remove(id, throwOnError),
-  );
-  await expect(f.logic.deletePage({ pageId: PAGE_ID })).rejects.toThrow(
-    "storage failed",
-  );
-  expect(f.callFunction).not.toHaveBeenCalled();
-  expect((await f.queuedTexts()).sort()).toEqual(["first", "second"]);
-  await f.logic.cleanup();
-});
+it.each([
+  { how: "fails", removal: () => Effect.fail(new Error("storage failed")) },
+  { how: "throws", removal: throwing("storage failed") },
+])(
+  "sends no page delete and keeps all saves when a removal $how",
+  async ({ removal }) => {
+    const f = setup();
+    await expect(f.save("first")).rejects.toThrow("offline");
+    await expect(f.save("second", OTHER_NOTE_ID)).rejects.toThrow("offline");
+    f.goOnline();
+    f.callFunction.mockClear();
+    const remove = f.outbox.storage.deleteSaveRequest;
+    let removals = 0;
+    vi.spyOn(f.outbox.storage, "deleteSaveRequest").mockImplementation(
+      (id, throwOnError) =>
+        ++removals === 2 ? removal() : remove(id, throwOnError),
+    );
+    await expect(f.logic.deletePage({ pageId: PAGE_ID })).rejects.toThrow(
+      "storage failed",
+    );
+    expect(f.callFunction).not.toHaveBeenCalled();
+    expect((await f.queuedTexts()).sort()).toEqual(["first", "second"]);
+    await f.logic.cleanup();
+  },
+);
 
 it("finishes the delete and reports it when the draft cleanup throws", async () => {
   const f = setup();
   f.goOnline();
   vi.spyOn(f.annotationBackups, "removeDeletedDrafts").mockReturnValue(
-    Effect.sync(() => {
-      throw new Error("bad draft");
-    }),
+    throwing("bad draft")(),
   );
   await f.logic.deleteAnnotation({ annotationContentId: CONTENT_ID });
   expect(f.captureError).toHaveBeenCalledWith(
