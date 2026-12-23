@@ -157,8 +157,8 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     return this.baseUrl;
   }
 
-  private listConnectionsEffect(
-    signal?: AbortSignal,
+  listConnectionsEffect(
+    options: AiRuntimeClientOptions = {},
   ): Effect.Effect<AiRuntimeConnection[], unknown> {
     return Effect.gen({ self: this }, function* () {
       if (!isProviderRuntimeEnabled()) {
@@ -166,7 +166,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
       }
       const body = yield* this.jsonRequestEffect<{
         connections?: AiRuntimeConnection[];
-      }>("/connections", { method: "GET", signal });
+      }>("/connections", { method: "GET", signal: options.signal });
       return body.connections ?? [];
     });
   }
@@ -175,15 +175,16 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     options: AiRuntimeClientOptions = {},
   ): Promise<AiRuntimeConnection[]> {
     return runAiRuntimeEffect(
-      this.listConnectionsEffect(options.signal),
+      this.listConnectionsEffect(options),
       options.signal,
     );
   }
 
-  private listConnectionModelsEffect(
+  listConnectionModelsEffect(
     connectionId: string,
-    callerSignal?: AbortSignal,
+    options: AiRuntimeClientOptions = {},
   ): Effect.Effect<AiRuntimeModel[], unknown> {
+    const callerSignal = options.signal;
     return Effect.gen({ self: this }, function* () {
       if (!isProviderRuntimeEnabled()) {
         return [];
@@ -267,7 +268,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     options: AiRuntimeClientOptions = {},
   ): Promise<AiRuntimeModel[]> {
     return runAiRuntimeEffect(
-      this.listConnectionModelsEffect(connectionId, options.signal),
+      this.listConnectionModelsEffect(connectionId, options),
       options.signal,
     );
   }
@@ -314,15 +315,15 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     return body.ceremony;
   }
 
-  private getSubscriptionEffect(
+  getSubscriptionEffect(
     ceremonyId: string,
-    signal?: AbortSignal,
+    options: AiRuntimeClientOptions = {},
   ): Effect.Effect<AiRuntimeSubscriptionCeremony, unknown> {
     return this.jsonRequestEffect<{
       ceremony: AiRuntimeSubscriptionCeremony;
     }>(`/connections/subscription/${encodeURIComponent(ceremonyId)}`, {
       method: "GET",
-      signal,
+      signal: options.signal,
       headers: { Accept: "application/json" },
     }).pipe(Effect.map((body) => body.ceremony));
   }
@@ -332,14 +333,14 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     options: AiRuntimeClientOptions = {},
   ): Promise<AiRuntimeSubscriptionCeremony> {
     return runAiRuntimeEffect(
-      this.getSubscriptionEffect(ceremonyId, options.signal),
+      this.getSubscriptionEffect(ceremonyId, options),
       options.signal,
     );
   }
 
-  private streamSubscriptionEffect(
+  streamSubscriptionEffect(
     ceremonyId: string,
-    signal?: AbortSignal,
+    options: AiRuntimeClientOptions = {},
   ): Effect.Effect<AsyncIterable<AiRuntimeSubscriptionCeremony>, unknown> {
     return Effect.gen({ self: this }, function* () {
       const baseUrl = yield* Effect.try({
@@ -350,12 +351,15 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
         `${baseUrl}/connections/subscription/${encodeURIComponent(ceremonyId)}`,
         {
           method: "GET",
-          signal,
+          signal: options.signal,
           headers: { Accept: "application/x-ndjson" },
         },
       );
       yield* assertOkEffect(response);
-      return readNdjsonStream<AiRuntimeSubscriptionCeremony>(response, signal);
+      return readNdjsonStream<AiRuntimeSubscriptionCeremony>(
+        response,
+        options.signal,
+      );
     });
   }
 
@@ -364,7 +368,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     options: AiRuntimeClientOptions = {},
   ): Promise<AsyncIterable<AiRuntimeSubscriptionCeremony>> {
     return runAiRuntimeEffect(
-      this.streamSubscriptionEffect(ceremonyId, options.signal),
+      this.streamSubscriptionEffect(ceremonyId, options),
       options.signal,
     );
   }
@@ -471,13 +475,13 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     return body.execution;
   }
 
-  private getExecutionEffect(
+  getExecutionEffect(
     executionId: string,
-    signal?: AbortSignal,
+    options: AiRuntimeClientOptions = {},
   ): Effect.Effect<AiExecution, unknown> {
     return this.jsonRequestEffect<{ execution: AiExecution }>(
       `/executions/${encodeURIComponent(executionId)}`,
-      { method: "GET", signal },
+      { method: "GET", signal: options.signal },
     ).pipe(Effect.map((body) => body.execution));
   }
 
@@ -486,7 +490,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     options: AiRuntimeClientOptions = {},
   ): Promise<AiExecution> {
     return runAiRuntimeEffect(
-      this.getExecutionEffect(executionId, options.signal),
+      this.getExecutionEffect(executionId, options),
       options.signal,
     );
   }

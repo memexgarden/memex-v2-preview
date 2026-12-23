@@ -31,7 +31,6 @@ import type { AiExecutionsBackgroundRemoteInterface } from "./types";
 const LOCAL_TEST_API_URL = "http://127.0.0.1:54321";
 export const LOCAL_PROVIDER_RUNTIME_URL = "http://127.0.0.1:18084";
 
-// Real captured IDs from server/services/railway/provider-runtime/src/features/provider-execution/utils/__fixtures__/citation-repair-capture.json.
 export const CAPTURED_EXECUTION_ID = "3bc0bac7-ff27-421b-8e87-7e9e81bcaa25";
 export const CAPTURED_USER_ID = "7f762a88-88b2-443a-8e35-ec70faf3d39c";
 export const CAPTURED_CONNECTION_ID = "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36";

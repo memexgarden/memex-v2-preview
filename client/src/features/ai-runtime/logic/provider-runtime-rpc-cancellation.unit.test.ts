@@ -86,7 +86,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
   it("propagates per-call RPC abort to streamSubscription during fetch and active NDJSON reading", async () => {
     const { rpcClient, calls, logicSignalTracker } = setupLazyRpcHarness();
 
-    // Case 1: abort while initial fetch is pending.
     const pendingConsumer = new AbortController();
     const pendingCallerTracker = trackAbortListeners(pendingConsumer.signal);
     const pendingStream = rpcClient.aiExecutions.streamSubscription(
@@ -108,7 +107,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     expect(logicSignalTracker.activeCount()).toBe(0);
     expect(pendingCallerTracker.activeCount()).toBe(0);
 
-    // Case 2: abort while NDJSON body reader is waiting for the next chunk.
     const activeConsumer = new AbortController();
     const activeCallerTracker = trackAbortListeners(activeConsumer.signal);
     let streamController: ReadableStreamDefaultController<Uint8Array> | null =
@@ -174,7 +172,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     const { rpcClient, calls, logic, logicSignalTracker } =
       setupLazyRpcHarness();
 
-    // Completion: listConnections
     const okController = new AbortController();
     const okTracker = trackAbortListeners(okController.signal);
     const okPromise = rpcClient
@@ -186,7 +183,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     expect(logicSignalTracker.activeCount()).toBe(0);
     expect(okTracker.activeCount()).toBe(0);
 
-    // Error: getSubscription
     const errController = new AbortController();
     const errTracker = trackAbortListeners(errController.signal);
     const errPromise = rpcClient
@@ -200,7 +196,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     expect(logicSignalTracker.activeCount()).toBe(0);
     expect(errTracker.activeCount()).toBe(0);
 
-    // Completion + error: listConnectionModels
     const modelsOkController = new AbortController();
     const modelsOkTracker = trackAbortListeners(modelsOkController.signal);
     const modelsOkPromise = rpcClient
@@ -223,7 +218,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     expect(logicSignalTracker.activeCount()).toBe(0);
     expect(modelsErrTracker.activeCount()).toBe(0);
 
-    // Completion: streamSubscription
     const streamOkController = new AbortController();
     const streamOkTracker = trackAbortListeners(streamOkController.signal);
     const streamOk = rpcClient.aiExecutions.streamSubscription(
@@ -251,7 +245,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     expect(logicSignalTracker.activeCount()).toBe(0);
     expect(streamOkTracker.activeCount()).toBe(0);
 
-    // Teardown: logic.cleanup() aborts in-flight read and releases listeners
     const teardownController = new AbortController();
     const teardownTracker = trackAbortListeners(teardownController.signal);
     const teardownRead = rpcClient
@@ -268,7 +261,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
   it("releases caller signal listeners in AiRuntimeClientService.listConnectionModels on completion, error, and abort during 503 retry wait", async () => {
     const { aiRuntime, calls } = setupLazyRpcHarness();
 
-    // Direct completion
     const okController = new AbortController();
     const okTracker = trackAbortListeners(okController.signal);
     const okModels = aiRuntime.listConnectionModels(CAPTURED_CONNECTION_ID, {
@@ -279,7 +271,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     expect(await okModels).toEqual([sampleModel()]);
     expect(okTracker.activeCount()).toBe(0);
 
-    // Direct error
     const errController = new AbortController();
     const errTracker = trackAbortListeners(errController.signal);
     const errModels = aiRuntime.listConnectionModels(CAPTURED_CONNECTION_ID, {
@@ -290,7 +281,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     await expect(errModels).rejects.toThrow("Unavailable");
     expect(errTracker.activeCount()).toBe(0);
 
-    // Abort during 503 retry wait
     const retryController = new AbortController();
     const retryTracker = trackAbortListeners(retryController.signal);
     const pendingModels = aiRuntime.listConnectionModels(
@@ -308,7 +298,7 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
       }),
     );
 
-    // Yield microtasks so listConnectionModels enters the retry delay.
+    // Wait for the 503 response handler to enter the retry timer before aborting.
     await new Promise((resolve) => setTimeout(resolve, 10));
     retryController.abort();
 
@@ -364,7 +354,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     expect(writeCall).toBeDefined();
     expect(readCall).toBeDefined();
 
-    // Disconnect the read and abort the caller signal on the submitted write.
     readController.abort();
     writeController.abort();
 
@@ -372,7 +361,6 @@ describe("AiExecutionsBackgroundLogic provider runtime RPC cancellation", () => 
     expect(writeCall?.signal).toBeUndefined();
     await expectAbort(readExecution);
 
-    // Submitted execution finishes normally despite the disconnects.
     const expected = sampleExecution("running");
     writeCall?.resolve(makeJsonResponse({ execution: expected }));
     expect(await submittedExecution).toEqual(expected);

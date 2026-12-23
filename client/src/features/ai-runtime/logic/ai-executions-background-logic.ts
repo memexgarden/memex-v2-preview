@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
@@ -88,39 +87,18 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     }
   }
 
-  private runtimeReadEffect<T>(
-    read: (signal: AbortSignal) => Promise<T>,
-    signal: AbortSignal,
-  ): Effect.Effect<T, unknown> {
-    return Effect.tryPromise({
-      try: () => read(signal),
-      catch: (error) => error,
-    });
-  }
-
   listConnections() {
     return this.withRpcReadSignal((signal) =>
-      runRpcRead(
-        this.runtimeReadEffect(
-          (readSignal) =>
-            this.runtimeService.listConnections({ signal: readSignal }),
-          signal,
-        ),
-        signal,
-      ),
+      runRpcRead(this.runtimeService.listConnectionsEffect({ signal }), signal),
     );
   }
 
   listConnectionModels(connectionId: string) {
     return this.withRpcReadSignal((signal) =>
       runRpcRead(
-        this.runtimeReadEffect(
-          (readSignal) =>
-            this.runtimeService.listConnectionModels(connectionId, {
-              signal: readSignal,
-            }),
+        this.runtimeService.listConnectionModelsEffect(connectionId, {
           signal,
-        ),
+        }),
         signal,
       ),
     );
@@ -147,13 +125,7 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
   getSubscription(ceremonyId: string) {
     return this.withRpcReadSignal((signal) =>
       runRpcRead(
-        this.runtimeReadEffect(
-          (readSignal) =>
-            this.runtimeService.getSubscription(ceremonyId, {
-              signal: readSignal,
-            }),
-          signal,
-        ),
+        this.runtimeService.getSubscriptionEffect(ceremonyId, { signal }),
         signal,
       ),
     );
@@ -171,13 +143,7 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
 
     try {
       const stream = await runRpcRead(
-        this.runtimeReadEffect(
-          (readSignal) =>
-            this.runtimeService.streamSubscription(ceremonyId, {
-              signal: readSignal,
-            }),
-          signal,
-        ),
+        this.runtimeService.streamSubscriptionEffect(ceremonyId, { signal }),
         signal,
       );
       for await (const ceremony of stream) {
@@ -246,13 +212,7 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
   getExecution(executionId: string) {
     return this.withRpcReadSignal((signal) =>
       runRpcRead(
-        this.runtimeReadEffect(
-          (readSignal) =>
-            this.runtimeService.getExecution(executionId, {
-              signal: readSignal,
-            }),
-          signal,
-        ),
+        this.runtimeService.getExecutionEffect(executionId, { signal }),
         signal,
       ),
     );
