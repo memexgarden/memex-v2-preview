@@ -294,11 +294,13 @@ export class AuthPageRouteLogic extends Logic<
       );
     }
     if (isLandingDemoSignupConversion) {
-      const convertedUser = await convertLandingDemoUser({
-        auth,
-        record: this.deps.handoffs.landingDemoConversion,
-        search,
-      });
+      const convertedUser = await Effect.runPromise(
+        convertLandingDemoUser({
+          auth,
+          record: this.deps.handoffs.landingDemoConversion,
+          search,
+        }),
+      );
       if (convertedUser) {
         currentUserResult = convertedUser;
         resolvedPostAuthTarget = onboardingPath;

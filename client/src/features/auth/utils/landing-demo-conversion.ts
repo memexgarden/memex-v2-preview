@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { AuthBackgroundRemoteInterface } from "../logic/types";
 
@@ -10,9 +11,9 @@ export interface LandingDemoConversionRecord {
 /**
  * Starts onboarding for a demo user that signed up. Returns null when the
  * signed-in user is not that demo user. The conversion belongs to the sign-in
- * of the user, so it takes no signal and finishes also when the page closes.
+ * of the user, so it finishes also when the page closes.
  */
-export async function convertLandingDemoUser({
+export function convertLandingDemoUser({
   auth,
   record,
   search,
@@ -23,19 +24,25 @@ export async function convertLandingDemoUser({
   >;
   record: LandingDemoConversionRecord;
   search: string;
-}): Promise<UserDoc | null> {
-  const expectedUserId = record.getExpectedUserId(search);
-  const currentAuthUser = await auth.getCurrentAuthUser();
-  if (
-    !expectedUserId ||
-    currentAuthUser?.uid !== expectedUserId ||
-    currentAuthUser.isAnonymous
-  ) {
-    return null;
-  }
-  const user = await auth.startLandingDemoConversionOnboarding({
-    expectedUserId,
-  });
-  record.clear();
-  return user;
+}): Effect.Effect<UserDoc | null, unknown> {
+  return Effect.gen(function* () {
+    const expectedUserId = record.getExpectedUserId(search);
+    const currentAuthUser = yield* Effect.tryPromise({
+      try: () => auth.getCurrentAuthUser(),
+      catch: (error) => error,
+    });
+    if (
+      !expectedUserId ||
+      currentAuthUser?.uid !== expectedUserId ||
+      currentAuthUser.isAnonymous
+    ) {
+      return null;
+    }
+    const user = yield* Effect.tryPromise({
+      try: () => auth.startLandingDemoConversionOnboarding({ expectedUserId }),
+      catch: (error) => error,
+    });
+    record.clear();
+    return user;
+  }).pipe(Effect.uninterruptible);
 }

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
@@ -18,30 +19,36 @@ type WebAppRouteKeyboardShortcutsLogicDeps = {
 };
 
 /**
- * Starts the service of the whole app and reports a failure. The start
- * outlives the route, so it takes no signal.
+ * Starts the service of the whole app and reports a failure. Returns whether
+ * it started. The start outlives the route, so the route cannot interrupt it.
  */
-async function startKeyboardShortcuts({
+function startKeyboardShortcuts({
   keyboardShortcuts,
   bgModules,
 }: Pick<
   WebAppRouteKeyboardShortcutsLogicDeps,
   "keyboardShortcuts" | "bgModules"
->): Promise<boolean> {
-  try {
-    await keyboardShortcuts.initialize();
-    return true;
-  } catch (error) {
-    bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "web-app:keyboard-shortcuts-initialize",
-        errorClass: "yellow",
-      },
-    });
-    return false;
-  }
+>): Effect.Effect<boolean> {
+  return Effect.tryPromise({
+    try: () => keyboardShortcuts.initialize(),
+    catch: (error) => error,
+  }).pipe(
+    Effect.as(true),
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "web-app:keyboard-shortcuts-initialize",
+            errorClass: "yellow",
+          },
+        });
+        return false;
+      }),
+    ),
+    Effect.uninterruptible,
+  );
 }
 
 /**
@@ -78,7 +85,9 @@ export class WebAppRouteKeyboardShortcutsLogic extends Logic<
       });
     }
     const signal = this.signal;
-    const isStarted = await startKeyboardShortcuts(this.deps);
+    const isStarted = await Effect.runPromise(
+      startKeyboardShortcuts(this.deps),
+    );
     if (isStarted || signal.aborted) {
       return;
     }
