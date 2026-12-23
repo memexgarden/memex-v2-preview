@@ -1,3 +1,7 @@
+import {
+  readDatabase,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { CommonDatabaseClient } from "@app/common/features/core/database/database-client-types";
 import type {
   EncryptedProviderCredential,
@@ -15,14 +19,16 @@ export class ProviderCredentialStorage implements ProviderCredentialStorageInter
 
   async getCredential(
     userId: string,
+    read?: StorageReadOptions,
   ): Promise<StoredProviderCredential | null> {
-    const { data, error } = await this.deps.db
-      .from("model_provider_credentials")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("provider", this.deps.provider)
-      .maybeSingle();
-    if (error) throw error;
+    const data = await readDatabase(read, () =>
+      this.deps.db
+        .from("model_provider_credentials")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("provider", this.deps.provider)
+        .maybeSingle(),
+    );
     if (!data) return null;
 
     return {

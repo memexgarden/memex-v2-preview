@@ -1,3 +1,7 @@
+import {
+  readDatabase,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { ClientStorageModuleDeps } from "@app/common/features/core/database/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
@@ -170,8 +174,10 @@ export class PromptTemplatesStorage {
   async getPromptTemplates(
     userId: string,
     options?: PromptTemplateCollectionOptions,
+    read?: StorageReadOptions,
   ): Promise<PromptTemplate[]> {
-    const rows = await this.getPromptTemplateRows(userId, options);
+    read?.signal?.throwIfAborted();
+    const rows = await this.getPromptTemplateRows(userId, options, read);
     return rows
       .filter((row) => row.deleted_at == null)
       .map((row) => asPromptTemplate(row.data, row));
@@ -183,15 +189,16 @@ export class PromptTemplatesStorage {
       includeDeleted?: boolean;
       collectionId?: PromptTemplateCollectionId;
     },
+    read?: StorageReadOptions,
   ): Promise<PromptTemplateStorageRow[]> {
+    read?.signal?.throwIfAborted();
     assertAuthenticatedUserId(userId);
-    const { data, error } = await this.deps.storage
-      .from("user_prompt_templates")
-      .select("id, user_id, data, created_at, updated_at, deleted_at")
-      .eq("user_id", userId);
-    if (error) {
-      throw error;
-    }
+    const data = await readDatabase(read, () =>
+      this.deps.storage
+        .from("user_prompt_templates")
+        .select("id, user_id, data, created_at, updated_at, deleted_at")
+        .eq("user_id", userId),
+    );
     if (!data) {
       return [];
     }
@@ -209,17 +216,18 @@ export class PromptTemplatesStorage {
   async getPromptTemplateRowsUpdatedAfter(
     userId: string,
     updatedAt: number,
+    read?: StorageReadOptions,
   ): Promise<PromptTemplateStorageRow[]> {
+    read?.signal?.throwIfAborted();
     assertAuthenticatedUserId(userId);
-    const { data, error } = await this.deps.storage
-      .from("user_prompt_templates")
-      .select("id, user_id, data, created_at, updated_at, deleted_at")
-      .eq("user_id", userId)
-      .gt("updated_at", getNowIso(updatedAt))
-      .order("updated_at", { ascending: true });
-    if (error) {
-      throw error;
-    }
+    const data = await readDatabase(read, () =>
+      this.deps.storage
+        .from("user_prompt_templates")
+        .select("id, user_id, data, created_at, updated_at, deleted_at")
+        .eq("user_id", userId)
+        .gt("updated_at", getNowIso(updatedAt))
+        .order("updated_at", { ascending: true }),
+    );
     if (!data) {
       return [];
     }

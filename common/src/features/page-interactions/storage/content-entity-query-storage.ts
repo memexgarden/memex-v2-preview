@@ -1,3 +1,7 @@
+import {
+  readDatabase,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type {
   CommonDataClient,
@@ -51,10 +55,19 @@ export async function getContentEntitiesByRpc(
   db: CommonDataClient,
   userId: string,
   entityIds?: string[],
-  contentTypes?: string[],
-  includeSelectors?: boolean,
-  options: NormalizeContentEntityOptions = {},
+  {
+    contentTypes,
+    includeSelectors,
+    options = {},
+    read,
+  }: {
+    contentTypes?: string[];
+    includeSelectors?: boolean;
+    options?: NormalizeContentEntityOptions;
+    read?: StorageReadOptions;
+  } = {},
 ): Promise<ContentEntity[]> {
+  read?.signal?.throwIfAborted();
   const requestedEntityIds = entityIds ?? [];
   const sanitizedEntityIds = requestedEntityIds.filter((id) =>
     isUuidString(id),
@@ -64,34 +77,36 @@ export async function getContentEntitiesByRpc(
     return [];
   }
 
-  const { data, error } = await db.rpc("get_content_entities", {
-    p_user_id: userId,
-    p_entity_ids: requestedEntityIds.length > 0 ? sanitizedEntityIds : [],
-    p_content_types: contentTypes ?? [],
-    p_include_selectors: includeSelectors ?? false,
-  });
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db.rpc("get_content_entities", {
+      p_user_id: userId,
+      p_entity_ids: requestedEntityIds.length > 0 ? sanitizedEntityIds : [],
+      p_content_types: contentTypes ?? [],
+      p_include_selectors: includeSelectors ?? false,
+    }),
+  );
 
   const rows = (data ?? []) as GetContentEntitiesRow[];
   const entities = rows
     .map((row) => asContentEntity(row.payload, options))
     .filter((entity): entity is ContentEntity => entity != null);
-  return attachCanonicalTagsToEntities(db, userId, entities);
+  return attachCanonicalTagsToEntities(db, userId, entities, read);
 }
 
 export async function attachCanonicalTagsToEntities(
   db: CommonDataClient,
   userId: string,
   entities: ContentEntity[],
+  read?: StorageReadOptions,
 ): Promise<ContentEntity[]> {
+  read?.signal?.throwIfAborted();
   const contentIds = entities.map((entity) => entity.id).filter(isUuidString);
   const tagsByContentId = await getCanonicalTagsForContentIds(
     db,
     userId,
     contentIds,
+    undefined,
+    read,
   );
 
   return entities.map((entity) => {
@@ -109,23 +124,27 @@ export async function getCanonicalTagsForContentIds(
   userId: string,
   contentIds: string[],
   sourceUserIds?: string[],
+  read?: StorageReadOptions,
 ): Promise<
   Map<string, { tagIds: string[]; tagRatings: Record<string, number | null> }>
 > {
+  read?.signal?.throwIfAborted();
   const uniqueContentIds = [...new Set(contentIds.filter(isUuidString))];
   if (uniqueContentIds.length === 0) return new Map();
   const normalizedSourceUserIds = [
     ...new Set((sourceUserIds ?? []).filter(isUuidString)),
   ];
 
-  const { data, error } = await db.rpc("get_accessible_content_entity_tags", {
-    p_user_id: userId,
-    p_content_entity_ids: uniqueContentIds,
-    p_source_user_ids:
-      normalizedSourceUserIds.length > 0 ? normalizedSourceUserIds : undefined,
-  });
-
-  if (error) throw error;
+  const data = await readDatabase(read, () =>
+    db.rpc("get_accessible_content_entity_tags", {
+      p_user_id: userId,
+      p_content_entity_ids: uniqueContentIds,
+      p_source_user_ids:
+        normalizedSourceUserIds.length > 0
+          ? normalizedSourceUserIds
+          : undefined,
+    }),
+  );
 
   const tagsByContentId = new Map<
     string,
@@ -145,18 +164,21 @@ export async function filterContentIdsByTags(
   userIds: string[],
   tag_ids: string[],
   _mode: "OR" | "AND",
+  read?: StorageReadOptions,
 ): Promise<string[]> {
+  read?.signal?.throwIfAborted();
   if (tag_ids.length === 0) return [];
   const normalizedUserIds = [
     ...new Set(userIds.filter((id) => isUuidString(id))),
   ];
   if (normalizedUserIds.length === 0) return [];
-  const { data, error } = await db.rpc("get_content_ids_by_tags", {
-    p_tag_ids: tag_ids,
-    p_user_ids: normalizedUserIds,
-    p_match_strategy: _mode,
-  });
-  if (error) throw error;
+  const data = await readDatabase(read, () =>
+    db.rpc("get_content_ids_by_tags", {
+      p_tag_ids: tag_ids,
+      p_user_ids: normalizedUserIds,
+      p_match_strategy: _mode,
+    }),
+  );
   return (data ?? []).map((row) => row.content_id);
 }
 
@@ -168,23 +190,22 @@ export async function getContentEntitiesByIds(
     includeHtml?: boolean;
     includeSelectors?: boolean;
   },
+  read?: StorageReadOptions,
 ): Promise<ContentEntity[]> {
-  const userId = await getUserId(options);
+  read?.signal?.throwIfAborted();
+  const userId = getUserId(options);
   if (contentIds.length === 0) {
     return [];
   }
 
-  const entities = await getContentEntitiesByRpc(
-    db,
-    userId,
-    contentIds,
-    undefined,
-    options?.includeSelectors,
-    {
+  const entities = await getContentEntitiesByRpc(db, userId, contentIds, {
+    includeSelectors: options?.includeSelectors,
+    options: {
       includeHtml: options?.includeHtml,
       includeSelectors: options?.includeSelectors,
     },
-  );
+    read,
+  });
 
   // Maintain original order
   const entityMap = new Map<string, ContentEntity>();
@@ -205,8 +226,10 @@ export async function getDirectContentEntitiesByIds(
     includeSelectors?: boolean;
     includeTags?: boolean;
   },
+  read?: StorageReadOptions,
 ): Promise<ContentEntity[]> {
-  const userId = await getUserId(options);
+  read?.signal?.throwIfAborted();
+  const userId = getUserId(options);
   if (contentEntityIds.length === 0) {
     return [];
   }
@@ -218,16 +241,14 @@ export async function getDirectContentEntitiesByIds(
     return [];
   }
 
-  const { data, error } = await db
-    .from("content_entities")
-    .select(
-      "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
-    )
-    .in("id", sanitizedContentEntityIds);
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("content_entities")
+      .select(
+        "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
+      )
+      .in("id", sanitizedContentEntityIds),
+  );
 
   const accessibleEntities = (data ?? []).filter((row) => {
     if (row.user_id === userId) {
@@ -291,7 +312,7 @@ export async function getDirectContentEntitiesByIds(
     .filter((entity): entity is ContentEntity => entity != null);
 
   return options.includeTags === true
-    ? attachCanonicalTagsToEntities(db, userId, entities)
+    ? attachCanonicalTagsToEntities(db, userId, entities, read)
     : entities;
 }
 
@@ -302,8 +323,10 @@ export async function getNonPrivateContentEntitiesByIds(
     user_id: string;
     includeHtml?: boolean;
   },
+  read?: StorageReadOptions,
 ): Promise<ContentEntity[]> {
-  const userId = await getUserId(options);
+  read?.signal?.throwIfAborted();
+  const userId = getUserId(options);
   const sanitizedContentEntityIds = [
     ...new Set(contentEntityIds.filter((id) => isUuidString(id))),
   ];
@@ -311,17 +334,12 @@ export async function getNonPrivateContentEntitiesByIds(
     return [];
   }
 
-  const { data, error } = await db.rpc(
-    "get_non_private_content_entities_by_ids",
-    {
+  const data = await readDatabase(read, () =>
+    db.rpc("get_non_private_content_entities_by_ids", {
       p_user_id: userId,
       p_entity_ids: sanitizedContentEntityIds,
-    },
+    }),
   );
-
-  if (error) {
-    throw error;
-  }
 
   const entityById = new Map(
     ((data ?? []) as GetContentEntitiesRow[])

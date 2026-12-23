@@ -1,3 +1,8 @@
+import {
+  readDatabase,
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type {
   ChatThreadEntity,
   ContentEntity,
@@ -154,8 +159,10 @@ export class AIChatStorage implements AIChatStorageInterface {
   async getThreadEntity(
     userId: string,
     threadId: string,
+    read?: StorageReadOptions,
   ): Promise<ChatThreadEntity | null> {
-    const entities = await this.getThread(userId, threadId);
+    read?.signal?.throwIfAborted();
+    const entities = await this.getThread(userId, threadId, read);
     return (
       entities?.find(
         (entity): entity is ChatThreadEntity => entity.type === "chatThread",
@@ -166,22 +173,25 @@ export class AIChatStorage implements AIChatStorageInterface {
   async getThreadReferences(
     userId: string,
     threadId: string,
+    read?: StorageReadOptions,
   ): Promise<ContentEntity[] | null> {
-    try {
-      const entities = await this.getThread(userId, threadId);
-      return entities?.filter((entity) => entity.type !== "chatThread") ?? null;
-    } catch (error) {
-      return null;
-    }
+    read?.signal?.throwIfAborted();
+    const entities = await this.getThread(userId, threadId, read);
+    return entities?.filter((entity) => entity.type !== "chatThread") ?? null;
   }
 
-  async getThreadReferencesForUser(params: {
-    userId: string;
-    threadId: string;
-  }): Promise<ContentEntity[]> {
+  async getThreadReferencesForUser(
+    params: {
+      userId: string;
+      threadId: string;
+    },
+    read?: StorageReadOptions,
+  ): Promise<ContentEntity[]> {
+    read?.signal?.throwIfAborted();
     const { references } = await this.getThreadReferencesPass(
       params.userId,
       params.threadId,
+      read,
     );
 
     return dedupeEntitiesById(
@@ -192,16 +202,18 @@ export class AIChatStorage implements AIChatStorageInterface {
   async getThread(
     userId: string,
     threadId: string,
+    read?: StorageReadOptions,
   ): Promise<ContentEntity[] | null> {
+    read?.signal?.throwIfAborted();
     assertAuthenticatedUserId(userId);
 
-    return this.getAccessibleThreadEntitiesPass(threadId);
+    return this.getAccessibleThreadEntitiesPass(threadId, read);
   }
 
   async getReferencingThreadIds(
     userId: string,
     referenceContentEntityId: string,
-    requestOptions?: { signal?: AbortSignal },
+    requestOptions?: StorageReadOptions,
   ): Promise<string[]> {
     const signal = requestOptions?.signal;
     signal?.throwIfAborted();
@@ -212,9 +224,8 @@ export class AIChatStorage implements AIChatStorageInterface {
       .select("source_id")
       .eq("target_id", referenceContentEntityId)
       .eq("relationship_type", "reference");
-    const { data: relationshipRows, error: relationshipError } = await (signal
-      ? relationshipQuery.abortSignal(signal)
-      : relationshipQuery);
+    const { data: relationshipRows, error: relationshipError } =
+      await readStorage(requestOptions, () => relationshipQuery);
 
     signal?.throwIfAborted();
     if (relationshipError) {
@@ -238,9 +249,10 @@ export class AIChatStorage implements AIChatStorageInterface {
       .in("id", candidateThreadIds)
       .eq("type", "chatThread")
       .eq("user_id", userId);
-    const { data: threadRows, error: threadError } = await (signal
-      ? threadQuery.abortSignal(signal)
-      : threadQuery);
+    const { data: threadRows, error: threadError } = await readStorage(
+      requestOptions,
+      () => threadQuery,
+    );
 
     signal?.throwIfAborted();
     if (threadError) {
@@ -279,7 +291,7 @@ export class AIChatStorage implements AIChatStorageInterface {
   /** Adds the first reference titles to threads listed by a search. */
   async addFirstReferenceTitles(
     threads: ChatThreadHistoryItem[],
-    requestOptions?: { signal?: AbortSignal },
+    requestOptions?: StorageReadOptions,
   ): Promise<ChatThreadHistoryItem[]> {
     const signal = requestOptions?.signal;
     signal?.throwIfAborted();
@@ -289,11 +301,12 @@ export class AIChatStorage implements AIChatStorageInterface {
     const query = this.deps.storage.rpc("list_chat_thread_first_references", {
       thread_ids: threads.map((thread) => thread.id),
     });
-    const { data, error } = await (signal ? query.abortSignal(signal) : query);
+    const { data, error } = await readStorage(requestOptions, () => query);
     signal?.throwIfAborted();
     if (error) {
       throw new Error(
         `Failed to load chat history references: ${error.message}`,
+        { cause: error },
       );
     }
     const titleByThreadId = new Map(
@@ -308,7 +321,7 @@ export class AIChatStorage implements AIChatStorageInterface {
   async getThreads(
     query: string,
     options: ChatThreadQueryOptions | null = {},
-    requestOptions?: { signal?: AbortSignal },
+    requestOptions?: StorageReadOptions,
   ): Promise<ChatThreadHistoryItem[]> {
     const signal = requestOptions?.signal;
     signal?.throwIfAborted();
@@ -325,13 +338,16 @@ export class AIChatStorage implements AIChatStorageInterface {
         after_created_at: queryOptions.after?.createdAt,
         after_id: queryOptions.after?.id,
       });
-      const { data, error } = await (signal
-        ? historyQuery.abortSignal(signal)
-        : historyQuery);
+      const { data, error } = await readStorage(
+        requestOptions,
+        () => historyQuery,
+      );
 
       signal?.throwIfAborted();
       if (error) {
-        throw new Error(`Failed to load chat history: ${error.message}`);
+        throw new Error(`Failed to load chat history: ${error.message}`, {
+          cause: error,
+        });
       }
 
       return (data ?? []).map((row) =>
@@ -352,13 +368,16 @@ export class AIChatStorage implements AIChatStorageInterface {
       current_content_entity_id: queryOptions.referenceContentEntityId,
       viewIds: queryOptions.viewIds ?? [],
     });
-    const { data, error } = await (signal
-      ? searchQuery.abortSignal(signal)
-      : searchQuery);
+    const { data, error } = await readStorage(
+      requestOptions,
+      () => searchQuery,
+    );
 
     signal?.throwIfAborted();
     if (error) {
-      throw new Error(`Failed to load chat history: ${error.message}`);
+      throw new Error(`Failed to load chat history: ${error.message}`, {
+        cause: error,
+      });
     }
     if (!data) {
       return [];
@@ -403,19 +422,20 @@ export class AIChatStorage implements AIChatStorageInterface {
     }
   }
 
-  async getThreadSummarySelectorIds(params: {
-    userId: string;
-    threadId: string;
-  }): Promise<string[]> {
-    const { data: relationshipRows, error: relationshipError } =
-      await this.deps.storage
+  async getThreadSummarySelectorIds(
+    params: {
+      userId: string;
+      threadId: string;
+    },
+    read?: StorageReadOptions,
+  ): Promise<string[]> {
+    read?.signal?.throwIfAborted();
+    const relationshipRows = await readDatabase(read, () =>
+      this.deps.storage
         .from("content_entities_relationships")
         .select("target_id")
-        .eq("source_id", params.threadId);
-
-    if (relationshipError) {
-      throw relationshipError;
-    }
+        .eq("source_id", params.threadId),
+    );
 
     const targetIds = [
       ...new Set(
@@ -431,16 +451,14 @@ export class AIChatStorage implements AIChatStorageInterface {
       return [];
     }
 
-    const { data: selectorRows, error: selectorError } = await this.deps.storage
-      .from("content_entities")
-      .select("id, metadata")
-      .in("id", targetIds)
-      .eq("type", "selector")
-      .eq("user_id", params.userId);
-
-    if (selectorError) {
-      throw selectorError;
-    }
+    const selectorRows = await readDatabase(read, () =>
+      this.deps.storage
+        .from("content_entities")
+        .select("id, metadata")
+        .in("id", targetIds)
+        .eq("type", "selector")
+        .eq("user_id", params.userId),
+    );
 
     return ((selectorRows ?? []) as ThreadSummarySelectorRow[])
       .filter((row) => isSummarySelectorMetadata(row.metadata))
@@ -481,18 +499,17 @@ export class AIChatStorage implements AIChatStorageInterface {
   async getThreadEntityForUser(
     userId: string,
     threadId: string,
+    read?: StorageReadOptions,
   ): Promise<ChatThreadEntity | null> {
-    const { data, error } = await this.deps.storage.rpc(
-      "get_content_entities",
-      {
+    const data = await readDatabase(read, () =>
+      this.deps.storage.rpc("get_content_entities", {
         p_user_id: userId,
         p_entity_ids: [threadId],
         p_content_types: ["chatThread"],
         p_include_selectors: false,
-      },
+      }),
     );
-
-    if (error || !data?.length) {
+    if (!data?.length) {
       return null;
     }
 
@@ -513,17 +530,13 @@ export class AIChatStorage implements AIChatStorageInterface {
 
   private async getAccessibleThreadEntitiesPass(
     threadId: string,
+    read?: StorageReadOptions,
   ): Promise<ContentEntity[] | null> {
-    const { data, error } = await this.deps.storage.rpc(
-      "get_accessible_chat_thread_with_references",
-      {
+    const data = await readDatabase(read, () =>
+      this.deps.storage.rpc("get_accessible_chat_thread_with_references", {
         p_thread_id: threadId,
-      },
+      }),
     );
-
-    if (error) {
-      throw error;
-    }
 
     const entities = ((data as GetContentEntitiesRow[]) ?? [])
       .map((row) => asContentEntity(row.payload))
@@ -544,8 +557,10 @@ export class AIChatStorage implements AIChatStorageInterface {
   private async getThreadReferencesPass(
     userId: string,
     threadId: string,
+    read?: StorageReadOptions,
   ): Promise<ThreadReferencesPassResult> {
-    const thread = await this.getThreadEntityForUser(userId, threadId);
+    read?.signal?.throwIfAborted();
+    const thread = await this.getThreadEntityForUser(userId, threadId, read);
     if (!thread) {
       return {
         referenceContentIds: [],
@@ -553,21 +568,21 @@ export class AIChatStorage implements AIChatStorageInterface {
       };
     }
 
-    const resolvedThreadContentId = await this.resolveContentEntityId(threadId);
+    const resolvedThreadContentId = await this.resolveContentEntityId(
+      threadId,
+      read,
+    );
 
     let allReferenceLookupIds: string[] = [];
 
     if (resolvedThreadContentId) {
-      const { data: directReferenceRows, error: directReferencesError } =
-        await this.deps.storage
+      const directReferenceRows = await readDatabase(read, () =>
+        this.deps.storage
           .from("content_entities_relationships")
           .select("target_id")
           .eq("source_id", resolvedThreadContentId)
-          .eq("relationship_type", "reference");
-
-      if (directReferencesError) {
-        throw directReferencesError;
-      }
+          .eq("relationship_type", "reference"),
+      );
 
       allReferenceLookupIds = Array.from(
         new Set(
@@ -592,6 +607,7 @@ export class AIChatStorage implements AIChatStorageInterface {
     const references = await this.getContentEntitiesByAnyIds(
       userId,
       uniqueReferenceLookupIds,
+      read,
     );
 
     const filteredReferences = flattenYoutubeSelectorTargets(references).filter(
@@ -612,39 +628,38 @@ export class AIChatStorage implements AIChatStorageInterface {
   async getContentEntitiesByAnyIds(
     userId: string,
     ids: string[],
+    read?: StorageReadOptions,
   ): Promise<ContentEntity[]> {
+    read?.signal?.throwIfAborted();
     const uniqueIds = Array.from(new Set(ids));
     if (uniqueIds.length === 0) {
       return [];
     }
 
-    const { data, error } = await this.deps.storage.rpc(
-      "get_content_entities",
-      {
+    const data = await readDatabase(read, () =>
+      this.deps.storage.rpc("get_content_entities", {
         p_user_id: userId,
         p_entity_ids: uniqueIds,
         p_include_selectors: true,
-      },
+      }),
     );
-    if (error) {
-      throw error;
-    }
 
     return ((data as GetContentEntitiesRow[]) ?? [])
       .map((row) => asContentEntity(row.payload))
       .filter((entity): entity is ContentEntity => entity != null);
   }
 
-  async resolveContentEntityId(id: string): Promise<string | null> {
-    const { data: contentRow, error: contentRowError } = await this.deps.storage
-      .from("content_entities")
-      .select("id")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (contentRowError) {
-      throw contentRowError;
-    }
+  async resolveContentEntityId(
+    id: string,
+    read?: StorageReadOptions,
+  ): Promise<string | null> {
+    const contentRow = await readDatabase(read, () =>
+      this.deps.storage
+        .from("content_entities")
+        .select("id")
+        .eq("id", id)
+        .maybeSingle(),
+    );
 
     return contentRow?.id ?? null;
   }

@@ -1,3 +1,7 @@
+import {
+  readDatabase,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import type { ContentEntityRelationshipRow } from "./types";
@@ -8,15 +12,14 @@ export async function getUserOwnedAnnotationIdsForPage(
     pageContentId: string;
     userId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<string[]> {
-  const { data: incomingRows, error: incomingRowsError } = await db
-    .from("content_entities_relationships")
-    .select("source_id")
-    .eq("target_id", params.pageContentId);
-
-  if (incomingRowsError) {
-    throw incomingRowsError;
-  }
+  const incomingRows = await readDatabase(read, () =>
+    db
+      .from("content_entities_relationships")
+      .select("source_id")
+      .eq("target_id", params.pageContentId),
+  );
 
   const incomingSourceIds = [
     ...new Set(
@@ -30,16 +33,14 @@ export async function getUserOwnedAnnotationIdsForPage(
     return [];
   }
 
-  const { data: annotationRows, error: annotationRowsError } = await db
-    .from("content_entities")
-    .select("id")
-    .in("id", incomingSourceIds)
-    .eq("type", "annotation")
-    .eq("user_id", params.userId);
-
-  if (annotationRowsError) {
-    throw annotationRowsError;
-  }
+  const annotationRows = await readDatabase(read, () =>
+    db
+      .from("content_entities")
+      .select("id")
+      .in("id", incomingSourceIds)
+      .eq("type", "annotation")
+      .eq("user_id", params.userId),
+  );
 
   return (annotationRows ?? [])
     .map((row) => row.id)
@@ -52,20 +53,20 @@ export async function getUserOwnedSelectorIdsForDeletedAnnotations(
     annotationContentIds: string[];
     userId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<string[]> {
+  read?.signal?.throwIfAborted();
   const annotationContentIds = [...new Set(params.annotationContentIds)];
   if (annotationContentIds.length === 0) {
     return [];
   }
 
-  const { data: referenceRows, error: referenceRowsError } = await db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .in("source_id", annotationContentIds);
-
-  if (referenceRowsError) {
-    throw referenceRowsError;
-  }
+  const referenceRows = await readDatabase(read, () =>
+    db
+      .from("content_entities_relationships")
+      .select("target_id")
+      .in("source_id", annotationContentIds),
+  );
 
   const referencedIds = [
     ...new Set(
@@ -79,16 +80,14 @@ export async function getUserOwnedSelectorIdsForDeletedAnnotations(
     return [];
   }
 
-  const { data: selectorRows, error: selectorRowsError } = await db
-    .from("content_entities")
-    .select("id")
-    .in("id", referencedIds)
-    .eq("type", "selector")
-    .eq("user_id", params.userId);
-
-  if (selectorRowsError) {
-    throw selectorRowsError;
-  }
+  const selectorRows = await readDatabase(read, () =>
+    db
+      .from("content_entities")
+      .select("id")
+      .in("id", referencedIds)
+      .eq("type", "selector")
+      .eq("user_id", params.userId),
+  );
 
   const userOwnedSelectorIds = (selectorRows ?? [])
     .map((row) => row.id)
@@ -98,16 +97,13 @@ export async function getUserOwnedSelectorIdsForDeletedAnnotations(
     return [];
   }
 
-  const { data: remainingReferenceRows, error: remainingReferenceError } =
-    await db
+  const remainingReferenceRows = await readDatabase(read, () =>
+    db
       .from("content_entities_relationships")
       .select("source_id, target_id")
       .in("target_id", userOwnedSelectorIds)
-      .not("source_id", "in", `(${annotationContentIds.join(",")})`);
-
-  if (remainingReferenceError) {
-    throw remainingReferenceError;
-  }
+      .not("source_id", "in", `(${annotationContentIds.join(",")})`),
+  );
 
   const stillReferencedSelectorIds = new Set(
     (remainingReferenceRows ?? [])
@@ -244,15 +240,14 @@ export async function getUserOwnedSelectorIdsReferencedByAnnotation(
     annotationContentId: string;
     userId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<string[]> {
-  const { data: referenceRows, error: referenceRowsError } = await db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .eq("source_id", params.annotationContentId);
-
-  if (referenceRowsError) {
-    throw referenceRowsError;
-  }
+  const referenceRows = await readDatabase(read, () =>
+    db
+      .from("content_entities_relationships")
+      .select("target_id")
+      .eq("source_id", params.annotationContentId),
+  );
 
   const targetIds = [
     ...new Set(
@@ -269,16 +264,14 @@ export async function getUserOwnedSelectorIdsReferencedByAnnotation(
     return [];
   }
 
-  const { data: selectorRows, error: selectorRowsError } = await db
-    .from("content_entities")
-    .select("id")
-    .in("id", targetIds)
-    .eq("type", "selector")
-    .eq("user_id", params.userId);
-
-  if (selectorRowsError) {
-    throw selectorRowsError;
-  }
+  const selectorRows = await readDatabase(read, () =>
+    db
+      .from("content_entities")
+      .select("id")
+      .in("id", targetIds)
+      .eq("type", "selector")
+      .eq("user_id", params.userId),
+  );
 
   return (selectorRows ?? [])
     .map((row) => row.id)
@@ -288,22 +281,22 @@ export async function getUserOwnedSelectorIdsReferencedByAnnotation(
 export async function getSelectorIdsWithNoNonAnchorReferences(
   db: CommonDataClient,
   selectorIds: string[],
+  read?: StorageReadOptions,
 ): Promise<string[]> {
+  read?.signal?.throwIfAborted();
   const uniqueSelectorIds = [...new Set(selectorIds)];
   if (uniqueSelectorIds.length === 0) {
     return [];
   }
 
-  const { data: relationshipRows, error: relationshipRowsError } = await db
-    .from("content_entities_relationships")
-    .select("source_id, target_id")
-    .or(
-      `source_id.in.(${uniqueSelectorIds.join(",")}),target_id.in.(${uniqueSelectorIds.join(",")})`,
-    );
-
-  if (relationshipRowsError) {
-    throw relationshipRowsError;
-  }
+  const relationshipRows = await readDatabase(read, () =>
+    db
+      .from("content_entities_relationships")
+      .select("source_id, target_id")
+      .or(
+        `source_id.in.(${uniqueSelectorIds.join(",")}),target_id.in.(${uniqueSelectorIds.join(",")})`,
+      ),
+  );
 
   const nonAnchorReferencesBySelectorId = new Set<string>();
   for (const row of (relationshipRows ??

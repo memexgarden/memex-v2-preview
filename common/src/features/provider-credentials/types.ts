@@ -1,3 +1,4 @@
+import type { StorageReadOptions } from "@app/common/features/core/storage/storage-read";
 export type EncryptedProviderCredential = {
   ciphertext: string;
   iv: string;
@@ -23,7 +24,10 @@ export interface ProviderCredentialCryptoServiceInterface {
 }
 
 export interface ProviderCredentialStorageInterface {
-  getCredential(userId: string): Promise<StoredProviderCredential | null>;
+  getCredential(
+    userId: string,
+    read?: StorageReadOptions,
+  ): Promise<StoredProviderCredential | null>;
   saveCredential(params: {
     userId: string;
     encrypted: EncryptedProviderCredential;

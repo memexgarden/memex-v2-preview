@@ -1,4 +1,8 @@
 import {
+  readDatabase,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
+import {
   parseContentProcessingTranscriptionProgress,
   type ContentProcessingTranscriptionProgress,
 } from "@app/common/features/media-transcription/types";
@@ -73,7 +77,9 @@ export async function getSaveContentBulkImportProgress(
     processingRequestIds: string[];
     userId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<SaveContentBulkImportProgressItem[]> {
+  read?.signal?.throwIfAborted();
   const processingRequestIds = [
     ...new Set(params.processingRequestIds.filter(Boolean)),
   ];
@@ -81,18 +87,16 @@ export async function getSaveContentBulkImportProgress(
     return [];
   }
 
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select(
-      "id,overall_status,fetch_status,fetch_error,last_error_message,content_entity_id,original_payload,result_payload",
-    )
-    .eq("user_id", params.userId)
-    .eq("source", SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE)
-    .in("id", processingRequestIds);
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("content_processing_requests")
+      .select(
+        "id,overall_status,fetch_status,fetch_error,last_error_message,content_entity_id,original_payload,result_payload",
+      )
+      .eq("user_id", params.userId)
+      .eq("source", SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE)
+      .in("id", processingRequestIds),
+  );
 
   const byId = new Map(
     ((data ?? []) as SaveContentBulkImportProgressRow[]).map((row) => [
@@ -145,21 +149,20 @@ export async function getActiveContentProcessingRequestIdForContentEntity(
     userId: string;
     createdAfter: string;
   },
+  read?: StorageReadOptions,
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select("id")
-    .eq("content_entity_id", params.contentEntityId)
-    .eq("user_id", params.userId)
-    .in("enrichment_status", ["pending", "running"])
-    .gte("created_at", params.createdAfter)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("content_processing_requests")
+      .select("id")
+      .eq("content_entity_id", params.contentEntityId)
+      .eq("user_id", params.userId)
+      .in("enrichment_status", ["pending", "running"])
+      .gte("created_at", params.createdAfter)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  );
   return data?.id ?? null;
 }
 
@@ -174,17 +177,16 @@ export async function getContentProcessingAiConnectionUnavailable(
     requestId: string;
     userId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<ContentProcessingAiConnectionUnavailable[]> {
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select("result_payload")
-    .eq("id", params.requestId)
-    .eq("user_id", params.userId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("content_processing_requests")
+      .select("result_payload")
+      .eq("id", params.requestId)
+      .eq("user_id", params.userId)
+      .maybeSingle(),
+  );
   const entries = getRecordValue(
     getRecordValue(data?.result_payload)?.aiConnectionUnavailable,
   );
@@ -212,16 +214,15 @@ export async function getContentProcessingWaitStatus(
   params: {
     requestId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<ContentProcessingWaitStatusRow | null> {
-  const { data, error } = await db
-    .rpc("get_content_processing_wait_status", {
-      p_request_id: params.requestId,
-    })
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .rpc("get_content_processing_wait_status", {
+        p_request_id: params.requestId,
+      })
+      .maybeSingle(),
+  );
   return (data as ContentProcessingWaitStatusRow | null) ?? null;
 }
 
@@ -230,15 +231,13 @@ export async function getContentProcessingTranscriptionProgress(
   params: {
     requestId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<ContentProcessingTranscriptionProgress | null> {
-  const { data, error } = await db.rpc(
-    "get_content_processing_transcription_progress",
-    { p_request_id: params.requestId },
+  const data = await readDatabase(read, () =>
+    db.rpc("get_content_processing_transcription_progress", {
+      p_request_id: params.requestId,
+    }),
   );
-
-  if (error) {
-    throw error;
-  }
   return data == null
     ? null
     : parseContentProcessingTranscriptionProgress(data);

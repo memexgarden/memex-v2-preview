@@ -1,3 +1,8 @@
+import {
+  readDatabase,
+  readStorage,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -5,10 +10,7 @@ import type {
   ChatThreadEntity,
   ChatThreadsForContentIdResult,
 } from "@app/common/features/page-interactions/types";
-import type {
-  CommonDataClient,
-  CommonJson,
-} from "@app/common/features/core/database/database-client-types";
+import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { mapTimestamps } from "@app/common/features/core/database/database-helpers";
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
 import { normalizeStoredAnnotationContent } from "@app/common/features/core/utils/content/content-entity-row-normalization";
@@ -21,21 +23,6 @@ import {
   getContentEntitiesByRpc,
 } from "./content-entity-query-storage";
 import { getTagEntities } from "./tag-query-storage";
-
-type AIChatContextReferenceRelationshipType =
-  "chunks" | "selector" | "reference" | "reply";
-
-type AIChatContextReferenceRow = {
-  target_id: string;
-  source_id: string;
-  source_type: string;
-  source_user_id: string | null;
-  external_id: string | null;
-  metadata: CommonJson | null;
-  created_at: string | null;
-  updated_at: string | null;
-  relationship_type: AIChatContextReferenceRelationshipType | null;
-};
 
 export type AIChatContextReferencesByEntity = Record<
   string,
@@ -50,11 +37,17 @@ export async function getChatThreadsForContentId(
   db: CommonDataClient,
   userId: string,
   contentId: string,
+  read?: StorageReadOptions,
 ): Promise<ChatThreadsForContentIdResult> {
-  const targetContentId = await resolveContentEntityIdForUser(db, {
-    userId,
-    idOrContentId: contentId,
-  });
+  read?.signal?.throwIfAborted();
+  const targetContentId = await resolveContentEntityIdForUser(
+    db,
+    {
+      userId,
+      idOrContentId: contentId,
+    },
+    read,
+  );
   if (!targetContentId) {
     return {
       threads: [],
@@ -62,13 +55,12 @@ export async function getChatThreadsForContentId(
     };
   }
 
-  const { data: refRows, error: refError } = await db
-    .from("content_entities_relationships")
-    .select("source_id")
-    .eq("target_id", targetContentId);
-  if (refError) {
-    throw refError;
-  }
+  const refRows = await readDatabase(read, () =>
+    db
+      .from("content_entities_relationships")
+      .select("source_id")
+      .eq("target_id", targetContentId),
+  );
   const threadContentIds = [
     ...new Set(
       (refRows ?? []).map((r) => (r as { source_id: string }).source_id),
@@ -80,15 +72,14 @@ export async function getChatThreadsForContentId(
       references: { contentEntities: [], tagEntities: [] },
     };
   }
-  const { data: typeRows, error: typeError } = await db
-    .from("content_entities")
-    .select("id")
-    .in("id", threadContentIds)
-    .eq("type", "chatThread")
-    .eq("user_id", userId);
-  if (typeError) {
-    throw typeError;
-  }
+  const typeRows = await readDatabase(read, () =>
+    db
+      .from("content_entities")
+      .select("id")
+      .in("id", threadContentIds)
+      .eq("type", "chatThread")
+      .eq("user_id", userId),
+  );
   const chatThreadContentIds = (typeRows ?? []).map(
     (r) => (r as { id: string }).id,
   );
@@ -103,7 +94,7 @@ export async function getChatThreadsForContentId(
     db,
     userId,
     chatThreadContentIds,
-    ["chatThread"],
+    { contentTypes: ["chatThread"], read },
   );
   if (threadEntities.length === 0) {
     return {
@@ -112,14 +103,13 @@ export async function getChatThreadsForContentId(
     };
   }
 
-  const { data: libData, error: libraryError } = await db
-    .from("user_content_entities")
-    .select("id, content_id")
-    .eq("user_id", userId)
-    .in("content_id", chatThreadContentIds);
-  if (libraryError) {
-    throw libraryError;
-  }
+  const libData = await readDatabase(read, () =>
+    db
+      .from("user_content_entities")
+      .select("id, content_id")
+      .eq("user_id", userId)
+      .in("content_id", chatThreadContentIds),
+  );
 
   const contentIdToLibraryId = new Map<string, string>();
   for (const lib of libData ?? []) {
@@ -133,6 +123,7 @@ export async function getChatThreadsForContentId(
   const refsByLibrary = await getReferenceContentIdsByLibraryIds(
     db,
     libraryIds,
+    read,
   );
 
   const threads = threadEntities.map((entity) => {
@@ -165,11 +156,16 @@ export async function getChatThreadsForContentId(
   }
 
   const [contentEntities, tagEntities] = await Promise.all([
-    getContentEntitiesByIds(db, Array.from(contentIdsToFetch), {
-      user_id: userId,
-    }),
+    getContentEntitiesByIds(
+      db,
+      Array.from(contentIdsToFetch),
+      {
+        user_id: userId,
+      },
+      read,
+    ),
     tag_idsToFetch.size > 0
-      ? getTagEntities(db, [...tag_idsToFetch], { user_id: userId })
+      ? getTagEntities(db, [...tag_idsToFetch], { user_id: userId }, read)
       : Promise.resolve([]),
   ]);
   return {
@@ -182,30 +178,25 @@ export async function getAIChatContextReferencesForEntityIds(
   db: CommonDataClient,
   entityIds: string[],
   userId: string,
+  read?: StorageReadOptions,
 ): Promise<AIChatContextReferencesByEntity> {
+  read?.signal?.throwIfAborted();
   if (entityIds.length === 0) return {};
 
   const uid = assertAuthenticatedUserId(userId);
-  const { data, error } = await (
-    db as unknown as {
-      rpc: (
-        fn: string,
-        args: Record<string, unknown>,
-      ) => Promise<{
-        data: AIChatContextReferenceRow[] | null;
-        error: { message?: string } | null;
-      }>;
-    }
-  ).rpc("get_ai_chat_context_references_for_targets", {
-    p_user_id: uid,
-    p_target_content_entity_ids: entityIds,
-  });
+  const { data, error } = await readStorage(read, () =>
+    db.rpc("get_ai_chat_context_references_for_targets", {
+      p_user_id: uid,
+      p_target_content_entity_ids: entityIds,
+    }),
+  );
 
   if (error) {
     throw new Error(
       `Failed to load AI chat context references: ${
         error.message ?? String(error)
       }`,
+      { cause: error },
     );
   }
 

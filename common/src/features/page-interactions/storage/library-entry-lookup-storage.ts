@@ -1,3 +1,7 @@
+import {
+  readDatabase,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import { getUserId } from "../utils/get-user-id";
@@ -9,7 +13,9 @@ export async function lookupUserLibraryRowByAnyId(
     userId: string;
     idOrContentId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<{ id: string; content_id: string } | null> {
+  read?.signal?.throwIfAborted();
   if (!isUuidString(params.idOrContentId)) {
     return null;
   }
@@ -17,31 +23,27 @@ export async function lookupUserLibraryRowByAnyId(
   // Query the primary key first, then fall back to content_id. A singular
   // OR query can throw when one library row uses this UUID as its own id
   // and a different row stores it as content_id.
-  const { data: exactIdRow, error: exactIdError } = await db
-    .from("user_content_entities")
-    .select("id, content_id")
-    .eq("user_id", params.userId)
-    .eq("id", params.idOrContentId)
-    .maybeSingle();
-
-  if (exactIdError) {
-    throw exactIdError;
-  }
+  const exactIdRow = await readDatabase(read, () =>
+    db
+      .from("user_content_entities")
+      .select("id, content_id")
+      .eq("user_id", params.userId)
+      .eq("id", params.idOrContentId)
+      .maybeSingle(),
+  );
 
   if (exactIdRow) {
     return exactIdRow;
   }
 
-  const { data: contentIdRow, error: contentIdError } = await db
-    .from("user_content_entities")
-    .select("id, content_id")
-    .eq("user_id", params.userId)
-    .eq("content_id", params.idOrContentId)
-    .maybeSingle();
-
-  if (contentIdError) {
-    throw contentIdError;
-  }
+  const contentIdRow = await readDatabase(read, () =>
+    db
+      .from("user_content_entities")
+      .select("id, content_id")
+      .eq("user_id", params.userId)
+      .eq("content_id", params.idOrContentId)
+      .maybeSingle(),
+  );
 
   return contentIdRow;
 }
@@ -52,8 +54,10 @@ export async function resolveContentEntityIdForUser(
     userId: string;
     idOrContentId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<string | undefined> {
-  const libraryRow = await lookupUserLibraryRowByAnyId(db, params);
+  read?.signal?.throwIfAborted();
+  const libraryRow = await lookupUserLibraryRowByAnyId(db, params, read);
 
   if (typeof libraryRow?.content_id === "string") {
     return libraryRow.content_id;
@@ -63,15 +67,13 @@ export async function resolveContentEntityIdForUser(
     return undefined;
   }
 
-  const { data: contentRow, error: contentLookupError } = await db
-    .from("content_entities")
-    .select("id")
-    .eq("id", params.idOrContentId)
-    .maybeSingle();
-
-  if (contentLookupError) {
-    throw contentLookupError;
-  }
+  const contentRow = await readDatabase(read, () =>
+    db
+      .from("content_entities")
+      .select("id")
+      .eq("id", params.idOrContentId)
+      .maybeSingle(),
+  );
 
   return contentRow?.id;
 }
@@ -80,28 +82,36 @@ export async function findLibraryEntryId(
   db: CommonDataClient,
   idOrContentId: string,
   userId: string,
+  read?: StorageReadOptions,
 ): Promise<string | undefined> {
-  try {
-    const row = await lookupUserLibraryRowByAnyId(db, {
+  read?.signal?.throwIfAborted();
+  const row = await lookupUserLibraryRowByAnyId(
+    db,
+    {
       userId,
       idOrContentId,
-    });
-    return row?.id;
-  } catch {
-    return undefined;
-  }
+    },
+    read,
+  );
+  return row?.id;
 }
 
 export async function findContentEntityId(
   db: CommonDataClient,
   idOrContentId: string,
   options: { user_id: string },
+  read?: StorageReadOptions,
 ): Promise<string | undefined> {
-  const userId = await getUserId(options);
-  return resolveContentEntityIdForUser(db, {
-    userId,
-    idOrContentId,
-  });
+  read?.signal?.throwIfAborted();
+  const userId = getUserId(options);
+  return resolveContentEntityIdForUser(
+    db,
+    {
+      userId,
+      idOrContentId,
+    },
+    read,
+  );
 }
 
 export async function getUserLibraryEntryIdForContentId(
@@ -110,17 +120,16 @@ export async function getUserLibraryEntryIdForContentId(
     userId: string;
     contentEntityId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("user_content_entities")
-    .select("id")
-    .eq("user_id", params.userId)
-    .eq("content_id", params.contentEntityId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("user_content_entities")
+      .select("id")
+      .eq("user_id", params.userId)
+      .eq("content_id", params.contentEntityId)
+      .maybeSingle(),
+  );
 
   return data?.id ?? null;
 }
@@ -131,17 +140,16 @@ export async function getUserContentIdForLibraryEntryId(
     userId: string;
     libraryEntryId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("user_content_entities")
-    .select("content_id")
-    .eq("user_id", params.userId)
-    .eq("id", params.libraryEntryId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("user_content_entities")
+      .select("content_id")
+      .eq("user_id", params.userId)
+      .eq("id", params.libraryEntryId)
+      .maybeSingle(),
+  );
 
   return data?.content_id ?? null;
 }
@@ -149,19 +157,19 @@ export async function getUserContentIdForLibraryEntryId(
 export async function getReferenceContentIdsByLibraryIds(
   db: CommonDataClient,
   libraryIds: string[],
+  read?: StorageReadOptions,
 ): Promise<Map<string, string[]>> {
+  read?.signal?.throwIfAborted();
   if (libraryIds.length === 0) return new Map();
 
-  const { data: libraryRows, error: libraryRowsError } = await db
-    .from("user_content_entities")
-    .select("id, content_id")
-    .or(
-      `id.in.(${libraryIds.join(",")}),content_id.in.(${libraryIds.join(",")})`,
-    );
-
-  if (libraryRowsError) {
-    throw libraryRowsError;
-  }
+  const libraryRows = await readDatabase(read, () =>
+    db
+      .from("user_content_entities")
+      .select("id, content_id")
+      .or(
+        `id.in.(${libraryIds.join(",")}),content_id.in.(${libraryIds.join(",")})`,
+      ),
+  );
 
   const sourceContentIds = [
     ...new Set(
@@ -180,14 +188,12 @@ export async function getReferenceContentIdsByLibraryIds(
 
   const sourceCandidateIds = [...new Set([...libraryIds, ...sourceContentIds])];
 
-  const { data, error } = await db
-    .from("content_entities_relationships")
-    .select("source_id, target_id")
-    .in("source_id", sourceCandidateIds);
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("content_entities_relationships")
+      .select("source_id, target_id")
+      .in("source_id", sourceCandidateIds),
+  );
 
   const libraryIdByContentId = new Map(
     (libraryRows ?? []).flatMap((row) =>

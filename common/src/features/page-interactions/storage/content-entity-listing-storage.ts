@@ -1,3 +1,7 @@
+import {
+  readDatabase,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type {
   ContentEntity,
   YoutubeContentEntity,
@@ -23,10 +27,12 @@ export async function getContentEntities(
   db: CommonDataClient,
   userId: string,
   params: string[] | Record<string, unknown>,
+  read?: StorageReadOptions,
 ): Promise<ContentEntity[]> {
+  read?.signal?.throwIfAborted();
   if (Array.isArray(params)) {
     if (params.length === 0) return [];
-    return getContentEntitiesByRpc(db, userId, params);
+    return getContentEntitiesByRpc(db, userId, params, { read });
   }
 
   const filterParams = params as {
@@ -56,6 +62,7 @@ export async function getContentEntities(
       [userId],
       tag_ids,
       "OR",
+      read,
     );
     if (contentIdsFilter.length === 0) {
       return []; // No content matches the tags
@@ -90,15 +97,17 @@ export async function getContentEntities(
     sortBy === "date-asc" ? { ascending: true } : { ascending: false };
   query = query.order("created_at", orderDirection).limit(limit);
 
-  const { data, error } = await query;
-  if (error || !data) return [];
+  const data = await readDatabase(read, () => query);
+  if (!data) return [];
 
   const contentIds = data.map(
     (item) => (item as { content_id: string }).content_id,
   );
   if (contentIds.length === 0) return [];
 
-  const entities = await getContentEntitiesByRpc(db, userId, contentIds);
+  const entities = await getContentEntitiesByRpc(db, userId, contentIds, {
+    read,
+  });
 
   // Maintain original order from query
   const entityMap = new Map(entities.map((entity) => [entity.id, entity]));
@@ -115,7 +124,9 @@ export async function getLatestContentEntities(
     filters: SearchEntitiesFilters;
   },
   userId: string,
+  read?: StorageReadOptions,
 ): Promise<ContentEntity[]> {
+  read?.signal?.throwIfAborted();
   const ascending = args.filters.sortBy === "date-asc";
   let query = db
     .from("user_content_entities")
@@ -140,10 +151,14 @@ export async function getLatestContentEntities(
   }
 
   const namedEntityScopedContentIds =
-    await resolveNamedEntityScopedContentEntityIds(db, {
-      user_id: userId,
-      filters: args.filters,
-    });
+    await resolveNamedEntityScopedContentEntityIds(
+      db,
+      {
+        user_id: userId,
+        filters: args.filters,
+      },
+      read,
+    );
   if (args.filters.namedEntityIds?.length) {
     query = query.in("content_id", namedEntityScopedContentIds);
   }
@@ -153,8 +168,8 @@ export async function getLatestContentEntities(
     args.filters.tag_ids.length > 0 ? args.limit * 3 : args.limit;
   query = query.limit(fetchLimit);
 
-  const { data, error } = await query;
-  if (error || !data) {
+  const data = await readDatabase(read, () => query);
+  if (!data) {
     return [];
   }
 
@@ -168,6 +183,7 @@ export async function getLatestContentEntities(
       [userId],
       args.filters.tag_ids,
       "OR",
+      read,
     );
     contentIds = contentIds.filter((id) => tagFilteredIds.includes(id));
   }
@@ -177,7 +193,9 @@ export async function getLatestContentEntities(
   // Limit after tag filtering
   contentIds = contentIds.slice(0, args.limit);
 
-  const entities = await getContentEntitiesByRpc(db, userId, contentIds);
+  const entities = await getContentEntitiesByRpc(db, userId, contentIds, {
+    read,
+  });
 
   // Maintain original order
   const entityMap = new Map(entities.map((entity) => [entity.id, entity]));
@@ -193,6 +211,7 @@ export async function listContentEntitiesForChunkBackfill(
     batchSize: number;
     types: ContentEntity["type"][];
   },
+  read?: StorageReadOptions,
 ): Promise<{
   rows: Array<{
     id: string;
@@ -201,6 +220,7 @@ export async function listContentEntitiesForChunkBackfill(
   }>;
   hasMore: boolean;
 }> {
+  read?.signal?.throwIfAborted();
   const normalizedTypes = [...new Set(params.types)]
     .map((type) => type.trim())
     .filter((type): type is ContentEntity["type"] => type.length > 0);
@@ -223,10 +243,7 @@ export async function listContentEntitiesForChunkBackfill(
     query = query.gt("id", params.afterId);
   }
 
-  const { data, error } = await query;
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () => query);
 
   const scannedRows = (data ?? []).slice(0, params.batchSize);
   const hasMore = (data?.length ?? 0) > params.batchSize;
@@ -239,14 +256,12 @@ export async function listContentEntitiesForChunkBackfill(
     };
   }
 
-  const { data: searchChunkRows, error: searchChunkRowsError } = await db
-    .from("content_search_chunks")
-    .select("content_entity_id")
-    .in("content_entity_id", entityIds);
-
-  if (searchChunkRowsError) {
-    throw searchChunkRowsError;
-  }
+  const searchChunkRows = await readDatabase(read, () =>
+    db
+      .from("content_search_chunks")
+      .select("content_entity_id")
+      .in("content_entity_id", entityIds),
+  );
 
   const entityIdsWithChunks = new Set(
     (searchChunkRows ?? []).map((row) => row.content_entity_id),
@@ -266,25 +281,32 @@ export async function getContentEntityByExternalId(
   db: CommonDataClient,
   externalId: string,
   userId: string,
+  read?: StorageReadOptions,
 ): Promise<ContentEntity | null> {
-  const entityId = await findContentEntityIdByExternalId(db, {
-    externalId,
-    userId,
-    excludeSelectors: true,
-  });
+  read?.signal?.throwIfAborted();
+  const entityId = await findContentEntityIdByExternalId(
+    db,
+    {
+      externalId,
+      userId,
+      excludeSelectors: true,
+    },
+    read,
+  );
   if (!entityId) {
     return null;
   }
 
-  const { data: entity, error } = await db
-    .from("content_entities")
-    .select(
-      "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
-    )
-    .eq("id", entityId)
-    .maybeSingle();
-
-  if (error || !entity) {
+  const entity = await readDatabase(read, () =>
+    db
+      .from("content_entities")
+      .select(
+        "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
+      )
+      .eq("id", entityId)
+      .maybeSingle(),
+  );
+  if (!entity) {
     return null;
   }
 
@@ -306,15 +328,17 @@ export async function getContentEntityByUserLibraryId(
   userLibraryId: string,
   userId: string,
   options?: NormalizeContentEntityOptions,
+  read?: StorageReadOptions,
 ): Promise<ContentEntity | null> {
-  const { data: libraryEntry, error: libraryError } = await db
-    .from("user_content_entities")
-    .select("content_id")
-    .eq("id", userLibraryId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (libraryError || !libraryEntry) {
+  const libraryEntry = await readDatabase(read, () =>
+    db
+      .from("user_content_entities")
+      .select("content_id")
+      .eq("id", userLibraryId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+  );
+  if (!libraryEntry) {
     return null;
   }
 
@@ -322,9 +346,7 @@ export async function getContentEntityByUserLibraryId(
     db,
     userId,
     [libraryEntry.content_id],
-    undefined,
-    undefined,
-    options,
+    { options, read },
   );
 
   return entities[0] ?? null;
@@ -334,14 +356,17 @@ export async function getYoutubeTranscriptByExternalId(
   db: CommonDataClient,
   userId: string,
   externalId: string,
+  read?: StorageReadOptions,
 ): Promise<YoutubeContentEntity | null> {
-  const { data: entityRow, error: entityError } = await db
-    .from("content_entities")
-    .select("id, metadata, lifecycle_status")
-    .in("type", ["youtube", "youtubeShorts"])
-    .eq("external_id", externalId)
-    .limit(1)
-    .maybeSingle();
+  const entityRow = await readDatabase(read, () =>
+    db
+      .from("content_entities")
+      .select("id, metadata, lifecycle_status")
+      .in("type", ["youtube", "youtubeShorts"])
+      .eq("external_id", externalId)
+      .limit(1)
+      .maybeSingle(),
+  );
 
   if (!entityRow) {
     return null;

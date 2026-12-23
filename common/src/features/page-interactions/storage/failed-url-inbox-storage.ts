@@ -1,3 +1,7 @@
+import {
+  readDatabase,
+  type StorageReadOptions,
+} from "@app/common/features/core/storage/storage-read";
 import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions/types";
 import type {
   CommonDatabase,
@@ -196,25 +200,24 @@ const mapFailedUrlInboxListRow = (
 export async function listFailedUrlInboxEntries(
   db: CommonDataClient,
   userId: string,
+  read?: StorageReadOptions,
 ): Promise<FailedUrlInboxEntry[]> {
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select(FAILED_URL_INBOX_LIST_SELECT)
-    .eq("user_id", userId)
-    // The list shows saves of a URL only. Failed saves of X posts,
-    // profiles or recordings have no URL in their payload.
-    .not("original_payload->data->>url", "is", null)
-    .eq("source", "save-content-entity")
-    .eq("overall_status", "failed")
-    .eq("current_stage", "fetch")
-    .eq("fetch_status", "failed")
-    .eq("last_error_stage", "fetch")
-    .is("parent_request_id", null)
-    .order("updated_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("content_processing_requests")
+      .select(FAILED_URL_INBOX_LIST_SELECT)
+      .eq("user_id", userId)
+      // The list shows saves of a URL only. Failed saves of X posts,
+      // profiles or recordings have no URL in their payload.
+      .not("original_payload->data->>url", "is", null)
+      .eq("source", "save-content-entity")
+      .eq("overall_status", "failed")
+      .eq("current_stage", "fetch")
+      .eq("fetch_status", "failed")
+      .eq("last_error_stage", "fetch")
+      .is("parent_request_id", null)
+      .order("updated_at", { ascending: false }),
+  );
 
   return ((data ?? []) as FailedUrlInboxListRow[]).flatMap((row) => {
     const entry = mapFailedUrlInboxListRow(row);
@@ -319,23 +322,22 @@ export async function getFailedUrlInboxEntrySavePayload(
     id: string;
     userId: string;
   },
+  read?: StorageReadOptions,
 ): Promise<CommonJson | null> {
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select(FAILED_SAVE_PROCESSING_REQUEST_SELECT)
-    .eq("id", params.id)
-    .eq("user_id", params.userId)
-    .eq("source", "save-content-entity")
-    .eq("overall_status", "failed")
-    .eq("current_stage", "fetch")
-    .eq("fetch_status", "failed")
-    .eq("last_error_stage", "fetch")
-    .is("parent_request_id", null)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
+  const data = await readDatabase(read, () =>
+    db
+      .from("content_processing_requests")
+      .select(FAILED_SAVE_PROCESSING_REQUEST_SELECT)
+      .eq("id", params.id)
+      .eq("user_id", params.userId)
+      .eq("source", "save-content-entity")
+      .eq("overall_status", "failed")
+      .eq("current_stage", "fetch")
+      .eq("fetch_status", "failed")
+      .eq("last_error_stage", "fetch")
+      .is("parent_request_id", null)
+      .maybeSingle(),
+  );
   if (!data) {
     return null;
   }
