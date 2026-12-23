@@ -510,6 +510,12 @@ export function createSelfHostedFunctionRuntime({
         });
       } catch (error: unknown) {
         if (
+          (request === null &&
+            !params.request.complete &&
+            disconnected.signal.aborted &&
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "ECONNRESET") ||
           isRequestDisconnectError(
             error,
             request?.signal ?? disconnected.signal,

@@ -61,9 +61,12 @@ async function startSelfHostedFunctionServer(
     createServices: () => createTestBackendServices(),
   });
 
+  const dispatched = Promise.withResolvers<void>();
   const server = http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", config.discovery.publicOrigin);
-    void runtime.dispatch({ request, response, url });
+    void runtime
+      .dispatch({ request, response, url })
+      .then(dispatched.resolve, dispatched.reject);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -71,6 +74,8 @@ async function startSelfHostedFunctionServer(
   return {
     baseUrl: `http://127.0.0.1:${port}`,
     runtime,
+    server,
+    dispatched: dispatched.promise,
     close: () =>
       new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
@@ -79,6 +84,32 @@ async function startSelfHostedFunctionServer(
 }
 
 describe("self-hosted function runtime Effect boundary", () => {
+  it("does not log a server failure when the client disconnects during upload", async () => {
+    const logger = new MemoryLoggerService();
+    const server = await startSelfHostedFunctionServer(logger);
+    const upload = http.request(
+      server.baseUrl + "/api/v1/functions/create-view",
+      {
+        method: "POST",
+        headers: { "Content-Length": 100 },
+      },
+    );
+    upload.on("error", () => undefined);
+    try {
+      server.server.once("request", (request) => {
+        request.once("data", () => upload.destroy());
+      });
+      upload.write("{");
+      await server.dispatched;
+      expect(logger.entries.filter((entry) => entry.level === "error")).toEqual(
+        [],
+      );
+    } finally {
+      upload.destroy();
+      await server.close();
+    }
+  });
+
   it("runs unary Effect success, preserves mapped HTTP errors, and interrupts reads on client disconnect without false 500s", async () => {
     const readStarted = Promise.withResolvers<void>();
     const readInterrupted = Promise.withResolvers<void>();
