@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type {
@@ -15,6 +16,7 @@ import {
   normalizeLocalizedTranscriptMap,
   selectPreferredLocalizedTranscriptValue,
 } from "@app/common/features/core/utils/content/localized-metadata";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
 import {
   normalizeLanguage,
@@ -52,15 +54,24 @@ export class YoutubeTranscriptDataLogic extends Logic<
   }
 
   // Loads the stored transcript (object storage) back into the video entry.
-  async hydrateStoredYoutubeTranscript<
+  hydrateStoredYoutubeTranscriptEffect<
+    T extends Partial<YoutubeVideoLikeContentEntity>,
+  >(entity: T): Effect.Effect<T, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!entity.media) return entity;
+      const { media } =
+        yield* this.deps.storage.contentBodies.hydrateBodiesEffect(
+          { media: entity.media },
+          { transcripts: true },
+        );
+      return { ...entity, media };
+    });
+  }
+
+  hydrateStoredYoutubeTranscript<
     T extends Partial<YoutubeVideoLikeContentEntity>,
   >(entity: T): Promise<T> {
-    if (!entity.media) return entity;
-    const { media } = await this.deps.storage.contentBodies.hydrateBodies(
-      { media: entity.media },
-      { transcripts: true },
-    );
-    return { ...entity, media };
+    return runBoundaryEffect(this.hydrateStoredYoutubeTranscriptEffect(entity));
   }
 
   async getYoutubeMetadataAndTranscriptForSave(params: {

@@ -41,6 +41,9 @@ function createWorld(row: StoredRow | null = null) {
         return { data: { path }, error: null };
       },
     } as Partial<ObjectStorageServiceInterface> as ObjectStorageServiceInterface,
+    openObjectReads: () => {
+      throw new Error("The test reads no stored object");
+    },
   });
   const storage = createPageInteractionsStorage({
     db,
