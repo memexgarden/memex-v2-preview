@@ -153,6 +153,7 @@
     ".github/workflows/ci.yml",
     ".github/workflows/e2e-proof.yml",
     ".github/workflows/main-ci-alert.yml",
+    ".github/workflows/merge-queue.yml",
     ".github/workflows/repo-activity.yml",
     ".github/workflows/template-owned-files.yml",
     "scripts/agent-review*",
