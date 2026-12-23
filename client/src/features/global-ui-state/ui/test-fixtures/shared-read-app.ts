@@ -1,0 +1,248 @@
+import { afterAll, beforeAll, onTestFinished, vi } from "vitest";
+import { App } from "@supabase/lite";
+import { createClient, type Session } from "@supabase/supabase-js";
+import { Window } from "happy-dom";
+import {
+  createDatabaseTemplate,
+  openTestDatabase,
+} from "../../../../../../testing/e2e/pglite/database";
+import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
+import { AuthService } from "@/features/auth/services/auth-service";
+import { setupCoreBackgroundModules } from "@/features/core/live/background-worker/core-modules";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
+import { createDatabaseService } from "@/features/core/live/storage/database-service";
+import { setupStorage } from "@/features/core/live/storage";
+import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { buildTestUser, setupGlobalUILogicTest } from "./global-ui-harness";
+import {
+  buildTestEntitlements,
+  setupContentScriptLogicTest,
+} from "./content-script-harness";
+
+const origin = "http://127.0.0.1:54321";
+const key = "sb_publishable_memex_pglite_e2e";
+let connection: Awaited<ReturnType<typeof openTestDatabase>>;
+let app: App;
+beforeAll(async () => {
+  connection = await openTestDatabase(await createDatabaseTemplate());
+  app = new App({
+    connection,
+    auth: {
+      enabled: true,
+      jwt_secret: crypto.randomUUID() + crypto.randomUUID(),
+      publishable_key: key,
+      secret_key: "sb_secret_" + crypto.randomUUID().replaceAll("-", ""),
+      site_url: origin,
+      email: { enable_confirmations: false },
+    },
+    options: { server: { disableFallback: true } },
+  });
+  await app.init();
+}, 60000);
+afterAll(async () => {
+  await connection?.close();
+});
+
+async function setupSharedBackground(options?: {
+  entitlements?: UsageEntitlement;
+}) {
+  // Keep the Node test environment for PGlite's migration files.
+  const page = new Window({ url: origin });
+  vi.stubGlobal("window", page);
+  vi.stubGlobal("document", page.document);
+  vi.stubGlobal("localStorage", page.localStorage);
+  vi.stubGlobal("sessionStorage", page.sessionStorage);
+  vi.stubGlobal("location", page.location);
+  onTestFinished(async () => {
+    vi.unstubAllGlobals();
+    await page.happyDOM.close();
+  });
+  const held = new Map<string, (response: Response) => Promise<Response>>();
+  const paths: string[] = [];
+  const db = createClient<CommonDatabase>(origin, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: crypto.randomUUID(),
+    },
+    global: {
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        const path = new URL(request.url).pathname.split("/").at(-1)!;
+        paths.push(path);
+        const hold = held.get(path);
+        held.delete(path);
+        const response = await app.fetch(request);
+        return hold ? hold(response) : response;
+      },
+    },
+  });
+  const holdNext = (path: string) => {
+    const reached = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    held.set(path, async (response) => {
+      reached.resolve();
+      await release.promise;
+      return response;
+    });
+    onTestFinished(() => release.resolve());
+    return {
+      reached: reached.promise,
+      release: release.resolve,
+      fail: release.reject,
+    };
+  };
+  const signUp = async () => {
+    const email = crypto.randomUUID() + "@example.com";
+    const { data, error } = await db.auth.signUp({
+      email,
+      password: crypto.randomUUID(),
+    });
+    if (error || !data.session) throw error ?? new Error("Missing session");
+    const id = data.session.user.id;
+    await connection.driver.query(
+      'insert into memex_auth."user" (id, name, email, "emailVerified") values ($1,$2,$2,true)',
+      [id, email],
+    );
+    await connection.driver.query(
+      "insert into public.user_profiles (id, email, entitlements) values ($1, $2, coalesce($3::jsonb, '{}'::jsonb)) on conflict (id) do nothing",
+      [
+        id,
+        email,
+        options?.entitlements ? JSON.stringify(options.entitlements) : null,
+      ],
+    );
+    await connection.driver.query(
+      "insert into public.user_public_profiles (user_id, display_name) values ($1, $2) on conflict (user_id) do nothing",
+      [id, email],
+    );
+    return data.session;
+  };
+  const second = await signUp();
+  const first = await signUp();
+  let session = first;
+  const switchTo = async (next: Session) => {
+    const { error } = await db.auth.setSession(next);
+    if (error) throw error;
+    session = next;
+  };
+  const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: origin });
+  const transport = new DirectRpcTransport();
+  const rpc = {
+    contentScriptRpcClient:
+      createRpcClient<ContentScriptRemoteInterface>(transport),
+    optionsScriptRpcClient:
+      createRpcClient<OptionsScriptRemoteInterface>(transport),
+  };
+  const deps = {
+    ...rpc,
+    webExtAPIs,
+    db,
+    getPublishableKey: () => key,
+    getApiUrl: () => origin,
+    getFunctionsUrl: () => origin,
+  };
+  const services = setupBackgroundTestServices(deps);
+  // PGlite does not run a Realtime WebSocket server.
+  services.contentProcessingRealtime = {
+    subscribe: () => undefined,
+    unsubscribe: () => undefined,
+  };
+  services.auth = new (class extends AuthService {
+    override getCurrentUser = async () => ({
+      uid: session.user.id,
+      email: session.user.email ?? null,
+      displayName: null,
+      photoURL: null,
+      created_at: session.user.created_at,
+      isAnonymous: false,
+    });
+    override getCurrentSession = async () => ({
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token,
+      expiresAt: session.expires_at ?? null,
+      tokenType: session.token_type,
+      providerToken: null,
+      providerRefreshToken: null,
+    });
+  })(deps);
+  const storage = setupStorage({ database: createDatabaseService(db) });
+  const cloud = services.cloudFunctions;
+  if (!(cloud instanceof TestCloudFunctionsService))
+    throw new Error("Expected the test cloud service");
+  cloud.setMockResponse("get-current-user-settings", async () => ({
+    settings: await storage.user.getCurrentUserSettings(session.user.id),
+  }));
+  const modules = setupCoreBackgroundModules({
+    ...rpc,
+    webExtAPIs,
+    services,
+    storage,
+  });
+  onTestFinished(async () => {
+    await modules.settings.cleanup();
+    await modules.pageInteractions.cleanup();
+    await modules.auth.cleanup();
+    transport.destroy();
+  });
+  const entitlements = options?.entitlements
+    ? { entitlements: options.entitlements }
+    : {};
+  const firstUser = buildTestUser({
+    id: first.user.id,
+    email: first.user.email!,
+    ...entitlements,
+  });
+  const secondUser = buildTestUser({
+    id: second.user.id,
+    email: second.user.email!,
+    ...entitlements,
+  });
+  return {
+    cloud,
+    first,
+    second,
+    firstUser,
+    secondUser,
+    switchTo,
+    holdNext,
+    paths,
+    modules,
+    services,
+    storage,
+    sql: connection.driver,
+  };
+}
+
+export async function setupSharedReadApp() {
+  const bg = await setupSharedBackground();
+  const ui = await setupGlobalUILogicTest({
+    initialUser: bg.firstUser,
+    modules: bg.modules,
+  });
+  return { ...ui, ...bg };
+}
+
+export async function setupSharedContentScriptApp(
+  options: Omit<
+    Parameters<typeof setupContentScriptLogicTest>[0],
+    "modules" | "user"
+  >,
+) {
+  const bg = await setupSharedBackground({
+    entitlements: buildTestEntitlements(),
+  });
+  const cs = await setupContentScriptLogicTest({
+    ...options,
+    modules: bg.modules,
+    user: bg.firstUser,
+  });
+  return { ...cs, ...bg };
+}

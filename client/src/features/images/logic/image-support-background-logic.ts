@@ -54,6 +54,12 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
     this.cachedImageFetcher = new CachedImageFetcher({
       storage: deps.storage.imageSupport,
       httpService: deps.services.imageHttp,
+      getOwnerSignal: () => this.signal,
+      reportFailure: (error) =>
+        deps.services.errorHandling.captureError(error, {
+          context: "fetch-cached-image",
+          errorClass: "yellow",
+        }),
     });
   }
 
@@ -94,8 +100,10 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  async fetchImage(params: FetchImageParams): Promise<FetchImageResult> {
-    return this.cachedImageFetcher.fetchImageCached(params);
+  fetchImage(params: FetchImageParams): Promise<FetchImageResult> {
+    return this.withRpcReadSignal((signal) =>
+      this.cachedImageFetcher.fetchImageCached(params, signal),
+    );
   }
 
   async invalidateImage(url: string): Promise<void> {
