@@ -2,7 +2,8 @@ import type { ResultCardHeightChangeHandler } from "../result-cards";
 import { SearchResultDetailsProvider } from "../result-cards/search-result-details";
 import { getAnnotationResultContentReadinessKey } from "../result-cards/utils/annotation-reference-helpers";
 import { SearchAnnotationCardReadinessLogic } from "./search-annotation-card-readiness-logic";
-import { SearchResultEntity } from "./logic";
+import { SearchResultEntity, type SearchLogic } from "./logic";
+import { getSearchResultContentEntityId } from "../../utils/search-result-entities";
 import { SearchSnippet, type SearchLogicState } from "./search-logic-types";
 import {
   SearchResultCacheResourcesLogic,
@@ -85,6 +86,8 @@ export type SearchResultCardShared = Pick<
   onResultCardHeightMayChange: ResultCardHeightChangeHandler;
   snippets: SearchLogicState["snippets"];
   detailsStore: ComponentProps<typeof SearchResultDetailsProvider>["store"];
+  claimSummaryScroll: SearchLogic["claimSummaryScroll"];
+  selectSummaryErrorForEntity: SearchLogic["selectSummaryErrorForEntity"];
   contentEntitiesById: Record<string, ContentEntity>;
   referencesByContentEntityId: SearchResultCacheSnapshot["referencesByContentEntityId"];
   searchResultReferencesByContentEntityId: SearchResultScopedCache["referencesByContentEntityId"];
@@ -123,6 +126,9 @@ export const SearchResultCardSlot = ({
     suppressedAnnotationReferenceEntityIds,
   } = shared;
   const details = useLogicState(shared.detailsStore);
+  const selectSummaryErrorCount = useLogicState(
+    shared.selectSummaryErrorForEntity(getSearchResultContentEntityId(entity)),
+  );
   const selectionContentId = (entity as SelectedSearchResultEntity)
     .selectedResultContentId;
   const itemSnippets =
@@ -262,6 +268,8 @@ export const SearchResultCardSlot = ({
       shouldShowReferenceModeSelector={shouldShowReferenceModeSelector}
       selectedReferenceMode={shared.selectedReferenceMode}
       isReferenceModeLoading={shared.isReferenceModeLoading}
+      claimSummaryScroll={shared.claimSummaryScroll}
+      selectSummaryErrorCount={selectSummaryErrorCount}
       onDeleteEntity={shared.onDeleteEntity}
       onSelectEntity={shared.onSelectEntity}
       getResultLinkUrl={shared.getResultLinkUrl}

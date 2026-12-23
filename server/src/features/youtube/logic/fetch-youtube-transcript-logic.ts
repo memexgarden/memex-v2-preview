@@ -133,9 +133,7 @@ function buildYoutubeSaveData(params: {
   };
 }
 
-function tryPromise<A>(
-  tryFn: (signal: AbortSignal) => Promise<A>,
-): Effect.Effect<A, unknown> {
+function tryPromise<A>(tryFn: () => Promise<A>): Effect.Effect<A, unknown> {
   return Effect.tryPromise({
     try: tryFn,
     catch: (error) => error,

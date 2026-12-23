@@ -14,10 +14,12 @@ import {
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
 } from "../utils/qdrant-search-types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import * as collections from "./qdrant-collection-storage";
 import {
   allowsPrivateHttp,
   requestQdrant,
+  requestQdrantEffect,
   type QdrantConnection,
 } from "./qdrant-request-storage";
 import type {
@@ -83,6 +85,7 @@ export class QdrantSearchStorage {
     this.collection = {
       collectionPath: this.collectionPath,
       request: (...args) => this.request(...args),
+      requestEffect: (...args) => requestQdrantEffect(this.connection, ...args),
     };
   }
 
@@ -95,7 +98,9 @@ export class QdrantSearchStorage {
   }
 
   ensureCollection() {
-    return collections.ensureCollection(this.collection);
+    return runBoundaryEffect(
+      collections.ensureCollectionEffect(this.collection),
+    );
   }
 
   async upsertPoints(

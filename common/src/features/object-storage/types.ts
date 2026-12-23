@@ -49,6 +49,11 @@ export interface ObjectStorageServiceInterface {
     bucket: string;
     path: string;
     expiresIn: number;
+  }): Promise<ObjectStorageResult<{ signedUrl: string }>>;
+  createSignedUrlEffect(params: {
+    bucket: string;
+    path: string;
+    expiresIn: number;
   }): Effect.Effect<ObjectStorageResult<{ signedUrl: string }>, unknown>;
   createSignedUploadUrl(params: {
     bucket: string;
@@ -79,7 +84,7 @@ export interface ObjectStorageEffectsServiceInterface {
   download: ObjectStorageServiceInterface["downloadEffect"];
   remove: StorageOperation<"remove">;
   move: StorageOperation<"move">;
-  createSignedUrl: ObjectStorageServiceInterface["createSignedUrl"];
+  createSignedUrl: ObjectStorageServiceInterface["createSignedUrlEffect"];
   createSignedUploadUrl: StorageOperation<"createSignedUploadUrl">;
   getPublicUrl: ObjectStorageServiceInterface["getPublicUrl"];
   listBuckets: StorageOperation<"listBuckets">;

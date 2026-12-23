@@ -5,7 +5,7 @@ import { createLoginBridges } from "../../subscription-auth/adapters/login-bridg
 import { createClient } from "@supabase/supabase-js";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
-import { createObjectStorageClient } from "@app/common/features/object-storage/services/object-storage-service";
+import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import { ProviderConnectionsLogic } from "../../subscription-auth/logic/provider-connections-logic";
 import { SubscriptionAuthCoordinator } from "../../subscription-auth/utils/subscription-auth-coordinator";
 import { SubscriptionCredentialLogic } from "../../subscription-auth/logic/subscription-credential-logic";
@@ -118,7 +118,7 @@ export function createProviderRuntime(
     new RailwayProviderProcessRunner(processes),
     new NativeStateHomeManager(
       new ObjectStorageNativeStateCheckpointStore(
-        createObjectStorageClient({
+        new ObjectStorageService({
           fetch: globalThis.fetch,
           publicOrigin: env.apiUrl,
           serviceKey: env.storageKey,

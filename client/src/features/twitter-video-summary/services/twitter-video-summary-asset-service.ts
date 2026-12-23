@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { TwitterVideoSummaryAssetServiceInterface } from "../types";
 
 export interface TwitterVideoSummaryAssetServiceDeps {
@@ -7,14 +8,25 @@ export interface TwitterVideoSummaryAssetServiceDeps {
 export class TwitterVideoSummaryAssetService implements TwitterVideoSummaryAssetServiceInterface {
   constructor(private readonly deps: TwitterVideoSummaryAssetServiceDeps) {}
 
-  async fetchSvg(url: string): Promise<string> {
-    const response = await this.deps.fetch(url);
-    if (!response.ok) {
-      throw new Error(
-        `Failed to load Twitter video summary asset: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    return response.text();
+  fetchSvg(url: string): Effect.Effect<string, Error> {
+    // One step, so its signal also stops the read of the body.
+    return Effect.tryPromise({
+      try: (signal) =>
+        this.deps.fetch(url, { signal }).then((response) => {
+          // Headers can arrive after the owner stopped waiting.
+          if (signal.aborted || !response.ok) {
+            void response.body?.cancel().catch(() => undefined);
+            signal.throwIfAborted();
+            throw new Error(
+              `Failed to load Twitter video summary asset: ${response.status} ${response.statusText}`,
+            );
+          }
+          return response.text();
+        }),
+      catch: toError,
+    });
   }
 }
+
+const toError = (cause: unknown): Error =>
+  cause instanceof Error ? cause : new Error(String(cause), { cause });

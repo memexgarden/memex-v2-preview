@@ -8,7 +8,7 @@ import type {
   ObjectUpload,
 } from "../../object-storage/types";
 
-export function createObjectStorageClient(
+function createObjectStorageClient(
   deps: ConstructorParameters<typeof ObjectStorageEffectsService>[0],
 ): ObjectStorageServiceInterface {
   const storage = new ObjectStorageEffectsService(deps);
@@ -18,7 +18,9 @@ export function createObjectStorageClient(
     downloadEffect: (params) => storage.download(params),
     remove: (params) => runBoundaryEffect(storage.remove(params)),
     move: (params) => runBoundaryEffect(storage.move(params)),
-    createSignedUrl: (params) => storage.createSignedUrl(params),
+    createSignedUrl: (params) =>
+      runBoundaryEffect(storage.createSignedUrl(params)),
+    createSignedUrlEffect: (params) => storage.createSignedUrl(params),
     createSignedUploadUrl: (params) =>
       runBoundaryEffect(storage.createSignedUploadUrl(params)),
     getPublicUrl: (params) => storage.getPublicUrl(params),
@@ -73,8 +75,16 @@ export class ObjectStorageClient implements ObjectStorageServiceInterface {
     bucket: string;
     path: string;
     expiresIn: number;
-  }): Effect.Effect<ObjectStorageResult<{ signedUrl: string }>, unknown> {
+  }): Promise<ObjectStorageResult<{ signedUrl: string }>> {
     return this.client.createSignedUrl(params);
+  }
+
+  createSignedUrlEffect(params: {
+    bucket: string;
+    path: string;
+    expiresIn: number;
+  }): Effect.Effect<ObjectStorageResult<{ signedUrl: string }>, unknown> {
+    return this.client.createSignedUrlEffect(params);
   }
 
   createSignedUploadUrl(params: {

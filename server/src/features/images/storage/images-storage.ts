@@ -3,15 +3,12 @@ import type { ImageRenderTransform } from "~/features/core/utils/image-url";
 import type { Json } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
+import type { ObjectStorageAccess } from "../../object-storage/types";
 import type { ImageContentEntityRow, ImagesStorageInterface } from "./types";
 
 export class ImagesStorage implements ImagesStorageInterface {
   constructor(
-    private readonly deps: {
-      db: BackendDatabaseClient;
-      objectStorage: ObjectStorageServiceInterface;
-    },
+    private readonly deps: { db: BackendDatabaseClient } & ObjectStorageAccess,
   ) {}
 
   async uploadImageAsset(params: {
@@ -58,10 +55,14 @@ export class ImagesStorage implements ImagesStorageInterface {
     throwOnError?: boolean;
   }): Effect.Effect<Blob | null, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const { data, error } = yield* this.deps.objectStorage.downloadEffect({
-        bucket: params.bucket ?? "images",
-        path: params.storagePath,
-        transform: params.transform,
+      const { data, error } = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.deps.openObjectReads(signal).download({
+            bucket: params.bucket ?? "images",
+            path: params.storagePath,
+            transform: params.transform,
+          }),
+        catch: (cause) => cause,
       });
       if (params.throwOnError && error && error.code !== "NoSuchKey") {
         return yield* Effect.fail(error);
