@@ -57,6 +57,8 @@ export interface PendingUrlImportItem {
   failedUrlInboxEntryId?: string;
   processingRequestId?: string;
   swappedEntityId?: string;
+  /** The account of a running import while another account is signed in. */
+  hiddenFor?: string;
 }
 
 function isUrlImportableEntity(entity: ContentEntity): boolean {
