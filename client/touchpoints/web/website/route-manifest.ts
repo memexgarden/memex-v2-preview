@@ -187,9 +187,7 @@ export const APP_SURFACE_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     changefreq: "monthly",
     surface: "app",
     renderStrategy: "runtime-ssr",
-    lastmodSources: [
-      "client/touchpoints/web/features/entitlements/ui/upgrade-success.tsx",
-    ],
+    lastmodSources: ["client/src/features/entitlements/ui/upgrade-success.tsx"],
   },
   {
     path: "/components",
@@ -263,7 +261,7 @@ export const APP_SURFACE_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     renderStrategy: "runtime-ssr",
     lastmodSources: [
       "client/touchpoints/web/app-routes.tsx",
-      "client/touchpoints/web/features/entitlements/ui/checkout-route/index.tsx",
+      "client/src/features/entitlements/ui/checkout-route/index.tsx",
     ],
   },
   {
@@ -314,7 +312,7 @@ export const APP_SURFACE_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     renderStrategy: "runtime-ssr",
     lastmodSources: [
       "client/touchpoints/web/app-routes.tsx",
-      "client/touchpoints/web/features/get-started/ui/index.tsx",
+      "client/src/features/onboarding/ui/get-started/index.tsx",
     ],
   },
   {
@@ -327,7 +325,7 @@ export const APP_SURFACE_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     renderStrategy: "runtime-ssr",
     lastmodSources: [
       "client/touchpoints/web/app-routes.tsx",
-      "client/touchpoints/web/features/get-started/ui/index.tsx",
+      "client/src/features/onboarding/ui/get-started/index.tsx",
     ],
   },
   {

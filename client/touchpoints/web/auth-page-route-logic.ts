@@ -30,7 +30,7 @@ import {
   SIGN_IN_LINK_TOKEN_PARAM,
 } from "@app/common/features/auth/utils/sign-in-link";
 import { InstanceAuthRequestError } from "@/features/auth/utils/instance-api";
-import type { SignInLinkServiceInterface } from "./features/auth/services/sign-in-link-service";
+import type { SignInLinkServiceInterface } from "@/features/auth/services/sign-in-link-service";
 
 export type AuthPageRouteLogicInputs = {
   auth: OptionsContextType["bgModules"]["auth"];

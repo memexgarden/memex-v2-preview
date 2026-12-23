@@ -19,7 +19,7 @@ import {
 import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
-import { ScrollToTop } from "./features/navigation/ui/scroll-to-top";
+import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
 import { getInitialWebsiteTheme } from "./app-routes-helpers";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { buildAuthRedirectPath } from "@/features/auth/types";
@@ -52,7 +52,7 @@ const AuthPageWrapper = lazy(() =>
   import("./auth-page-wrapper").then((m) => ({ default: m.AuthPageWrapper })),
 );
 const CheckoutRoute = lazy(() =>
-  import("./features/entitlements/ui/checkout-route").then((m) => ({
+  import("@/features/entitlements/ui/checkout-route").then((m) => ({
     default: m.CheckoutRoute,
   })),
 );
@@ -67,7 +67,7 @@ const MobileContentScriptBridgePage = lazy(() =>
   })),
 );
 const UpgradeSuccessPage = lazy(() =>
-  import("./features/entitlements/ui/upgrade-success").then((m) => ({
+  import("@/features/entitlements/ui/upgrade-success").then((m) => ({
     default: m.UpgradeSuccessPage,
   })),
 );
@@ -84,7 +84,9 @@ const ExtensionPairingPage = lazy(() =>
 initializeBrowserDeviceInfoTracking();
 const GetStartedPage = lazy(() => import("./get-started-route"));
 const MigrationPage = lazy(() => import("./migration-page"));
-const IntegrationsPage = lazy(() => import("./features/integrations/ui"));
+const IntegrationsPage = lazy(
+  () => import("@/features/onboarding/ui/integrations-redirect"),
+);
 const AuthRoutePage: FC = () => {
   const location = useLocation();
   const authPath = location.pathname === "/login" ? "/login" : "/auth";
