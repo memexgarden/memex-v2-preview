@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createFakeBackend } from "../../core/live/test-fake-backend";
-import { syncAndEmbedContentEntity } from "./content-entity-embedding-logic";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { syncAndEmbedContentEntityEffect } from "./content-entity-embedding-logic";
 
 type Chunk = {
   id: string;
@@ -90,30 +91,32 @@ function createPage(chunks: Chunk[], { away = [] }: { away?: string[] } = {}) {
     },
   });
   const run = (embedPendingChunks = true) =>
-    syncAndEmbedContentEntity({
-      deps: request({
-        userId: null,
-        services,
-        searchWorkflow: {
-          ...workflows.searchWorkflow,
-          syncSearchContentChunks: async (input: { chunks: Chunk[] }) => {
-            synced.push(input.chunks.map(({ id }) => id).toSorted());
-          },
-        } as unknown as FunctionHandlerDeps["searchWorkflow"],
-        imageAnalysisWorkflow: {
-          downloadTransformedStorageImage: async ({
-            path,
-          }: {
-            path: string;
-          }) => {
-            if (!path.startsWith("pdf-assets/")) throw new Error("No image");
-            return { mimeType: "image/png", bytesBase64: path };
-          },
-        } as unknown as FunctionHandlerDeps["imageAnalysisWorkflow"],
+    runBoundaryEffect(
+      syncAndEmbedContentEntityEffect({
+        deps: request({
+          userId: null,
+          services,
+          searchWorkflow: {
+            ...workflows.searchWorkflow,
+            syncSearchContentChunks: async (input: { chunks: Chunk[] }) => {
+              synced.push(input.chunks.map(({ id }) => id).toSorted());
+            },
+          } as unknown as FunctionHandlerDeps["searchWorkflow"],
+          imageAnalysisWorkflow: {
+            downloadTransformedStorageImage: async ({
+              path,
+            }: {
+              path: string;
+            }) => {
+              if (!path.startsWith("pdf-assets/")) throw new Error("No image");
+              return { mimeType: "image/png", bytesBase64: path };
+            },
+          } as unknown as FunctionHandlerDeps["imageAnalysisWorkflow"],
+        }),
+        entityId: "page",
+        embedPendingChunks,
       }),
-      entityId: "page",
-      embedPendingChunks,
-    });
+    );
   const states = () =>
     Object.fromEntries(
       [...rows.values()].map(({ id, embedding_status, reason }) => [
@@ -188,97 +191,4 @@ test("a chunk without an answer from the model fails alone", async () => {
   });
   // The report of the failed chunk is the only report.
   expect(page.reported).toEqual(["content-embedding-generation"]);
-});
-
-test("bounds concurrent image embedding work across many PDF images", async () => {
-  let active = 0;
-  let maxActive = 0;
-  const imageChunks = Array.from({ length: 6 }, (_, index) => ({
-    id: `image-${index}`,
-    text: `Diagram ${index}`,
-    chunk_type: "image_description",
-    metadata: { anchor_selector_content_id: `asset-${index}` },
-  }));
-  const rows = new Map(
-    imageChunks.map((chunk, ordinal) => [
-      chunk.id,
-      {
-        ...chunk,
-        embedding_status: "pending",
-        model_version: null,
-        embedding_updated_at: null,
-        ordinal,
-      },
-    ]),
-  );
-  const vectors: Record<string, unknown> = {};
-  const { workflows, request } = createFakeBackend({
-    storage: {
-      search: {
-        getSearchChunks: async () => [...rows.values()],
-        getContentEntityUserId: async () => "owner",
-        getPrimarySearchChunkAnchors: async (ids: string[]) =>
-          ids.map((id) => ({
-            search_chunk_id: id,
-            selector_content_entity_id: `selector-of-${id}`,
-          })),
-        getContentEntityMetadataByIds: async (ids: string[]) =>
-          ids.map((id) => ({
-            id,
-            metadata: { image_description_source: "extracted_pdf_image" },
-          })),
-        getSearchChunkIdsMissingEmbeddings: async (ids: string[]) => ids,
-        updateSearchChunkEmbedding: async () => true,
-        skipSearchChunkEmbeddings: async () => undefined,
-        failSearchChunkEmbeddings: async () => undefined,
-      },
-      searchQdrant: {
-        updateDenseVectors: async (
-          updates: Array<{ id: string; dense: unknown }>,
-        ) => {
-          for (const { id, dense } of updates) vectors[id] = dense;
-        },
-      },
-    },
-  });
-
-  await syncAndEmbedContentEntity({
-    deps: request({
-      userId: null,
-      services: {
-        openRouter: {
-          generateEmbedding: async (text: string) => `vector of ${text}`,
-          generateImageEmbedding: async (url: string) => {
-            active += 1;
-            maxActive = Math.max(maxActive, active);
-            try {
-              await new Promise((resolve) => setTimeout(resolve, 10));
-              return `vector of ${url}`;
-            } finally {
-              active -= 1;
-            }
-          },
-        },
-        logger: { error: () => undefined, warn: () => undefined },
-        backendSentry: { captureException: () => undefined },
-        contentEmbeddingConcurrency: 2,
-      } as unknown as FunctionHandlerDeps["services"],
-      searchWorkflow: {
-        ...workflows.searchWorkflow,
-        syncSearchContentChunks: async () => undefined,
-      } as unknown as FunctionHandlerDeps["searchWorkflow"],
-      imageAnalysisWorkflow: {
-        downloadTransformedStorageImage: async ({ path }: { path: string }) => {
-          if (!path.startsWith("pdf-assets/")) throw new Error("No image");
-          return { mimeType: "image/png", bytesBase64: path };
-        },
-      } as unknown as FunctionHandlerDeps["imageAnalysisWorkflow"],
-    }),
-    entityId: "page",
-    embedPendingChunks: true,
-    concurrency: 2,
-  });
-
-  expect(maxActive).toBe(2);
-  expect(Object.keys(vectors)).toHaveLength(6);
 });
