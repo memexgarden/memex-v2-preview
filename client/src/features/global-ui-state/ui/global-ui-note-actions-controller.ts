@@ -37,6 +37,19 @@ type GlobalUINoteActionsControllerDeps = Pick<
  * update that rolls back when the request fails.
  */
 export class GlobalUINoteActionsController {
+  /**
+   * The privacy that the server confirmed for each note with a running
+   * change. The value in the cache can be a choice that is refused later.
+   */
+  private readonly privacyChanges = new Map<
+    AnnotationEntity["id"],
+    {
+      confirmed: { isPrivate: boolean; updatedAt: number };
+      newestChange: symbol;
+      running: number;
+    }
+  >();
+
   constructor(private readonly deps: GlobalUINoteActionsControllerDeps) {}
 
   private get state() {
@@ -65,10 +78,23 @@ export class GlobalUINoteActionsController {
           if (annotation?.type !== "annotation")
             return yield* Effect.fail(new Error("Note not found"));
 
-          const wasPrivate = (annotation as AnnotationEntity).private === true;
+          const userId = this.state.user?.id;
           const changedAt = Date.now();
+          const change = Symbol(noteId);
+          const changes = this.privacyChanges.get(noteId) ?? {
+            confirmed: {
+              isPrivate: (annotation as AnnotationEntity).private === true,
+              updatedAt: annotation.updated_at,
+            },
+            newestChange: change,
+            running: 0,
+          };
+          changes.newestChange = change;
+          changes.running += 1;
+          this.privacyChanges.set(noteId, changes);
           const showPrivacy = (value: boolean, updatedAt: number) => {
-            // The note can change or go away while the request runs.
+            // The note or the account can change while the request runs.
+            if (this.state.user?.id !== userId) return;
             const current = this.state.contentEntities[noteId];
             if (current?.type !== "annotation") return;
             const next: AnnotationEntity = {
@@ -94,14 +120,27 @@ export class GlobalUINoteActionsController {
               }),
             catch: (error) => error,
           }).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                changes.confirmed = { isPrivate, updatedAt: changedAt };
+              }),
+            ),
             Effect.tapError((error) =>
               Effect.sync(() => {
-                const current = this.state.contentEntities[noteId];
-                showPrivacy(
-                  wasPrivate,
-                  current?.updated_at === changedAt
-                    ? annotation.updated_at
-                    : (current?.updated_at ?? changedAt),
+                // A newer choice of the person stays in view.
+                if (changes.newestChange === change) {
+                  const { confirmed } = changes;
+                  const current = this.state.contentEntities[noteId];
+                  showPrivacy(
+                    confirmed.isPrivate,
+                    current?.updated_at === changedAt
+                      ? confirmed.updatedAt
+                      : (current?.updated_at ?? changedAt),
+                  );
+                }
+                this.deps.reportContentProcessingError(
+                  error,
+                  "set-note-private",
                 );
                 // oxlint-disable-next-line architecture/logic-signal -- Rule W: the privacy write runs to the end after cleanup, so its failure is still reported.
                 this.deps.events.emitDetached({
@@ -110,6 +149,16 @@ export class GlobalUINoteActionsController {
                   message:
                     "Error saving note privacy: " + (error as Error).message,
                 } as ExtUIEvent);
+              }),
+            ),
+            Effect.ensuring(
+              Effect.sync(() => {
+                changes.running -= 1;
+                if (
+                  changes.running === 0 &&
+                  this.privacyChanges.get(noteId) === changes
+                )
+                  this.privacyChanges.delete(noteId);
               }),
             ),
           );
