@@ -1,3 +1,4 @@
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
@@ -26,13 +27,19 @@ const PATH: OnboardingPathDoc = {
 };
 
 async function setup(readPath: () => Promise<OnboardingPathDoc | null>) {
+  const saves = new KeyedSavesPlugin();
+  const captured: unknown[] = [];
   const logger = new MemoryLoggerService();
   const trackedPaths: (OnboardingPathDoc | null)[] = [];
   const { logic } = await setupLogicTest(
     { skipInitialization: true },
     () =>
       new OnboardingGlobalPlugin({
+        saveProgress: (key, work) => saves.save(key, work),
         logger,
+        captureError: (error, context) => {
+          captured.push({ error, context });
+        },
         events: new EventEmitter<PluginEvent>(),
         onboarding: {
           events: new EventEmitter<OnboardingBackgroundEvent>(),
@@ -47,7 +54,7 @@ async function setup(readPath: () => Promise<OnboardingPathDoc | null>) {
         applyTrackedOnboardingPath: (path) => void trackedPaths.push(path),
       }),
   );
-  return { logic, logger, trackedPaths };
+  return { logic, logger, trackedPaths, captured };
 }
 
 it("applies the path that it reads", async () => {
@@ -62,12 +69,15 @@ it("applies the path that it reads", async () => {
 
 it("logs a failed read, clears the path and shows the error", async () => {
   const error = new Error("offline");
-  const { logic, logger, trackedPaths } = await setup(() =>
+  const { logic, logger, trackedPaths, captured } = await setup(() =>
     Promise.reject(error),
   );
   await logic.initialize();
   await logic.refreshForCurrentPage();
 
+  expect(captured).toEqual([
+    { error, context: "Failed to sync onboarding state" },
+  ]);
   expect(trackedPaths.at(-1)).toBeNull();
   expect(logic.state).toMatchObject({
     refreshPathState: "error",
@@ -93,4 +103,22 @@ it("applies and logs nothing when it stops during the read", async () => {
 
   expect(trackedPaths).toEqual([]);
   expect(logger.entries).toEqual([]);
+});
+
+it("replaces an unfinished read when the page refreshes", async () => {
+  let finish!: (path: OnboardingPathDoc) => void;
+  let reads = 0;
+  const { logic, trackedPaths } = await setup(() =>
+    ++reads === 1
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : Promise.resolve(null),
+  );
+  await logic.initialize();
+  const first = logic.refreshForCurrentPage();
+  await logic.refreshForCurrentPage();
+  finish(PATH);
+  await first;
+  expect(trackedPaths).toEqual([null]);
 });
