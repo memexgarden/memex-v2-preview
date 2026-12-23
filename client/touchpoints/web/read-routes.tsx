@@ -1,12 +1,6 @@
-import { Suspense, type FC } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import {
-  buildSharedAskPath,
-  buildSharedExternalUrlPath,
-  getViewerToolModeForSharedLinkMode,
-  type SharedLinkUrlTarget,
-} from "@app/common/features/core/utils/content/shared-link-url";
+import { Suspense, type ComponentProps, type FC } from "react";
+import { Navigate, useLocation } from "react-router-dom";
+import { buildSharedExternalUrlPath } from "@app/common/features/core/utils/content/shared-link-url";
 import {
   getParentWindowOrigin,
   getSharedLinkTargetFromLocation,
@@ -17,91 +11,42 @@ import {
   LANDING_DEMO_CLOSE_OVERLAY_MESSAGE_TYPE,
 } from "@/features/landing-page/utils/demo-overlay-constants";
 import {
+  LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
+  LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
   LandingDemoToast,
   LandingDemoToastProvider,
   getLandingDemoToastFromSearch,
 } from "@/features/landing-page/ui/demo-toast";
 import { getDemoModeFromSearch } from "@/features/demo-mode/utils/config";
-import { useLogic } from "@/features/core/logic/use-logic";
-import { ReadRouteLogic } from "./website-entry-logic";
+import { ReadRouteContent } from "@/features/content-viewer/ui/read-route-content";
 import { AppSurfaceRoute } from "./app-surface-route";
 import {
   ContentViewerLoadingShell,
   ContentViewerPage,
 } from "./content-viewer-lazy-pages";
 
-const loadImportUrlToLibrary = () =>
-  import("@/features/content-viewer/utils/import-url-to-library");
-const ReadRouteContent: FC<{
-  context: OptionsContextType;
-  target: Extract<
-    SharedLinkUrlTarget,
-    {
-      kind: "content" | "externalUrl";
-    }
-  >;
-  onLastBack?: () => void;
-}> = ({ context, target, onLastBack }) => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const targetKind = target.kind;
-  const readRouteInputs: ConstructorParameters<
-    typeof ReadRouteLogic
-  >[0]["initialInputs"] = {
-    targetKind,
-    targetContentId: target.kind === "content" ? target.contentId : undefined,
-    targetUrl: target.kind === "externalUrl" ? target.url : undefined,
-    targetMode: target.mode,
-    targetInviteToken: target.inviteToken,
-    targetSharedResourceId:
-      target.kind === "content" ? target.sharedResourceId : undefined,
-    pageInteractions: context.bgModules.pageInteractions,
-    search: context.bgModules.search,
-    locationSearch: location.search,
-    navigate,
-  };
-  const { logic: readRouteLogic, state: readRouteState } = useLogic({
-    LogicClass: ReadRouteLogic,
-    deps: { loadImportUrlToLibrary },
-    inputs: readRouteInputs,
-  });
-  const { resolution } = readRouteState;
-  if (!resolution) {
-    return (
-      <Suspense fallback={null}>
-        <ContentViewerLoadingShell />
-      </Suspense>
-    );
-  }
-  if (resolution.kind === "ask") {
-    return (
-      <Navigate
-        to={buildSharedAskPath({
-          threadContentEntityId: resolution.threadContentEntityId,
-        })}
-        replace={true}
-      />
-    );
-  }
-  return (
-    <ContentViewerPage
-      context={context}
-      onLastBack={onLastBack}
-      routeContentId={resolution.contentId}
-      routeUrl={resolution.url}
-      routeSelectorId={resolution.selectorId}
-      routeMode={resolution.mode}
-      publicNoteId={resolution.publicNoteId}
-      sharedPublicToken={resolution.inviteToken}
-      sharedResourceId={resolution.sharedResourceId}
-      isRouteUrlImportManaged={targetKind === "externalUrl"}
-      sharedToolMode={
-        getViewerToolModeForSharedLinkMode(resolution.mode) ?? undefined
-      }
-      onSavedContentEntityId={readRouteLogic.handleSavedContentEntityId}
-    />
-  );
-};
+const contentViewerLoadingFallback = (
+  <Suspense fallback={null}>
+    <ContentViewerLoadingShell />
+  </Suspense>
+);
+const LANDING_DEMO_TOAST_QUERY_PARAMS = [
+  LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
+  LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
+];
+const ReaderRouteContent: FC<
+  Pick<
+    ComponentProps<typeof ReadRouteContent>,
+    "context" | "target" | "onLastBack"
+  >
+> = (props) => (
+  <ReadRouteContent
+    {...props}
+    ContentViewerPage={ContentViewerPage}
+    loadingFallback={contentViewerLoadingFallback}
+    hostQueryParams={LANDING_DEMO_TOAST_QUERY_PARAMS}
+  />
+);
 export const ReadRoute: FC = () => {
   const location = useLocation();
   const target = (() => getSharedLinkTargetFromLocation(location))();
@@ -126,11 +71,7 @@ export const ReadRoute: FC = () => {
   return (
     <AppSurfaceRoute
       title={"Memex Reader"}
-      loadingFallback={
-        <Suspense fallback={null}>
-          <ContentViewerLoadingShell />
-        </Suspense>
-      }
+      loadingFallback={contentViewerLoadingFallback}
       setupOptions={
         isSharedReader
           ? {
@@ -142,7 +83,7 @@ export const ReadRoute: FC = () => {
       }
       render={({ context }) => (
         <LandingDemoToastProvider value={demoToast}>
-          <ReadRouteContent
+          <ReaderRouteContent
             context={context}
             target={target}
             onLastBack={onLastBack}
@@ -171,7 +112,7 @@ export const AskRoute: FC = () => {
       <AppSurfaceRoute
         title={"Memex Reader"}
         render={({ context }) => (
-          <ReadRouteContent context={context} target={target} />
+          <ReaderRouteContent context={context} target={target} />
         )}
       />
     );
@@ -208,7 +149,7 @@ export const ExternalUrlRoute: FC = () => {
     <AppSurfaceRoute
       title={"Memex Reader"}
       render={({ context }) => (
-        <ReadRouteContent context={context} target={target} />
+        <ReaderRouteContent context={context} target={target} />
       )}
     />
   );

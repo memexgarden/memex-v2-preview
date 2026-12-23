@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RetainReaderNotesProfileLogic } from "../../../../touchpoints/web/auth/retain-reader-notes-profile-logic";
+import { RetainReaderNotesProfileLogic } from "./retain-reader-notes-profile-logic";
 import { ShareDisplayNameGateLogic } from "@/features/app-runtime/ui/share-display-name-gate/share-display-name-gate-logic";
 import { createSettingsLogic, savedUser } from "./test-settings-logic";
 

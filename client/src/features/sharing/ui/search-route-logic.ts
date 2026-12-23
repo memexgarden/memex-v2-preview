@@ -3,7 +3,7 @@ import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   readSharedInvite,
   type SharedInviteRouteDeps,
-} from "./view-route-logic";
+} from "./read-shared-invite";
 
 export class SearchRouteLogic extends Logic<
   SharedInviteRouteDeps,

@@ -1,15 +1,8 @@
 import type { NavigateFunction } from "react-router-dom";
-import {
-  buildSharedReadPath,
-  type SharedLinkUrlMode,
-} from "@app/common/features/core/utils/content/shared-link-url";
-import { ANONYMOUS_LANDING_DEMO_QUERY_PARAM } from "@app/common/features/demo-mode/types";
-import {
-  LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-  LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
-} from "@/features/landing-page/utils/demo-toast";
+import type { SharedLinkUrlMode } from "@app/common/features/core/utils/content/shared-link-url";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { buildReaderEntryPath } from "../utils/reader-entry-path";
 import {
   resolveReadRouteTarget,
   type ReadRouteResolution,
@@ -30,6 +23,8 @@ type ReadRouteLogicInputs = {
 
 interface ReadRouteDeps {
   initialInputs: ReadRouteLogicInputs;
+  /** Query parameters of the host page that stay when the route id changes. */
+  hostQueryParams: readonly string[];
   loadImportUrlToLibrary(): Promise<{
     importUrlToLibrary(params: {
       url: string;
@@ -244,28 +239,16 @@ export class ReadRouteLogic extends Logic<
     const { resolution } = this.state;
     const reader = resolution?.kind === "reader" ? resolution : null;
     const { locationSearch, navigate } = this.currentInputs;
-    const nextPath = new URL(
-      buildSharedReadPath({
-        contentId,
-        mode: reader?.mode ?? "notes",
-        inviteToken: reader?.inviteToken,
-        sharedResourceId: reader?.sharedResourceId,
-      }),
-      window.location.origin,
-    );
-    const currentParams = new URLSearchParams(locationSearch);
-    for (const key of [
-      ANONYMOUS_LANDING_DEMO_QUERY_PARAM,
-      LANDING_DEMO_TOAST_TITLE_QUERY_PARAM,
-      LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM,
-    ]) {
-      const value = currentParams.get(key);
-      if (value != null) {
-        nextPath.searchParams.set(key, value);
-      }
-    }
+    const nextPath = buildReaderEntryPath({
+      contentId,
+      mode: reader?.mode ?? "notes",
+      inviteToken: reader?.inviteToken,
+      sharedResourceId: reader?.sharedResourceId,
+      locationSearch,
+      hostQueryParams: this.deps.hostQueryParams,
+    });
 
-    navigate(`${nextPath.pathname}${nextPath.search}`, {
+    navigate(nextPath, {
       replace: true,
     });
   }
