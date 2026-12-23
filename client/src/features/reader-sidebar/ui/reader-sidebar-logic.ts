@@ -1,6 +1,6 @@
-import { toastManager } from "@/features/core/ui/coss/toast";
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { parseTimestamp } from "@app/common/features/core/utils/format-time";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
@@ -10,10 +10,7 @@ import type {
   ExtUIContextType,
   ExtUIEvent,
 } from "@/features/core/live/ui/types";
-import {
-  resolveCurrentContentEntity,
-  type CachedContentEntity,
-} from "@/features/core/utils/content-entity-cache";
+import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { ReaderSidebarContent } from "../types";
 import { resolveReaderContent } from "./reader-content";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
@@ -23,15 +20,12 @@ import {
   getReaderContentResetState,
   shouldResetReaderContent,
 } from "../utils/reader-content-state";
-import { formatTranscriptForCopy } from "../utils/transcript-copy-format";
-import { buildTranscriptSegmentSelectors } from "../utils/transcript-segment-selectors";
 import {
-  stopTranscriptionWatch,
-  TranscriptionWatchCancelledError,
-  type TranscriptionWatchHandle,
-} from "./transcription-job-watch";
+  addTranscriptSegmentsAsReferencesEffect,
+  copyReaderContentEffect,
+} from "./reader-sidebar-actions";
 import {
-  showPostVideoTranscript,
+  showPostVideoTranscriptEffect,
   type PostVideoContentTranscriptDeps,
 } from "./post-video-transcript";
 import { getYoutubeTranscriptState } from "../utils/youtube-transcript-state";
@@ -70,11 +64,14 @@ export class ReaderSidebarLogic extends Logic<
   private lastSeekTimestamp = 0;
   private unsubscribeUIEvents: (() => void) | null = null;
   private activePageVideoElement: HTMLVideoElement | null = null;
-  private contentRequest = new LatestRequest(this.signal);
+  private readonly contentRequest = new LatestRequest(
+    () => this.connectionSignal,
+  );
+  private contentSignal = this.signal;
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
   private videoTimeRequest = new LatestRequest(this.connectionSignal);
-  private transcriptionWatch: TranscriptionWatchHandle = { cancel: null };
+  private seekRequest = new LatestRequest(this.connectionSignal);
 
   constructor(
     deps: ReaderSidebarLogicDeps & {
@@ -105,11 +102,11 @@ export class ReaderSidebarLogic extends Logic<
       previous.currentContentEntity !== inputs.currentContentEntity ||
       previous.events !== inputs.events
     ) {
-      void this.refreshReaderContent();
+      void this.refreshReaderContent(previous.events !== inputs.events);
     }
   }
 
-  private async refreshReaderContent(): Promise<void> {
+  private async refreshReaderContent(ownerChanged: boolean): Promise<void> {
     if (!this.ready) {
       return;
     }
@@ -118,11 +115,10 @@ export class ReaderSidebarLogic extends Logic<
       ...this.currentInputs,
       globalState: this.deps.globalLogic.state,
     });
-    await this.applyReaderContent(content);
+    await this.applyReaderContent(content, ownerChanged);
   }
 
   protected async onInitialize(): Promise<void> {
-    this.contentRequest = new LatestRequest(this.signal);
     this.connectionRequest = new LatestRequest(this.signal);
     this.connect();
     await this.applyReaderContent(
@@ -140,7 +136,9 @@ export class ReaderSidebarLogic extends Logic<
     }
     this.ready = true;
     this.connectionSignal = this.connectionRequest.start();
+    this.contentSignal = this.contentRequest.start();
     this.videoTimeRequest = new LatestRequest(this.connectionSignal);
+    this.seekRequest = new LatestRequest(this.connectionSignal);
     this.subscribeToUIEvents();
     this.startVideoTimePolling();
     if (this.state.showTranscript === "running") {
@@ -156,19 +154,27 @@ export class ReaderSidebarLogic extends Logic<
     );
   }
 
-  private async applyReaderContent(content: ReaderSidebarContent | null) {
+  private async applyReaderContent(
+    content: ReaderSidebarContent | null,
+    ownerChanged = false,
+  ) {
     const { content: previous, contentKey: previousKey } = this.state;
     const contentKey = getReaderContentKey(content);
-    const shouldReset = shouldResetReaderContent({
-      content,
-      contentKey,
-      previous,
-      previousKey,
-    });
+    const shouldReset =
+      ownerChanged ||
+      shouldResetReaderContent({
+        content,
+        contentKey,
+        previous,
+        previousKey,
+      });
 
     if (shouldReset) {
+      this.seekRequest.cancel();
+      this.videoTimeRequest.cancel();
+      this.activePageVideoElement = null;
+      this.lastSeekTime = null;
       this.contentRequest.cancel();
-      stopTranscriptionWatch(this.transcriptionWatch);
       this.setState(getReaderContentResetState(content, contentKey));
     }
 
@@ -188,7 +194,6 @@ export class ReaderSidebarLogic extends Logic<
     this.ready = false;
     this.contentRequest.cancel();
     this.connectionRequest.cancel();
-    stopTranscriptionWatch(this.transcriptionWatch);
     this.stopVideoTimePolling();
     this.activePageVideoElement = null;
     this.unsubscribeUIEvents?.();
@@ -203,6 +208,7 @@ export class ReaderSidebarLogic extends Logic<
     ...contentOverride: [] | [ReaderSidebarContent | null]
   ) => {
     const signal = this.contentRequest.start();
+    this.contentSignal = signal;
     const content =
       (contentOverride.length > 0
         ? contentOverride[0]
@@ -238,54 +244,81 @@ export class ReaderSidebarLogic extends Logic<
 
     this.setState({ showTranscript: "running" });
 
-    try {
+    await runTask({
+      name: "loadContent",
+      signal,
+      deps: this.deps,
+      task: () => this.loadContentEffect(content, contentKey, signal),
+    });
+  };
+
+  private loadContentEffect(
+    content: Exclude<ReaderSidebarContent, { type: "text" }>,
+    contentKey: string | null,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
       if (
         content.type === "twitter-video-transcript" ||
         content.type === "social-video-transcript"
       ) {
-        await showPostVideoTranscript(
+        yield* showPostVideoTranscriptEffect(
           this.postVideoTranscriptDeps(signal),
           content,
           contentKey,
         );
-      } else {
-        const result =
-          await this.deps.api.background.youtubeTranscripts.fetchTranscript(
+        return;
+      }
+
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.api.background.youtubeTranscripts.fetchTranscript(
             content.videoId,
             "en",
-          );
-        if (signal.aborted) {
-          return;
-        }
-
-        if (!result) {
+          ),
+        catch: (error) => error,
+      });
+      if (signal.aborted || this.state.contentKey !== contentKey) {
+        return;
+      }
+      if (!result) {
+        this.setState({
+          transcript: null,
+          showTranscript: "error",
+          error: "No transcript available",
+        });
+        return;
+      }
+      this.applyYoutubeTranscriptResult(result);
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted || this.state.contentKey !== contentKey) {
+            return;
+          }
+          if (content.type === "youtube-transcript") {
+            this.deps.api.background.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "reader-sidebar:load-transcript",
+                errorClass: "red",
+              },
+            });
+          }
           this.setState({
             transcript: null,
             showTranscript: "error",
-            error: "No transcript available",
+            transcription: null,
+            error:
+              error instanceof Error
+                ? error.message
+                : "Failed to load transcript",
           });
-          return;
-        }
-
-        this.applyYoutubeTranscriptResult(result);
-      }
-    } catch (error) {
-      if (
-        signal.aborted ||
-        error instanceof TranscriptionWatchCancelledError ||
-        this.state.contentKey !== contentKey
-      ) {
-        return;
-      }
-      this.setState({
-        transcript: null,
-        showTranscript: "error",
-        transcription: null,
-        error:
-          error instanceof Error ? error.message : "Failed to load transcript",
-      });
-    }
-  };
+        }),
+      ),
+    );
+  }
 
   private applyYoutubeTranscriptResult(
     result: NonNullable<FetchTranscriptResult>,
@@ -307,36 +340,55 @@ export class ReaderSidebarLogic extends Logic<
       return;
     }
     const contentKey = this.state.contentKey;
-    const signal = this.signal;
+    const signal = this.contentSignal;
 
-    await this.executeTask("generateTranscript", async () => {
-      try {
-        // Rule W: the server finishes and stores the transcript even
-        // when the sidebar closes meanwhile.
-        const result =
-          await this.deps.api.background.youtubeTranscripts.generateTranscriptFromAudio(
-            content.videoId,
-            "en",
-            // Transcription can take longer than the default RPC timeout.
-            { timeoutMs: 0 },
-          );
+    await this.executeTask("generateTranscript", () =>
+      this.generateTranscriptFromAudioEffect(
+        content.videoId,
+        contentKey,
+        signal,
+      ),
+    );
+  };
+
+  private generateTranscriptFromAudioEffect(
+    videoId: string,
+    contentKey: string | null,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    // Rule W: the server finishes and stores the transcript even when the sidebar closes meanwhile.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.api.background.youtubeTranscripts.generateTranscriptFromAudio(
+              videoId,
+              "en",
+              // Transcription can take longer than the default RPC timeout.
+              { timeoutMs: 0 },
+            ),
+          catch: (error) => error,
+        });
         if (signal.aborted || this.state.contentKey !== contentKey || !result) {
           return;
         }
         this.applyYoutubeTranscriptResult(result);
-      } catch (error) {
-        this.deps.api.background.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "reader-sidebar:generate-transcript-from-audio",
-            errorClass: "red",
-          },
-        });
-        throw error;
-      }
-    });
-  };
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.deps.api.background.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "reader-sidebar:generate-transcript-from-audio",
+                errorClass: "red",
+              },
+            });
+          }),
+        ),
+      ),
+    );
+  }
 
   private postVideoTranscriptDeps(
     signal: AbortSignal,
@@ -346,7 +398,6 @@ export class ReaderSidebarLogic extends Logic<
       errorHandling: this.deps.api.background.errorHandling,
       globalLogic: this.deps.globalLogic,
       getEvents: () => this.currentInputs.events,
-      handle: this.transcriptionWatch,
       getState: () => this.state,
       setState: (patch) => this.setState(patch),
       setActivePageVideoElement: (element) => {
@@ -370,61 +421,27 @@ export class ReaderSidebarLogic extends Logic<
   };
 
   addTranscriptSegmentsAsReferences = async (segments: TranscriptSegment[]) => {
-    const addReferences = (async () => {
-      const targetEntity = resolveCurrentContentEntity(
-        this.deps.globalLogic.state,
-      );
-      if (targetEntity == null || segments.length === 0) {
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Could not add this transcript reference.",
-        });
-        return;
-      }
-
-      const transcript = this.state.transcript ?? [];
-      const now = Date.now();
-      try {
-        const selectors = await buildTranscriptSegmentSelectors({
-          segments,
-          transcript,
-          targetEntity,
-          now,
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to add these references to the chat, so the cached selectors and the editor command go out also when the reader closed meanwhile.
-        this.deps.globalLogic.addContentEntitiesToCache(selectors);
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked to add these references to the chat, so the cached selectors and the editor command go out also when the reader closed meanwhile.
-        this.currentInputs.events.emitDetached({
-          type: "editorCommandRequested",
-          target: "agent-chat",
-          routing: "last-active-editor",
-          operations: [
-            ...selectors.map((selector) => ({
-              type: "insertReference" as const,
-              contentEntityId: selector.id,
-              contentEntity: selector,
-            })),
-            {
-              type: "focus" as const,
-              mode: "focusEndWithoutHostScroll" as const,
-              force: true,
+    // Rule W: each request finishes, also while an earlier one still runs.
+    const addReferences = Effect.runPromise(
+      addTranscriptSegmentsAsReferencesEffect({
+        segments,
+        transcript: this.state.transcript ?? [],
+        globalLogic: this.deps.globalLogic,
+        events: this.currentInputs.events,
+        onError: (error) =>
+          this.deps.api.background.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "reader-sidebar:add-references",
+              errorClass: "yellow",
             },
-          ],
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's request to add references is shown also when the reader closed meanwhile.
-        this.currentInputs.events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Could not add this transcript reference.",
-        });
-        throw error;
-      }
-    })();
-    await this.executeTask("addReferences", async () => {
-      await addReferences;
-    });
+          }),
+      }),
+    );
+    await this.executeTask("addReferences", () =>
+      Effect.tryPromise({ try: () => addReferences, catch: (error) => error }),
+    );
     await addReferences;
   };
 
@@ -438,61 +455,17 @@ export class ReaderSidebarLogic extends Logic<
     selectedSegments: TranscriptSegment[] = [],
   ) => {
     const signal = this.signal;
-    // oxlint-disable-next-line stack/effect-factory -- The file split only moved the copy format out; the change to Effect is a separate change. Follow-up: memex-ey6t.
-    await this.executeTask("copy", async () => {
-      const content = this.state.content;
-
-      try {
-        if (content?.type === "text") {
-          await this.deps.services.clipboard.copyText(content.text);
-          return;
-        }
-
-        const transcript =
-          selectedSegments.length > 0
-            ? selectedSegments
-            : (this.state.transcript ?? []);
-        const sourceUrl =
-          content?.type === "youtube-transcript"
-            ? (content.sourceUrl ??
-              `https://www.youtube.com/watch?v=${content.videoId}`)
-            : window.location.href;
-        const { markdown, html } = formatTranscriptForCopy({
-          transcript,
-          sourceUrl,
-        });
-
-        if (format === "rich-text") {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, and no wait comes before this call on this path.
-          await this.deps.services.clipboard.copyRichContent(
-            { html, plainText: markdown },
-            { fallbackText: markdown },
-          );
-        } else {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, and no wait comes before this call on this path.
-          await this.deps.services.clipboard.copyText(
-            format === "html" ? html : markdown,
-          );
-        }
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this copy, so its failure is reported also when the reader closed meanwhile.
-        this.deps.api.background.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "reader-sidebar:copy-content",
-            errorClass: "yellow",
-          },
-        });
-        if (!signal.aborted) {
-          toastManager.add({
-            type: "error",
-            title: "Could not copy reader content",
-          });
-        }
-        throw error;
-      }
-    });
+    await this.executeTask("copy", () =>
+      copyReaderContentEffect({
+        format,
+        selectedSegments,
+        content: this.state.content,
+        transcript: this.state.transcript ?? [],
+        clipboard: this.deps.services.clipboard,
+        errorHandling: this.deps.api.background.errorHandling,
+        signal,
+      }),
+    );
   };
 
   private handleUIEvent = async (event: ExtUIEvent) => {
@@ -546,17 +519,35 @@ export class ReaderSidebarLogic extends Logic<
       return;
     }
 
-    const player = await this.deps.services.video.findFirstVideoPlayer();
-    if (signal.aborted) {
-      return;
+    const outcome = await runTask({
+      name: "syncVideoTime",
+      signal,
+      deps: this.deps,
+      task: () => this.syncVideoTimeEffect(signal),
+    });
+    if (!signal.aborted && outcome.kind === "error") {
+      this.stopVideoTimePolling();
+      this.reportPlayerError(outcome.error);
     }
-    const currentTime = player?.getCurrentTime();
-    if (currentTime == null) {
-      return;
-    }
-
-    this.updateVideoTime(currentTime);
   };
+
+  private syncVideoTimeEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const player = yield* Effect.tryPromise({
+        try: () => this.deps.services.video.findFirstVideoPlayer(),
+        catch: (error) => error,
+      });
+      if (signal.aborted || this.state.content?.type !== "youtube-transcript") {
+        return;
+      }
+      const currentTime = player?.getCurrentTime();
+      if (currentTime != null) {
+        this.updateVideoTime(currentTime);
+      }
+    });
+  }
 
   private updateVideoTime(currentTime: number) {
     if (this.lastSeekTime !== null) {
@@ -575,7 +566,8 @@ export class ReaderSidebarLogic extends Logic<
   }
 
   private jumpToTime = async (time: number) => {
-    const signal = this.connectionSignal;
+    const signal = this.seekRequest.start();
+    this.videoTimeRequest.cancel();
     this.lastSeekTime = time;
     this.lastSeekTimestamp = Date.now();
     this.setState({ videoTime: time });
@@ -590,10 +582,42 @@ export class ReaderSidebarLogic extends Logic<
       return;
     }
 
-    const player = await this.deps.services.video.findFirstVideoPlayer();
-    if (signal.aborted) {
-      return;
-    }
-    player?.setCurrentTime(time);
+    const outcome = await runTask({
+      name: "jumpToTime",
+      signal,
+      deps: this.deps,
+      task: () => this.jumpToTimeEffect(time, signal),
+    });
+    if (!signal.aborted && outcome.kind === "error")
+      this.reportPlayerError(outcome.error);
   };
+
+  private reportPlayerError(error: unknown) {
+    this.deps.api.background.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "reader-sidebar:video-player", errorClass: "yellow" },
+    });
+    this.currentInputs.events.emitDetached({
+      type: "showError",
+      errorCategory: "yellow",
+      message: "Could not access the video player.",
+    });
+  }
+
+  private jumpToTimeEffect(
+    time: number,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const player = yield* Effect.tryPromise({
+        try: () => this.deps.services.video.findFirstVideoPlayer(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) {
+        return;
+      }
+      player?.setCurrentTime(time);
+    });
+  }
 }

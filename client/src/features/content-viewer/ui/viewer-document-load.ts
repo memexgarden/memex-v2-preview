@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { resolveViewerBackend } from "../utils/registry";
 import {
   destroyDocumentIfPossible,
@@ -33,7 +35,7 @@ export type ViewerDocumentLoadViewer = Pick<
  * notes and records the result on the viewer. The inputs and the selected
  * local file are the values when the load started.
  */
-export async function loadViewerDocument(
+export function loadViewerDocumentEffect(
   params: {
     viewer: ViewerDocumentLoadViewer;
     inputs: ContentViewerPageInputs;
@@ -41,7 +43,7 @@ export async function loadViewerDocument(
     startSharedReaderInviteClaim: (token: string) => Promise<boolean> | null;
   },
   loadSignal: AbortSignal,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const {
     contentId,
     demoId,
@@ -57,14 +59,6 @@ export async function loadViewerDocument(
   const { selectedLocalFile } = params;
   const startSharedReaderInviteClaim = (token: string) =>
     params.startSharedReaderInviteClaim(token);
-  const resolveViewerNotesSharedResourceId = async (): Promise<
-    string | undefined
-  > => {
-    params.viewer.setViewerNotesSharedResourceId(
-      viewerSharedResourceId ?? null,
-    );
-    return viewerSharedResourceId;
-  };
   const {
     setLoadState,
     setLoadError,
@@ -78,20 +72,89 @@ export async function loadViewerDocument(
     eventsRef,
     viewerAuthSessionPromiseRef,
   } = params.viewer;
-  setLoadState("running");
-  setLoadError(null);
-  setFileRequest(null);
-  setBackendContentEntity(null);
-  setResolution(null);
-  setDocumentRenderCycle(0);
-  setCurrentPdfUnsavedReferenceForViewer({
-    globalLogic: globalLogicRef.current,
-    pageInteractions: bgModulesRef.current.pageInteractions,
-    resolvedDocument: null,
-  });
-  globalLogicRef.current.setViewerStorageReady(false);
 
-  try {
+  const loadViewerNotesEffect = (
+    currentContentEntityId: string,
+    force?: boolean,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      setViewerNotesSharedResourceId(viewerSharedResourceId ?? null);
+      if (loadSignal.aborted) {
+        return;
+      }
+      const publicTokenForNotes =
+        viewerPublicToken ?? (viewerSharedResourceId ? null : undefined);
+      const references = yield* Effect.tryPromise({
+        try: () =>
+          viewerSharedResourceId
+            ? globalLogicRef.current.loadNotesForContentId(
+                currentContentEntityId,
+                force,
+                publicTokenForNotes,
+                viewerSharedResourceId,
+                viewerPublicNoteId,
+              )
+            : globalLogicRef.current.loadNotesForContentId(
+                currentContentEntityId,
+                force,
+                publicTokenForNotes,
+                undefined,
+                viewerPublicNoteId,
+              ),
+        catch: (error) => error,
+      });
+      if (loadSignal.aborted) {
+        return;
+      }
+      const sharedResourceId =
+        references?.sharedNoteSources?.[0]?.sharedResourceId;
+      setViewerNotesSharedResourceId(sharedResourceId ?? null);
+      eventsRef.current.emitDetached({ type: "rerenderHighlights" });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (loadSignal.aborted) {
+            return;
+          }
+          // The notes load itself already tells the user about the failure.
+          context.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "content-viewer:load-notes",
+              errorClass: "yellow",
+            },
+          });
+        }),
+      ),
+    );
+
+  const scheduleViewerNotesLoad = (
+    currentContentEntityId: string,
+    force?: boolean,
+  ) => {
+    void runTask({
+      name: "loadViewerNotes",
+      signal: loadSignal,
+      deps: { services: context.services },
+      task: () => loadViewerNotesEffect(currentContentEntityId, force),
+    });
+  };
+
+  return Effect.gen(function* () {
+    setLoadState("running");
+    setLoadError(null);
+    setFileRequest(null);
+    setBackendContentEntity(null);
+    setResolution(null);
+    setDocumentRenderCycle(0);
+    setCurrentPdfUnsavedReferenceForViewer({
+      globalLogic: globalLogicRef.current,
+      pageInteractions: bgModulesRef.current.pageInteractions,
+      resolvedDocument: null,
+    });
+    globalLogicRef.current.setViewerStorageReady(false);
+
     const sharedInviteClaimPromise = viewerPublicToken
       ? startSharedReaderInviteClaim(viewerPublicToken)
       : null;
@@ -109,80 +172,37 @@ export async function loadViewerDocument(
         });
         params.viewer.rememberViewerAuthSession(authSessionPromise);
       }
-      viewerUser = await viewerAuthSessionPromiseRef.current;
+      const authPromise = viewerAuthSessionPromiseRef.current;
+      viewerUser = authPromise
+        ? yield* Effect.tryPromise({
+            try: () => authPromise,
+            catch: (error) => error,
+          })
+        : null;
       if (loadSignal.aborted) {
         return;
       }
     }
 
-    const backendResolution = await resolveViewerBackend({
-      contentId,
-      demoId,
-      url,
-      publicNoteId: viewerPublicNoteId,
-      publicToken: viewerPublicToken,
-      sharedResourceId: viewerSharedResourceId,
-      runtimeConfig: context.services.runtimeConfig,
-      bgModules: bgModulesRef.current,
+    const backendResolution = yield* Effect.tryPromise({
+      try: () =>
+        resolveViewerBackend({
+          contentId,
+          demoId,
+          url,
+          publicNoteId: viewerPublicNoteId,
+          publicToken: viewerPublicToken,
+          sharedResourceId: viewerSharedResourceId,
+          runtimeConfig: context.services.runtimeConfig,
+          bgModules: bgModulesRef.current,
+        }),
+      catch: (error) => error,
     });
     if (loadSignal.aborted) {
       return;
     }
 
     setBackendContentEntity(backendResolution.contentEntity ?? null);
-
-    const loadViewerNotes = async (
-      currentContentEntityId: string,
-      force?: boolean,
-    ) => {
-      const resolvedSharedResourceId =
-        await resolveViewerNotesSharedResourceId();
-      if (loadSignal.aborted) {
-        return;
-      }
-      const publicTokenForNotes =
-        viewerPublicToken ?? (resolvedSharedResourceId ? null : undefined);
-      const references = resolvedSharedResourceId
-        ? await globalLogicRef.current.loadNotesForContentId(
-            currentContentEntityId,
-            force,
-            publicTokenForNotes,
-            resolvedSharedResourceId,
-            viewerPublicNoteId,
-          )
-        : await globalLogicRef.current.loadNotesForContentId(
-            currentContentEntityId,
-            force,
-            publicTokenForNotes,
-            undefined,
-            viewerPublicNoteId,
-          );
-      const sharedResourceId =
-        references?.sharedNoteSources?.[0]?.sharedResourceId;
-      if (!loadSignal.aborted) {
-        setViewerNotesSharedResourceId(sharedResourceId ?? null);
-      }
-      return references;
-    };
-
-    const scheduleViewerNotesLoad = (
-      currentContentEntityId: string,
-      force?: boolean,
-    ) => {
-      void loadViewerNotes(currentContentEntityId, force)
-        .then(() => {
-          if (!loadSignal.aborted) {
-            eventsRef.current.emitDetached({
-              type: "rerenderHighlights",
-            });
-          }
-        })
-        .catch((error) => {
-          context.services.logger.error("Error loading viewer notes", {
-            error,
-          });
-        });
-    };
 
     const scheduleInviteClaimNotesRefresh = (
       currentContentEntityId: string,
@@ -191,12 +211,21 @@ export async function loadViewerDocument(
         return;
       }
 
-      void sharedInviteClaimPromise.then((claimed) => {
-        if (!claimed || loadSignal.aborted) {
-          return;
-        }
-
-        scheduleViewerNotesLoad(currentContentEntityId, true);
+      void runTask({
+        name: "refreshViewerNotesAfterInviteClaim",
+        signal: loadSignal,
+        deps: { services: context.services },
+        task: () =>
+          Effect.gen(function* () {
+            const claimed = yield* Effect.tryPromise({
+              try: () => sharedInviteClaimPromise,
+              catch: (error) => error,
+            });
+            if (!claimed || loadSignal.aborted) {
+              return;
+            }
+            scheduleViewerNotesLoad(currentContentEntityId, true);
+          }),
       });
     };
 
@@ -212,30 +241,50 @@ export async function loadViewerDocument(
       });
       scheduleViewerNotesLoad(currentContentEntityId);
     }
-    const documentResolveParams = {
-      contentId,
-      demoId,
-      url,
-      contentEntity: backendResolution.contentEntity,
-      localFile: selectedLocalFile,
-      publicToken: viewerPublicToken,
-      sharedResourceId: viewerSharedResourceId,
-      userId: viewerUser?.id,
-      runtimeConfig: context.services.runtimeConfig,
-      bgModules: bgModulesRef.current,
-      services: {
-        pdfSource: context.services.pdfSource,
-      },
-      storage: getContentViewerStorage(context),
-    };
-    const documentResolution = await backendResolution.backend.resolveDocument(
-      documentResolveParams,
-    );
+
+    const documentResolution = yield* Effect.tryPromise({
+      try: () =>
+        backendResolution.backend
+          .resolveDocument({
+            contentId,
+            demoId,
+            url,
+            contentEntity: backendResolution.contentEntity,
+            localFile: selectedLocalFile,
+            publicToken: viewerPublicToken,
+            sharedResourceId: viewerSharedResourceId,
+            userId: viewerUser?.id,
+            runtimeConfig: context.services.runtimeConfig,
+            bgModules: bgModulesRef.current,
+            services: {
+              pdfSource: {
+                fetchPdfSource: (sourceUrl) =>
+                  Effect.runPromise(
+                    context.services.pdfSource.fetchPdfSource(
+                      sourceUrl,
+                      loadSignal,
+                    ),
+                    { signal: loadSignal },
+                  ),
+              },
+            },
+            storage: getContentViewerStorage(context),
+          })
+          .then((resolution) => {
+            // An interrupted Effect no longer receives a late document.
+            if (resolution.status !== "requires-user-file") {
+              const release = () =>
+                destroyDocumentIfPossible(resolution.resolvedDocument.document);
+              if (loadSignal.aborted) release();
+              else
+                loadSignal.addEventListener("abort", release, { once: true });
+            }
+            return resolution;
+          }),
+      catch: (error) => error,
+    });
 
     if (loadSignal.aborted) {
-      if (documentResolution.status !== "requires-user-file") {
-        destroyDocumentIfPossible(documentResolution.resolvedDocument.document);
-      }
       return;
     }
 
@@ -304,23 +353,27 @@ export async function loadViewerDocument(
       nextParams.delete("url");
       setSearchParams(nextParams, { replace: true });
     }
-  } catch (error) {
-    if (loadSignal.aborted) {
-      return;
-    }
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        if (loadSignal.aborted) {
+          return;
+        }
 
-    params.viewer.rememberLoadedDocument(null);
-    setResolution(null);
-    setLoadState("error");
-    setLoadError(error instanceof Error ? error.message : String(error));
-    globalLogicRef.current.setViewerStorageReady(false);
-    context.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "content-viewer:load-document",
-        errorClass: "red",
-      },
-    });
-  }
+        params.viewer.rememberLoadedDocument(null);
+        setResolution(null);
+        setLoadState("error");
+        setLoadError(error instanceof Error ? error.message : String(error));
+        globalLogicRef.current.setViewerStorageReady(false);
+        context.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "content-viewer:load-document",
+            errorClass: "red",
+          },
+        });
+      }),
+    ),
+  );
 }

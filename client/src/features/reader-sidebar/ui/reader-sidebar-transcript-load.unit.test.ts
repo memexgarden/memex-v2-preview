@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
   REEL_URL,
   TWEET_ENTITY_ID,
@@ -326,6 +326,32 @@ describe("ReaderSidebarLogic post video transcript", () => {
     expect(sidebar.logic.state.showTranscript).toBe("error");
     expect(sidebar.logic.state.error).toBe("The video could not be downloaded");
     expect(sidebar.logic.state.transcription).toBeNull();
+  });
+
+  it("shows and reports a failed search for the video of a post", async () => {
+    // Reddit's page gives the address of the post; this one is malformed.
+    document.body.innerHTML =
+      '<shreddit-post permalink="http://["><video></video></shreddit-post>';
+    onTestFinished(() => document.body.replaceChildren());
+    const sidebar = createReaderSidebar({
+      readerContent: {
+        type: "social-video-transcript",
+        sourceUrl:
+          "https://www.reddit.com/r/buildinpublic/comments/1sdq3e8/grew_my_saas_to_52kmonth_in_10_months_using/",
+      },
+    });
+
+    await sidebar.logic.initialize();
+
+    expect(sidebar.logic.state.showTranscript).toBe("error");
+    expect(sidebar.logic.state.transcription).toBeNull();
+    expect(sidebar.capturedErrors).toMatchObject([
+      {
+        type: "captureError",
+        error: expect.any(TypeError),
+        options: { context: "reader-sidebar:find-post-video" },
+      },
+    ]);
   });
 
   it("shows a failed post save in the panel and reports it", async () => {
