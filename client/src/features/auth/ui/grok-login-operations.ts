@@ -12,7 +12,7 @@ export function runGrokLogin({
 }: {
   service: GrokLoginServiceInterface;
   setState: (updates: Partial<AuthPageLogicState>) => void;
-}): Effect.Effect<void> {
+}): Effect.Effect<void, unknown> {
   return Effect.suspend(() => {
     setState({
       grokPairing: { status: "pending" },

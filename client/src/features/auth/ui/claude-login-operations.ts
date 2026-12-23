@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import type {
   ClaudeLoginServiceInterface,
   ClaudeLoginStatus,
@@ -13,7 +13,7 @@ export function runClaudeLogin({
 }: {
   service: ClaudeLoginServiceInterface;
   setState: (updates: Partial<AuthPageLogicState>) => void;
-}): Effect.Effect<void> {
+}): Effect.Effect<void, unknown> {
   return Effect.suspend(() => {
     setState({
       claudePairing: { status: "pending" },
@@ -33,52 +33,36 @@ export function runClaudeLogin({
   });
 }
 
-/** A cancel or a closed page interrupts the wait, not the submitted code. */
+/** The code is sent once. After `signal` aborts, its result changes no card. */
 export function submitClaudeAuthorizationCode({
   service,
+  code,
+  signal,
   getState,
   setState,
 }: {
   service: Pick<ClaudeLoginServiceInterface, "submitCode">;
+  code: string;
+  signal: AbortSignal;
   getState: () => Readonly<AuthPageLogicState>;
   setState: (updates: Partial<AuthPageLogicState>) => void;
-}): Effect.Effect<void> {
+}): Effect.Effect<void, Error> {
   return Effect.gen(function* () {
-    const state = getState();
-    const code = state.claudeAuthorizationCode.trim();
-    const pairing = state.claudePairing;
-    if (
-      !code ||
-      !pairing ||
-      pairing.codeSubmitted ||
-      state.submitCodeState === "running" ||
-      state.submitCodeState === "success"
-    ) {
-      return;
-    }
-    setState({
-      submitCodeState: "running",
-      submitCodeError: null,
-      error: null,
-    });
+    setState({ error: null });
     yield* service.submitCode(code);
-    const currentPairing = getState().claudePairing;
-    if (!currentPairing) return;
+    const { claudePairing } = getState();
+    if (signal.aborted || !claudePairing) return;
     setState({
       claudeAuthorizationCode: "",
-      submitCodeState: "success",
-      claudePairing: { ...currentPairing, codeSubmitted: true },
-      error: null,
+      claudePairing: { ...claudePairing, codeSubmitted: true },
     });
   }).pipe(
-    Effect.catch((error) =>
-      Effect.sync(() =>
-        setState({
-          submitCodeState: "error",
-          submitCodeError: formatAuthError(error),
-          error: formatAuthError(error),
-        }),
-      ),
+    Effect.tapCause((cause) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        setState({ error: formatAuthError(Cause.squash(cause)) });
+      }),
     ),
+    Effect.mapError((error) => new Error(formatAuthError(error))),
   );
 }

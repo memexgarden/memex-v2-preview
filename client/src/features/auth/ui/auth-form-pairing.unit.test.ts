@@ -174,7 +174,7 @@ describe.each(PROVIDERS)(
       expect(logic.state).toMatchObject({
         [pairing]: { status: "failed" },
         isLoading: false,
-        error: "An unexpected error occurred",
+        error: "Bug",
       });
       expect(logger.error).toHaveBeenCalledExactlyOnceWith(
         "Logic task failed with an unexpected defect",
@@ -234,6 +234,18 @@ describe.each(PROVIDERS)(
         error: failure,
       });
       expect(logic.state.error).toBeNull();
+    });
+
+    it("sends a second cancel while the first one still runs", async () => {
+      const service = createLoginService();
+      service.cancel.mockReturnValueOnce(Effect.never);
+      const { logic } = setup(service);
+      await logic.initialize();
+      await cancel(logic);
+
+      await cancel(logic);
+
+      expect(service.cancel).toHaveBeenCalledTimes(2);
     });
 
     it("stops polling when the page closes", async () => {
@@ -438,13 +450,12 @@ describe("Claude authorization code", () => {
     const { logic } = await openClaude(service);
 
     await logic.submitClaudeAuthorizationCode();
-    const message = "An unexpected error occurred";
     expect(logic.state).toMatchObject({
       claudePairing: WAITING,
       isLoading: true,
       submitCodeState: "error",
-      submitCodeError: message,
-      error: message,
+      submitCodeError: "An unexpected error occurred",
+      error: "Bug",
     });
 
     await logic.submitClaudeAuthorizationCode();
