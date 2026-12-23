@@ -12,6 +12,11 @@
     "features/in-page-ui/ui/sidebar/sidebar-surfaces.tsx"
   ],
   "coreServiceFeatures": ["object-storage"],
+  "effectSourceRoots": [
+    "client/touchpoints",
+    "server/functions",
+    "server/services"
+  ],
   "rolesByFeature": {
     "auto-tagging": ["testing"],
     "linkedIn": ["testing"],

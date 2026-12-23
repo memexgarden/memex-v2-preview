@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiExecution, AiExecutionEventPayload } from "../../core/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import {
   chatCapture,
   setupCoordinator,
@@ -39,7 +40,7 @@ describe("ExecutionCoordinator admission safeguards", () => {
     const admission = setupCoordinator({
       storage: {
         resolveSession: () => {
-          void admission.coordinator.shutdown();
+          void runRuntimeEffect(admission.coordinator.shutdown());
           return admission.session;
         },
       },
@@ -55,7 +56,7 @@ describe("ExecutionCoordinator admission safeguards", () => {
       }),
       storage: {
         resolveConversationRestart: () => {
-          void restart.coordinator.shutdown();
+          void runRuntimeEffect(restart.coordinator.shutdown());
           return { conversationRevision: 1 };
         },
       },
@@ -99,9 +100,11 @@ describe("ExecutionCoordinator run safeguards", () => {
     const scenario = setupCoordinator({
       storage: { getExecution: () => ({ status: "running" }) },
       onProcessStart: () =>
-        scenario.coordinator.cancel(
-          scenario.request.userId,
-          scenario.request.executionId,
+        runRuntimeEffect(
+          scenario.coordinator.cancel(
+            scenario.request.userId,
+            scenario.request.executionId,
+          ),
         ),
     });
     await scenario.run();

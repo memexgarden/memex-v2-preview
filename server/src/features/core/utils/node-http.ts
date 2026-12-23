@@ -98,7 +98,19 @@ export async function writeWebResponse(params: {
   requestMethod: string;
   source: Response;
   target: ServerResponse;
+  signal?: AbortSignal;
 }): Promise<void> {
+  if (
+    params.signal?.aborted ||
+    params.target.destroyed ||
+    params.target.writableEnded
+  ) {
+    await params.source.body
+      ?.cancel(params.signal?.reason)
+      .catch(() => undefined);
+    return;
+  }
+
   const setCookies = params.source.headers.getSetCookie();
   params.source.headers.forEach((value, name) => {
     if (name.toLowerCase() !== "set-cookie") {
@@ -114,31 +126,64 @@ export async function writeWebResponse(params: {
   }
 
   if (params.requestMethod === "HEAD" || !params.source.body) {
-    params.target.end();
+    if (!params.target.destroyed && !params.target.writableEnded) {
+      params.target.end();
+    }
     return;
   }
 
   const reader = params.source.body.getReader();
   const disconnected = new AbortController();
   const onClose = () => {
-    disconnected.abort();
+    if (disconnected.signal.aborted) return;
+    disconnected.abort(params.signal?.reason);
     // A disconnect can race with the producer already failing.
-    void reader.cancel().catch(() => undefined);
+    void reader.cancel(params.signal?.reason).catch(() => undefined);
   };
   params.target.once("close", onClose);
+  params.signal?.addEventListener("abort", onClose, { once: true });
   try {
-    while (!params.target.destroyed) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!params.target.write(value)) {
-        await once(params.target, "drain", {
-          signal: disconnected.signal,
-        });
+    while (
+      !disconnected.signal.aborted &&
+      !params.target.destroyed &&
+      !params.target.writableEnded
+    ) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        if (disconnected.signal.aborted || params.target.destroyed) return;
+        throw error;
+      }
+      if (
+        chunk.done ||
+        disconnected.signal.aborted ||
+        params.target.destroyed ||
+        params.target.writableEnded
+      ) {
+        break;
+      }
+      if (!params.target.write(chunk.value)) {
+        try {
+          await once(params.target, "drain", {
+            signal: disconnected.signal,
+          });
+        } catch (error) {
+          if (disconnected.signal.aborted || params.target.destroyed) return;
+          throw error;
+        }
       }
     }
-    if (!params.target.destroyed) params.target.end();
+    if (
+      !disconnected.signal.aborted &&
+      !params.target.destroyed &&
+      !params.target.writableEnded
+    ) {
+      params.target.end();
+    }
   } finally {
     params.target.off("close", onClose);
+    params.signal?.removeEventListener("abort", onClose);
     reader.releaseLock();
   }
 }

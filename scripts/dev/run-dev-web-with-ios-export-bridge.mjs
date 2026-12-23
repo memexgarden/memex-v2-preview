@@ -1,10 +1,14 @@
 import { spawn } from "child_process";
 import process from "node:process";
 import { setTimeout } from "node:timers";
+import { createDevProcessLifecycle } from "./dev-process-lifecycle.mjs";
 
-const childProcesses = [];
 let isShuttingDown = false;
 const profile = resolveProfile(process.argv.slice(2));
+const lifecycle = createDevProcessLifecycle({
+  label: `dev:web:${profile}`,
+  onCleanup: () => shutdown(0),
+});
 
 function resolveProfile(args) {
   const profileArgIndex = args.indexOf("--profile");
@@ -61,7 +65,7 @@ function spawnChild(label, command, args, options = {}) {
     }
   });
 
-  childProcesses.push(child);
+  lifecycle.trackChild(child);
   return child;
 }
 
@@ -70,31 +74,10 @@ function shutdown(code = 0) {
     return;
   }
   isShuttingDown = true;
-  for (const child of childProcesses) {
-    if (!child.pid || child.killed) {
-      continue;
-    }
-    try {
-      process.kill(-child.pid, "SIGTERM");
-    } catch {
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
-    }
-  }
+  lifecycle.terminateAll("SIGTERM");
   setTimeout(() => {
-    for (const child of childProcesses) {
-      if (!child.pid || child.killed) {
-        continue;
-      }
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {
-        // ignore
-      }
-    }
+    lifecycle.terminateAll("SIGKILL");
+    lifecycle.disarm();
     process.exit(code);
   }, 1000).unref();
 }
@@ -109,3 +92,7 @@ if (profile === "mobile" || profile === "full") {
 
 process.on("SIGINT", () => shutdown(0));
 process.on("SIGTERM", () => shutdown(0));
+process.on("SIGHUP", () => shutdown(0));
+process.on("exit", () => {
+  lifecycle.terminateAll("SIGTERM");
+});
