@@ -23,7 +23,6 @@ const LOADED_AT_START: Record<string, string[]> = {
   ],
 };
 
-/** The scripts that a workflow runs with Node before its job installs. */
 function scriptsBeforeInstall(workflow: string): string[] {
   const text = workflow.replace(/^\s*#.*$/gm, "");
   const jobs = text.slice(text.search(/^jobs:/m)).split(/^ {2}(?=[\w-]+:)/m);
