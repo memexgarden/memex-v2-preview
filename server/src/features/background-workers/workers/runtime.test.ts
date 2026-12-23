@@ -110,6 +110,20 @@ describe("background workers runtime", () => {
     );
   });
 
+  it("starts when the saved settings still name retired runners", async () => {
+    registerRunner("alpha");
+    expectLog("warn", "ENABLED_BACKGROUND_RUNNERS names runners");
+    const origin = await startRuntime([
+      "chat-thread-indexing",
+      "alpha",
+      "model-catalog-refresh",
+    ]);
+    const runners = await fetch(`${origin}/runners`);
+    expect(await runners.json()).toMatchObject({
+      enabledRunnerNames: ["alpha"],
+    });
+  });
+
   it("takes direct calls while recovery waits for the replaced process", async () => {
     let endPredecessor = () => {};
     const started: string[] = [];
