@@ -15,13 +15,13 @@ const SOURCE_CALL = {
   id: 1,
   method: "tools/call",
   params: {
-    name: "read_action",
-    arguments: { actionId: "library.inspect_contents", input: {} },
+    name: "read",
+    arguments: { path: "library.inspect_contents", input: {} },
   },
 };
 const ORDINARY_CALL = {
   ...SOURCE_CALL,
-  params: { name: "read_action", arguments: { actionId: "tags.search" } },
+  params: { name: "read", arguments: { path: "tags.search", input: {} } },
 };
 
 function sourceResult(overrides: {
@@ -205,10 +205,7 @@ describe("ExecutionMcpProxy access", () => {
     const body = (await (await send(listTools)).json()) as {
       result: { tools: { name: string }[] };
     };
-    expect(body.result.tools.map((tool) => tool.name)).toEqual([
-      "discover_actions",
-      "read_action",
-    ]);
+    expect(body.result.tools.map((tool) => tool.name)).toEqual(["read"]);
     expect(
       (await send(listTools, { headers: { accept: "application/json" } }))
         .status,
@@ -325,6 +322,24 @@ describe("ExecutionMcpProxy source results", () => {
     const [id, data] = events[1].split("\n");
     expect(id).toBe("id: 5");
     expectRegisteredSource(JSON.parse(data.slice("data: ".length)), harness);
+  });
+
+  it("passes the details of a source action through, because they hold no sources", async () => {
+    const details = { jsonrpc: "2.0", id: 1, result: { content: [] } };
+    const { send, effects } = await startProxy(async () =>
+      jsonResponse(details),
+    );
+
+    const response = await send({
+      ...SOURCE_CALL,
+      params: {
+        name: "read",
+        arguments: { path: "library.inspect_contents" },
+      },
+    });
+
+    expect(await response.json()).toEqual(details);
+    expect(effects).toEqual([]);
   });
 
   it("passes a tool error and a JSON-RPC error through", async () => {

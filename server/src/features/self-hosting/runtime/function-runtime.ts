@@ -254,7 +254,9 @@ export function createSelfHostedFunctionRuntime({
           dependencies,
           request: nestedRequest,
           userId: nestedUserId,
-          isServiceRequest: isBackgroundWorker,
+          // Hosted Memex makes this call with a service token. Without the same
+          // mark, the X key actions refuse a user of the MCP server.
+          isServiceRequest: isBackgroundWorker || name === "execute-action",
           authClaims: nestedUserId === userId ? authClaims : null,
           detachNestedSignals: shouldDetachSignal,
         });

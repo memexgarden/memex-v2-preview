@@ -187,8 +187,8 @@
         },
         "instructions": [
           "Connect to the MCP endpoint and authenticate.",
-          "Call discover_actions to select relevant actions.",
-          "Call execute_action with the selected actionId and input."
+          "Call read with no arguments to list the sections, and with a section path to list its actions.",
+          "Call the tool of an action, read or write, with its path and input object to run it."
         ]
       }
     </script>
@@ -204,8 +204,8 @@
         >Read the Memex MCP server card</a
       >. The discovery manifest and two-tool gateway are embedded as
       <a href="#memex-mcp-action-catalog">memex-mcp-action-catalog</a>
-      and are also available to page scripts as window.memexMcpCatalog;
-      discover_actions returns matching actions on demand.
+      and are also available to page scripts as window.memexMcpCatalog; read
+      lists the sections and actions on demand.
     </aside>
     <div id="root"></div>
     <script src="/runtime-config.js"></script>

@@ -7,3 +7,14 @@ export function labelUntrustedContent<T extends object>(payload: T) {
     ...payload,
   };
 }
+
+/** Whether the caller can correct the failure. An invoked function reports its status on the response. */
+export function isInputErrorStatus(error: unknown): boolean {
+  if (error == null || typeof error !== "object") return false;
+  const { httpStatus, context } = error as {
+    httpStatus?: unknown;
+    context?: unknown;
+  };
+  const status = context instanceof Response ? context.status : httpStatus;
+  return status === 400 || status === 422;
+}

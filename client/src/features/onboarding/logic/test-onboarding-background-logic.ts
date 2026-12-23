@@ -72,6 +72,8 @@ export function setupOnboardingBackgroundLogic(
     savedContent?: unknown[];
     storedFlags?: Record<string, unknown>;
     skipExtensionSetup?: boolean;
+    /** Settles when the browser finishes the close of this tab. */
+    onCloseTab?: (tabId: number) => Promise<void>;
   } = {},
 ) {
   const user: { onboardingPath: OnboardingPathDoc | null } = {
@@ -125,6 +127,7 @@ export function setupOnboardingBackgroundLogic(
       },
       remove: async (tabId: number) => {
         calls.push(`close ${tabId}`);
+        await options.onCloseTab?.(tabId);
       },
       reload: (tabId: number) => calls.push(`reload tab ${tabId}`),
     },
