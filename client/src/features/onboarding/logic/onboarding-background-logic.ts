@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
@@ -118,24 +119,26 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     return (await this.trackContentSaved({ contentType })) ?? path;
   };
 
-  private withCurrentOnboardingPath = async <T>(
+  private withCurrentOnboardingPath = <T>(
     params: Pick<CurrentPathUpdate<T>, "update">,
   ): Promise<T | null> => {
     const update = this.pendingPathUpdate
       .catch(() => undefined)
       .then(() =>
-        updateCurrentOnboardingPath({
-          update: params.update,
-          auth: this.deps.services.auth,
-          users: this.deps.storage.user,
-          updateCachedPath: this.deps.updateCachedCurrentUserOnboardingPath,
-          onPathChanged: (onboardingPath, userId) =>
-            this.events.emitDetached({
-              type: "onboardingPathChanged",
-              userId,
-              onboardingPath,
-            }),
-        }),
+        Effect.runPromise(
+          updateCurrentOnboardingPath({
+            update: params.update,
+            auth: this.deps.services.auth,
+            users: this.deps.storage.user,
+            updateCachedPath: this.deps.updateCachedCurrentUserOnboardingPath,
+            onPathChanged: (onboardingPath, userId) =>
+              this.events.emitDetached({
+                type: "onboardingPathChanged",
+                userId,
+                onboardingPath,
+              }),
+          }),
+        ),
       );
     this.pendingPathUpdate = update;
     return update;
@@ -183,11 +186,11 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     return path;
   }
 
-  completeSubsteps = async (params: {
+  completeSubsteps = (params: {
     substepIds: OnboardingSubstepId[];
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const nextPath = completeOnboardingSubsteps({
           path,
           substepIds: params.substepIds,
@@ -202,7 +205,7 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  trackAnnotationSave = async (params: {
+  trackAnnotationSave = (params: {
     newSelectors: Array<{
       id: string;
       metadata: Record<string, unknown>;
@@ -210,28 +213,25 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     }>;
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path, userId }) => {
-        const nextPath = await applyAnnotationSaveProgress({
+      update: ({ path, userId }) => {
+        return applyAnnotationSaveProgress({
           path,
           userId,
           selectors: params.newSelectors,
           pageInteractions: this.deps.storage.pageInteractions,
-        });
-
-        return {
-          path: nextPath,
-          result: nextPath,
-        };
+        }).pipe(
+          Effect.map((nextPath) => ({ path: nextPath, result: nextPath })),
+        );
       },
     });
   };
 
-  trackAction = async (params: {
+  trackAction = (params: {
     action: "save-page" | "tag-page" | "open-search" | "save-image";
     url?: string;
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const nextPath = applyOnboardingActionEvent({
           path,
           event: {
@@ -249,11 +249,11 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  trackContentSaved = async (params: {
+  trackContentSaved = (params: {
     contentType: OnboardingContentType;
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const nextPath = applyOnboardingContentSavedEvent({
           path,
           contentType: params.contentType,
@@ -267,9 +267,9 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  startExtensionTutorial = async (): Promise<OnboardingPathDoc | null> => {
+  startExtensionTutorial = (): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         if (
           path.status !== "in_progress" ||
           path.progress.onboarding_complete != null
@@ -285,12 +285,12 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  trackTwitterInteraction = async (params: {
+  trackTwitterInteraction = (params: {
     url: string;
     interaction: "save" | "like" | "bookmark" | "retweet";
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const nextPath = applyOnboardingAnnotationEvent({
           path,
           event: {
@@ -309,11 +309,11 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     });
   };
 
-  trackSummarizeStart = async (params: {
+  trackSummarizeStart = (params: {
     url: string;
   }): Promise<OnboardingPathDoc | null> => {
     return this.withCurrentOnboardingPath({
-      update: async ({ path }) => {
+      update: ({ path }) => {
         const target = resolveOnboardingFlowTargetFromUrl(params.url);
         if (!target) {
           return null;
@@ -341,84 +341,86 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
   }) => {
     const update = this.pendingPathUpdate
       .catch(() => undefined)
-      .then(() => this.applyOfferAction(params));
+      .then(() => Effect.runPromise(this.applyOfferAction(params)));
     this.pendingPathUpdate = update;
     return update;
   };
 
-  private async applyOfferAction(params: {
-    action: "dismiss" | "checkout-start" | "checkout-success";
-  }): Promise<{
-    path: OnboardingPathDoc | null;
-    entitlements:
-      ReturnType<typeof applyOnboardingOfferAction>["entitlements"] | null;
-  }> {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser?.uid) {
-      throw new Error("User ID is required");
-    }
-
-    const user = await this.deps.storage.user.getUser(authUser.uid);
-    if (!user?.onboardingPath || !user.entitlements) {
-      return {
-        path: user?.onboardingPath ?? null,
-        entitlements: user?.entitlements ?? null,
-      };
-    }
-
-    const result = applyOnboardingOfferAction({
-      path: user.onboardingPath,
-      entitlements: user.entitlements,
-      userId: authUser.uid,
-      now: new Date().toISOString(),
-      action: params.action,
+  private currentUserForUpdate() {
+    return Effect.gen({ self: this }, function* () {
+      const authUser = yield* Effect.tryPromise({
+        try: () => this.deps.services.auth.getCurrentUser(),
+        catch: (error) => error,
+      });
+      if (!authUser?.uid)
+        return yield* Effect.fail(new Error("User ID is required"));
+      const user = yield* Effect.promise(() =>
+        this.deps.storage.user.getUser(authUser.uid),
+      );
+      return { user, userId: authUser.uid };
     });
-
-    await this.deps.storage.user.updateUser(authUser.uid, {
-      onboardingPath: result.path,
-    });
-    await this.deps.updateCachedCurrentUserOnboardingPath(
-      result.path,
-      authUser.uid,
-    );
-    this.events.emitDetached({
-      type: "onboardingPathChanged",
-      onboardingPath: result.path,
-      userId: authUser.uid,
-    });
-
-    return result;
   }
 
-  completeCurrentOnboarding =
-    async (): Promise<CompleteOnboardingOutput | null> => {
-      const authUser = await this.deps.services.auth.getCurrentUser();
-      if (!authUser?.uid) {
-        throw new Error("User ID is required");
-      }
-
-      const user = await this.deps.storage.user.getUser(authUser.uid);
-      if (!user?.onboardingPath) {
-        return null;
-      }
-
-      const result = await this.deps.services.cloudFunctions.callFunction(
-        "complete-onboarding",
-        {},
+  private publishPath(path: OnboardingPathDoc, userId: string) {
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.promise(() =>
+        this.deps.updateCachedCurrentUserOnboardingPath(path, userId),
       );
-      await this.deps.updateCachedCurrentUserOnboardingPath(
-        result.path,
-        authUser.uid,
-      );
-
       this.events.emitDetached({
         type: "onboardingPathChanged",
-        onboardingPath: result.path,
-        userId: authUser.uid,
+        onboardingPath: path,
+        userId,
+      });
+    });
+  }
+
+  private applyOfferAction(params: {
+    action: "dismiss" | "checkout-start" | "checkout-success";
+  }) {
+    return Effect.gen({ self: this }, function* () {
+      const { user, userId } = yield* this.currentUserForUpdate();
+      if (!user?.onboardingPath || !user.entitlements) {
+        return {
+          path: user?.onboardingPath ?? null,
+          entitlements: user?.entitlements ?? null,
+        };
+      }
+
+      const result = applyOnboardingOfferAction({
+        path: user.onboardingPath,
+        entitlements: user.entitlements,
+        userId,
+        now: new Date().toISOString(),
+        action: params.action,
       });
 
+      yield* Effect.promise(() =>
+        this.deps.storage.user.updateUser(userId, {
+          onboardingPath: result.path,
+        }),
+      );
+      yield* this.publishPath(result.path, userId);
       return result;
-    };
+    });
+  }
+
+  completeCurrentOnboarding = (): Promise<CompleteOnboardingOutput | null> =>
+    Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const { user, userId } = yield* this.currentUserForUpdate();
+        if (!user?.onboardingPath) return null;
+        const result = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.services.cloudFunctions.callFunction(
+              "complete-onboarding",
+              {},
+            ),
+          catch: (error) => error,
+        });
+        yield* this.publishPath(result.path, userId);
+        return result;
+      }),
+    );
 
   private setupUpdateManagement() {
     const { webExtAPIs } = this.deps;
