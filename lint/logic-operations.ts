@@ -90,14 +90,21 @@ const constantKind = (kind: Kind | undefined, name: string) => {
   return kind === "inputs" ? "callback" : undefined;
 };
 
-const keyOf = (node: { computed?: boolean; key?: { name?: string } }) =>
-  node.computed ? "[]" : (node.key?.name ?? "[]");
+export const keyOf = (node: {
+  computed?: boolean | undefined;
+  key?: { name?: string; value?: unknown } | undefined;
+}) =>
+  typeof node.key?.value === "string"
+    ? node.key.value
+    : node.computed
+      ? "[]"
+      : (node.key?.name ?? "[]");
 
-const memberName = ({ computed, property }: AstNode) =>
-  computed ? "[]" : (property?.name ?? "[]");
+export const memberName = ({ computed, property }: AstNode) =>
+  keyOf({ computed, key: property });
 
 /** The keys from a pattern down to a name: `a`, `b` for `x` in `{ a: { b: x } }`. */
-const patternKeys = ({ name, node: owner }: Definition) => {
+export const patternKeys = ({ name, node: owner }: Definition) => {
   const keys: string[] = [];
   for (let node: Node | undefined = name; node; node = node.parent) {
     if (node === owner) {
@@ -124,8 +131,37 @@ export const definitionOf = (sourceCode: SourceCode, identifier: AstNode) => {
   return undefined;
 };
 
+/** Resolve local aliases and destructuring without following call results. */
+export function memberPath(source: SourceCode, expression: AstNode) {
+  const keys: string[] = [];
+  const seen = new Set<Node>();
+  let root = unwrap(expression);
+  let aliased = false;
+  while (root && !seen.has(root)) {
+    seen.add(root);
+    if (root.type === "MemberExpression") {
+      keys.unshift(memberName(root));
+      root = unwrap(root.object);
+    } else if (root.type === "ChainExpression") {
+      root = unwrap(root.expression);
+    } else if (root.type === "Identifier") {
+      const def = definitionOf(source, root);
+      if (def?.type !== "Variable" || !def.node.init) {
+        break;
+      }
+      aliased = true;
+      keys.unshift(...patternKeys(def));
+      root = unwrap(def.node.init);
+    } else {
+      break;
+    }
+  }
+  return { root, keys, aliased };
+}
+
 /** Collects the operation functions of a file while the rule visits it. */
 export const operationFunctions = (sourceCode: SourceCode) => {
+  const contexts = new Set<Node>();
   const reads: { object: AstNode; names: string[] }[] = [];
   const declaredTypes = new Map<string, TypeNode>();
   const kinds = new Map<Definition, Kind | undefined>();
@@ -236,13 +272,14 @@ export const operationFunctions = (sourceCode: SourceCode) => {
   };
 
   return {
-    readMember({ object, property, computed }: MemberExpression) {
+    readMember(member: MemberExpression) {
+      const object = unwrap(member.object);
+      const name = memberName(member);
       if (
-        !computed &&
-        object.type === "Identifier" &&
-        logicMembers.has(property.name ?? "")
+        object?.type === "Identifier" &&
+        (logicMembers.has(name) || contextMembers.has(name))
       ) {
-        reads.push({ object, names: [property.name ?? ""] });
+        reads.push({ object, names: [name] });
       }
     },
     readPattern({ id, init }: VariableDeclarator) {
@@ -261,10 +298,25 @@ export const operationFunctions = (sourceCode: SourceCode) => {
       for (const { object, names } of reads) {
         const parameter = parameterOf(object);
         if (parameter) {
+          if (
+            names.some(
+              (name) =>
+                !signalNames.has(name) &&
+                (logicMembers.has(name) || contextMembers.has(name)),
+            )
+          ) {
+            contexts.add(parameter.name);
+          }
           const received = namesOf(parameter.node);
           names.forEach((name) => received.add(name));
         }
       }
+    },
+    isContext(name: AstNode) {
+      return (
+        contexts.has(name) ||
+        parameterNames(name).some((key) => signalNames.has(key))
+      );
     },
     /** The members of a Logic that the functions around the node receive. */
     received(node: Node) {
@@ -281,8 +333,12 @@ export const operationFunctions = (sourceCode: SourceCode) => {
       return names;
     },
     /** Whether the callee belongs to the dependencies, inputs, or events of the Logic. */
-    leavesLogic(callee: AstNode) {
-      const kind = kindOf(callee);
+    leavesLogic(callee: AstNode, followAliases: boolean) {
+      let kind = kindOf(callee);
+      if (!kind && followAliases) {
+        const { root, keys } = memberPath(sourceCode, callee);
+        kind = keys.reduce(memberKind, kindOf(root));
+      }
       return kind === "outside" || kind === "callback";
     },
   };

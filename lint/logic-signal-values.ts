@@ -1,0 +1,169 @@
+import {
+  definitionOf,
+  keyOf,
+  memberName,
+  patternKeys,
+  type SourceCode,
+} from "./logic-operations.ts";
+import type { signalFlow } from "./logic-signal-flow.ts";
+import type { AstNode, Node, TypeReference } from "./plugin-types.ts";
+import { unwrap } from "./react-render.ts";
+
+type Value = "owner" | "getSignal" | "signal" | "options" | undefined;
+
+export function signalValues({
+  source,
+  flow,
+  strict,
+  isContext,
+}: {
+  source: SourceCode;
+  flow: ReturnType<typeof signalFlow>;
+  strict: boolean;
+  isContext: ((name: AstNode) => boolean) | undefined;
+}) {
+  const known = new Map<Node, Value>();
+  const captured = (node: Node) =>
+    !strict || !flow.unguarded(node, () => false);
+
+  function member(owner: Value, name: string, node: Node): Value {
+    if (owner !== "owner") {
+      return undefined;
+    }
+    if (name === "getSignal" && isContext) {
+      return "getSignal";
+    }
+    if (name === "signal" && captured(node)) {
+      return "signal";
+    }
+    return undefined;
+  }
+
+  function parameter(fn: Node, name: AstNode, keys: string[]): Value {
+    const method = flow.factoryMethod(fn);
+    if (method === "promise" || method === "tryPromise") {
+      return "signal";
+    }
+    if (flow.continuations.has(fn) || fn.parent?.type === "CallExpression") {
+      return undefined;
+    }
+    if (keys.length === 1) {
+      return member("owner", keys[0]!, fn);
+    }
+    if (keys.length) {
+      return undefined;
+    }
+    const typed: AstNode & {
+      typeAnnotation?: { typeAnnotation?: TypeReference };
+    } = name;
+    const type = typed.typeAnnotation?.typeAnnotation;
+    if (
+      name.name === "signal" &&
+      ((!type && isContext) || type?.typeName?.name === "AbortSignal")
+    ) {
+      return "signal";
+    }
+    if (isContext && name.name === "getSignal") {
+      return "getSignal";
+    }
+    if (isContext?.(name)) {
+      return "owner";
+    }
+    return undefined;
+  }
+
+  function identifier(node: AstNode): Value {
+    const def = definitionOf(source, node);
+    if (!def) {
+      return undefined;
+    }
+    const keys = patternKeys(def);
+    if (def.type === "Parameter") {
+      return parameter(def.node, def.name, keys);
+    }
+    const declaration: (Node & { kind?: string }) | undefined = def.node.parent;
+    if (def.type !== "Variable" || declaration?.kind !== "const") {
+      return undefined;
+    }
+    return keys.reduce<Value>(
+      (owner, name) => member(owner, name, def.node),
+      value(def.node.init),
+    );
+  }
+
+  function result(node: AstNode): Value {
+    const callee = unwrap(node.callee);
+    if (value(callee) === "getSignal" && captured(node)) {
+      return "signal";
+    }
+    if (
+      (callee?.type === "Identifier" && callee.name === "combineSignals") ||
+      (callee?.type === "MemberExpression" &&
+        callee.object?.name === "AbortSignal" &&
+        memberName(callee) === "any")
+    ) {
+      const signals = (node.arguments ?? []).flatMap(
+        (arg) => arg.elements ?? [arg],
+      );
+      if (signals.some(isSignal)) {
+        return "signal";
+      }
+    }
+    return undefined;
+  }
+
+  function resolve(node: AstNode): Value {
+    switch (node.type) {
+      case "ThisExpression":
+        return isContext ? undefined : "owner";
+      case "ChainExpression":
+        return value(node.expression);
+      case "Identifier":
+        return identifier(node);
+      case "MemberExpression":
+        return member(value(node.object), memberName(node), node);
+      case "CallExpression":
+        return result(node);
+      case "ObjectExpression":
+        // A later assignment or spread can replace an earlier signal.
+        for (const property of (node.properties ?? []).toReversed()) {
+          if (property.type === "SpreadElement") {
+            return value(property.argument) === "options"
+              ? "options"
+              : undefined;
+          }
+          const key = keyOf(property);
+          if (key === "signal" || key === "abort") {
+            return isSignal(property.value) ? "options" : undefined;
+          }
+          if (key === "init") {
+            return value(property.value) === "options" ? "options" : undefined;
+          }
+        }
+    }
+    return undefined;
+  }
+
+  function value(expression?: AstNode | null): Value {
+    const node = unwrap(expression);
+    if (!node) {
+      return undefined;
+    }
+    if (!known.has(node)) {
+      known.set(node, undefined);
+      known.set(node, resolve(node));
+    }
+    return known.get(node);
+  }
+
+  function isSignal(node?: AstNode) {
+    return value(node) === "signal";
+  }
+
+  function passesSignal(node: AstNode) {
+    const argument = value(node);
+    return argument === "signal" || argument === "options";
+  }
+
+  return { isSignal, passesSignal };
+}
