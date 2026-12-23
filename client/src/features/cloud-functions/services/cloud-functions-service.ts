@@ -1,9 +1,12 @@
+import { Effect } from "effect";
+import { runCloudFunctionTask } from "../utils/cloud-function-task";
 import type { MemexAuthSession } from "@/features/auth/types";
 import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
 import type {
   CloudFunctionsServiceInterface,
   CloudFunctionName,
+  CloudFunctionCallOptions,
   CloudFunctionMap,
   CloudFunctionRequestHeaders,
   CloudFunctionRequestHeadersProvider,
@@ -75,14 +78,20 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     return this.isLocalFunctionsRuntime() && isTransientFunctionError(error);
   }
 
-  private getResponseErrorDeps(): FunctionResponseErrorDeps & {
+  private getResponseErrorDeps(
+    signal?: AbortSignal,
+  ): FunctionResponseErrorDeps & {
     isLocalRuntime: () => boolean;
   } {
     return {
-      captureError: (error, options) =>
-        this.deps.getServices().errorHandling.captureError(error, options),
-      onCompatibilityError: (envelope) =>
-        this.deps.onCompatibilityError?.(envelope),
+      captureError: (error, options) => {
+        if (!signal?.aborted) {
+          this.deps.getServices().errorHandling.captureError(error, options);
+        }
+      },
+      onCompatibilityError: (envelope) => {
+        if (!signal?.aborted) return this.deps.onCompatibilityError?.(envelope);
+      },
       isLocalRuntime: () => this.isLocalFunctionsRuntime(),
     };
   }
@@ -153,10 +162,6 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
         error,
       };
     }
-  }
-
-  private async sleep(ms: number): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   private async tryRefreshAccessToken(): Promise<string | undefined> {
@@ -312,23 +317,33 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     );
   }
 
-  private async invokeFunction<Name extends CloudFunctionName>(
-    name: Name,
-    input: CloudFunctionMap[Name]["input"],
-    options?: { accessToken?: string; skipJwtCheck?: boolean },
-  ) {
-    if (options?.skipJwtCheck && !options.accessToken) {
-      return this.invokeFunctionViaDirectFetch(name, input);
-    }
+  private callTokenEffect(options: CloudFunctionCallOptions, refresh = false) {
+    return Effect.gen({ self: this }, function* () {
+      const { getAccessToken } = this.deps;
+      let configured = refresh ? undefined : options.accessToken;
+      if (configured == null && getAccessToken) {
+        configured = yield* Effect.tryPromise({
+          try: () => getAccessToken.call(this.deps),
+          catch: (error) => error,
+        });
+      }
+      if (configured || options.skipJwtCheck) return configured;
 
-    return this.deps.db.functions.invoke(name, {
-      body: input ?? {},
-      headers: {
-        ...this.getFunctionRequestHeaders(),
-        ...(options?.accessToken
-          ? { Authorization: `Bearer ${options.accessToken}` }
-          : {}),
-      },
+      const auth = yield* Effect.try({
+        try: () => this.deps.getAuthClient(),
+        catch: (error) => error,
+      });
+      const session = yield* Effect.tryPromise({
+        try: () => auth.getSession(),
+        catch: (error) => error,
+      });
+      if (!session || !refresh) return session?.access_token;
+      // Other calls share the session. Only this wait is interruptible.
+      const refreshed = yield* Effect.tryPromise({
+        try: () => auth.refreshSession(),
+        catch: (error) => error,
+      });
+      return refreshed.access_token;
     });
   }
 
@@ -348,103 +363,119 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
       // oxlint-disable-next-line typescript/no-explicit-any
     ) as Promise<any>;
 
-  async callFunction<Input extends SaveContentFunctionInput>(
+  callFunction<Input extends SaveContentFunctionInput>(
     name: "save-content-entity",
     input: Input,
-    options?: {
-      captureError?: boolean;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    },
+    options?: CloudFunctionCallOptions<"save-content-entity">,
   ): Promise<SaveContentFunctionOutput<Input>>;
-  async callFunction<
-    Name extends Exclude<CloudFunctionName, "save-content-entity">,
-  >(
+  callFunction<Name extends Exclude<CloudFunctionName, "save-content-entity">>(
     name: Name,
     input: CloudFunctionMap[Name]["input"],
-    options?: {
-      captureError?: boolean;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    },
+    options?: CloudFunctionCallOptions<Name>,
   ): Promise<CloudFunctionMap[Name]["output"]>;
-  async callFunction(
+  callFunction(
     name: CloudFunctionName,
-    input: Record<string, unknown>,
-    options?: {
-      captureError?: boolean;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    },
+    input: CloudFunctionMap[CloudFunctionName]["input"],
+    options: CloudFunctionCallOptions = {},
   ) {
-    const { errorHandling } = this.deps.getServices();
-    try {
-      let accessToken = options?.skipJwtCheck
-        ? (options?.accessToken ?? (await this.deps.getAccessToken?.()))
-        : await this.resolveStreamAccessToken(options);
+    return runCloudFunctionTask({
+      name,
+      signal: options.signal,
+      task: (signal) =>
+        this.callFunctionEffect({ name, input, options, signal }),
+    });
+  }
 
-      const shouldPreferDirectFetch =
-        this.isLocalFunctionsRuntime() &&
-        Object.keys(this.getFunctionRequestHeaders()).length > 0;
+  private callFunctionEffect({
+    name,
+    input,
+    options,
+    signal,
+  }: {
+    name: CloudFunctionName;
+    input: CloudFunctionMap[CloudFunctionName]["input"];
+    options: CloudFunctionCallOptions;
+    signal?: AbortSignal;
+  }) {
+    return Effect.gen({ self: this }, function* () {
+      let accessToken = yield* this.callTokenEffect(options);
+      const { local, direct } = yield* Effect.try({
+        try: () => {
+          const local = this.isLocalFunctionsRuntime();
+          const direct =
+            (options.skipJwtCheck && !accessToken) ||
+            (local && Object.keys(this.getFunctionRequestHeaders()).length > 0);
+          return { local, direct };
+        },
+        catch: (error) => error,
+      });
 
-      const invokeWithPreferredTransport = async () => {
-        if (!shouldPreferDirectFetch) {
-          return this.invokeFunction(name, input, {
-            accessToken,
-            skipJwtCheck: options?.skipJwtCheck,
-          });
-        }
-
-        return this.invokeFunctionViaDirectFetch(name, input, {
-          accessToken,
+      const invoke = () =>
+        Effect.tryPromise({
+          try: () => {
+            signal?.throwIfAborted();
+            if (direct) {
+              return this.invokeFunctionViaDirectFetch(name, input, {
+                accessToken,
+                signal,
+              });
+            }
+            return this.deps.db.functions.invoke(name, {
+              body: input ?? {},
+              headers: {
+                ...this.getFunctionRequestHeaders(),
+                ...(accessToken
+                  ? { Authorization: `Bearer ${accessToken}` }
+                  : {}),
+              },
+              signal,
+            });
+          },
+          catch: (error) => error,
         });
-      };
 
-      let { data, error } = await invokeWithPreferredTransport();
-
-      const shouldRetryWithRefreshedToken =
-        !options?.accessToken &&
-        !options?.skipJwtCheck &&
-        isInvalidJwtError(error);
-
-      if (shouldRetryWithRefreshedToken) {
-        const refreshedAccessToken = await this.tryRefreshAccessToken();
-        if (refreshedAccessToken) {
-          accessToken = refreshedAccessToken;
-          ({ data, error } = await invokeWithPreferredTransport());
+      let { data, error } = yield* invoke();
+      if (
+        !options.accessToken &&
+        !options.skipJwtCheck &&
+        isInvalidJwtError(error)
+      ) {
+        const refreshed = yield* this.callTokenEffect(options, true);
+        if (refreshed) {
+          accessToken = refreshed;
+          ({ data, error } = yield* invoke());
         }
       }
 
-      const localTransientRetries = 5;
       for (
-        let attempt = 0;
-        attempt < localTransientRetries &&
-        this.isTransientLocalFunctionError(error);
+        let attempt = 1;
+        attempt <= 5 && local && isTransientFunctionError(error);
         attempt++
       ) {
-        await this.sleep(300 * (attempt + 1));
-        ({ data, error } = await invokeWithPreferredTransport());
+        yield* Effect.sleep(300 * attempt);
+        ({ data, error } = yield* invoke());
       }
-
-      if (error) {
-        throw error;
-      }
-
+      if (error) return yield* Effect.fail(error);
       return data;
-    } catch (error) {
-      const normalizedError = await normalizeFunctionInvokeError(
-        error,
-        name,
-        this.getResponseErrorDeps(),
-      );
-      if (options?.captureError) {
-        errorHandling.captureError(normalizedError, {
-          errorClass: "red",
-          context: `[CloudFunctionsService] Function call failed: ${name}`,
-        });
-      }
-      throw normalizedError;
-    }
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.gen({ self: this }, function* () {
+          if (signal?.aborted) return yield* Effect.interrupt;
+          const deps = this.getResponseErrorDeps(signal);
+          const normalized = yield* Effect.tryPromise({
+            try: () => normalizeFunctionInvokeError(error, name, deps),
+            catch: (failure) => failure,
+          });
+          if (options.captureError) {
+            deps.captureError(normalized, {
+              errorClass: "red",
+              context: `[CloudFunctionsService] Function call failed: ${name}`,
+            });
+          }
+          return yield* Effect.fail(normalized);
+        }),
+      ),
+    );
   }
 
   streamCall = (async (

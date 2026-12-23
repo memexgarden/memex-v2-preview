@@ -1,7 +1,10 @@
+import { Effect } from "effect";
+import { runCloudFunctionTask } from "../utils/cloud-function-task";
 import type {
   CloudFunctionMap,
   CloudFunctionsServiceInterface,
   CloudFunctionName,
+  CloudFunctionCallOptions,
 } from "@app/common/features/cloud-functions/services/types";
 import type {
   SaveContentFunctionInput,
@@ -36,31 +39,32 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
     this.mockResponses.clear();
   }
 
-  async callFunction<Input extends SaveContentFunctionInput>(
+  callFunction<Input extends SaveContentFunctionInput>(
     name: "save-content-entity",
     input: Input,
-    options?: {
-      captureError?: boolean;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    },
+    options?: CloudFunctionCallOptions<"save-content-entity">,
   ): Promise<SaveContentFunctionOutput<Input>>;
-  async callFunction<
+  callFunction<
     Name extends Exclude<keyof CloudFunctionMap, "save-content-entity">,
   >(
     name: Name,
     input: CloudFunctionMap[Name]["input"],
-    options?: {
-      captureError?: boolean;
-      accessToken?: string;
-      skipJwtCheck?: boolean;
-    },
+    options?: CloudFunctionCallOptions<Name>,
   ): Promise<CloudFunctionMap[Name]["output"]>;
-  async callFunction(name: CloudFunctionName, input: Record<string, unknown>) {
-    if (name === "save-content-entity") {
-      return this.call("save-content-entity", input);
-    }
-    return this.call(name, input);
+  callFunction(
+    name: CloudFunctionName,
+    input: Record<string, unknown>,
+    options?: CloudFunctionCallOptions,
+  ) {
+    return runCloudFunctionTask({
+      name,
+      signal: options?.signal,
+      task: () =>
+        Effect.tryPromise({
+          try: () => this.call(name, input),
+          catch: (error) => error,
+        }),
+    });
   }
 
   call: CloudFunctionsServiceInterface["call"] = async <T = unknown>(
