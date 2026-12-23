@@ -13,7 +13,6 @@ const strict = ["error", { strict: true }];
 const page = "client/src/features/notes/utils/run.ts";
 const excluded = "client/tools/run.ts";
 
-/** Lints both files with a project that sets the rule in one override. */
 async function lintWithOverride(
   context: TestContext,
   setting: unknown,
