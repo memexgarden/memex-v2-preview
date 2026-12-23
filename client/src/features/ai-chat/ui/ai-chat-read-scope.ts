@@ -22,11 +22,16 @@ export function startThreadReads(
 
 /**
  * Reads that start before the sign-in stay valid, because the server answers
- * them for the account that signs in. So only a known account can change.
+ * them for the account that signs in. So the first account that signs in is
+ * not a change, and the next one is.
  */
 export function trackAccount(
   ctx: Pick<AIChatOperationContext, "deps">,
 ): () => boolean {
-  const userId = getLiveGlobalState(ctx).user?.id;
-  return () => userId != null && getLiveGlobalState(ctx).user?.id !== userId;
+  let userId = getLiveGlobalState(ctx).user?.id;
+  return () => {
+    const currentUserId = getLiveGlobalState(ctx).user?.id;
+    userId ??= currentUserId;
+    return currentUserId !== userId;
+  };
 }

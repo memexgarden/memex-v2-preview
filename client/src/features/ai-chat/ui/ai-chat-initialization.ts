@@ -193,27 +193,18 @@ export async function startAIChatView(ctx: AIChatInitializationContext) {
 
 function watchChatAccount(ctx: AIChatInitializationContext): void {
   let accountChanged = trackAccount(ctx);
+  let stoppedReads: StoppedReads | null = null;
   ctx.registerCleanup(
     ctx.deps.globalLogic.subscribe(() => {
-      if (!accountChanged()) return;
-      accountChanged = trackAccount(ctx);
-      const { loadingThreadId, targetMessageId, availableModelsLoadState } =
-        ctx.getState();
-      detachActiveStream(ctx);
-      startThreadReads(ctx);
-      ctx.fields.defaultSelectionRequest.cancel();
-      ctx.fields.availableModelsRequest.cancel();
-      ctx.setState({
-        defaultChatSelection: undefined,
-        defaultChatSelectionError: null,
-        ...(availableModelsLoadState === "running"
-          ? { availableModelsLoadState: "pristine" }
-          : {}),
-        ...(loadingThreadId
-          ? { loadingThreadId: undefined, threadLoadState: "pristine" }
-          : {}),
-      });
-      if (!getLiveGlobalState(ctx).user) return;
+      if (accountChanged()) {
+        accountChanged = trackAccount(ctx);
+        stoppedReads = stopAccountReads(ctx);
+      }
+      if (!stoppedReads || !getLiveGlobalState(ctx).user) return;
+      const { threadReads, loadingThreadId, targetMessageId } = stoppedReads;
+      stoppedReads = null;
+      // Another thread opened after the sign-out and started its own reads.
+      if (threadReads !== ctx.fields.threadReads) return;
       if (loadingThreadId) {
         void loadThread(ctx, loadingThreadId, { targetMessageId });
       } else {
@@ -224,6 +215,33 @@ function watchChatAccount(ctx: AIChatInitializationContext): void {
       }
     }),
   );
+}
+
+/** What the next account reads again after a sign-out or account change. */
+interface StoppedReads {
+  threadReads: AbortSignal;
+  loadingThreadId: string | undefined;
+  targetMessageId: number | undefined;
+}
+
+function stopAccountReads(ctx: AIChatInitializationContext): StoppedReads {
+  const { loadingThreadId, targetMessageId, availableModelsLoadState } =
+    ctx.getState();
+  detachActiveStream(ctx);
+  const threadReads = startThreadReads(ctx);
+  ctx.fields.defaultSelectionRequest.cancel();
+  ctx.fields.availableModelsRequest.cancel();
+  ctx.setState({
+    defaultChatSelection: undefined,
+    defaultChatSelectionError: null,
+    ...(availableModelsLoadState === "running"
+      ? { availableModelsLoadState: "pristine" }
+      : {}),
+    ...(loadingThreadId
+      ? { loadingThreadId: undefined, threadLoadState: "pristine" }
+      : {}),
+  });
+  return { threadReads, loadingThreadId, targetMessageId };
 }
 
 async function initializeAIChat(
