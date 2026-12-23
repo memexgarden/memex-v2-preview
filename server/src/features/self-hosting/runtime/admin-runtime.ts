@@ -47,6 +47,9 @@ export function createAdminRuntime(params: {
   const storageSettings = createStorageSettingsRuntime();
   const searchBackfill = createSearchBackfillRuntime({
     backgroundWorkersUrl: params.config.upstreams.backgroundWorkers,
+    functionsUrl:
+      params.config.upstreams.serverlessFunctions ??
+      params.config.upstreams.functions,
     backgroundWorkerServiceToken: params.config.backgroundWorkerServiceToken,
     readSettings: () => featureSettings.read(),
     storage: params.settingsDependencies.storage,
