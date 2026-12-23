@@ -1,23 +1,18 @@
+import { Effect, Semaphore } from "effect";
+
 export class TaskQueue {
-  private queue = Promise.resolve();
+  private readonly lock = Semaphore.makeUnsafe(1);
 
-  async run<T>(task: () => Promise<T>): Promise<T> {
-    let resolver: (value: T) => void;
-    let rejecter: (error: unknown) => void;
-    const result = new Promise<T>((resolve, reject) => {
-      resolver = resolve;
-      rejecter = reject;
-    });
-
-    this.queue = this.queue.then(async () => {
-      try {
-        const value = await task();
-        resolver(value);
-      } catch (error) {
-        rejecter(error);
-      }
-    });
-
-    return result;
+  run<T>(task: () => Promise<T>): Promise<T> {
+    // Accepted writes must drain even after their view closes.
+    return Effect.runPromise(
+      this.lock.withPermit(
+        Effect.tryPromise({
+          // Keep the first task off the caller's stack, just like queued tasks.
+          try: () => Promise.resolve().then(task),
+          catch: (error) => error,
+        }),
+      ),
+    );
   }
 }

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import {
   asPromptTemplate,
@@ -99,49 +100,56 @@ export class PromptTemplatesIndexedDbStorage {
     return asPromptTemplate(row.data).collectionId;
   }
 
-  async getPromptTemplates(
+  getPromptTemplates(
     userId: string,
     options?: { collectionId?: PromptTemplateCollectionId },
-  ): Promise<PromptTemplate[]> {
-    try {
+  ): Effect.Effect<PromptTemplate[]> {
+    return Effect.gen({ self: this }, function* () {
       const collectionId =
         options?.collectionId ?? DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID;
-      const rows = await this.getRowsForUser(userId);
-      return rows
-        .filter(
-          (row) =>
-            row.deleted_at == null &&
-            this.getRowCollectionId(row) === collectionId,
-        )
-        .map((row) => asPromptTemplate(row.data, row));
-    } catch (error) {
-      if (!this.isUnavailableError(error)) {
-        console.error("Failed to read prompt template cache:", error);
+      const rows = yield* this.getRowsForUser(userId);
+      try {
+        return rows
+          .filter(
+            (row) =>
+              row.deleted_at == null &&
+              this.getRowCollectionId(row) === collectionId,
+          )
+          .map((row) => asPromptTemplate(row.data, row));
+      } catch (error) {
+        if (!this.isUnavailableError(error)) {
+          console.error("Failed to read prompt template cache:", error);
+        }
+        return [];
       }
-      return [];
-    }
+    });
   }
 
-  async getRowsForUser(userId: string): Promise<PromptTemplateMirrorRow[]> {
-    try {
-      return await this.adapter.getAllFromIndex<PromptTemplateMirrorRow>({
+  getRowsForUser(userId: string): Effect.Effect<PromptTemplateMirrorRow[]> {
+    return this.adapter
+      .getAllFromIndex<PromptTemplateMirrorRow>({
         storeName: TEMPLATE_STORE,
         indexName: USER_ID_INDEX,
         query: userId,
-      });
-    } catch (error) {
-      if (!this.isUnavailableError(error)) {
-        console.error("Failed to read prompt template rows:", error);
-      }
-      return [];
-    }
+      })
+      .pipe(
+        Effect.catch((error) => {
+          if (!this.isUnavailableError(error)) {
+            console.error("Failed to read prompt template rows:", error);
+          }
+          return Effect.succeed([]);
+        }),
+      );
   }
 
-  async getMaxUpdatedAt(userId: string): Promise<number> {
-    const rows = await this.getRowsForUser(userId);
-    return rows.reduce(
-      (maxUpdatedAt, row) => Math.max(maxUpdatedAt, row.updated_at),
-      0,
+  getMaxUpdatedAt(userId: string): Effect.Effect<number> {
+    return this.getRowsForUser(userId).pipe(
+      Effect.map((rows) =>
+        rows.reduce(
+          (maxUpdatedAt, row) => Math.max(maxUpdatedAt, row.updated_at),
+          0,
+        ),
+      ),
     );
   }
 
