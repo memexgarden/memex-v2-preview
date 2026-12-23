@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
@@ -63,20 +64,31 @@ export class ConnectAgentLogic extends Logic<
 
   copy = () => {
     window.clearTimeout(this.copyResetTimer);
-    void this.executeTask("copy", async () => {
-      try {
-        await this.deps.clipboard.copyText(installPrompt);
-        if (this.signal.aborted) return;
+    const { signal } = this;
+    void this.executeTask("copy", () =>
+      Effect.gen({ self: this }, function* () {
+        yield* Effect.tryPromise({
+          try: () => this.deps.clipboard.copyText(installPrompt),
+          catch: (error) => error,
+        });
+        if (signal.aborted) return;
         this.copyResetTimer = window.setTimeout(() => {
           this.setState({ copyState: "pristine" });
         }, 3000);
-      } catch (error) {
-        this.deps.errorHandling.captureError(error, {
-          context: "Copy Memex installation prompt",
-          errorClass: "red",
-        });
-        throw error;
-      }
-    });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.reportCopyFailure(error)),
+        ),
+        // The visitor asked for the copy, so its failure is reported also when the page closes.
+        Effect.uninterruptible,
+      ),
+    );
   };
+
+  private reportCopyFailure(error: unknown): void {
+    this.deps.errorHandling.captureError(error, {
+      context: "Copy Memex installation prompt",
+      errorClass: "red",
+    });
+  }
 }
