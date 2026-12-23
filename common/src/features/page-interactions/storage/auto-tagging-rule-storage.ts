@@ -12,14 +12,20 @@ export async function getAutoTaggingRules(
   db: CommonDataClient,
   options: {
     user_id: string;
+    signal?: AbortSignal;
   },
 ): Promise<AutoTaggingRuleEntity[]> {
   const userId = await getUserId(options);
-  const { data, error } = await db
+  options.signal?.throwIfAborted();
+  let query = db
     .from("user_auto_tagging_rules")
     .select("*")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
+  if (options.signal) {
+    query = query.abortSignal(options.signal);
+  }
+  const { data, error } = await query;
 
   if (error) {
     throw error;
