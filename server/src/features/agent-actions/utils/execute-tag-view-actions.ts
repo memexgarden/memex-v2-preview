@@ -113,7 +113,7 @@ export async function executeTagAndViewAction({
       return invoke({ deps, name: "get-view", input });
     case "views.list":
       return invoke({ deps, name: "list-views", input });
-    case "views.join":
+    case "sharing.join_view":
       return invoke({ deps, name: "join-view", input });
     case "views.enqueue_auto_tag_backfill": {
       const userId = requireUserId(deps);
@@ -139,9 +139,9 @@ export async function executeTagAndViewAction({
       );
       return { success: true, viewId, backfills };
     }
-    case "views.share":
+    case "sharing.share_view":
       return invoke({ deps, name: "share-view", input });
-    case "views.delete_share_link":
+    case "sharing.unshare_view":
       return invoke({
         deps,
         name: "delete-shared-view-link",

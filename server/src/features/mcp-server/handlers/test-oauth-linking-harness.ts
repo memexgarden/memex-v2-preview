@@ -69,6 +69,7 @@ function createMcpDeps(params: {
     },
     mcpRuntimeWorkflow: {
       chargeUsageBalance: async () => undefined,
+      isFeatureEnabledForUser: async () => false,
     },
   } as unknown as FunctionHandlerDeps;
 }

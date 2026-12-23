@@ -1,28 +1,27 @@
+import { Effect } from "effect";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ZodRawShape } from "zod";
+import { getMemexActionApprovalMode } from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
+import { listMemexRuntimeMcpTools } from "@app/common/features/core/utils/agent-actions/agent-action-mcp-runtime-tools";
+import { buildMemexMcpTools } from "@app/common/features/core/utils/agent-actions/agent-action-mcp-tools";
 import {
-  getMemexAction,
-  getMemexActionApprovalMode,
-} from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
-import {
-  getMemexActionPurpose,
-  MCP_PURPOSE_DISCOVERY_TOOL,
-  MEMEX_ACTION_PURPOSES,
-  type MemexActionPurposeDefinition,
-} from "~/features/mcp-server/utils/agent-action-purposes";
-import {
-  getMemexRuntimeMcpToolDefinitions,
-  listMemexRuntimeMcpTools,
-} from "@app/common/features/core/utils/agent-actions/agent-action-mcp-runtime-tools";
+  createMemexActionInputError,
+  getMemexActionSection,
+  MemexActionInputError,
+  resolveMemexActionCall,
+  type MemexActionTreeView,
+} from "@app/common/features/core/utils/agent-actions/agent-action-tree";
+import { MEMEX_ACTION_TREE_ENTRIES } from "@app/common/features/core/utils/agent-actions/agent-action-tree-entries";
 import type {
   MemexActionDefinition,
-  MemexActionId,
+  MemexMcpToolName,
 } from "@app/common/features/agent-actions/types";
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
 } from "@app/common/features/ai-runtime/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getErrorMessage } from "../../core/utils/error-message";
 import type { McpRuntimeContext } from "../types";
 import { MCP_BACKEND_TARGET } from "./mcp-backend-actions";
@@ -32,10 +31,13 @@ import {
   summarizeSourcePayload,
 } from "./mcp-source-result";
 import { buildMcpResponse, type McpToolResponse } from "./mcp-tool-response";
-import { labelUntrustedContent } from "./register-tools-from-catalog-helpers";
+import {
+  isInputErrorStatus,
+  labelUntrustedContent,
+} from "./register-tools-from-catalog-helpers";
 
 type McpToolDefinition = {
-  name: string;
+  name: MemexMcpToolName;
   title: string;
   description: string;
   annotations: {
@@ -43,24 +45,8 @@ type McpToolDefinition = {
     destructiveHint: boolean;
   };
   inputSchema: ZodRawShape;
-  order: number;
   execute: (args: Record<string, unknown>) => Promise<McpToolResponse>;
 };
-
-function requireActionScopes(
-  action: MemexActionDefinition,
-  context: McpRuntimeContext,
-) {
-  if (!context.enforceScopes) {
-    return;
-  }
-
-  for (const scope of action.requiredScopes) {
-    if (!context.grantedScopes?.includes(scope)) {
-      throw new Error(`Connector token is missing required scope: ${scope}`);
-    }
-  }
-}
 
 function requireRuntimeAuthority(
   action: MemexActionDefinition,
@@ -76,274 +62,224 @@ function requireRuntimeAuthority(
   }
 }
 
-function discoverBackendActions(
-  args: Record<string, unknown>,
-  context: McpRuntimeContext,
-) {
-  const requestedMaxActions =
-    typeof args.maxActions === "number" && Number.isFinite(args.maxActions)
-      ? Math.max(1, Math.min(args.maxActions, 8))
-      : 6;
-
-  return MCP_BACKEND_TARGET.discoverActions({
-    request: args.request as string,
-    maxActions: requestedMaxActions,
-    grantedScopes: context.enforceScopes ? context.grantedScopes : undefined,
-  }).map((card) => ({
-    ...card,
-    approval: getMemexActionApprovalMode(getMemexAction(card.id), "agent"),
-  }));
-}
-
-function hasGrantedScopes(
+function requireSourceProtocol(
   action: MemexActionDefinition,
   context: McpRuntimeContext,
-): boolean {
-  return (
-    !context.enforceScopes ||
-    action.requiredScopes.every((scope) =>
-      context.grantedScopes?.includes(scope),
-    )
-  );
-}
-
-async function isPurposeEnabled(
-  purpose: MemexActionPurposeDefinition,
-  context: McpRuntimeContext,
-): Promise<boolean> {
-  if (!purpose.featureFlagId) {
-    return true;
-  }
-  const userId = context.userDeps.userId;
-  return userId
-    ? context.userDeps.mcpRuntimeWorkflow.isFeatureEnabledForUser(
-        context.userDeps,
-        userId,
-        purpose.featureFlagId,
-      )
-    : false;
-}
-
-function getPurposeActions(
-  purpose: MemexActionPurposeDefinition,
-  context: McpRuntimeContext,
 ) {
-  return MCP_BACKEND_TARGET.actions.flatMap((action) => {
-    const description = purpose.actions[action.id];
-    return description && hasGrantedScopes(action.definition, context)
-      ? [{ ...action.card, description }]
-      : [];
+  if (
+    action.sourceProjection &&
+    context.authType === "runtime" &&
+    context.sourceProtocolVersion !==
+      AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION
+  ) {
+    throw new Error(
+      `Runtime full-content fetch requires source protocol version ${AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION}`,
+    );
+  }
+}
+
+/**
+ * The actions that this caller can list and run. The in-app agent sees all of
+ * them; other clients only the external ones, in sections whose feature flag
+ * the user has.
+ */
+function getActionTreeView(
+  context: McpRuntimeContext,
+): Effect.Effect<MemexActionTreeView, unknown> {
+  return Effect.gen(function* () {
+    const grantedScopes = context.enforceScopes
+      ? (context.grantedScopes ?? [])
+      : undefined;
+    if (context.authType === "runtime") {
+      return {
+        actions: MCP_BACKEND_TARGET.actions,
+        grantedScopes,
+        surface: "agent" as const,
+      };
+    }
+
+    const external = MCP_BACKEND_TARGET.actions.filter(
+      (action) => MEMEX_ACTION_TREE_ENTRIES[action.id].external,
+    );
+    const { userId, mcpRuntimeWorkflow } = context.userDeps;
+    const flags = new Set(
+      external.flatMap(
+        (action) => getMemexActionSection(action.id).featureFlagId ?? [],
+      ),
+    );
+    const enabledFlags = new Set<string>();
+    for (const flagId of flags) {
+      const isEnabled = userId
+        ? yield* Effect.tryPromise({
+            try: () =>
+              mcpRuntimeWorkflow.isFeatureEnabledForUser(
+                context.userDeps,
+                userId,
+                flagId,
+              ),
+            catch: (error) => error,
+          })
+        : false;
+      if (isEnabled) enabledFlags.add(flagId);
+    }
+    return {
+      actions: external.filter((action) => {
+        const { featureFlagId } = getMemexActionSection(action.id);
+        return !featureFlagId || enabledFlags.has(featureFlagId);
+      }),
+      grantedScopes,
+      surface: "mcp" as const,
+    };
   });
 }
 
-async function discoverByPurpose(
-  args: Record<string, unknown>,
-  context: McpRuntimeContext,
-) {
-  const purposes = (
-    await Promise.all(
-      MEMEX_ACTION_PURPOSES.map(async (purpose) =>
-        (await isPurposeEnabled(purpose, context)) &&
-        getPurposeActions(purpose, context).length > 0
-          ? [purpose]
-          : [],
-      ),
-    )
-  ).flat();
-  if (args.purpose === undefined) {
-    return {
-      purposes: purposes.map(({ id, description }) => ({
-        purpose: id,
-        description,
-      })),
-    };
-  }
-  const purpose = purposes.find(({ id }) => id === args.purpose);
-  if (!purpose) {
-    throw new Error(`Memex purpose ${args.purpose} is not available`);
-  }
-  return { actions: getPurposeActions(purpose, context) };
-}
-
-async function requirePurposeAction(
+function buildActionResponse(
   action: MemexActionDefinition,
+  result: Awaited<ReturnType<typeof MCP_BACKEND_TARGET.executeAction>>,
   context: McpRuntimeContext,
-  toolName: string,
-) {
-  const purpose = getMemexActionPurpose(action.id);
-  if (!purpose || !(await isPurposeEnabled(purpose, context))) {
-    throw new Error(`Action ${action.id} is not available through ${toolName}`);
+): McpToolResponse {
+  if (result.status !== "completed") {
+    throw new Error(
+      result.status === "input_required"
+        ? `${action.id} requires input: ${result.question}`
+        : `${action.id} requires approval before it can complete`,
+    );
   }
+  const sourcePayload = getSourceBearingPayload({ action, result });
+  if (sourcePayload == null) {
+    return buildMcpResponse(labelUntrustedContent(result));
+  }
+  if (
+    context.sourceProtocolVersion !==
+    AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION
+  ) {
+    return buildMcpResponse(
+      labelUntrustedContent(sourcePayload.output),
+      undefined,
+      summarizeSourcePayload(sourcePayload),
+    );
+  }
+  return buildMcpResponse(
+    labelUntrustedContent(sourcePayload.output),
+    undefined,
+    summarizeSourcePayload(sourcePayload),
+    {
+      [AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY]:
+        buildSourceRegistrationEnvelope({
+          action,
+          result,
+          payload: sourcePayload,
+        }),
+    },
+  );
 }
 
-function buildGatewayToolDefinitions(
+function callTool(
+  toolName: MemexMcpToolName,
+  args: Record<string, unknown>,
+  view: MemexActionTreeView,
   context: McpRuntimeContext,
-): McpToolDefinition[] {
-  return MCP_BACKEND_TARGET.gateways
-    .filter(
-      (gateway) =>
-        gateway.id === "discover_actions" ||
-        MCP_BACKEND_TARGET.actions.some(
-          (action) =>
-            action.name === gateway.name &&
-            (!context.enforceScopes ||
-              action.requiredScopes.every((scope) =>
-                context.grantedScopes?.includes(scope),
-              )),
+): Effect.Effect<McpToolResponse, unknown> {
+  return Effect.gen(function* () {
+    const call = yield* Effect.try({
+      try: () => {
+        const resolved = resolveMemexActionCall(args, view);
+        if (resolved.kind === "run") {
+          requireRuntimeAuthority(resolved.action, context);
+          requireSourceProtocol(resolved.action, context);
+        }
+        return resolved;
+      },
+      catch: (error) => error,
+    });
+    if (call.kind === "answer") {
+      return buildMcpResponse(call.answer);
+    }
+
+    const { action, input } = call;
+    const result = yield* Effect.tryPromise({
+      try: () =>
+        MCP_BACKEND_TARGET.executeAction(
+          { toolName, actionId: action.id, input, surface: view.surface },
+          context,
         ),
-    )
-    .map((gateway) => ({
-      ...gateway,
-      ...(gateway.id === "discover_actions" && context.authType !== "runtime"
-        ? MCP_PURPOSE_DISCOVERY_TOOL
-        : {}),
-      execute:
-        gateway.id === "discover_actions"
-          ? async (args: Record<string, unknown>) =>
-              buildMcpResponse(
-                context.authType === "runtime"
-                  ? {
-                      actions: discoverBackendActions(args, context),
-                    }
-                  : await discoverByPurpose(args, context),
-              )
-          : async (args: Record<string, unknown>) => {
-              const action = getMemexAction(args.actionId as MemexActionId);
-              if (!action.bindings.mcp) {
-                throw new Error(
-                  `Action ${action.id} is not available through ${gateway.name}`,
-                );
-              }
-              requireActionScopes(action, context);
-              requireRuntimeAuthority(action, context);
-              if (context.authType !== "runtime") {
-                await requirePurposeAction(action, context, gateway.name);
-              }
-              if (
-                action.sourceProjection &&
-                context.authType === "runtime" &&
-                context.sourceProtocolVersion !==
-                  AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION
-              ) {
-                throw new Error(
-                  `Runtime full-content fetch requires source protocol version ${AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION}`,
-                );
-              }
-              const result = await MCP_BACKEND_TARGET.executeAction(
-                {
-                  toolName:
-                    gateway.id === "read_action"
-                      ? "read_action"
-                      : "write_action",
-                  actionId: action.id,
-                  input: args.input as Record<string, unknown>,
-                },
-                context,
-              );
-              if (result.status !== "completed") {
-                throw new Error(
-                  result.status === "input_required"
-                    ? `${action.id} requires input: ${result.question}`
-                    : `${action.id} requires approval before it can complete`,
-                );
-              }
-              const sourcePayload = getSourceBearingPayload({
-                action,
-                result,
-              });
-              if (sourcePayload != null) {
-                if (
-                  context.sourceProtocolVersion !==
-                  AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION
-                ) {
-                  return buildMcpResponse(
-                    labelUntrustedContent(sourcePayload.output),
-                    undefined,
-                    summarizeSourcePayload(sourcePayload),
-                  );
-                }
-                const envelope = buildSourceRegistrationEnvelope({
-                  action,
-                  result,
-                  payload: sourcePayload,
-                });
-                return buildMcpResponse(
-                  labelUntrustedContent(sourcePayload.output),
-                  undefined,
-                  summarizeSourcePayload(sourcePayload),
-                  {
-                    [AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY]:
-                      envelope,
-                  },
-                );
-              }
-              return buildMcpResponse(labelUntrustedContent(result));
-            },
-    }));
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) =>
+        error instanceof MemexActionInputError || !isInputErrorStatus(error)
+          ? Effect.fail(error)
+          : Effect.promise(() => getErrorMessage(error)).pipe(
+              Effect.flatMap((message) =>
+                Effect.fail(
+                  createMemexActionInputError(message, action, view.surface),
+                ),
+              ),
+            ),
+      ),
+    );
+    return yield* Effect.try({
+      try: () => buildActionResponse(action, result, context),
+      catch: (error) => error,
+    });
+  });
 }
 
 export function buildMcpToolDefinitions(
   context: McpRuntimeContext,
-): McpToolDefinition[] {
-  const gatewayDefinitions = buildGatewayToolDefinitions(context);
-  const allowedRuntimeTools = new Set(
-    getMemexRuntimeMcpToolDefinitions({
-      grantedScopes: context.enforceScopes
-        ? (context.grantedScopes ?? [])
-        : undefined,
-    }).map((tool) => tool.name),
+): Effect.Effect<McpToolDefinition[], unknown> {
+  return getActionTreeView(context).pipe(
+    Effect.map((view) =>
+      buildMemexMcpTools(view).map((tool) => ({
+        name: tool.name,
+        title: tool.title,
+        description: tool.description,
+        annotations: tool.annotations,
+        inputSchema: tool.inputSchema,
+        // A submitted write finishes even if the client disconnects.
+        execute: (args: Record<string, unknown>) =>
+          runBoundaryEffect(callTool(tool.name, args, view, context)),
+      })),
+    ),
   );
-  const definitions = gatewayDefinitions
-    .filter(
-      (tool) =>
-        context.authType !== "runtime" || allowedRuntimeTools.has(tool.name),
-    )
-    .sort((left, right) => left.order - right.order);
-  const seenNames = new Set<string>();
-
-  for (const definition of definitions) {
-    if (seenNames.has(definition.name)) {
-      throw new Error(`Duplicate generated MCP tool: ${definition.name}`);
-    }
-    seenNames.add(definition.name);
-  }
-
-  return definitions;
 }
 
 export function registerMcpToolsFromCatalog(
   server: McpServer,
   context: McpRuntimeContext,
-) {
-  for (const tool of buildMcpToolDefinitions(context)) {
-    server.registerTool(
-      tool.name,
-      {
-        title: tool.title,
-        description: tool.description,
-        annotations: tool.annotations,
-        inputSchema: tool.inputSchema,
-      },
-      async (args) => {
-        try {
-          return await tool.execute(args);
-        } catch (error) {
-          const message = await getErrorMessage(error);
-          if (error instanceof Error && error.message === message) {
-            throw error;
-          }
-          throw new Error(message);
-        }
-      },
-    );
-  }
-  if (context.authType === "runtime") {
-    server.server.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: listMemexRuntimeMcpTools({
-        grantedScopes: context.enforceScopes
-          ? (context.grantedScopes ?? [])
-          : undefined,
-      }),
-    }));
-  }
+): Effect.Effect<void, unknown> {
+  return buildMcpToolDefinitions(context).pipe(
+    Effect.map((tools) => {
+      for (const tool of tools) {
+        server.registerTool(
+          tool.name,
+          {
+            title: tool.title,
+            description: tool.description,
+            annotations: tool.annotations,
+            inputSchema: tool.inputSchema,
+          },
+          async (args) => {
+            try {
+              return await tool.execute(args);
+            } catch (error) {
+              const message = await getErrorMessage(error);
+              if (error instanceof Error && error.message === message) {
+                throw error;
+              }
+              throw new Error(message);
+            }
+          },
+        );
+      }
+      if (context.authType === "runtime") {
+        server.server.setRequestHandler(ListToolsRequestSchema, async () => ({
+          tools: listMemexRuntimeMcpTools({
+            grantedScopes: context.enforceScopes
+              ? (context.grantedScopes ?? [])
+              : undefined,
+          }),
+        }));
+      }
+    }),
+  );
 }

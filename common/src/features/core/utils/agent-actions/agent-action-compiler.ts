@@ -1,17 +1,11 @@
 import { MEMEX_ACTION_CATALOG } from "./agent-action-catalog";
-import {
-  discoverMemexActionsFromCatalog,
-  toMemexActionCard,
-} from "./agent-action-discovery";
-import { MEMEX_MCP_GATEWAY_CATALOG } from "./agent-action-mcp-schemas";
+import { requireMemexActionInput } from "./agent-action-tree";
 import type {
-  DiscoverMemexActionsInput,
   ExecuteMemexActionInput,
-  MemexActionCard,
   MemexActionDefinition,
   MemexActionId,
-  MemexMcpExecutionToolName,
-  MemexMcpGatewayDefinition,
+  MemexActionSurface,
+  MemexMcpToolName,
 } from "@app/common/features/agent-actions/types";
 
 interface MemexActionExecutionRequest<TContext> {
@@ -28,31 +22,14 @@ export type MemexActionExecutorRegistry<TContext, TOutput> = Readonly<
   Partial<Record<MemexActionId, MemexActionExecutor<TContext, TOutput>>>
 >;
 
-interface MemexMcpActionContract extends MemexActionCard {
-  inputDescription: string;
-  outputDescription: string;
-}
-
-interface CompiledMemexMcpAction<
-  TContext,
-  TOutput,
-> extends MemexMcpActionContract {
-  definition: MemexActionDefinition;
-  card: MemexActionCard;
-  execute: MemexActionExecutor<TContext, TOutput>;
-}
-
 export interface CompiledMemexMcpTarget<TContext, TOutput> {
   target: string;
-  gateways: readonly MemexMcpGatewayDefinition[];
-  actions: readonly CompiledMemexMcpAction<TContext, TOutput>[];
-  listActions: () => readonly MemexMcpActionContract[];
-  discoverActions: (
-    input: Omit<DiscoverMemexActionsInput, "surface">,
-  ) => MemexActionCard[];
+  /** The actions that this target can execute. */
+  actions: readonly MemexActionDefinition[];
   executeAction: (
     request: ExecuteMemexActionInput & {
-      toolName: MemexMcpExecutionToolName;
+      toolName: MemexMcpToolName;
+      surface: MemexActionSurface;
     },
     context: TContext,
   ) => Promise<TOutput>;
@@ -90,86 +67,57 @@ export function compileMemexMcpTarget<TContext, TOutput>(
     throw new Error("Memex MCP target name is required");
   }
 
-  const actions = MEMEX_ACTION_CATALOG.flatMap((action) => {
+  const executorById = new Map<
+    string,
+    {
+      action: MemexActionDefinition;
+      execute: MemexActionExecutor<TContext, TOutput>;
+    }
+  >();
+  for (const action of MEMEX_ACTION_CATALOG) {
     if (
       action.bindings.mcp == null ||
       (action.targets != null && !action.targets.includes(target))
     ) {
-      return [];
+      continue;
     }
-
-    const executor = getRegisteredExecutor({
+    const execute = getRegisteredExecutor({
       actionId: action.id,
       executors: input.executors,
     });
-    if (!executor) {
-      return [];
+    if (execute) {
+      executorById.set(action.id, { action, execute });
     }
-
-    const card = toMemexActionCard(action, "mcp");
-    const contract = Object.freeze({
-      ...card,
-      inputDescription: card.inputSummary,
-      outputDescription: action.outputDescription ?? action.description,
-    });
-    return [
-      Object.freeze({
-        ...contract,
-        definition: action,
-        card,
-        execute: executor,
-      }),
-    ];
-  });
-  const actionById = new Map(actions.map((action) => [action.id, action]));
-  const actionDefinitions = actions.map((action) => action.definition);
-  const actionContracts = Object.freeze(
-    actions.map(
-      ({ definition: _definition, card: _card, execute: _execute, ...rest }) =>
-        Object.freeze(rest),
-    ),
-  );
+  }
 
   return Object.freeze({
     target,
-    gateways: MEMEX_MCP_GATEWAY_CATALOG.filter(
-      (gateway) =>
-        gateway.id === "discover_actions" ||
-        actions.some((action) => action.name === gateway.name),
+    actions: Object.freeze(
+      [...executorById.values()].map(({ action }) => action),
     ),
-    actions: Object.freeze(actions),
-    listActions: () => actionContracts,
-    discoverActions: (
-      discoveryInput: Omit<DiscoverMemexActionsInput, "surface">,
-    ) =>
-      discoverMemexActionsFromCatalog(
-        { ...discoveryInput, surface: "mcp" },
-        actionDefinitions,
-      ),
     executeAction: async (
       request: ExecuteMemexActionInput & {
-        toolName: MemexMcpExecutionToolName;
+        toolName: MemexMcpToolName;
+        surface: MemexActionSurface;
       },
       context: TContext,
     ) => {
-      const action = actionById.get(request.actionId);
-      if (!action) {
+      const compiled = executorById.get(request.actionId);
+      if (!compiled) {
         throw new Error(
           `Memex action ${request.actionId} has no executor for target ${target}`,
         );
       }
-
-      if (request.toolName !== action.name) {
+      const { action, execute } = compiled;
+      const requiredTool = action.api.mcpToolName;
+      if (request.toolName !== requiredTool) {
         throw new Error(
-          `Action ${action.id} requires ${action.name}; it cannot run through ${request.toolName}`,
+          `${action.id} runs through the ${requiredTool} tool, not ${request.toolName}. Call ${requiredTool} with the same path and input.`,
         );
       }
+      requireMemexActionInput(action, request.input, request.surface);
 
-      return action.execute({
-        action: action.definition,
-        input: request.input,
-        context,
-      });
+      return execute({ action, input: request.input, context });
     },
   });
 }

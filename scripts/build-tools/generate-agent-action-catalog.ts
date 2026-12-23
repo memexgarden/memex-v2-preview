@@ -2,18 +2,16 @@ import { writeFile } from "node:fs/promises";
 import { format } from "prettier";
 import { MEMEX_ACTION_CATALOG } from "../../common/src/features/core/utils/agent-actions/agent-action-catalog";
 
+import {
+  getMemexActionSection,
+  getMemexActionSectionId,
+} from "../../common/src/features/core/utils/agent-actions/agent-action-tree";
+import { MEMEX_ACTION_TREE_ENTRIES } from "../../common/src/features/core/utils/agent-actions/agent-action-tree-entries";
+
 const outputPath = new URL(
   "../../docs/for-agents/action-catalog.mdx",
   import.meta.url,
 );
-
-function formatBindings(
-  bindings: (typeof MEMEX_ACTION_CATALOG)[number]["bindings"],
-): string {
-  return Object.entries(bindings)
-    .map(([surface, name]) => `${surface}: \`${name}\``)
-    .join("<br />");
-}
 
 function formatApproval(
   approval: (typeof MEMEX_ACTION_CATALOG)[number]["approval"],
@@ -29,7 +27,7 @@ function formatApproval(
 const escapeCell = (text: string) => text.replaceAll("|", "\\|");
 
 const formatRow = (action: (typeof MEMEX_ACTION_CATALOG)[number]) =>
-  `| \`${action.id}\` | ${escapeCell(action.title)} | ${escapeCell(action.inputSummary)} | ${formatBindings(action.bindings)} | ${action.effect} | ${formatApproval(action.approval)} |`;
+  `| \`${action.id}\` | ${escapeCell(action.title)} | ${escapeCell(action.inputSummary)} | \`${action.api.mcpToolName}\` | ${MEMEX_ACTION_TREE_ENTRIES[action.id].external ? "yes" : "no"} | ${action.effect} | ${formatApproval(action.approval)} |`;
 
 // One table per action group: Prettier pads every row of a table to its widest
 // cell, so one long row in a single table grows the whole page.
@@ -38,50 +36,52 @@ const actionGroups = new Map<
   Array<(typeof MEMEX_ACTION_CATALOG)[number]>
 >();
 for (const action of MEMEX_ACTION_CATALOG) {
-  const group = action.id.split(".")[0] ?? action.id;
+  const group = getMemexActionSectionId(action.id);
   actionGroups.set(group, [...(actionGroups.get(group) ?? []), action]);
 }
 const actionTables = [...actionGroups]
   .map(
     ([group, actions]) => `### ${group}
 
-| Action ID | Purpose | Input | Runtime binding | Effect | Approval |
-| --- | --- | --- | --- | --- | --- |
+${getMemexActionSection(actions[0].id).description}
+
+| Path | Purpose | Input | Tool | MCP clients | Effect | Approval |
+| --- | --- | --- | --- | --- | --- | --- |
 ${actions.map(formatRow).join("\n")}`,
   )
   .join("\n\n");
 
 const contents = `---
 title: 'Action catalog'
-description: 'Discover the permitted Memex actions for a user request'
+description: 'The Memex actions, their paths and their inputs'
 icon: 'list-check'
 ---
 
-Memex actions have one shared contract across the in-product agent, MCP, and API documentation. The contract records an action’s stable ID, compact purpose, required scope, effect level, approval requirement, and runtime bindings.
+Memex actions have one shared contract across the in-product agent, MCP, and API documentation. The contract records an action’s path, purpose, required scope, effect level, and approval requirement. The path is also the action ID in the REST API.
 
-The MCP server derives its complete tool manifest from this catalogue. Named compatibility tools take their names, descriptions, input schemas, ordering, scopes, and canonical action IDs from the matching catalogue entry; backend runtime adapters provide only dependency-bound execution and response shaping. Do not add per-tool registrations to the MCP server bootstrap.
+The \`read\` and \`write\` tools of the MCP server take their descriptions, sections, and actions from this catalogue. Do not add per-tool registrations to the MCP server bootstrap.
 
-Do not assume a listed capability is available to every connected agent. The server resolves the caller’s scopes before returning actions, and it remains the authorization authority when an action is invoked.
+Do not assume a listed capability is available to every connected agent. The server resolves the caller’s scopes before listing actions, and it remains the authorization authority when an action is invoked.
 
-## Discover only what is relevant
+## Look around, then run
 
-External MCP clients call \`discover_actions\` with no input to list the purposes open to the user, then call it again with one \`purpose\` to get its action cards. Agent threads, agent runs, settings, themes, and profile actions are not available to them, and the \`sharing\` purpose needs the matching feature flag.
+Call \`read\` with no arguments for the sections, with the path of a section for its actions, and with the path of an action for its details. Send \`input\` as well to run the action with the tool that the table names. If you know the path, one call is enough. Clients other than the Memex agent can use only the actions with "yes" under "MCP clients", and the \`sharing\` section needs the matching feature flag.
 
 \`\`\`json
 {
     "jsonrpc": "2.0",
-    "id": "discover-1",
+    "id": "list-1",
     "method": "tools/call",
     "params": {
-        "name": "discover_actions",
+        "name": "read",
         "arguments": {
-            "purpose": "search_library"
+            "path": "library"
         }
     }
 }
 \`\`\`
 
-REST clients can make the equivalent authenticated request to \`POST https://memex.garden/api/actions/discover\` with \`{ "request": "..." }\`. Its cards use the API binding and report the scope required for invocation.
+REST clients can make the equivalent authenticated request to \`POST https://memex.garden/api/actions/discover\` with \`{ "request": "..." }\` and run an action with \`POST /execute-action\`. Its cards use the API binding and report the scope required for invocation.
 
 ## Current actions
 
@@ -93,7 +93,7 @@ ${actionTables}
 - Write and external actions require \`api:write\`; their action contract also marks whether the Memex agent must create an in-product approval proposal.
 - The catalogue helps an agent choose tools. It never grants permission and does not replace server-side authorization.
 
-The in-product agent uses the same catalogue before each run to register only the small set of typed tools relevant to its workflow and request. This keeps normal chat turns from carrying unrelated tool schemas.
+The in-product agent uses the same two tools. It cannot run an action that needs approval.
 `;
 
 await writeFile(

@@ -64,15 +64,6 @@ export function getMemexAction(actionId: MemexActionId): MemexActionDefinition {
   return action;
 }
 
-export function getMemexActionByBinding(params: {
-  surface: MemexActionSurface;
-  name: string;
-}): MemexActionDefinition | undefined {
-  return MEMEX_ACTION_CATALOG.find(
-    (action) => action.bindings[params.surface] === params.name,
-  );
-}
-
 export function getMemexActionApprovalMode(
   action: MemexActionDefinition,
   surface: MemexActionSurface,
@@ -93,7 +84,7 @@ export function toMemexActionCard(
 
   return {
     id: action.id,
-    name: surface === "mcp" ? action.api.mcpToolName : binding,
+    name: binding,
     description: action.description,
     inputSummary:
       action.inputSummaryBySurface?.[surface] ?? action.inputSummary,
@@ -106,33 +97,24 @@ export function toMemexActionCard(
 export function discoverMemexActions(
   input: DiscoverMemexActionsInput,
 ): MemexActionCard[] {
-  return discoverMemexActionsFromCatalog(input, MEMEX_ACTION_CATALOG);
-}
-
-export function discoverMemexActionsFromCatalog(
-  input: DiscoverMemexActionsInput,
-  catalog: readonly MemexActionDefinition[],
-): MemexActionCard[] {
   const requestTerms = getRequestTerms(input.request);
   const maxActions = Math.max(
     1,
     Math.min(input.maxActions ?? DEFAULT_MAX_ACTIONS, 8),
   );
 
-  const availableActions = catalog
-    .filter(
-      (action) =>
-        action.discoverable !== false &&
-        isAvailableOnSurface(action, input.surface) &&
-        hasRequiredScopes(action, input.grantedScopes),
-    )
-    .map((action) => ({
+  const availableActions = MEMEX_ACTION_CATALOG.filter(
+    (action) =>
+      action.discoverable !== false &&
+      isAvailableOnSurface(action, input.surface) &&
+      hasRequiredScopes(action, input.grantedScopes),
+  ).map((action) => ({
+    action,
+    score: getScore({
       action,
-      score: getScore({
-        action,
-        requestTerms,
-      }),
-    }));
+      requestTerms,
+    }),
+  }));
 
   const actions = availableActions.some(({ score }) => score > 0)
     ? availableActions.filter(({ score }) => score > 0)

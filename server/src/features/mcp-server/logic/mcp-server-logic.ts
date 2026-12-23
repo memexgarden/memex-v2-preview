@@ -3,10 +3,6 @@ import { Effect } from "effect";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import {
-  getMemexAction,
-  getMemexActionByBinding,
-} from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
 import { MEMEX_MCP_SERVER_INSTRUCTIONS } from "@app/common/features/core/utils/agent-actions/agent-action-mcp-runtime-tools";
 import { MEMEX_MCP_SERVER_INFO } from "@app/common/features/agent-actions/types";
 import {
@@ -50,6 +46,7 @@ import {
 } from "../utils/oauth-request-paths";
 import { handleTokenRevocation } from "../utils/oauth-token-revocation";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { getChargedMcpToolCall } from "../utils/mcp-charged-call";
 import { registerMemexApp } from "../utils/register-memex-app";
 import { registerMcpToolsFromCatalog } from "../utils/register-tools-from-catalog";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
@@ -135,72 +132,6 @@ function resolveSourceProtocolVersion(
   return AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION;
 }
 
-function getRequiredMcpScopeForTool(
-  toolName?: string,
-  actionId?: string,
-): string | null {
-  if (toolName === "open_memex" || toolName === "search_memex_mentions") {
-    return "api:read";
-  }
-
-  if ((toolName === "read_action" || toolName === "write_action") && actionId) {
-    try {
-      const action = getMemexAction(actionId as never);
-      return action.bindings.mcp ? (action.requiredScopes[0] ?? null) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  if (toolName === "read_action" || toolName === "write_action") {
-    return null;
-  }
-
-  const registeredAction = getMemexActionByBinding({
-    surface: "mcp",
-    name: toolName ?? "",
-  });
-  return registeredAction?.requiredScopes[0] ?? null;
-}
-
-function extractMcpToolCallInfo(parsedBody: unknown): {
-  isToolCall: boolean;
-  toolName?: string;
-  actionId?: string;
-} {
-  const requests = Array.isArray(parsedBody) ? parsedBody : [parsedBody];
-
-  for (const request of requests) {
-    if (!request || typeof request !== "object") {
-      continue;
-    }
-
-    const record = request as {
-      method?: unknown;
-      params?: {
-        name?: unknown;
-        arguments?: { actionId?: unknown };
-      };
-    };
-
-    if (record.method === "tools/call") {
-      return {
-        isToolCall: true,
-        toolName:
-          typeof record.params?.name === "string"
-            ? record.params.name
-            : undefined,
-        actionId:
-          typeof record.params?.arguments?.actionId === "string"
-            ? record.params.arguments.actionId
-            : undefined,
-      };
-    }
-  }
-
-  return { isToolCall: false };
-}
-
 function chargeMcpApiRequestEffect(params: {
   deps: FunctionHandlerDeps;
   userId: string;
@@ -209,24 +140,11 @@ function chargeMcpApiRequestEffect(params: {
   grantedScopes?: string[] | null;
 }): Effect.Effect<Response | null, unknown> {
   return Effect.gen(function* () {
-    const toolCallInfo = extractMcpToolCallInfo(params.parsedBody);
-    if (!toolCallInfo.isToolCall) {
+    const chargedCall = getChargedMcpToolCall(params.parsedBody);
+    if (!chargedCall) {
       return null;
     }
-
-    const requiredScope = getRequiredMcpScopeForTool(
-      toolCallInfo.toolName,
-      toolCallInfo.actionId,
-    );
-
-    // Buying credits must work when the balance is empty.
-    if (
-      requiredScope == null ||
-      (toolCallInfo.toolName === "write_action" &&
-        toolCallInfo.actionId === "billing.checkout")
-    ) {
-      return null;
-    }
+    const { requiredScope } = chargedCall;
 
     if (
       params.authType === "oauth" &&
@@ -243,7 +161,7 @@ function chargeMcpApiRequestEffect(params: {
           action: "mcp_api_request",
           details: {
             source: "mcp-server",
-            toolName: toolCallInfo.toolName,
+            toolName: chargedCall.toolName,
           },
         }),
       catch: (error) => error,
@@ -415,17 +333,19 @@ async function executeMcpServer(
     enableJsonResponse: true,
   });
 
-  registerMcpToolsFromCatalog(server, {
-    userDeps,
-    enforceScopes:
-      authentication.authType === "oauth" ||
-      authentication.authType === "runtime",
-    grantedScopes: authentication.grantedScopes ?? undefined,
-    authType: authentication.authType,
-    oauthClientId: authentication.clientId,
-    runtimeExecutionId: authentication.runtimeExecutionId,
-    sourceProtocolVersion,
-  });
+  await runBoundaryEffect(
+    registerMcpToolsFromCatalog(server, {
+      userDeps,
+      enforceScopes:
+        authentication.authType === "oauth" ||
+        authentication.authType === "runtime",
+      grantedScopes: authentication.grantedScopes ?? undefined,
+      authType: authentication.authType,
+      oauthClientId: authentication.clientId,
+      runtimeExecutionId: authentication.runtimeExecutionId,
+      sourceProtocolVersion,
+    }),
+  );
   registerMemexApp(server, {
     userDeps,
     enforceScopes:

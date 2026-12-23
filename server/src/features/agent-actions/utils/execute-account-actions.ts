@@ -22,7 +22,7 @@ const ACCOUNT_ACTION_IDS = new Set<MemexActionId>([
   "settings.update",
   "settings.update_blocklist",
   "billing.checkout",
-  "content.get",
+  "library.get_content",
   "account.create_api_key",
 ]);
 
@@ -97,7 +97,7 @@ function executeAccountAction({
           },
         }),
       ).pipe(Effect.uninterruptible);
-    case "content.get":
+    case "library.get_content":
       return tryPromise(() =>
         invoke({
           deps,

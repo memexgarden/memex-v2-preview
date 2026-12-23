@@ -488,7 +488,7 @@ export class AgentPluginSetupLogic extends Logic<
         taskKind: "chat",
         input: {
           type: "text",
-          text: "Set up this Grok cloud agent for Memex. Verify the attached Memex MCP by calling discover_actions for searching saved knowledge, saving or indexing a public URL, and retrieving data for an exact URL. Confirm those actions are available and report what was configured.",
+          text: "Set up this Grok cloud agent for Memex. Verify the attached Memex MCP by calling its read tool with the path library, and check the actions for searching saved knowledge, saving or indexing a public URL, and retrieving data for an exact URL. Confirm those actions are available and report what was configured.",
         },
         instructionProfile: {
           id: "memex_agent_plugin_install",

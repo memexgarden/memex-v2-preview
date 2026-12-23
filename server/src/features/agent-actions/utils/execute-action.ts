@@ -403,7 +403,7 @@ export async function executeActionWorkflow(
       return complete(
         await invoke({ deps, name: "save-content-entity", input }),
       );
-    case "annotations.create":
+    case "notes.create":
       return complete(
         await invoke({
           deps,
@@ -411,7 +411,7 @@ export async function executeActionWorkflow(
           input: buildCreateAnnotationSaveInput(input),
         }),
       );
-    case "annotations.list_for_content": {
+    case "notes.list_for_content": {
       const references = await getContentReferences({ deps, input });
       const contentEntities = Array.isArray(references.contentEntities)
         ? references.contentEntities

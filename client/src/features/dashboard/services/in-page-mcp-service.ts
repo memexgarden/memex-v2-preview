@@ -1,6 +1,6 @@
 import type {
   ExecuteMemexActionOutput,
-  MemexActionId,
+  MemexMcpToolName,
 } from "@app/common/features/agent-actions/types";
 import {
   toWebMcpToolResult,
@@ -64,12 +64,12 @@ export class InPageMcpService implements InPageMcpServiceInterface {
     let target: ReturnType<InPageMcpService["compileTarget"]> | undefined;
     const getTarget = () => (target ??= this.compileTarget());
     const getToolDefinitions = async () =>
-      (await getTarget()).gateways.map((gateway) => ({
-        name: gateway.name,
-        title: gateway.title,
-        description: gateway.description,
-        annotations: gateway.annotations,
-        inputSchema: gateway.jsonSchema,
+      (await getTarget()).tools.map((tool) => ({
+        name: tool.name,
+        title: tool.title,
+        description: tool.description,
+        annotations: tool.annotations,
+        inputSchema: tool.jsonSchema,
       }));
 
     const callTool = async (
@@ -77,35 +77,12 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       args: Record<string, unknown>,
     ): Promise<WebMcpToolResult> => {
       const target = await getTarget();
-      if (name === "discover_actions") {
-        const request = typeof args.request === "string" ? args.request : "";
-        const maxActions =
-          typeof args.maxActions === "number" ? args.maxActions : undefined;
-        return toWebMcpToolResult({
-          actions: target.discoverActions({
-            request,
-            maxActions,
-          }),
-        });
+      if (name !== "read" && name !== "write") {
+        throw new Error(`Unknown dashboard MCP tool: ${name}`);
       }
-
-      if (name === "read_action" || name === "write_action") {
-        if (typeof args.actionId !== "string") {
-          throw new Error(`${name} requires actionId`);
-        }
-        return toWebMcpToolResult(
-          await target.executeAction(
-            {
-              toolName: name,
-              actionId: args.actionId as MemexActionId,
-              input: asRecord(args.input),
-            },
-            this.deps.handlers,
-          ),
-        );
-      }
-
-      throw new Error(`Unknown dashboard MCP tool: ${name}`);
+      return toWebMcpToolResult(
+        await target.call(name, args, this.deps.handlers),
+      );
     };
 
     const request = async (
@@ -189,9 +166,16 @@ export class InPageMcpService implements InPageMcpServiceInterface {
   }
 
   private async compileTarget() {
-    const { compileMemexMcpTarget } =
-      await import("@app/common/features/core/utils/agent-actions/agent-action-compiler");
-    return compileMemexMcpTarget<
+    const [
+      { compileMemexMcpTarget },
+      { buildMemexMcpTools },
+      { resolveMemexActionCall },
+    ] = await Promise.all([
+      import("@app/common/features/core/utils/agent-actions/agent-action-compiler"),
+      import("@app/common/features/core/utils/agent-actions/agent-action-mcp-tools"),
+      import("@app/common/features/core/utils/agent-actions/agent-action-tree"),
+    ]);
+    const target = compileMemexMcpTarget<
       DashboardInPageMcpHandlers,
       ExecuteMemexActionOutput
     >({
@@ -219,6 +203,23 @@ export class InPageMcpService implements InPageMcpServiceInterface {
         }),
       },
     });
+    const view = { actions: target.actions, surface: "mcp" as const };
+    return {
+      tools: buildMemexMcpTools(view),
+      call: async (
+        toolName: MemexMcpToolName,
+        args: Record<string, unknown>,
+        handlers: DashboardInPageMcpHandlers,
+      ): Promise<unknown> => {
+        const call = resolveMemexActionCall(args, view);
+        if (call.kind === "answer") return call.answer;
+        const { action, input } = call;
+        return target.executeAction(
+          { toolName, actionId: action.id, input, surface: view.surface },
+          handlers,
+        );
+      },
+    };
   }
 
   unmount(): void {
