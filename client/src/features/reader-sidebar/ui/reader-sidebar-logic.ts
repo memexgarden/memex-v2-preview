@@ -438,17 +438,14 @@ export class ReaderSidebarLogic extends Logic<
   };
 
   addTranscriptSegmentsAsReferences = async (segments: TranscriptSegment[]) => {
-    let caughtError: unknown;
-    let hasError = false;
-    await this.executeTask("addReferences", () =>
+    // Rule W: each request finishes, also while an earlier one still runs.
+    const addReferences = Effect.runPromise(
       addTranscriptSegmentsAsReferencesEffect({
         segments,
         transcript: this.state.transcript ?? [],
         globalLogic: this.deps.globalLogic,
         events: this.currentInputs.events,
-        onError: (error) => {
-          hasError = true;
-          caughtError = error;
+        onError: (error) =>
           this.deps.api.background.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -456,13 +453,13 @@ export class ReaderSidebarLogic extends Logic<
               context: "reader-sidebar:add-references",
               errorClass: "yellow",
             },
-          });
-        },
+          }),
       }),
     );
-    if (hasError) {
-      throw caughtError;
-    }
+    await this.executeTask("addReferences", () =>
+      Effect.tryPromise({ try: () => addReferences, catch: (error) => error }),
+    );
+    await addReferences;
   };
 
   jumpToCurrentTime = () => {

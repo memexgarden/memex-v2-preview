@@ -182,6 +182,24 @@ describe("ReaderSidebarLogic Effect reads and Rule W writes", () => {
     expect(written[0]).toContain(YOUTUBE_TRANSCRIPT[0].text);
   });
 
+  it("adds each reference when a second request starts during the first", async () => {
+    const sidebar = await openReader();
+    sidebar.callFunction.mockResolvedValue(youtubeResult(YOUTUBE_TRANSCRIPT));
+    await sidebar.logic.initialize();
+    const [first, second] = sidebar.logic.state.transcript!;
+
+    await Promise.all([
+      sidebar.logic.addTranscriptSegmentsAsReferences([first]),
+      sidebar.logic.addTranscriptSegmentsAsReferences([second]),
+    ]);
+
+    const texts = Object.values(sidebar.globalState.contentEntities).map(
+      (entity) => ("text" in entity ? entity.text : null),
+    );
+    expect(texts).toEqual(expect.arrayContaining([first.text, second.text]));
+    expect(sidebar.eventsOfType("editorCommandRequested")).toHaveLength(2);
+  });
+
   it.each(["close", "switch"])(
     "discards a pending seek on %s",
     async (action) => {
