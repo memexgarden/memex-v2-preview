@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   AiExecution,
@@ -11,8 +12,14 @@ import type {
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
 import { isProviderRuntimeEnabled } from "@/features/core/utils/api-url";
-import { sleep } from "@/features/core/utils/sleep";
 import { AiRuntimeConfigurationError } from "../utils/ai-runtime-configuration-error";
+import {
+  assertOk,
+  assertOkEffect,
+  readNdjsonStream,
+  runAiRuntimeEffect,
+  sleepWithSignalEffect,
+} from "../utils/ai-runtime-http";
 import type {
   AiRuntimeApprovalDecisionInput,
   AiRuntimeClientOptions,
@@ -47,78 +54,6 @@ function getAuthHeaders(
   return { Authorization: `Bearer ${accessToken}` };
 }
 
-async function assertOk(response: Response): Promise<void> {
-  if (response.ok) return;
-
-  let body = "";
-  try {
-    body = await response.text();
-  } catch {
-    // Keep the transport error useful when the response body is unreadable.
-  }
-
-  // The runtime answers errors as { error, code }; keep its message and code.
-  let parsed: { error?: unknown; code?: unknown } | null = null;
-  try {
-    parsed = JSON.parse(body) as { error?: unknown; code?: unknown };
-  } catch {
-    // Not JSON: the raw body goes into the message below.
-  }
-  const error: Error & { errorCode?: string } = new Error(
-    typeof parsed?.error === "string" && parsed.error.trim()
-      ? parsed.error
-      : `Provider runtime returned ${response.status}${
-          body.trim() ? `: ${body.trim()}` : ""
-        }`,
-  );
-  if (typeof parsed?.code === "string") {
-    // An unusable provider connection needs the user to reconnect it.
-    error.errorCode =
-      parsed.code === "connection_unavailable"
-        ? "authentication_required"
-        : parsed.code;
-  }
-  throw error;
-}
-
-async function* readNdjsonStream<T>(
-  response: Response,
-): AsyncGenerator<T, void, void> {
-  if (!response.body) return;
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let shouldCancel = false;
-
-  try {
-    while (true) {
-      shouldCancel = false;
-      const { done, value } = await reader.read();
-      if (done) break;
-      shouldCancel = true;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed) yield JSON.parse(trimmed) as T;
-      }
-    }
-
-    const trailing = buffer.trim();
-    if (trailing) yield JSON.parse(trailing) as T;
-  } finally {
-    try {
-      if (shouldCancel) await reader.cancel();
-    } finally {
-      reader.releaseLock();
-    }
-  }
-}
-
 export class AiRuntimeClientService implements AiRuntimeServiceInterface {
   private readonly baseUrl?: string;
   private readonly fetchImpl: typeof fetch;
@@ -130,34 +65,84 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     this.fetchImpl = deps.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
-  private async fetchAuthorized(
+  private fetchAuthorizedEffect(
+    input: RequestInfo | URL,
+    init: RequestInit,
+  ): Effect.Effect<Response, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const request = (accessToken: string | undefined) =>
+        Effect.gen({ self: this }, function* () {
+          const authHeaders = yield* Effect.try({
+            try: () => getAuthHeaders(accessToken),
+            catch: (error) => error,
+          });
+          return yield* Effect.tryPromise({
+            try: () =>
+              this.fetchImpl(input, {
+                ...init,
+                headers: {
+                  ...init.headers,
+                  ...authHeaders,
+                },
+              }),
+            catch: (error) => error,
+          });
+        });
+
+      const accessToken = yield* Effect.tryPromise({
+        try: () => this.deps.getAccessToken(),
+        catch: (error) => error,
+      });
+      const response = yield* request(accessToken);
+      if (response.status !== 401 || !this.deps.refreshAccessToken) {
+        return response;
+      }
+
+      const refreshAccessToken = this.deps.refreshAccessToken;
+      const refreshedToken = yield* Effect.tryPromise({
+        try: () => refreshAccessToken(),
+        catch: (error) => error,
+      });
+      return yield* request(refreshedToken);
+    });
+  }
+
+  private jsonRequestEffect<T>(
+    path: string,
+    init: RequestInit,
+  ): Effect.Effect<T, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const baseUrl = yield* Effect.try({
+        try: () => this.getBaseUrl(),
+        catch: (error) => error,
+      });
+      const response = yield* this.fetchAuthorizedEffect(
+        `${baseUrl}${path}`,
+        init,
+      );
+      yield* assertOkEffect(response);
+      return yield* Effect.tryPromise({
+        try: () => response.json() as Promise<T>,
+        catch: (error) => error,
+      });
+    });
+  }
+
+  private fetchAuthorized(
     input: RequestInfo | URL,
     init: RequestInit,
   ): Promise<Response> {
-    const request = (accessToken: string | undefined) =>
-      this.fetchImpl(input, {
-        ...init,
-        headers: {
-          ...init.headers,
-          ...getAuthHeaders(accessToken),
-        },
-      });
-
-    const response = await request(await this.deps.getAccessToken());
-    if (response.status !== 401 || !this.deps.refreshAccessToken) {
-      return response;
-    }
-
-    return request(await this.deps.refreshAccessToken());
+    return runAiRuntimeEffect(
+      this.fetchAuthorizedEffect(input, init),
+      init.signal ?? undefined,
+    );
   }
 
-  private async jsonRequest<T>(path: string, init: RequestInit): Promise<T> {
-    const response = await this.fetchAuthorized(
-      `${this.getBaseUrl()}${path}`,
-      init,
+  private jsonRequest<T>(path: string, init: RequestInit): Promise<T> {
+    return runAiRuntimeEffect(
+      this.jsonRequestEffect<T>(path, init),
+      init.signal ?? undefined,
     );
-    await assertOk(response);
-    return (await response.json()) as T;
   }
 
   private getBaseUrl(): string {
@@ -172,61 +157,119 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     return this.baseUrl;
   }
 
-  async listConnections(
-    options: AiRuntimeClientOptions = {},
-  ): Promise<AiRuntimeConnection[]> {
-    if (!isProviderRuntimeEnabled()) {
-      return [];
-    }
-    const body = await this.jsonRequest<{
-      connections?: AiRuntimeConnection[];
-    }>("/connections", { method: "GET", signal: options.signal });
-    return body.connections ?? [];
+  private listConnectionsEffect(
+    signal?: AbortSignal,
+  ): Effect.Effect<AiRuntimeConnection[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!isProviderRuntimeEnabled()) {
+        return [];
+      }
+      const body = yield* this.jsonRequestEffect<{
+        connections?: AiRuntimeConnection[];
+      }>("/connections", { method: "GET", signal });
+      return body.connections ?? [];
+    });
   }
 
-  async listConnectionModels(
+  listConnections(
+    options: AiRuntimeClientOptions = {},
+  ): Promise<AiRuntimeConnection[]> {
+    return runAiRuntimeEffect(
+      this.listConnectionsEffect(options.signal),
+      options.signal,
+    );
+  }
+
+  private listConnectionModelsEffect(
+    connectionId: string,
+    callerSignal?: AbortSignal,
+  ): Effect.Effect<AiRuntimeModel[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!isProviderRuntimeEnabled()) {
+        return [];
+      }
+      const timeoutMs = 45_000;
+      const deadline = Date.now() + timeoutMs;
+      const timeoutController = new AbortController();
+      const timeoutId = setTimeout(() => {
+        timeoutController.abort(
+          new DOMException("The operation timed out.", "TimeoutError"),
+        );
+      }, timeoutMs);
+      const lifetime = callerSignal ? new AbortController() : undefined;
+      const signal =
+        callerSignal && lifetime
+          ? combineSignals(
+              callerSignal,
+              timeoutController.signal,
+              lifetime.signal,
+            )
+          : timeoutController.signal;
+
+      return yield* Effect.gen({ self: this }, function* () {
+        for (;;) {
+          if (signal.aborted) {
+            return yield* Effect.fail(signal.reason);
+          }
+          const baseUrl = yield* Effect.try({
+            try: () => this.getBaseUrl(),
+            catch: (error) => error,
+          });
+          const response = yield* this.fetchAuthorizedEffect(
+            `${baseUrl}/connections/${encodeURIComponent(connectionId)}/models`,
+            { method: "GET", signal },
+          );
+          if (response.status === 503) {
+            const body = yield* Effect.tryPromise({
+              try: () =>
+                response
+                  .clone()
+                  .json()
+                  .catch(() => null),
+              catch: (error) => error,
+            });
+            if (body?.code === "model_catalog_refreshing") {
+              const seconds = Number(response.headers.get("Retry-After") ?? 30);
+              const retryAt = Math.min(
+                deadline,
+                Date.now() +
+                  (Number.isFinite(seconds) && seconds > 0 ? seconds : 30) *
+                    1000,
+              );
+              const waitMs = Math.max(0, retryAt - Date.now());
+              if (waitMs > 0) {
+                yield* sleepWithSignalEffect(waitMs, signal);
+              }
+              continue;
+            }
+          }
+          yield* assertOkEffect(response);
+          const body = yield* Effect.tryPromise({
+            try: () =>
+              response.json() as Promise<{ models?: AiRuntimeModel[] }>,
+            catch: (error) => error,
+          });
+          return body.models ?? [];
+        }
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            clearTimeout(timeoutId);
+            lifetime?.abort();
+          }),
+        ),
+      );
+    });
+  }
+
+  listConnectionModels(
     connectionId: string,
     options: AiRuntimeClientOptions = {},
   ): Promise<AiRuntimeModel[]> {
-    if (!isProviderRuntimeEnabled()) {
-      return [];
-    }
-    const deadline = Date.now() + 45_000;
-    const timeout = AbortSignal.timeout(45_000);
-    const signal = options.signal
-      ? combineSignals(options.signal, timeout)
-      : timeout;
-    for (;;) {
-      signal.throwIfAborted();
-      const response = await this.fetchAuthorized(
-        `${this.getBaseUrl()}/connections/${encodeURIComponent(connectionId)}/models`,
-        { method: "GET", signal },
-      );
-      if (response.status === 503) {
-        const body = await response
-          .clone()
-          .json()
-          .catch(() => null);
-        if (body?.code === "model_catalog_refreshing") {
-          const seconds = Number(response.headers.get("Retry-After") ?? 30);
-          const retryAt = Math.min(
-            deadline,
-            Date.now() +
-              (Number.isFinite(seconds) && seconds > 0 ? seconds : 30) * 1000,
-          );
-          while (Date.now() < retryAt) {
-            signal.throwIfAborted();
-            await sleep(Math.min(250, retryAt - Date.now()));
-          }
-          continue;
-        }
-      }
-      await assertOk(response);
-      const body = (await response.json()) as {
-        models?: AiRuntimeModel[];
-      };
-      return body.models ?? [];
-    }
+    return runAiRuntimeEffect(
+      this.listConnectionModelsEffect(connectionId, options.signal),
+      options.signal,
+    );
   }
 
   /** Rediscovers the connection's models from its provider and stores them. */
@@ -271,36 +314,59 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     return body.ceremony;
   }
 
-  async getSubscription(
+  private getSubscriptionEffect(
     ceremonyId: string,
-    options: AiRuntimeClientOptions = {},
-  ): Promise<AiRuntimeSubscriptionCeremony> {
-    const body = await this.jsonRequest<{
+    signal?: AbortSignal,
+  ): Effect.Effect<AiRuntimeSubscriptionCeremony, unknown> {
+    return this.jsonRequestEffect<{
       ceremony: AiRuntimeSubscriptionCeremony;
     }>(`/connections/subscription/${encodeURIComponent(ceremonyId)}`, {
       method: "GET",
-      signal: options.signal,
+      signal,
       headers: { Accept: "application/json" },
-    });
-    return body.ceremony;
+    }).pipe(Effect.map((body) => body.ceremony));
   }
 
-  async streamSubscription(
+  getSubscription(
+    ceremonyId: string,
+    options: AiRuntimeClientOptions = {},
+  ): Promise<AiRuntimeSubscriptionCeremony> {
+    return runAiRuntimeEffect(
+      this.getSubscriptionEffect(ceremonyId, options.signal),
+      options.signal,
+    );
+  }
+
+  private streamSubscriptionEffect(
+    ceremonyId: string,
+    signal?: AbortSignal,
+  ): Effect.Effect<AsyncIterable<AiRuntimeSubscriptionCeremony>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const baseUrl = yield* Effect.try({
+        try: () => this.getBaseUrl(),
+        catch: (error) => error,
+      });
+      const response = yield* this.fetchAuthorizedEffect(
+        `${baseUrl}/connections/subscription/${encodeURIComponent(ceremonyId)}`,
+        {
+          method: "GET",
+          signal,
+          headers: { Accept: "application/x-ndjson" },
+        },
+      );
+      yield* assertOkEffect(response);
+      return readNdjsonStream<AiRuntimeSubscriptionCeremony>(response, signal);
+    });
+  }
+
+  streamSubscription(
     ceremonyId: string,
     options: AiRuntimeClientOptions = {},
   ): Promise<AsyncIterable<AiRuntimeSubscriptionCeremony>> {
-    const response = await this.fetchAuthorized(
-      `${this.getBaseUrl()}/connections/subscription/${encodeURIComponent(
-        ceremonyId,
-      )}`,
-      {
-        method: "GET",
-        signal: options.signal,
-        headers: { Accept: "application/x-ndjson" },
-      },
+    return runAiRuntimeEffect(
+      this.streamSubscriptionEffect(ceremonyId, options.signal),
+      options.signal,
     );
-    await assertOk(response);
-    return readNdjsonStream<AiRuntimeSubscriptionCeremony>(response);
   }
 
   async submitSubscriptionCode(
@@ -405,37 +471,60 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     return body.execution;
   }
 
-  async getExecution(
+  private getExecutionEffect(
+    executionId: string,
+    signal?: AbortSignal,
+  ): Effect.Effect<AiExecution, unknown> {
+    return this.jsonRequestEffect<{ execution: AiExecution }>(
+      `/executions/${encodeURIComponent(executionId)}`,
+      { method: "GET", signal },
+    ).pipe(Effect.map((body) => body.execution));
+  }
+
+  getExecution(
     executionId: string,
     options: AiRuntimeClientOptions = {},
   ): Promise<AiExecution> {
-    const body = await this.jsonRequest<{ execution: AiExecution }>(
-      `/executions/${encodeURIComponent(executionId)}`,
-      { method: "GET", signal: options.signal },
+    return runAiRuntimeEffect(
+      this.getExecutionEffect(executionId, options.signal),
+      options.signal,
     );
-    return body.execution;
   }
 
-  async streamExecution(
+  private streamExecutionEffect(
+    executionId: string,
+    options: AiRuntimeClientOptions & { after?: number } = {},
+  ): Effect.Effect<AsyncIterable<AiExecutionEvent>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const baseUrl = yield* Effect.try({
+        try: () => this.getBaseUrl(),
+        catch: (error) => error,
+      });
+      const url = new URL(
+        `${baseUrl}/executions/${encodeURIComponent(executionId)}/stream`,
+      );
+      if (typeof options.after === "number") {
+        url.searchParams.set("after", String(options.after));
+      }
+
+      const response = yield* this.fetchAuthorizedEffect(url, {
+        method: "GET",
+        signal: options.signal,
+        headers: { Accept: "application/x-ndjson" },
+      });
+      yield* assertOkEffect(response);
+      return readNdjsonStream<AiExecutionEvent>(response, options.signal);
+    });
+  }
+
+  streamExecution(
     executionId: string,
     options: AiRuntimeClientOptions & { after?: number } = {},
   ): Promise<AsyncIterable<AiExecutionEvent>> {
-    const url = new URL(
-      `${this.getBaseUrl()}/executions/${encodeURIComponent(
-        executionId,
-      )}/stream`,
+    return runAiRuntimeEffect(
+      this.streamExecutionEffect(executionId, options),
+      options.signal,
     );
-    if (typeof options.after === "number") {
-      url.searchParams.set("after", String(options.after));
-    }
-
-    const response = await this.fetchAuthorized(url, {
-      method: "GET",
-      signal: options.signal,
-      headers: { Accept: "application/x-ndjson" },
-    });
-    await assertOk(response);
-    return readNdjsonStream<AiExecutionEvent>(response);
   }
 
   async decideApproval(
