@@ -257,6 +257,27 @@ describe("Codex running turn", () => {
     await failure;
   });
 
+  it("ends each steering wait when the run ends", async () => {
+    const ended = "The run ended before Codex took the steering message";
+    const running = startedSession();
+    const { accepted } = await running.prepareSteer("more");
+    running.close();
+    await expect(accepted).rejects.toThrow(ended);
+
+    const starting = startedSession({ withTurn: false });
+    const steer = starting.prepareSteer("more");
+    starting.close();
+    await expect(steer).rejects.toThrow(ended);
+  });
+
+  it("steers the next turn as soon as Codex starts it", async () => {
+    const session = startedSession();
+    session.prepareFollowUpTurn("repair");
+    const steer = session.prepareSteer("more");
+    session.handleFrame({ id: "turn", result: { turn: { id: "turn-2" } } });
+    expect((await steer).command.params.expectedTurnId).toBe("turn-2");
+  });
+
   it("starts a follow-up turn in the same thread", () => {
     expect(startedSession().prepareFollowUpTurn("repair")).toMatchObject({
       method: "turn/start",

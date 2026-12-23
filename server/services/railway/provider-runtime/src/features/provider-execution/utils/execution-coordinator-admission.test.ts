@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { AiExecution } from "../../core/types";
+import { CodexProtocolSession } from "../../provider-adapters/adapters/codex-app-server-adapter";
+import type { ProviderLaunchContext } from "../../provider-adapters/types";
 import { ExecutionCapacity } from "./execution-capacity";
 import {
   chatCapture,
@@ -353,6 +355,41 @@ describe("ExecutionCoordinator controls", () => {
     await expect(
       runRuntimeEffect(scenario.coordinator.cancel(userId, executionId)),
     ).rejects.toThrow("Execution is already terminal");
+  });
+
+  it("ends a steering request when the run ends without an answer to it", async () => {
+    const request = toolFreeRequest();
+    const session = new CodexProtocolSession({
+      execution: { request },
+      session: {},
+      connection: {},
+    } as ProviderLaunchContext);
+    session.handleFrame({ id: "thread", result: { thread: { id: "t-1" } } });
+    session.handleFrame({ id: "turn", result: { turn: { id: "turn-1" } } });
+    const scenario = setupCoordinator({
+      turns: [undefined!],
+      protocol: {
+        prepareSteer: (text) => session.prepareSteer(text),
+        close: () => session.close(),
+      },
+    });
+    await scenario.create();
+    await expect.poll(() => scenario.processes.length).toBe(1);
+    const steered = scenario.coordinator.steer(
+      scenario.request.userId,
+      scenario.request.executionId,
+      "Shorter",
+    );
+    const failure = expect(steered).rejects.toThrow(
+      "The run ended before Codex took the steering message",
+    );
+    await expect.poll(() => scenario.processes[0].written.length).toBe(1);
+    answer(scenario.processes[0]);
+    await failure;
+    await scenario.settle();
+    expect(scenario.live.map((event) => event.type)).not.toContain(
+      "user_message",
+    );
   });
 
   it("steers the active run of its owner", async () => {
