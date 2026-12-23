@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { createQdrantCollectionEffect } from "../../core/utils/create-qdrant-collection";
 import {
   QDRANT_DENSE_DIMENSIONS,
   QDRANT_DENSE_VECTOR,
@@ -9,7 +10,6 @@ import {
   hasExpectedDenseQuantization,
   resolveQdrantMemoryModeProfile,
 } from "../utils/qdrant-memory-mode";
-import { QdrantHttpError } from "../utils/qdrant-http-error";
 import { optionalRecord, record } from "../utils/qdrant-search-helpers";
 import type {
   QdrantCollectionStorageInfo,
@@ -84,26 +84,6 @@ function snapshot(value: unknown): QdrantSnapshot {
   };
 }
 
-const COLLECTION_READY_TIMEOUT_MS = 30_000;
-const COLLECTION_READY_POLL_MS = 25;
-
-function hasActiveShards(value: unknown): boolean {
-  const cluster = record(value, "collection shards");
-  if (
-    typeof cluster.shard_count !== "number" ||
-    !Array.isArray(cluster.local_shards) ||
-    !Array.isArray(cluster.remote_shards)
-  )
-    throw new Error("Invalid Qdrant collection shards");
-  const active = [...cluster.local_shards, ...cluster.remote_shards]
-    .map((shard) => record(shard, "collection shard"))
-    .filter(({ state }) => state === "Active");
-  return (
-    cluster.shard_count > 0 &&
-    new Set(active.map(({ shard_id }) => shard_id)).size === cluster.shard_count
-  );
-}
-
 export function ensureCollectionEffect({
   requestEffect: request,
   collectionPath,
@@ -113,17 +93,10 @@ export function ensureCollectionEffect({
     const targetQuantization = denseQuantizationConfig(
       memoryProfile.quantizationAlwaysRam,
     );
-    const exists = record(
-      yield* request("GET", `${collectionPath}/exists`),
-      "collection existence",
-    );
-    if (typeof exists.exists !== "boolean")
-      return yield* Effect.fail(
-        new Error("Invalid Qdrant collection existence"),
-      );
-    let createdHere = false;
-    if (!exists.exists) {
-      createdHere = yield* request("PUT", collectionPath, {
+    yield* createQdrantCollectionEffect({
+      request,
+      collectionPath,
+      definition: {
         vectors: {
           [QDRANT_DENSE_VECTOR]: {
             size: QDRANT_DENSE_DIMENSIONS,
@@ -148,30 +121,8 @@ export function ensureCollectionEffect({
         },
         replication_factor: 1,
         write_consistency_factor: 1,
-      }).pipe(
-        Effect.as(true),
-        // Another process created the collection after the check.
-        Effect.catchIf(
-          (error) => error instanceof QdrantHttpError && error.status === 409,
-          () => Effect.succeed(false),
-        ),
-      );
-    }
-    if (!createdHere) {
-      // Qdrant lists a new collection before its shards can answer a read.
-      yield* Effect.gen(function* () {
-        while (
-          !hasActiveShards(yield* request("GET", `${collectionPath}/cluster`))
-        )
-          yield* Effect.sleep(COLLECTION_READY_POLL_MS);
-      }).pipe(
-        Effect.timeoutOrElse({
-          duration: COLLECTION_READY_TIMEOUT_MS,
-          orElse: () =>
-            Effect.fail(new Error("Qdrant collection did not become ready")),
-        }),
-      );
-    }
+      },
+    });
     const info = record(
       yield* request("GET", collectionPath),
       "collection info",
