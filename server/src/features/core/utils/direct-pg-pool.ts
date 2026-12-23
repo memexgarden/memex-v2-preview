@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { Client } from "pg";
 
 // The backend scripts' ambient pg declaration exposes Client only.
@@ -69,4 +70,13 @@ export async function getDirectPgPool(
   const Pool = pg.Pool as new (options: typeof config) => DirectPgPool;
   // Recheck after the import in case another request initialized the pool.
   return (pools[poolKey] ??= new Pool(config).on("error", onPoolError));
+}
+
+export function getDirectPgPoolEffect(
+  onPoolError: (error: Error) => void,
+): Effect.Effect<DirectPgPool, unknown> {
+  return Effect.tryPromise({
+    try: () => getDirectPgPool(onPoolError),
+    catch: (error) => error,
+  });
 }

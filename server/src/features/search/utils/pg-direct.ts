@@ -1,4 +1,10 @@
+import { Effect } from "effect";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import {
+  readDirectPgEffect,
+  runDirectPgReadTransaction,
+} from "../../core/storage/backend-read-query";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   directDatabaseUrl,
   getDirectPgPool,
@@ -50,50 +56,35 @@ function presetWorkMem(): string | null {
   return `${mb}MB`;
 }
 
-async function withPgAuthContext<T>(
+async function setupPgAuthContext(
   client: SearchPgClient,
   authContext: PgAuthContext,
-  reportError: ReportDirectPgError,
-  fn: (client: SearchPgClient) => Promise<T>,
-): Promise<T> {
-  await client.query("BEGIN");
-  try {
-    const role = authContext.role;
-    if (role !== "authenticated" && role !== "service_role")
-      throw new Error("Unsupported search database role");
-    if (
-      role === "authenticated" &&
-      (!authContext.claims?.sub || authContext.claims.role !== role)
-    )
-      throw new Error("Authenticated search requires verified user claims");
-    const claims = role === "authenticated" ? authContext.claims : { role };
-    // The login owns only the search grants. Claims select the RLS
-    // context without switching to a more privileged database role.
-    await client.query(
-      `SELECT set_config('request.jwt.claim.sub', $1, true),
-                    set_config('request.jwt.claim.role', $2, true),
-                    set_config('request.jwt.claims', $3, true),
-                    set_config('search_path', 'public, extensions', true),
-                    set_config('TimeZone', 'UTC', true),
-                    set_config('work_mem', coalesce($4, current_setting('work_mem')), true)`,
-      [
-        role === "authenticated" ? authContext.claims.sub : "",
-        role,
-        JSON.stringify(claims),
-        presetWorkMem(),
-      ],
-    );
-    const result = await fn(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackError) {
-      reportError(rollbackError, "search:pg-rollback");
-    }
-    throw error;
-  }
+): Promise<void> {
+  const role = authContext.role;
+  if (role !== "authenticated" && role !== "service_role")
+    throw new Error("Unsupported search database role");
+  if (
+    role === "authenticated" &&
+    (!authContext.claims?.sub || authContext.claims.role !== role)
+  )
+    throw new Error("Authenticated search requires verified user claims");
+  const claims = role === "authenticated" ? authContext.claims : { role };
+  // The login owns only the search grants. Claims select the RLS
+  // context without switching to a more privileged database role.
+  await client.query(
+    `SELECT set_config('request.jwt.claim.sub', $1, true),
+                  set_config('request.jwt.claim.role', $2, true),
+                  set_config('request.jwt.claims', $3, true),
+                  set_config('search_path', 'public, extensions', true),
+                  set_config('TimeZone', 'UTC', true),
+                  set_config('work_mem', coalesce($4, current_setting('work_mem')), true)`,
+    [
+      role === "authenticated" ? authContext.claims.sub : "",
+      role,
+      JSON.stringify(claims),
+      presetWorkMem(),
+    ],
+  );
 }
 
 const rerankTypes = {
@@ -206,7 +197,54 @@ function buildNamedRpcParams(
   return { params, values };
 }
 
-async function runDirectPgQuery<Row extends Record<string, unknown>>(
+function runDirectPgQueryEffect<Row extends Record<string, unknown>>(
+  contextName: string,
+  sql: string,
+  values: unknown[],
+  auth: PgAuthContext,
+  reportError: ReportDirectPgError,
+  onTiming?: (timing: DirectSearchPgTiming) => void,
+): Effect.Effect<Row[], unknown> {
+  return Effect.suspend(() => {
+    const poolStartedAt = performance.now();
+    return readDirectPgEffect({
+      getPool: () =>
+        getDirectPgPool((error) => reportError(error, "search:pg-pool")),
+      onError: (error) => reportError(error, `search:pg:${contextName}`),
+      run: async (client, signal) => {
+        const connectionAcquiredAt = performance.now();
+        let queryStartedAt = connectionAcquiredAt;
+        let queryFinishedAt = connectionAcquiredAt;
+        const rows = await runDirectPgReadTransaction({
+          client,
+          signal,
+          setup: (connection) => setupPgAuthContext(connection, auth),
+          query: async (connection) => {
+            queryStartedAt = performance.now();
+            const result = await connection.query<Row>(sql, values);
+            queryFinishedAt = performance.now();
+            return result.rows;
+          },
+          onRollbackError: (rollbackError) =>
+            reportError(rollbackError, "search:pg-rollback"),
+        });
+        if (!signal.aborted) {
+          onTiming?.({
+            poolAcquireMs: Math.round(connectionAcquiredAt - poolStartedAt),
+            transactionSetupMs: Math.round(
+              queryStartedAt - connectionAcquiredAt,
+            ),
+            queryRoundTripMs: Math.round(queryFinishedAt - queryStartedAt),
+            commitMs: Math.round(performance.now() - queryFinishedAt),
+          });
+        }
+        return rows;
+      },
+    });
+  });
+}
+
+function runDirectPgQuery<Row extends Record<string, unknown>>(
   contextName: string,
   sql: string,
   values: unknown[],
@@ -214,42 +252,16 @@ async function runDirectPgQuery<Row extends Record<string, unknown>>(
   reportError: ReportDirectPgError,
   onTiming?: (timing: DirectSearchPgTiming) => void,
 ): Promise<Row[]> {
-  let client: SearchPgClient | undefined;
-  let discard = false;
-  try {
-    const poolStartedAt = performance.now();
-    const pool = await getDirectPgPool((error) =>
-      reportError(error, "search:pg-pool"),
-    );
-    client = await pool.connect();
-    const connectionAcquiredAt = performance.now();
-    let queryStartedAt = connectionAcquiredAt;
-    let queryFinishedAt = connectionAcquiredAt;
-    const rows = await withPgAuthContext(
-      client,
+  return runBoundaryEffect(
+    runDirectPgQueryEffect<Row>(
+      contextName,
+      sql,
+      values,
       auth,
       reportError,
-      async (connection) => {
-        queryStartedAt = performance.now();
-        const result = await connection.query<Row>(sql, values);
-        queryFinishedAt = performance.now();
-        return result.rows;
-      },
-    );
-    onTiming?.({
-      poolAcquireMs: Math.round(connectionAcquiredAt - poolStartedAt),
-      transactionSetupMs: Math.round(queryStartedAt - connectionAcquiredAt),
-      queryRoundTripMs: Math.round(queryFinishedAt - queryStartedAt),
-      commitMs: Math.round(performance.now() - queryFinishedAt),
-    });
-    return rows;
-  } catch (error) {
-    discard = true;
-    reportError(error, `search:pg:${contextName}`);
-    throw error;
-  } finally {
-    client?.release(discard);
-  }
+      onTiming,
+    ),
+  );
 }
 
 async function callRpc<Row extends Record<string, unknown>>(
