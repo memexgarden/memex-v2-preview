@@ -386,7 +386,7 @@ pnpm exec agent-device daemon stop   # afterwards
 Server tests use the same namespaces. `createTestBackend()`
 (`server/src/features/core/tests/api.ts`) attaches to a running namespace,
 makes fresh confirmed users per test and deletes them in `close()`. It never
-wipes the database (do not use the legacy `setupBackendTest`).
+wipes the database.
 
 ```sh
 pnpm run e2e:ns up backend --port-offset <N>
