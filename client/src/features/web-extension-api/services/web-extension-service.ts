@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   MEMEX_EXTENSION_COMMAND_READY_ELEMENT_ID,
   MEMEX_EXTENSION_COMMAND_READY_EVENT,
@@ -117,97 +118,116 @@ export class WebExtensionService implements WebExtensionServiceInterface {
     );
   }
 
-  async sendCommandBridgeMessage(
+  sendCommandBridgeMessage(
     command: MemexExtensionCommand,
-  ): Promise<MemexExtensionCommandResponse> {
-    const windowObject = this.deps.windowObject;
-    if (!windowObject) {
-      throw new Error("The Memex extension is not available here");
-    }
-    await this.waitForCommandBridge(windowObject);
+  ): Effect.Effect<MemexExtensionCommandResponse, Error> {
+    return Effect.gen({ self: this }, function* () {
+      const windowObject = this.deps.windowObject;
+      if (!windowObject) {
+        return yield* Effect.fail(
+          new Error("The Memex extension is not available here"),
+        );
+      }
+      if (!this.isCommandBridgeReady()) {
+        yield* waitForCommandBridge(windowObject);
+      }
+      return yield* requestCommand(windowObject, command);
+    });
+  }
+}
 
+function requestCommand(
+  windowObject: Window,
+  command: MemexExtensionCommand,
+): Effect.Effect<MemexExtensionCommandResponse, Error> {
+  return Effect.callback((resume) => {
     const document = windowObject.document;
     const requestId = createCommandRequestId(windowObject);
     const responseElementId = `${MEMEX_EXTENSION_COMMAND_RESPONSE_ELEMENT_PREFIX}${requestId}`;
+    const requestElement = document.createElement("meta");
+    requestElement.id = `${MEMEX_EXTENSION_COMMAND_REQUEST_ELEMENT_PREFIX}${requestId}`;
+    requestElement.textContent = JSON.stringify(command);
 
-    return new Promise<MemexExtensionCommandResponse>((resolve, reject) => {
-      const requestElement = document.createElement("meta");
-      requestElement.id = `${MEMEX_EXTENSION_COMMAND_REQUEST_ELEMENT_PREFIX}${requestId}`;
-      requestElement.textContent = JSON.stringify(command);
-
-      const cleanup = () => {
-        windowObject.clearTimeout(pickupTimeout);
-        windowObject.removeEventListener(
-          MEMEX_EXTENSION_COMMAND_RESPONSE_EVENT,
-          handleResponse,
-        );
-      };
-      const handleResponse = () => {
-        const responseElement = document.getElementById(responseElementId);
-        if (!responseElement) return;
-        cleanup();
-        const rawResponse = responseElement.textContent ?? "";
-        responseElement.remove();
-        try {
-          resolve(
-            memexExtensionCommandResponseSchema.parse(JSON.parse(rawResponse)),
-          );
-        } catch {
-          reject(new Error("The Memex extension sent an invalid response"));
-        }
-      };
-      // A request that stays on the page was not picked up, for
-      // example after the extension was updated or reloaded.
-      const pickupTimeout = windowObject.setTimeout(() => {
-        if (!requestElement.isConnected) return;
-        cleanup();
-        requestElement.remove();
-        reject(
-          new Error(
-            "The Memex extension did not respond. Reload the page and try again.",
-          ),
-        );
-      }, COMMAND_BRIDGE_PICKUP_TIMEOUT_MS);
-
-      windowObject.addEventListener(
+    const cleanup = () => {
+      windowObject.clearTimeout(pickupTimeout);
+      windowObject.removeEventListener(
         MEMEX_EXTENSION_COMMAND_RESPONSE_EVENT,
         handleResponse,
       );
-      document.documentElement.appendChild(requestElement);
-      windowObject.dispatchEvent(
-        new Event(MEMEX_EXTENSION_COMMAND_REQUEST_EVENT),
+      requestElement.remove();
+    };
+    const handleResponse = () => {
+      const responseElement = document.getElementById(responseElementId);
+      if (!responseElement) return;
+      cleanup();
+      const rawResponse = responseElement.textContent ?? "";
+      responseElement.remove();
+      resume(
+        Effect.try({
+          try: () =>
+            memexExtensionCommandResponseSchema.parse(JSON.parse(rawResponse)),
+          catch: () =>
+            new Error("The Memex extension sent an invalid response"),
+        }),
       );
-    });
-  }
-
-  private async waitForCommandBridge(windowObject: Window): Promise<void> {
-    if (this.isCommandBridgeReady()) return;
-    await new Promise<void>((resolve, reject) => {
-      const timeout = windowObject.setTimeout(() => {
-        windowObject.removeEventListener(
-          MEMEX_EXTENSION_COMMAND_READY_EVENT,
-          handleReady,
-        );
-        reject(
+    };
+    // A request that stays on the page was not picked up, for
+    // example after the extension was updated or reloaded.
+    const pickupTimeout = windowObject.setTimeout(() => {
+      if (!requestElement.isConnected) return;
+      cleanup();
+      resume(
+        Effect.fail(
           new Error(
-            "The Memex extension is not installed or not connected to this Memex instance",
+            "The Memex extension did not respond. Reload the page and try again.",
           ),
-        );
-      }, COMMAND_BRIDGE_READY_TIMEOUT_MS);
-      const handleReady = () => {
-        windowObject.clearTimeout(timeout);
-        windowObject.removeEventListener(
-          MEMEX_EXTENSION_COMMAND_READY_EVENT,
-          handleReady,
-        );
-        resolve();
-      };
-      windowObject.addEventListener(
+        ),
+      );
+    }, COMMAND_BRIDGE_PICKUP_TIMEOUT_MS);
+
+    windowObject.addEventListener(
+      MEMEX_EXTENSION_COMMAND_RESPONSE_EVENT,
+      handleResponse,
+    );
+    document.documentElement.appendChild(requestElement);
+    windowObject.dispatchEvent(
+      new Event(MEMEX_EXTENSION_COMMAND_REQUEST_EVENT),
+    );
+    return Effect.sync(cleanup);
+  });
+}
+
+function waitForCommandBridge(
+  windowObject: Window,
+): Effect.Effect<void, Error> {
+  return Effect.callback((resume) => {
+    const cleanup = () => {
+      windowObject.clearTimeout(timeout);
+      windowObject.removeEventListener(
         MEMEX_EXTENSION_COMMAND_READY_EVENT,
         handleReady,
       );
-    });
-  }
+    };
+    const handleReady = () => {
+      cleanup();
+      resume(Effect.void);
+    };
+    const timeout = windowObject.setTimeout(() => {
+      cleanup();
+      resume(
+        Effect.fail(
+          new Error(
+            "The Memex extension is not installed or not connected to this Memex instance",
+          ),
+        ),
+      );
+    }, COMMAND_BRIDGE_READY_TIMEOUT_MS);
+    windowObject.addEventListener(
+      MEMEX_EXTENSION_COMMAND_READY_EVENT,
+      handleReady,
+    );
+    return Effect.sync(cleanup);
+  });
 }
 
 /** 32 hex characters; `getRandomValues` also works outside secure contexts. */

@@ -1,3 +1,4 @@
+import { Cause, Effect } from "effect";
 import type {
   StreamedSearchOptions,
   StreamedSearchRequest,
@@ -42,6 +43,8 @@ export interface SearchStreamedSearchContext extends Pick<
   >;
   readonly streams: () => Pick<
     SearchEventStreams,
+    | "closeStream"
+    | "getSearchSignal"
     | "beginAnnotationHydration"
     | "getSearchEventStream"
     | "settleAnnotationHydration"
@@ -68,110 +71,115 @@ export interface SearchStreamedSearchContext extends Pick<
 
 /** Runs one streamed search request and applies its events to the results. */
 export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
-  const startStreamedSearch = async (
+  const startStreamedSearch = (
     params: StreamedSearchRequest,
     options: StreamedSearchOptions,
-  ): Promise<void> => {
-    const signal = ctx.getSignal();
-    if (signal.aborted || options.searchId !== ctx.runtime.latestSearchId) {
-      return;
-    }
-    if (options.mode === "replace") {
-      ctx.runtime.libraryBrowseCursor = undefined;
-      ctx.setState({
-        searchQualityWarning: undefined,
-        searchPaginationWarning: undefined,
-      });
-    }
-
-    const requestParams = {
-      ...params,
-      ...ctx.searchPerformance.getRequestParams(options.performanceRequestId),
-      // Request time bounds honor the saved/published date basis. View
-      // expressions retain their separate content-created semantics.
-      timeRange: params.timeRange ?? ctx.agent().getPostViewSearchTimeRange(),
-      debugSearchRetrieval:
-        params.debugSearchRetrieval === true || SHOULD_LOG_SEARCH_DEBUG,
-    };
-    if (options.persistForBoot) {
-      ctx.persist().persistBootSearchParams(requestParams);
-    }
-    const debugRequest = {
-      searchId: options.searchId,
-      mode: options.mode,
-      query: options.query,
-      searchMode: requestParams.searchMode,
-      searchDepthMode: ctx.getState().searchDepthMode,
-      requestedSearchSessionId: requestParams.searchSessionId,
-      activeSearchSessionId: ctx.getState().activeSearchSessionId,
-      activeSearchNextOffset: ctx.getState().activeSearchNextOffset,
-      offset: requestParams.offset,
-      limit: requestParams.limit,
-      enableRerank: requestParams.enableRerank,
-      rerankWindow: requestParams.rerankWindow,
-      sortBy: requestParams.sortBy,
-      relevanceThreshold: requestParams.relevanceThreshold,
-      debugSearchRetrieval: requestParams.debugSearchRetrieval,
-    };
-
-    logSearchDebug("request", debugRequest);
-
-    ctx.searchPerformance.markRequestStart(options.performanceRequestId);
-    const stream = ctx.streams().getSearchEventStream(requestParams);
-    const iterator = stream[Symbol.asyncIterator]();
-    ctx.runtime.activeSearchStreams.add(iterator);
-
-    let hasProcessedInitialResults = false;
-    let browsePage: SearchResultEntity[] | undefined;
-    let browseReferencesPending = false;
-    let browseCompleted = false;
-    const settleBrowseTags = () => {
-      const pending = {
-        ...ctx.getState().browsePendingTagNamesByContentEntityId,
-      };
-      for (const row of browsePage ?? []) {
-        delete pending[row.id];
+  ): Effect.Effect<void, unknown> =>
+    Effect.callback<void, unknown>((resume) => {
+      const resolveInitialResults = () => resume(Effect.void);
+      const signal = ctx.streams().getSearchSignal();
+      if (signal.aborted || options.searchId !== ctx.runtime.latestSearchId) {
+        resolveInitialResults();
+        return;
       }
-      ctx.setState({ browsePendingTagNamesByContentEntityId: pending });
-    };
-    const settleBrowseReferences = (failed: boolean) => {
-      browseReferencesPending = false;
-      const referenceStates = {
-        ...ctx.getState().browseReferenceStateByContentEntityId,
-      };
-      for (const row of browsePage ?? []) {
-        if (referenceStates[row.id] !== "running") continue;
-        if (failed) referenceStates[row.id] = "partial-error";
-        else delete referenceStates[row.id];
+      if (options.mode === "replace") {
+        ctx.runtime.libraryBrowseCursor = undefined;
+        ctx.setState({
+          searchQualityWarning: undefined,
+          searchPaginationWarning: undefined,
+        });
       }
-      ctx.setState({
-        browseReferenceStateByContentEntityId: referenceStates,
+
+      const requestParams = {
+        ...params,
+        ...ctx.searchPerformance.getRequestParams(options.performanceRequestId),
+        // Request time bounds honor the saved/published date basis. View
+        // expressions retain their separate content-created semantics.
+        timeRange: params.timeRange ?? ctx.agent().getPostViewSearchTimeRange(),
+        debugSearchRetrieval:
+          params.debugSearchRetrieval === true || SHOULD_LOG_SEARCH_DEBUG,
+      };
+      if (options.persistForBoot) {
+        ctx.persist().persistBootSearchParams(requestParams);
+      }
+      const debugRequest = {
+        searchId: options.searchId,
+        mode: options.mode,
+        query: options.query,
+        searchMode: requestParams.searchMode,
+        searchDepthMode: ctx.getState().searchDepthMode,
+        requestedSearchSessionId: requestParams.searchSessionId,
+        activeSearchSessionId: ctx.getState().activeSearchSessionId,
+        activeSearchNextOffset: ctx.getState().activeSearchNextOffset,
+        offset: requestParams.offset,
+        limit: requestParams.limit,
+        enableRerank: requestParams.enableRerank,
+        rerankWindow: requestParams.rerankWindow,
+        sortBy: requestParams.sortBy,
+        relevanceThreshold: requestParams.relevanceThreshold,
+        debugSearchRetrieval: requestParams.debugSearchRetrieval,
+      };
+
+      logSearchDebug("request", debugRequest);
+
+      ctx.searchPerformance.markRequestStart(options.performanceRequestId);
+      const stream = ctx.streams().getSearchEventStream(requestParams);
+      const iterator = stream[Symbol.asyncIterator]();
+
+      let hasProcessedInitialResults = false;
+      let browsePage: SearchResultEntity[] | undefined;
+      let browseReferencesPending = false;
+      let browseCompleted = false;
+      const settleBrowseTags = () => {
+        const pending = {
+          ...ctx.getState().browsePendingTagNamesByContentEntityId,
+        };
+        for (const row of browsePage ?? []) {
+          delete pending[row.id];
+        }
+        ctx.setState({ browsePendingTagNamesByContentEntityId: pending });
+      };
+      const settleBrowseReferences = (failed: boolean) => {
+        browseReferencesPending = false;
+        const referenceStates = {
+          ...ctx.getState().browseReferenceStateByContentEntityId,
+        };
+        for (const row of browsePage ?? []) {
+          if (referenceStates[row.id] !== "running") continue;
+          if (failed) referenceStates[row.id] = "partial-error";
+          else delete referenceStates[row.id];
+        }
+        ctx.setState({
+          browseReferenceStateByContentEntityId: referenceStates,
+        });
+        ctx
+          .streams()
+          .settleAnnotationHydration(
+            failed ? "partial-error" : "success",
+            options.searchId,
+          );
+      };
+      let latestDisplayedResultIdsForDebug: string[] = [];
+      // Hydration continues after the caller receives the first page.
+      const reader = new AbortController();
+      const stopStream = Effect.gen(function* () {
+        resolveInitialResults();
+        reader.abort();
+        yield* Effect.tryPromise({
+          try: async () => iterator.return?.(),
+          catch: (error) => error,
+        });
       });
-      ctx
-        .streams()
-        .settleAnnotationHydration(
-          failed ? "partial-error" : "success",
-          options.searchId,
-        );
-    };
-    let latestDisplayedResultIdsForDebug: string[] = [];
-    let resolveInitialResults!: () => void;
-    let rejectInitialResults!: (reason?: unknown) => void;
+      const closeStream = () => ctx.streams().closeStream(stopStream);
+      ctx.runtime.activeSearchStreams.add(stopStream);
+      signal.addEventListener("abort", closeStream, { once: true });
 
-    const initialResultsPromise = new Promise<void>((resolve, reject) => {
-      resolveInitialResults = resolve;
-      rejectInitialResults = reject;
-    });
-    const stopStream = () => {
-      resolveInitialResults();
-      void iterator.return?.().catch(() => undefined);
-    };
-    signal.addEventListener("abort", stopStream, { once: true });
-
-    void (async () => {
-      try {
+      const consume = Effect.gen(function* () {
         while (!signal.aborted) {
-          const { value: event, done } = await iterator.next();
+          const { value: event, done } = yield* Effect.tryPromise({
+            try: () => iterator.next(),
+            catch: (error) => error,
+          });
           if (
             signal.aborted ||
             options.searchId !== ctx.runtime.latestSearchId
@@ -401,7 +409,9 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
           !browseCompleted &&
           options.searchId === ctx.runtime.latestSearchId
         ) {
-          throw new Error("Library browse stream closed before completion");
+          return yield* Effect.fail(
+            new Error("Library browse stream closed before completion"),
+          );
         }
         if (!hasProcessedInitialResults) {
           if (
@@ -429,65 +439,70 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
             errorMessage: null,
           });
         }
-      } catch (error) {
-        if (signal.aborted) {
-          resolveInitialResults();
-          return;
-        }
-        if (!hasProcessedInitialResults) {
-          rejectInitialResults(error);
-          return;
-        }
-        if (browsePage && options.searchId === ctx.runtime.latestSearchId) {
-          settleBrowseTags();
-          if (browseReferencesPending) settleBrowseReferences(true);
-          ctx.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "library-browse-stream-interrupted",
-              errorClass: "yellow",
-            },
-          });
-          ctx.setState({
-            errorMessage: "Some card details could not be loaded.",
-          });
-          return;
-        }
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (
+              signal.aborted ||
+              reader.signal.aborted ||
+              options.searchId !== ctx.runtime.latestSearchId
+            ) {
+              resolveInitialResults();
+              return;
+            }
+            const error = Cause.squash(cause);
+            if (!hasProcessedInitialResults) {
+              resume(Effect.failCause(cause));
+              return;
+            }
+            if (browsePage && options.searchId === ctx.runtime.latestSearchId) {
+              settleBrowseTags();
+              if (browseReferencesPending) settleBrowseReferences(true);
+              ctx.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: {
+                  context: "library-browse-stream-interrupted",
+                  errorClass: "yellow",
+                },
+              });
+              ctx.setState({
+                errorMessage: "Some card details could not be loaded.",
+              });
+              return;
+            }
 
-        ctx.deps.services.logger.error(
-          "Search stream failed after initial results",
-          { error },
-        );
-        if (
-          options.mode === "replace" &&
-          options.searchId === ctx.runtime.latestSearchId
-        ) {
-          ctx.setState({
-            loadState: "success",
-            errorMessage: null,
-          });
-        }
-      } finally {
-        signal.removeEventListener("abort", stopStream);
-        if (
-          ctx.runtime.activeSearchStreams.delete(iterator) &&
-          !signal.aborted
-        ) {
-          stopStream();
-        }
-        if (
-          !signal.aborted &&
-          options.searchId === ctx.runtime.latestSearchId &&
-          options.mode === "replace"
-        ) {
-          ctx.postInitial().markInitialSearchSettled();
-        }
-      }
-    })();
-
-    return initialResultsPromise;
-  };
+            ctx.deps.services.logger.error(
+              "Search stream failed after initial results",
+              { error },
+            );
+            if (
+              options.mode === "replace" &&
+              options.searchId === ctx.runtime.latestSearchId
+            ) {
+              ctx.setState({
+                loadState: "success",
+                errorMessage: null,
+              });
+            }
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            signal.removeEventListener("abort", closeStream);
+            closeStream();
+            if (
+              !signal.aborted &&
+              options.searchId === ctx.runtime.latestSearchId &&
+              options.mode === "replace"
+            ) {
+              ctx.postInitial().markInitialSearchSettled();
+            }
+          }),
+        ),
+      );
+      void Effect.runPromiseExit(consume, { signal: reader.signal });
+    });
 
   return { startStreamedSearch };
 }
