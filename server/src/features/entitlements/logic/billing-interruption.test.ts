@@ -12,6 +12,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
+import { ensureMcpApiKeyEffect } from "../../agent-actions/utils/ensure-mcp-api-key";
+import { AuthAdminService } from "../../auth/services/auth-admin-service";
 import type { BackendDatabase } from "../../core/database/database";
 import { createStripeWebhookWorkflow } from "../../core/live/create-billing-workflows";
 import {
@@ -29,6 +31,7 @@ import { TestStripeService } from "../services/test-stripe-service";
 import { EntitlementsStorage } from "../storage/entitlements-storage";
 import type { StripeWebhookEvent } from "../types";
 import { readStripeModelCreditPayment } from "../utils/stripe-charge-details";
+import { AgentCreateUserLogic } from "./agent-create-user-logic";
 import { EntitlementsCheckoutLogic } from "./entitlements-checkout-logic";
 
 const SAVED_CARD_EVENT =
@@ -55,11 +58,13 @@ class ReplayedStripe extends TestStripeService {
   refundedCharge = "";
 
   getSavedCard() {
-    return send(async () => ({
-      paymentMethodId: "pm_card_visa",
-      brand: "visa",
-      last4: "4242",
-    }));
+    return Effect.promise(() =>
+      send(async () => ({
+        paymentMethodId: "pm_card_visa",
+        brand: "visa",
+        last4: "4242",
+      })),
+    );
   }
 
   chargeSavedCard({ idempotencyKey }: { idempotencyKey: string }) {
@@ -78,6 +83,38 @@ class ReplayedStripe extends TestStripeService {
         requestedChargeId,
       }),
     );
+}
+
+/** Memex Auth for an agent sign-up: it makes a real account without a profile. */
+class AgentSignUpAuth extends AuthAdminService {
+  account: TestUser | null = null;
+
+  constructor() {
+    super({});
+  }
+
+  async listUsers() {
+    return { users: [], page: 1, totalPages: 1, error: null };
+  }
+
+  createUser() {
+    return send(async () => {
+      const { id, email } = (this.account = await backend.createUser({
+        initialize: false,
+      }));
+      return {
+        user: {
+          id,
+          email,
+          aud: "authenticated",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+        },
+        error: null,
+      };
+    });
+  }
 }
 
 beforeAll(async () => {
@@ -121,6 +158,7 @@ function createLogic() {
     storage: { user: new UsersStorage({ storage: db }) },
   });
   return {
+    users,
     stripe,
     checkout: new EntitlementsCheckoutLogic({
       storage,
@@ -177,7 +215,6 @@ async function runInterrupted(
   return { exit, reached: caller.signal.aborted };
 }
 
-/** Repeats a case with an interruption at each request, until none is left. */
 async function interruptEachRequest(
   runCase: (at: { request: number; phase: Phase }) => Promise<boolean>,
 ): Promise<number> {
@@ -304,6 +341,43 @@ describe("billing that is interrupted at each request", () => {
     });
 
     expect(interruptions).toBeGreaterThan(0);
+  });
+
+  it("gives each account that an agent makes a profile and an API key", async () => {
+    let accounts = 0;
+    await interruptEachRequest(async (at) => {
+      const auth = new AgentSignUpAuth();
+      const { users } = createLogic();
+      const logic = new AgentCreateUserLogic({
+        storage: {},
+        services: { authAdmin: auth },
+        users,
+        getServerTimestamp: () => Date.now(),
+        ensureMcpApiKey: (userId) => ensureMcpApiKeyEffect(userId, users),
+        initializeUser: () =>
+          send(() =>
+            backend.callFunction("initialize-user", { as: auth.account! }),
+          ),
+      });
+
+      const { reached } = await runInterrupted(
+        logic.create({ targetUserEmail: `agent-${randomUUID()}@example.com` }),
+        at,
+      );
+
+      if (auth.account) {
+        accounts += 1;
+        const { rows } = await backend.db.query(
+          `select settings->'mcpServer'->'config'->>'apiKey' as api_key
+             from public.user_profiles where id = $1`,
+          [auth.account.id],
+        );
+        expect(rows).toEqual([{ api_key: expect.any(String) }]);
+      }
+      return reached;
+    });
+
+    expect(accounts).toBeGreaterThan(1);
   });
 
   it("stops a saved-card read when its caller leaves", async () => {

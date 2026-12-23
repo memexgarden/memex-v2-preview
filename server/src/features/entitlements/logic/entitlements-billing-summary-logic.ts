@@ -118,11 +118,8 @@ export class EntitlementsBillingSummaryLogic extends Logic<
       const billingId = user.entitlements?.lemonsqueezyId?.trim();
 
       if (billingId && (storedPlan == null || storedPlan.isSubscription)) {
-        const priceIds = yield* Effect.tryPromise({
-          try: (signal) =>
-            services.stripe.getSubscriptionPriceIds(billingId, signal),
-          catch: (error) => error,
-        });
+        const priceIds =
+          yield* services.stripe.getSubscriptionPriceIds(billingId);
         const stripePlan = priceIds
           .map((priceId) =>
             resolveAvailablePlanById(

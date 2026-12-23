@@ -112,11 +112,8 @@ export class EntitlementsStripeWebhookLogic extends Logic<
   }): Effect.Effect<string, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { eventId, eventType, resourceId, userId, periodStart } = params;
-      const priceIds = yield* Effect.tryPromise({
-        try: () =>
-          this.deps.services.stripe.getSubscriptionPriceIds(resourceId),
-        catch: (error) => error,
-      });
+      const priceIds =
+        yield* this.deps.services.stripe.getSubscriptionPriceIds(resourceId);
       const plan = priceIds
         .map((priceId) =>
           resolveBillingPlanByPriceId(priceId, this.deps.stripePriceIds),

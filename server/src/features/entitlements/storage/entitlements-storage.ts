@@ -382,7 +382,6 @@ export class EntitlementsStorage {
     );
   }
 
-  /** Runs one billing function of the database and returns its only row. */
   private writeRpc<Row>(params: {
     name: string;
     args: Record<string, unknown>;

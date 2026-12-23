@@ -89,14 +89,12 @@ export interface StripeServiceInterface {
   getCheckoutSessionPriceIds(sessionId: string): Promise<string[]>;
   getSubscriptionPriceIds(
     subscriptionId: string,
-    signal?: AbortSignal,
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
   getSubscriptionUserId(subscriptionId: string): Promise<string | null>;
   createCustomer?(options: { userId: string; email?: string }): Promise<string>;
   getSavedCard?(
     customerId: string,
-    signal?: AbortSignal,
-  ): Promise<StripeSavedCard | null>;
+  ): Effect.Effect<StripeSavedCard | null, unknown>;
   chargeSavedCard?(options: {
     customerId: string;
     paymentMethodId: string;

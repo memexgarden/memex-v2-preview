@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ModelCreditActivity,
@@ -8,7 +9,6 @@ import type {
   BackendServicesModules,
   BackendStorageModules,
 } from "../../core/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { balanceFromRow } from "../utils/storage-results";
 import { AiProviderGatewayError } from "../utils/provider-gateway-contract";
 import { sanitizeUserSettingsForProfileCache } from "@app/common/features/core/utils/settings/user-settings-serialization";
@@ -39,26 +39,25 @@ export class AiBillingLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async getModelCreditBalance(
+  getModelCreditBalance(
     userId: string,
-  ): Promise<{ balance: ModelCreditBalance }> {
-    return {
-      balance: balanceFromRow(
-        await runBoundaryEffect(
-          this.deps.storage.aiBilling.getModelCreditBalance(userId),
-        ),
+  ): Effect.Effect<{ balance: ModelCreditBalance }, unknown> {
+    return this.deps.storage.aiBilling.getModelCreditBalance(userId).pipe(
+      Effect.flatMap((row) =>
+        Effect.try({
+          try: () => ({ balance: balanceFromRow(row) }),
+          catch: (error) => error,
+        }),
       ),
-    };
+    );
   }
 
-  async getModelCreditActivity(userId: string): Promise<{
-    activity: ModelCreditActivity;
-  }> {
-    return {
-      activity: await runBoundaryEffect(
-        this.deps.storage.aiBilling.getModelCreditActivity(userId),
-      ),
-    };
+  getModelCreditActivity(
+    userId: string,
+  ): Effect.Effect<{ activity: ModelCreditActivity }, unknown> {
+    return this.deps.storage.aiBilling
+      .getModelCreditActivity(userId)
+      .pipe(Effect.map((activity) => ({ activity })));
   }
 
   async setOpenRouterCredential(input: {

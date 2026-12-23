@@ -59,7 +59,6 @@ export class EntitlementsMobilePurchaseLogic extends Logic<
     });
   }
 
-  /** The stored entitlement of the account and the purchase that RevenueCat knows. */
   private readPurchase(userId: string) {
     return Effect.gen({ self: this }, function* () {
       const initialEntitlement =

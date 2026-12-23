@@ -398,10 +398,7 @@ export class EntitlementsCheckoutLogic extends Logic<
       if (!customerId || !getSavedCard) {
         return null;
       }
-      const card = yield* Effect.tryPromise({
-        try: (signal) => getSavedCard.call(services.stripe, customerId, signal),
-        catch: (error) => error,
-      });
+      const card = yield* getSavedCard.call(services.stripe, customerId);
       return card ? { customerId, card } : null;
     });
   }

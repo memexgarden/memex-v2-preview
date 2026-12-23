@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import type {
   StripeCreditPackCharge,
   StripeModelCreditPaymentContext,
@@ -443,31 +443,36 @@ export class StripeService implements StripeServiceInterface {
   }
 
   /** The card saved most recently to the customer, or null when none is saved. */
-  async getSavedCard(
+  getSavedCard(
     customerId: string,
-    signal?: AbortSignal,
-  ): Promise<StripeSavedCard | null> {
-    const paymentMethods =
-      await fetchStripeJson<StripePaymentMethodListResponse>(
-        `customers/${encodeURIComponent(customerId)}/payment_methods?type=card&limit=1`,
-        {
-          method: "GET",
-          headers: {
-            ...this.authHeader,
-            "Stripe-Version": STRIPE_API_VERSION,
+  ): Effect.Effect<StripeSavedCard | null, unknown> {
+    return Effect.tryPromise({
+      try: (signal) =>
+        fetchStripeJson<StripePaymentMethodListResponse>(
+          `customers/${encodeURIComponent(customerId)}/payment_methods?type=card&limit=1`,
+          {
+            method: "GET",
+            headers: {
+              ...this.authHeader,
+              "Stripe-Version": STRIPE_API_VERSION,
+            },
+            signal,
           },
-          signal,
-        },
-      );
-    const paymentMethod = paymentMethods.data?.[0];
-    if (!paymentMethod?.id || !paymentMethod.card?.last4) {
-      return null;
-    }
-    return {
-      paymentMethodId: paymentMethod.id,
-      brand: paymentMethod.card.brand ?? "card",
-      last4: paymentMethod.card.last4,
-    };
+        ),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((paymentMethods) => {
+        const paymentMethod = paymentMethods.data?.[0];
+        if (!paymentMethod?.id || !paymentMethod.card?.last4) {
+          return null;
+        }
+        return {
+          paymentMethodId: paymentMethod.id,
+          brand: paymentMethod.card.brand ?? "card",
+          last4: paymentMethod.card.last4,
+        };
+      }),
+    );
   }
 
   /**
@@ -554,24 +559,29 @@ export class StripeService implements StripeServiceInterface {
     );
   }
 
-  async getSubscriptionPriceIds(
+  getSubscriptionPriceIds(
     subscriptionId: string,
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    const payload = await fetchStripeJson<StripeSubscriptionResponse>(
-      `subscriptions/${encodeURIComponent(subscriptionId)}`,
-      {
-        method: "GET",
-        headers: this.authHeader,
-        signal,
-      },
-    );
-
-    return Array.from(
-      new Set(
-        (payload.items?.data ?? [])
-          .map((item) => normalizeStripePriceId(item.price))
-          .filter((value): value is string => value != null),
+  ): Effect.Effect<string[], unknown> {
+    return Effect.tryPromise({
+      try: (signal) =>
+        fetchStripeJson<StripeSubscriptionResponse>(
+          `subscriptions/${encodeURIComponent(subscriptionId)}`,
+          {
+            method: "GET",
+            headers: this.authHeader,
+            signal,
+          },
+        ),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((payload) =>
+        Array.from(
+          new Set(
+            (payload.items?.data ?? [])
+              .map((item) => normalizeStripePriceId(item.price))
+              .filter((value): value is string => value != null),
+          ),
+        ),
       ),
     );
   }
