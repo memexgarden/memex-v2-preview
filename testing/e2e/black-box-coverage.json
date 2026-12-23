@@ -718,9 +718,24 @@
       "reason": "Error reporting plumbing; user-visible failures are asserted in feature workflows."
     },
     "external-agent-handoff": {
-      "status": "unstable",
-      "issue": "testing/e2e/coverage-plan/",
-      "note": "planned — see testing/e2e/coverage-plan"
+      "workflows": {
+        "dismiss-and-reopen-agent-setup": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/dashboard/external-agent-handoff.e2e.ts"
+          ]
+        },
+        "set-up-agent-plugin": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+          "note": "Subscription sign-in and plugin verification need recorded provider responses."
+        },
+        "hand-off-ask-to-external-agent": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
+          "note": "Opening the configured destination requires a connected provider."
+        }
+      }
     },
     "facebook": {
       "workflows": {

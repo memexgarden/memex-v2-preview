@@ -16,6 +16,7 @@ import type {
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   normalizeIncludeNotesOption,
   normalizeIncludeNotesForRpc,
@@ -67,11 +68,15 @@ export async function selectSavedLibraryPage(params: {
       return contentId;
     });
     const savedByContentId = new Map<string, ContentEntity>();
-    for (const entity of await params.deps.storage.search.getRankedPageEntities(
-      params.userId,
-      contentIds,
-      params.compact,
-    )) {
+    // Requests can share this page, so no request signal ends the read.
+    const saved = await runBoundaryEffect(
+      params.deps.storage.search.getRankedPageEntities(
+        params.userId,
+        contentIds,
+        params.compact,
+      ),
+    );
+    for (const entity of saved) {
       const contentId = getContentEntityValue(entity, "contentId");
       savedByContentId.set(
         typeof contentId === "string" ? contentId : entity.id,
@@ -173,10 +178,12 @@ export async function hydrateRankedSearchPage(params: {
 
   const libraryHydrated =
     params.savedLibraryEntities ??
-    (await params.deps.storage.search.getRankedPageEntities(
-      params.userId,
-      contentEntityIds,
-      usesCompactPageEntities(params.compactCards, params.projection),
+    (await runBoundaryEffect(
+      params.deps.storage.search.getRankedPageEntities(
+        params.userId,
+        contentEntityIds,
+        usesCompactPageEntities(params.compactCards, params.projection),
+      ),
     ));
   const hydratedByContentId = new Map<string, ContentEntity>();
   for (const result of libraryHydrated) {

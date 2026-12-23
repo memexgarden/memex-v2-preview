@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   GetAgentReferenceContextInput,
   GetAgentReferenceContextOutput,
@@ -8,13 +9,16 @@ import type {
 } from "~/features/core/handlers/types";
 import { agentRuntimeServiceAuth } from "../../core/handlers/agent-runtime-service-auth";
 
-export async function getAgentReferenceContext(
+export function getAgentReferenceContext(
   input: GetAgentReferenceContextInput,
   deps: FunctionHandlerDeps,
-): Promise<GetAgentReferenceContextOutput> {
-  const referenceContext =
-    await deps.agentReferenceContextWorkflow.createLogic(deps);
-  return referenceContext.execute(input);
+): Effect.Effect<GetAgentReferenceContextOutput, unknown> {
+  return Effect.tryPromise({
+    try: () => deps.agentReferenceContextWorkflow.createLogic(deps),
+    catch: (error) => error,
+  }).pipe(
+    Effect.flatMap((referenceContext) => referenceContext.execute(input)),
+  );
 }
 
 export const getAgentReferenceContextOptions: FunctionHandlerOptions = {
