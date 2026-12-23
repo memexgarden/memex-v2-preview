@@ -21,7 +21,6 @@ export interface SubstackImportBackgroundState {
 
 export type SubstackImportBackgroundEvent = {
   type: "statusChanged";
-  userId?: string;
   state: SubstackImportBackgroundState;
 };
 

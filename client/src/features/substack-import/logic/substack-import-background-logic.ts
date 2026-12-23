@@ -152,7 +152,6 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
     this.events.emitDetached({
       type: "statusChanged",
       state: this.progress,
-      userId: this.owner,
     });
   }
 
