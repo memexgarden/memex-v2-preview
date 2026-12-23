@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import {
   X_SYNC_OAUTH_SCOPES,
@@ -72,20 +73,46 @@ export async function refreshXSync(
   });
 }
 
-export async function connectXSync(
-  ctx: Pick<SettingsOperationContext, "deps">,
+/** The page itself leaves for X, so a page that closed first stays in place. */
+export function connectXSync(
+  ctx: Pick<SettingsOperationContext, "deps" | "runSettingsEffect">,
 ): Promise<void> {
-  const redirectUrl = new URL(window.location.href);
-  redirectUrl.searchParams.set("xSyncConnect", "1");
-  redirectUrl.searchParams.set(
-    "xSyncConnectId",
-    await ctx.deps.bgModules.auth.startXSyncConnect(),
-  );
-  // oxlint-disable-next-line architecture/logic-signal -- not a user write: this can redirect the tab after Settings closed; tracked in memex-1qt1.
-  await ctx.deps.bgModules.auth.linkOAuthIdentity("twitter", {
-    scopes: X_SYNC_OAUTH_SCOPES,
-    redirectTo: redirectUrl.toString(),
-  });
+  const { auth } = ctx.deps.bgModules;
+  return ctx
+    .runSettingsEffect("xSync", () =>
+      Effect.gen(function* () {
+        const connectId = yield* Effect.tryPromise({
+          try: () => auth.startXSyncConnect(),
+          catch: (error) => error,
+        });
+        const link = yield* Effect.tryPromise({
+          try: () => {
+            const redirectUrl = new URL(window.location.href);
+            redirectUrl.searchParams.set("xSyncConnect", "1");
+            redirectUrl.searchParams.set("xSyncConnectId", connectId);
+            return auth.linkOAuthIdentity("twitter", {
+              scopes: X_SYNC_OAUTH_SCOPES,
+              redirectTo: redirectUrl.toString(),
+              skipBrowserRedirect: true,
+            });
+          },
+          catch: (error) => error,
+        });
+        const url = link?.url;
+        if (!url) {
+          return yield* Effect.fail(
+            new Error("Could not connect X. Please try again."),
+          );
+        }
+        yield* Effect.try({
+          try: () => window.location.assign(url),
+          catch: (error) => error,
+        });
+      }),
+    )
+    .catch(() => {
+      // The task shows the failure in the X sync row.
+    });
 }
 
 export function connectXSyncWithOwnKeys(

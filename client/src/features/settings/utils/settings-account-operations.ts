@@ -234,51 +234,81 @@ export async function deleteAccount(
   window.location.assign(getMemexUrl("/auth"));
 }
 
-export async function generateMcpApiKey(
+/** The new key is stored also after the page closes. The reads that show it stop. */
+export function generateMcpApiKey(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "getState" | "setState" | "runSettingsTask" | "runSettingsEffect"
+  >,
+): Promise<void> {
+  return ctx
+    .runSettingsEffect("generateMcpApiKey", () =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.tryPromise({
+          try: () => ctx.deps.bgModules.settings.generateMcpApiKey(),
+          catch: (error) => error,
+        }).pipe(
+          Effect.flatMap(({ apiKey }) => restore(showMcpApiKey(ctx, apiKey))),
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              reportFailedMcpApiKey(ctx.deps.bgModules.errorHandling, error),
+            ),
+          ),
+        ),
+      ),
+    )
+    .catch(() => {
+      // The task reports the failure beside the API key.
+    });
+}
+
+function showMcpApiKey(
   ctx: Pick<
     SettingsOperationContext,
     "deps" | "getState" | "setState" | "runSettingsTask"
   >,
-) {
-  await ctx
-    .runSettingsTask("generateMcpApiKey", async () => {
-      try {
-        const { apiKey } =
-          await ctx.deps.bgModules.settings.generateMcpApiKey();
-        ctx.setState({
-          revealedMcpApiKey: apiKey,
-        });
-        await loadSensitiveSettingHints(ctx);
-        await loadSettingsForSettingsRoute(ctx);
+  apiKey: string,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    ctx.setState({ revealedMcpApiKey: apiKey });
+    yield* Effect.tryPromise({
+      try: () => loadSensitiveSettingHints(ctx),
+      catch: (error) => error,
+    });
+    yield* Effect.tryPromise({
+      try: () => loadSettingsForSettingsRoute(ctx),
+      catch: (error) => error,
+    });
+    yield* Effect.try({
+      try: () => {
         const settings = getCurrentRouteSettings(ctx);
         ctx.setState({
           settingsForSettingsRoute: {
             ...settings,
             mcpServer: {
               ...settings.mcpServer,
-              config: {
-                ...settings.mcpServer.config,
-                apiKey,
-              },
+              config: { ...settings.mcpServer.config, apiKey },
             },
           },
         });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed key generation or follow-up read is reported also when the page has closed. The follow-up reads are display work after close; tracked in memex-dgft.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "settings-generate-mcp-key",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      }
-    })
-    .catch(() => {
-      // The task reports the failure beside the API key.
+      },
+      catch: (error) => error,
     });
+  });
+}
+
+function reportFailedMcpApiKey(
+  errorHandling: SettingsOperationContext["deps"]["bgModules"]["errorHandling"],
+  error: unknown,
+): void {
+  errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: {
+      context: "settings-generate-mcp-key",
+      errorClass: "yellow",
+    },
+  });
 }
 
 /** Syncs once Kindle import is set up, otherwise starts the setup. */
