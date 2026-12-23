@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { WebFetchFailedError, type FetchedPublicUrlContent } from "../types";
 import { parseFirecrawlResponse } from "../utils/firecrawl-response";
@@ -37,26 +37,18 @@ async function waitBeforeWebFetchRetry(attempt: number): Promise<void> {
 const FIRECRAWL_MAX_ATTEMPTS = 5;
 const FIRECRAWL_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 
-let activeFirecrawlScrapes = 0;
-const firecrawlScrapeWaiters: Array<() => void> = [];
+// All service instances of the process share one Firecrawl account.
+let firecrawlScrapeSlots:
+  { maxConcurrency: number; semaphore: Semaphore.Semaphore } | undefined;
 
-async function acquireFirecrawlScrapeSlot(
-  maxConcurrency: number,
-): Promise<() => void> {
-  if (activeFirecrawlScrapes >= maxConcurrency) {
-    await new Promise<void>((resolve) => {
-      firecrawlScrapeWaiters.push(resolve);
-    });
+function getFirecrawlScrapeSlots(maxConcurrency: number): Semaphore.Semaphore {
+  if (firecrawlScrapeSlots?.maxConcurrency !== maxConcurrency) {
+    firecrawlScrapeSlots = {
+      maxConcurrency,
+      semaphore: Semaphore.makeUnsafe(maxConcurrency),
+    };
   }
-  activeFirecrawlScrapes += 1;
-
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    activeFirecrawlScrapes -= 1;
-    firecrawlScrapeWaiters.shift()?.();
-  };
+  return firecrawlScrapeSlots.semaphore;
 }
 
 function retryDelayMs(response: Response, attempt: number): number {
@@ -83,13 +75,9 @@ async function discardResponseBody(response: Response): Promise<void> {
   }
 }
 
-async function wait(delayMs: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, delayMs));
-}
+import type { FetchPageInteractionsServiceInterface } from "./types";
 
-import type { PageInteractionsServiceInterface } from "./types";
-
-export class FetchPageInteractionsService implements PageInteractionsServiceInterface {
+export class FetchPageInteractionsService implements FetchPageInteractionsServiceInterface {
   constructor(
     private readonly deps: {
       fetch: typeof globalThis.fetch;
@@ -263,132 +251,155 @@ export class FetchPageInteractionsService implements PageInteractionsServiceInte
   // redirect hop, so the chain is walked with the same checks a local fetch
   // gets. Other failures don't stop the submission: they are what the
   // provider is there for.
-  private async assertFirecrawlDestination(url: string): Promise<void> {
-    try {
-      const response = await this.deps.fetchOutboundResponse(url, {
-        allowedProtocols: ["http:", "https:"],
-        ignoreConfiguredPrivateHosts: true,
-        timeoutMs: REDIRECT_RESOLUTION_TIMEOUT_MS,
-      });
-      await response.body?.cancel().catch(() => undefined);
-    } catch (error) {
-      if (error instanceof OutboundRequestBlockedError) throw error;
-    }
+  private assertFirecrawlDestination(
+    url: string,
+  ): Effect.Effect<void, OutboundRequestBlockedError> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const response = await this.deps.fetchOutboundResponse(url, {
+          allowedProtocols: ["http:", "https:"],
+          ignoreConfiguredPrivateHosts: true,
+          signal,
+          timeoutMs: REDIRECT_RESOLUTION_TIMEOUT_MS,
+        });
+        await response.body?.cancel().catch(() => undefined);
+      },
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) =>
+        error instanceof OutboundRequestBlockedError
+          ? Effect.fail(error)
+          : Effect.void,
+      ),
+    );
   }
 
-  async fetchFirecrawlWebContent(
+  fetchFirecrawlWebContentEffect(
     url: string,
     options: { waitForMs?: number; maxAgeMs?: number } = {},
-  ): Promise<FetchedPublicUrlContent> {
+  ): Effect.Effect<FetchedPublicUrlContent, WebFetchFailedError> {
     const { apiKey, baseUrl, maxConcurrency } = this.deps.firecrawl;
     if (!apiKey) {
-      throw new WebFetchFailedError(
-        "Firecrawl API key is not configured",
-        undefined,
-        "provider",
-        { reasonCode: "provider_unavailable" },
-      );
-    }
-
-    try {
-      let response: Response | null = null;
-      const releaseFirecrawlScrapeSlot =
-        await acquireFirecrawlScrapeSlot(maxConcurrency);
-      try {
-        for (let attempt = 0; attempt < FIRECRAWL_MAX_ATTEMPTS; attempt += 1) {
-          response = await this.fetchFirecrawlScrape({
-            url,
-            apiKey,
-            baseUrl,
-            timeoutMs: FIRECRAWL_SCRAPE_TIMEOUT_MS,
-            ...options,
-          });
-          if (
-            response.ok ||
-            !FIRECRAWL_RETRYABLE_STATUSES.has(response.status) ||
-            attempt === FIRECRAWL_MAX_ATTEMPTS - 1
-          ) {
-            break;
-          }
-          const delayMs = retryDelayMs(response, attempt);
-          this.deps.logger.warn(
-            "[page-interactions] retrying Firecrawl scrape after retryable response",
-            {
-              url,
-              status: response.status,
-              attempt: attempt + 1,
-              maxAttempts: FIRECRAWL_MAX_ATTEMPTS,
-              delayMs,
-            },
-          );
-          await discardResponseBody(response);
-          await wait(delayMs);
-        }
-      } finally {
-        releaseFirecrawlScrapeSlot();
-      }
-      if (!response) {
-        throw new WebFetchFailedError(
-          "Firecrawl returned no response",
+      return Effect.fail(
+        new WebFetchFailedError(
+          "Firecrawl API key is not configured",
           undefined,
           "provider",
-          { reasonCode: "provider_failed" },
-        );
-      }
-      if (!response.ok) {
-        await discardResponseBody(response);
-        throw new WebFetchFailedError(
-          `Firecrawl scrape failed with status ${response.status}`,
-          response.status,
-          "provider",
-          { reasonCode: "provider_failed" },
-        );
-      }
-
-      return await parseFirecrawlResponse(response, url);
-    } catch (error) {
-      if (error instanceof WebFetchFailedError) {
-        throw error;
-      }
-      throw new WebFetchFailedError(
-        `Failed to scrape webpage with Firecrawl: ${error instanceof Error ? error.message : String(error)}`,
-        undefined,
-        "provider",
-        { reasonCode: "provider_failed" },
+          { reasonCode: "provider_unavailable" },
+        ),
       );
     }
+
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* getFirecrawlScrapeSlots(
+        maxConcurrency,
+      ).withPermit(
+        this.scrapeWithRetries({ url, apiKey, baseUrl, ...options }),
+      );
+      if (!response.ok) {
+        yield* Effect.promise(() => discardResponseBody(response));
+        return yield* Effect.fail(
+          new WebFetchFailedError(
+            `Firecrawl scrape failed with status ${response.status}`,
+            response.status,
+            "provider",
+            { reasonCode: "provider_failed" },
+          ),
+        );
+      }
+
+      return yield* Effect.tryPromise({
+        try: async () => parseFirecrawlResponse(response, url),
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof WebFetchFailedError
+          ? error
+          : new WebFetchFailedError(
+              `Failed to scrape webpage with Firecrawl: ${error instanceof Error ? error.message : String(error)}`,
+              undefined,
+              "provider",
+              { reasonCode: "provider_failed" },
+            ),
+      ),
+    );
   }
 
-  private async fetchFirecrawlScrape(params: {
+  private scrapeWithRetries(params: {
     url: string;
     apiKey: string;
     baseUrl: string;
-    timeoutMs: number;
     waitForMs?: number;
     maxAgeMs?: number;
-  }): Promise<Response> {
-    await this.assertFirecrawlDestination(params.url);
-    return this.deps.fetch(`${params.baseUrl.replace(/\/$/, "")}/v2/scrape`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${params.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        url: params.url,
-        formats: ["rawHtml"],
-        onlyMainContent: false,
-        proxy: "auto",
-        blockAds: true,
-        removeBase64Images: true,
-        timeout: params.timeoutMs,
-        ...(params.waitForMs !== undefined
-          ? { waitFor: params.waitForMs }
-          : {}),
-        ...(params.maxAgeMs !== undefined ? { maxAge: params.maxAgeMs } : {}),
-      }),
-      signal: AbortSignal.timeout(params.timeoutMs),
+  }): Effect.Effect<Response, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      for (let attempt = 0; ; attempt += 1) {
+        const response = yield* this.fetchFirecrawlScrape(params);
+        if (
+          response.ok ||
+          !FIRECRAWL_RETRYABLE_STATUSES.has(response.status) ||
+          attempt === FIRECRAWL_MAX_ATTEMPTS - 1
+        ) {
+          return response;
+        }
+        const delayMs = retryDelayMs(response, attempt);
+        this.deps.logger.warn(
+          "[page-interactions] retrying Firecrawl scrape after retryable response",
+          {
+            url: params.url,
+            status: response.status,
+            attempt: attempt + 1,
+            maxAttempts: FIRECRAWL_MAX_ATTEMPTS,
+            delayMs,
+          },
+        );
+        yield* Effect.promise(() => discardResponseBody(response));
+        yield* Effect.sleep(delayMs);
+      }
     });
+  }
+
+  private fetchFirecrawlScrape(params: {
+    url: string;
+    apiKey: string;
+    baseUrl: string;
+    waitForMs?: number;
+    maxAgeMs?: number;
+  }): Effect.Effect<Response, unknown> {
+    return Effect.andThen(
+      this.assertFirecrawlDestination(params.url),
+      Effect.tryPromise({
+        try: (signal) =>
+          this.deps.fetch(`${params.baseUrl.replace(/\/$/, "")}/v2/scrape`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${params.apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              url: params.url,
+              formats: ["rawHtml"],
+              onlyMainContent: false,
+              proxy: "auto",
+              blockAds: true,
+              removeBase64Images: true,
+              timeout: FIRECRAWL_SCRAPE_TIMEOUT_MS,
+              ...(params.waitForMs !== undefined
+                ? { waitFor: params.waitForMs }
+                : {}),
+              ...(params.maxAgeMs !== undefined
+                ? { maxAge: params.maxAgeMs }
+                : {}),
+            }),
+            signal: AbortSignal.any([
+              signal,
+              AbortSignal.timeout(FIRECRAWL_SCRAPE_TIMEOUT_MS),
+            ]),
+          }),
+        catch: (error) => error,
+      }),
+    );
   }
 
   async fetchRedirectResponse(url: string): Promise<Response> {

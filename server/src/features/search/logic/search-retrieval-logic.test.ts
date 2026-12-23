@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QdrantSearchStorage } from "../storage/qdrant-search-storage";
-import type { SearchRetrievalTiming } from "./types";
+import type { SearchRetrievalInput, SearchRetrievalTiming } from "./types";
 import type { QdrantPoint } from "../types";
 import { testQdrantHttp } from "../utils/test-qdrant-http";
 import { answerFromPoints, testVector } from "../utils/test-qdrant-library";
 import { buildQdrantSearchScopeKey } from "../utils/qdrant-scope-key";
 import { SearchRetrievalLogic } from "./search-retrieval-logic";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 
 const createTestQdrantHttp = testQdrantHttp(
   (config) => new QdrantSearchStorage(config),
@@ -101,23 +105,27 @@ function createSearch({
   });
   const search = async (
     payload: Record<string, unknown>,
-    options: Partial<Parameters<typeof logic.execute>[0]> = {},
+    options: Partial<SearchRetrievalInput> = {},
   ) => {
     const timings: SearchRetrievalTiming[] = [];
-    const result = await logic.execute({
-      params: {
-        rpcName: "hybrid_search_v2",
-        payload: { p_user_id: USER, p_limit: 1, ...payload },
-      } as Parameters<typeof logic.execute>[0]["params"],
-      context: {
-        apiUrl: "https://memex.test",
-        apiKey: "key",
-        authorizationHeader: "Bearer token",
-      },
-      configuration: {},
-      onTiming: (timing) => timings.push(timing),
-      ...options,
-    });
+    const { signal, ...rest } = options;
+    const result = await runBoundaryEffect(
+      logic.execute({
+        params: {
+          rpcName: "hybrid_search_v2",
+          payload: { p_user_id: USER, p_limit: 1, ...payload },
+        } as Parameters<typeof logic.execute>[0]["params"],
+        context: {
+          apiUrl: "https://memex.test",
+          apiKey: "key",
+          authorizationHeader: "Bearer token",
+        },
+        configuration: {},
+        onTiming: (timing) => timings.push(timing),
+        ...rest,
+      }),
+      { signal },
+    );
     return {
       result,
       timing: timings.at(-1),
@@ -271,7 +279,7 @@ describe("which documents a search reads", () => {
 
     await expect(
       search({ p_query_text: "bread" }, { signal: AbortSignal.abort() }),
-    ).rejects.toThrow("aborted");
+    ).rejects.toBeInstanceOf(RequestCancelledError);
     expect([...calls, ...requests]).toEqual([]);
   });
 });
