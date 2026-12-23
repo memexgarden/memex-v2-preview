@@ -70,14 +70,21 @@ export function setupSettingsBackgroundLogic(
     cached?: { id: string; settings: UserSettings } | null;
     connections?: AiProviderConnectionSummary[];
     models?: OpenRouterModelSummary[];
+    /** The list that a refresh of the shared catalog stores. */
+    refreshedModels?: OpenRouterModelSummary[];
   } = {},
 ) {
   const session = { userId: USER_ID as string | null };
   const account = { settings: options.stored ?? settingsWith() };
   const remote = { settings: options.remote ?? settingsWith() };
+  const catalog = { models: options.models ?? [] };
   const calls: string[] = [];
   const callFunction = vi.fn(async (name: string, input: object) => {
     calls.push(`function ${name} ${JSON.stringify(input)}`);
+    if (name === "refresh-openrouter-models") {
+      if (options.refreshedModels) catalog.models = options.refreshedModels;
+      return { refreshed: options.refreshedModels != null };
+    }
     return { settings: remote.settings, credential: { state: "saved" } };
   });
   const listConnections = vi.fn(async () => options.connections ?? []);
@@ -92,7 +99,7 @@ export function setupSettingsBackgroundLogic(
   );
   const listModels = vi.fn(
     async (params?: { modelIds?: string[]; requireTools?: boolean }) =>
-      (options.models ?? []).filter(
+      catalog.models.filter(
         ({ id }) => !params?.modelIds || params.modelIds.includes(id),
       ),
   );

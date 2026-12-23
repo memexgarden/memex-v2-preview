@@ -45,6 +45,8 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
       requireTools?: boolean;
     },
   ): Promise<OpenRouterModelSummary[]>;
+  /** Reads the shared list from OpenRouter again, when an OpenRouter key exists. */
+  refreshOpenRouterModels(): Promise<void>;
   generateMcpApiKey(): Promise<{
     apiKey: string;
   }>;

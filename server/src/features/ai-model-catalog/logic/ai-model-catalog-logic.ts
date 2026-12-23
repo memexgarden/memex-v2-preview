@@ -1,54 +1,119 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   BackendServicesModules,
   BackendStorageModules,
 } from "../../core/types";
-import type { AiIqServiceInterface } from "../types";
+import type {
+  AiIqServiceInterface,
+  AIModelCatalogLogicInterface,
+  ModelCatalogWorkerServiceInterface,
+} from "../types";
+
+const LIST_MODELS_TIMEOUT = "30 seconds";
 
 interface AIModelCatalogLogicDeps {
+  // `Pick` lets the function bundler see which services and storages this needs.
   services: Pick<BackendServicesModules, "openRouter"> & {
     aiIq: AiIqServiceInterface;
+    modelCatalogWorker: ModelCatalogWorkerServiceInterface;
   };
-  storage: Pick<BackendStorageModules, "aiModelCatalog">;
+  storage: Pick<
+    BackendStorageModules,
+    "aiModelCatalog" | "openRouterCredentials"
+  >;
 }
 
-export class AIModelCatalogLogic extends Logic<
-  AIModelCatalogLogicDeps,
-  Record<string, never>
-> {
+const attempt = <A>(run: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+export class AIModelCatalogLogic
+  extends Logic<AIModelCatalogLogicDeps, Record<string, never>>
+  implements AIModelCatalogLogicInterface
+{
   constructor(deps: AIModelCatalogLogicDeps) {
     super({ deps, initialState: {} });
   }
 
-  /** Refreshes the OpenRouter and AI IQ model catalogs. */
-  async refreshOpenRouterModelCatalog(params: {
-    refreshedAt: string;
-    signal?: AbortSignal;
-  }): Promise<{ updatedModelCount: number; refreshedAt: string }> {
-    if (!this.deps.services.openRouter.listModelCatalogEntries) {
-      throw new Error("OpenRouter model catalog listing is unavailable");
-    }
-
-    const [models, capabilities] = await Promise.all([
-      this.deps.services.openRouter.listModelCatalogEntries({
-        signal: params.signal,
-        sort: "most-popular",
-      }),
-      this.deps.services.aiIq.listModels(params.signal),
-    ]);
-    await this.deps.storage.aiModelCatalog.replaceAiIqCatalog({
-      catalog: capabilities,
-      refreshedAt: params.refreshedAt,
+  requestRefresh(params: {
+    userId: string;
+    onlyIfMissing: boolean;
+  }): Effect.Effect<{ refreshed: boolean }, unknown> {
+    const { services, storage } = this.deps;
+    return Effect.gen(function* () {
+      if (
+        params.onlyIfMissing &&
+        (yield* attempt(() => storage.aiModelCatalog.hasModelCatalogs()))
+      )
+        return { refreshed: false };
+      if (!services.openRouter.hasApiKey()) {
+        const credential = yield* attempt(() =>
+          storage.openRouterCredentials.getCredentialStatus(params.userId),
+        );
+        if (!credential.valid) return { refreshed: false };
+      }
+      yield* services.modelCatalogWorker.refresh({ userId: params.userId });
+      return { refreshed: true };
     });
-    const updatedModelCount =
-      await this.deps.storage.aiModelCatalog.replaceOpenRouterModels({
-        models,
-        refreshedAt: params.refreshedAt,
-      });
+  }
 
-    return {
-      updatedModelCount,
-      refreshedAt: params.refreshedAt,
-    };
+  refreshCatalogs(params: {
+    userId: string;
+    refreshedAt: string;
+  }): Effect.Effect<
+    { updatedModelCount: number; refreshedAt: string },
+    unknown
+  > {
+    const { services, storage } = this.deps;
+    const { refreshedAt } = params;
+    return Effect.gen({ self: this }, function* () {
+      const apiKey = yield* this.userKeyWithoutInstanceKey(params.userId);
+      const [models, catalog] = yield* Effect.all(
+        [
+          attempt(async (signal) => {
+            if (!services.openRouter.listModelCatalogEntries)
+              throw new Error(
+                "OpenRouter model catalog listing is unavailable",
+              );
+            return services.openRouter.listModelCatalogEntries({
+              apiKey,
+              signal,
+              sort: "most-popular",
+            });
+          }).pipe(
+            Effect.timeoutOrElse({
+              duration: LIST_MODELS_TIMEOUT,
+              orElse: () =>
+                Effect.fail(new Error("OpenRouter did not answer in time")),
+            }),
+          ),
+          attempt((signal) => services.aiIq.listModels(signal)),
+        ],
+        { concurrency: "unbounded" },
+      );
+      yield* attempt(() =>
+        storage.aiModelCatalog.replaceAiIqCatalog({ catalog, refreshedAt }),
+      );
+      const updatedModelCount = yield* attempt(() =>
+        storage.aiModelCatalog.replaceOpenRouterModels({ models, refreshedAt }),
+      );
+      return { updatedModelCount, refreshedAt };
+    });
+  }
+
+  private userKeyWithoutInstanceKey(
+    userId: string,
+  ): Effect.Effect<string | undefined, unknown> {
+    const { services, storage } = this.deps;
+    if (services.openRouter.hasApiKey()) return Effect.succeed(undefined);
+    return attempt(() =>
+      storage.openRouterCredentials.getCredentialForDispatch(userId),
+    ).pipe(
+      Effect.flatMap(({ apiKey }) =>
+        apiKey
+          ? Effect.succeed(apiKey)
+          : Effect.fail(new Error("Connect OpenRouter to refresh its models")),
+      ),
+    );
   }
 }

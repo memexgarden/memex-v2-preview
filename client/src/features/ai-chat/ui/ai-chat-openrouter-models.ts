@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import {
   type OpenRouterModelSummary,
   AGENT_CHAT_DEFAULT_MODEL_ID,
@@ -190,41 +192,50 @@ async function fetchAgentOpenRouterModels(
 
 async function loadAvailableModels(
   ctx: Pick<AIChatOperationContext, "deps" | "fields" | "setState">,
+  options: { refresh?: boolean } = {},
 ): Promise<void> {
   const signal = ctx.fields.availableModelsRequest.start();
+  const { settings, errorHandling } = ctx.deps.bgModules;
   ctx.setState({
     availableModelsLoadState: "running",
     availableModelsLoadError: null,
   });
-  try {
+  const load = Effect.gen(function* () {
+    if (options.refresh) {
+      yield* cacheRead(() => settings.refreshOpenRouterModels());
+      if (signal.aborted) return;
+    }
     // The shortlist editor and chat picker use this catalog of
     // tool-capable OpenRouter models.
-    const availableModels =
-      await ctx.deps.bgModules.settings.fetchOpenRouterModels(undefined, {
-        requireTools: true,
-      });
+    const availableModels = yield* cacheRead(() =>
+      settings.fetchOpenRouterModels(undefined, { requireTools: true }),
+    );
     if (signal.aborted) return;
-
     ctx.setState({
       availableModels,
       availableModelsLoadState: "success",
     });
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.setState({
-      availableModelsLoadState: "error",
-      availableModelsLoadError:
-        error instanceof Error ? error.message : String(error),
-    });
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "agent-chat-load-openrouter-catalog",
-        errorClass: "yellow",
-      },
-    });
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        ctx.setState({
+          availableModelsLoadState: "error",
+          availableModelsLoadError:
+            error instanceof Error ? error.message : String(error),
+        });
+        errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "agent-chat-load-openrouter-catalog",
+            errorClass: "yellow",
+          },
+        });
+      }),
+    ),
+  );
+  await runCacheRead(load);
 }
 
 export async function loadSelectedModelMetadata(
@@ -246,7 +257,7 @@ export async function loadSelectedModelMetadata(
   additionalModelIds: string[] = [],
 ): Promise<void> {
   if (AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
-    // The picker's OpenRouter entry lists the whole daily catalog.
+    // The picker's OpenRouter entry lists the whole shared catalog.
     if (
       ctx.getState().availableModelsLoadState === "pristine" ||
       ctx.getState().availableModelsLoadState === "error"
@@ -261,8 +272,9 @@ export async function loadSelectedModelMetadata(
 
 /**
  * The picker's Refresh: rediscovers the model lists of the active rail
- * entry's provider accounts (all of them for favourites). OpenRouter
- * reloads the daily catalog. The current lists stay shown meanwhile.
+ * entry's provider accounts (all of them for favourites). For OpenRouter
+ * the server refreshes the shared catalog. The current lists stay shown
+ * meanwhile.
  */
 export async function refreshSelectedModelMetadata(
   ctx: Pick<
@@ -280,12 +292,12 @@ export async function refreshSelectedModelMetadata(
   railId: string = AI_CHAT_MODEL_PICKER_FAVORITES_ID,
 ): Promise<void> {
   if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
-    await loadAvailableModels(ctx);
+    await loadAvailableModels(ctx, { refresh: true });
     return;
   }
   const refreshesAll = railId === AI_CHAT_MODEL_PICKER_FAVORITES_ID;
   if (refreshesAll || railId === "openrouter") {
-    void loadAvailableModels(ctx);
+    void loadAvailableModels(ctx, { refresh: true });
     if (!refreshesAll) return;
   }
   if (ctx.getState().providerRuntimeModelsLoadState === "running") return;

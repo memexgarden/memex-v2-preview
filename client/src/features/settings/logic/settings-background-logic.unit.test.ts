@@ -426,6 +426,42 @@ describe("SettingsBackgroundLogic OpenRouter models", () => {
     }
   });
 
+  it("reads the models again after a refresh", async () => {
+    const { logic, calls } = setupSettingsBackgroundLogic({
+      models: [model("a/one")],
+      refreshedModels: models,
+    });
+    expect(ids(await logic.fetchOpenRouterModels())).toEqual(["a/one"]);
+
+    await logic.refreshOpenRouterModels();
+
+    expect(ids(await logic.fetchOpenRouterModels())).toEqual(ids(models));
+    expect(calls).toEqual([
+      'function refresh-openrouter-models {"onlyIfMissing":false}',
+    ]);
+  });
+
+  it("has a missing list filled when the picker first needs it", async () => {
+    const { logic, calls } = setupSettingsBackgroundLogic({
+      refreshedModels: models,
+    });
+    const read = () =>
+      logic.fetchOpenRouterModels(undefined, { requireTools: true });
+
+    expect(ids(await read())).toEqual(ids(models));
+    expect(ids(await read())).toEqual(ids(models));
+    expect(calls).toEqual([
+      'function refresh-openrouter-models {"onlyIfMissing":true}',
+    ]);
+  });
+
+  it("shows an empty list when no OpenRouter key exists", async () => {
+    const { logic } = setupSettingsBackgroundLogic();
+    expect(
+      await logic.fetchOpenRouterModels(undefined, { requireTools: true }),
+    ).toEqual([]);
+  });
+
   it("reads again after a failed read", async () => {
     const { logic, listModels } = setupSettingsBackgroundLogic({ models });
     listModels
