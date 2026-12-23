@@ -5,7 +5,7 @@
   "serverInfo": {
     "name": "memex-mcp-server",
     "title": "Memex",
-    "version": "3.0.0"
+    "version": "4.0.0"
   },
   "description": "Search, read, save, organize, and discuss content in the authenticated user's Memex dashboard.",
   "documentationUrl": "https://docs.memex.garden/for-agents/mcp",
@@ -20,6 +20,6 @@
     "required": true,
     "schemes": ["oauth2", "apiKey"]
   },
-  "instructions": "Connect and authenticate. Call discover_actions without arguments to list the available purposes. Call it again with a purpose to get its action cards. Call the tool named in the selected card, read_action or write_action, with its actionId and input.",
+  "instructions": "Connect and authenticate. Call read without arguments to list the sections, and with the path of a section to list its actions. Call the tool of an action, read or write, with its path and an input object to run it. Without input it returns the action's details.",
   "tools": ["dynamic"]
 }

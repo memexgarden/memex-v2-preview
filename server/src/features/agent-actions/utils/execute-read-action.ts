@@ -245,7 +245,7 @@ function readAction({
           tags: Array.isArray(tagEntities) ? tagEntities : [],
         })),
       );
-    case "annotations.list_for_content":
+    case "notes.list_for_content":
       return getContentReferences({ deps, input }).pipe(
         Effect.map((references) => ({
           annotations: (Array.isArray(references.contentEntities)

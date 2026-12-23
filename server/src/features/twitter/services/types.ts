@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   XCredentialSetupEnvelope,
   XCredentialSetupSaveInput,
@@ -12,5 +13,8 @@ export type {
 
 export interface XCredentialSetupServiceInterface {
   prepare(userId: string): Promise<XCredentialSetupEnvelope>;
-  decrypt(userId: string, input: XCredentialSetupSaveInput): Promise<unknown>;
+  decrypt(
+    userId: string,
+    input: XCredentialSetupSaveInput,
+  ): Effect.Effect<unknown, Error>;
 }

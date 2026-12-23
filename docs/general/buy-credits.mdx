@@ -71,7 +71,7 @@ Token. Without a token, `/checkout` returns a payment link
 (`status: "payment_link"`, `checkoutUrl`) for the user. It stays valid for 7
 days and opens the Stripe page, without a sign-in, when the user follows it.
 Ask for it once: it creates nothing until it is opened. MCP clients
-reach the same checkout with `write_action` and action ID `billing.checkout`.
+reach the same checkout with the `write` tool and the path `billing.checkout`.
 
 ```bash
 curl -X POST "https://memex.garden/api/checkout" \

@@ -26,8 +26,8 @@ async function setup() {
       id: 1,
       method: "tools/call",
       params: {
-        name: "read_action",
-        arguments: { actionId: "dashboard.open_settings", input: {} },
+        name: "read",
+        arguments: { path: "dashboard.open_settings", input: {} },
       },
     });
   return { service, handlers, openSettings, tools };
@@ -68,11 +68,11 @@ it("refuses a tool that the browser still holds after the close", async () => {
     Reflect.deleteProperty(document, "modelContext");
   });
   const { service, handlers, tools } = await setup();
-  const readAction = tools.find(({ name }) => name === "read_action");
+  const read = tools.find(({ name }) => name === "read");
   service.unmount();
 
   await expect(
-    readAction?.execute({ actionId: "dashboard.open_settings", input: {} }),
+    read?.execute({ path: "dashboard.open_settings", input: {} }),
   ).rejects.toThrow("The Memex dashboard closed before the tool ran");
   expect(handlers.openSettings).not.toHaveBeenCalled();
 });
