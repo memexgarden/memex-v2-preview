@@ -20,6 +20,9 @@ const BLUE = "#A7E8FF";
 const GREEN = "#A7FBB2";
 const COLOR_IDS = { stored: 1, green: 2, blue: 3 };
 
+const place = (selector: TextSelectorEntity | undefined) =>
+  selector?.position?.selectors;
+
 /**
  * The real app with its background and database. Only the cloud functions that
  * save and delete an item are doubles. Each call waits for the test, and then
@@ -199,17 +202,14 @@ it("keeps a color that was chosen while the moved highlight was saved, and the n
   await vi.waitFor(() => expect(app.shown()?.color).toBe(COLOR_IDS.green));
 
   held.release();
-  const movedSelector = (await move) as TextSelectorEntity;
+  const movedPlace = place((await move) as TextSelectorEntity);
 
   expect(await green).toBe("saved");
   expect(await app.storedColor()).toBe(COLOR_IDS.green);
   expect(app.shown()?.color).toBe(COLOR_IDS.green);
-  expect(movedSelector.position.selectors).not.toEqual(
-    textSelector().position.selectors,
-  );
-  expect(app.shown()?.position.selectors).toEqual(
-    movedSelector.position.selectors,
-  );
+  expect(movedPlace).toBeDefined();
+  expect(movedPlace).not.toEqual(place(textSelector()));
+  expect(place(app.shown())).toEqual(movedPlace);
 }, 30_000);
 
 it("stores a color that was chosen while the new highlight was saved", async () => {
