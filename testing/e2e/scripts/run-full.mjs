@@ -35,6 +35,7 @@
 //   E2E_FULL_IOS_SIMULATORS (comma-separated UDIDs, default one), E2E_FULL_ANDROID_SERIAL,
 //   E2E_FULL_ANDROID_AVD.
 
+import { addIdleSleep, overridesMarker } from "./namespace-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createBrowserSlotPool } from "./run-full-browser-slots.mjs";
 import { createHash } from "node:crypto";
@@ -52,6 +53,10 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  mobileRoot,
+  shellClosure,
+} from "../../../scripts/deploy/release/mobile-closure.mjs";
 import { mobileNative } from "./run-full-helpers.mjs";
 
 const repoRoot = path.resolve(
@@ -60,7 +65,6 @@ const repoRoot = path.resolve(
 );
 const e2eHome = path.join(repoRoot, ".cache/e2e");
 const nsTool = "testing/e2e/scripts/backend-namespace.mjs";
-const overridesMarker = "# >>> e2e namespace overrides (backend-namespace.mjs)";
 const mobileRecordFile = path.join(e2eHome, "mobile-last-run.json");
 
 // ---------------------------------------------------------------- options
@@ -228,15 +232,17 @@ const filesUnder = (dir) => {
   return out.sort();
 };
 
-// What a running namespace's processes were started with: the launcher (runs
-// from the repository), the namespace tool (writes the .env overrides),
-// provider-keys.env and the .env base part. Hashed, never printed.
+// What started a running namespace: the launcher, the tools that write the .env
+// overrides, provider-keys.env and the .env base part. Hashed, never printed.
 function launcherStamp(ns) {
   const files = [
     ...filesUnder(path.join(repoRoot, "server/launcher")),
-    path.join(repoRoot, "scripts/dev/local-functions-env.mjs"),
-    path.join(repoRoot, "server/services/railway/auth/credential.mjs"),
-    path.join(repoRoot, nsTool),
+    ...[
+      "scripts/dev/local-functions-env.mjs",
+      "server/services/railway/auth/credential.mjs",
+      "testing/e2e/scripts/namespace-overrides.mjs",
+      nsTool,
+    ].map((file) => path.join(repoRoot, file)),
   ];
   const hash = createHash("sha256");
   for (const file of files) {
@@ -267,7 +273,6 @@ async function answers(baseUrl) {
 
 // --------------------------------------------------- mobile change decision
 
-const mobileRoot = "client/touchpoints/mobile";
 // Not part of the app: docs, store texts, lint/type/test config, tests.
 const mobileIgnored = [
   /^client\/touchpoints\/mobile\/(docs|store-listings|\.cursor|\.vscode)\//,
@@ -278,96 +283,6 @@ const mobileTests = [
   /^testing\/e2e\/mobile\//,
   /^testing\/e2e\/page-objects\/mobile\//,
 ];
-
-// Files outside the mobile folder that the shell's JS bundle reads: the
-// import closure from the mobile sources through the Metro aliases
-// (metro.config.js: `~/`, `@/`, `@app/common/`) and relative imports.
-// Type-only imports are left out (Metro strips them).
-function shellClosure() {
-  const aliases = [
-    ["~/", `${mobileRoot}/src/`],
-    ["@/", "client/src/"],
-    ["@app/common/", "common/src/"],
-  ];
-  const exts = [
-    ".ts",
-    ".tsx",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".json",
-    ".native.ts",
-    ".native.tsx",
-    ".ios.ts",
-    ".ios.tsx",
-    ".android.ts",
-    ".android.tsx",
-  ];
-  const patterns = [
-    /(?:^|[\s;])(?:import|export)\s+(?!type\s)[^'";]*?from\s*['"]([^'"]+)['"]/g,
-    /(?:^|[\s;])import\s*['"]([^'"]+)['"]/g,
-    /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-    /require\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-  ];
-  const isFile = (p) => {
-    try {
-      return statSync(p).isFile();
-    } catch {
-      return false;
-    }
-  };
-  const resolve = (from, spec) => {
-    let base;
-    const alias = aliases.find(([prefix]) => spec.startsWith(prefix));
-    if (alias)
-      base = path.join(repoRoot, alias[1], spec.slice(alias[0].length));
-    else if (spec.startsWith("."))
-      base = path.resolve(path.dirname(from), spec);
-    else return [];
-    const stems = [base];
-    if (/\.[cm]?js$/.test(base)) stems.push(base.replace(/\.[cm]?js$/, ""));
-    const found = [];
-    for (const stem of stems) {
-      if (isFile(stem)) found.push(stem);
-      for (const ext of exts) {
-        if (isFile(stem + ext)) found.push(stem + ext);
-        if (isFile(path.join(stem, `index${ext}`)))
-          found.push(path.join(stem, `index${ext}`));
-      }
-    }
-    return found;
-  };
-  const roots = [
-    `${mobileRoot}/index.js`,
-    ...filesUnder(path.join(repoRoot, mobileRoot, "app")).map((f) =>
-      path.relative(repoRoot, f),
-    ),
-    ...filesUnder(path.join(repoRoot, mobileRoot, "src")).map((f) =>
-      path.relative(repoRoot, f),
-    ),
-  ];
-  const seen = new Set();
-  const queue = roots.map((f) => path.join(repoRoot, f));
-  while (queue.length) {
-    const file = queue.pop();
-    if (seen.has(file) || file.includes(`${path.sep}node_modules${path.sep}`))
-      continue;
-    seen.add(file);
-    if (!/\.([cm]?[jt]sx?)$/.test(file) || /\.(test|spec)\./.test(file))
-      continue;
-    const text = readFileSync(file, "utf8");
-    for (const pattern of patterns) {
-      for (const match of text.matchAll(pattern)) {
-        for (const target of resolve(file, match[1])) {
-          if (!seen.has(target)) queue.push(target);
-        }
-      }
-    }
-  }
-  return [...seen]
-    .map((f) => path.relative(repoRoot, f))
-    .filter((f) => !f.startsWith("..") && !f.startsWith(mobileRoot));
-}
 
 // Blob ids of every input file, tracked or untracked, as in the working tree.
 function mobileFingerprint() {
@@ -384,7 +299,7 @@ function mobileFingerprint() {
   ])
     .split("\0")
     .filter(Boolean);
-  const files = [...new Set([...listed, ...shellClosure()])]
+  const files = [...new Set([...listed, ...shellClosure(repoRoot)])]
     .filter((f) => !mobileIgnored.some((re) => re.test(f)))
     .filter((f) => existsSync(path.join(repoRoot, f)))
     .sort();
@@ -624,21 +539,6 @@ function writeProviderKeys(name) {
   });
 }
 
-function addIdleSleep(name) {
-  const file = path.join(nsHome(name), ".env");
-  const text = readFileSync(file, "utf8");
-  if (/^MEMEX_IDLE_SLEEP_MINUTES=/m.test(text)) return false;
-  const [base, ...rest] = text.split(overridesMarker);
-  const lines =
-    "MEMEX_IDLE_SLEEP_MINUTES=1\nMEMEX_REALTIME_IDLE_SLEEP_MINUTES=1\n";
-  writeFileSync(
-    file,
-    [base.replace(/\n*$/, "\n") + lines, ...rest].join(overridesMarker),
-    { mode: 0o600 },
-  );
-  return true;
-}
-
 // Up to date and running afterwards; resolves true on success.
 async function ensureNamespace(name) {
   const { offset, idleSleep } = namespaces[name];
@@ -650,7 +550,11 @@ async function ensureNamespace(name) {
   if (!info) {
     writeProviderKeys(name);
     code = await ns(step, up, { phase: "setup" });
-    if (code === 0 && idleSleep && addIdleSleep(name)) {
+    if (
+      code === 0 &&
+      idleSleep &&
+      addIdleSleep(path.join(nsHome(name), ".env"))
+    ) {
       code = await ns(`${step}-down`, ["down", name], { phase: "setup" });
       if (code === 0) code = await ns(`${step}-up`, up, { phase: "setup" });
     }

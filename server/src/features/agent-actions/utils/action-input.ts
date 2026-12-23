@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
 import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -17,6 +18,28 @@ export async function invoke(params: {
     throw new Error("Action execution is unavailable in this runtime");
   }
   return params.deps.invokeRegisteredFunction(params.name, params.input);
+}
+
+/** A nested read that stops with the action that needs it. */
+export function invokeRead({
+  deps,
+  name,
+  input,
+}: {
+  deps: FunctionHandlerDeps;
+  name: string;
+  input: Record<string, unknown>;
+}): Effect.Effect<unknown, unknown> {
+  const { invokeRegisteredFunction } = deps;
+  if (!invokeRegisteredFunction) {
+    return Effect.fail(
+      new Error("Action execution is unavailable in this runtime"),
+    );
+  }
+  return Effect.tryPromise({
+    try: (signal) => invokeRegisteredFunction(name, input, { signal }),
+    catch: (error) => error,
+  });
 }
 
 export function asRecord(value: unknown): Record<string, unknown> {

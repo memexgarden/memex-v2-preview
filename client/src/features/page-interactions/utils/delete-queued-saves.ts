@@ -1,5 +1,5 @@
 import { Cause, Effect, Exit } from "effect";
-import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
+import { isUnprocessedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
 import type { DeleteContentEntityOutput } from "@app/common/features/page-interactions/handlers/types";
 import type { PageInteractionsBackgroundDeps } from "./operation-context";
@@ -63,7 +63,7 @@ function sendWithoutQueuedSaves(
     ).pipe(Effect.tapCause(() => restore));
     return yield* send.pipe(
       Effect.tapError((error) =>
-        isRejectedCloudRequest(error) ? restore : Effect.void,
+        isUnprocessedCloudRequest(error) ? restore : Effect.void,
       ),
     );
   });

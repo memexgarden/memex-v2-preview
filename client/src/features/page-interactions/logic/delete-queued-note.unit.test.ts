@@ -90,9 +90,9 @@ const throwing = (message: string) => () =>
     throw new Error(message);
   });
 
-const refused = () =>
+const refused = (status = 403) =>
   new Error("refused", {
-    cause: { context: new Response(null, { status: 403 }) },
+    cause: { context: new Response(null, { status }) },
   });
 
 it("does not bring a deleted note back when its queued save is replayed", async () => {
@@ -140,19 +140,22 @@ it("removes only the drafts of a deleted page", async () => {
   await logic.cleanup();
 });
 
-it("keeps the queued save and the draft when the server refuses the delete", async () => {
-  const f = setup();
-  await expect(f.save("queued")).rejects.toThrow("offline");
-  await f.addDraft(CONTENT_ID, PAGE_ID);
-  f.deleteFailsWith(refused());
-  await expect(
-    f.logic.deleteAnnotation({ annotationContentId: CONTENT_ID }),
-  ).rejects.toThrow("refused");
-  expect(await f.draftIds()).toEqual([CONTENT_ID]);
-  await f.logic.replayQueuedSaveRequests();
-  expect([...f.notes]).toEqual([[CONTENT_ID, "queued"]]);
-  await f.logic.cleanup();
-});
+it.each([401, 403, 429])(
+  "keeps the queued save and the draft when the server refuses the delete with %i",
+  async (status) => {
+    const f = setup();
+    await expect(f.save("queued")).rejects.toThrow("offline");
+    await f.addDraft(CONTENT_ID, PAGE_ID);
+    f.deleteFailsWith(refused(status));
+    await expect(
+      f.logic.deleteAnnotation({ annotationContentId: CONTENT_ID }),
+    ).rejects.toThrow("refused");
+    expect(await f.draftIds()).toEqual([CONTENT_ID]);
+    await f.logic.replayQueuedSaveRequests();
+    expect([...f.notes]).toEqual([[CONTENT_ID, "queued"]]);
+    await f.logic.cleanup();
+  },
+);
 
 it("reports a queued save that cannot come back after a refused delete", async () => {
   const f = setup();
@@ -173,20 +176,26 @@ it("reports a queued save that cannot come back after a refused delete", async (
   await f.logic.cleanup();
 });
 
-it("does not replay the save when the answer of the delete is lost", async () => {
-  const f = setup();
-  await expect(f.save("queued")).rejects.toThrow("offline");
-  await f.addDraft(CONTENT_ID, PAGE_ID);
-  f.deleteFailsWith(new Error("connection lost"));
-  await expect(
-    f.logic.deleteAnnotation({ annotationContentId: CONTENT_ID }),
-  ).rejects.toThrow("connection lost");
-  await f.logic.replayQueuedSaveRequests();
-  expect([...f.notes]).toEqual([]);
-  // The text stays on the device for a manual retry.
-  expect(await f.draftIds()).toEqual([CONTENT_ID]);
-  await f.logic.cleanup();
-});
+it.each([
+  { answer: "is lost", error: new Error("connection lost") },
+  { answer: "is a timeout", error: refused(408) },
+])(
+  "does not replay the save when the answer of the delete $answer",
+  async ({ error }) => {
+    const f = setup();
+    await expect(f.save("queued")).rejects.toThrow("offline");
+    await f.addDraft(CONTENT_ID, PAGE_ID);
+    f.deleteFailsWith(error);
+    await expect(
+      f.logic.deleteAnnotation({ annotationContentId: CONTENT_ID }),
+    ).rejects.toBe(error);
+    await f.logic.replayQueuedSaveRequests();
+    expect([...f.notes]).toEqual([]);
+    // The text stays on the device for a manual retry.
+    expect(await f.draftIds()).toEqual([CONTENT_ID]);
+    await f.logic.cleanup();
+  },
+);
 
 it.each([
   { how: "fails", removal: () => Effect.fail(new Error("storage failed")) },

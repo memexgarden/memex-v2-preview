@@ -5,74 +5,14 @@ import {
 } from "@app/common/features/agent-actions/types";
 import { getMemexAction } from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { getSavedContentByUrl } from "./get-saved-content-by-url";
-import { ActionInputError } from "./action-input-error";
-import { ensureTagOnContents } from "./ensure-tag-on-contents";
-import { ensureTagInFolder } from "./ensure-tag-in-folder";
-import { listAvailableTags } from "./tags";
 import {
   asRecord,
   invoke,
   requireUserId,
   buildCreateAnnotationSaveInput,
-  getOptionalBoolean,
-  getOptionalFiniteNumber,
-  getOptionalString,
   getRequiredString,
 } from "./action-input";
 import { executeTagAndViewAction } from "./execute-tag-view-actions";
-
-async function getSingleContentEntity(params: {
-  deps: FunctionHandlerDeps;
-  input: Record<string, unknown>;
-  includeHtml?: boolean;
-  includeTranscript?: boolean;
-}): Promise<Record<string, unknown> | null> {
-  const contentId = getRequiredString(
-    params.input.contentId ?? params.input.contentEntityId,
-    "contentId",
-  );
-  const entities = await invoke({
-    deps: params.deps,
-    name: "get-content-entities",
-    input: {
-      contentIds: [contentId],
-      ...(params.includeHtml ? { includeHtml: true } : {}),
-      ...(params.includeTranscript ? { includeTranscript: true } : {}),
-    },
-  });
-  return Array.isArray(entities) && entities.length > 0
-    ? asRecord(entities[0])
-    : null;
-}
-
-async function getContentReferences(params: {
-  deps: FunctionHandlerDeps;
-  input: Record<string, unknown>;
-}): Promise<Record<string, unknown>> {
-  const contentId = getRequiredString(
-    params.input.contentId ?? params.input.contentEntityId,
-    "contentId",
-  );
-  return asRecord(
-    await invoke({
-      deps: params.deps,
-      name: "get-references-for-content-id",
-      input: {
-        ...params.input,
-        contentId,
-      },
-    }),
-  );
-}
-
-function requireSuccessfulSearch<T>(result: T, label: string): T {
-  const error = asRecord(result).error;
-  if (typeof error === "string" && error.trim()) {
-    throw new Error(`${label} failed: ${error.trim()}`);
-  }
-  return result;
-}
 
 async function executeHydrateReferences(params: {
   deps: FunctionHandlerDeps;
@@ -175,158 +115,6 @@ export async function executeActionWorkflow(
   });
 
   switch (actionId) {
-    case "library.multi_search": {
-      const queries = Array.isArray(input.queries) ? input.queries : [];
-      getRequiredString(input.iterationReason, "iterationReason");
-      if (queries.length < 2 || queries.length > 6) {
-        throw new Error(
-          "library.multi_search requires between 2 and 6 queries per iteration",
-        );
-      }
-      const queryInputs = queries.map((query, index) => {
-        const queryInput =
-          typeof query === "string" ? { query } : asRecord(query);
-        getRequiredString(queryInput.query, `queries[${index}].query`);
-        return queryInput;
-      });
-      const queryKeys = queryInputs.map((query) =>
-        JSON.stringify({
-          ...query,
-          query: (query.query as string).trim().toLowerCase(),
-        }),
-      );
-      if (new Set(queryKeys).size !== queryKeys.length) {
-        throw new Error(
-          "library.multi_search requires distinct queries per iteration",
-        );
-      }
-      const createLightweightQueryInput = (query: Record<string, unknown>) => ({
-        ...query,
-        responseMode: "lightweight",
-        includeNotes: false,
-        includeChunkContext: false,
-      });
-      return complete(
-        await Promise.all(
-          queryInputs.map(async (query, index) => {
-            const lightweightQuery = createLightweightQueryInput(query);
-            const result = await invoke({
-              deps,
-              name: "search-content",
-              input: lightweightQuery,
-            });
-            return {
-              query: lightweightQuery,
-              result: requireSuccessfulSearch(
-                result,
-                `library.multi_search query ${index + 1}`,
-              ),
-            };
-          }),
-        ),
-      );
-    }
-    case "library.search": {
-      const result = await invoke({
-        deps,
-        name: "search-content",
-        input,
-      });
-      return complete(requireSuccessfulSearch(result, "library.search"));
-    }
-    case "library.get_saved_content_by_url":
-      return complete(
-        await getSavedContentByUrl(
-          {
-            url: getRequiredString(input.url, "url"),
-            includePersonalAnnotations: getOptionalBoolean(
-              input.includePersonalAnnotations,
-              "includePersonalAnnotations",
-            ),
-            includeSharedAnnotations: getOptionalBoolean(
-              input.includeSharedAnnotations,
-              "includeSharedAnnotations",
-            ),
-          },
-          deps,
-        ),
-      );
-    case "library.inspect_contents": {
-      const contentIds = Array.isArray(input.contentIds)
-        ? input.contentIds.filter(
-            (contentId): contentId is string =>
-              typeof contentId === "string" && contentId.trim().length > 0,
-          )
-        : [];
-      if (contentIds.length === 0) {
-        throw new Error(
-          "library.inspect_contents requires one or more contentIds",
-        );
-      }
-      const referenceContext = asRecord(
-        await invoke({
-          deps,
-          name: "get-agent-reference-context",
-          input: { contentIds },
-        }),
-      );
-      const sources = referenceContext.sources;
-      const annotations = referenceContext.annotations;
-      if (
-        !Array.isArray(sources) ||
-        sources.length === 0 ||
-        !Array.isArray(annotations)
-      ) {
-        throw new Error(
-          "library.inspect_contents could not load complete stored content",
-        );
-      }
-      return complete({
-        sources,
-        annotations,
-      });
-    }
-    case "library.get_entities":
-      return complete(
-        await invoke({
-          deps,
-          name: "get-content-entities",
-          input: { includeTranscript: true, ...input },
-        }),
-      );
-    case "library.get_html":
-    case "library.get_pdf_document":
-      return complete(
-        await getSingleContentEntity({
-          deps,
-          input,
-          includeHtml: true,
-        }),
-      );
-    case "library.get_transcript":
-      return complete(
-        await getSingleContentEntity({
-          deps,
-          input,
-          includeTranscript: true,
-        }),
-      );
-    case "library.search_pdf":
-      return complete(
-        await invoke({
-          deps,
-          name: "get-pdf-search-snippets",
-          input,
-        }),
-      );
-    case "library.list_content_tags": {
-      const references = await getContentReferences({ deps, input });
-      return complete({
-        tags: Array.isArray(references.tagEntities)
-          ? references.tagEntities
-          : [],
-      });
-    }
     case "library.hydrate_references":
       if (
         Array.isArray(input.references) &&
@@ -352,43 +140,6 @@ export async function executeActionWorkflow(
         question: typeof input.question === "string" ? input.question : "",
         ...(typeof input.reason === "string" ? { reason: input.reason } : {}),
       };
-    case "agent.threads.list": {
-      const offset =
-        typeof input.cursor === "string" && /^\d+$/.test(input.cursor)
-          ? Number(input.cursor)
-          : 0;
-      const limit = getOptionalFiniteNumber(input.limit, "limit") ?? 100;
-      const threads = await (
-        await deps.agentRuntimeActionsWorkflow.createLogic(deps)
-      ).listThreads({
-        query: getOptionalString(input.query, "query"),
-        referenceContentEntityId: getOptionalString(
-          input.referenceContentEntityId,
-          "referenceContentEntityId",
-        ),
-        viewIds: Array.isArray(input.viewIds)
-          ? input.viewIds.filter((id): id is string => typeof id === "string")
-          : undefined,
-        offset,
-        limit,
-      });
-      return complete({
-        threads,
-        nextCursor: threads.length === limit ? String(offset + limit) : null,
-      });
-    }
-    case "agent.threads.get":
-      return complete(
-        await (
-          await deps.agentRuntimeActionsWorkflow.createLogic(deps)
-        ).getThread(getRequiredString(input.threadId, "threadId")),
-      );
-    case "agent.threads.list_references":
-      return complete(
-        await (
-          await deps.agentRuntimeActionsWorkflow.createLogic(deps)
-        ).listThreadReferences(getRequiredString(input.threadId, "threadId")),
-      );
     case "agent.threads.delete":
       return complete(
         await (
@@ -411,35 +162,6 @@ export async function executeActionWorkflow(
           input: buildCreateAnnotationSaveInput(input),
         }),
       );
-    case "annotations.list_for_content": {
-      const references = await getContentReferences({ deps, input });
-      const contentEntities = Array.isArray(references.contentEntities)
-        ? references.contentEntities
-        : [];
-      return complete({
-        annotations: contentEntities.filter(
-          (entity) => asRecord(entity).type === "annotation",
-        ),
-        tagEntities: Array.isArray(references.tagEntities)
-          ? references.tagEntities
-          : [],
-        sharedNoteSources: Array.isArray(references.sharedNoteSources)
-          ? references.sharedNoteSources
-          : [],
-        relationshipCountsByContentEntityId:
-          references.relationshipCountsByContentEntityId ?? {},
-        referencesByContentEntityId:
-          references.referencesByContentEntityId ?? {},
-      });
-    }
-    case "profile.get":
-      return complete(
-        await invoke({
-          deps,
-          name: "get-user-profiles-by-ids",
-          input: { userIds: [requireUserId(deps)] },
-        }),
-      );
     case "profile.update":
       return complete(
         await invoke({
@@ -453,14 +175,6 @@ export async function executeActionWorkflow(
         await invoke({
           deps,
           name: "ensure-shared-library-entry-link",
-          input,
-        }),
-      );
-    case "sharing.list_links":
-      return complete(
-        await invoke({
-          deps,
-          name: "list-shared-library-entry-links",
           input,
         }),
       );
