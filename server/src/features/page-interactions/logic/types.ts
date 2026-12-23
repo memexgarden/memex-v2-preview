@@ -225,9 +225,8 @@ export interface FetchPdfProxyLogicInterface {
 export interface GetContentEntitiesLogicInterface {
   execute(params: {
     input: GetContentEntitiesInput;
-    signal?: AbortSignal;
     userId: string | null;
-  }): Promise<GetContentEntitiesOutput>;
+  }): Effect.Effect<GetContentEntitiesOutput, unknown>;
 }
 
 export interface GetContentReferencesLogicInterface {

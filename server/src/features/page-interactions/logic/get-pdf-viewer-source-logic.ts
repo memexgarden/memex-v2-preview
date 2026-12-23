@@ -167,24 +167,20 @@ export class GetPdfViewerSourceLogic extends Logic<
 
       const resolvedContentEntityId = entity.id;
 
-      const latestSourceStoragePath = yield* read((signal) =>
-        this.deps.storage.pageInteractions.getLatestPdfIngestionSourcePath(
+      const latestSourceStoragePath =
+        yield* this.deps.storage.pageInteractions.getLatestPdfIngestionSourcePath(
           resolvedContentEntityId,
-          signal,
-        ),
-      );
+        );
 
       const storagePath =
         latestSourceStoragePath ??
         `${resolvedContentEntityId}/${resolvedContentEntityId}.pdf`;
-      const signedUrl = yield* read((signal) =>
-        this.deps.storage.pageInteractionObjects.createSignedUrl({
-          signal,
+      const signedUrl =
+        yield* this.deps.storage.pageInteractionObjects.createSignedUrl({
           bucket: this.deps.sourceStorageBucket,
           path: storagePath.trim(),
           expiresIn: PDF_SOURCE_SIGNED_URL_TTL_SECONDS,
-        }),
-      );
+        });
       if (!signedUrl) {
         return { sourceUrl: null };
       }

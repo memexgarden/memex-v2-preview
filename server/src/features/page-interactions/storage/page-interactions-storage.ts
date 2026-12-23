@@ -438,14 +438,10 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     );
   }
 
-  getLatestPdfIngestionSourcePath(
-    contentEntityId: string,
-    signal?: AbortSignal,
-  ) {
+  getLatestPdfIngestionSourcePath(contentEntityId: string) {
     return pdfIngestionJobs.getLatestPdfIngestionSourcePath(
       this.deps.db,
       contentEntityId,
-      signal,
     );
   }
 

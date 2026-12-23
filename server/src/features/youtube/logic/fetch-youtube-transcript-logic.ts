@@ -161,12 +161,9 @@ function loadStoredYoutubeEntityEffect(params: {
     if (entity?.type !== "youtube" && entity?.type !== "youtubeShorts") {
       return null;
     }
-    return yield* tryPromise((signal) =>
-      params.deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
-        entity,
-        params.deps,
-        signal,
-      ),
+    return yield* params.deps.youtubeTranscriptWorkflow.hydrateStoredTranscriptEffect(
+      entity,
+      params.deps,
     );
   });
 }
@@ -267,14 +264,13 @@ export class FetchYoutubeTranscriptLogic extends Logic<
             deps,
           ),
         );
-        const savedYoutubeEntity = yield* tryPromise(() =>
-          deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
+        const savedYoutubeEntity =
+          yield* deps.youtubeTranscriptWorkflow.hydrateStoredTranscriptEffect(
             saveResult.entity as YoutubeVideoLikeContentEntity & {
               contentEntityId?: string;
             },
             deps,
-          ),
-        );
+          );
         const transcript = extractTranscriptFromYoutubeEntity({
           entity: savedYoutubeEntity,
           language: normalizedLanguage,

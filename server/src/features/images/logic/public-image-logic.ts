@@ -254,17 +254,14 @@ export class PublicImageLogic extends Logic<
       }
       const transform = parseTransform(url);
 
-      const result = yield* Effect.tryPromise({
-        try: (signal) =>
-          this.deps.storage.images.downloadImageAsset({
-            signal,
-            bucket: storageAsset.bucket,
-            storagePath: storageAsset.path,
-            transform: transform ?? undefined,
-            throwOnError: true,
-          }),
-        catch: (error) => error,
-      }).pipe(Effect.result);
+      const result = yield* this.deps.storage.images
+        .downloadImageAssetEffect({
+          bucket: storageAsset.bucket,
+          storagePath: storageAsset.path,
+          transform: transform ?? undefined,
+          throwOnError: true,
+        })
+        .pipe(Effect.result);
       if (result._tag === "Failure") {
         this.deps.services.backendSentry.captureException(result.failure, {
           context: "public-image:download",

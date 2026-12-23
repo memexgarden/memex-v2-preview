@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type ObjectStorageTransform = {
   width?: number;
   height?: number;
@@ -25,11 +27,15 @@ export type ObjectStorageResult<T> =
 export interface ObjectStorageServiceInterface {
   upload(params: ObjectUpload): Promise<ObjectStorageResult<{ path: string }>>;
   download(params: {
-    signal?: AbortSignal;
     bucket: string;
     path: string;
     transform?: ObjectStorageTransform;
   }): Promise<ObjectStorageResult<Blob>>;
+  downloadEffect(params: {
+    bucket: string;
+    path: string;
+    transform?: ObjectStorageTransform;
+  }): Effect.Effect<ObjectStorageResult<Blob>, unknown>;
   remove(params: {
     bucket: string;
     paths: string[];
@@ -40,11 +46,10 @@ export interface ObjectStorageServiceInterface {
     toPath: string;
   }): Promise<ObjectStorageResult<{ message: string }>>;
   createSignedUrl(params: {
-    signal?: AbortSignal;
     bucket: string;
     path: string;
     expiresIn: number;
-  }): Promise<ObjectStorageResult<{ signedUrl: string }>>;
+  }): Effect.Effect<ObjectStorageResult<{ signedUrl: string }>, unknown>;
   createSignedUploadUrl(params: {
     bucket: string;
     path: string;

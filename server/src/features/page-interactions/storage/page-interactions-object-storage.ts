@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
 // PDF sources and other page objects in Memex object storage.
@@ -25,22 +26,19 @@ export class PageInteractionsObjectStorage {
       : null;
   }
 
-  async createSignedUrl(params: {
+  createSignedUrl(params: {
     bucket: string;
     path: string;
     expiresIn: number;
-    signal?: AbortSignal;
-  }): Promise<string | null> {
-    const { data, error } = await this.deps.objectStorage.createSignedUrl({
-      bucket: params.bucket,
-      path: params.path,
-      expiresIn: params.expiresIn,
-      signal: params.signal,
-    });
-
-    params.signal?.throwIfAborted();
-    if (error || !data?.signedUrl) return null;
-    return data.signedUrl;
+  }): Effect.Effect<string | null, unknown> {
+    return Effect.map(
+      this.deps.objectStorage.createSignedUrl({
+        bucket: params.bucket,
+        path: params.path,
+        expiresIn: params.expiresIn,
+      }),
+      ({ data, error }) => (error || !data?.signedUrl ? null : data.signedUrl),
+    );
   }
 
   async uploadStorageObject(params: {

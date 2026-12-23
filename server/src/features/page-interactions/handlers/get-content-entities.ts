@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import type { GetContentEntitiesOutput } from "@app/common/features/page-interactions/handlers/types";
 import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
@@ -12,16 +12,11 @@ export { GetContentEntitiesLogic };
 export async function getContentEntities(
   input: Parameters<GetContentEntitiesLogic["execute"]>[0]["input"],
   deps: FunctionHandlerDeps,
-): ReturnType<GetContentEntitiesLogic["execute"]> {
+): Promise<GetContentEntitiesOutput> {
   return runHandlerEffect(
-    Effect.tryPromise({
-      try: (signal) =>
-        deps.pageInteractionsRuntimeWorkflow.getContentEntities({
-          input,
-          userId: deps.userId,
-          signal,
-        }),
-      catch: (error) => error,
+    deps.pageInteractionsRuntimeWorkflow.getContentEntities({
+      input,
+      userId: deps.userId,
     }),
     deps.request,
   );

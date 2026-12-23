@@ -1,3 +1,6 @@
+import { Effect, Exit } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { combineSignals } from "../../core/utils/combine-signals";
 import {
   MEMEX_PUBLIC_ENDPOINT_PATHS,
   STORAGE_PUBLIC_IMAGE_RENDER_PATH,
@@ -47,6 +50,20 @@ function transformQuery(transform?: ObjectStorageTransform): string {
   return encoded ? `?${encoded}` : "";
 }
 
+function parseStorageError(status: number, text: string): ObjectStorageError {
+  let body: { message?: string; statusCode?: string; code?: string } = {};
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = { message: text };
+  }
+  return new ObjectStorageError(
+    body.message || `Storage request failed (${status})`,
+    Number(body.statusCode) || status,
+    body.code,
+  );
+}
+
 export class ObjectStorageService implements ObjectStorageServiceInterface {
   constructor(
     private readonly deps: {
@@ -62,121 +79,139 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
     return `${this.deps.publicOrigin.replace(/\/+$/, "")}${MEMEX_PUBLIC_ENDPOINT_PATHS.storage}`;
   }
 
-  private async request(
+  private requestEffect<T>(
     path: string,
-    init: RequestInit = {},
-  ): Promise<ObjectStorageResult<Response>> {
-    const { signal } = init;
-    signal?.throwIfAborted();
-    const headers = new Headers(init.headers);
-    headers.set("x-memex-key", this.deps.serviceKey);
-    headers.set("authorization", `Bearer ${this.deps.serviceKey}`);
-    let response: Response;
-    try {
-      response = await this.deps.fetch(`${this.storageUrl}${path}`, {
-        ...init,
-        headers,
-      });
-    } catch (error) {
-      signal?.throwIfAborted();
-      return {
-        data: null,
-        error: new ObjectStorageError(
-          error instanceof Error ? error.message : String(error),
-          0,
-          "NetworkError",
-        ),
-      };
-    }
-    signal?.throwIfAborted();
-    if (response.ok) return { data: response, error: null };
-    const text = await response.text().catch(() => "");
-    signal?.throwIfAborted();
-    let body: { message?: string; statusCode?: string; code?: string } = {};
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = { message: text };
-    }
-    return {
-      data: null,
-      error: new ObjectStorageError(
-        body.message || `Storage request failed (${response.status})`,
-        Number(body.statusCode) || response.status,
-        body.code,
-      ),
-    };
-  }
-
-  private async json<T>(
-    path: string,
-    init: RequestInit,
-  ): Promise<ObjectStorageResult<T>> {
-    const result = await this.request(path, init);
-    if (result.error) return result;
-    init.signal?.throwIfAborted();
-    const data = (await result.data.json()) as T;
-    init.signal?.throwIfAborted();
-    return { data, error: null };
-  }
-
-  async upload(
-    params: ObjectUpload,
-  ): Promise<ObjectStorageResult<{ path: string }>> {
-    const path = normalizeObjectPath(params.path);
-    const result = await this.request(
-      `/object/${encodeObjectPath(params.bucket, path)}`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": params.contentType,
-          "cache-control": DEFAULT_CACHE_CONTROL,
-          "x-upsert": String(params.upsert ?? false),
-          ...(params.ownerUserId && {
-            "x-memex-storage-owner": params.ownerUserId,
-          }),
-          ...(params.pendingSourcePath && {
-            "x-memex-storage-source": encodeURIComponent(
-              params.pendingSourcePath,
-            ),
-          }),
-        },
-        body: params.body as RequestInit["body"],
-      },
+    init: Omit<RequestInit, "signal">,
+    readBody: (response: Response) => Effect.Effect<T, unknown>,
+  ): Effect.Effect<ObjectStorageResult<T>, unknown> {
+    return Effect.acquireUseRelease(
+      Effect.sync(() => new AbortController()),
+      (controller) =>
+        Effect.gen({ self: this }, function* () {
+          const headers = new Headers(init.headers);
+          headers.set("x-memex-key", this.deps.serviceKey);
+          headers.set("authorization", `Bearer ${this.deps.serviceKey}`);
+          const fetchResult = yield* Effect.tryPromise({
+            try: (effectSignal) =>
+              this.deps.fetch(`${this.storageUrl}${path}`, {
+                ...init,
+                headers,
+                signal: combineSignals(controller.signal, effectSignal),
+              }),
+            catch: (error) =>
+              new ObjectStorageError(
+                error instanceof Error ? error.message : String(error),
+                0,
+                "NetworkError",
+              ),
+          }).pipe(Effect.result);
+          if (fetchResult._tag === "Failure") {
+            return { data: null, error: fetchResult.failure };
+          }
+          const response = fetchResult.success;
+          if (!response.ok) {
+            const text = yield* Effect.tryPromise({
+              try: () => response.text(),
+              catch: () => "",
+            }).pipe(Effect.orElseSucceed(() => ""));
+            return {
+              data: null,
+              error: parseStorageError(response.status, text),
+            };
+          }
+          const data = yield* readBody(response);
+          return { data, error: null };
+        }),
+      (controller, exit) =>
+        Effect.sync(() => {
+          // The fetch Effect finishes at headers while the response body can still be open.
+          if (Exit.isFailure(exit)) controller.abort();
+        }),
     );
-    if (result.error) return result;
-    return { data: { path }, error: null };
   }
 
-  async download(params: {
-    signal?: AbortSignal;
+  private jsonEffect<T>(
+    path: string,
+    init: Omit<RequestInit, "signal">,
+  ): Effect.Effect<ObjectStorageResult<T>, unknown> {
+    return this.requestEffect(path, init, (response) =>
+      Effect.tryPromise({
+        try: () => response.json() as Promise<T>,
+        catch: (error) => error,
+      }),
+    );
+  }
+
+  upload(params: ObjectUpload): Promise<ObjectStorageResult<{ path: string }>> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const path = normalizeObjectPath(params.path);
+        const result = yield* this.requestEffect(
+          `/object/${encodeObjectPath(params.bucket, path)}`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": params.contentType,
+              "cache-control": DEFAULT_CACHE_CONTROL,
+              "x-upsert": String(params.upsert ?? false),
+              ...(params.ownerUserId && {
+                "x-memex-storage-owner": params.ownerUserId,
+              }),
+              ...(params.pendingSourcePath && {
+                "x-memex-storage-source": encodeURIComponent(
+                  params.pendingSourcePath,
+                ),
+              }),
+            },
+            body: params.body as RequestInit["body"],
+          },
+          () => Effect.succeed({ path }),
+        );
+        return result;
+      }),
+    );
+  }
+
+  downloadEffect(params: {
+    bucket: string;
+    path: string;
+    transform?: ObjectStorageTransform;
+  }): Effect.Effect<ObjectStorageResult<Blob>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const objectPath = encodeObjectPath(params.bucket, params.path);
+      return yield* this.requestEffect(
+        params.transform
+          ? `/render/image/authenticated/${objectPath}${transformQuery(params.transform)}`
+          : `/object/${objectPath}`,
+        {},
+        (response) =>
+          Effect.tryPromise({
+            try: () => response.blob(),
+            catch: (error) => error,
+          }),
+      );
+    });
+  }
+
+  download(params: {
     bucket: string;
     path: string;
     transform?: ObjectStorageTransform;
   }): Promise<ObjectStorageResult<Blob>> {
-    const objectPath = encodeObjectPath(params.bucket, params.path);
-    const result = await this.request(
-      params.transform
-        ? `/render/image/authenticated/${objectPath}${transformQuery(params.transform)}`
-        : `/object/${objectPath}`,
-      { signal: params.signal },
-    );
-    if (result.error) return result;
-    params.signal?.throwIfAborted();
-    const data = await result.data.blob();
-    params.signal?.throwIfAborted();
-    return { data, error: null };
+    return runBoundaryEffect(this.downloadEffect(params));
   }
 
   remove(params: {
     bucket: string;
     paths: string[];
   }): Promise<ObjectStorageResult<unknown[]>> {
-    return this.json(`/object/${encodeURIComponent(params.bucket)}`, {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ prefixes: params.paths }),
-    });
+    return runBoundaryEffect(
+      this.jsonEffect(`/object/${encodeURIComponent(params.bucket)}`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prefixes: params.paths }),
+      }),
+    );
   }
 
   move(params: {
@@ -184,66 +219,72 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
     fromPath: string;
     toPath: string;
   }): Promise<ObjectStorageResult<{ message: string }>> {
-    return this.json("/object/move", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        bucketId: params.bucket,
-        sourceKey: normalizeObjectPath(params.fromPath),
-        destinationKey: normalizeObjectPath(params.toPath),
+    return runBoundaryEffect(
+      this.jsonEffect("/object/move", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          bucketId: params.bucket,
+          sourceKey: normalizeObjectPath(params.fromPath),
+          destinationKey: normalizeObjectPath(params.toPath),
+        }),
       }),
-    });
+    );
   }
 
-  async createSignedUrl(params: {
-    signal?: AbortSignal;
+  createSignedUrl(params: {
     bucket: string;
     path: string;
     expiresIn: number;
-  }): Promise<ObjectStorageResult<{ signedUrl: string }>> {
-    const result = await this.json<{ signedURL: string }>(
-      `/object/sign/${encodeObjectPath(params.bucket, params.path)}`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        signal: params.signal,
-        body: JSON.stringify({ expiresIn: params.expiresIn }),
-      },
-    );
-    if (result.error) return result;
-    return {
-      data: {
-        signedUrl: this.storageUrl + result.data.signedURL,
-      },
-      error: null,
-    };
+  }): Effect.Effect<ObjectStorageResult<{ signedUrl: string }>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const result = yield* this.jsonEffect<{ signedURL: string }>(
+        `/object/sign/${encodeObjectPath(params.bucket, params.path)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ expiresIn: params.expiresIn }),
+        },
+      );
+      if (result.error) return result;
+      return {
+        data: {
+          signedUrl: this.storageUrl + result.data.signedURL,
+        },
+        error: null,
+      };
+    });
   }
 
-  async createSignedUploadUrl(params: {
+  createSignedUploadUrl(params: {
     bucket: string;
     path: string;
     upsert?: boolean;
   }): Promise<
     ObjectStorageResult<{ signedUrl: string; token: string; path: string }>
   > {
-    const path = normalizeObjectPath(params.path);
-    const result = await this.json<{ url: string; token: string }>(
-      `/object/upload/sign/${encodeObjectPath(params.bucket, path)}`,
-      {
-        method: "POST",
-        headers: { "x-upsert": String(params.upsert ?? false) },
-      },
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const path = normalizeObjectPath(params.path);
+        const result = yield* this.jsonEffect<{ url: string; token: string }>(
+          `/object/upload/sign/${encodeObjectPath(params.bucket, path)}`,
+          {
+            method: "POST",
+            headers: { "x-upsert": String(params.upsert ?? false) },
+          },
+        );
+        if (result.error) return result;
+        const signedUrl = new URL(this.storageUrl + result.data.url);
+        return {
+          data: {
+            signedUrl: signedUrl.toString(),
+            token: result.data.token,
+            path,
+          },
+          error: null,
+        };
+      }),
     );
-    if (result.error) return result;
-    const signedUrl = new URL(this.storageUrl + result.data.url);
-    return {
-      data: {
-        signedUrl: signedUrl.toString(),
-        token: result.data.token,
-        path,
-      },
-      error: null,
-    };
   }
 
   getPublicUrl(params: {
@@ -261,6 +302,6 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
   listBuckets(): Promise<
     ObjectStorageResult<Array<{ id: string; name: string; public: boolean }>>
   > {
-    return this.json("/bucket", { method: "GET" });
+    return runBoundaryEffect(this.jsonEffect("/bucket", { method: "GET" }));
   }
 }

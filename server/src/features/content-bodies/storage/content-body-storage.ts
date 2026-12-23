@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   CONTENT_BODIES_STORAGE_BUCKET,
   DROPPED_LEGACY_METADATA_KEYS,
@@ -13,6 +14,7 @@ import {
 } from "@app/common/features/content-bodies/utils/content-body-metadata";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ContentBodyStorageInterface } from "../types";
 
 type MetadataRecord = Record<string, unknown>;
@@ -78,17 +80,22 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
     return { path, bytes: bytes.byteLength, sha256 };
   }
 
-  async readBody(ref: ContentBodyRef, signal?: AbortSignal): Promise<string> {
-    const { data, error } = await this.deps.objectStorage.download({
-      bucket: CONTENT_BODIES_STORAGE_BUCKET,
-      path: ref.path,
-      signal,
+  readBodyEffect(ref: ContentBodyRef): Effect.Effect<string, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* this.deps.objectStorage.downloadEffect({
+        bucket: CONTENT_BODIES_STORAGE_BUCKET,
+        path: ref.path,
+      });
+      if (error) return yield* Effect.fail(error);
+      return yield* Effect.tryPromise({
+        try: () => data.text(),
+        catch: (cause) => cause,
+      });
     });
-    if (error) throw error;
-    signal?.throwIfAborted();
-    const text = await data.text();
-    signal?.throwIfAborted();
-    return text;
+  }
+
+  readBody(ref: ContentBodyRef): Promise<string> {
+    return runBoundaryEffect(this.readBodyEffect(ref));
   }
 
   async removeBodies(paths: string[]): Promise<void> {
@@ -203,44 +210,59 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
   // Returns a copy of `target` (metadata, or an entity with metadata spread
   // onto it) with the requested bodies loaded back into their old places:
   // `html`, `full_text` and `media[i].transcript`. A reference whose object
-  // cannot be read throws.
-  async hydrateBodies<T extends object>(
+  // cannot be read fails.
+  hydrateBodiesEffect<T extends object>(
     target: T,
     options: ContentBodyHydrationOptions,
-    signal?: AbortSignal,
-  ): Promise<T> {
-    signal?.throwIfAborted();
-    const next: MetadataRecord = { ...(target as MetadataRecord) };
-    if (options.html) {
-      if (isContentBodyRef(next.html_ref)) {
-        next.html = await this.readBody(next.html_ref, signal);
-      }
-      if (isContentBodyRef(next.full_text_ref)) {
-        next.full_text = await this.readBody(next.full_text_ref, signal);
-      }
-    }
-    if (options.transcripts && Array.isArray(next.media)) {
-      next.media = await mapInBatches(next.media, async (entry) => {
-        if (!isRecord(entry) || !isContentBodyRef(entry.transcript_ref)) {
-          return entry;
+  ): Effect.Effect<T, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const next: MetadataRecord = { ...(target as MetadataRecord) };
+      if (options.html) {
+        if (isContentBodyRef(next.html_ref)) {
+          next.html = yield* this.readBodyEffect(next.html_ref);
         }
-        const text = await this.readBody(entry.transcript_ref, signal);
-        return { ...entry, transcript: JSON.parse(text) };
-      });
-    }
-    signal?.throwIfAborted();
-    return next as T;
+        if (isContentBodyRef(next.full_text_ref)) {
+          next.full_text = yield* this.readBodyEffect(next.full_text_ref);
+        }
+      }
+      if (options.transcripts && Array.isArray(next.media)) {
+        next.media = yield* Effect.forEach(
+          next.media,
+          (entry) => {
+            if (!isRecord(entry) || !isContentBodyRef(entry.transcript_ref)) {
+              return Effect.succeed(entry);
+            }
+            const ref = entry.transcript_ref;
+            return Effect.map(this.readBodyEffect(ref), (text) => ({
+              ...entry,
+              transcript: JSON.parse(text),
+            }));
+          },
+          { concurrency: BODY_TRANSFER_CONCURRENCY },
+        );
+      }
+      return next as T;
+    });
   }
 
-  async hydrateManyBodies<T extends object>(
+  hydrateBodies<T extends object>(
+    target: T,
+    options: ContentBodyHydrationOptions,
+  ): Promise<T> {
+    return runBoundaryEffect(this.hydrateBodiesEffect(target, options));
+  }
+
+  hydrateManyBodies<T extends object>(
     targets: T[],
     options: ContentBodyHydrationOptions,
-    signal?: AbortSignal,
-  ): Promise<T[]> {
-    signal?.throwIfAborted();
-    if (!options.html && !options.transcripts) return targets;
-    return mapInBatches(targets, (target) =>
-      this.hydrateBodies(target, options, signal),
-    );
+  ): Effect.Effect<T[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!options.html && !options.transcripts) return targets;
+      return yield* Effect.forEach(
+        targets,
+        (target) => this.hydrateBodiesEffect(target, options),
+        { concurrency: BODY_TRANSFER_CONCURRENCY },
+      );
+    });
   }
 }
