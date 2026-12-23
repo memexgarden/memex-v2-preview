@@ -64,3 +64,12 @@ it("does not count a health request as activity", async () => {
   await run.answered;
   expect(run.activity).toEqual({ started: 0, ended: 0 });
 });
+
+it("ends activity when the handler throws before it returns", async () => {
+  const run = start("/connections", () => {
+    throw new TypeError("Invalid URL");
+  });
+  await run.answered;
+  expect(run.response.destroyed).toBe(true);
+  expect(run.activity).toEqual({ started: 1, ended: 1 });
+});
