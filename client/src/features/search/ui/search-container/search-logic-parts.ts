@@ -73,8 +73,8 @@ export function createSearchLogicParts({
   });
   const view = createSearchViewSettings({
     ...core,
-    runtime: runtime,
-    handleSelectSummary: (...args) => keyboard.handleSelectSummary(...args),
+    clearSummarySelection: () => keyboard.clearSummarySelection(),
+    handleSelectSummary: (entity) => keyboard.selectSummaryFromCard(entity),
     handleSelect: (...args) => keyboard.handleSelect(...args),
     applySearchFilterUpdates: (...args) =>
       filterUpdates.applySearchFilterUpdates(...args),
@@ -89,10 +89,12 @@ export function createSearchLogicParts({
   });
   const results = createSearchResultProcessing({
     ...core,
+    getSignal: streams.getSearchSignal,
     runtime: runtime,
     related: () => related,
   });
   const scoped = createSearchScopedContentSet({
+    startSearch: streams.startSearch,
     ...core,
     runtime: runtime,
     results: () => results,
@@ -178,6 +180,7 @@ export function createSearchLogicParts({
   const topBar = createSearchTopBar({
     ...core,
     runtime: runtime,
+    clearSummarySelection: () => keyboard.clearSummarySelection(),
     keyboard: () => keyboard,
     setQuery: (...args) => query.setQuery(...args),
     persist: () => persist,
@@ -202,6 +205,7 @@ export function createSearchLogicParts({
   const filterUpdates = createSearchFilterUpdates({
     ...core,
     runtime: runtime,
+    clearSummarySelection: () => keyboard.clearSummarySelection(),
     loadContent: (...args) => load.loadContent(...args),
     selection: () => selection,
     persist: () => persist,
@@ -228,8 +232,9 @@ export function createSearchLogicParts({
   const query = createSearchQuerySubmission({
     ...core,
     runtime: runtime,
+    clearSummarySelection: () => keyboard.clearSummarySelection(),
     source: () => source,
-    loadContent: (...args) => load.loadContent(...args),
+    loadContentEffect: () => load.loadContentEffect(),
     selection: () => selection,
     mobileShare: () => mobileShare,
     persist: () => persist,
@@ -254,6 +259,7 @@ export function createSearchLogicParts({
   const load = createSearchContentLoading({
     ...core,
     runtime: runtime,
+    clearSummarySelection: () => keyboard.clearSummarySelection(),
     streams: () => streams,
     topBar: () => topBar,
     source: () => source,
@@ -275,6 +281,7 @@ export function createSearchLogicParts({
   const inputs = createSearchInputSync({
     ...core,
     runtime: runtime,
+    clearSummarySelection: () => keyboard.clearSummarySelection(),
     loadTriggers: () => loadTriggers,
     filterOptions: () => filterOptions,
     views: () => views,
