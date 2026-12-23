@@ -22,6 +22,8 @@ const WEB_ONLY_BACKGROUND_LOGIC: Record<string, string> = {
     "Demo context creates it in the browser page for demo mode.",
   "client/src/features/demo-mode/logic/landing-demo-session-background-logic.ts":
     "Web platform setup creates it for the landing page demo.",
+  "client/src/features/marketing-image/logic/marketing-image-background-logic.ts":
+    "Only the public website runtime (create-public-website-runtime.ts) creates it.",
   "client/src/features/website-session/logic/website-session-background-logic.ts":
     "Web touchpoint creates it for the website session.",
 };

@@ -8,8 +8,8 @@ import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabili
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { IosExportServiceInterface } from "@/features/ios-preview/types";
 import { FetchIosExportService } from "@/features/ios-preview/services/fetch-ios-export-service";
-import { MarketingImageLogic } from "../../../../touchpoints/web/website/features/marketing-image/logic/marketing-image-logic";
-import { FetchMarketingImageService } from "../../../../touchpoints/web/website/features/marketing-image/services/fetch-marketing-image-service";
+import { MarketingImageBackgroundLogic } from "@/features/marketing-image/logic/marketing-image-background-logic";
+import { FetchMarketingImageService } from "@/features/marketing-image/services/fetch-marketing-image-service";
 
 export function createPublicWebsiteRuntime(
   runtime = createPublicFrontendApp({
@@ -19,9 +19,11 @@ export function createPublicWebsiteRuntime(
   const iosExport: IosExportServiceInterface = new FetchIosExportService({
     fetch: globalThis.fetch,
   });
-  const marketingImage = new MarketingImageLogic(
-    new FetchMarketingImageService(globalThis.fetch.bind(globalThis)),
-  );
+  const marketingImage = new MarketingImageBackgroundLogic({
+    images: new FetchMarketingImageService({
+      fetch: globalThis.fetch.bind(globalThis),
+    }),
+  });
   const logger = new ConsoleLoggerService({ minLevel: "debug" });
   const services: Pick<
     ExtUIContextType["services"],
