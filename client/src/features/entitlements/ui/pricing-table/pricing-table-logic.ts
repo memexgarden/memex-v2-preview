@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -28,6 +29,16 @@ function getCheckoutOption(
     productId: plan.productId,
   };
 }
+
+const CHECKOUT_FAILED = "Failed to create checkout";
+
+const getErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
+const ENTITLEMENTS_POLL_LIMIT_MS = 20_000;
+const ENTITLEMENTS_POLL_INTERVAL_MS = 1_000;
+/** A plan that changed in this time belongs to the checkout that just ended. */
+const RECENT_ENTITLEMENTS_MS = 30_000;
 
 export interface PricingTableLogicState {
   // The plan whose checkout is being created, for the button loading state.
@@ -71,8 +82,6 @@ export class PricingTableLogic extends Logic<
   },
   PricingTableLogicState
 > {
-  private currentPlanLoadSequence = 0;
-
   constructor(deps: {
     services: { logger: LoggerServiceInterface };
     initialInputs: PricingTableLogicDependencies;
@@ -108,47 +117,40 @@ export class PricingTableLogic extends Logic<
   protected async onInitialize() {
     // A cleanup stops the poll of the earlier run before it ends this status.
     this.setState({ isCheckingEntitlements: false });
-    await this.refreshCurrentPlan();
+    await this.executeTask("loadPlan", () => this.loadCurrentPlanEffect());
   }
 
-  private async refreshCurrentPlan(): Promise<void> {
-    const signal = this.signal;
-    const loadSequence = ++this.currentPlanLoadSequence;
-    this.setState({ loadPlanState: "running", loadPlanError: null });
-
-    try {
-      const entitlements = await this.currentInputs.getEntitlements();
-      if (loadSequence === this.currentPlanLoadSequence) {
-        this.setState({
-          currentPlanId: entitlements?.currentPlanId ?? null,
-          freeTrialStatus:
-            entitlements == null
-              ? "none"
-              : entitlements.currentPlanId != null
-                ? "none"
-                : isFreeTrialActive(entitlements)
-                  ? "active"
-                  : "expired",
-          hasSelfHostPreorder: entitlements?.selfHostPreorderedAt != null,
-          loadPlanState: "success",
-        });
-      }
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.services.logger.error("Failed to load current billing plan", {
-        error,
-      });
-      if (loadSequence === this.currentPlanLoadSequence) {
-        this.setState({
-          loadPlanState: "error",
-          loadPlanError: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
+  private loadCurrentPlanEffect(): Effect.Effect<void, unknown> {
+    const { logger } = this.deps.services;
+    return Effect.tryPromise({
+      try: () => this.currentInputs.getEntitlements(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatMap((entitlements) =>
+        Effect.try({
+          try: () => this.showCurrentPlan(entitlements),
+          catch: (error) => error,
+        }),
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          logger.error("Failed to load current billing plan", { error }),
+        ),
+      ),
+    );
   }
 
-  protected async onCleanup() {
-    this.currentPlanLoadSequence += 1;
+  private showCurrentPlan(entitlements: UsageEntitlement | null): void {
+    this.setState({
+      currentPlanId: entitlements?.currentPlanId ?? null,
+      freeTrialStatus:
+        entitlements == null || entitlements.currentPlanId != null
+          ? "none"
+          : isFreeTrialActive(entitlements)
+            ? "active"
+            : "expired",
+      hasSelfHostPreorder: entitlements?.selfHostPreorderedAt != null,
+    });
   }
 
   handleHelpClick = () => {
@@ -161,19 +163,19 @@ export class PricingTableLogic extends Logic<
       return;
     }
 
-    const signal = this.signal;
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-    void this.executeTask("help", async () => {
-      try {
-        await this.currentInputs.onHelpClick?.();
-      } catch (error) {
-        if (signal.aborted) return;
-        this.deps.services.logger.error("Failed to open support chat", {
-          error,
-        });
-        throw error;
-      }
-    });
+    const { logger } = this.deps.services;
+    void this.executeTask("help", () =>
+      Effect.tryPromise({
+        try: () => Promise.resolve(this.currentInputs.onHelpClick?.()),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            logger.error("Failed to open support chat", { error }),
+          ),
+        ),
+      ),
+    );
   };
 
   handlePublicPlanSelectionChange = (
@@ -214,8 +216,6 @@ export class PricingTableLogic extends Logic<
       applyOnboardingOfferDiscount?: boolean;
     },
   ) => {
-    let isRedirectingInSameTab = false;
-
     if (
       this.state.isCreatingCheckout ||
       this.state.checkoutState === "running"
@@ -229,101 +229,119 @@ export class PricingTableLogic extends Logic<
       checkoutError: null,
     });
 
-    try {
-      let result: { checkoutUrl?: string } | undefined;
-      // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-      await this.executeTask("checkout", async () => {
-        try {
-          result = await this.currentInputs.createCheckout({
+    const { logger } = this.deps.services;
+    let checkoutUrl: string | undefined;
+    await this.executeTask("checkout", () =>
+      Effect.tryPromise({
+        try: () =>
+          this.currentInputs.createCheckout({
             productId: checkoutOption.productId,
             variantId: checkoutOption.variantId,
             applyOnboardingOfferDiscount:
               options?.applyOnboardingOfferDiscount ??
               this.currentInputs.applyOnboardingOfferDiscount,
-          });
-        } catch (error) {
-          if (signal.aborted) return;
-          this.deps.services.logger.error("Failed to create checkout", {
-            error,
-          });
-          throw new Error(
-            error instanceof Error
-              ? error.message
-              : "Failed to create checkout",
-          );
-        }
-      });
-      if (signal.aborted || !result) return;
-
-      if (result.checkoutUrl) {
-        if (this.currentInputs.checkoutNavigationMode === "same-tab") {
-          isRedirectingInSameTab = true;
-          this.setState({ isCreatingCheckout: true });
-          window.location.assign(result.checkoutUrl);
-          return;
-        }
-
-        window.open(result.checkoutUrl, "_blank");
-
-        this.setState({ isCreatingCheckout: false });
-        await this.currentInputs.waitForCheckoutSuccess?.();
-        if (signal.aborted) return;
-        await this.checkEntitlementsPoll();
-      }
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.services.logger.error("Failed to create checkout", {
-        error,
-      });
-      this.setState({
-        checkoutError:
-          error instanceof Error ? error.message : "Failed to create checkout",
-      });
-    } finally {
-      if (!isRedirectingInSameTab) {
-        this.setState({ isCreatingCheckout: false });
-      }
-    }
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((result) => {
+          checkoutUrl = result.checkoutUrl;
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            logger.error("Failed to create checkout", { error }),
+          ),
+        ),
+        Effect.mapError(
+          (error) => new Error(getErrorMessage(error, CHECKOUT_FAILED)),
+        ),
+      ),
+    );
+    if (signal.aborted || !checkoutUrl) return;
+    await this.runUntilClose(this.openCheckoutEffect(checkoutUrl), signal);
   };
 
-  checkEntitlementsPoll = async () => {
-    const signal = this.signal;
-    const startTime = Date.now();
-    const maxDuration = 20000; // 20 seconds
-    const interval = 1000; // 1 second
-    const recencyThreshold = 30000; // 30 seconds
+  private openCheckoutEffect(checkoutUrl: string): Effect.Effect<void> {
+    const { logger } = this.deps.services;
+    return Effect.gen({ self: this }, function* () {
+      if (this.currentInputs.checkoutNavigationMode === "same-tab") {
+        this.setState({ isCreatingCheckout: true });
+        yield* Effect.try({
+          try: () => window.location.assign(checkoutUrl),
+          catch: (error) => error,
+        });
+        return;
+      }
+      yield* Effect.try({
+        try: () => window.open(checkoutUrl, "_blank"),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () =>
+          Promise.resolve(this.currentInputs.waitForCheckoutSuccess?.()),
+        catch: (error) => error,
+      });
+      yield* this.checkEntitlementsEffect();
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => logger.error("Failed to create checkout", { error })),
+      ),
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          this.setState({
+            isCreatingCheckout: false,
+            checkoutError: getErrorMessage(error, CHECKOUT_FAILED),
+          }),
+        ),
+      ),
+    );
+  }
 
-    this.setState({ isCheckingEntitlements: true });
+  /** The close of the page stops the work and is not a failure. */
+  private runUntilClose(
+    work: Effect.Effect<void>,
+    signal: AbortSignal,
+  ): Promise<void> {
+    return Effect.runPromise(work, { signal }).catch((error) => {
+      if (!signal.aborted) throw error;
+    });
+  }
 
-    while (Date.now() - startTime < maxDuration) {
-      if (signal.aborted) return;
-      try {
-        const entitlements = await this.currentInputs.getEntitlements();
+  checkEntitlementsPoll = (): Promise<void> =>
+    this.runUntilClose(this.checkEntitlementsEffect(), this.signal);
+
+  private checkEntitlementsEffect(): Effect.Effect<void> {
+    const { logger } = this.deps.services;
+    return Effect.gen({ self: this }, function* () {
+      const startTime = Date.now();
+      this.setState({ isCheckingEntitlements: true });
+      while (Date.now() - startTime < ENTITLEMENTS_POLL_LIMIT_MS) {
+        const entitlements = yield* Effect.tryPromise({
+          try: () => this.currentInputs.getEntitlements(),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              logger.error("Error polling entitlements", { error }),
+            ),
+          ),
+          Effect.orElseSucceed(() => null),
+        );
         if (
           entitlements &&
-          entitlements.updatedAt > Date.now() - recencyThreshold
+          entitlements.updatedAt > Date.now() - RECENT_ENTITLEMENTS_MS
         ) {
-          this.setState({
-            isCheckingEntitlements: false,
-          });
+          this.setState({ isCheckingEntitlements: false });
           return;
         }
-      } catch (error) {
-        if (signal.aborted) return;
-        this.deps.services.logger.error("Error polling entitlements", {
-          error,
-        });
+        yield* Effect.sleep(ENTITLEMENTS_POLL_INTERVAL_MS);
       }
-      await new Promise<void>((resolve) => setTimeout(resolve, interval));
-    }
-    if (signal.aborted) return;
-
-    this.setState({
-      isCheckingEntitlements: false,
-      checkoutError:
-        "Verification timed out. Please refresh or contact support if the upgrade was successful.",
+      this.setState({
+        isCheckingEntitlements: false,
+        checkoutError:
+          "Verification timed out. Please refresh or contact support if the upgrade was successful.",
+      });
     });
-  };
+  }
 
   handleLearnMoreClick = () => {
     if (this.currentInputs.onLearnMore) {
