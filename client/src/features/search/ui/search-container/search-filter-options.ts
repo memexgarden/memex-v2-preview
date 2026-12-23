@@ -14,8 +14,6 @@ import {
   NAMED_ENTITY_FILTER_SEARCH_DEBOUNCE_MS,
   NAMED_ENTITY_FILTER_SEARCH_MIN_LENGTH,
 } from "./search-logic-constants";
-import { Result } from "effect";
-import { runSearchWrite } from "./run-search-write";
 
 /** What the filter options read and change in the SearchLogic. */
 export interface SearchFilterOptionsContext extends Pick<
@@ -371,16 +369,7 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
     feedbackType: NamedEntityFeedbackType;
     details?: string;
   }) => {
-    const signal = ctx.getSignal();
-    const sent = await runSearchWrite({
-      deps: ctx.deps,
-      context: "search:submit-named-entity-feedback-failed",
-      message: "Could not send your feedback.",
-      // The open feedback form shows the failure and keeps the text.
-      isShownInline: () => !signal.aborted,
-      write: () => ctx.deps.bgModules.search.submitNamedEntityFeedback(params),
-    });
-    if (Result.isFailure(sent)) throw sent.failure;
+    await ctx.deps.bgModules.search.submitNamedEntityFeedback(params);
   };
 
   return {

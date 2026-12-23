@@ -10,10 +10,7 @@ import {
 } from "@app/common/features/search/utils/search-constants";
 import { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type {
-  NamedEntityFeedbackType,
-  NamedEntityFilterCursor,
-} from "@app/common/features/named-entities/types";
+import type { NamedEntityFilterCursor } from "@app/common/features/named-entities/types";
 import type {
   SearchBackgroundContentInput,
   SearchBackgroundRemoteInterface,
@@ -372,20 +369,24 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  async submitNamedEntityFeedback(params: {
-    contentEntityId: string;
-    namedEntityId: string;
-    feedbackType: NamedEntityFeedbackType;
-    details?: string;
-  }): Promise<void> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User not authenticated");
+  async submitNamedEntityFeedback(
+    params: Input<"submitNamedEntityFeedback">,
+  ): Promise<void> {
+    const { auth, errorHandling } = this.deps.services;
+    try {
+      const user = await auth.getCurrentUser();
+      if (!user) throw new Error("User not authenticated");
+      await this.deps.storage.pageInteractions.submitNamedEntityFeedback({
+        user_id: user.uid,
+        ...params,
+      });
+    } catch (error) {
+      errorHandling.captureError(error, {
+        errorClass: "yellow",
+        context: "search:submit-named-entity-feedback-failed",
+      });
+      throw error;
     }
-    await this.deps.storage.pageInteractions.submitNamedEntityFeedback({
-      user_id: user.uid,
-      ...params,
-    });
   }
 
   async loadSearchRelatedAnnotationsForResults(params: {

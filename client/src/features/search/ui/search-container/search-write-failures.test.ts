@@ -1,7 +1,15 @@
-import { expect, it, vi } from "vitest";
-import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { expect, it, onTestFinished, vi } from "vitest";
+import {
+  holdCloudCalls,
+  seedOwnNote,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import videoFixture from "@/features/testing/fixtures/content-types/youtube-video-mzhIr7BfpI0.json";
+import { NamedEntityAssociationsPanelLogic } from "@/features/notes-list/ui/named-entity-associations-panel-logic";
 import { setupSearchApp } from "./test-search-app";
 import { fixtureResults, ids } from "./test-search-logic";
+
+/** The channel of a captured video. */
+const fixtureChannel = videoFixture.videoInfo.channel_title;
 
 const failure = () => new Error("Server unavailable");
 
@@ -188,22 +196,72 @@ it("reports a column limit that could not be saved", async () => {
   expect(app.shownErrors).toHaveLength(1);
 }, 30_000);
 
-it("reports entity feedback that fails after the search closes and rejects for the form", async () => {
-  const { logic, holdNext, reportsOf, shownErrors } = await startWithResults();
-  const send = holdNext("user_content_entities");
-
-  const finished = logic.submitNamedEntityFeedback({
-    contentEntityId: ids[0],
-    namedEntityId: ids[1],
-    feedbackType: "wrong_entity",
+/** Sends feedback from the entity panel and holds the write. */
+async function startFeedback() {
+  const { bgModules, services, firstUser, sql, holdNext } =
+    await setupSearchApp();
+  const captured = vi.spyOn(services.errorHandling, "captureError");
+  const { page } = await seedOwnNote({ sql, firstUser });
+  const { rows } = await sql.query<{ id: string }>(
+    "insert into public.named_entities (canonical_name, kind) values ($1, 'organization') returning id",
+    [fixtureChannel],
+  );
+  const panel = new NamedEntityAssociationsPanelLogic({
+    initialInputs: {
+      contentEntityId: page,
+      onSubmitFeedback: bgModules.search.submitNamedEntityFeedback,
+      getErrorMessage: (_, fallback) => fallback,
+      successMessage: "Thanks",
+      browserWindow: null,
+    },
   });
-  await send.reached;
-  await logic.cleanup();
-  send.fail(failure());
+  onTestFinished(() => panel.cleanup());
+  await panel.initialize();
+  panel.openReportDialog(
+    {
+      namedEntity: {
+        id: rows[0].id,
+        canonicalName: fixtureChannel,
+        normalizedName: fixtureChannel.toLowerCase(),
+        kind: "organization",
+      },
+      extractionCertainty: "likely",
+      evidenceCount: 1,
+    },
+    { stopPropagation: () => undefined },
+  );
+  const write = holdNext("named_entity_feedback");
+  const finished = panel.submitReport();
+  await write.reached;
+  return {
+    panel,
+    write,
+    finished,
+    reports: () => captured.mock.calls.map(([, options]) => options?.context),
+  };
+}
 
-  await expect(finished).rejects.toThrow();
+it("reports entity feedback that fails after its panel closes one time", async () => {
+  const { panel, write, finished, reports } = await startFeedback();
+
+  const closed = panel.cleanup();
+  write.fail(failure());
+  await Promise.all([closed, finished]);
+
   await expect
-    .poll(() => reportsOf("named-entity-feedback"))
+    .poll(reports)
     .toEqual(["search:submit-named-entity-feedback-failed"]);
-  expect(shownErrors).toHaveLength(1);
+}, 30_000);
+
+it("shows failed entity feedback in the open panel and reports it one time", async () => {
+  const { panel, write, finished, reports } = await startFeedback();
+
+  write.fail(failure());
+  await finished;
+
+  expect(panel.state.submitReportError).toBe(
+    "Could not report entity association",
+  );
+  expect(panel.state.reportingAssociation).not.toBeNull();
+  expect(reports()).toEqual(["search:submit-named-entity-feedback-failed"]);
 }, 30_000);
