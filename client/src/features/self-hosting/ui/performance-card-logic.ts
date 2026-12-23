@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
@@ -189,6 +191,10 @@ export class PerformanceCardLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     this.loadRequest = new LatestRequest(this.signal);
+    this.pendingPollInFlight = false;
+    if (this.state.loadState === "running") {
+      this.setState({ loadState: "pristine" });
+    }
     await this.load();
   }
 
@@ -198,37 +204,63 @@ export class PerformanceCardLogic extends Logic<
     }
   }
 
-  load = async (): Promise<void> => {
+  load = (): Promise<void> => {
     const publicOrigin = this.publicOrigin;
     if (publicOrigin === undefined) {
       this.setState({
         loadState: "error",
         loadError: "Self-hosted runtime configuration is missing.",
       });
-      return;
+      return Promise.resolve();
     }
 
-    await this.executeTask("load", async () => {
-      const signal = this.loadRequest.start();
-      try {
-        const session = await this.currentInputs.auth.refreshIdToken();
-        if (this.signal.aborted || signal.aborted) return;
-        const response = await this.deps.adminUpdate.getPerformance({
-          publicOrigin,
-          accessToken: session.accessToken,
-          signal,
-        });
-        if (this.signal.aborted || signal.aborted) return;
-        this.applyLoadedResponse(response, true);
-      } catch (error) {
-        if (this.signal.aborted || signal.aborted || isAbortError(error)) {
-          return;
-        }
-        this.captureError(error, "self-hosting:performance-load");
-        throw error;
-      }
-    });
+    const signal = this.loadRequest.start();
+    return runTask({
+      task: () => this.loadEffect(publicOrigin, signal),
+      signal,
+      deps: this.deps,
+      name: "load",
+    }).then(() => undefined);
   };
+
+  private loadEffect(
+    publicOrigin: string,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.setState({ loadState: "running", loadError: null });
+      const session = yield* Effect.tryPromise({
+        try: () => this.currentInputs.auth.refreshIdToken(),
+        catch: (error) => error,
+      });
+      if (this.signal.aborted || signal.aborted) return;
+      const response = yield* Effect.tryPromise({
+        try: (requestSignal) =>
+          this.deps.adminUpdate.getPerformance({
+            publicOrigin,
+            accessToken: session.accessToken,
+            signal: combineSignals(signal, requestSignal),
+          }),
+        catch: (error) => error,
+      });
+      if (this.signal.aborted || signal.aborted) return;
+      this.applyLoadedResponse(response, true);
+      this.setState({ loadState: "success" });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (this.signal.aborted || signal.aborted || isAbortError(error)) {
+            return;
+          }
+          this.captureError(error, "self-hosting:performance-load");
+          this.setState({
+            loadState: "error",
+            loadError: error instanceof Error ? error.message : String(error),
+          });
+        }),
+      ),
+    );
+  }
 
   selectPreset = (nextValues: string[]): void => {
     const catalogue = this.state.catalogue;
@@ -418,35 +450,57 @@ export class PerformanceCardLogic extends Logic<
       values: { ...draftValues },
     };
 
-    await this.executeTask("apply", async () => {
-      try {
-        const session = await this.currentInputs.auth.refreshIdToken();
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user applied these settings, so the save finishes after the view closes.
-        const response = await this.deps.adminUpdate.savePerformance({
-          publicOrigin,
-          accessToken: session.accessToken,
-          payload,
+    await this.executeTask("apply", () =>
+      this.applyEffect(publicOrigin, payload),
+    );
+  };
+
+  private applyEffect(
+    publicOrigin: string,
+    payload: {
+      preset: MemexPerformanceSelectionId;
+      values: Record<string, MemexPerformanceSettingValue>;
+    },
+  ): Effect.Effect<void, unknown> {
+    // Rule W: the user applied these settings, so the save finishes after the view closes.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const session = yield* Effect.tryPromise({
+          try: () => this.currentInputs.auth.refreshIdToken(),
+          catch: (error) => error,
+        });
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.adminUpdate.savePerformance({
+              publicOrigin,
+              accessToken: session.accessToken,
+              payload,
+            }),
+          catch: (error) => error,
         });
         if (this.signal.aborted) return;
         this.applyLoadedResponse(response, true);
-      } catch (error) {
-        this.captureError(error, "self-hosting:performance-apply");
-        if (!this.signal.aborted && this.state.catalogue) {
-          const reverted = deriveSyncedDraft(
-            this.state.catalogue,
-            this.state.current,
-          );
-          this.setState({
-            selectedPreset: reverted.selectedPreset,
-            draftValues: reverted.draftValues,
-            numericInputText: reverted.numericInputText,
-            fieldErrors: {},
-          });
-        }
-        throw error;
-      }
-    });
-  };
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.captureError(error, "self-hosting:performance-apply");
+            if (!this.signal.aborted && this.state.catalogue) {
+              const reverted = deriveSyncedDraft(
+                this.state.catalogue,
+                this.state.current,
+              );
+              this.setState({
+                selectedPreset: reverted.selectedPreset,
+                draftValues: reverted.draftValues,
+                numericInputText: reverted.numericInputText,
+                fieldErrors: {},
+              });
+            }
+          }),
+        ),
+      ),
+    );
+  }
 
   private applyLoadedResponse(
     response: MemexPerformanceStatusResponse,
@@ -503,7 +557,7 @@ export class PerformanceCardLogic extends Logic<
     this.stopPolling?.();
   }
 
-  private pollPending = async (): Promise<void> => {
+  private pollPending = (): Promise<void> => {
     const publicOrigin = this.publicOrigin;
     if (
       publicOrigin === undefined ||
@@ -511,40 +565,66 @@ export class PerformanceCardLogic extends Logic<
       this.pendingPollInFlight ||
       this.state.loadState === "running"
     ) {
-      return;
+      return Promise.resolve();
     }
     const signal = this.loadRequest.start();
     this.pendingPollInFlight = true;
-    try {
-      const session = await this.currentInputs.auth.refreshIdToken();
+    return runTask({
+      task: () => this.pollPendingEffect(publicOrigin, signal),
+      signal,
+      deps: this.deps,
+      name: "pollPending",
+    })
+      .finally(() => {
+        this.pendingPollInFlight = false;
+      })
+      .then(() => undefined);
+  };
+
+  private pollPendingEffect(
+    publicOrigin: string,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const session = yield* Effect.tryPromise({
+        try: () => this.currentInputs.auth.refreshIdToken(),
+        catch: (error) => error,
+      });
       if (this.signal.aborted || signal.aborted) return;
-      const response = await this.deps.adminUpdate.getPerformance({
-        publicOrigin,
-        accessToken: session.accessToken,
-        signal: combineSignals(
-          signal,
-          AbortSignal.timeout(PENDING_POLL_TIMEOUT_MS),
-        ),
+      const response = yield* Effect.tryPromise({
+        try: (requestSignal) =>
+          this.deps.adminUpdate.getPerformance({
+            publicOrigin,
+            accessToken: session.accessToken,
+            signal: combineSignals(
+              signal,
+              requestSignal,
+              AbortSignal.timeout(PENDING_POLL_TIMEOUT_MS),
+            ),
+          }),
+        catch: (error) => error,
       });
       if (this.signal.aborted || signal.aborted) return;
       const finishedNow =
         this.state.pending !== null && response.pending === null;
       this.applyLoadedResponse(response, finishedNow);
-    } catch (error) {
-      if (this.signal.aborted || signal.aborted || isAbortError(error)) {
-        return;
-      }
-      this.captureError(error, "self-hosting:performance-poll");
-      this.setState({
-        pollError:
-          error instanceof Error
-            ? error.message
-            : "Could not check performance update status.",
-      });
-    } finally {
-      this.pendingPollInFlight = false;
-    }
-  };
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (this.signal.aborted || signal.aborted || isAbortError(error)) {
+            return;
+          }
+          this.captureError(error, "self-hosting:performance-poll");
+          this.setState({
+            pollError:
+              error instanceof Error
+                ? error.message
+                : "Could not check performance update status.",
+          });
+        }),
+      ),
+    );
+  }
 
   private captureError(error: unknown, context: string): void {
     this.deps.bgModules.errorHandling.events.emitDetached({

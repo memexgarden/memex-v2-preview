@@ -72,9 +72,15 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
     return body as T;
   }
 
-  check(auth: AdminUpdateCredentials): Promise<AdminUpdatePrompt> {
+  check({
+    signal,
+    ...auth
+  }: AdminUpdateCredentials & {
+    signal?: AbortSignal;
+  }): Promise<AdminUpdatePrompt> {
     return this.request("/api/admin/updates/check", auth, {
       method: "POST",
+      ...(signal ? { signal } : {}),
     });
   }
 

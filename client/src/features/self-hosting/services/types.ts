@@ -82,7 +82,9 @@ export type AdminUpdateCredentials = {
 };
 
 export interface AdminUpdateServiceInterface {
-  check(auth: AdminUpdateCredentials): Promise<AdminUpdatePrompt>;
+  check(
+    auth: AdminUpdateCredentials & { signal?: AbortSignal },
+  ): Promise<AdminUpdatePrompt>;
   saveChoice(
     params: AdminUpdateCredentials & { choice: MemexUpdateChoice },
   ): Promise<MemexUpdatePreferences>;

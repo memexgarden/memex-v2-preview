@@ -113,6 +113,7 @@ export class SelfHostingAdminLogic extends Logic<
   }
   private refreshRequest = new LatestRequest(this.signal);
   private stopPolling: (() => void) | null = null;
+  private runningRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private releaseBackupsHold: (() => void) | null = null;
   private lastBackupsLoadError: string | null = null;
 
@@ -192,7 +193,11 @@ export class SelfHostingAdminLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     this.refreshRequest = new LatestRequest(this.signal);
+    if (this.state.refreshState === "running") {
+      this.setState({ refreshState: "pristine" });
+    }
     this.registerCleanup(() => {
+      this.clearRunningRefreshTimer();
       this.releaseBackupsHold?.();
       this.releaseBackupsHold = null;
     });
@@ -243,15 +248,27 @@ export class SelfHostingAdminLogic extends Logic<
     });
   }
 
+  private clearRunningRefreshTimer(): void {
+    if (this.runningRefreshTimer !== null) {
+      window.clearTimeout(this.runningRefreshTimer);
+      this.runningRefreshTimer = null;
+    }
+  }
+
   /** Loads now and every 30 seconds; a new start resets the interval. */
   private startPolling(): void {
     this.stopPolling?.();
+    this.clearRunningRefreshTimer();
     void this.refresh({ refreshBackups: false });
     const timer = window.setInterval(
       () => void this.refresh(),
       REFRESH_INTERVAL_MS,
     );
-    this.stopPolling = this.registerCleanup(() => window.clearInterval(timer));
+    this.stopPolling = this.registerCleanup(() => {
+      window.clearInterval(timer);
+      this.clearRunningRefreshTimer();
+      this.stopPolling = null;
+    });
   }
 
   request = async <T>(pathname: string, init?: RequestInit): Promise<T> => {
@@ -320,26 +337,33 @@ export class SelfHostingAdminLogic extends Logic<
     operation: () => Effect.Effect<string, unknown>,
   ): Promise<void> => {
     const signal = this.signal;
+    const publicOrigin = this.runtime.publicOrigin;
     return this.executeTask(task, () =>
       Effect.gen({ self: this }, function* () {
         this.setActiveAction(action);
         this.setError(null);
         this.setNotice(null);
         const notice = yield* operation();
-        if (signal.aborted) return;
+        if (signal.aborted || this.runtime.publicOrigin !== publicOrigin) {
+          return;
+        }
         this.setNotice({ action, message: notice });
         yield* Effect.promise(() => this.refresh());
       }).pipe(
         Effect.tapError((caught) =>
           Effect.sync(() => {
-            if (signal.aborted) return;
+            if (signal.aborted || this.runtime.publicOrigin !== publicOrigin) {
+              return;
+            }
             const message = this.captureError(caught, action);
             this.setError({ action, message });
           }),
         ),
         Effect.ensuring(
           Effect.sync(() => {
-            if (!signal.aborted) this.setActiveAction(null);
+            if (!signal.aborted && this.runtime.publicOrigin === publicOrigin) {
+              this.setActiveAction(null);
+            }
           }),
         ),
       ),
@@ -499,8 +523,10 @@ export class SelfHostingAdminLogic extends Logic<
         backupRunning,
         backupFailure: latestBackupFailure(operations),
       });
+      this.clearRunningRefreshTimer();
       if (backupRunning) {
-        window.setTimeout(() => {
+        this.runningRefreshTimer = window.setTimeout(() => {
+          this.runningRefreshTimer = null;
           if (!signal.aborted) void this.refresh();
         }, RUNNING_REFRESH_MS);
       }

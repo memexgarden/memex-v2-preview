@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   MEMEX_SERVER_UPDATE_NOTICE_MESSAGE,
@@ -59,10 +61,23 @@ export class ServerUpdateNoticeLogic extends Logic<
     // Only the extension has a background that follows the server.
     if (typeof chrome === "undefined" || !chrome.runtime?.id) return;
     const signal = this.signal;
-    try {
-      const response = await sendNoticeMessage({
-        type: MEMEX_SERVER_UPDATE_NOTICE_MESSAGE,
-        action: "status",
+    await runTask({
+      task: () => this.loadStatusEffect(signal),
+      signal,
+      deps: this.deps,
+      name: "loadStatus",
+    });
+  }
+
+  private loadStatusEffect(signal: AbortSignal): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: () =>
+          sendNoticeMessage({
+            type: MEMEX_SERVER_UPDATE_NOTICE_MESSAGE,
+            action: "status",
+          }),
+        catch: (error) => error,
       });
       if (signal.aborted) return;
       this.setState({
@@ -70,25 +85,36 @@ export class ServerUpdateNoticeLogic extends Logic<
         isAdmin: response.isAdmin === true,
         signedIn: response.signedIn === true,
       });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.captureError(error, "self-hosting:server-update-notice");
-    }
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          this.captureError(error, "self-hosting:server-update-notice");
+        }),
+      ),
+    );
   }
 
-  openSettings = async (): Promise<void> => {
-    await this.executeTask("openSettings", async () => {
-      try {
-        await sendNoticeMessage({
+  openSettings = (): Promise<void> =>
+    this.executeTask("openSettings", () => this.openSettingsEffect());
+
+  private openSettingsEffect(): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () =>
+        sendNoticeMessage({
           type: MEMEX_SERVER_UPDATE_NOTICE_MESSAGE,
           action: "open-settings",
-        });
-      } catch (error) {
-        this.captureError(error, "self-hosting:server-update-open-settings");
-        throw error;
-      }
-    });
-  };
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.asVoid,
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          this.captureError(error, "self-hosting:server-update-open-settings");
+        }),
+      ),
+    );
+  }
 
   private captureError(error: unknown, context: string): void {
     this.deps.bgModules.errorHandling.events.emitDetached({

@@ -16,6 +16,36 @@ import type { ReleaseRuntime } from "./release-runtime";
 import { createSearchBackfillRuntime } from "./search-backfill-runtime";
 import { createStorageSettingsRuntime } from "./storage-settings-runtime";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
+
+function createRequestDisconnectSignal(
+  request: IncomingMessage,
+  response: ServerResponse,
+): { signal: AbortSignal; dispose: () => void } {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const onResponseClose = () => {
+    if (!response.writableEnded) {
+      abort();
+    }
+  };
+  if (request.destroyed || response.destroyed) {
+    abort();
+    return { signal: controller.signal, dispose: () => undefined };
+  }
+  request.once("aborted", abort);
+  response.once("close", onResponseClose);
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      request.off("aborted", abort);
+      response.off("close", onResponseClose);
+    },
+  };
+}
 
 export function createAdminRuntime(params: {
   config: SelfHostedServerConfig;
@@ -62,6 +92,25 @@ export function createAdminRuntime(params: {
         return false;
       }
 
+      const disconnect = createRequestDisconnectSignal(
+        input.request,
+        input.response,
+      );
+      const sendJson = (statusCode: number, value: unknown): void => {
+        if (!input.response.writableEnded && !input.response.destroyed) {
+          writeJson(input.response, statusCode, value);
+        }
+      };
+      const runRead = <A, E>(work: Effect.Effect<A, E>): Promise<A> => {
+        if (disconnect.signal.aborted) {
+          return Promise.reject(new RequestCancelledError());
+        }
+        return runBoundaryEffect(work, { signal: disconnect.signal });
+      };
+      // Accepted admin writes and queued operations finish even if the caller disconnects.
+      const runWrite = <A, E>(work: Effect.Effect<A, E>): Promise<A> =>
+        runBoundaryEffect(Effect.uninterruptible(work));
+
       try {
         assertOrigin(input.request);
         const admin = await authenticate(input.request);
@@ -70,7 +119,7 @@ export function createAdminRuntime(params: {
           input.request.method === "GET" &&
           input.url.pathname === "/api/admin/status"
         ) {
-          writeJson(input.response, 200, {
+          sendJson(200, {
             admin,
             ...(await params.diagnosticsRuntime.snapshot()),
           });
@@ -81,30 +130,21 @@ export function createAdminRuntime(params: {
           input.request.method === "GET" &&
           input.url.pathname === "/api/admin/updates"
         ) {
-          writeJson(
-            input.response,
-            200,
-            await params.releaseRuntime.currentForAdmin(admin.id),
-          );
+          sendJson(200, await params.releaseRuntime.currentForAdmin(admin.id));
           return true;
         }
         if (
           input.request.method === "POST" &&
           input.url.pathname === "/api/admin/updates/check"
         ) {
-          writeJson(
-            input.response,
-            200,
-            await params.releaseRuntime.checkForAdmin(admin.id),
-          );
+          sendJson(200, await params.releaseRuntime.checkForAdmin(admin.id));
           return true;
         }
         if (
           input.request.method === "PUT" &&
           input.url.pathname === "/api/admin/updates/preferences"
         ) {
-          writeJson(
-            input.response,
+          sendJson(
             200,
             await params.releaseRuntime.saveAdminChoice(
               admin.id,
@@ -117,11 +157,7 @@ export function createAdminRuntime(params: {
           input.request.method === "POST" &&
           input.url.pathname === "/api/admin/updates/request"
         ) {
-          writeJson(
-            input.response,
-            202,
-            await params.releaseRuntime.requestUpdate(),
-          );
+          sendJson(202, await params.releaseRuntime.requestUpdate());
           return true;
         }
 
@@ -129,43 +165,28 @@ export function createAdminRuntime(params: {
           input.request.method === "GET" &&
           input.url.pathname === "/api/admin/diagnostics"
         ) {
-          writeJson(
-            input.response,
-            200,
-            await params.diagnosticsRuntime.snapshot(),
-          );
+          sendJson(200, await params.diagnosticsRuntime.snapshot());
           return true;
         }
 
         if (input.url.pathname === "/api/admin/backups") {
           if (input.request.method === "GET") {
-            const [settings, backups] = await Effect.runPromise(
+            const [settings, backups] = await runRead(
               Effect.all(
                 [params.backupRuntime.read(), params.backupRuntime.list()],
                 { concurrency: "unbounded" },
               ),
             );
-            writeJson(input.response, 200, { settings, backups });
+            sendJson(200, { settings, backups });
             return true;
           }
           if (input.request.method === "PUT") {
-            writeJson(
-              input.response,
-              200,
-              await Effect.runPromise(
-                params.backupRuntime.save(
-                  await readJsonBody(input.request, 16 * 1024),
-                ),
-              ),
-            );
+            const body = await readJsonBody(input.request, 16 * 1024);
+            sendJson(200, await runWrite(params.backupRuntime.save(body)));
             return true;
           }
           if (input.request.method === "POST") {
-            writeJson(
-              input.response,
-              202,
-              await Effect.runPromise(params.backupRuntime.request()),
-            );
+            sendJson(202, await runWrite(params.backupRuntime.request()));
             return true;
           }
         }
@@ -174,22 +195,17 @@ export function createAdminRuntime(params: {
           input.request.method === "GET" &&
           input.url.pathname === "/api/admin/backups/recovery-key"
         ) {
-          writeJson(
-            input.response,
-            200,
-            await Effect.runPromise(params.backupRuntime.recoveryKey()),
-          );
+          sendJson(200, await runRead(params.backupRuntime.recoveryKey()));
           return true;
         }
 
         if (input.url.pathname === "/api/admin/storage") {
           if (input.request.method === "GET") {
-            writeJson(input.response, 200, await storageSettings.read());
+            sendJson(200, await storageSettings.read());
             return true;
           }
           if (input.request.method === "PUT") {
-            writeJson(
-              input.response,
+            sendJson(
               200,
               await storageSettings.save(
                 await readJsonBody(input.request, 16 * 1024),
@@ -201,54 +217,31 @@ export function createAdminRuntime(params: {
 
         if (input.url.pathname === "/api/admin/features") {
           if (input.request.method === "GET") {
-            writeJson(
-              input.response,
-              200,
-              await Effect.runPromise(featureSettings.read()),
-            );
+            sendJson(200, await runRead(featureSettings.read()));
             return true;
           }
           if (input.request.method === "PUT") {
-            writeJson(
-              input.response,
-              200,
-              await Effect.runPromise(
-                featureSettings.save(
-                  await readJsonBody(input.request, 16 * 1024),
-                ),
-              ),
-            );
+            const body = await readJsonBody(input.request, 16 * 1024);
+            sendJson(200, await runWrite(featureSettings.save(body)));
             return true;
           }
         }
 
         if (input.url.pathname === "/api/admin/memex-services") {
           if (input.request.method === "GET") {
-            writeJson(
-              input.response,
-              200,
-              await Effect.runPromise(memexServices.read()),
-            );
+            sendJson(200, await runRead(memexServices.read()));
             return true;
           }
           if (input.request.method === "POST") {
-            writeJson(input.response, 200, memexServices.requestConnection());
+            sendJson(200, memexServices.requestConnection());
             return true;
           }
           if (input.request.method === "PUT") {
-            writeJson(
-              input.response,
-              200,
-              await Effect.runPromise(memexServices.confirmConnection()),
-            );
+            sendJson(200, await runWrite(memexServices.confirmConnection()));
             return true;
           }
           if (input.request.method === "DELETE") {
-            writeJson(
-              input.response,
-              200,
-              await Effect.runPromise(memexServices.disconnect()),
-            );
+            sendJson(200, await runWrite(memexServices.disconnect()));
             return true;
           }
         }
@@ -257,33 +250,18 @@ export function createAdminRuntime(params: {
           input.request.method === "PUT" &&
           input.url.pathname === "/api/admin/memex-services/api-key"
         ) {
-          writeJson(
-            input.response,
-            200,
-            await Effect.runPromise(
-              memexServices.saveApiKey(
-                await readJsonBody(input.request, 16 * 1024),
-              ),
-            ),
-          );
+          const body = await readJsonBody(input.request, 16 * 1024);
+          sendJson(200, await runWrite(memexServices.saveApiKey(body)));
           return true;
         }
 
         if (input.url.pathname === "/api/admin/search-backfill") {
           if (input.request.method === "GET") {
-            writeJson(
-              input.response,
-              200,
-              await Effect.runPromise(searchBackfill.read()),
-            );
+            sendJson(200, await runRead(searchBackfill.read()));
             return true;
           }
           if (input.request.method === "POST") {
-            writeJson(
-              input.response,
-              202,
-              await Effect.runPromise(searchBackfill.queue()),
-            );
+            sendJson(202, await runWrite(searchBackfill.queue()));
             return true;
           }
         }
@@ -292,26 +270,17 @@ export function createAdminRuntime(params: {
           input.request.method === "POST" &&
           input.url.pathname === "/api/admin/restart"
         ) {
-          writeJson(
-            input.response,
-            202,
-            await Effect.runPromise(featureSettings.restart()),
-          );
+          sendJson(202, await runWrite(featureSettings.restart()));
           return true;
         }
 
         if (input.url.pathname === "/api/admin/performance") {
           if (input.request.method === "GET") {
-            writeJson(
-              input.response,
-              200,
-              await params.performanceRuntime.getStatus(),
-            );
+            sendJson(200, await params.performanceRuntime.getStatus());
             return true;
           }
           if (input.request.method === "PUT") {
-            writeJson(
-              input.response,
+            sendJson(
               202,
               await params.performanceRuntime.apply(
                 admin.email,
@@ -322,21 +291,24 @@ export function createAdminRuntime(params: {
           }
         }
 
-        writeJson(input.response, 405, {
+        sendJson(405, {
           error: "method_not_allowed",
           message: "Admin route does not support this method",
         });
         return true;
       } catch (error) {
+        if (error instanceof RequestCancelledError) {
+          return true;
+        }
         if (error instanceof RequestBodyError) {
-          writeJson(input.response, error.statusCode, {
+          sendJson(error.statusCode, {
             error: "admin_request_failed",
             message: error.message,
           });
           return true;
         }
         if (error && typeof error === "object" && "issues" in error) {
-          writeJson(input.response, 400, {
+          sendJson(400, {
             error: "invalid_admin_request",
             message: "Admin request fields are invalid",
           });
@@ -346,7 +318,7 @@ export function createAdminRuntime(params: {
           void captureBackendSentryException(error, {
             context: "self-hosting:admin-restart",
           });
-          writeJson(input.response, 500, {
+          sendJson(500, {
             error: "admin_restart_failed",
             message: `Memex could not restart its services. Run "${error.command}" on the server.`,
           });
@@ -359,7 +331,7 @@ export function createAdminRuntime(params: {
           void captureBackendSentryException(error, {
             context: "self-hosting:admin-features",
           });
-          writeJson(input.response, 500, {
+          sendJson(500, {
             error: "admin_features_failed",
             message: "Memex could not access the instance configuration.",
           });
@@ -369,7 +341,7 @@ export function createAdminRuntime(params: {
           void captureBackendSentryException(error, {
             context: "self-hosting:admin-storage",
           });
-          writeJson(input.response, 500, {
+          sendJson(500, {
             error: "admin_storage_failed",
             message: "Memex could not access the storage configuration.",
           });
@@ -379,18 +351,20 @@ export function createAdminRuntime(params: {
           void captureBackendSentryException(error, {
             context: "self-hosting:admin-search-backfill",
           });
-          writeJson(input.response, 500, {
+          sendJson(500, {
             error: "admin_search_backfill_failed",
             message: "Memex could not access its search index.",
           });
           return true;
         }
-        writeJson(input.response, 409, {
+        sendJson(409, {
           error: "admin_operation_failed",
           message:
             error instanceof Error ? error.message : "Admin operation failed",
         });
         return true;
+      } finally {
+        disconnect.dispose();
       }
     },
   };

@@ -1,4 +1,7 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import type {
   InstanceStorageMode,
@@ -60,6 +63,9 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
   }
 
   protected onInitialize(): Promise<void> {
+    if (this.state.loadState === "running") {
+      this.setState({ loadState: "pristine" });
+    }
     return this.load();
   }
 
@@ -97,28 +103,56 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
     });
   }
 
-  load = async (): Promise<void> => {
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only changed where an existing Promise operation gets its Service. Follow-up: memex-ey6t.
-    await this.executeTask("load", async () => {
-      const signal = this.loadRequest.start();
-      const { auth, publicOrigin } = this.currentInputs;
-      try {
-        const session = await auth.refreshIdToken();
-        if (signal.aborted || this.signal.aborted) return;
-        const settings = await this.deps.adminUpdate.getStorage({
-          publicOrigin,
-          accessToken: session.accessToken,
-          signal,
-        });
-        if (signal.aborted || this.signal.aborted) return;
-        this.sync(settings);
-      } catch (error) {
-        if (signal.aborted || this.signal.aborted) return;
-        this.report(error, "load");
-        throw error;
-      }
-    });
+  load = (): Promise<void> => {
+    const signal = this.loadRequest.start();
+    return runTask({
+      task: () => this.loadEffect(signal),
+      signal,
+      deps: this.deps,
+      name: "load",
+    }).then(() => undefined);
   };
+
+  private loadEffect(signal: AbortSignal): Effect.Effect<void, unknown> {
+    const { auth, publicOrigin } = this.currentInputs;
+    return Effect.gen({ self: this }, function* () {
+      this.setState({ loadState: "running", loadError: null });
+      const session = yield* Effect.tryPromise({
+        try: () => auth.refreshIdToken(),
+        catch: (error) => error,
+      });
+      if (signal.aborted || this.signal.aborted) return;
+      const settings = yield* Effect.tryPromise({
+        try: (requestSignal) =>
+          this.deps.adminUpdate.getStorage({
+            publicOrigin,
+            accessToken: session.accessToken,
+            signal: combineSignals(signal, requestSignal),
+          }),
+        catch: (error) => error,
+      });
+      if (
+        signal.aborted ||
+        this.signal.aborted ||
+        this.currentInputs.publicOrigin !== publicOrigin
+      ) {
+        return;
+      }
+      this.sync(settings);
+      this.setState({ loadState: "success" });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted || this.signal.aborted) return;
+          this.report(error, "load");
+          this.setState({
+            loadState: "error",
+            loadError: error instanceof Error ? error.message : String(error),
+          });
+        }),
+      ),
+    );
+  }
 
   setMode = (mode: InstanceStorageMode): void => {
     this.setState({ mode, saveError: null });
@@ -131,33 +165,59 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
     });
   };
 
-  save = async (): Promise<void> => {
+  save = (): Promise<void> => {
     const { settings, mode, fields, saveState } = this.state;
-    if (!settings?.editable || saveState === "running") return;
+    if (!settings?.editable || saveState === "running") {
+      return Promise.resolve();
+    }
     const update: InstanceStorageUpdate =
       mode === "s3" ? { mode, ...fields } : { mode };
     const { auth, publicOrigin } = this.currentInputs;
 
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only changed where an existing Promise operation gets its Service. Follow-up: memex-ey6t.
-    await this.executeTask("save", async () => {
-      try {
-        const session = await auth.refreshIdToken();
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the admin saved these storage settings, so the save must finish after the card closes.
-        const saved = await this.deps.adminUpdate.saveStorage({
-          publicOrigin,
-          accessToken: session.accessToken,
-          payload: update,
+    return this.executeTask("save", () =>
+      this.saveEffect({ auth, publicOrigin, update }),
+    );
+  };
+
+  private saveEffect({
+    auth,
+    publicOrigin,
+    update,
+  }: {
+    auth: Inputs["auth"];
+    publicOrigin: string;
+    update: InstanceStorageUpdate;
+  }): Effect.Effect<void, unknown> {
+    // Rule W: the admin saved these storage settings, so the save must finish after the card closes.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const session = yield* Effect.tryPromise({
+          try: () => auth.refreshIdToken(),
+          catch: (error) => error,
+        });
+        const saved = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.adminUpdate.saveStorage({
+              publicOrigin,
+              accessToken: session.accessToken,
+              payload: update,
+            }),
+          catch: (error) => error,
         });
         if (
           this.signal.aborted ||
           this.currentInputs.publicOrigin !== publicOrigin
-        )
+        ) {
           return;
+        }
         this.sync(saved);
-      } catch (error) {
-        this.report(error, "save");
-        throw error;
-      }
-    });
-  };
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.report(error, "save");
+          }),
+        ),
+      ),
+    );
+  }
 }
