@@ -1,6 +1,9 @@
 name = "memex-edge-router-local"
 main = "src/server.ts"
 compatibility_date = "2026-02-25"
+# Aborts request.signal when the client disconnects. This is the default from
+# compatibility date 2026-11-17.
+compatibility_flags = ["enable_request_signal"]
 workers_dev = false
 
 [vars]

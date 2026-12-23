@@ -8,7 +8,7 @@ import { isRegisteredUnaryFunctionName } from "../../cloud-functions/utils/regis
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createBackendWorkflows } from "../../core/live/workflows";
 import { createBackendServices } from "../../core/live/backend-services";
-import { createObjectStorageService } from "../../core/live/object-storage";
+import { createObjectStorageAccess } from "../../core/live/object-storage";
 import { createConfiguredBackendStorage as createBackendStorage } from "../../core/live/setup-storage";
 import type {
   BackendDatabase,
@@ -93,7 +93,7 @@ export function createWorkerFunctionDeps(input: {
   const storage = createBackendStorage({
     initDb: () => null,
     db: input.db,
-    objectStorage: createObjectStorageService(),
+    ...createObjectStorageAccess(),
     getServerTimestamp,
   });
   const deps: FunctionHandlerDeps = {
