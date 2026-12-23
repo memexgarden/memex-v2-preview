@@ -82,7 +82,12 @@ describe("process error reports", () => {
   });
 
   it("gives up on a slow report after the flush timeout", async () => {
-    sdk.flush = () => new Promise(() => undefined);
+    const flushStarted = new Promise<void>((resolve) => {
+      sdk.flush = () => {
+        resolve();
+        return new Promise(() => undefined);
+      };
+    });
     const { captureBackendSentryException } = await loadProcess();
 
     expect(
@@ -92,6 +97,9 @@ describe("process error reports", () => {
         { flushTimeoutMs: 1 },
       ),
     ).toBe(false);
+
+    // The limit ends only the wait. Without this, a late report reaches the next test.
+    await flushStarted;
   });
 
   it("reports an unhandled rejection and then ends the process", async () => {

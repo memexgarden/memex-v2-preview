@@ -185,6 +185,8 @@ export interface SearchLogicState {
   selectedReferenceMode: "chunk" | "summary";
   selectSummaryState: TaskState;
   selectSummaryError: string | null;
+  selectSummaryErrorEntityId: string | null;
+  selectSummaryErrorCount: number;
   copySelectedResultsState: TaskState;
   copySelectedResultsError: string | null;
   composerConnectionState: TaskState;
