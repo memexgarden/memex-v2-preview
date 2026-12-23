@@ -1,4 +1,4 @@
-import { createPublicWebsiteRuntime } from "@/features/app-runtime/create-public-website-runtime";
+import { createPublicWebsiteRuntime } from "@/features/core/live/create-public-website-runtime";
 import { getPublicWebRuntime } from "../public-frontend-app";
 
 export { createPublicWebsiteRuntime };

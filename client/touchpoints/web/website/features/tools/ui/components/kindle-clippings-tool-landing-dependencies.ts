@@ -1,8 +1,8 @@
 import type { KindleClippingBookMetadata } from "@app/common/features/kindle-clippings/types";
-import type { KindleImportBackgroundRemoteInterface } from "@/features/kindle-import/background/types";
-import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/background/types";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/image-support/background/types";
-import type { ExtUICapabilities } from "@/ui-scripts/ui-capabilities";
+import type { KindleImportBackgroundRemoteInterface } from "@/features/kindle-import/logic/types";
+import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/logic/types";
+import type { ImageSupportBackgroundRemoteInterface } from "@/features/images/logic/types";
+import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import {
   createKindleClippingBookEnricher,
   createKindleClippingsToolLandingLogicDependencies,

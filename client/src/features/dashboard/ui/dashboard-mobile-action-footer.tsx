@@ -1,11 +1,11 @@
 import { useDomHost } from "@/features/core/logic/dom-host";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
+import { getDashboardAddContentMenuItems } from "./action-bar/dashboard-action-bar-add-content-menu-items";
 import {
+  useDashboardActionBarLogicInputs,
   useDashboardImportProgress,
-  getDashboardAddContentMenuItems,
-} from "./action-bar";
-import { useDashboardActionBarLogicInputs } from "../action-bar/global-subscriptions";
-import { DashboardActionBarLogic } from "../action-bar/logic";
+} from "./action-bar/global-subscriptions";
+import { DashboardActionBarLogic } from "./dashboard-action-bar-logic";
 import {
   ADD_CONTENT_FINISHED_IMPORT_DESCRIPTION,
   DashboardImportProgressButton,
@@ -13,16 +13,15 @@ import {
 import { DashboardUpdateButton } from "./dashboard-update-button";
 import { MOBILE_GLASS_TOP_ICON_CLASS } from "@/features/core/ui/mobile-glass";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { TagPicker } from "@/features/core/live/ui/ui-capabilities";
 import {
-  AutoTaggingManagerOverlay,
-  TagPicker,
   DashboardAddContentOverlay,
   DashboardAddContentMenuPopout,
   DashboardImportProgressPopout,
-} from "../action-bar/lazy-overlays";
+} from "./action-bar/lazy-overlays";
 import { type DashboardActionMode } from "../utils/dashboard-overlay-meta";
-import { ArrowLeftIcon, EllipsisIcon } from "@/features/icons";
+import { ArrowLeftIcon, EllipsisIcon } from "@/features/icons/ui";
 
 export const DashboardMobileActionFooter = (props: {
   activeMode: DashboardActionMode | null;
@@ -35,6 +34,7 @@ export const DashboardMobileActionFooter = (props: {
   setTrailingHostElement: (element: HTMLDivElement | null) => void;
 }) => {
   const context = useUIContext();
+  const { autoTagging } = context.uiCapabilities;
   const { setLeadingHostElement, setTrailingHostElement } = props;
   const ownedLogicInputs3 = useDashboardActionBarLogicInputs(context);
   const { logic, state } = useLogic({
@@ -147,7 +147,7 @@ export const DashboardMobileActionFooter = (props: {
         <DashboardAddContentOverlay isMobile logic={logic} state={state} />
       )}
       {state.isAutoTaggingManagerOpen && (
-        <AutoTaggingManagerOverlay
+        <autoTagging.ManagerOverlay
           isOpen={state.isAutoTaggingManagerOpen}
           initialCreateRule
           renderAsBottomSheet

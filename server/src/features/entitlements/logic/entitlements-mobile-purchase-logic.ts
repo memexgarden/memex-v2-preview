@@ -4,7 +4,7 @@ import type {
   SyncMobilePurchaseOutput,
 } from "@app/common/features/entitlements/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 import type { UsersAccountLogic } from "../../users/types";
 
 const POLL_TIMEOUT_MS = 3000;

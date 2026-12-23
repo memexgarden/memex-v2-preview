@@ -3,28 +3,28 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
-import { ThemeProvider } from "@/features/ui-theme/provider";
-import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
-import AuthPage from "@/features/auth/ui/auth-page";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { ThemeProvider } from "@/features/ui-theme/ui/provider";
+import { MemexThemeProvider } from "@/features/ui-theme/ui/memex-theme-provider";
+import AuthPage from "@/features/app-runtime/ui/auth-page";
 import {
   ExtUIContextProvider,
   useUIContext,
-} from "@/ui-scripts/context-provider";
-import { FontLoader } from "@/features/ui-theme/font-loader";
-import { OptionsContextProvider } from "@/options-script/context-provider";
+} from "@/features/core/live/ui/context-provider";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
+import { OptionsContextProvider } from "@/features/core/live/ui/options-script-context-provider";
 import { setupWebPlatformContext } from "../web-platform-setup";
 import { Dashboard } from "@/features/dashboard/ui";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { ErrorBox } from "@/features/in-page-ui/ui/error-box";
 import { isForcedMobileDashboard } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { getDashboardAuthSyncConfig } from "./auth-sync-config";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
-import { setupOnboardingOfferBackground } from "@/features/entitlements/background/setup-onboarding-offer";
-import type { OnboardingOfferBackgroundRemoteInterface } from "@/features/entitlements/background/onboarding-offer-types";
+import { setupOnboardingOfferBackground } from "@/features/core/live/setup-onboarding-offer";
+import type { OnboardingOfferBackgroundRemoteInterface } from "@/features/entitlements/utils/onboarding-offer-remote-interface";
 import { WebAppLogic } from "./web-app-logic";
-import { exposeDashboardMcpCatalog } from "@/features/dashboard/mcp-discovery";
-import { ExtensionPairingPage } from "@/features/self-hosting/web/extension-pairing-page";
+import { exposeDashboardMcpCatalog } from "@/features/dashboard/utils/mcp-discovery";
+import { ExtensionPairingPage } from "@/features/self-hosting/ui/extension-pairing-page";
 import { SelfHostingUpdateOverlay } from "@/features/self-hosting/ui/update-overlay";
 export interface Props extends OptionsContextType {
   onboardingOfferBackground: OnboardingOfferBackgroundRemoteInterface;

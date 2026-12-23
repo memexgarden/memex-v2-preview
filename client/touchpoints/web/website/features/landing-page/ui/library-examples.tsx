@@ -1,10 +1,10 @@
 import { Capabilities } from "./capabilities";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { UniversalResultCard } from "@/features/search/ui/result-cards";
-import { useUIContext } from "@/ui-scripts/context-provider";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Button } from "@/features/core/ui/coss/button";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { exampleGroups, getExampleEntities } from "./example-entities";
 import { CaptureCarouselLogic } from "./capture-carousel-logic";

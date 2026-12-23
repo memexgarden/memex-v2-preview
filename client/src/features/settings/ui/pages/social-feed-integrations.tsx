@@ -13,7 +13,7 @@ import {
   SPECIAL_TAG_TYPE_TO_NAME,
   TIKTOK_SAVE_TYPES,
   YOUTUBE_SHORTS_SAVE_TYPES,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import {
   FACEBOOK_REELS_INTEGRATION_DESCRIPTIONS,
   INSTAGRAM_INTEGRATION_DESCRIPTIONS,

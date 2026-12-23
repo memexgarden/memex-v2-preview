@@ -18,6 +18,13 @@ const DASHBOARD_BOOT_SOURCES = new Set([
 // the Ask route, so the Ask shell preloads their chunk graph.
 const DASHBOARD_ASK_ROUTE =
   "src/features/dashboard/ui/routes/dashboard-ai-chat-route.tsx";
+const DASHBOARD_ASK_CHAT_VIEW =
+  "src/features/app-runtime/ui/agent-chat-view.tsx";
+// The chat view gets these as UI capabilities, and app-main loads them with it.
+const DASHBOARD_ASK_CHAT_PARTS = [
+  "src/features/editor/ui/index.tsx",
+  "src/features/prompt-templates/ui/index.tsx",
+];
 
 function isDashboardBootChunkName(name) {
   return (
@@ -113,21 +120,22 @@ export async function readDashboardAskAssets(
   const manifest = JSON.parse(
     await readFile(resolve(outDir, ".vite", `${manifestName}.json`), "utf8"),
   );
-  // Vite can coalesce the chat view into a shared "ui" chunk. Scope the
-  // name to app-main's lazy imports since many features have a ui directory.
+  // Vite can put the chat view in a shared chunk without a source. Scope the
+  // name to app-main's lazy imports.
   const appMain = manifest["touchpoints/web/app-main.tsx"];
   const chatKeys = (appMain?.dynamicImports ?? []).filter(
     (key) =>
-      key === "src/features/agent-chat/ui/index.tsx" ||
-      (!manifest[key].src && manifest[key].name === "ui"),
+      key === DASHBOARD_ASK_CHAT_VIEW ||
+      (!manifest[key].src && manifest[key].name === "agent-chat-view"),
   );
   const route = manifest[DASHBOARD_ASK_ROUTE];
-  if (!route || chatKeys.length !== 1) {
+  const parts = DASHBOARD_ASK_CHAT_PARTS.map((key) => manifest[key]);
+  if (!route || chatKeys.length !== 1 || parts.some((chunk) => !chunk)) {
     throw new Error(
-      `Expected one Ask route and one chat view in the ${target} build`,
+      `Expected one Ask route and one chat view with its parts in the ${target} build`,
     );
   }
-  const chunks = new Set([route, manifest[chatKeys[0]]]);
+  const chunks = new Set([route, manifest[chatKeys[0]], ...parts]);
   /** @type {Set<string>} */
   const styles = new Set();
   for (const chunk of chunks) {

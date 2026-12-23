@@ -15,15 +15,13 @@
     "../../src/chrome-augmentation.d.ts"
   ],
   "exclude": [
-    "../../src/features/ui-theme/shadow-root-styles.ts",
+    "../../src/features/ui-theme/utils/shadow-root-styles.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/**/*.spec.ts",
     "src/**/*.spec.tsx",
-    "src/features/testing/**/*",
-    "src/**/services/test.ts",
-    "src/services/tests.ts",
-    "src/setup/dependencies.tests.ts",
+    "src/features/core/tests/**/*",
+    "src/**/services/test-*.ts",
     "app/**/*.test.ts",
     "app/**/*.test.tsx",
     "app/**/*.spec.ts",

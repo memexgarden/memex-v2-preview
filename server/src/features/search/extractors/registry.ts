@@ -58,7 +58,7 @@ import {
 import {
   extractTwitterProfileEmbedText,
   extractTwitterProfileFtsText,
-} from "./types/twitter-profile";
+} from "~/features/core/utils/twitter-profile-text";
 import {
   extractWebEmbedText,
   extractWebFtsText,
@@ -77,180 +77,124 @@ type MaybePromise<T> = T | Promise<T>;
 
 export type ExtractedTextMode = "fts" | "embed" | "rerank";
 
-export interface ContentTextExtractor {
-  supportsFts: boolean;
-  supportsEmbeddings: boolean;
+interface ContentTextExtractor {
   extractFtsText: (row: Record<string, unknown>) => MaybePromise<string>;
   extractEmbedText: (row: Record<string, unknown>) => MaybePromise<string>;
   extractRerankText?: (row: Record<string, unknown>) => MaybePromise<string>;
 }
 
 const emptyExtractor: ContentTextExtractor = {
-  supportsFts: false,
-  supportsEmbeddings: false,
   extractFtsText: () => "",
   extractEmbedText: () => "",
 };
 
-export const CONTENT_TEXT_EXTRACTORS: Record<string, ContentTextExtractor> = {
+const CONTENT_TEXT_EXTRACTORS: Record<string, ContentTextExtractor> = {
   annotation: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractAnnotationFtsText,
     extractEmbedText: extractAnnotationEmbedText,
   },
   book: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractBookFtsText,
     extractEmbedText: extractBookEmbedText,
   },
   audiobook: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractBookFtsText,
     extractEmbedText: extractBookEmbedText,
   },
   chatThread: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractChatThreadFtsText,
     extractEmbedText: extractChatThreadFallbackEmbedText,
   },
   chatgpt: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractWebFtsText,
     extractEmbedText: extractWebEmbedText,
     extractRerankText: extractWebRerankText,
   },
   facebook: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractFacebookFtsText,
     extractEmbedText: extractFacebookEmbedText,
   },
   instagram: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractInstagramFtsText,
     extractEmbedText: extractInstagramEmbedText,
   },
   instagramProfile: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractInstagramProfileFtsText,
     extractEmbedText: extractInstagramProfileEmbedText,
   },
   image: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractImageFtsText,
     extractEmbedText: extractImageEmbedText,
   },
   linkedin: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractLinkedInFtsText,
     extractEmbedText: extractLinkedInEmbedText,
   },
   linkedinCompany: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractLinkedInCompanyFtsText,
     extractEmbedText: extractLinkedInCompanyEmbedText,
   },
   linkedinProfile: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractLinkedInProfileFtsText,
     extractEmbedText: extractLinkedInProfileEmbedText,
   },
   pdf: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractPdfFtsText,
     extractEmbedText: extractPdfEmbedText,
   },
   reddit: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractRedditFtsText,
     extractEmbedText: extractRedditEmbedText,
   },
   substackPublication: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractSubstackPublicationFtsText,
     extractEmbedText: extractSubstackPublicationEmbedText,
   },
   subreddit: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractSubredditFtsText,
     extractEmbedText: extractSubredditEmbedText,
   },
   selector: emptyExtractor,
   tiktok: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractTiktokFtsText,
     extractEmbedText: extractTiktokEmbedText,
   },
   rumble: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractRumbleFtsText,
     extractEmbedText: extractRumbleEmbedText,
   },
   rumbleChannel: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractRumbleChannelFtsText,
     extractEmbedText: extractRumbleChannelEmbedText,
   },
   transcribedMedia: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractTranscribedMediaFtsText,
     extractEmbedText: extractTranscribedMediaEmbedText,
   },
   twitter: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractTwitterFtsText,
     extractEmbedText: extractTwitterEmbedText,
   },
   twitterProfile: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractTwitterProfileFtsText,
     extractEmbedText: extractTwitterProfileEmbedText,
   },
   youtubeChannel: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractYoutubeChannelFtsText,
     extractEmbedText: extractYoutubeChannelEmbedText,
   },
   web: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractWebFtsText,
     extractEmbedText: extractWebEmbedText,
     extractRerankText: extractWebRerankText,
   },
   youtube: {
-    supportsFts: true,
-    supportsEmbeddings: true,
     extractFtsText: extractYoutubeFtsText,
     extractEmbedText: extractYoutubeEmbedText,
   },
 };
 
-export function getContentTextExtractor(
-  type: string,
-): ContentTextExtractor | null {
+function getContentTextExtractor(type: string): ContentTextExtractor | null {
   return CONTENT_TEXT_EXTRACTORS[type] ?? null;
 }
 
@@ -274,16 +218,4 @@ export async function extractContentText(
       ? await extractor.extractFtsText(row)
       : await extractor.extractEmbedText(row);
   return text;
-}
-
-export function getFtsEnabledTypes(): string[] {
-  return Object.entries(CONTENT_TEXT_EXTRACTORS)
-    .filter(([, extractor]) => extractor.supportsFts)
-    .map(([type]) => type);
-}
-
-export function getEmbeddingEnabledTypes(): string[] {
-  return Object.entries(CONTENT_TEXT_EXTRACTORS)
-    .filter(([, extractor]) => extractor.supportsEmbeddings)
-    .map(([type]) => type);
 }

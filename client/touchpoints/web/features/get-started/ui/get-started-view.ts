@@ -1,7 +1,5 @@
-import {
-  getSafePostAuthNextPath,
-  hasMemexExtensionInjection,
-} from "@/features/auth";
+import { getSafePostAuthNextPath } from "@/features/auth/utils/post-auth-path";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import type {
   OnboardingPathDoc,
   OnboardingRuntimeContext,
@@ -10,28 +8,28 @@ import type {
 import {
   EXTENSION_ONBOARDING_QUERY_PARAM,
   isOnboardingMemexDomainUrl,
-} from "@app/common/features/onboarding/constants";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+} from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   getCurrentOnboardingStepId,
   getNextOnboardingStepId,
   getOnboardingStepEntryUrl,
   getPreviousOnboardingStepId,
   normalizeOnboardingPath,
-} from "@app/common/features/onboarding/flow";
-import { isNativeTouchPresentation } from "@/features/ui-environment/host-environment";
-import { isLandingDemoSignupConversionSearch } from "@app/common/features/demo-mode/landing-demo-routing";
+} from "@app/common/features/core/utils/onboarding/onboarding-flow";
+import { isNativeTouchPresentation } from "@/features/core/utils/host-environment";
+import { isLandingDemoSignupConversionSearch } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
 import { getOnboardingStepCopy } from "@/features/onboarding/ui/step-copy";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   getWebsiteDownloadInfo,
   type WebsiteDownloadInfo,
-} from "@/features/onboarding";
+} from "@/features/onboarding/utils/download-target";
 import { KINDLE_IMPORT_ONBOARDING_QUERY_PARAM } from "@/features/kindle-import/types";
 import type {
   GetStartedPageLogicDependencies,
   GetStartedPageLogicState,
-} from "./logic";
+} from "./get-started-types";
 
 const MOBILE_VIEWPORT_QUERY = "(max-width: 900px)";
 export const MOBILE_FEATURE_INTRODUCTION_PAGE_COUNT = 1;
@@ -107,6 +105,15 @@ export class GetStartedView {
     return (
       new URLSearchParams(this.currentInputs.location.search).get(
         KINDLE_IMPORT_ONBOARDING_QUERY_PARAM,
+      ) === "1"
+    );
+  }
+
+  /** The user came from the installed extension, which adds this parameter. */
+  get isExtensionOnboarding(): boolean {
+    return (
+      new URLSearchParams(this.currentInputs.location.search).get(
+        EXTENSION_ONBOARDING_QUERY_PARAM,
       ) === "1"
     );
   }
@@ -195,9 +202,7 @@ export class GetStartedView {
       this.isLandingDemoSignupConversion &&
       path?.progress.questionnaire != null &&
       this.extensionInstalled &&
-      new URLSearchParams(this.currentInputs.location.search).get(
-        EXTENSION_ONBOARDING_QUERY_PARAM,
-      ) !== "1"
+      !this.isExtensionOnboarding
     );
   }
 
@@ -269,9 +274,7 @@ export class GetStartedView {
       path.progress.questionnaire == null ||
       path.progress["extension-tutorial-started"] == null ||
       path.progress.onboarding_complete != null ||
-      new URLSearchParams(this.currentInputs.location.search).get(
-        EXTENSION_ONBOARDING_QUERY_PARAM,
-      ) !== "1"
+      !this.isExtensionOnboarding
     ) {
       return null;
     }

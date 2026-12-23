@@ -4,7 +4,7 @@ import type {
   SearchRewriteResult,
   OpenRouterUsageMetadata,
   ChatSearchNeedDecision,
-} from "~/features/open-router/services/index.ts";
+} from "~/features/open-router/types";
 import type { OpenRouterServiceInterface } from "~/features/open-router/types.ts";
 import {
   loadFixtureBundle,

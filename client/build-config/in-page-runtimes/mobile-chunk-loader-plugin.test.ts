@@ -292,6 +292,46 @@ describe("rewriteDynamicChunkImports", () => {
     ).toThrow(/not rewritten: sidebar-runtime-chunks\/a\.js/);
   });
 
+  it("drops a chunk whose only dynamic import was removed as dead code", () => {
+    const chunk = (
+      fileName: string,
+      code: string,
+      dynamicImports: string[] = [],
+      imports: string[] = [],
+    ) => ({
+      type: "chunk",
+      fileName,
+      code,
+      imports,
+      dynamicImports,
+      isEntry: fileName === "entry.js",
+      exports: [],
+      moduleIds: [fileName],
+    });
+    const bundle = {
+      "entry.js": chunk(
+        "entry.js",
+        'Promise.resolve().then(() => require("./chunks/used.js"))',
+        ["chunks/used.js", "chunks/dead.js"],
+      ),
+      "chunks/used.js": chunk("chunks/used.js", "exports.used = 1"),
+      "chunks/dead.js": chunk(
+        "chunks/dead.js",
+        'require("./dead-part.js")',
+        [],
+        ["chunks/dead-part.js"],
+      ),
+      "chunks/dead-part.js": chunk("chunks/dead-part.js", "exports.part = 1"),
+    } as unknown as Rollup.OutputBundle;
+    const meta = transformChunkBundle(bundle, { sharedModuleIds: [] });
+    expect(Object.keys(bundle)).toEqual(["entry.js", "chunks/used.js"]);
+    expect(meta.chunks.toSorted()).toEqual(["chunks/used.js", "entry.js"]);
+    expect(Object.keys(meta.staticGraph).toSorted()).toEqual([
+      "chunks/used.js",
+      "entry.js",
+    ]);
+  });
+
   it("fails the build for a module the core stage does not share", () => {
     const chunk = {
       type: "chunk",

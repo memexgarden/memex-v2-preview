@@ -1,4 +1,6 @@
 import type {
+  NamedEntityFilterCursor,
+  NamedEntityFilterOptionsPage,
   NamedEntityExtractionCertainty,
   NamedEntityKind,
 } from "@app/common/features/named-entities/types";
@@ -87,4 +89,41 @@ export interface NamedEntityResolutionWorkflow {
     params: ResolveNamedEntityMentionsParams,
   ): Promise<ResolvedMentionsResult>;
   persistResolution(params: PersistNamedEntityResolutionParams): Promise<void>;
+}
+
+export interface SearchNamedEntityFilterOptionsParams {
+  userId: string;
+  query?: string;
+  limit?: number;
+  cursor?: NamedEntityFilterCursor;
+}
+
+export interface SearchNamedEntityFilterOptionsLogicInterface {
+  execute(
+    params: SearchNamedEntityFilterOptionsParams,
+  ): Promise<NamedEntityFilterOptionsPage>;
+}
+
+export interface QdrantAliasPointPayload {
+  named_entity_id: string;
+  alias: string;
+  normalized_alias: string;
+  alias_text: string;
+  kind: string;
+  extraction_certainty: string;
+  is_primary: boolean;
+}
+
+export interface QdrantNamedEntityMentionInput {
+  key: string;
+  text: string;
+  kind?: string | null;
+}
+
+export interface QdrantNamedEntityCandidateMatch {
+  mentionKey: string;
+  namedEntityId: string;
+  matchedAlias: string;
+  matchMethod: "exact" | "prefix" | "fuzzy";
+  similarity: number;
 }

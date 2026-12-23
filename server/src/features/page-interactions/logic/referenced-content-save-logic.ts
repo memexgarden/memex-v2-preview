@@ -1,20 +1,19 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   SAVE_CONTENT_BATCH_CONCURRENCY,
   type ContentEntity,
-  type SaveContentInputInternal,
   type SaveContentOutput,
   type SaveContentUnsavedReference,
 } from "../utils/save-content-entity-shared";
-import { mapSharedContentIdDeterministicSync } from "@app/common/features/page-interactions/id-policy";
+import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   PrefetchedXPost,
   SaveContentProvider,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import {
   areLinkedInPostIdentitiesEqual,
   getLinkedInActivityIdFromValue,
-} from "~/utils/linkedin-activity-url";
+} from "~/features/core/utils/linkedin-activity-url";
 import { getAnnotationSelectorUnsavedReferences } from "../utils/get-annotation-selector-unsaved-references";
 import { getNonSelectorUnsavedReferences } from "../utils/get-non-selector-unsaved-references";
 import { remapSaveContentPayloadReferences } from "../utils/remap-save-content-payload-references";
@@ -22,10 +21,8 @@ import { isDeterministicSharedSegmentSelector } from "../utils/is-deterministic-
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
 import { resolveReferenceIdForSave } from "../utils/resolve-reference-id-for-save";
 import { resolveSavedReferenceId } from "../utils/resolve-saved-reference-id";
-
-type SaveReferencedContent = (
-  payload: SaveContentInputInternal,
-) => Promise<SaveContentOutput>;
+import type { SaveContentInputInternal, SaveReferencedContent } from "./types";
+import { Logic } from "@app/common/features/core/logic/logic";
 
 function getLinkedInPostIdentityCandidates(
   value: string | null | undefined,
@@ -73,12 +70,17 @@ function getPrefetchedQuotedPost(
     : undefined;
 }
 
-export class ReferencedContentSaveLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-    },
-  ) {}
+type ReferencedContentSaveLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+};
+
+export class ReferencedContentSaveLogic extends Logic<
+  ReferencedContentSaveLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: ReferencedContentSaveLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async resolveUnsavedReferencesForSave(params: {
     payload: SaveContentInputInternal;

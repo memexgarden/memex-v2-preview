@@ -1,90 +1,36 @@
-import type { Database, Json } from "@app/common/storage/database.types";
-import { requireSearchChunkText } from "@app/common/features/search/utils/search-chunk-text";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type {
+  Database,
+  Json,
+} from "@app/common/features/core/database/database.types";
+import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type {
+  ContentEntityRecord,
+  SearchChunkRecord,
+  ExtractionBatchJobRecord,
+  NamedEntityIndexingJobUpdate,
+  ExtractionBatchJobUpdate,
+  StagedMentionWrite,
+  ExtractionBatchJob,
+  NamedEntityIndexingJob,
+  StagedMentionRecord,
+} from "./types";
 
-type NamedEntityIndexingJobUpdate =
-  Database["public"]["Tables"]["named_entity_indexing_jobs"]["Update"];
 type ExtractionBatchJobInsert =
   Database["public"]["Tables"]["named_entity_extraction_batch_jobs"]["Insert"];
-type ExtractionBatchJobUpdate =
-  Database["public"]["Tables"]["named_entity_extraction_batch_jobs"]["Update"];
+
 type StagedMentionInsert =
   Database["public"]["Tables"]["named_entity_staged_mentions"]["Insert"];
 
 const STAGED_MENTIONS_PAGE_SIZE = 1000;
 
-export type NamedEntityIndexingJob = {
-  id: string;
-  entityId: string;
-  userId: string;
-  indexingGenerationId: string;
-  status: string;
-  attempts: number;
-  maxAttempts: number;
-};
-
-export type ContentEntityRecord = {
-  id: string;
-  type: string;
-  metadata: unknown;
-};
-
-export type SearchChunkRecord = {
-  id: string;
-  chunkType: string;
-  ordinal: number;
-  text: string;
-  metadata: unknown;
-};
-
-export type ExtractionBatchJob = {
-  id: string;
-  batchIndex: number;
-  units: unknown;
-  attempts: number;
-  maxAttempts: number;
-};
-
-export type StagedMentionRecord = {
-  unitId: string;
-  mentionText: string;
-  canonicalNameGuess: string;
-  kind: string;
-  extractionCertainty: string;
-};
-
-export type ExtractionBatchJobRecord = {
-  parentJobId: string;
-  contentEntityId: string;
-  userId: string;
-  batchIndex: number;
-  units: unknown;
-  status: string;
-  attempts: number;
-  maxAttempts: number;
-};
-
-export type StagedMentionWrite = {
-  parentJobId: string;
-  batchJobId: string;
-  contentEntityId: string;
-  searchChunkId: string | null;
-  selectorContentEntityId: string | null;
-  unitId: string;
-  mentionText: string;
-  normalizedMention: string;
-  canonicalNameGuess: string;
-  kind: string;
-  extractionCertainty: string;
-};
-
 export class NamedEntityIndexingStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async loadContentEntity(
     entityId: string,
   ): Promise<ContentEntityRecord | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, metadata")
       .eq("id", entityId)
@@ -102,7 +48,7 @@ export class NamedEntityIndexingStorage {
     indexingGenerationId: string;
     metadata: Record<string, unknown>;
   }): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("content_entities")
       .update({ metadata: params.metadata as Json })
       .eq("id", params.entityId)
@@ -113,7 +59,7 @@ export class NamedEntityIndexingStorage {
   }
 
   async loadSearchChunks(entityId: string): Promise<SearchChunkRecord[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_search_chunks")
       .select("id, chunk_type, ordinal, text:chunk_text, metadata")
       .eq("content_entity_id", entityId)
@@ -131,7 +77,7 @@ export class NamedEntityIndexingStorage {
   }
 
   async hasExtractionBatchJobs(parentJobId: string): Promise<boolean> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("named_entity_extraction_batch_jobs")
       .select("id")
       .eq("parent_job_id", parentJobId)
@@ -155,7 +101,7 @@ export class NamedEntityIndexingStorage {
       attempts: record.attempts,
       max_attempts: record.maxAttempts,
     }));
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("named_entity_extraction_batch_jobs")
       .insert(rows);
     if (error) {
@@ -167,7 +113,7 @@ export class NamedEntityIndexingStorage {
     jobId: string,
     update: NamedEntityIndexingJobUpdate,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("named_entity_indexing_jobs")
       .update(update)
       .eq("id", jobId);
@@ -180,7 +126,7 @@ export class NamedEntityIndexingStorage {
     batchJobId: string,
     update: ExtractionBatchJobUpdate,
   ): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("named_entity_extraction_batch_jobs")
       .update(update)
       .eq("id", batchJobId);
@@ -190,7 +136,7 @@ export class NamedEntityIndexingStorage {
   }
 
   async clearStagedMentions(batchJobId: string): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("named_entity_staged_mentions")
       .delete()
       .eq("batch_job_id", batchJobId);
@@ -213,7 +159,7 @@ export class NamedEntityIndexingStorage {
       kind: record.kind,
       extraction_certainty: record.extractionCertainty,
     }));
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("named_entity_staged_mentions")
       .insert(rows);
     if (error) {
@@ -225,7 +171,7 @@ export class NamedEntityIndexingStorage {
     parentJobId: string,
   ): Promise<ExtractionBatchJob[]> {
     const now = new Date().toISOString();
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("named_entity_extraction_batch_jobs")
       .select("id, batch_index, units, attempts, max_attempts")
       .eq("parent_job_id", parentJobId)
@@ -248,7 +194,7 @@ export class NamedEntityIndexingStorage {
     parentJobId: string,
     { nullsFirst = true }: { nullsFirst?: boolean } = {},
   ): Promise<string | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("named_entity_extraction_batch_jobs")
       .select("next_retry_at")
       .eq("parent_job_id", parentJobId)
@@ -263,7 +209,7 @@ export class NamedEntityIndexingStorage {
   }
 
   async resetRunningExtractionBatches(parentJobId: string): Promise<void> {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("named_entity_extraction_batch_jobs")
       .update({
         status: "pending",
@@ -280,7 +226,7 @@ export class NamedEntityIndexingStorage {
   async loadExtractionBatchStatusCounts(
     parentJobId: string,
   ): Promise<Map<string, number>> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("named_entity_extraction_batch_jobs")
       .select("status")
       .eq("parent_job_id", parentJobId);
@@ -295,7 +241,7 @@ export class NamedEntityIndexingStorage {
   }
 
   async claimExtractionJobs(limit: number): Promise<NamedEntityIndexingJob[]> {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "claim_named_entity_extraction_jobs",
       { p_limit: limit },
     );
@@ -314,7 +260,7 @@ export class NamedEntityIndexingStorage {
   }
 
   async claimResolutionJob(): Promise<NamedEntityIndexingJob | null> {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "claim_named_entity_resolution_job",
       {},
     );
@@ -341,7 +287,7 @@ export class NamedEntityIndexingStorage {
     const mentions: StagedMentionRecord[] = [];
     let afterId: string | undefined;
     for (;;) {
-      let query = this.db
+      let query = this.deps.db
         .from("named_entity_staged_mentions")
         .select(
           "id, unit_id, mention_text, canonical_name_guess, kind, extraction_certainty",
@@ -374,7 +320,7 @@ export class NamedEntityIndexingStorage {
   }
 
   async loadExtractionBatchUnits(parentJobId: string): Promise<unknown[]> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("named_entity_extraction_batch_jobs")
       .select("units")
       .eq("parent_job_id", parentJobId)
@@ -385,8 +331,3 @@ export class NamedEntityIndexingStorage {
     return (data ?? []).map((row) => row.units);
   }
 }
-
-export type NamedEntityIndexingStorageInterface = Pick<
-  NamedEntityIndexingStorage,
-  keyof NamedEntityIndexingStorage
->;

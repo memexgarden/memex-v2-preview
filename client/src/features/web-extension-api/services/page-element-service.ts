@@ -1,14 +1,10 @@
-export interface PageElementServiceInterface {
-  notifyWhenCustomElementDefined(args: {
-    tabId: number;
-    tagName: string;
-    eventName: string;
-  }): Promise<void>;
-}
+import type { PageElementServiceInterface } from "../types";
 
 export class PageElementService implements PageElementServiceInterface {
   constructor(
-    private readonly scripting: Pick<typeof chrome.scripting, "executeScript">,
+    private readonly deps: {
+      scripting: Pick<typeof chrome.scripting, "executeScript">;
+    },
   ) {}
 
   async notifyWhenCustomElementDefined({
@@ -18,7 +14,7 @@ export class PageElementService implements PageElementServiceInterface {
   }: Parameters<
     PageElementServiceInterface["notifyWhenCustomElementDefined"]
   >[0]): Promise<void> {
-    await this.scripting.executeScript({
+    await this.deps.scripting.executeScript({
       target: { tabId },
       world: "MAIN",
       args: [tagName, eventName],

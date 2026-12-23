@@ -7,7 +7,7 @@ async function getHandler() {
   if (!handlerPromise) {
     handlerPromise = (async () => {
       const { indexContent, indexContentOptions } =
-        await import("~/features/search/logic/index-content.ts");
+        await import("~/features/search/handlers/index-content.ts");
 
       // Nothing calls this alias as a user, so it has no user route.
       return createFunctionHandler(

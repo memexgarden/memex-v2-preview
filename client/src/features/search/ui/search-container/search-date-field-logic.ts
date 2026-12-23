@@ -44,7 +44,7 @@ function isBoundaryTime(
   );
 }
 
-export function searchTimestampToDateValue(
+function searchTimestampToDateValue(
   timestamp: number | undefined,
   showTime: boolean,
 ): CalendarDate | CalendarDateTime | null {
@@ -81,7 +81,7 @@ export function searchTimestampToInputValue(
   return searchTimestampToDateValue(timestamp, showTime)?.toString() ?? "";
 }
 
-export function searchDateValueToTimestamp(
+function searchDateValueToTimestamp(
   value: DateValue,
   boundary: SearchDateBoundary,
   showTime: boolean,

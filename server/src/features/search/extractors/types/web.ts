@@ -1,4 +1,7 @@
-import { joinNonEmptyParts, toTrimmedString } from "../shared/scalar";
+import {
+  joinNonEmptyParts,
+  toTrimmedString,
+} from "~/features/core/utils/scalar-text";
 import { extractHtmlChunks, extractHtmlText } from "../shared/html";
 import {
   applyChunkContext,
@@ -6,7 +9,7 @@ import {
   normalizeContextText,
   normalizeForContextComparison,
 } from "../shared/chunk-context";
-import type { HtmlChunk } from "@app/common/features/page-interactions/html-parsing";
+import type { HtmlChunk } from "@app/common/features/page-interactions/utils/types";
 
 const WEB_CHUNK_MIN_CHARS = 300;
 const WEB_CHUNK_TARGET_CHARS = 1800;
@@ -52,12 +55,6 @@ export async function extractWebFtsText(
         : "";
 
   return joinNonEmptyParts([title, description, bodyText]);
-}
-
-export async function extractWebChunkTexts(
-  row: Record<string, unknown>,
-): Promise<string[]> {
-  return (await extractWebChunks(row)).map((chunk) => chunk.text);
 }
 
 export async function extractWebChunks(

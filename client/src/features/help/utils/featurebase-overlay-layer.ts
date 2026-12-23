@@ -1,4 +1,4 @@
-export const FEATUREBASE_TOP_OVERLAY_Z_INDEX = 2147483648;
+const FEATUREBASE_TOP_OVERLAY_Z_INDEX = 2147483648;
 
 const FEATUREBASE_OVERLAY_SELECTORS = [
   "#fb-portal-root",
@@ -18,7 +18,7 @@ const FEATUREBASE_OVERLAY_SELECTORS = [
   ".featurebase-popup-overlay",
 ].join(",");
 
-export function raiseFeaturebaseOverlayLayer(): void {
+function raiseFeaturebaseOverlayLayer(): void {
   if (typeof document === "undefined") {
     return;
   }

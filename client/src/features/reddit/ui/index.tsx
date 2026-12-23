@@ -3,31 +3,31 @@ import {
   subscribeToBrowserDeviceInfo,
   getBrowserDeviceInfoSnapshot,
   getDefaultBrowserDeviceInfo,
-} from "@/features/ui-environment/device-info";
+} from "@/features/core/utils/device-info";
 import { createOverlayEnvironmentPortal } from "@/features/core/ui/components/overlay";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { RedditButtonLogic } from "./reddit-button-logic";
 import { RedditInjectionLogic } from "./reddit-injection-logic";
 
-import { HostPageThemeLogic } from "@/utils/theme";
+import { HostPageThemeLogic } from "@/features/ui-theme/ui/host-page-theme-logic";
 import type { IconSource } from "@/features/icons/types";
-import { ThemeProvider, useThemeState } from "@/features/ui-theme/provider";
+import { ThemeProvider, useThemeState } from "@/features/ui-theme/ui/provider";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { CheckIcon } from "@/features/icons";
+import { CheckIcon } from "@/features/icons/ui";
 
-export interface Props {
+interface Props {
   permalink: string;
   container: HTMLElement;
   isDark?: boolean;
 }
 
-export const RedditButton = (props: Props) => {
+const RedditButton = (props: Props) => {
   const tooltipDeviceInfo = useSyncExternalStore(
     subscribeToBrowserDeviceInfo,
     getBrowserDeviceInfoSnapshot,

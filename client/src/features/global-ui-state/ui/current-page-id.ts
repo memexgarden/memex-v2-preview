@@ -1,13 +1,18 @@
-import type { ContentType } from "@app/common/features/page-interactions/types";
-import type { PublicWebScope } from "@app/common/features/page-interactions/public-web-detection";
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import type {
+  ContentType,
+  PublicWebScope,
+} from "@app/common/features/page-interactions/types";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import type { ExternalCurrentPage } from "../types";
+import type { ExtUIDependencies } from "./global-ui-logic-types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   isDeterministicUserOwnedContentType,
   isSharedContentType,
   mapPublicWebContentIdDeterministic,
   mapSharedContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
-} from "@app/common/features/page-interactions/id-policy";
+} from "@app/common/features/core/utils/content/content-id-policy";
 export async function generateDeterministicCurrentPageIds(
   userId: string | undefined,
   params: {
@@ -45,4 +50,29 @@ export async function generateDeterministicCurrentPageIds(
   return {
     contentId,
   };
+}
+
+/** A new id for content that the global UI creates on the current page. */
+export async function generateGlobalUIContentId({
+  contentType,
+  deps,
+  externalCurrentPage,
+}: {
+  contentType: ContentType;
+  deps: Pick<ExtUIDependencies, "bgModules" | "services"> & {
+    pageHelperMode?: boolean;
+  };
+  externalCurrentPage: ExternalCurrentPage | null;
+}): Promise<string> {
+  if (contentType === "annotation" || contentType === "image") {
+    // The mobile page helper's sidebar view creates notes and images
+    // only with ids it handed out, so the helper asks it for them.
+    if (deps.pageHelperMode === true) {
+      return deps.bgModules.pageInteractions.generateContentId();
+    }
+    return generateUUID();
+  }
+  return getContentIdForUrl(
+    externalCurrentPage?.url ?? deps.services.globalUIBrowser.getCurrentUrl(),
+  );
 }

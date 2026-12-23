@@ -1,12 +1,12 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@app/common/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { SelfServeMigrationStatus } from "@app/common/features/user-data-migration/types";
-import type { AuthBackgroundRemoteInterface } from "@/features/auth/background/types";
+import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import {
   clearV1MigrationStarted,
   markV1MigrationStarted,
-} from "../local-storage";
+} from "../utils/local-storage";
 
 const STATUS_POLL_INTERVAL_MS = 15_000;
 
@@ -147,12 +147,16 @@ export class MigrationStatusBannerLogic extends Logic<
       return;
     }
     let failure: { error: unknown } | undefined;
+    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
     await this.executeTask("dismiss", async () => {
       try {
         await this.deps.auth.dismissSelfServeMigration();
         this.refreshRequest.cancel();
         clearV1MigrationStarted();
         this.setState({ status: null });
+        // A cleanup already hid the banner and stopped the poll. After a
+        // restart, `this.signal` is new, so the banner still hides.
+        if (this.signal.aborted) return;
         this.currentInputs.onVisibilityChange(false);
         this.stopPolling();
       } catch (error) {

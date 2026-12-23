@@ -3,8 +3,8 @@ import {
   PricingTable,
   type PricingTableProps,
 } from "@/features/entitlements/ui/pricing-table";
-import { isProduction } from "@app/common/utils/env";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { isProduction } from "@app/common/features/core/utils/env";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { MarketingPricingLogic } from "./marketing-pricing-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
 

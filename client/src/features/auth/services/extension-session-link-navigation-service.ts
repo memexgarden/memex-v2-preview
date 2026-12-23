@@ -1,7 +1,9 @@
 import type { ExtensionSessionLinkNavigationServiceInterface } from "./types";
 
 export class ExtensionSessionLinkNavigationService implements ExtensionSessionLinkNavigationServiceInterface {
-  constructor(private readonly navigation: typeof chrome.webNavigation) {}
+  constructor(
+    private readonly deps: { navigation: typeof chrome.webNavigation },
+  ) {}
 
   register(
     listener: (details: {
@@ -10,13 +12,13 @@ export class ExtensionSessionLinkNavigationService implements ExtensionSessionLi
       url: string;
     }) => void,
   ): boolean {
-    if (!this.navigation) {
+    if (!this.deps.navigation) {
       return false;
     }
     const filter = { url: [{ schemes: ["http", "https"] }] };
-    this.navigation.onCompleted.addListener(listener, filter);
+    this.deps.navigation.onCompleted.addListener(listener, filter);
     // Signing in on the web app routes within the page.
-    this.navigation.onHistoryStateUpdated.addListener(listener, filter);
+    this.deps.navigation.onHistoryStateUpdated.addListener(listener, filter);
     return true;
   }
 }

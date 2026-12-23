@@ -1,5 +1,5 @@
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { ClipboardServiceInterface } from "@/services/clipboard";
+import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import { getWebsiteUrl } from "../../../site-config";
 import gemini from "@/files/images/agent-logos/gemini-color.svg";

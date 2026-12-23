@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { LegacyMigrationAuthSession } from "../types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import type {
@@ -10,9 +10,9 @@ import type {
 import {
   clearV1MigrationStarted,
   markV1MigrationStarted,
-} from "../local-storage";
+} from "../utils/local-storage";
 
-export type MigrationWizardStep =
+type MigrationWizardStep =
   | "loading"
   | "v1-auth"
   | "v1-checking"
@@ -32,7 +32,7 @@ export interface MigrationWizardState {
   transitionError: string | null;
 }
 
-export interface MigrationWizardLogicDeps extends ExtUIContextType {
+interface MigrationWizardLogicDeps extends ExtUIContextType {
   navigate: (path: string, options?: { replace?: boolean }) => void;
 }
 
@@ -250,6 +250,7 @@ export class MigrationWizardLogic extends Logic<
   private async startMigration(signal: AbortSignal): Promise<void> {
     this.setState({ step: "starting", transitionError: null });
     const firebaseIdToken = await this.getFirebaseIdToken();
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the start of the migration is a write for the user, so it finishes after the wizard closes.
     const result = await this.deps.bgModules.auth.startSelfServeMigration({
       firebaseIdToken,
     });
@@ -279,6 +280,7 @@ export class MigrationWizardLogic extends Logic<
       this.setState({ step: "starting" });
       try {
         await this.deps.bgModules.auth.signOut();
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the last step of the sign-out, so it runs after the wizard closes.
         this.deps.globalLogic.clearWebsiteAuthentication();
         this.setState({ step: "v2-auth" });
       } catch (error) {

@@ -13,9 +13,10 @@ import {
 import { ConfirmationDialog } from "@/features/core/ui/components/confirmation-dialog";
 
 import { Fragment, type ComponentType, type MouseEvent } from "react";
-import EmojiPicker, { type EmojiClickData } from "@/features/emoji-picker/ui";
+import EmojiPicker from "@/features/core/ui/components/lazy-emoji-picker";
+import type { EmojiClickData } from "@/features/core/ui/components/lazy-emoji-picker/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { Textarea as TextArea } from "@/features/core/ui/coss/textarea";
 import {
   RulesDesigner,
@@ -28,13 +29,14 @@ import type { TagEntity } from "@app/common/features/page-interactions/types";
 import {
   getMemexUserAvatarUrl,
   MEMEX_USER_AVATAR_CACHE_MAX_AGE_MS,
-} from "@/utils/user-avatar-url";
+} from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import { useResolvedImageCandidateWithBgModules } from "@/features/image-support/ui/use-resolved-image-candidate";
 import { ViewShareModal } from "./view-share-modal";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
 import type { ShareDisplayNameGateOverlayProps } from "@/features/user-profile/ui/share-display-name-gate/types";
 import type { ViewsRouteProps } from "../types";
-import { ViewsRouteLogic, type ViewsRouteState } from "./views-route-logic";
+import { ViewsRouteLogic } from "./views-route-logic";
+import type { ViewsRouteState } from "../utils/views-route-state";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   CheckIcon,
@@ -42,7 +44,7 @@ import {
   CopyIcon,
   EyeIcon,
   XIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 const VIEW_RULE_KINDS: RuleConditionKind[] = [
   "keyword",

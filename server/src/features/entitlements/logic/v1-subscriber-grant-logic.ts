@@ -1,6 +1,6 @@
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { BackendLogicProps } from "../../../functions/types";
+import type { BackendLogicProps } from "../../core/handlers/types";
 
 export type V1SubscriberGrantResult =
   | { status: "not_eligible" | "already_entitled" | "already_granted" }

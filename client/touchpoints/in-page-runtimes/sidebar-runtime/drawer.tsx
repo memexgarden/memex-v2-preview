@@ -7,7 +7,7 @@
 import { MOBILE_SIDEBAR_INLINE_ICONS } from "virtual:memex-mobile-sidebar-inline-icons";
 import { createContainerInShadowRoot } from "@/features/in-page-ui/ui/shadow-dom-container";
 import { mountPageHelperTools } from "../page-helper/mount-page-tools";
-import { getMemexBaseUrl } from "@/utils/memex-url-utils";
+import { getMemexBaseUrl } from "@/features/core/utils/memex-url-utils";
 import {
   getErrorMessage,
   mobileMountCss,

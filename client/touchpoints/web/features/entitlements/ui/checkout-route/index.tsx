@@ -1,7 +1,7 @@
 import type { FC, ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useLogic } from "@/features/core/logic/use-logic";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { CheckoutRouteLogic } from "./checkout-route-logic";

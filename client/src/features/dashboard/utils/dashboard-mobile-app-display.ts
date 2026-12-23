@@ -1,4 +1,4 @@
-import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@/features/core/utils/mobile-oauth-callback-url";
+import { MOBILE_OAUTH_CALLBACK_URL_QUERY_PARAM } from "@/features/auth/types";
 
 export function getMobileQueryParams(search: string): string {
   const currentParams = new URLSearchParams(search);

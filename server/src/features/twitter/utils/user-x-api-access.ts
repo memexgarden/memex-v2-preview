@@ -2,20 +2,14 @@ import crypto from "node:crypto";
 import {
   X_OWN_KEY_REQUIRED_FIELDS,
   type XDeveloperCredentials,
-} from "@app/common/features/twitter/x-developer-credentials";
+} from "@app/common/features/twitter/types";
 import {
   XOwnKeysUnavailableError,
   type UserXApiAccess,
   type XOwnKeys,
   type XOwnKeysServiceInterface,
 } from "../types";
-import type { XDeveloperCredentialStorageInterface } from "../storage/x-developer-credentials";
-
-// The single place that decides whose X API keys a per-user request uses.
-// Every X API call made for a user must go through resolveUserXApiAccess; see
-// server/src/features/twitter/AGENTS.md.
-
-export { XOwnKeysUnavailableError } from "../types";
+import type { XDeveloperCredentialStorageInterface } from "../storage/types";
 
 const appBearerTokens = new Map<string, Promise<string>>();
 
@@ -26,7 +20,7 @@ function appBearerCacheKey(apiKey: string, apiKeySecret: string): string {
     .digest("hex");
 }
 
-export function getXAppBearerToken(params: {
+function getXAppBearerToken(params: {
   apiKey: string;
   apiKeySecret: string;
   fetch?: typeof globalThis.fetch;
@@ -59,7 +53,7 @@ function readOAuth1(credentials: XDeveloperCredentials): XOwnKeys["oauth1"] {
     : null;
 }
 
-export async function toXOwnKeys(
+async function toXOwnKeys(
   credentials: XDeveloperCredentials,
   service: XOwnKeysServiceInterface,
   fetch?: typeof globalThis.fetch,

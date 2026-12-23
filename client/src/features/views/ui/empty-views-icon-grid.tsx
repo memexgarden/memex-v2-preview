@@ -1,6 +1,6 @@
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { cva } from "class-variance-authority";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { useLogic } from "@/features/core/logic/use-logic";
 import {
   EmptyViewsIconGridLogic,

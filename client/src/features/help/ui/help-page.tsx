@@ -3,7 +3,7 @@ import { Spinner } from "@/features/core/ui/coss/spinner";
 import type { FC } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { HelpPageLogic } from "./logic";
-import { useOptionsContext } from "@/options-script/context-provider";
+import { useOptionsContext } from "@/features/core/live/ui/options-script-context-provider";
 import { getFeaturebaseHelpUrl } from "../utils/featurebase-url";
 const HelpPage: FC = () => {
   const context = useOptionsContext();

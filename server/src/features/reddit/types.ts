@@ -145,6 +145,6 @@ export type UnsavedSubredditContentEntity = Omit<
   "created_at" | "updated_at"
 >;
 
-export type { RedditContentEnrichmentCollaborators } from "./content-enrichment";
+export type { RedditContentEnrichmentCollaborators } from "./utils/content-enrichment";
 
 export type { RedditMediaWorkflow } from "./logic/reddit-media-logic";

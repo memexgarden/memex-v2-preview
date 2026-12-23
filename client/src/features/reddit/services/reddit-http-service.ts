@@ -4,15 +4,12 @@ import {
   type RedditResponse,
 } from "@app/common/features/reddit/utils/reddit-extraction";
 
+import type { RedditHttpServiceInterface } from "../types";
+
 const REDDIT_ORIGIN = "https://www.reddit.com";
 
-export interface RedditHttpServiceInterface {
-  getPostData(postId: string): Promise<RedditContentEntity>;
-  getPostDataByPermalink(permalink: string): Promise<RedditContentEntity>;
-}
-
 export class RedditHttpService implements RedditHttpServiceInterface {
-  constructor(private readonly fetch: typeof globalThis.fetch) {}
+  constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
   getPostData(postId: string): Promise<RedditContentEntity> {
     return this.fetchRedditJson(
@@ -29,7 +26,7 @@ export class RedditHttpService implements RedditHttpServiceInterface {
   }
 
   private async fetchRedditJson(url: string): Promise<RedditContentEntity> {
-    const response = await this.fetch(url);
+    const response = await this.deps.fetch(url);
     if (!response.ok) {
       throw new Error(
         `Failed to fetch reddit post data: ${response.statusText}`,

@@ -5,3 +5,7 @@ export interface VideoSummaryGlobalReader {
   getHighlightColor(): number | undefined;
   cacheEntities(entities: ContentEntity[]): void;
 }
+
+export interface TwitterVideoSummaryAssetServiceInterface {
+  fetchSvg(url: string): Promise<string>;
+}

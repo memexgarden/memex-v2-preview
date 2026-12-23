@@ -8,10 +8,10 @@ import {
   type SearchPerformancePlatform,
   type SearchPerformanceTrigger,
   type SearchServerTiming,
-} from "@app/common/features/search/performance-types";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { SearchLogicProps, SearchLogicState } from "./logic";
-import { waitForNextPaint } from "@/utils/wait-for-next-paint";
+} from "@app/common/features/search-performance/types";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import type { SearchLogicProps, SearchLogicState } from "./search-logic-types";
+import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
 import {
   getFilterValues,
   getResultOutcome,

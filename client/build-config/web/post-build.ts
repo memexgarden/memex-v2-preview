@@ -7,7 +7,7 @@ import {
   writeFile,
 } from "fs/promises";
 import { resolve } from "path";
-import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "../../../common/src/features/self-hosting/endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "../../../common/src/features/self-hosting/types";
 import { createWebsiteVersionPayload } from "../../../scripts/build-tools/release-version.mjs";
 import type { BuildContext } from "../context";
 import { isMissingFileError } from "../fs-errors";

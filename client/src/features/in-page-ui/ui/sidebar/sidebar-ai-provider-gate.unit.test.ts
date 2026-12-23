@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import type { AiRuntimeConnection } from "@app/common/features/ai-runtime";
+import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import {
@@ -13,35 +13,39 @@ import {
   type UserDoc,
   type UserSettings,
 } from "@app/common/features/users/types";
-import type { CommonDatabase } from "@app/common/storage/database-client-types";
-import type { BackgroundModuleRemoteInterfaces } from "@/background-worker/types";
-import type { ContentScriptRemoteInterface } from "@/content-script/types";
-import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/background/types";
-import { AiRuntimeClient } from "@/features/ai-runtime/services";
-import { AuthService } from "@/features/auth/services";
-import { setupMockChrome } from "@/features/app-runtime/mock-chrome";
-import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test";
+import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
+import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
+import { AuthService } from "@/features/auth/services/auth-service";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import { setupLogicTest } from "@/features/core/tests/full-application";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/background/types";
-import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-logic";
-import { SettingsBackground } from "@/features/settings/background/settings-background";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
+import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
+import { SettingsBackgroundLogic } from "@/features/settings/logic/settings-background-logic";
 import { SettingsLocalStorage } from "@/features/settings/storage/settings-local-storage";
-import { createRpcClient, createRpcServer } from "@/features/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/transports/direct";
-import type { OptionsScriptRemoteInterface } from "@/options-script/types";
-import { setupBackgroundTestServices } from "@/services/background/tests";
-import { setupContentScriptTestServices } from "@/services/content-script/tests";
-import { createAppRuntimeConfig } from "@/services/shared/runtime-config";
-import { setupStorage } from "@/storage";
-import { createDatabaseService } from "@/storage/database-service";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
-import type { ExtUIEvent } from "@/ui-scripts/types";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
+import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { setupStorage } from "@/features/core/live/storage";
+import { createDatabaseService } from "@/features/core/live/storage/database-service";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { SidebarLogic } from "./sidebar-logic";
 
 const LOCAL_API_URL = "http://127.0.0.1:54321";
 
 // Captured provider connection shape from
-// server/services/railway/provider-runtime/src/execution/__fixtures__/citation-repair-capture.json
+// server/services/railway/provider-runtime/src/features/provider-execution/utils/__fixtures__/citation-repair-capture.json
 // paired with the seeded landing-demo account from @app/common/features/demo-mode/types.
 const CONNECTED_PROVIDER: AiRuntimeConnection = {
   id: "6355afcd-9a8f-4c6b-b346-57ce4c2a7f36",
@@ -185,9 +189,9 @@ async function setupSidebarProviderGateTest() {
   });
 
   // Fake only the outside provider-runtime service boundary so tests control
-  // when provider connections resolve or fail while SettingsBackground and
+  // when provider connections resolve or fail while SettingsBackgroundLogic and
   // SettingsGlobalLogicPlugin stay real.
-  bgServices.aiRuntime = new (class extends AiRuntimeClient {
+  bgServices.aiRuntime = new (class extends AiRuntimeClientService {
     override async listConnections(): Promise<AiRuntimeConnection[]> {
       const pending = Promise.withResolvers<AiRuntimeConnection[]>();
       if (connectionRequestWaiter) {
@@ -204,15 +208,15 @@ async function setupSidebarProviderGateTest() {
   });
 
   const storage = setupStorage({ database: createDatabaseService(db) });
-  const settingsBackground = new SettingsBackground({
+  const settingsBackground = new SettingsBackgroundLogic({
     webExtAPIs,
     services: bgServices,
     storage,
     ...rpc,
-    localSettingsStorage: new SettingsLocalStorage(
-      webExtAPIs.storage.local,
-      window.localStorage,
-    ),
+    localSettingsStorage: new SettingsLocalStorage({
+      storage: webExtAPIs.storage.local,
+      originLocalStorage: window.localStorage,
+    }),
     extensionManagement: {
       uninstallSelf: async () => {},
     },
@@ -268,6 +272,7 @@ async function setupSidebarProviderGateTest() {
         services: uiServices,
         bgModules,
         rpcTransport: transport,
+        createPluginFactories: createGlobalUIPluginFactories,
         initialInputs: {
           unmountContentScript: () => {},
           disableSystemThemeDetection: true,
@@ -297,6 +302,10 @@ async function setupSidebarProviderGateTest() {
           events: globalLogic.events,
           uiCapabilities: createAppUICapabilities(),
           loadState: "success",
+          canShowActivationIntro: false,
+          isTriggerBlockedBySettings: false,
+          useMobileActionBarLayout: false,
+          shouldUseSideBySideMobileBrowserLayout: false,
         },
       }),
   );

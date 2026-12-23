@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { format } from "prettier";
-import { MEMEX_ACTION_CATALOG } from "../../common/src/features/agent-actions/catalog";
+import { MEMEX_ACTION_CATALOG } from "../../common/src/features/core/utils/agent-actions/agent-action-catalog";
 
 const outputPath = new URL(
   "../../docs/for-agents/action-catalog.mdx",

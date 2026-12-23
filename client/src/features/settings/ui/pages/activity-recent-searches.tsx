@@ -8,13 +8,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/features/core/ui/coss/table";
-import { getNativeTitle } from "@/utils/native-title";
+import { getNativeTitle } from "@/features/core/utils/native-title";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   formatSearchPerformanceDuration,
   SEARCH_PERFORMANCE_MODE_LABELS,
-} from "@app/common/features/search/performance-format";
-import type { SearchActivityLogicState } from "../activity-logic";
+} from "@/features/settings/utils/search-performance-format";
+import type { SearchActivityLogicState } from "../search-activity-logic";
 import { formatDateTime } from "../activity-helpers";
 import {
   ActivitySection,

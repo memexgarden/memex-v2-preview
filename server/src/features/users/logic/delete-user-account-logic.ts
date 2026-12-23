@@ -1,7 +1,10 @@
-import type { DeleteUserAccountOutput } from "../functions/types";
+import type { DeleteUserAccountOutput } from "../handlers/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
-import type { BackendStorageModules } from "~/storage/types";
-import type { BackendServicesModules } from "~/services/types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type {
+  BackendStorageModules,
+  BackendServicesModules,
+} from "~/features/core/types";
 import type { UserDeletionSearchIndex } from "../types";
 
 function getStoredStripeSubscriptionId(
@@ -16,17 +19,22 @@ function getStoredStripeSubscriptionId(
   return billingId;
 }
 
-export class DeleteUserAccountLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<BackendStorageModules, "user" | "searchQdrant">;
-      services: Pick<
-        BackendServicesModules,
-        "stripe" | "authAdmin" | "backendSentry" | "logger"
-      >;
-      searchIndex: UserDeletionSearchIndex;
-    },
-  ) {}
+type DeleteUserAccountDeps = {
+  storage: Pick<BackendStorageModules, "user" | "searchQdrant">;
+  services: Pick<
+    BackendServicesModules,
+    "stripe" | "authAdmin" | "backendSentry" | "logger"
+  >;
+  searchIndex: UserDeletionSearchIndex;
+};
+
+export class DeleteUserAccountLogic extends Logic<
+  DeleteUserAccountDeps,
+  Record<string, never>
+> {
+  constructor(deps: DeleteUserAccountDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async execute(userId: string | null): Promise<DeleteUserAccountOutput> {
     const { storage, services, searchIndex } = this.deps;

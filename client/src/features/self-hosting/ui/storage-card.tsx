@@ -1,5 +1,6 @@
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { InstanceStorageMode } from "@app/common/features/self-hosting/storage-settings";
+import type { InstanceStorageMode } from "@app/common/features/self-hosting/utils/storage-settings";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
@@ -11,7 +12,7 @@ import {
 } from "@/features/core/ui/coss/radio-group";
 import { Separator } from "@/features/core/ui/coss/separator";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/background/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import { AdminRow, AdminSection } from "./admin-section";
 import { S3FieldRows } from "./s3-field-rows";
 import { StorageCardLogic } from "./storage-card-logic";
@@ -26,9 +27,13 @@ export function StorageCard(props: {
   publicOrigin: string;
   errorHandling: ErrorHandlingBackgroundRemoteInterface;
 }) {
+  const { services } = useUIContext();
   const { logic, state } = useLogic({
     LogicClass: StorageCardLogic,
-    deps: { errorHandling: props.errorHandling },
+    deps: {
+      adminUpdate: services.adminUpdate,
+      errorHandling: props.errorHandling,
+    },
     inputs: { auth: props.auth, publicOrigin: props.publicOrigin },
   });
   const { settings, mode, fields, loadError, saveError, saveState } = state;

@@ -6,7 +6,7 @@ import {
 } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { ServerUpdateNoticeLogic } from "./server-update-notice-logic";
 
 /** Shown in the in-page sidebar while the active server is too old. */

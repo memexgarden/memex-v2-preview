@@ -1,4 +1,4 @@
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import type { AIThinkingLevel, PromptTemplateModel } from "../types";
 
 export {

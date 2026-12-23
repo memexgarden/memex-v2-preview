@@ -9,17 +9,20 @@ import type { CSSProperties, MouseEvent, ReactNode, Ref } from "react";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { TiktokContentEntity } from "@app/common/features/page-interactions/types";
-import { extractPrimaryTiktokVideoEntry } from "@app/common/features/tiktok/utils/media";
-import { formatSecondsToHHMMSS } from "@app/common/utils/format-time";
-import { getGlobalImageAssetPath, getPublicAssetUrl } from "@/utils/image-url";
-import { extractSnippetsFromChunkMatches } from "../../utils";
-import { SearchSnippet } from "../search-container/logic";
+import { extractPrimaryTiktokVideoEntry } from "@app/common/features/core/utils/social-media/tiktok-media";
+import { formatSecondsToHHMMSS } from "@app/common/features/core/utils/format-time";
+import {
+  getGlobalImageAssetPath,
+  getPublicAssetUrl,
+} from "@app/common/features/image-support/utils/image-url";
+import { extractSnippetsFromChunkMatches } from "../../utils/search-snippets";
+import { SearchSnippet } from "../search-container/search-logic-types";
 import { HighlightedText } from "../result-cards/utils";
 import { formatDateTime } from "../result-cards/utils/format-search-result-date";
 import {
   buildSocialMediaPreviewItems,
   SocialMediaPreviewGrid,
-} from "../result-cards/utils/top-level-helpers";
+} from "../result-cards/utils/social-media-preview-grid";
 import { applyAdaptiveTextBodyShrink } from "./render-spec";
 import { describeVideoTextBodyForView } from "./list-text-body-layouts";
 import { SocialAuthorHeader } from "./social-author-header";

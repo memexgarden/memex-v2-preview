@@ -1,5 +1,5 @@
 import type { LinkedInCompanyContentEntity } from "@app/common/features/page-interactions/types";
-import { getPublicAssetUrl } from "@/utils/image-url";
+import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
 
 import { ProfileCardContent } from "./profile-card";
 import { describeProfileTextBodyForView } from "./list-text-body-layouts";
@@ -67,7 +67,7 @@ const getCompanyHandle = (
   return undefined;
 };
 
-export const LinkedInCompanyContent = ({
+const LinkedInCompanyContent = ({
   entity,
   query = "",
   snippets = [],

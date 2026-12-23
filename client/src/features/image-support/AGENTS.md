@@ -1,6 +1,7 @@
 # Image Support Agent Notes
 
-This feature owns UI image resolution and background image caching.
+This feature owns UI image resolution. The feature `images` owns uploads and
+background image caching.
 
 ## Required Contract
 

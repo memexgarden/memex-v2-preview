@@ -1,8 +1,8 @@
 import type { PageEntity } from "@app/common/features/page-interactions/types";
-import type { PageInteractionsServicesInterface } from "./types";
+import type { PageInteractionsServiceInterface } from "./types";
 
-export class TestPageInteractionsServices implements PageInteractionsServicesInterface {
-  getPageEntityDataFromTab: PageInteractionsServicesInterface["getPageEntityDataFromTab"] =
+export class TestPageInteractionsServices implements PageInteractionsServiceInterface {
+  getPageEntityDataFromTab: PageInteractionsServiceInterface["getPageEntityDataFromTab"] =
     async (_tabId) => {
       return {
         id: "test-page-id",
@@ -16,7 +16,7 @@ export class TestPageInteractionsServices implements PageInteractionsServicesInt
       } satisfies Partial<PageEntity>;
     };
 
-  getCurrentWindowTabImportPreview: PageInteractionsServicesInterface["getCurrentWindowTabImportPreview"] =
+  getCurrentWindowTabImportPreview: PageInteractionsServiceInterface["getCurrentWindowTabImportPreview"] =
     async () => ({
       supportedTabs: [
         {
@@ -28,7 +28,7 @@ export class TestPageInteractionsServices implements PageInteractionsServicesInt
       unsupportedTabs: [],
     });
 
-  extractPageContentFromTabId: PageInteractionsServicesInterface["extractPageContentFromTabId"] =
+  extractPageContentFromTabId: PageInteractionsServiceInterface["extractPageContentFromTabId"] =
     async (_tabId) => {
       return {
         cleanedHtml: "<html><body>Test page content</body></html>",
@@ -36,6 +36,6 @@ export class TestPageInteractionsServices implements PageInteractionsServicesInt
       };
     };
 
-  scrollToSelector: PageInteractionsServicesInterface["scrollToSelector"] =
+  scrollToSelector: PageInteractionsServiceInterface["scrollToSelector"] =
     async (_selectorId, _tabId) => {};
 }

@@ -2,9 +2,9 @@ import { Fragment, type ReactNode } from "react";
 import { AvatarGroup, AvatarGroupCount } from "@/features/core/ui/coss/avatar";
 import { useOverlay } from "../overlay";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { GlassesIcon, PenIcon, type AppIcon } from "@/features/icons";
+import { GlassesIcon, PenIcon, type AppIcon } from "@/features/icons/ui";
 
-export type AccessAvatarGroupsAccess = {
+type AccessAvatarGroupsAccess = {
   write: string[];
   read: string[];
 };

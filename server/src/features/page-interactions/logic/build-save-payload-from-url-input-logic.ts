@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   classifyPublicWebContent,
   detectContentType,
@@ -16,7 +17,6 @@ import {
   type FetchedPublicUrlContent,
   type PdfContentEntity,
   type PublicWebDetectionResult,
-  type SaveContentInputInternal,
   type SaveContentUrlInput,
 } from "../utils/save-content-entity-shared";
 
@@ -36,8 +36,9 @@ import { resolveVerifiedPublicWebContent } from "../utils/resolve-verified-publi
 import { selectPageLikeSaveHtml } from "../utils/select-page-like-save-html";
 import { shouldProbePublicWebFeeds } from "../utils/should-probe-public-web-feeds";
 import { stripUtmSourceQueryParamFromUrl } from "../utils/strip-utm-source-query-param-from-url";
-import type { PageInteractionsServiceInterface } from "../services";
-import type { PersonalCopyEvidence } from "./page-content-retrieval-logic";
+import type { PageInteractionsServiceInterface } from "../services/types";
+import type { PersonalCopyEvidence } from "../utils/page-content-retrieval-types";
+import type { SaveContentInputInternal } from "./types";
 
 function isFetchedImageContent(
   fetchedContent: FetchedPublicUrlContent | undefined,
@@ -61,12 +62,17 @@ function shouldDiscardFetchedPublicContent(
   );
 }
 
-export class BuildSavePayloadFromUrlInputLogic {
-  constructor(
-    private readonly deps: {
-      services: { pageInteractions: PageInteractionsServiceInterface };
-    },
-  ) {}
+type BuildSavePayloadFromUrlInputLogicDeps = {
+  services: { pageInteractions: PageInteractionsServiceInterface };
+};
+
+export class BuildSavePayloadFromUrlInputLogic extends Logic<
+  BuildSavePayloadFromUrlInputLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: BuildSavePayloadFromUrlInputLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async buildSavePayloadFromUrlInput(params: {
     payload: SaveContentUrlInput;

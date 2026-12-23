@@ -1,1 +1,1 @@
-export * from "@/ui-scripts/content-entity-cache";
+export * from "@/features/core/utils/content-entity-cache";

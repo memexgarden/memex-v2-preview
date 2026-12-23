@@ -1,4 +1,4 @@
-import type { SubstackImportInput } from "../background/types";
+import type { SubstackImportInput } from "../logic/types";
 
 export interface SubstackImportHttpServiceInterface {
   fetchWithCredentials(

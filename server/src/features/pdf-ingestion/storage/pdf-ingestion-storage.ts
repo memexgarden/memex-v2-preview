@@ -1,7 +1,7 @@
-import type { Database } from "@app/common/storage/database.types";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { Database } from "@app/common/features/core/database/database.types";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import type { PdfMetadata } from "../types";
-import type { ObjectStorageServiceInterface } from "../../../services/object-storage";
+import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 
 type Tables = Database["public"]["Tables"];
 type Functions = Database["public"]["Functions"];
@@ -45,8 +45,10 @@ function throwStorageError(error: unknown, context: string) {
 
 export class PdfIngestionStorage {
   constructor(
-    private readonly db: BackendDatabaseClient,
-    private readonly objectStorage: ObjectStorageServiceInterface,
+    private readonly deps: {
+      db: BackendDatabaseClient;
+      objectStorage: ObjectStorageServiceInterface;
+    },
   ) {}
 
   async uploadObject({
@@ -66,7 +68,7 @@ export class PdfIngestionStorage {
     ownerUserId?: string;
     pendingSourcePath?: string;
   }) {
-    const { error } = await this.objectStorage.upload({
+    const { error } = await this.deps.objectStorage.upload({
       bucket: bucket,
       path: path,
       body: bytes,
@@ -79,7 +81,7 @@ export class PdfIngestionStorage {
   }
 
   async downloadObject({ bucket, path }: { bucket: string; path: string }) {
-    const { data, error } = await this.objectStorage.download({
+    const { data, error } = await this.deps.objectStorage.download({
       bucket: bucket,
       path: path,
     });
@@ -87,7 +89,7 @@ export class PdfIngestionStorage {
   }
 
   async removeObjects({ bucket, paths }: { bucket: string; paths: string[] }) {
-    const { error } = await this.objectStorage.remove({
+    const { error } = await this.deps.objectStorage.remove({
       bucket: bucket,
       paths: paths,
     });
@@ -103,7 +105,7 @@ export class PdfIngestionStorage {
     fromPath: string;
     toPath: string;
   }) {
-    const { error } = await this.objectStorage.move({
+    const { error } = await this.deps.objectStorage.move({
       bucket: bucket,
       fromPath: fromPath,
       toPath: toPath,
@@ -114,7 +116,7 @@ export class PdfIngestionStorage {
   async getContentEntityMetadata(
     contentEntityId: string,
   ): Promise<PdfMetadata> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("metadata")
       .eq("id", contentEntityId)
@@ -131,7 +133,7 @@ export class PdfIngestionStorage {
     patch: Tables["content_entities"]["Update"],
     context: string,
   ) {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("content_entities")
       .update(patch)
       .eq("id", contentEntityId);
@@ -146,7 +148,7 @@ export class PdfIngestionStorage {
   }
 
   async findPdfContentEntityById(contentEntityId: string) {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select(
         "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
@@ -159,7 +161,7 @@ export class PdfIngestionStorage {
   }
 
   async findPdfContentEntityByFingerprint(fingerprint: string) {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select(
         "id, type, external_id, user_id, metadata, lifecycle_status, created_at, updated_at",
@@ -175,12 +177,12 @@ export class PdfIngestionStorage {
   }
 
   async insertContentEntity(row: Tables["content_entities"]["Insert"]) {
-    const { error } = await this.db.from("content_entities").insert(row);
+    const { error } = await this.deps.db.from("content_entities").insert(row);
     throwStorageError(error, "Failed to insert canonical PDF entity");
   }
 
   async deleteContentEntity(contentEntityId: string) {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("content_entities")
       .delete()
       .eq("id", contentEntityId);
@@ -191,7 +193,7 @@ export class PdfIngestionStorage {
   }
 
   async findActiveIngestionJob(contentEntityId: string) {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
       .select("id")
       .eq("content_entity_id", contentEntityId)
@@ -204,7 +206,7 @@ export class PdfIngestionStorage {
   }
 
   async insertIngestionJob(row: Tables["pdf_ingestion_jobs"]["Insert"]) {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
       .insert(row)
       .select("id")
@@ -214,7 +216,7 @@ export class PdfIngestionStorage {
   }
 
   async getIngestionJob(jobId: string) {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
       .select(
         "id, user_id, content_entity_id, status, model, transcription_prompt, source_storage_path, include_extracted_images, processed_pages, total_pages, usage, started_at, options",
@@ -230,7 +232,7 @@ export class PdfIngestionStorage {
     patch: Tables["pdf_ingestion_jobs"]["Update"],
     context: string,
   ) {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("pdf_ingestion_jobs")
       .update(patch)
       .eq("id", jobId);
@@ -238,10 +240,12 @@ export class PdfIngestionStorage {
   }
 
   async linkUserContent(row: Tables["user_content_entities"]["Insert"]) {
-    const { error } = await this.db.from("user_content_entities").upsert(row, {
-      onConflict: "user_id,content_id",
-      ignoreDuplicates: true,
-    });
+    const { error } = await this.deps.db
+      .from("user_content_entities")
+      .upsert(row, {
+        onConflict: "user_id,content_id",
+        ignoreDuplicates: true,
+      });
     throwStorageError(error, "Failed to link user to final PDF entity");
   }
 
@@ -249,7 +253,7 @@ export class PdfIngestionStorage {
     contentEntityId: string,
     requiredPageCount: number,
   ) {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("pdf_document_pages")
       .select("page_number, text")
       .eq("content_entity_id", contentEntityId)
@@ -263,14 +267,14 @@ export class PdfIngestionStorage {
   }
 
   async upsertDocumentPage(row: Tables["pdf_document_pages"]["Insert"]) {
-    const { error } = await this.db
+    const { error } = await this.deps.db
       .from("pdf_document_pages")
       .upsert(row, { onConflict: "content_entity_id,page_number" });
     throwStorageError(error, "Failed to upsert PDF page text");
   }
 
   async listPendingAutoTaggingRequests(contentEntityId: string) {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .select("id, user_id")
       .eq("content_entity_id", contentEntityId)
@@ -285,12 +289,15 @@ export class PdfIngestionStorage {
   }
 
   async seedPageJobs(args: Functions["seed_pdf_ingestion_page_jobs"]["Args"]) {
-    const { error } = await this.db.rpc("seed_pdf_ingestion_page_jobs", args);
+    const { error } = await this.deps.db.rpc(
+      "seed_pdf_ingestion_page_jobs",
+      args,
+    );
     throwStorageError(error, "Failed to seed PDF ingestion page jobs");
   }
 
   async syncPageJobsFromPages(jobId: string) {
-    const { error } = await this.db.rpc(
+    const { error } = await this.deps.db.rpc(
       "sync_pdf_ingestion_page_jobs_from_pages",
       { p_ingestion_job_id: jobId },
     );
@@ -303,7 +310,7 @@ export class PdfIngestionStorage {
   async applyPageJobOutcomes(
     args: Functions["apply_pdf_ingestion_page_job_outcomes"]["Args"],
   ) {
-    const { error } = await this.db.rpc(
+    const { error } = await this.deps.db.rpc(
       "apply_pdf_ingestion_page_job_outcomes",
       args,
     );
@@ -313,7 +320,7 @@ export class PdfIngestionStorage {
   async claimPageJobs(
     args: Functions["claim_pdf_ingestion_page_jobs"]["Args"],
   ) {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "claim_pdf_ingestion_page_jobs",
       args,
     );
@@ -322,7 +329,7 @@ export class PdfIngestionStorage {
   }
 
   async summarizePageJobs(jobId: string) {
-    const { data, error } = await this.db.rpc(
+    const { data, error } = await this.deps.db.rpc(
       "summarize_pdf_ingestion_page_jobs",
       { p_ingestion_job_id: jobId },
     );
@@ -337,7 +344,7 @@ export class PdfIngestionStorage {
     limit: number;
     staleAfter: string;
   }) {
-    const { data, error } = await this.db.rpc("claim_pdf_ingestion_jobs", {
+    const { data, error } = await this.deps.db.rpc("claim_pdf_ingestion_jobs", {
       p_limit: limit,
       p_stale_after: staleAfter,
     });

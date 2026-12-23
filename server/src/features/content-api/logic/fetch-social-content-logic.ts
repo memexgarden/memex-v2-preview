@@ -1,41 +1,37 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
-import { MANAGED_CONTENT_FETCH_USAGE_MICROS } from "@app/common/features/entitlements/constants";
+import { MANAGED_CONTENT_FETCH_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import {
   isContentApiContentType,
   type ContentApiContentType,
   type FetchedSocialContent,
 } from "@app/common/features/content-api/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { getContentIdForUrl } from "@app/common/features/page-interactions/utils";
-import { detectContentType } from "@app/common/utils/url-utils/detect-content-type";
-import { normalizeTwitterHandle } from "@app/common/utils/twitter/normalize-twitter-handle";
-import { buildLinkedInProfileSaveEntity } from "../../linkedIn/utils/linkedin-post-enrichment-metadata";
-import { toRumbleChannelEntity } from "../../rumble/utils/to-rumble-channel-entity";
-import { extractMentionedTwitterHandles } from "../../twitter/utils/extract-mentioned-twitter-handles";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { detectContentType } from "@app/common/features/core/utils/url-utils/detect-content-type";
+import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
+import { buildLinkedInProfileSaveEntity } from "../../core/utils/linkedin-author-profile";
+import { toRumbleChannelEntity } from "../../core/utils/to-rumble-channel-entity";
+import { extractMentionedTwitterHandles } from "../../core/utils/extract-mentioned-twitter-handles";
 import type { FetchSocialContentDependencies } from "../types";
 
+import { ContentApiError } from "../utils/content-api-error";
 type Entity = Partial<ContentEntity>;
 type Related = FetchedSocialContent["relatedEntities"];
 type Fetched = { entity: Entity; relatedEntities: Related };
-
-export class ContentApiError extends Error {
-  readonly httpStatus = 400;
-  constructor(
-    readonly errorCode: "unsupported_content_type" | "invalid_url",
-    message: string,
-  ) {
-    super(message);
-    this.name = "ContentApiError";
-  }
-}
 
 /**
  * Fetches everything a save of the URL fetches from the social provider,
  * without writing to the library, and stores it in object storage. The
  * recorded provider answers let another server save the URL from them.
  */
-export class FetchSocialContentLogic {
-  constructor(private readonly deps: FetchSocialContentDependencies) {}
+export class FetchSocialContentLogic extends Logic<
+  FetchSocialContentDependencies,
+  Record<string, never>
+> {
+  constructor(deps: FetchSocialContentDependencies) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: {
     userId: string;

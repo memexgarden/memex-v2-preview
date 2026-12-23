@@ -9,7 +9,7 @@ import type {
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
 import type { ViewsRouteLogic } from "./views-route-logic";
-import { CheckIcon, CopyIcon, XIcon } from "@/features/icons";
+import { CheckIcon, CopyIcon, XIcon } from "@/features/icons/ui";
 
 function getSharingPermissionLabel(link: ViewSharingLinkListItem) {
   return link.accessMode === "public_link_contribute" ? "Contribute" : "Read";

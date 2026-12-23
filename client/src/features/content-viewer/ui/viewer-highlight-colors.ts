@@ -3,7 +3,7 @@ import {
   DEFAULT_HIGHLIGHT_COLORS,
   SETTINGS_CONFIG,
 } from "@app/common/features/users/types";
-import type { PdfToolsSheetColorOption as HighlightColorOption } from "../backends/pdf";
+import type { PdfToolsSheetColorOption as HighlightColorOption } from "../utils/pdf-backend";
 
 export function getHighlightColorOptions(
   highlightColors: UserSettings["highlightColors"] | undefined,

@@ -1,25 +1,31 @@
-import { generateUUID } from "@app/common/utils/generate-uuid";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { MediaTranscription } from "@app/common/features/media-transcription/types";
-import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/transcription/billing";
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/core/utils/billing/transcription-billing";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { TranscribeMediaInput, TranscriptionsWorkflow } from "../types";
 
 // Longest stated duration accepted for one request. Larger finite values would
 // overflow the charge and the provider's millisecond limit.
 const MAX_TRANSCRIBE_MEDIA_DURATION_SECONDS = 24 * 60 * 60;
 
-export class TranscriptionsLogic implements TranscriptionsWorkflow {
-  constructor(
-    private readonly deps: {
-      storage: FunctionHandlerDeps["storage"];
-      services: Pick<FunctionHandlerDeps["services"], "assemblyAI" | "logger">;
-      getServerTimestamp: FunctionHandlerDeps["getServerTimestamp"];
-      contentBillingWorkflow: Pick<
-        FunctionHandlerDeps["contentBillingWorkflow"],
-        "chargeUsageBalance"
-      >;
-    },
-  ) {}
+interface TranscriptionsLogicProps {
+  storage: FunctionHandlerDeps["storage"];
+  services: Pick<FunctionHandlerDeps["services"], "assemblyAI" | "logger">;
+  getServerTimestamp: FunctionHandlerDeps["getServerTimestamp"];
+  contentBillingWorkflow: Pick<
+    FunctionHandlerDeps["contentBillingWorkflow"],
+    "chargeUsageBalance"
+  >;
+}
+
+export class TranscriptionsLogic
+  extends Logic<TranscriptionsLogicProps, Record<string, never>>
+  implements TranscriptionsWorkflow
+{
+  constructor(deps: TranscriptionsLogicProps) {
+    super({ deps, initialState: {} });
+  }
 
   async transcribeMedia(
     payload: TranscribeMediaInput,

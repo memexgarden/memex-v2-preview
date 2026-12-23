@@ -1,6 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { Json } from "@app/common/storage/database.types";
-import type { BackendLogicProps } from "~/functions/types";
+import type { Json } from "@app/common/features/core/database/database.types";
+import type { BackendLogicProps } from "~/features/core/handlers/types";
 import type { McpOAuthAgentKind, McpOAuthClientSource } from "../types";
 
 function isLoopbackRedirectUri(value: string): boolean {
@@ -41,7 +41,7 @@ function isClaudeRedirectUri(value: string): boolean {
   }
 }
 
-export function inferMcpOAuthAgentKind(params: {
+function inferMcpOAuthAgentKind(params: {
   clientName: string;
   redirectUris: string[];
 }): McpOAuthAgentKind {

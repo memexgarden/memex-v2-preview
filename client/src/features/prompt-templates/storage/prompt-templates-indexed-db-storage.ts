@@ -1,14 +1,14 @@
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import {
   asPromptTemplate,
   DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID,
   type PromptTemplateStorageRow,
-} from "@app/common/features/prompt-templates/storage";
+} from "@app/common/features/prompt-templates/storage/prompt-templates-storage";
 import type {
   PromptTemplate,
   PromptTemplateCollectionId,
 } from "@app/common/features/prompt-templates/storage/types";
-import { IndexedDbAdapter } from "@/features/indexed-db/storage";
+import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 
 const DB_NAME = "memex-prompt-templates";
 const DB_VERSION = 1;
@@ -36,30 +36,16 @@ type PromptTemplatesMirrorAdapter = Pick<
   "getAllFromIndex" | "putMany" | "put" | "isUnavailableError"
 >;
 
-type PromptTemplatesIndexedDbStorageInput =
-  | IDBFactory
-  | { indexedDBFactory: IDBFactory }
-  | { getIndexedDBFactory: () => IDBFactory | undefined }
-  | { adapter: PromptTemplatesMirrorAdapter };
+type PromptTemplatesIndexedDbStorageDeps = {
+  getIndexedDBFactory: () => IDBFactory | undefined;
+};
 
 export class PromptTemplatesIndexedDbStorage {
-  private readonly adapter: PromptTemplatesMirrorAdapter;
-
-  constructor(input: PromptTemplatesIndexedDbStorageInput) {
-    if ("adapter" in input) {
-      this.adapter = input.adapter;
-      return;
-    }
-
-    const getIndexedDBFactory =
-      "getIndexedDBFactory" in input
-        ? input.getIndexedDBFactory
-        : () => ("indexedDBFactory" in input ? input.indexedDBFactory : input);
-
-    this.adapter = new IndexedDbAdapter({
+  private readonly adapter: PromptTemplatesMirrorAdapter = new IndexedDbAdapter(
+    {
       dbName: DB_NAME,
       version: DB_VERSION,
-      getIndexedDBFactory,
+      getIndexedDBFactory: () => this.deps.getIndexedDBFactory(),
       stores: [
         {
           name: TEMPLATE_STORE,
@@ -84,8 +70,10 @@ export class PromptTemplatesIndexedDbStorage {
           keyPath: "key",
         },
       ],
-    });
-  }
+    },
+  );
+
+  constructor(private readonly deps: PromptTemplatesIndexedDbStorageDeps) {}
 
   private isUnavailableError(error: unknown): boolean {
     return this.adapter.isUnavailableError(error);

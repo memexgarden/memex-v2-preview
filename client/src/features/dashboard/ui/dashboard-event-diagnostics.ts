@@ -1,5 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import { normalizeDashboardEvent } from "../event-router";
+import { normalizeDashboardEvent } from "../utils/event-router";
 
 export function isAskAiDebugEnabled(): boolean {
   return (

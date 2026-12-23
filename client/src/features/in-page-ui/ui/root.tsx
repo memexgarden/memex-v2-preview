@@ -8,22 +8,22 @@ import {
   type ComponentType,
 } from "react";
 
-import { CSContextProvider } from "@/content-script/context-provider";
-import type { CSContextType } from "@/content-script/types";
+import { CSContextProvider } from "@/features/core/live/ui/content-script-context-provider";
+import type { CSContextType } from "@/features/core/live/content-script/types";
 import { FullScreenOverlayLogic } from "@/features/global-ui-state/ui/full-screen-overlay/logic";
-import { FullScreenOverlayFrame } from "@/features/global-ui-state/ui/full-screen-overlay/frame";
+import { FullScreenOverlayFrame } from "@/features/core/ui/components/full-screen-overlay/frame";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { MEMEX_POPOUT_PORTAL_ROOT_ATTRIBUTE } from "@/features/core/ui/components/overlay/environment";
 import { OverlayProvider } from "@/features/in-page-ui/ui/overlay-provider";
-import { MemexThemeProvider } from "@/features/ui-theme/memex-theme-provider";
-import { ExtUIContextProvider } from "@/ui-scripts/context-provider";
-import { HostPageThemeLogic } from "@/utils/theme";
+import { MemexThemeProvider } from "@/features/ui-theme/ui/memex-theme-provider";
+import { ExtUIContextProvider } from "@/features/core/live/ui/context-provider";
+import { HostPageThemeLogic } from "@/features/ui-theme/ui/host-page-theme-logic";
 import {
   getSystemUITheme,
   subscribeToSystemUIThemeChange,
-} from "@/utils/ui-theme-bootstrap";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
-import { FontLoader } from "@/features/ui-theme/font-loader";
+} from "@/features/ui-theme/utils/ui-theme-bootstrap";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ErrorBox } from "./error-box";
 import { HighlightingTooltip } from "./highlighting-tooltip";
 import { SaveNotification } from "./save-notification";
@@ -32,17 +32,17 @@ import type { Props as SidebarProps } from "./sidebar";
 import type {
   MobileBrowserNavigationControls,
   SidebarRuntimeRenderMode,
-} from "@/features/in-page-ui/sidebar-runtime/types";
+} from "@/features/in-page-ui/ui/sidebar-runtime/types";
 import { VideoActionMenu } from "@/features/media-transcription/ui/video-action-menu";
-import { getSocialVideoPostTypeForHost } from "@/features/media-transcription/utils/social-post-video";
-import { resolveCurrentContentEntity } from "@/ui-scripts/content-entity-cache";
-import { YouTubeInjection } from "@/ui-scripts/ui-capabilities";
-import { isMemexTutorialPage } from "@/utils/memex-url-utils";
-import { useFullScreenOverlayState } from "@/features/global-ui-state/ui/full-screen-overlay/state";
+import { getSocialVideoPostTypeForHost } from "@/features/social-media/utils/social-post-video";
+import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
+import { YouTubeInjection } from "@/features/core/live/ui/ui-capabilities";
+import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
+import { useFullScreenOverlayState } from "@/features/core/ui/components/full-screen-overlay/state";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { InPageUiRootLogic } from "./in-page-ui-root-logic";
 import type { Tab } from "../types";
-import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/page-helper/types";
+import type { MobilePageHelperSidebarOpener } from "@/features/in-page-ui/ui/page-helper/types";
 
 export type LinkedInPostTagPickerBridgeComponent = ComponentType<
   Pick<CSContextType, "bgModules" | "events">

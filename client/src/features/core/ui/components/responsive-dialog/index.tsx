@@ -16,7 +16,7 @@ import {
 import {
   MobileBottomSheetPortal,
   type MobileBottomSheetPortalProps,
-} from "@/features/mobile-bottom-sheet";
+} from "@/features/mobile-bottom-sheet/ui";
 import { useOverlay, type OverlayBindingOptions } from "../overlay";
 import { useOverlayEnvironment } from "../overlay/context";
 import { resolveOverlayPortalContainer } from "../overlay/environment";

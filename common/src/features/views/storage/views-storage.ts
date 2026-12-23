@@ -17,27 +17,27 @@ import type {
   ViewScopeV1,
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import type { SharedResourceAccessMode } from "@app/common/features/sharing/types";
 import {
   normalizeViewAiFilterDefinitions,
   normalizeViewConfiguration,
-} from "@app/common/features/views/normalize";
-import type { CommonStorageModuleDeps } from "@app/common/storage/types";
-import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
+} from "@app/common/features/views/utils/normalize";
+import type { CommonStorageModuleDeps } from "@app/common/features/core/database/types";
+import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
 import type {
   CommonJson,
   CommonDataClient,
-} from "@app/common/storage/database-client-types";
+} from "@app/common/features/core/database/database-client-types";
 
 type ViewRow =
-  import("@app/common/storage/database.types").Database["public"]["Tables"]["views"]["Row"];
+  import("@app/common/features/core/database/database.types").Database["public"]["Tables"]["views"]["Row"];
 type Json =
-  import("@app/common/storage/database.types").Database["public"]["Functions"]["list_library_resources"]["Returns"];
+  import("@app/common/features/core/database/database.types").Database["public"]["Functions"]["list_library_resources"]["Returns"];
 
 type ViewsStorageDeps = CommonStorageModuleDeps;
 
-export function viewRowToEntity(row: ViewRow): ViewEntity {
+function viewRowToEntity(row: ViewRow): ViewEntity {
   const expandedRow = row as ViewRow & Record<string, unknown>;
 
   return {
@@ -54,7 +54,7 @@ export function viewRowToEntity(row: ViewRow): ViewEntity {
   };
 }
 
-export function viewScopeToJson(scope: ViewScopeV1): CommonJson {
+function viewScopeToJson(scope: ViewScopeV1): CommonJson {
   return JSON.parse(JSON.stringify(scope)) as CommonJson;
 }
 

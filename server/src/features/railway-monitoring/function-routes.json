@@ -1,6 +1,6 @@
 {
   "railway-deployment-webhook": {
-    "source": "functions/railway-deployment-webhook.ts",
+    "source": "handlers/railway-deployment-webhook.ts",
     "handler": "railwayDeploymentWebhook",
     "options": "railwayDeploymentWebhookOptions"
   }

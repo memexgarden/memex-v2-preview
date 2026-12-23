@@ -5,7 +5,7 @@ import type {
 
 export class HttpMediaTranscriptionRunnerService implements MediaTranscriptionRunnerServiceInterface {
   constructor(
-    private readonly config: {
+    private readonly deps: {
       serviceUrl: string;
       authToken?: string;
     },
@@ -14,7 +14,7 @@ export class HttpMediaTranscriptionRunnerService implements MediaTranscriptionRu
   async trigger(
     input: MediaTranscriptionRunnerTriggerInput = {},
   ): Promise<void> {
-    const serviceUrl = this.config.serviceUrl;
+    const serviceUrl = this.deps.serviceUrl;
     if (!serviceUrl) {
       throw new Error("Media transcription worker URL is not configured");
     }
@@ -22,7 +22,7 @@ export class HttpMediaTranscriptionRunnerService implements MediaTranscriptionRu
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
-    const authToken = this.config.authToken?.trim();
+    const authToken = this.deps.authToken?.trim();
     if (authToken) {
       headers.Authorization = `Bearer ${authToken}`;
     }

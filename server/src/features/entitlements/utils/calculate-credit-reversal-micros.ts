@@ -1,4 +1,4 @@
-import type { StripeModelCreditPaymentContext } from "../services";
+import type { StripeModelCreditPaymentContext } from "../services/types";
 
 export function calculateCreditReversalMicros(params: {
   payment: Pick<

@@ -1,8 +1,8 @@
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { ObsidianResultCardContextLogic } from "@/features/obsidian/ui/obsidian-result-card-context-logic";
 import { ObsidianResultCardPayloadLogic } from "@/features/obsidian/ui/obsidian-result-card-payload-logic";
-import type { FC, PropsWithChildren } from "react";
+import { useId, type FC, type PropsWithChildren } from "react";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -13,16 +13,16 @@ import type {
   TwitterProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
-import { getContentEntityUrl } from "@/utils/page-interactions";
+import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import {
   findAnnotationTargetReferenceId,
   getAnnotationReferenceContentIds,
-} from "@app/common/features/annotations/util/reference-content-ids";
+} from "@app/common/features/core/utils/content/reference-content-ids";
 import { UniversalResultCard } from "@/features/search/ui/result-cards";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import { getAnnotationTitle } from "@/features/search/ui/utils/safe-content";
 import type { ObsidianExternalUrlServiceInterface } from "@/features/obsidian/services/types";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { ObsidianRenderedResultCardLogic } from "./obsidian-rendered-result-card-logic";
 import { ObsidianRuntime, ObsidianRuntimeProvider } from "./runtime";
 
@@ -128,6 +128,7 @@ const RenderedResultCard: FC<{
     inputs: { url, notesTargetContentId, notesTargetTitle, onOpenNotes },
   });
 
+  const hintId = useId();
   const hint = url
     ? "Click to open original document. Shift+click to open notes in Memex sidebar."
     : "Shift+click to open notes in Memex sidebar.";
@@ -139,7 +140,7 @@ const RenderedResultCard: FC<{
         <div
           role="group"
           aria-label={notesTargetTitle}
-          aria-description={hint}
+          aria-describedby={hintId}
           className="memex-obsidian-result-card-block"
           data-result-url={url ?? ""}
           data-notes-content-id={notesTargetContentId}
@@ -156,6 +157,9 @@ const RenderedResultCard: FC<{
         onOpenExternalUrl={onOpenExternalUrl}
         onClick={logic.handleCardClick}
       />
+      <span id={hintId} hidden>
+        {hint}
+      </span>
     </LazyTooltip>
   );
 };

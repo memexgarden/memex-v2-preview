@@ -21,7 +21,7 @@ import {
   useNativeTokens,
 } from "~/features/core/ui/tokens";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-import type { MobileInstanceBootFailure } from "~/setup/types";
+import type { MobileInstanceBootFailure } from "~/features/core/types";
 import {
   InstanceRecoveryLogic,
   formatMobileInstanceHost,

@@ -7,7 +7,7 @@ import { Card } from "@/features/core/ui/coss/card";
 import { focusOnMount } from "@/features/core/ui/focus-on-mount";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { type FC, type KeyboardEvent } from "react";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import type { VisitedSharedLinkListItem } from "@app/common/features/sharing/types";
 import {
   buildVisitedSharedLinkSummary,
@@ -15,7 +15,7 @@ import {
   getVisitedSharedLinkIcon,
   resolveVisitedSharedLinkTitle,
 } from "./visited-shared-links-helpers";
-import { CheckIcon, PenIcon, XIcon } from "@/features/icons";
+import { CheckIcon, PenIcon, XIcon } from "@/features/icons/ui";
 
 export type VisitedSharedLinksSectionProps = {
   title?: string;

@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import type { IconKeys } from "@/features/icons/types";
 
-export const IconsContext = createContext<
-  Partial<Record<IconKeys, string | null>>
->({});
+/** The URL of each brand logo and image; null when the host has none. */
+export type IconUrls = Partial<Record<IconKeys, string | null>>;
+
+export const IconsContext = createContext<IconUrls>({});

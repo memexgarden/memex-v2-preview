@@ -1,11 +1,11 @@
 {
   "create-landing-demo-session": {
-    "source": "functions/create-landing-demo-session.ts",
+    "source": "handlers/create-landing-demo-session.ts",
     "handler": "createLandingDemoSession",
     "options": "createLandingDemoSessionOptions"
   },
   "initialize-user": {
-    "source": "functions/initialize-user.ts",
+    "source": "handlers/initialize-user.ts",
     "handler": "initializeUser",
     "options": "initializeUserOptions"
   }

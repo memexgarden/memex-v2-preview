@@ -1,6 +1,6 @@
-import { buildSharedAskPath } from "@app/common/features/sharing/shared-link-url";
+import { buildSharedAskPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
 type SharedDashboardResourceRouteLogicInputs = {
   sharedResourceId: string;

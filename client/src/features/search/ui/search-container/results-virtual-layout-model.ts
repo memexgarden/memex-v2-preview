@@ -1,5 +1,8 @@
 import type { VirtualItem } from "@tanstack/react-virtual";
-import type { SearchLogicState, SearchResultGridNavigationItem } from "./logic";
+import type {
+  SearchLogicState,
+  SearchResultGridNavigationItem,
+} from "./search-logic-types";
 import type {
   MeasuredGridItemHeight,
   SearchResultsGridPaginationBatch,
@@ -7,7 +10,7 @@ import type {
   SearchResultsVirtualGridPaginationSkeletonItem,
   SearchResultsVirtualItem,
   SearchResultsVirtualResultItem,
-} from "./index";
+} from "./search-result-types";
 
 const SKELETON_KEY_PREFIX = "grid-pagination-skeleton";
 

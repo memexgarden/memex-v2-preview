@@ -1,8 +1,12 @@
 import { useRef, type CSSProperties } from "react";
 import { useInView } from "../../landing-page-shared/ui/view-hooks";
-import { HighlighterIcon, ScrollTextIcon, SearchIcon } from "@/features/icons";
+import {
+  HighlighterIcon,
+  ScrollTextIcon,
+  SearchIcon,
+} from "@/features/icons/ui";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { useLogic } from "@/features/core/logic/use-logic";
 import phoneFrame from "../../../assets/iphone-16-pro-max.webp";
 import { HeroPreviewLogic, sections } from "./hero-preview-logic";

@@ -7,11 +7,13 @@ export interface RecentlyUsedTagsStorageInterface {
 
 export class RecentlyUsedTagsStorage implements RecentlyUsedTagsStorageInterface {
   constructor(
-    private readonly storage: Pick<chrome.storage.StorageArea, "get" | "set">,
+    private readonly deps: {
+      storage: Pick<chrome.storage.StorageArea, "get" | "set">;
+    },
   ) {}
 
   async getTagIds(): Promise<string[]> {
-    const result = await this.storage.get(RECENTLY_USED_TAGS_STORAGE_KEY);
+    const result = await this.deps.storage.get(RECENTLY_USED_TAGS_STORAGE_KEY);
     const storedValue = result[RECENTLY_USED_TAGS_STORAGE_KEY];
     return Array.isArray(storedValue)
       ? storedValue.filter(
@@ -21,7 +23,7 @@ export class RecentlyUsedTagsStorage implements RecentlyUsedTagsStorageInterface
   }
 
   async setTagIds(tagIds: string[]): Promise<void> {
-    await this.storage.set({
+    await this.deps.storage.set({
       [RECENTLY_USED_TAGS_STORAGE_KEY]: tagIds,
     });
   }

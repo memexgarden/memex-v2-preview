@@ -131,8 +131,12 @@ respects existing overrides. Register project plugins outside `lint/` under
 Add this root script for `pnpm run check`.
 
 ```json
-"check:project-lint": "oxlint -c .oxlintrc.project.json --deny-warnings server client common"
+"check:project-lint": "node lint/run-oxlint.ts -c .oxlintrc.project.json server client common"
 ```
+
+Run oxlint only through `node lint/run-oxlint.ts`, also in a project's own lint
+script and in a lint of changed files. It keeps the template's policy that a
+warning fails lint.
 
 Only a person changes root `lint.project.json`. Agent review reports each
 change. Optional keys add to defaults and cannot remove values. Unknown keys,
@@ -143,6 +147,11 @@ including `vendors`, fail.
   cross-feature imports and construction.
 - `sharedFeatures` permits universal imports of features that depend only on
   `core` and `api`. `sharedRoles` permits same-role cross-feature imports.
+- `coreServiceFeatures` lists features with a
+  [Core Service](code-architecture.md#core-services) of the project. Storage and
+  Service classes of other features may depend on its interface. Those of a
+  listed feature may depend only on the Core Services in `core`. Handlers and
+  transactions still take only the Core Services in `core`.
 - `noCacheRoutes` lists browser writes without cache changes and reasons. It
   extends `lint/api-route-lists.json`. Use `externalCaller` middleware for
   service-only routes.
@@ -151,6 +160,11 @@ including `vendors`, fail.
 - `rawDialogs` records justified legacy coss dialogs or drawers. Remove obsolete
   exceptions or lint fails. Use [responsive dialogs](ui-components.md#dialogs)
   for new work. `responsiveDialog` customizes the suggested import only.
+- `storageContracts: true` lets a feature use another feature's Storage outside
+  a transaction. The owner publishes a `<Name>StorageInterface` in its
+  `types.ts`, and the consumer selects the methods it calls with
+  `Pick<<Name>StorageInterface, ...>`. Whole collections and Storage classes
+  stay private.
 - `removedNames` bans reuse. `effectSourceRoots` adds repository-relative
   directories outside workspace `src/` to
   [`pnpm run check:effect`](effect.md#the-check).

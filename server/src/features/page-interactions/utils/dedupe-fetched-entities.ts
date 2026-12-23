@@ -1,6 +1,6 @@
 import { type ContentEntity } from "./save-content-entity-shared";
 
-import { getReturnedContentEntityId } from "./get-returned-content-entity-id";
+import { getReturnedContentEntityId } from "~/features/core/utils/get-returned-content-entity-id";
 
 export function dedupeFetchedEntities(
   entities: ContentEntity[] | undefined,

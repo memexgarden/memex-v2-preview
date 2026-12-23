@@ -9,19 +9,19 @@ import type { BookContentEntity } from "@app/common/features/page-interactions/t
 import type {
   SaveContentBatchInput,
   SaveContentBatchOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import {
   buildIsbnBookExternalId,
   normalizeBookIsbns,
-} from "@app/common/features/books/identity";
-import { normalizeContentEntityOriginDate } from "@app/common/features/page-interactions/utils/content-entity-origin-date";
+} from "@app/common/features/core/utils/content/book-identity";
+import { normalizeContentEntityOriginDate } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import {
   isAmazonKindleCoverUrl,
   normalizeKindleCoverUrl,
-} from "@app/common/features/books/kindle-cover";
-import type { BackgroundFunctionTaskTracker } from "../../../functions/types";
-import type { KindleClippingsServiceInterface } from "../services";
+} from "@app/common/features/core/utils/content/kindle-cover-url";
+import type { BackgroundFunctionTaskTracker } from "../../core/handlers/types";
+import type { KindleClippingsServiceInterface } from "../types";
 import type { BookMetadataPatch } from "../../books/types";
 import type { EdgeBackgroundTaskServiceInterface } from "../services/types";
 

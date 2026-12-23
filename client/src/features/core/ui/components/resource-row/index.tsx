@@ -1,5 +1,5 @@
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import {
   Menu,
@@ -7,7 +7,6 @@ import {
   MenuItem,
 } from "@/features/core/ui/components/responsive-menu";
 import { Checkbox } from "@/features/core/ui/coss/checkbox";
-import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { Button } from "@/features/core/ui/coss/button";
 import {
   TreeItem,
@@ -25,12 +24,12 @@ import type { IconSource } from "@/features/icons/types";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { ResourceRowLogic } from "./logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { EllipsisIcon } from "@/features/icons";
+import { EllipsisIcon } from "@/features/icons/ui";
 
-export type ResourceRowItemType =
+type ResourceRowItemType =
   "tag" | "folder" | "view" | "content-scope" | "create-item" | "option";
 
-export type ResourceRowMenuActionId =
+type ResourceRowMenuActionId =
   | "add-to-ai"
   | "edit"
   | "delete"
@@ -99,37 +98,6 @@ export interface ResourceRowProps extends Omit<
       | PointerEvent<HTMLDivElement>,
   ) => void;
   onMenuAction?: (action: ResourceRowMenuAction) => void;
-}
-
-export interface ResourceRowSkeletonProps extends HTMLAttributes<HTMLDivElement> {
-  titleWidth?: string;
-  itemType?: ResourceRowItemType;
-  /** Touch-input behavior only. Do not use this for responsive layout state. */
-  touchMode?: boolean;
-}
-
-export function ResourceRowSkeleton({
-  titleWidth = "62%",
-  itemType = "tag",
-  touchMode = false,
-  ...rootProps
-}: ResourceRowSkeletonProps) {
-  return (
-    <div
-      {...rootProps}
-      data-resource-row-type={itemType}
-      data-touch-mode={touchMode || undefined}
-    >
-      <div>
-        <div>
-          <Skeleton aria-hidden="true" />
-        </div>
-        <div>
-          <Skeleton aria-hidden="true" style={{ width: titleWidth }} />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function ResourceRow(props: ResourceRowProps) {

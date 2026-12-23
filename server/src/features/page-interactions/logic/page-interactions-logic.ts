@@ -1,3 +1,4 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   AddNoteElement,
   AddNoteMediaRangeElement,
@@ -9,18 +10,17 @@ import type {
   SaveContentInput,
   SaveContentUnsavedReference,
   SaveContentUrlInput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import { isUuidString } from "@app/common/features/page-interactions/id-policy";
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
-import { generateUUID } from "@app/common/utils/generate-uuid";
-import type { FunctionHandlerDeps } from "../../../functions/types";
-import { saveContentEntityFunction } from "./save-content-entity-logic";
+import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type InlineMark = NonNullable<JSONContent["marks"]>[number];
 
@@ -431,7 +431,11 @@ async function saveUrlTarget(params: {
   if (params.waitForIndexing !== undefined) {
     input.waitForIndexing = params.waitForIndexing;
   }
-  const result = await saveContentEntityFunction(input, params.deps);
+  const result =
+    await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
+      input,
+      params.deps,
+    );
   return {
     contentId: getReturnedContentEntityId(result.entity),
     entity: result.entity,
@@ -595,8 +599,13 @@ async function buildAnnotationPayload(params: {
   };
 }
 
-export class PageInteractionsLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class PageInteractionsLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async addNoteToContent(
     input: AddNoteToContentInput,
@@ -650,7 +659,11 @@ export class PageInteractionsLogic {
       saveInput.waitForIndexing = input.waitForIndexing;
     }
 
-    const result = await saveContentEntityFunction(saveInput, deps);
+    const result =
+      await deps.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
+        saveInput,
+        deps,
+      );
     const entityIds = new Set<string>();
     const entities = [...result.entities];
     for (const entity of entities) {
@@ -671,11 +684,4 @@ export class PageInteractionsLogic {
       entities,
     };
   }
-}
-
-export async function addNoteToContent(
-  input: AddNoteToContentInput,
-  deps: FunctionHandlerDeps,
-): Promise<AddNoteToContentOutput> {
-  return new PageInteractionsLogic(deps).addNoteToContent(input);
 }

@@ -7,9 +7,9 @@ import type {
 import {
   buildRumbleVideoExternalId,
   getRumbleChannelPathFromUrl,
-} from "@app/common/utils/url-utils/rumble-url";
+} from "@app/common/features/social-media/utils/rumble-url";
 
-import { toRumbleChannelEntity } from "../utils/to-rumble-channel-entity";
+import { toRumbleChannelEntity } from "~/features/core/utils/to-rumble-channel-entity";
 
 type RumbleSaveLogicDeps = BackendLogicProps<never, "rumble">;
 

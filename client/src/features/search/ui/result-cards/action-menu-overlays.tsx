@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from "react";
 import type { IconSource } from "@/features/icons/types";
-import { SourceIcon } from "@/features/icons/source-icon";
+import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
@@ -25,7 +25,7 @@ import {
 } from "@/features/core/ui/components/responsive-menu";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
-import { EllipsisIcon } from "@/features/icons";
+import { EllipsisIcon } from "@/features/icons/ui";
 
 export type ListMenuItem = {
   content?: ReactNode;

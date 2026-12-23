@@ -1,4 +1,4 @@
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { Dialog, DialogPopup } from "@/features/core/ui/coss/dialog";
 import { DashboardKindleClippingsImportOverlay } from "../kindle-clippings-import-overlay";

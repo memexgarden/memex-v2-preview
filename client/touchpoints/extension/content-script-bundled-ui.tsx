@@ -1,15 +1,15 @@
-import { getUIFrontendRuntime } from "@/ui-scripts/frontend-app-runtime";
+import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
 import type React from "react";
-import { UIFrontendAppProvider } from "@/ui-scripts/frontend-app-runtime";
+import { UIFrontendAppProvider } from "@/features/core/live/ui/frontend-app-runtime";
 import { InPageUiRoot } from "@/features/in-page-ui/ui/root";
 import { LinkedInPostTagPickerBridge } from "@/features/linkedin/ui/post-tag-picker-bridge";
 import { Sidebar } from "@/features/in-page-ui/ui/sidebar";
-import { mountComponent } from "@/features/in-page-ui/shadow-dom-mount";
-import { createAppUICapabilities } from "@/ui-scripts/app-ui-capabilities";
+import { mountComponent } from "@/features/in-page-ui/ui/shadow-dom-mount";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import type {
   ContentScriptUiMountContext,
   MountedInPageUi,
-} from "./content-script-shared";
+} from "./content-script-ui-types";
 
 export function mountBundledInPageUi(
   context: ContentScriptUiMountContext,

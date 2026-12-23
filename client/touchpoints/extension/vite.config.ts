@@ -11,6 +11,7 @@ import {
   runExtensionPostBuild,
 } from "../../build-config/extension/post-build";
 import { clientDir, repoRoot } from "../../build-config/paths";
+import { createBackgroundLogicBundlesPlugin } from "../../build-config/plugins/background-logic-bundles";
 import { createForbiddenDatabaseSdkDependencyPlugin } from "../../build-config/plugins/forbid-database-sdk";
 import { createClientConfig } from "../../build-config/preset";
 
@@ -96,6 +97,7 @@ export default defineConfig(async ({ mode, command }) => {
         // keeps the content script's guard.
         target: isContentScriptUiTarget ? "content-script" : target,
       }),
+      createBackgroundLogicBundlesPlugin({ rootDir: repoRoot, target }),
     ],
     pluginsAfterSsl: [
       createEscapeNonAsciiJavaScriptPlugin(),

@@ -8,9 +8,9 @@ import {
 import { Card } from "@/features/core/ui/coss/card";
 import type { KindleClippingsBookExport } from "@app/common/features/kindle-clippings/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { ExtUIContext } from "@/ui-scripts/context-provider";
-import type { ExtUIContextType } from "@/ui-scripts/types";
-import { UniversalResultCard } from "@/features/search/ui/result-cards";
+import { ExtUIContext } from "@/features/core/live/ui/context-provider";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { UniversalResultCard } from "@/features/core/live/ui/ui-capabilities";
 import type {
   KindleClippingCardEntity,
   KindleResultEntities,

@@ -1,4 +1,4 @@
-import { arrayBufferToBase64 } from "@app/common/utils/blob-utils";
+import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import type { MarketingImageServiceInterface } from "../types";
 
 const isWebsitePublicImagePath = (pathname: string): boolean =>

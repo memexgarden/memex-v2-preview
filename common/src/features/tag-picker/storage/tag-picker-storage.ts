@@ -1,6 +1,6 @@
-import { assertAuthenticatedUserId } from "@app/common/storage/auth-assertion";
-import type { ClientStorageModuleDeps } from "@app/common/storage/types";
-import type { CommonJson } from "@app/common/storage/database-client-types";
+import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
+import type { ClientStorageModuleDeps } from "@app/common/features/core/database/types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type {
   TagFolder,
   FolderMember,
@@ -8,8 +8,8 @@ import type {
   SearchUserTagsResult,
 } from "@app/common/features/tag-picker/types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
-import { mapTagEntity } from "@app/common/utils/library-resource-snapshot";
-import { getNowIso } from "@app/common/storage/database-helpers";
+import { mapTagEntity } from "@app/common/features/core/utils/content/library-resource-snapshot";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
 
 type DynamicDatabaseRpc = (
   functionName: string,

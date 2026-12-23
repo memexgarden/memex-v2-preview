@@ -1,17 +1,17 @@
 import type { NavigateFunction } from "react-router-dom";
 import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import type { OptionsContextType } from "@/options-script/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { AuthSuccessPayload } from "@/features/auth/ui/logic";
+import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import {
   buildObsidianProtocolCallbackUrl,
   OBSIDIAN_SIGN_IN_QUERY_PARAM,
-} from "@/features/obsidian/sidebar-iframe-bridge";
+} from "@/features/obsidian/utils/sidebar-iframe-bridge";
 import {
   resolvePostAuthTarget,
   resolvePostAuthUser,
@@ -19,19 +19,17 @@ import {
 import {
   getLandingDemoConversionExpectedUserId,
   setLandingDemoConversionUserId,
-} from "@/features/demo-mode/config";
+} from "@/features/demo-mode/utils/config";
 import { websiteSessionBackground } from "./website-session";
-import { getMemexWebRuntimeConfig } from "@/setup/api-url";
-import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
-  MEMEX_ADMIN_SETTINGS_PATH,
-} from "@app/common/features/self-hosting/endpoints";
+import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
+import { MEMEX_ADMIN_SETTINGS_PATH } from "@app/common/features/core/utils/public-endpoints";
+import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
   SIGN_IN_LINK_INVALID_CODE,
   SIGN_IN_LINK_MODE,
   SIGN_IN_LINK_TOKEN_PARAM,
-} from "@app/common/features/auth/sign-in-link";
-import { InstanceAuthRequestError } from "@/features/auth/services/instance-api";
+} from "@app/common/features/auth/utils/sign-in-link";
+import { InstanceAuthRequestError } from "@/features/auth/utils/instance-api";
 import type { SignInLinkServiceInterface } from "./features/auth/services/sign-in-link-service";
 
 export type AuthPageRouteLogicInputs = {

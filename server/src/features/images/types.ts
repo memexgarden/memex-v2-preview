@@ -3,10 +3,10 @@ import type {
   PrepareImageUploadOutput,
   UploadImageInput,
   UploadImageOutput,
-} from "@app/common/features/images/functions/types";
-import type { BackendServicesModules } from "../../services/types";
-import type { ImageRenderProfileId } from "../../utils/image-url";
-import type { FunctionHandlerDeps } from "../../functions/types";
+} from "@app/common/features/images/types";
+import type { BackendServicesModules } from "../core/types";
+import type { ImageRenderProfileId } from "../core/utils/image-url";
+import type { FunctionHandlerDeps } from "../core/handlers/types";
 
 export interface FetchImageProxyInput {
   url: string;
@@ -58,4 +58,19 @@ export interface ImageAnalysisWorkflow {
     path: string;
     profile?: ImageRenderProfileId;
   }): Promise<ImageAnalysisInput>;
+}
+
+export interface PublicImageLogicInterface {
+  execute(): Promise<Response>;
+}
+
+export class ImageRenderError extends Error {
+  constructor(
+    public readonly httpStatus: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ImageRenderError";
+  }
 }

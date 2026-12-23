@@ -1,0 +1,215 @@
+import type {
+  AnnotationEntity,
+  ContentEntity,
+} from "@app/common/features/page-interactions/types";
+import { DEFAULT_NOTES_EDITOR_ID } from "../types";
+import type { NotesListOperationCore } from "./notes-list-operation-core";
+
+function getWritableSelectedSharedReferenceCacheKey(
+  core: Pick<
+    NotesListOperationCore,
+    "getWritableSelectedSharedResourceId" | "getSelectedReferenceCacheKey"
+  >,
+): string | undefined {
+  return core.getWritableSelectedSharedResourceId() != null
+    ? core.getSelectedReferenceCacheKey()
+    : undefined;
+}
+
+/**
+ * Saves the content of the active editor as a new or edited note: as a
+ * reply of an annotation, into the writable shared source, or as the
+ * user's own note. Returns the note id, or nothing when no note is saved.
+ */
+export async function saveNotesListNote(
+  core: Pick<
+    NotesListOperationCore,
+    | "deps"
+    | "getSignal"
+    | "setState"
+    | "getInputs"
+    | "resolveContentEntity"
+    | "getSelectedSharedResourceId"
+    | "getSelectedSharedNoteSource"
+    | "getWritableSelectedSharedResourceId"
+    | "getSelectedReferenceCacheKey"
+    | "setEditMode"
+  >,
+  props: {
+    id?: string;
+    onNewNoteId?: (noteId: AnnotationEntity["id"]) => void;
+    saveAsPrivate?: boolean;
+  },
+): Promise<AnnotationEntity["id"] | undefined> {
+  const contentEntity = core.resolveContentEntity(
+    core.getInputs().contentEntityId,
+  );
+
+  if (!contentEntity) {
+    throw new Error("No content data found");
+  }
+
+  const exists =
+    (contentEntity as ContentEntity & { unsaved?: boolean }).unsaved === false;
+
+  if (contentEntity.type === "web" && !exists) {
+    const isAllowed = core.deps.globalLogic.isActionAllowed({
+      showPricingModal: true,
+    });
+    if (!isAllowed) {
+      return;
+    }
+  }
+  const selectedSharedResourceIdForSave =
+    contentEntity.type === "annotation"
+      ? undefined
+      : core.getSelectedSharedResourceId();
+  const selectedSharedSourceForSave =
+    selectedSharedResourceIdForSave != null
+      ? core.getSelectedSharedNoteSource()
+      : undefined;
+  const shouldSaveLocallyFromReadOnlySharedSource =
+    selectedSharedResourceIdForSave != null &&
+    selectedSharedSourceForSave?.currentUserRole === "viewer";
+  if (shouldSaveLocallyFromReadOnlySharedSource) {
+    core.setState({
+      selectedSource: { type: "my" },
+      selectedSharedSourceNotesLoadState: "pristine",
+    });
+  }
+  const sharedResourceIdForSave =
+    shouldSaveLocallyFromReadOnlySharedSource ||
+    contentEntity.type === "annotation"
+      ? undefined
+      : core.getWritableSelectedSharedResourceId();
+  const sharedReferenceCacheKeyForSave =
+    contentEntity.type === "annotation"
+      ? undefined
+      : getWritableSelectedSharedReferenceCacheKey(core);
+  const referenceCacheKeyForSave =
+    contentEntity.type === "annotation"
+      ? contentEntity.id
+      : sharedReferenceCacheKeyForSave != null
+        ? sharedReferenceCacheKeyForSave
+        : undefined;
+  let existingId: string | undefined;
+  let noteId = props.id;
+  if (props.id) {
+    core.setEditMode(props.id, "view");
+    existingId = core.deps.globalLogic.state.contentEntities?.[props.id]?.id;
+  } else {
+    noteId = await core.deps.globalLogic.generateContentId("annotation");
+    props.onNewNoteId?.(noteId);
+  }
+  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note save reads the editor content also after the notes list closes.
+  const activeEditorId = core.deps.globalLogic.getActiveEditor();
+  const content = activeEditorId?.getEditorJSONState();
+  const isEmpty = activeEditorId?.isEmpty();
+  if (isEmpty) {
+    return;
+  }
+  if (!content) {
+    return;
+  }
+
+  if (activeEditorId?.getEditorId() === DEFAULT_NOTES_EDITOR_ID) {
+    activeEditorId?.clearContent();
+  }
+
+  const isAnnotationReply = contentEntity.type === "annotation";
+
+  if (isAnnotationReply) {
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's reply is saved also after the notes list closes.
+    await core.deps.globalLogic.saveNoteToPage(
+      content,
+      contentEntity.id,
+      noteId,
+      !!existingId,
+      {
+        referenceCacheKey: referenceCacheKeyForSave,
+        skipAutoSourceReference: true,
+        ...(props.saveAsPrivate === true ? { private: true } : {}),
+      },
+    );
+  } else if (
+    sharedResourceIdForSave != null ||
+    referenceCacheKeyForSave != null
+  ) {
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
+    await core.deps.globalLogic.saveNoteToPage(
+      content,
+      contentEntity.id,
+      noteId,
+      !!existingId,
+      {
+        sharedResourceId: sharedResourceIdForSave,
+        referenceCacheKey: referenceCacheKeyForSave,
+        ...(props.saveAsPrivate === true ? { private: true } : {}),
+      },
+    );
+    if (sharedResourceIdForSave != null) {
+      core.setState({
+        selectedSource: {
+          type: "sharedResource",
+          sharedResourceId: sharedResourceIdForSave,
+        },
+      });
+    }
+  } else {
+    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
+    await core.deps.globalLogic.saveNoteToPage(
+      content,
+      contentEntity.id,
+      noteId,
+      !!existingId,
+      props.saveAsPrivate === true ? { private: true } : undefined,
+    );
+  }
+  if (core.getSignal().aborted) return noteId;
+  core.deps.globalLogic.setActiveEditorId(null);
+
+  const editor = core.deps.globalLogic.getEditor(DEFAULT_NOTES_EDITOR_ID);
+  if (editor) {
+    editor.focus();
+  }
+  return noteId;
+}
+
+/**
+ * Saves the unsaved notes again and marks the notes that are saved now.
+ * Fails when a note is still not saved.
+ */
+export async function retryNotesListUnsavedNotes(
+  core: Pick<
+    NotesListOperationCore,
+    "deps" | "getState" | "setState" | "executeTask"
+  >,
+  noteIds: AnnotationEntity["id"][],
+): Promise<void> {
+  if (
+    noteIds.length === 0 ||
+    core.getState().unsavedNotesRetryState === "running"
+  ) {
+    return;
+  }
+
+  let failure: { error: unknown } | undefined;
+  await core.executeTask("unsavedNotesRetry", async () => {
+    const result = await core.deps.globalLogic
+      .retryUnsavedAnnotationSaves(noteIds)
+      .catch((error) => {
+        failure = { error };
+        throw error;
+      });
+    core.setState({
+      succeededUnsavedNoteRetryIds: {
+        ...core.getState().succeededUnsavedNoteRetryIds,
+        ...Object.fromEntries(result.succeeded.map((noteId) => [noteId, true])),
+      },
+    });
+    if (result.failed.length > 0) {
+      throw new Error("Some notes could not be saved.");
+    }
+  });
+  if (failure) throw failure.error;
+}

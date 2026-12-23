@@ -1,13 +1,13 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
-import { DownloadIcon } from "@/features/icons";
+import { DownloadIcon } from "@/features/icons/ui";
 import type { HighlightAnimatorStyle } from "./export";
 import type {
   AnimationStyleConfig,
   ExportOption,
   MarkupLayerMode,
   MarkupLayerModeConfig,
-} from "./logic";
+} from "./animator-types";
 
 export const COLOR_OPTIONS = [
   {

@@ -1,16 +1,11 @@
-import type { BackendDatabaseClient } from "../../../types/database";
-
-export interface LinkedInContentRow {
-  id: string;
-  type: string;
-  metadata: unknown;
-}
+import type { BackendDatabaseClient } from "../../core/database/database";
+import type { LinkedInContentRow } from "./types";
 
 export class LinkedInStorage {
-  constructor(private readonly db: BackendDatabaseClient) {}
+  constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
   async getContentEntity(entityId: string): Promise<LinkedInContentRow | null> {
-    const { data, error } = await this.db
+    const { data, error } = await this.deps.db
       .from("content_entities")
       .select("id, type, metadata")
       .eq("id", entityId)

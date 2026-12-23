@@ -1,11 +1,11 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/runtime-config";
-import type { MemexReleaseRecord } from "@app/common/features/self-hosting/releases";
-import { AdminUpdateRequestError } from "../../admin-update-error";
+import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
+import type { MemexReleaseRecord } from "@app/common/features/self-hosting/utils/releases";
+import { AdminUpdateRequestError } from "../../utils/admin-update-error";
 import type { AdminUpdateServiceInterface } from "../../services/types";
 export interface SelfHostingUpdateOverlayLogicDependencies {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
@@ -138,6 +138,7 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
     });
     await this.executeTask("update", async () => {
       const accessToken = await this.getAccessToken();
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user made this choice, so the save finishes after the overlay closes.
       await this.deps.adminUpdate.saveChoice({
         publicOrigin: this.getPublicOrigin(),
         accessToken,
@@ -146,6 +147,7 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
           dismissedVersion: null,
         },
       });
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this update, so the request is sent after the overlay closes.
       await this.deps.adminUpdate.requestUpdate({
         publicOrigin: this.getPublicOrigin(),
         accessToken,
@@ -168,6 +170,7 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
     });
     await this.executeTask("continue", async () => {
       const accessToken = await this.getAccessToken();
+      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user made this choice, so the save finishes after the overlay closes.
       await this.deps.adminUpdate.saveChoice({
         publicOrigin: this.getPublicOrigin(),
         accessToken,

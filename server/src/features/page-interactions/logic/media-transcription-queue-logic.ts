@@ -1,4 +1,5 @@
-import type { FunctionHandlerDeps } from "../../../functions/types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   MEDIA_TRANSCRIPTION_SOURCE,
   getMediaTranscriptionDedupeKey,
@@ -22,8 +23,13 @@ type MediaTranscriptionQueueDeps = {
   completeStage: MediaTranscriptionQueueCompleteStage;
 };
 
-export class MediaTranscriptionQueueLogic {
-  constructor(private readonly deps: MediaTranscriptionQueueDeps) {}
+export class MediaTranscriptionQueueLogic extends Logic<
+  MediaTranscriptionQueueDeps,
+  Record<string, never>
+> {
+  constructor(deps: MediaTranscriptionQueueDeps) {
+    super({ deps, initialState: {} });
+  }
 
   async ensureMediaTranscriptionProcessingRequests(params: {
     userId: string | null;

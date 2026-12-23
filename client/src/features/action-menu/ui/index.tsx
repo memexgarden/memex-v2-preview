@@ -1,7 +1,7 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Children, type FC, type ReactNode } from "react";
-import { EllipsisIcon } from "@/features/icons";
+import { EllipsisIcon } from "@/features/icons/ui";
 
 export interface ActionMenuProps {
   isVisible?: boolean;

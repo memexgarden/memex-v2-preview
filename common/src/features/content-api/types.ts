@@ -2,12 +2,12 @@ import type {
   MemexSocialOperation,
   MemexSocialProviderError,
   MemexSocialProviderMode,
-} from "../self-hosting/providers";
+} from "../self-hosting/types";
 import type { ContentEntity } from "../page-interactions/types";
 import type {
   AgentSource,
   AgentSourceAnnotation,
-} from "../page-interactions/cloud-functions/types";
+} from "../page-interactions/handlers/types";
 
 export const CONTENT_FETCHES_STORAGE_BUCKET = "content-fetches";
 

@@ -1,21 +1,19 @@
-import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/command-bridge-protocol";
-import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
+import {
+  MEMEX_EXTENSION_COMMANDS,
+  type MemexExtensionCommand,
+  type MemexExtensionCommandResponse,
+} from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
+import type { KindleImportBridgeServiceInterface } from "./types";
 
 const MOCK_EXTENSION_RUNTIME_ID = "memex-mock-extension-id";
-
-export interface KindleImportBridgeServiceInterface {
-  canUseDirectExtensionRuntime(): boolean;
-  sendStartLoginCommand(input: {
-    marketplaceDomain?: string;
-    syncsPerDay: number;
-  }): Promise<void>;
-  sendForceSyncCommand(input?: { marketplaceDomain?: string }): Promise<void>;
-}
 
 export class KindleImportBridgeService implements KindleImportBridgeServiceInterface {
   constructor(
     private readonly deps: {
-      webExtension: WebExtensionServiceInterface;
+      hasRuntimeId: (options: { excludedIds: string[] }) => boolean;
+      sendCommandBridgeMessage: (
+        command: MemexExtensionCommand,
+      ) => Promise<MemexExtensionCommandResponse>;
     },
   ) {}
 
@@ -24,7 +22,7 @@ export class KindleImportBridgeService implements KindleImportBridgeServiceInter
    * background modules are reachable directly.
    */
   canUseDirectExtensionRuntime(): boolean {
-    return this.deps.webExtension.hasRuntimeId({
+    return this.deps.hasRuntimeId({
       excludedIds: [MOCK_EXTENSION_RUNTIME_ID],
     });
   }
@@ -33,7 +31,7 @@ export class KindleImportBridgeService implements KindleImportBridgeServiceInter
     marketplaceDomain?: string;
     syncsPerDay: number;
   }): Promise<void> {
-    const response = await this.deps.webExtension.sendCommandBridgeMessage({
+    const response = await this.deps.sendCommandBridgeMessage({
       type: MEMEX_EXTENSION_COMMANDS.kindleImportStartLogin,
       ...(input.marketplaceDomain
         ? { marketplaceDomain: input.marketplaceDomain }
@@ -50,7 +48,7 @@ export class KindleImportBridgeService implements KindleImportBridgeServiceInter
   async sendForceSyncCommand(input?: {
     marketplaceDomain?: string;
   }): Promise<void> {
-    const response = await this.deps.webExtension.sendCommandBridgeMessage({
+    const response = await this.deps.sendCommandBridgeMessage({
       type: MEMEX_EXTENSION_COMMANDS.kindleImportForceSync,
       ...(input?.marketplaceDomain
         ? { marketplaceDomain: input.marketplaceDomain }

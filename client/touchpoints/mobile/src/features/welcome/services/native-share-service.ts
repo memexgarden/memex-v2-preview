@@ -4,7 +4,7 @@ import type {
   NativeShareServiceInterface,
 } from "./types";
 
-export interface NativeShareModule {
+interface NativeShareModule {
   dismissedAction: string;
   share(
     content: {

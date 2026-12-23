@@ -1,4 +1,4 @@
-import { getFaviconAssetPathForHost } from "../asset-path";
+import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 
 export class FaviconStorage {
   constructor(

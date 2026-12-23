@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet";
+import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
 export default function DashboardMobileSheet(props: {
   isOpen: boolean;
   title?: string;

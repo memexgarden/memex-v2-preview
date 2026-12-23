@@ -86,10 +86,3 @@ export function resolveOverlayPortalContainer(
   }
   return ownerDocument?.body ?? null;
 }
-
-export function getOverlayStyleTarget(
-  container: HTMLElement | ShadowRoot,
-): HTMLElement | ShadowRoot {
-  const root = container.getRootNode();
-  return "host" in root ? (root as ShadowRoot) : container.ownerDocument.head;
-}

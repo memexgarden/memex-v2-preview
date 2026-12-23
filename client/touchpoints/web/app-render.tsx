@@ -5,7 +5,7 @@ import WebsiteApp from "./app-routes";
 import { preloadDashboardBoot, type DashboardBoot } from "./frontend-app";
 import { registerAppShellServiceWorker } from "./app-shell-cache";
 import { unregisterViewerProxyServiceWorkers } from "./viewer-proxy-service-workers";
-import { exposeDashboardMcpCatalog } from "@/features/dashboard/mcp-discovery";
+import { exposeDashboardMcpCatalog } from "@/features/dashboard/utils/mcp-discovery";
 
 function renderWebsite(dashboardBoot?: DashboardBoot): void {
   const rootElement = document.getElementById("root");

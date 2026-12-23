@@ -1,0 +1,145 @@
+import { hydrateCompactTagEntities } from "@app/common/features/core/utils/content/compact-tag";
+import type { CommonAppDependencies } from "@/features/core/live/setup/types";
+import type { SearchBackgroundRemoteInterface } from "../logic/types";
+
+type SharedLinkRequests = Pick<
+  SearchBackgroundRemoteInterface,
+  | "createSharedSearchScope"
+  | "ensureSharedLibraryEntryLink"
+  | "createSharedLibraryEntryInvite"
+  | "claimSharedResourceInvite"
+  | "resolveSharedInvite"
+  | "getSharedResource"
+  | "executeSharedSearch"
+  | "getSharedSearchScope"
+  | "listSharedSearchLinks"
+  | "listSharedLibraryEntryLinks"
+  | "listSharedNoteSourcesForContent"
+  | "listSharedResourceGrants"
+  | "listVisitedSharedSearchLinks"
+  | "deleteSharedSearchLink"
+  | "deleteSharedLibraryEntryLink"
+  | "deleteSharedResourceGrant"
+  | "updateSharedSearchLinkMetadata"
+  | "updateSharedLibraryEntryLinkMetadata"
+  | "updateSharedLibraryEntryLinkPermission"
+  | "deleteVisitedSharedSearchLink"
+  | "updateVisitedSharedSearchLinkAlias"
+>;
+
+/** Requests of the search module for shared links, invites and shared searches. */
+export const createSharedLinkRequests = (deps: {
+  services: Pick<CommonAppDependencies["services"], "auth" | "cloudFunctions">;
+}): SharedLinkRequests => ({
+  createSharedSearchScope: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "create-shared-search-scope",
+      params,
+    ),
+  ensureSharedLibraryEntryLink: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "ensure-shared-library-entry-link",
+      params,
+    ),
+  createSharedLibraryEntryInvite: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "create-shared-library-entry-invite",
+      params,
+    ),
+  claimSharedResourceInvite: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "claim-shared-resource-invite",
+      params,
+    ),
+  resolveSharedInvite: async (params) =>
+    deps.services.cloudFunctions.callFunction("resolve-shared-invite", params),
+  getSharedResource: async (params) =>
+    deps.services.cloudFunctions.callFunction("get-shared-resource", params),
+  executeSharedSearch: async (params) => {
+    const [user, response] = await Promise.all([
+      deps.services.auth.getCurrentUser(),
+      deps.services.cloudFunctions.callFunction(
+        "execute-shared-search",
+        params,
+      ),
+    ]);
+    return {
+      ...response,
+      referencedTags: hydrateCompactTagEntities(
+        response.referencedTags,
+        user?.uid,
+      ),
+    };
+  },
+  getSharedSearchScope: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "get-shared-search-scope",
+      params,
+    ),
+  listSharedSearchLinks: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "list-shared-search-links",
+      params,
+    ),
+  listSharedLibraryEntryLinks: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "list-shared-library-entry-links",
+      params,
+    ),
+  listSharedNoteSourcesForContent: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "list-shared-note-sources-for-content",
+      params,
+    ),
+  listSharedResourceGrants: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "list-shared-resource-grants",
+      params,
+    ),
+  listVisitedSharedSearchLinks: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "list-visited-shared-search-links",
+      params,
+      { captureError: true },
+    ),
+  deleteSharedSearchLink: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "delete-shared-search-link",
+      params,
+    ),
+  deleteSharedLibraryEntryLink: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "delete-shared-library-entry-link",
+      params,
+    ),
+  deleteSharedResourceGrant: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "delete-shared-resource-grant",
+      params,
+    ),
+  updateSharedSearchLinkMetadata: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "update-shared-search-link-metadata",
+      params,
+    ),
+  updateSharedLibraryEntryLinkMetadata: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "update-shared-library-entry-link-metadata",
+      params,
+    ),
+  updateSharedLibraryEntryLinkPermission: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "update-shared-library-entry-link-permission",
+      params,
+    ),
+  deleteVisitedSharedSearchLink: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "delete-visited-shared-search-link",
+      params,
+    ),
+  updateVisitedSharedSearchLinkAlias: async (params) =>
+    deps.services.cloudFunctions.callFunction(
+      "update-visited-shared-search-link-alias",
+      params,
+    ),
+});

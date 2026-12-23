@@ -17,8 +17,8 @@ import {
   QuoteIcon,
   SearchIcon,
   SquarePenIcon,
-} from "@/features/icons";
-import Icon from "@/features/icons/icon";
+} from "@/features/icons/ui";
+import Icon from "@/features/core/ui/components/icon";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { SidekickLogic } from "./sidekick-logic";
 import thumbnail from "@/files/images/hero-preview/decouple.jpg";

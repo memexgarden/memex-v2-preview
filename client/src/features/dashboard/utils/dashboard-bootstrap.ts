@@ -1,22 +1,24 @@
-import type { DashboardRoute } from "@/ui-scripts/types";
+import type { DashboardRoute } from "@/features/core/live/ui/types";
 import type { LocalStorageServiceInterface } from "@/features/local-storage/services/types";
 import {
   type DashboardInitialActiveSidebarState,
   getDefaultDashboardActiveSidebarState,
   getDefaultDashboardSurfaceLayoutState,
   type PersistedDashboardSurfaceLayoutState,
-} from "../ui/dashboard-logic";
+} from "./dashboard-persisted-layout";
 import {
   DASHBOARD_STATE_CACHE_STORAGE_KEY,
-  type DashboardFilterSidebarStateCache,
-  type DashboardSearchStateCache,
-  type FilterSectionKey,
   getDefaultDashboardStateCache,
   parseDashboardSearchViewMode,
   parseDashboardStateCache,
-} from "../state-cache";
+} from "./state-cache";
+import type {
+  DashboardFilterSidebarStateCache,
+  DashboardSearchStateCache,
+  FilterSectionKey,
+} from "../types";
 import type { Props } from "../types";
-import type { DashboardPageLocalStorage } from "../storage/page-local-storage";
+import type { PageLocalStorageInterface } from "../storage/types";
 import {
   getCachedColumnSurfaceLayoutState,
   getOptionalLocalStorageItem,
@@ -90,7 +92,7 @@ export async function loadDashboardBootstrap(
  */
 export function readDashboardBootstrapSync(
   params: DashboardBootstrapParams & {
-    storage: DashboardPageLocalStorage | null;
+    storage: PageLocalStorageInterface | null;
   },
 ): DashboardBootstrap | null {
   if (!params.shouldUsePersistedDashboardState || params.storage == null) {

@@ -1,48 +1,20 @@
 import {
   KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
   type KindleImportNotebookDomResponse,
-} from "../messages";
+} from "../utils/messages";
+import type {
+  KindleImportBrowserServiceInterface,
+  NotebookDomRequest,
+  RuntimeMessageListener,
+} from "./types";
 
 const POPUP_LOAD_TIMEOUT_MS = 45000;
 
-export type RuntimeMessageListener = Parameters<
-  typeof chrome.runtime.onMessage.addListener
->[0];
-
-interface NotebookDomRequest {
-  tabId: number;
-  marketplaceDomain: string;
-  since?: string | null;
-}
-
-export interface KindleImportBrowserServiceInterface {
-  onAlarm(name: string, listener: () => void): () => void;
-  onRuntimeMessage(listener: RuntimeMessageListener): () => void;
-  getRuntimeId(): string;
-  canScheduleAlarm(): boolean;
-  hasAlarm(name: string): Promise<boolean>;
-  clearAlarm(name: string): Promise<void>;
-  scheduleAlarm(params: { name: string; periodInMinutes: number }): void;
-  readWindowIsPopup(params: {
-    windowId: number | undefined;
-    onResult(isPopup: boolean): void;
-  }): boolean;
-  createLoginTab(url: string): Promise<void>;
-  canUsePopupDomSync(): boolean;
-  createSyncPopup(url: string): Promise<{ windowId: number; tabId: number }>;
-  closeSyncPopup(windowId: number): Promise<void>;
-  waitForTabComplete(tabId: number): Promise<void>;
-  navigateSyncPopupTab(params: { tabId: number; url: string }): Promise<void>;
-  sendNotebookDomRequest(
-    params: NotebookDomRequest,
-  ): Promise<KindleImportNotebookDomResponse>;
-}
-
 export class KindleImportBrowserService implements KindleImportBrowserServiceInterface {
-  constructor(private readonly webExtAPIs: typeof chrome) {}
+  constructor(private readonly deps: { webExtAPIs: typeof chrome }) {}
 
   onAlarm(name: string, listener: () => void): () => void {
-    const event = this.webExtAPIs.alarms?.onAlarm;
+    const event = this.deps.webExtAPIs.alarms?.onAlarm;
     const onAlarm = (alarm: chrome.alarms.Alarm) => {
       if (alarm.name === name) {
         listener();
@@ -53,25 +25,25 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
   }
 
   onRuntimeMessage(listener: RuntimeMessageListener): () => void {
-    const event = this.webExtAPIs.runtime.onMessage;
+    const event = this.deps.webExtAPIs.runtime.onMessage;
     event?.addListener(listener);
     return () => event?.removeListener(listener);
   }
 
   getRuntimeId(): string {
-    return this.webExtAPIs.runtime.id;
+    return this.deps.webExtAPIs.runtime.id;
   }
 
   canScheduleAlarm(): boolean {
-    return Boolean(this.webExtAPIs.alarms?.create);
+    return Boolean(this.deps.webExtAPIs.alarms?.create);
   }
 
   async hasAlarm(name: string): Promise<boolean> {
-    return Boolean(await this.webExtAPIs.alarms?.get?.(name));
+    return Boolean(await this.deps.webExtAPIs.alarms?.get?.(name));
   }
 
   async clearAlarm(name: string): Promise<void> {
-    await this.webExtAPIs.alarms.clear?.(name);
+    await this.deps.webExtAPIs.alarms.clear?.(name);
   }
 
   scheduleAlarm({
@@ -81,7 +53,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     name: string;
     periodInMinutes: number;
   }): void {
-    this.webExtAPIs.alarms.create(name, {
+    this.deps.webExtAPIs.alarms.create(name, {
       delayInMinutes: periodInMinutes,
       periodInMinutes,
     });
@@ -94,15 +66,15 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     windowId: number | undefined;
     onResult(isPopup: boolean): void;
   }): boolean {
-    if (windowId == null || !this.webExtAPIs.windows?.get) {
+    if (windowId == null || !this.deps.webExtAPIs.windows?.get) {
       return false;
     }
 
-    this.webExtAPIs.windows.get(
+    this.deps.webExtAPIs.windows.get(
       windowId,
       {},
       (windowObject: chrome.windows.Window) => {
-        const lastError = this.webExtAPIs.runtime.lastError;
+        const lastError = this.deps.webExtAPIs.runtime.lastError;
         if (lastError) {
           onResult(false);
           return;
@@ -115,7 +87,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
   }
 
   async createLoginTab(url: string): Promise<void> {
-    if (!this.webExtAPIs.tabs?.create) {
+    if (!this.deps.webExtAPIs.tabs?.create) {
       throw new Error("Kindle login tab could not be opened");
     }
 
@@ -126,7 +98,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
           return;
         }
         settled = true;
-        const lastError = this.webExtAPIs.runtime.lastError;
+        const lastError = this.deps.webExtAPIs.runtime.lastError;
         if (lastError) {
           reject(new Error(lastError.message));
           return;
@@ -137,7 +109,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
         }
         resolve();
       };
-      const maybePromise = this.webExtAPIs.tabs!.create(
+      const maybePromise = this.deps.webExtAPIs.tabs!.create(
         { url, active: true },
         finish,
       ) as Promise<chrome.tabs.Tab> | undefined;
@@ -146,9 +118,9 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
   }
 
   canUsePopupDomSync(): boolean {
-    const windowsApi = this.webExtAPIs.windows as
+    const windowsApi = this.deps.webExtAPIs.windows as
       Partial<typeof chrome.windows> | undefined;
-    const tabsApi = this.webExtAPIs.tabs as
+    const tabsApi = this.deps.webExtAPIs.tabs as
       Partial<typeof chrome.tabs> | undefined;
     return Boolean(
       windowsApi?.create &&
@@ -174,7 +146,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
           return;
         }
         settled = true;
-        const lastError = this.webExtAPIs.runtime.lastError;
+        const lastError = this.deps.webExtAPIs.runtime.lastError;
         if (lastError) {
           reject(new Error(lastError.message));
           return;
@@ -186,7 +158,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
         }
         resolve({ windowId: windowObject.id, tabId: tab.id });
       };
-      const maybePromise = this.webExtAPIs.windows!.create(
+      const maybePromise = this.deps.webExtAPIs.windows!.create(
         {
           url,
           type: "popup",
@@ -205,21 +177,23 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
   async closeSyncPopup(windowId: number): Promise<void> {
     await new Promise<void>((resolve) => {
       const finish = () => resolve();
-      const maybePromise = this.webExtAPIs.windows!.remove(windowId, finish) as
-        Promise<void> | undefined;
+      const maybePromise = this.deps.webExtAPIs.windows!.remove(
+        windowId,
+        finish,
+      ) as Promise<void> | undefined;
       void maybePromise?.then(finish, finish);
     });
   }
 
   private async getLastFocusedWindowId(): Promise<number | null> {
-    const getLastFocused = this.webExtAPIs.windows?.getLastFocused;
+    const getLastFocused = this.deps.webExtAPIs.windows?.getLastFocused;
     if (!getLastFocused) {
       return null;
     }
 
     return new Promise((resolve) => {
       const finish = (windowObject?: chrome.windows.Window) => {
-        const lastError = this.webExtAPIs.runtime.lastError;
+        const lastError = this.deps.webExtAPIs.runtime.lastError;
         if (lastError) {
           resolve(null);
           return;
@@ -239,13 +213,13 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     if (
       windowId == null ||
       windowId === popupWindowId ||
-      !this.webExtAPIs.windows?.update
+      !this.deps.webExtAPIs.windows?.update
     ) {
       return;
     }
 
     await new Promise<void>((resolve) => {
-      const maybePromise = this.webExtAPIs.windows!.update(
+      const maybePromise = this.deps.webExtAPIs.windows!.update(
         windowId,
         { focused: true },
         () => resolve(),
@@ -265,7 +239,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
           return;
         }
         settled = true;
-        const lastError = this.webExtAPIs.runtime.lastError;
+        const lastError = this.deps.webExtAPIs.runtime.lastError;
         if (lastError) {
           reject(new Error(lastError.message));
           return;
@@ -276,7 +250,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
         }
         resolve(tab);
       };
-      const maybePromise = this.webExtAPIs.tabs!.get(tabId, finish) as
+      const maybePromise = this.deps.webExtAPIs.tabs!.get(tabId, finish) as
         Promise<chrome.tabs.Tab> | undefined;
       void maybePromise?.then(finish, reject);
     });
@@ -295,7 +269,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
       }, POPUP_LOAD_TIMEOUT_MS);
       const cleanup = () => {
         clearTimeout(timeout);
-        this.webExtAPIs.tabs!.onUpdated?.removeListener(listener);
+        this.deps.webExtAPIs.tabs!.onUpdated?.removeListener(listener);
       };
       const listener = (
         updatedTabId: number,
@@ -307,7 +281,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
         cleanup();
         resolve();
       };
-      this.webExtAPIs.tabs!.onUpdated?.addListener(listener);
+      this.deps.webExtAPIs.tabs!.onUpdated?.addListener(listener);
     });
   }
 
@@ -325,14 +299,14 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
           return;
         }
         settled = true;
-        const lastError = this.webExtAPIs.runtime.lastError;
+        const lastError = this.deps.webExtAPIs.runtime.lastError;
         if (lastError) {
           reject(new Error(lastError.message));
           return;
         }
         resolve();
       };
-      const maybePromise = this.webExtAPIs.tabs!.update(
+      const maybePromise = this.deps.webExtAPIs.tabs!.update(
         tabId,
         { url, active: false },
         finish,
@@ -346,7 +320,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     params: NotebookDomRequest,
   ): Promise<KindleImportNotebookDomResponse> {
     return new Promise((resolve, reject) => {
-      this.webExtAPIs.tabs.sendMessage(
+      this.deps.webExtAPIs.tabs.sendMessage(
         params.tabId,
         {
           type: KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
@@ -355,7 +329,7 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
         },
         undefined,
         (message?: KindleImportNotebookDomResponse) => {
-          const runtimeError = this.webExtAPIs.runtime.lastError;
+          const runtimeError = this.deps.webExtAPIs.runtime.lastError;
           if (runtimeError) {
             reject(new Error(runtimeError.message));
             return;

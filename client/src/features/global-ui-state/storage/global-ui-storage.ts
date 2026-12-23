@@ -12,10 +12,10 @@ const UNSAVED_ANNOTATION_SAVES_STORAGE_KEY =
   "memex-unsaved-annotation-saves-v1";
 
 export class GlobalUIStorage implements GlobalUIStorageInterface {
-  constructor(private readonly storage: BrowserStorageArea) {}
+  constructor(private readonly deps: { storage: BrowserStorageArea }) {}
 
   getSaveContentBulkImportProgressCache(): Promise<unknown> {
-    return this.storage
+    return this.deps.storage
       .get(SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY)
       .then(
         (values) => values[SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY] ?? null,
@@ -25,23 +25,25 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
   setSaveContentBulkImportProgressCache(
     value: GlobalUICachedBulkImportProgressState,
   ): Promise<void> {
-    return this.storage.set({
+    return this.deps.storage.set({
       [SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY]: value,
     });
   }
 
   clearSaveContentBulkImportProgressCache(): Promise<void> {
-    return this.storage.remove(SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY);
+    return this.deps.storage.remove(
+      SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY,
+    );
   }
 
   async getAskAiDebugPreference(): Promise<boolean> {
-    const values = await this.storage.get(ASK_AI_DEBUG_STORAGE_KEY);
+    const values = await this.deps.storage.get(ASK_AI_DEBUG_STORAGE_KEY);
     const value = values[ASK_AI_DEBUG_STORAGE_KEY];
     return value === true || value === "true";
   }
 
   getUnsavedAnnotationSaves(): Promise<unknown> {
-    return this.storage
+    return this.deps.storage
       .get(UNSAVED_ANNOTATION_SAVES_STORAGE_KEY)
       .then((values) => values[UNSAVED_ANNOTATION_SAVES_STORAGE_KEY] ?? null);
   }
@@ -49,12 +51,12 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
   setUnsavedAnnotationSaves(
     value: GlobalUIUnsavedAnnotationSavesStorage,
   ): Promise<void> {
-    return this.storage.set({
+    return this.deps.storage.set({
       [UNSAVED_ANNOTATION_SAVES_STORAGE_KEY]: value,
     });
   }
 
   clearUnsavedAnnotationSaves(): Promise<void> {
-    return this.storage.remove(UNSAVED_ANNOTATION_SAVES_STORAGE_KEY);
+    return this.deps.storage.remove(UNSAVED_ANNOTATION_SAVES_STORAGE_KEY);
   }
 }

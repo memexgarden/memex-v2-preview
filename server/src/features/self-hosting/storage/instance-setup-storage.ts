@@ -10,16 +10,16 @@ import {
 import path from "node:path";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { InstanceBackupUpdate } from "@app/common/features/self-hosting/backup-settings";
+import type { InstanceBackupUpdate } from "@app/common/features/self-hosting/utils/backup-settings";
 import {
   parseEnvFile,
   updateEnvironment,
 } from "../../../../launcher/storage-environment.mjs";
-import type { BackendDatabaseClient } from "../../../types/database";
+import type { BackendDatabaseClient } from "../../core/database/database";
 import {
   EMBEDDED_CHUNK_ROLES_BY_TYPE,
   UNEMBEDDED_CHUNK_ROLES,
-} from "../../search/indexing/shared/embedded-chunk-roles";
+} from "../../search/types";
 
 const CHUNK_ROLE_PARAMS = {
   p_skipped_roles: [...UNEMBEDDED_CHUNK_ROLES],
@@ -116,19 +116,23 @@ export class InstanceSetupStorage {
   private readonly operationsDirectory: string;
 
   constructor(
-    private readonly stateRoot: string,
-    private readonly envPath: string | undefined,
-    private readonly database: BackendDatabaseClient,
-    operationsDirectory = path.join(stateRoot, "operations"),
+    private readonly deps: {
+      stateRoot: string;
+      envPath: string | undefined;
+      database: BackendDatabaseClient;
+      operationsDirectory?: string;
+    },
   ) {
+    const { stateRoot } = deps;
     this.markerPath = path.join(stateRoot, "instance-setup.json");
     this.legacyMarkerPath = path.join(stateRoot, ".memex-setup-complete.json");
     this.backupSettingsPath = path.join(stateRoot, "backup-settings.json");
-    this.operationsDirectory = operationsDirectory;
+    this.operationsDirectory =
+      deps.operationsDirectory ?? path.join(stateRoot, "operations");
   }
 
   get canWriteEnvironment(): boolean {
-    return !!this.envPath;
+    return !!this.deps.envPath;
   }
 
   // An install without a marker is older than this step, so it is not pending:
@@ -159,10 +163,10 @@ export class InstanceSetupStorage {
   }
 
   async readEnvironment(): Promise<Record<string, string | undefined>> {
-    if (!this.envPath) {
+    if (!this.deps.envPath) {
       throw new Error("This deployment has no writable env file");
     }
-    return parseEnvFile(await readFile(this.envPath, "utf8"));
+    return parseEnvFile(await readFile(this.deps.envPath, "utf8"));
   }
 
   async hasEnvironmentValue(names: string[]): Promise<boolean> {
@@ -172,20 +176,20 @@ export class InstanceSetupStorage {
 
   // Writes the values and reports whether the file changed.
   async updateEnvironment(values: Record<string, string>): Promise<boolean> {
-    if (!this.envPath) {
+    if (!this.deps.envPath) {
       throw new Error("This deployment has no writable env file");
     }
-    const source = await readFile(this.envPath, "utf8");
+    const source = await readFile(this.deps.envPath, "utf8");
     const updated = updateEnvironment(source, values);
     if (updated === source) return false;
-    await replaceFile(this.envPath, updated);
+    await replaceFile(this.deps.envPath, updated);
     return true;
   }
 
   countUnembeddedContent(includeUnreadPdfs: boolean): Effect.Effect<number> {
     return Effect.gen({ self: this }, function* () {
       const { data, error } = yield* Effect.promise((signal) =>
-        this.database
+        this.deps.database
           .rpc("count_unembedded_content", {
             ...CHUNK_ROLE_PARAMS,
             p_include_unread_pdfs: includeUnreadPdfs,
@@ -201,7 +205,7 @@ export class InstanceSetupStorage {
   queueUnembeddedChunks(limit: number): Effect.Effect<number> {
     return Effect.gen({ self: this }, function* () {
       const { data, error } = yield* Effect.promise(() =>
-        this.database.rpc("queue_unembedded_search_chunks", {
+        this.deps.database.rpc("queue_unembedded_search_chunks", {
           ...CHUNK_ROLE_PARAMS,
           p_limit: limit,
         }),
@@ -215,7 +219,7 @@ export class InstanceSetupStorage {
   queueUnreadPdfPages(): Effect.Effect<number> {
     return Effect.gen({ self: this }, function* () {
       const { data, error } = yield* Effect.promise(() =>
-        this.database.rpc("queue_unread_pdf_pages"),
+        this.deps.database.rpc("queue_unread_pdf_pages"),
       );
       if (error) return yield* Effect.die(error);
       return data;
@@ -272,7 +276,7 @@ export class InstanceSetupStorage {
   readLastBackupCompletedAt(): Effect.Effect<string | null, unknown> {
     return Effect.gen({ self: this }, function* () {
       const last = yield* readJsonEffect<{ completedAt?: string }>(
-        path.join(this.stateRoot, "last-backup.json"),
+        path.join(this.deps.stateRoot, "last-backup.json"),
       );
       return last?.completedAt ?? null;
     });
@@ -281,7 +285,7 @@ export class InstanceSetupStorage {
   /** Newest first; a run that has not finished has no metadata yet. */
   listCompletedBackups(): Effect.Effect<string[], unknown> {
     return Effect.gen({ self: this }, function* () {
-      const directory = path.join(this.stateRoot, "backups");
+      const directory = path.join(this.deps.stateRoot, "backups");
       const entries = yield* Effect.tryPromise({
         try: () => readdir(directory, { withFileTypes: true }),
         catch: (error) => error,
@@ -305,7 +309,7 @@ export class InstanceSetupStorage {
     return Effect.tryPromise({
       try: () =>
         readFile(
-          filename || path.join(this.stateRoot, "backup-recovery-key"),
+          filename || path.join(this.deps.stateRoot, "backup-recovery-key"),
           "utf8",
         ),
       catch: (error) => error,

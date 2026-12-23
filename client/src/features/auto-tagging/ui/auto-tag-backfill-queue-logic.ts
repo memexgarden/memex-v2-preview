@@ -3,8 +3,8 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AutoTaggingBackfillQueueItem } from "@app/common/features/auto-tagging/types";
-import { LatestRequest } from "@/features/cancellation";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 const QUEUE_PAGE_SIZE = 50;
 const QUEUE_REFRESH_INTERVAL_MS = 10_000;

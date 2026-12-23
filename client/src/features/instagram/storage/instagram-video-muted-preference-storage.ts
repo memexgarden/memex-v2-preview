@@ -28,13 +28,15 @@ type WritePreferenceScript = (injection: {
 
 export class InstagramVideoMutedPreferenceStorage implements InstagramVideoMutedPreferenceStorageInterface {
   constructor(
-    private readonly scripting: Pick<typeof chrome.scripting, "executeScript">,
+    private readonly deps: {
+      scripting: Pick<typeof chrome.scripting, "executeScript">;
+    },
   ) {}
 
   async getForTab(tabId: number): Promise<boolean | null> {
     try {
       const [result] = await (
-        this.scripting.executeScript as unknown as ReadPreferenceScript
+        this.deps.scripting.executeScript as unknown as ReadPreferenceScript
       )({
         target: { tabId },
         world: "MAIN",
@@ -56,7 +58,7 @@ export class InstagramVideoMutedPreferenceStorage implements InstagramVideoMuted
 
   async setForTab(tabId: number, muted: boolean): Promise<void> {
     const [result] = await (
-      this.scripting.executeScript as unknown as WritePreferenceScript
+      this.deps.scripting.executeScript as unknown as WritePreferenceScript
     )({
       target: { tabId },
       world: "MAIN",

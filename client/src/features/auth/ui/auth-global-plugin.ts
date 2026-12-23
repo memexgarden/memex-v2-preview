@@ -1,6 +1,6 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import { LatestRequest } from "@app/common/features/cancellation/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import { createReader } from "@/features/core/logic/global-reader";
 import type { App } from "@/features/core/types";

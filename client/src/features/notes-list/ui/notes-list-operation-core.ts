@@ -1,0 +1,53 @@
+import type { TaskName } from "@app/common/features/core/logic/logic";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
+import type { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import type { TaskQueue } from "@/features/core/utils/tasks";
+import type {
+  NotesListDependencies,
+  NotesListProps,
+  NotesListState,
+} from "../utils/logic-types";
+
+/** The latest requests of the notes list; a new one cancels the last one. */
+export interface NotesListRequests {
+  notes: LatestRequest;
+  sharedSources: LatestRequest;
+  selectedSource: LatestRequest;
+  reload: LatestRequest;
+}
+
+/**
+ * The parts of NotesListLogic that its operation functions use. The Logic
+ * owns the state; each function takes only the members that it needs.
+ */
+export interface NotesListOperationCore {
+  deps: NotesListDependencies;
+  getSignal: () => AbortSignal;
+  getState: () => NotesListState;
+  setState: (state: Partial<NotesListState>) => void;
+  getInputs: () => NotesListProps;
+  executeTask: (
+    name: TaskName<NotesListState>,
+    task: () => Promise<void>,
+  ) => Promise<void>;
+  resolveContentEntity: (id: string) => ContentEntity | null;
+  getSelectedSharedResourceId: () => string | undefined;
+  getSelectedSharedNoteSource: () => SharedNoteSourceListItem | undefined;
+  getWritableSelectedSharedResourceId: () => string | undefined;
+  getSelectedReferenceCacheKey: () => string;
+  setEditMode: (id: string, mode: "edit" | "view") => void;
+  getResolvedContentEntityId: () => string;
+  isCurrentContentEntityAnnotation: () => boolean;
+  getPublicTokenForNotesLoad: () => string | null | undefined;
+  hasCachedSelectedSharedNotes: (sharedResourceId: string) => boolean;
+  requests: NotesListRequests;
+  /** The public token whose newest shared source was selected. */
+  sharedSourceSelection: { initializedPublicToken: string | null };
+  /** The author sets whose profiles are loaded or loading. */
+  requestedAuthorProfileKeys: Set<string>;
+  /** Runs one notes export after the other. */
+  exportQueue: TaskQueue;
+  /** The timer that hides the copy feedback of the notes export. */
+  exportFeedback: { timeout: ReturnType<typeof setTimeout> | null };
+}

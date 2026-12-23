@@ -1,14 +1,14 @@
 import { getOverlayContentTitle } from "../../utils/dashboard-overlay-meta";
-import { resolveContentEntityByAnyId } from "@/ui-scripts/content-entity-cache";
+import { resolveContentEntityByAnyId } from "@/features/core/utils/content-entity-cache";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type {
   AccountMenuVariant,
   useUICapabilities,
-} from "@/ui-scripts/ui-capabilities";
-import type { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
+} from "@/features/core/live/ui/ui-capabilities";
+import type { getDashboardLoadBenchmark } from "@/features/core/utils/dashboard-load-benchmark";
 import type { DashboardInnerProps } from "../../types";
-import type { ColumnType } from "../dashboard-logic";
+import type { ColumnType } from "../../utils/dashboard-persisted-layout";
 import { DashboardBootLogic } from "../dashboard-boot-logic";
 
 export type DashboardBootEffectsParams = {

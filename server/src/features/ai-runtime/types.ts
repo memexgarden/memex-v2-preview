@@ -1,12 +1,14 @@
 import type {
   AiExecutionInstructionProfile,
   AiExecutionResultContract,
+  AiRuntimeTaskKind,
+  AiRuntimeToolPolicy,
+} from "@app/common/features/ai-runtime/services/types";
+import type {
   AiRuntimeJsonObject,
   AiRuntimeProvider,
   AiRuntimeSourcePacket,
-  AiRuntimeTaskKind,
-  AiRuntimeToolPolicy,
-} from "@app/common/features/ai-runtime";
+} from "@app/common/features/ai-runtime/types";
 
 export interface ProviderRuntimeTaskInput {
   userId: string;

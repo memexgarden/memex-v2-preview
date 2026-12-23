@@ -1,20 +1,8 @@
 import type { ScaledSize } from "react-native";
-
-interface NativeWindowDimensions {
-  width: number;
-  height: number;
-  scale: number;
-  fontScale: number;
-}
-
-export interface NativeHostEnvironmentServiceInterface {
-  isNativeDesktopHost(): boolean;
-  isNativeTabletHost(): boolean;
-  getWindowDimensions(): NativeWindowDimensions;
-  subscribeToWindowDimensions(
-    listener: (dimensions: NativeWindowDimensions) => void,
-  ): () => void;
-}
+import type {
+  NativeHostEnvironmentServiceInterface,
+  NativeWindowDimensions,
+} from "./types";
 
 export interface NativeHostEnvironmentServiceDependencies {
   platform: "ios" | "android";

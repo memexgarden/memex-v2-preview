@@ -11,7 +11,7 @@ interface FileDragEvent {
   stopPropagation(): void;
 }
 
-export interface DashboardFileDropInputs {
+interface DashboardFileDropInputs {
   events: DashboardInnerProps["events"];
   kindleClippingsTool: DashboardInnerProps["bgModules"]["kindleClippingsTool"];
   getIsFileDragActive: () => boolean;

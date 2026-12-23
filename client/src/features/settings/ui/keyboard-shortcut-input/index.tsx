@@ -1,4 +1,4 @@
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { Button } from "@/features/core/ui/coss/button";
 import { Kbd } from "@/features/core/ui/coss/kbd";
 import { cn } from "@/features/core/ui/coss/lib/utils";

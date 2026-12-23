@@ -3,7 +3,7 @@ import type { LinkedInContentEntity } from "@app/common/features/page-interactio
 import type {
   SaveContentInput,
   SaveContentOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 
 export class LinkedInLogic extends Logic<
   Record<string, never>,

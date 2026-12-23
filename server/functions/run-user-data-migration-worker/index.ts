@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resolveFunctionsEndpoint } from "@app/common/features/cloud-functions/services/function-endpoint.ts";
+import { resolveFunctionsEndpoint } from "@app/common/features/core/utils/instance/function-endpoint.ts";
 import {
   createFunctionHandler,
   getServiceRoleKey,

@@ -1,8 +1,7 @@
 import { SearchComponent } from "@/features/search/ui/search-container";
-import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/open-search-result";
-import { AgentChatView } from "@/features/agent-chat/ui";
-import { ContentViewerPage } from "@/features/content-viewer/ui/page";
-import { SharedViewWelcome } from "@/features/views/shared-view-welcome";
+import { OpenSearchResultSurfaceContext } from "@/features/search/ui/search-container/types";
+import { AppContentViewerPage } from "@/features/app-runtime/ui/content-viewer-page";
+import { SharedViewWelcome } from "@/features/views/ui/shared-view-welcome";
 import {
   SharedResourcePage,
   type SharedResourcePageProps,
@@ -30,8 +29,7 @@ export default function SharedResourcePageRoute(
     <SharedResourcePage
       {...props}
       SearchComponent={SearchComponent}
-      AgentChatView={AgentChatView}
-      ContentViewerPage={ContentViewerPage}
+      ContentViewerPage={AppContentViewerPage}
       SharedViewWelcome={SharedViewWelcome}
       SharedResultSurface={SharedResultSurface}
     />

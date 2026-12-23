@@ -1,23 +1,26 @@
 import { Effect } from "effect";
 import { z } from "zod";
+import { Logic } from "@app/common/features/core/logic/logic";
 import {
   isConnectInstanceRequest,
   MEMEX_SERVICES_MARKUP,
+} from "@app/common/features/core/utils/instance/memex-services-contracts";
+import {
   MEMEX_SERVICES_MIN_BALANCE_MICROS,
-  MEMEX_SERVICES_OPENROUTER_PATHS,
   type ConnectSelfHostedInstanceInput,
   type MemexServicesAccount,
+  MEMEX_SERVICES_OPENROUTER_PATHS,
   type MemexServicesEmbeddingInput,
   type MemexServicesOpenRouterPath,
   type MemexServicesOpenRouterResponse,
-} from "@app/common/features/memex-services/contracts";
+} from "@app/common/features/memex-services/types";
 import { USD_MICROS_PER_USD } from "@app/common/features/usage-pricing/types";
 import type { FetchedSocialContent } from "@app/common/features/content-api/types";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/save-insufficient-credits-error";
-import type { ContentBillingWorkflow } from "../../../functions/types";
-import type { EmbeddingResponse } from "../../open-router/services/embedding-request";
-import { MemexServicesError } from "../errors";
-import type { MemexServicesStorage } from "../storage/memex-services-storage";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
+import type { ContentBillingWorkflow } from "../../core/handlers/types";
+import type { MemexServicesStorageInterface } from "../storage/types";
+import { MemexServicesError, type MemexServicesCaller } from "../types";
+import type { EmbeddingResponse } from "../../open-router/types";
 
 // One request costs Memex money before it is charged, so its size has a limit.
 // Indexing sends one text or image per request, a search a few short texts.
@@ -73,7 +76,7 @@ type Dependencies = {
   selfHosted: boolean;
   storage: {
     memexServices: Pick<
-      MemexServicesStorage,
+      MemexServicesStorageInterface,
       "connect" | "resolveUserId" | "disconnect"
     >;
   };
@@ -95,11 +98,6 @@ type Dependencies = {
   ) => Effect.Effect<FetchedSocialContent, unknown>;
 };
 
-/** Who asks: a connected instance by its token, or an account by the API key that the function wrapper resolved. */
-export type MemexServicesCaller =
-  | { kind: "instance-token"; token: string | null }
-  | { kind: "api-key"; userId: string | null };
-
 function sha256Hex(value: string): Effect.Effect<string, unknown> {
   return Effect.tryPromise({
     try: async () => {
@@ -116,8 +114,13 @@ function sha256Hex(value: string): Effect.Effect<string, unknown> {
 }
 
 /** The memex.garden side of Memex services. */
-export class MemexServicesLogic {
-  constructor(private readonly deps: Dependencies) {}
+export class MemexServicesLogic extends Logic<
+  Dependencies,
+  Record<string, never>
+> {
+  constructor(deps: Dependencies) {
+    super({ deps, initialState: {} });
+  }
 
   private assertHosted(): Effect.Effect<void, Error> {
     if (this.deps.selfHosted) {

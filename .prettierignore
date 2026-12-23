@@ -148,6 +148,6 @@ testing/performance.project.baseline.json
 # names are SHA-256 hashes of the content.
 server/database/seed/object-storage/
 **/testing/**/*.html
-client/src/features/content-viewer/backends/web/demo-pages/
+client/src/features/content-viewer/utils/demo-pages/
 # Already over the staged file-size limit; formatting its code samples makes it larger.
 testing/e2e/README.md

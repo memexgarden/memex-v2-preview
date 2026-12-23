@@ -3,8 +3,8 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import { SidebarTriggerLogic } from "./sidebar-trigger-logic";
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import Icon from "@/features/icons/icon";
-import { CommentIcon, HeartIcon, UsersIcon } from "@/features/icons";
+import Icon from "@/features/core/ui/components/icon";
+import { CommentIcon, HeartIcon, UsersIcon } from "@/features/icons/ui";
 
 export function SidebarTrigger({
   triggerPosition,

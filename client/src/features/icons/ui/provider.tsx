@@ -1,6 +1,9 @@
 import { useContext, useSyncExternalStore } from "react";
 import { IconsContext } from "@/features/core/ui/icons-context";
-import { getLazyIconSources, getLazyIconsView } from "../lazy-icon-sources";
+import {
+  getLazyIconSources,
+  getLazyIconsView,
+} from "../utils/lazy-icon-sources";
 
 export { IconsContext } from "@/features/core/ui/icons-context";
 

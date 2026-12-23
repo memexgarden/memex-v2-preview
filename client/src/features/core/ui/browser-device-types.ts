@@ -1,6 +1,5 @@
 export type {
   BrowserDeviceInfo,
   BrowserOrientation,
-  NativeMobileDeviceType,
   PointerInputType,
-} from "./device-info";
+} from "../utils/device-info";

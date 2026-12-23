@@ -2,7 +2,7 @@ import type {
   ContentScriptHotReloadControls,
   ContentScriptUiMountContext,
   MountedInPageUi,
-} from "./content-script-shared";
+} from "./content-script-ui-types";
 import {
   CONTENT_SCRIPT_HOT_UI_BUNDLE_FILE,
   CONTENT_SCRIPT_HOT_UI_POLL_INTERVAL_MS,

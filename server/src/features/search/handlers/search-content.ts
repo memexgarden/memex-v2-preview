@@ -1,0 +1,36 @@
+import type {
+  FunctionHandlerDeps,
+  FunctionHandlerOptions,
+  SearchRequest,
+} from "../../core/handlers/types";
+import { agentRuntimeServiceAuth } from "../../core/handlers/agent-runtime-service-auth";
+import type {
+  SearchContentApiInput,
+  SearchContentApiOutput,
+} from "../logic/types";
+
+export type { SearchContentApiInput, SearchContentApiOutput };
+
+export async function searchContentApi(
+  input: SearchContentApiInput,
+  deps: Pick<FunctionHandlerDeps, "searchWorkflow"> & SearchRequest,
+): Promise<SearchContentApiOutput> {
+  return deps.searchWorkflow.searchContentApi(input, {
+    request: deps.request,
+    userId: deps.userId,
+    authClaims: deps.authClaims,
+    getApiUrl: deps.getApiUrl,
+    getPublishableKey: deps.getPublishableKey,
+    isServiceRequest: deps.isServiceRequest,
+    fixtureBundleId: deps.fixtureBundleId,
+    invokeFunction: deps.invokeFunction,
+    invokeRegisteredFunction: deps.invokeRegisteredFunction,
+    backgroundTaskTracker: deps.backgroundTaskTracker,
+  });
+}
+
+export const searchContentApiOptions: FunctionHandlerOptions = {
+  demoAccess: "read",
+  anonymousAccessAllowed: true,
+  serviceAuth: agentRuntimeServiceAuth,
+};

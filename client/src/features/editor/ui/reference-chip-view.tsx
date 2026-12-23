@@ -18,7 +18,7 @@ import {
   QuoteIcon,
   ScrollTextIcon,
   UserIcon,
-} from "@/features/icons";
+} from "@/features/icons/ui";
 
 export type MemexReferenceChipKind =
   | "page"

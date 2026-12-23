@@ -11,26 +11,26 @@ Use this guide when you want to add support for a new content type in the viewer
 The viewer has three layers:
 
 - `client/src/features/content-viewer/ui/page.tsx` is the generic shell.
-- `client/src/features/content-viewer/registry.ts` chooses the backend.
-- `client/src/features/content-viewer/backends/<name>/` contains the backend implementation.
+- `client/src/features/content-viewer/utils/registry.ts` chooses the backend.
+- `client/src/features/content-viewer/utils/<name>-backend.ts` describes a backend, `utils/<name>-resolve.ts` loads its document and `ui/<name>-renderer.tsx` renders it.
 
 The shell stays generic. It resolves a backend, asks it to load a document, and renders the backend's `DocumentRenderer`.
 
 ## Add a backend
 
-1. Create `client/src/features/content-viewer/backends/<name>/resolve.ts`.
+1. Create `client/src/features/content-viewer/utils/<name>-resolve.ts`.
    - Load or resolve the document for the content type.
    - Return `{ entity, sourceUrl, document }`.
    - Keep backend-specific loading, extraction, and persistence here.
-2. Create `client/src/features/content-viewer/backends/<name>/renderer.tsx`.
+2. Create `client/src/features/content-viewer/ui/<name>-renderer.tsx`.
    - Accept `ViewerBackendRenderProps`.
    - Render the resolved document.
    - Call `onDocumentRendered()` when the document is ready for highlight scrolling.
-3. Create `client/src/features/content-viewer/backends/<name>/index.ts`.
+3. Create `client/src/features/content-viewer/utils/<name>-backend.ts`.
    - Export a `ViewerBackend`.
    - Set `key`, `supportedContentTypes`, `capabilities`, `matches`, `resolveDocument`, and `DocumentRenderer`.
    - Mark one backend `isFallback: true` if it should handle broad default cases.
-4. Register the backend in `client/src/features/content-viewer/registry.ts`.
+4. Register the backend in `client/src/features/content-viewer/utils/registry.ts`.
    - Put more specific matches before fallback matches.
    - Keep the registry ordered so the first explicit match wins.
 5. Add the tests that the change's risk calls for.

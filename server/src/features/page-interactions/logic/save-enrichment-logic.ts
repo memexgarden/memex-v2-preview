@@ -1,37 +1,26 @@
-import type {
-  FunctionHandlerDeps,
-  PageInteractionsRuntimeWorkflow,
-} from "../../../functions/types";
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import type { SaveContentProvider } from "@app/common/features/page-interactions/cloud-functions/types";
-import type { invokeEnrichContentFunction } from "../utils/invoke-enrich-content-function";
+import type { SaveContentProvider } from "@app/common/features/page-interactions/handlers/types";
 import { waitForContentEntityVisibility } from "../utils/wait-for-content-entity-visibility";
+import type { SaveIndexingRuntime, SaveEnrichmentRuntime } from "./types";
 
-type IndexingRuntime = {
-  userId: FunctionHandlerDeps["userId"];
-  backgroundTaskTracker: FunctionHandlerDeps["backgroundTaskTracker"];
-  indexContent: (
-    payload: Parameters<PageInteractionsRuntimeWorkflow["indexContent"]>[0],
-  ) => ReturnType<PageInteractionsRuntimeWorkflow["indexContent"]>;
+type SaveEnrichmentLogicDeps = {
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  services: Pick<FunctionHandlerDeps["services"], "logger">;
+  getWaitUntil: FunctionHandlerDeps["services"]["edgeRuntime"]["getWaitUntil"];
 };
 
-type EnrichmentRuntime = IndexingRuntime & {
-  invokeEnrich: (
-    params: Omit<Parameters<typeof invokeEnrichContentFunction>[0], "deps">,
-  ) => ReturnType<typeof invokeEnrichContentFunction>;
-};
-
-export class SaveEnrichmentLogic {
-  constructor(
-    private readonly deps: {
-      storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-      services: Pick<FunctionHandlerDeps["services"], "logger">;
-      getWaitUntil: FunctionHandlerDeps["services"]["edgeRuntime"]["getWaitUntil"];
-    },
-  ) {}
+export class SaveEnrichmentLogic extends Logic<
+  SaveEnrichmentLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: SaveEnrichmentLogicDeps) {
+    super({ deps, initialState: {} });
+  }
 
   scheduleEnrichContentInvocation(params: {
-    runtime: EnrichmentRuntime;
+    runtime: SaveEnrichmentRuntime;
     contentEntityId: string;
     contentType: string;
     reason: "insert" | "update";
@@ -102,7 +91,7 @@ export class SaveEnrichmentLogic {
   }
 
   scheduleDirectIndexContentInvocation(params: {
-    runtime: IndexingRuntime;
+    runtime: SaveIndexingRuntime;
     contentEntityId: string;
     contentType: string;
     force?: boolean;
@@ -131,7 +120,7 @@ export class SaveEnrichmentLogic {
   }
 
   private async triggerDirectIndexContentInvocation(params: {
-    runtime: IndexingRuntime;
+    runtime: SaveIndexingRuntime;
     contentEntityId: string;
     contentType: string;
     force?: boolean;

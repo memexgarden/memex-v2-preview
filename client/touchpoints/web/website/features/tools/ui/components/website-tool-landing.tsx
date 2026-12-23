@@ -9,7 +9,7 @@ import { Alert } from "@/features/core/ui/coss/alert";
 import type { FC } from "react";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { WebsiteToolLandingLogic } from "./website-tool-landing-logic";
-import { GlobeIcon } from "@/features/icons";
+import { GlobeIcon } from "@/features/icons/ui";
 
 export const WebsiteToolLanding: FC = () => {
   const runtimeWindow = typeof window === "undefined" ? undefined : window;

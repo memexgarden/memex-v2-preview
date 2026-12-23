@@ -14,12 +14,12 @@ import { useOverlay } from "../overlay";
 import { LazyTooltip } from "../lazy-tooltip";
 import type { Placement } from "../overlay";
 
-import type { PublicUserProfile } from "../../../../../../../common/src/features/users/cloud-functions/types";
+import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useUIContext } from "@/ui-scripts/context-provider";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import { UserProfileIdentityLogic } from "./logic";
 
-export type UserProfileIdentityComponent = "avatar" | "displayName";
+type UserProfileIdentityComponent = "avatar" | "displayName";
 
 export interface AvatarProps extends React.HTMLAttributes<HTMLSpanElement> {
   render?: React.ComponentProps<typeof StockAvatar>["render"];

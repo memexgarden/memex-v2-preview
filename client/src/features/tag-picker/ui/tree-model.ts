@@ -3,7 +3,7 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
-import { getSpecialTagTypeFromTag } from "@app/common/features/page-interactions/types";
+import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
 import type { ViewListItem } from "@app/common/features/views/types";
 import { collectPositiveViewExpressionTagIds } from "@app/common/features/views/types";
 import type {
@@ -12,7 +12,7 @@ import type {
   TagPickerLogicDependencies,
   TagPickerTreeNode,
   TagPickerTagEntity,
-} from "./tag-picker-logic";
+} from "./tag-picker-logic-types";
 
 export const TAG_PICKER_RECENT_TAG_LIMIT = 50;
 
@@ -351,7 +351,7 @@ export function isSelectableTagEntity(tag: TagPickerTagEntity): boolean {
   );
 }
 
-export function getRawAvailableTagFolders(
+function getRawAvailableTagFolders(
   snapshot: TagPickerLibrarySnapshot,
 ): Record<string, LibraryResourceSnapshot["tagFolders"][number]> {
   const resourceFolders = snapshot.props.libraryResources?.tagFolders;
@@ -367,7 +367,7 @@ export function getRawAvailableTagFolders(
   }, {});
 }
 
-export function getNamedEntitiesFolderIds(
+function getNamedEntitiesFolderIds(
   tagFolders: Record<string, LibraryResourceSnapshot["tagFolders"][number]>,
   snapshot: TagPickerLibrarySnapshot,
 ): Set<string> {
@@ -384,7 +384,7 @@ export function getNamedEntitiesFolderIds(
   );
 }
 
-export function filterNamedEntitiesTags(
+function filterNamedEntitiesTags(
   tagEntities: Record<string, TagPickerTagEntity>,
   namedEntitiesFolderIds: Set<string>,
 ): Record<string, TagPickerTagEntity> {
@@ -462,7 +462,7 @@ export function getSelectedTagIds(
   return selectedTagIds;
 }
 
-export function getCurrentContentEntity(
+function getCurrentContentEntity(
   snapshot: TagPickerRenderSnapshot,
 ): ContentEntity | undefined {
   const capability = snapshot.props.contentEntityCache;
@@ -476,7 +476,7 @@ export function getCurrentContentEntity(
     : undefined;
 }
 
-export function resolveContentEntityByAnyId(
+function resolveContentEntityByAnyId(
   id: string,
   snapshot: TagPickerRenderSnapshot,
 ) {

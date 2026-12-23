@@ -5,7 +5,7 @@ import type {
   MemexPerformanceSettingDefinition,
   MemexPerformanceSettingValue,
   MemexPerformanceSettingsDocument,
-} from "@app/common/features/self-hosting/performance";
+} from "@app/common/features/self-hosting/utils/performance";
 
 export function buildValuesFromPreset(
   catalogue: MemexPerformanceCatalogue,

@@ -1,1 +1,1 @@
-export * from "@app/common/features/entitlements/mobile-restore-purchase-bridge";
+export * from "@app/common/features/entitlements/utils/mobile-restore-purchase-bridge";

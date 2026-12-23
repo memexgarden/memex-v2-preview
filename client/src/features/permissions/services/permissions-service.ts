@@ -1,12 +1,12 @@
-import type { CommonClientServiceDeps } from "@/services/types";
+import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
 import type { PermissionsServiceInterface } from "./types";
 
-export interface Deps extends CommonClientServiceDeps {
+interface Deps extends CommonClientServiceDeps {
   webExtAPIs: typeof chrome;
 }
 
 export class PermissionsService implements PermissionsServiceInterface {
-  constructor(private deps: Deps) {}
+  constructor(private readonly deps: Deps) {}
 
   async hasFullPageAccess(): Promise<boolean> {
     return this.deps.webExtAPIs.permissions.contains({

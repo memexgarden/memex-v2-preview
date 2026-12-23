@@ -1,245 +1,53 @@
-export type { ViewsCreateDraft, ViewsRouteOpenRequest } from "../types";
-import type {
-  TaskName,
-  TaskState,
-} from "@app/common/features/core/logic/logic";
-import { TaskQueue } from "@/utils/tasks";
+export type { ViewsCreateDraft } from "../types";
+import type { TaskName } from "@app/common/features/core/logic/logic";
+import { TaskQueue } from "@/features/core/utils/tasks";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { ConfirmationDialogLogic } from "@/features/core/ui/components/confirmation-dialog";
-import type { GlobalUIReader } from "@/features/global-ui-state/types";
-import type { ViewsReader } from "../types";
-import type { ExtUIContextType } from "@/ui-scripts/types";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import type {
-  ViewEntity,
-  ViewAiFilterDefinition,
   ListViewsOutput,
-  ViewExpression,
   ViewListItem,
-  ViewScopeV1,
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
-import { collectViewExpressionAiFilterIds } from "@app/common/features/views/types";
-import type { TagEntity } from "@app/common/features/page-interactions/types";
-import type { PersistedContentEntityType } from "@app/common/features/page-interactions/content-entity-types";
-import type { PublicUserProfile } from "@app/common/features/users/cloud-functions/types";
-import type {
-  SharedResourceAccessMode,
-  SharedSearchScopeDefinition,
-} from "@app/common/features/sharing/types";
-import { copyTextToClipboard } from "@/utils/clipboard";
-import { buildSharedViewPath } from "@app/common/features/sharing/shared-link-url";
-import { getMemexUrl } from "@/utils/memex-url-utils";
+import type { SharedSearchScopeDefinition } from "@app/common/features/sharing/types";
+import { copyTextToClipboard } from "@/features/core/utils/clipboard";
+import { buildSharedViewPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
+import type { RuleExpression } from "@/features/core/ui/components/rules-designer/expression";
+import type { ViewsCreateDraft } from "../types";
 import {
-  findIncompleteRuleCondition,
-  type RuleExpression,
-} from "@/features/core/ui/components/rules-designer/expression";
-import type { ViewsCreateDraft, ViewsRouteOpenRequest } from "../types";
+  getInitialViewsRouteState,
+  type ViewsRouteDependencies,
+  type ViewsRouteInputs,
+  type ViewsRouteState,
+} from "../utils/views-route-state";
+import {
+  getAiFilterHydrationError,
+  viewScopeToSharedDefinition,
+} from "../utils/view-scope";
+import {
+  buildViewInviteUrl,
+  getListViewPublicProfiles,
+  normalizeErrorMessage,
+} from "../utils/views-route-format";
 import {
   rulesFromCreateDraft,
-  rulesToViewExpression,
   viewExpressionToRules,
 } from "./view-rules-draft";
-
-export type { ViewsRouteOperator, ViewsRouteViewActionRequest } from "../types";
-
-export interface ViewsRouteState {
-  loadState: TaskState;
-  loadError: string | null;
-  deleteViewState: TaskState;
-  deleteViewError: string | null;
-  deleteSharedViewLinkState: TaskState;
-  deleteSharedViewLinkError: string | null;
-  sharingIdentityState: TaskState;
-  sharingIdentityError: string | null;
-  copySharedLinkState: TaskState;
-  copySharedLinkError: string | null;
-  views: ViewListItem[];
-  isCreateModalOpen: boolean;
-  createState: TaskState;
-  createError: string | null;
-  createInitialSnapshot: string | null;
-  titleDraft: string;
-  descriptionDraft: string;
-  faviconDraft: string;
-  rulesExpression: RuleExpression | null;
-  /** The parse error of the rule text field, which blocks saving. */
-  rulesTextError: string | null;
-  editingViewId: string | null;
-  deletingViewId: string | null;
-  isShareModalOpen: boolean;
-  sharingViewId: string | null;
-  shareAccessMode: Extract<
-    SharedResourceAccessMode,
-    "public_link" | "public_link_contribute"
-  >;
-  shareUrl?: string;
-  shareCreationState: TaskState;
-  shareCreationError: string | null;
-  isSharingViewPublic: boolean;
-  sharePublicAccessState: TaskState;
-  sharePublicAccessError: string | null;
-  deletingSharedViewLinkId: string | null;
-  copiedSharedViewLinkId: string | null;
-  isShareDisplayNameGateOpen: boolean;
-  faviconPickerTarget: HTMLElement | null;
-}
-
-export type ViewsRouteDependencies = Pick<
-  ExtUIContextType,
-  "services" | "bgModules" | "storage"
-> & {
-  globalReader: Pick<
-    GlobalUIReader,
-    "state" | "cachePublicUserProfiles" | "cachePublicUserProfile"
-  > &
-    Partial<Pick<GlobalUIReader, "hydrateCurrentUserPublicProfile">>;
-  viewsReader: ViewsReader;
-  events: Pick<ExtUIContextType["events"], "emitDetached">;
-};
-
-export interface ViewsRouteInputs {
-  openRequest?: ViewsRouteOpenRequest | null;
-  onOpenRequestHandled?: (request: ViewsRouteOpenRequest) => void;
-}
-
-const DEFAULT_SCOPE: ViewScopeV1 = {
-  version: 1,
-  expression: {
-    type: "contentType",
-    contentType: "web",
-  },
-  defaults: {
-    sortBy: "date-desc",
-  },
-};
-
-function normalizeErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong";
-}
-
-function dateTimeLocalToTimestamp(value: string): number | undefined {
-  if (!value.trim()) {
-    return undefined;
-  }
-
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp) ? timestamp : undefined;
-}
-
-function getListViewPublicProfiles(
-  output: ListViewsOutput,
-): PublicUserProfile[] {
-  const profilesByUserId = new Map<string, PublicUserProfile>();
-
-  for (const view of output.views) {
-    if (view.ownerProfile) {
-      profilesByUserId.set(view.ownerProfile.userId, view.ownerProfile);
-    }
-    for (const grant of view.sharing?.grants ?? []) {
-      if (grant.profile) {
-        profilesByUserId.set(grant.profile.userId, grant.profile);
-      }
-    }
-    for (const link of view.sharing?.links ?? []) {
-      for (const grant of link.grants) {
-        if (grant.profile) {
-          profilesByUserId.set(grant.profile.userId, grant.profile);
-        }
-      }
-    }
-  }
-
-  return [...profilesByUserId.values()];
-}
-
-function getAiFilterHydrationError(view: ViewListItem): string | null {
-  const referencedIds = collectViewExpressionAiFilterIds(view.scope.expression);
-  const aiFilters = view.aiFilters ?? [];
-  const definitionIds = aiFilters.map((definition) => definition.id);
-  if (new Set(definitionIds).size !== definitionIds.length) {
-    return "This view has duplicate AI filter definitions. Remove and re-add the affected AI rule before saving.";
-  }
-  if (referencedIds.some((id) => !id.trim())) {
-    return "This view has an AI rule with a missing reference. Remove and re-add that AI rule before saving.";
-  }
-  if (new Set(referencedIds).size !== referencedIds.length) {
-    return "This view references the same AI filter more than once. Remove the duplicate AI rule before saving.";
-  }
-
-  const definitionById = new Map(
-    aiFilters.map((definition) => [definition.id, definition]),
-  );
-  const missingId = referencedIds.find((id) => !definitionById.has(id));
-  if (missingId) {
-    return `AI filter "${missingId}" is missing its definition. Remove and re-add that AI rule before saving.`;
-  }
-  const blankPromptId = referencedIds.find(
-    (id) => !definitionById.get(id)?.prompt.trim(),
-  );
-  if (blankPromptId) {
-    return `AI filter "${blankPromptId}" has a blank prompt. Enter a prompt or remove the AI rule before saving.`;
-  }
-  return null;
-}
-
-export function viewScopeToSharedDefinition(
-  scope: ViewScopeV1,
-): SharedSearchScopeDefinition {
-  const definition: SharedSearchScopeDefinition = {
-    sortBy: scope.defaults?.sortBy,
-  };
-
-  const tagIds = new Set<string>();
-  const contentTypes = new Set<PersistedContentEntityType>();
-
-  const visit = (node: ViewExpression) => {
-    if (node.type === "query") {
-      definition.query = definition.query
-        ? `${definition.query} ${node.text}`
-        : node.text;
-      return;
-    }
-    if (node.type === "tag") {
-      tagIds.add(node.tagId);
-      return;
-    }
-    if (node.type === "contentType") {
-      contentTypes.add(node.contentType);
-      return;
-    }
-    if (node.type === "time") {
-      definition.timeRange = {
-        start: node.start,
-        end: node.end,
-      };
-      return;
-    }
-    if (node.type === "library" || node.type === "aiFilter") {
-      return;
-    }
-    if (node.type === "not") {
-      return;
-    }
-    node.children.forEach(visit);
-  };
-
-  visit(scope.expression);
-
-  if (tagIds.size > 0) {
-    definition.tag_ids = [...tagIds];
-  }
-  if (contentTypes.size > 0) {
-    definition.contentTypes = [...contentTypes];
-  }
-
-  return definition;
-}
+import type { ViewsRouteOperationCore } from "./views-route-operation-core";
+import {
+  createViewShareLink,
+  createViewShareLinkWithDisplayNameGate,
+} from "./views-route-share-link";
+import {
+  deleteViewsRouteView,
+  saveViewsRouteEditor,
+} from "./views-route-view-saves";
 
 export class ViewsRouteLogic extends Logic<
   ViewsRouteDependencies & { initialInputs?: ViewsRouteInputs },
   ViewsRouteState,
   never,
-  { confirmation: ConfirmationDialogLogic }
+  { confirmation: ConfirmationDialogPlugin }
 > {
   private readonly loadQueue = new TaskQueue();
   private readonly mutationQueue = new TaskQueue();
@@ -259,51 +67,31 @@ export class ViewsRouteLogic extends Logic<
   private copiedSharedViewLinkResetTimeout: ReturnType<
     typeof setTimeout
   > | null = null;
+  /** What the operation functions in `ui/` read and write through. */
+  private readonly operations: ViewsRouteOperationCore = {
+    deps: this.deps,
+    getSignal: () => this.signal,
+    getState: () => this.state,
+    setState: (updates) => this.setState(updates),
+    executeTask: (name, task) => this.executeTask(name, task),
+    runQueuedMutation: (name, task) => this.runQueuedMutation(name, task),
+    confirm: (message) => this.plugins.confirmation.request(message),
+    loadViews: (options) => this.loadViews(options),
+    discardCreateModal: () => this.discardCreateModal(),
+    handleOpenViewActionRequest: () => this.handleOpenViewActionRequest(),
+    getShareModalGeneration: () => this.shareModalGeneration,
+    getSharingView: () => this.getSharingView(),
+    markSharedViewLinkCopied: (linkId) => this.markSharedViewLinkCopied(linkId),
+  };
 
   constructor(
     deps: ViewsRouteDependencies & { initialInputs?: ViewsRouteInputs },
   ) {
     super({
       deps,
-      initialState: {
-        loadState: "pristine",
-        loadError: null,
-        deleteViewState: "pristine",
-        deleteViewError: null,
-        deleteSharedViewLinkState: "pristine",
-        deleteSharedViewLinkError: null,
-        sharingIdentityState: "pristine",
-        sharingIdentityError: null,
-        copySharedLinkState: "pristine",
-        copySharedLinkError: null,
-        views: [],
-        isCreateModalOpen: false,
-        createState: "pristine",
-        createError: null,
-        createInitialSnapshot: null,
-        titleDraft: "",
-        descriptionDraft: "",
-        faviconDraft: "",
-        rulesExpression: null,
-        rulesTextError: null,
-        editingViewId: null,
-        deletingViewId: null,
-        isShareModalOpen: false,
-        sharingViewId: null,
-        shareAccessMode: "public_link",
-        shareUrl: undefined,
-        shareCreationState: "pristine",
-        shareCreationError: null,
-        isSharingViewPublic: false,
-        sharePublicAccessState: "pristine",
-        sharePublicAccessError: null,
-        deletingSharedViewLinkId: null,
-        copiedSharedViewLinkId: null,
-        isShareDisplayNameGateOpen: false,
-        faviconPickerTarget: null,
-      },
+      initialState: getInitialViewsRouteState(),
       plugins: {
-        confirmation: () => new ConfirmationDialogLogic({}),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
     });
   }
@@ -551,215 +339,10 @@ export class ViewsRouteLogic extends Logic<
     this.closeFaviconPicker();
   };
 
-  private buildSourceExpression(): ViewExpression | null {
-    return { type: "library" };
-  }
+  createView = () => saveViewsRouteEditor(this.operations);
 
-  private buildScope(rulesExpression: ViewExpression | null): ViewScopeV1 {
-    const sourceExpression = this.buildSourceExpression();
-    const expression =
-      sourceExpression && rulesExpression
-        ? {
-            type: "group" as const,
-            operator: "AND" as const,
-            children: [sourceExpression, rulesExpression],
-          }
-        : (sourceExpression ?? rulesExpression);
-
-    return expression == null
-      ? DEFAULT_SCOPE
-      : {
-          version: 1,
-          expression,
-          defaults: {
-            sortBy: "date-desc",
-          },
-        };
-  }
-
-  private syncSavedViewToLists(
-    view: ViewEntity,
-    options: { placement: "top" | "preserve" },
-  ): void {
-    const existingIndex = this.state.views.findIndex(
-      (candidate) => candidate.id === view.id,
-    );
-    const existingView =
-      existingIndex >= 0 ? this.state.views[existingIndex] : undefined;
-    const listItem: ViewListItem = {
-      ...existingView,
-      ...view,
-      accessRole: existingView?.accessRole ?? "owner",
-      access: existingView?.access ?? {
-        ownerUserId: view.userId,
-        writeUserIds: [],
-        readUserIds: [],
-      },
-      sharing: existingView?.sharing,
-    };
-    const viewsWithoutSavedView = this.state.views.filter(
-      (candidate) => candidate.id !== view.id,
-    );
-    const insertionIndex =
-      options.placement === "preserve" && existingIndex >= 0
-        ? existingIndex
-        : 0;
-    const views = [
-      ...viewsWithoutSavedView.slice(0, insertionIndex),
-      listItem,
-      ...viewsWithoutSavedView.slice(insertionIndex),
-    ];
-
-    this.setState({
-      loadState: "success",
-      views,
-    });
-    this.deps.viewsReader?.setCachedViews?.(views);
-    this.handleOpenViewActionRequest();
-  }
-
-  private syncSharedViewLinkToLists({
-    viewId,
-    link,
-    signal,
-  }: {
-    viewId: string;
-    link: ViewSharingLinkListItem;
-    signal: AbortSignal;
-  }): void {
-    const addLink = (view: ViewListItem): ViewListItem => {
-      if (view.id !== viewId) {
-        return view;
-      }
-
-      const sharing = view.sharing ?? {
-        sharedResourceId: link.sharedResourceId,
-        accessMode: link.accessMode,
-        publicToken: link.publicToken,
-        grants: link.grants,
-        links: [],
-      };
-      const links = [
-        link,
-        ...(sharing.links ?? []).filter(
-          (candidate) => candidate.sharedResourceId !== link.sharedResourceId,
-        ),
-      ];
-
-      return {
-        ...view,
-        sharing: {
-          ...sharing,
-          links,
-        },
-      };
-    };
-
-    const cache = this.deps.viewsReader;
-    const cachedViews =
-      cache?.state.loadState === "success" ? cache.state.views : null;
-    if (cachedViews?.some((view) => view.id === viewId)) {
-      cache.setCachedViews(cachedViews.map(addLink));
-    }
-
-    if (signal.aborted) return;
-    const views = this.state.views.map(addLink);
-    this.setState({ views });
-    if (cachedViews == null) {
-      cache?.setCachedViews(views);
-    }
-  }
-
-  createView = async () => {
-    const title = this.state.titleDraft.trim();
-    if (!title) {
-      this.setState({ createError: "Title is required" });
-      return;
-    }
-
-    const rulesError =
-      (this.state.rulesTextError ? "Fix the rule text before saving." : null) ??
-      findIncompleteRuleCondition(this.state.rulesExpression);
-    if (rulesError) {
-      this.setState({ createState: "error", createError: rulesError });
-      return;
-    }
-    const rules = rulesToViewExpression(this.state.rulesExpression);
-
-    await this.executeTask("create", async () => {
-      try {
-        if (this.state.editingViewId) {
-          const output = await this.deps.bgModules.search.updateView({
-            viewId: this.state.editingViewId,
-            title,
-            description: this.state.descriptionDraft.trim(),
-            favicon: this.state.faviconDraft,
-            scope: this.buildScope(rules.expression),
-            aiFilters: rules.aiFilters,
-          });
-          this.syncSavedViewToLists(output.view, {
-            placement: "preserve",
-          });
-        } else {
-          const output = await this.deps.bgModules.search.createView({
-            title,
-            description: this.state.descriptionDraft.trim(),
-            favicon: this.state.faviconDraft,
-            scope: this.buildScope(rules.expression),
-            aiFilters: rules.aiFilters,
-          });
-          this.syncSavedViewToLists(output.view, { placement: "top" });
-        }
-        this.setState({
-          isCreateModalOpen: false,
-          createError: null,
-          createInitialSnapshot: null,
-          editingViewId: null,
-          titleDraft: "",
-          descriptionDraft: "",
-          faviconDraft: "",
-          rulesExpression: null,
-          rulesTextError: null,
-          faviconPickerTarget: null,
-        });
-      } catch (error) {
-        throw new Error(normalizeErrorMessage(error));
-      }
-    });
-  };
-
-  deleteView = async (view: ViewListItem) => {
-    if (
-      !(await this.plugins.confirmation.request(`Delete view "${view.title}"?`))
-    ) {
-      return;
-    }
-
-    this.setState({ deletingViewId: view.id, createError: null });
-    await this.runQueuedMutation("deleteView", async () => {
-      try {
-        await this.deps.bgModules.search.deleteView({
-          viewId: view.id,
-        });
-        if (this.signal.aborted) return;
-        this.discardCreateModal();
-        await this.loadViews({ force: true });
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "View deletion failed",
-            errorClass: "red",
-          },
-        });
-        this.setState({ createError: normalizeErrorMessage(error) });
-        throw new Error(normalizeErrorMessage(error));
-      } finally {
-        this.setState({ deletingViewId: null });
-      }
-    });
-  };
+  deleteView = (view: ViewListItem) =>
+    deleteViewsRouteView(this.operations, view);
 
   deleteEditingView = async () => {
     const view = this.state.views.find(
@@ -815,60 +398,6 @@ export class ViewsRouteLogic extends Logic<
   setShareAccessMode = (shareAccessMode: ViewsRouteState["shareAccessMode"]) =>
     this.setState({ shareAccessMode });
 
-  private getCurrentUserCachedPublicProfile = (): PublicUserProfile | null => {
-    const userId = this.deps.globalReader.state.user?.id?.trim();
-    if (!userId) {
-      return null;
-    }
-
-    return (
-      this.deps.globalReader.state.publicUserProfilesById?.[userId] ?? null
-    );
-  };
-
-  private getCurrentUserSharingDisplayName = (): string | null => {
-    const userDisplayName = this.deps.globalReader.state.user?.name?.trim();
-    if (userDisplayName) {
-      return userDisplayName;
-    }
-
-    return this.getCurrentUserCachedPublicProfile()?.name?.trim() || null;
-  };
-
-  private loadCurrentUserSharingDisplayName = async (
-    signal: AbortSignal,
-  ): Promise<string | null> => {
-    const existingDisplayName = this.getCurrentUserSharingDisplayName();
-    if (existingDisplayName) {
-      return existingDisplayName;
-    }
-
-    const userId = this.deps.globalReader.state.user?.id?.trim();
-    if (!userId) {
-      return null;
-    }
-
-    const hydrate = this.deps.globalReader.hydrateCurrentUserPublicProfile;
-    const publicProfile =
-      typeof hydrate === "function"
-        ? await hydrate()
-        : await this.deps.bgModules.userProfile?.fetchCurrentPublicProfile?.();
-    if (signal.aborted) return null;
-    if (publicProfile) {
-      this.deps.globalReader.cachePublicUserProfile?.(publicProfile);
-    }
-
-    return (
-      this.getCurrentUserSharingDisplayName() ||
-      publicProfile?.name?.trim() ||
-      null
-    );
-  };
-
-  private currentUserHasSharingDisplayName = (): boolean =>
-    this.deps.globalReader.state.user == null ||
-    this.getCurrentUserSharingDisplayName() != null;
-
   closeShareDisplayNameGate = () => {
     this.setState({ isShareDisplayNameGateOpen: false });
   };
@@ -883,14 +412,8 @@ export class ViewsRouteLogic extends Logic<
       : { sortBy: "date-desc" };
   };
 
-  buildPublicViewUrl = (token: string, view: ViewListItem | null): string => {
-    const viewId = view?.id;
-    return getMemexUrl(
-      viewId
-        ? buildSharedViewPath({ viewId, inviteToken: token })
-        : `/invite?key=${encodeURIComponent(token)}`,
-    );
-  };
+  buildPublicViewUrl = (token: string, view: ViewListItem | null): string =>
+    buildViewInviteUrl(token, view);
 
   /** The link that opens the View without a key once keyless access is on. */
   getSharingViewKeylessUrl = (state = this.state): string | null =>
@@ -917,6 +440,7 @@ export class ViewsRouteLogic extends Logic<
           isPublic,
         });
       } catch (error) {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's change of access without a key is reported also after the views page closes.
         this.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -955,107 +479,10 @@ export class ViewsRouteLogic extends Logic<
     }, 3000);
   };
 
-  createSharedViewLink = async () => {
-    const userId = this.deps.globalReader.state.user?.id;
-    const view = this.getSharingView();
-    if (!view) {
-      return;
-    }
+  createSharedViewLink = () => createViewShareLink(this.operations);
 
-    const signal = this.signal;
-    const generation = this.shareModalGeneration;
-    const isCurrentModal = () =>
-      !signal.aborted && generation === this.shareModalGeneration;
-    this.setState({
-      sharingIdentityError: null,
-      deleteSharedViewLinkError: null,
-    });
-    await this.executeTask("shareCreation", async () => {
-      try {
-        const result = await this.deps.bgModules.search.shareView({
-          viewId: view.id,
-          accessMode: this.state.shareAccessMode,
-          title: view.title,
-          description: view.description,
-        });
-        if (!result.publicToken) {
-          throw new Error("Shared view did not return a public token");
-        }
-        const link: ViewSharingLinkListItem = {
-          sharedResourceId: result.sharedResourceId,
-          accessMode: result.accessMode,
-          publicToken: result.publicToken,
-          createdAt: new Date().toISOString(),
-          grants: [],
-        };
-        const shareUrl = this.buildPublicViewUrl(result.publicToken, view);
-        if (this.deps.globalReader.state.user?.id === userId) {
-          this.syncSharedViewLinkToLists({
-            viewId: view.id,
-            link,
-            signal,
-          });
-        }
-        const didCopy = await copyTextToClipboard(
-          this.deps.services.clipboard,
-          shareUrl,
-        )
-          .then(() => true)
-          .catch(() => false);
-        if (!isCurrentModal()) return;
-
-        this.setState({ shareUrl });
-        if (didCopy) {
-          this.markSharedViewLinkCopied("created-link");
-        }
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "views:create-share-link",
-            errorClass: "red",
-          },
-        });
-        if (isCurrentModal()) {
-          throw new Error(normalizeErrorMessage(error));
-        }
-        this.deps.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: `Could not create the View link: ${normalizeErrorMessage(error)}`,
-        });
-      }
-    });
-  };
-
-  createSharedViewLinkWithDisplayNameGate = async () => {
-    if (!this.currentUserHasSharingDisplayName()) {
-      this.setState({
-        shareCreationError: null,
-        deleteSharedViewLinkError: null,
-      });
-      const signal = this.signal;
-      await this.executeTask("sharingIdentity", async () => {
-        const displayName =
-          await this.loadCurrentUserSharingDisplayName(signal);
-        if (signal.aborted) return;
-        if (displayName) {
-          await this.createSharedViewLink();
-          return;
-        }
-
-        this.setState({
-          isShareDisplayNameGateOpen: true,
-          shareCreationState: "pristine",
-          shareCreationError: null,
-        });
-      });
-      return;
-    }
-
-    await this.createSharedViewLink();
-  };
+  createSharedViewLinkWithDisplayNameGate = () =>
+    createViewShareLinkWithDisplayNameGate(this.operations);
 
   createSharedViewLinkAfterDisplayNameGate = async () => {
     this.setState({ isShareDisplayNameGateOpen: false });

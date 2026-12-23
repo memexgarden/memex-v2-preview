@@ -1,4 +1,4 @@
-export const referencePrimaryActionStyles =
+const referencePrimaryActionStyles =
   "relative [&>:not([data-reference-primary-action],[data-reference-floating-action])]:relative [&>:not([data-reference-primary-action])]:pointer-events-none [&>:not([data-reference-primary-action])_:is(button,input,textarea,select,a,iframe,[contenteditable=true])]:pointer-events-auto [&>:is(button,input,textarea,select,a,iframe):not([data-reference-primary-action])]:pointer-events-auto [&>[data-reference-primary-action]]:absolute [&>[data-reference-primary-action]]:inset-0 [&>[data-reference-primary-action]]:size-full [&>[data-reference-primary-action]]:min-h-0 [&>[data-reference-primary-action]]:z-0";
 export const timestampBadgeStyles =
   "bg-muted px-2 py-1 text-sm text-foreground whitespace-nowrap inline-flex items-center min-h-5 box-border";

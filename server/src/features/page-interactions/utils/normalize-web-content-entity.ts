@@ -5,12 +5,8 @@ import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
-import { normalizePublishedAt } from "@app/common/features/page-interactions/utils/normalize-published-at";
-
-type NormalizeWebContentEntityOptions = {
-  includeHtml?: boolean;
-  includeFullText?: boolean;
-};
+import { normalizePublishedAt } from "@app/common/features/core/utils/content/normalize-published-at";
+import type { NormalizeWebContentEntityOptions } from "../types";
 
 const clampExcessiveLineBreaks = (text: string): string =>
   text.replace(/\n{4,}/g, "\n\n\n");

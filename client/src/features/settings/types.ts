@@ -1,7 +1,18 @@
 import type { GlobalReader } from "@/features/core/logic/global-reader";
-import type { LogicStateStore } from "@/features/core/logic/use-logic-state";
-import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { UserSettings } from "@app/common/features/users/types";
+import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
+import type {
+  LogicPluginLifecycle,
+  TaskState,
+} from "@app/common/features/core/logic/logic";
+import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
+import type {
+  FeatureFlagsConfig,
+  KeyboardShortcut,
+  ShortcutActionId,
+  SidebarModeLocalConfig,
+  UserSettings,
+} from "@app/common/features/users/types";
+import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 import type { XSyncStatus } from "@app/common/features/x-sync/types";
 
 export interface SettingsGlobalLogicPluginState {
@@ -32,4 +43,60 @@ export type SettingsReader = GlobalReader<
 export interface SettingsComponentHandle {
   hasUnsavedEdits(): boolean;
   saveUnsavedEdits(): Promise<boolean>;
+}
+
+export const AI_RUNTIME_PROVIDER_LABELS: Record<
+  AiProviderConnectionSummary["provider"],
+  string
+> = {
+  codex: "ChatGPT",
+  claude: "Claude",
+  grok: "Grok",
+  muse: "Muse Code",
+  kimi: "Kimi",
+  qwen: "Qwen",
+  openrouter: "OpenRouter",
+};
+
+/** The settings plugin of the global UI Logic, as other features use it. */
+export interface SettingsGlobalPluginInterface
+  extends
+    LogicPluginLifecycle,
+    LogicStateStore<SettingsGlobalLogicPluginState> {
+  readonly reader: SettingsReader;
+  applyViewerBridgeSnapshot(
+    update: Partial<SettingsGlobalLogicPluginState>,
+  ): void;
+  loadXSyncStatus(): Promise<void>;
+  loadSettings(): Promise<void>;
+  refreshDeferredSettings(): Promise<void>;
+  syncFromUserProfile(
+    user: ExtGlobalUIState["user"] | null,
+    fetchedSettings?: UserSettings | null,
+  ): Promise<void>;
+  updateSettings(settings: UserSettings): Promise<void>;
+  updateSettingConfig(
+    settingId: string,
+    config: Partial<Record<string, unknown>>,
+  ): Promise<void>;
+  loadMissingProviderRuntimeModels(): Promise<void>;
+  updateFeatureFlagConfig(config: FeatureFlagsConfig): Promise<void>;
+  updateShortcutActionConfig(
+    actionId: ShortcutActionId,
+    config: { enabled: boolean; shortcut: KeyboardShortcut },
+  ): Promise<void>;
+  refreshShortcutBindings(): void;
+  updateHighlightColorsConfig(config: {
+    defaultColor?: number;
+    colorId?: string;
+    colorValue?: string;
+  }): Promise<void>;
+  updateHighlightColorLocally(colorId: string, value: string): void;
+  persistCurrentSettings(): Promise<void>;
+  updateSidebarModeLocalConfig(
+    config: Partial<SidebarModeLocalConfig>,
+  ): Promise<void>;
+  updateSidebarTriggerPosition(position: "top" | "bottom"): Promise<void>;
+  updateSidebarTriggerSize(size: "small" | "medium" | "large"): Promise<void>;
+  updateHighlightDefaultColorLocal(defaultColor: number): Promise<void>;
 }

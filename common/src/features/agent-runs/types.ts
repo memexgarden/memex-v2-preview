@@ -1,9 +1,9 @@
-import type { JSONContent } from "../../types/tiptap-json-content";
+import type { JSONContent } from "../core/types/tiptap-json-content";
 import type { AIModelSelection } from "../entitlements/types";
-import type { SaveContentUnsavedReference } from "../page-interactions/cloud-functions/types";
+import type { SaveContentUnsavedReference } from "../page-interactions/handlers/types";
 import type { ContentEntity } from "../page-interactions/types";
 
-export type AgentThreadTargetType = "chatThread";
+type AgentThreadTargetType = "chatThread";
 
 export type AgentRunStatus =
   | "queued"
@@ -15,9 +15,6 @@ export type AgentRunStatus =
   | "completed"
   | "failed"
   | "cancelled";
-
-export const IN_PROGRESS_AGENT_RUN_STATUSES: ReadonlySet<AgentRunStatus> =
-  new Set<AgentRunStatus>(["queued", "running"]);
 
 export type AgentRunEventType =
   | "status"
@@ -35,7 +32,7 @@ export type AgentRunEventType =
   | "completed"
   | "error";
 
-export type AgentActivityKind =
+type AgentActivityKind =
   | "queued"
   | "action_started"
   | "action_completed"
@@ -46,7 +43,7 @@ export type AgentActivityKind =
   | "run_completed"
   | "run_failed";
 
-export interface AgentActivityDescriptor {
+interface AgentActivityDescriptor {
   kind: AgentActivityKind;
   title: string;
   detail?: string;
@@ -58,14 +55,14 @@ export interface AgentRunStateChanges {
   tagEntityIds?: string[];
 }
 
-export interface AgentRunEventPayload extends Record<string, unknown> {
+interface AgentRunEventPayload extends Record<string, unknown> {
   activity?: AgentActivityDescriptor;
   stateChanges?: AgentRunStateChanges;
 }
 
-export type AgentRunApprovalStatus = "pending" | "approved" | "rejected";
+type AgentRunApprovalStatus = "pending" | "approved" | "rejected";
 
-export type AgentWriteOperation =
+type AgentWriteOperation =
   | "save_content_by_url"
   | "save_content_entity"
   | "create_sharing_link"
@@ -83,7 +80,7 @@ export interface AgentWriteActionProposal {
   referenceContentEntityIds?: string[];
 }
 
-export interface AgentRunInput {
+interface AgentRunInput {
   /** Defaults to user_action for historical interactive runs. */
   billingScope?: "user_action" | "content_entity_processing";
   /** Missing only on historical runs created before action billing. */
@@ -118,34 +115,17 @@ export interface AgentRunInput {
   options?: Record<string, unknown>;
 }
 
-export type AgentRunExecutionMode = "agent" | "direct";
+type AgentRunExecutionMode = "agent" | "direct";
 
-export type AgentRunExecutor = {
+type AgentRunExecutor = {
   type: "provider_runtime";
   connectionId: string;
   modelId?: string;
 };
 
-export type AgentRunPersistence = "persist" | "ephemeral";
+type AgentRunPersistence = "persist" | "ephemeral";
 
-export type AgentRunPurpose = "general";
-
-export interface AgentRunSteeringInput {
-  userActionId: string;
-  modelSelection: AIModelSelection;
-  prompt: string;
-}
-
-export type AgentRunSteeringResult =
-  | {
-      runId: string;
-      delivered: true;
-    }
-  | {
-      runId: string;
-      delivered: false;
-      reason: "new_request";
-    };
+type AgentRunPurpose = "general";
 
 export interface AgentRun {
   id: string;
@@ -198,35 +178,6 @@ export interface AgentRunApproval {
   decidedAt?: string;
 }
 
-export interface StartAgentRunInput {
-  input: AgentRunInput &
-    (
-      | {
-          billingScope?: "user_action";
-          userActionId: string;
-          modelSelection: AIModelSelection;
-        }
-      | {
-          billingScope: "content_entity_processing";
-          processingJobId: string;
-          contentProcessingModelId?: string;
-        }
-    );
-  agentSessionId?: string;
-  /** Service-authenticated continuations may reuse an existing billing action. */
-  reuseUserActionId?: boolean;
-}
-
-export interface StartAgentRunOutput {
-  run: AgentRun;
-}
-
-export interface CreateAgentRunEventInput {
-  agentRunId: string;
-  eventType: AgentRunEventType;
-  payload: AgentRunEventPayload;
-}
-
 export interface AgentRunStreamMessage {
   /** Transport activity used to keep long preparation phases connected. */
   heartbeat?: true;
@@ -245,12 +196,4 @@ export interface AgentRunStreamMessage {
     runId: string;
     contentEntities: ContentEntity[];
   };
-}
-
-export interface AgentSessionSnapshot {
-  sessionId: string;
-  runs: AgentRun[];
-  eventsByRunId: Record<string, AgentRunEvent[]>;
-  artifactsByRunId?: Record<string, AgentRunArtifact[]>;
-  pendingApprovalsByRunId?: Record<string, AgentRunApproval[]>;
 }

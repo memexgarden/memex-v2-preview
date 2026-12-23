@@ -4,9 +4,9 @@ import {
 } from "@/features/auth/ui/hosted-oauth-popup";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import type { UserDoc } from "@app/common/features/users/types";
-import { getNativeHostEnvironment } from "@/features/ui-environment/host-environment";
+import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import { getNewUserOnboardingUrl } from "@/features/auth/utils/new-user-onboarding-url";
 import {
   resolvePostAuthTarget,

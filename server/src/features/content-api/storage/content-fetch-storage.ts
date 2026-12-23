@@ -15,7 +15,7 @@ export type ContentFetchObjectStoreHandle = {
 
 /** Fetched content lives in object storage, never in the library tables. */
 export class ContentFetchStorage {
-  constructor(private readonly objectStore: ContentFetchObjectStoreHandle) {}
+  constructor(private readonly deps: ContentFetchObjectStoreHandle) {}
 
   save(
     userId: string,
@@ -29,7 +29,7 @@ export class ContentFetchStorage {
       const stored: FetchedSocialContent = { ...content, storage };
       const { error } = yield* Effect.tryPromise({
         try: () =>
-          this.objectStore.uploadObject({
+          this.deps.uploadObject({
             ...storage,
             body: new TextEncoder().encode(JSON.stringify(stored)),
             contentType: "application/json",

@@ -1,21 +1,19 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { hasMemexExtensionInjection } from "@/features/auth/utils/has-extension-injection";
-import { postMobileWebViewReady } from "@/features/mobile-browser/ui/mobile-browser-messages";
-import { preloadSettingsUI } from "@/features/settings/preload-ui";
+import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
   preloadAccountMenu,
   preloadAgentChatView,
   preloadSearchComponent,
-} from "@/ui-scripts/app-ui-capabilities";
+} from "@/features/core/live/ui/app-ui-capabilities";
 import type {
   AccountMenuVariant,
-  KindleDashboardImportModule,
   useUICapabilities,
-} from "@/ui-scripts/ui-capabilities";
-import type { getDashboardLoadBenchmark } from "@/utils/dashboard-load-benchmark";
-import { preloadResultCardModulesInBackground } from "@/ui-scripts/lazy-ui-modules";
-import { scheduleAfterIdle } from "@/utils/schedule-after-idle";
-import type { ColumnType } from "./dashboard-logic";
+} from "@/features/core/live/ui/ui-capabilities";
+import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
+import type { getDashboardLoadBenchmark } from "@/features/core/utils/dashboard-load-benchmark";
+import { preloadResultCardModulesInBackground } from "@/features/core/live/ui/lazy-ui-modules";
+import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
+import type { ColumnType } from "../utils/dashboard-persisted-layout";
 import type { DashboardInnerProps } from "../types";
 import {
   ensureMemexInstalledMarker,
@@ -146,7 +144,7 @@ export class DashboardBootLogic extends Logic<
         readyTimer = setTimeout(() => {
           readyTimer = null;
           if (!isCancelled) {
-            postMobileWebViewReady("dashboard");
+            this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
           }
         }, 0);
       });
@@ -170,7 +168,7 @@ export class DashboardBootLogic extends Logic<
           readyTimer = setTimeout(() => {
             readyTimer = null;
             if (!isCancelled) {
-              postMobileWebViewReady("dashboard");
+              this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
             }
           }, 0);
         });
@@ -236,7 +234,8 @@ export class DashboardBootLogic extends Logic<
         return;
       }
       this.hasPreloadedSettingsUI = true;
-      preloadSettingsUI(this.currentInputs.props.bgModules.errorHandling);
+      const { bgModules, uiCapabilities } = this.currentInputs.props;
+      uiCapabilities.dashboard.preloadSettings(bgModules.errorHandling);
       this.preloadShownAccountMenu();
     });
   }

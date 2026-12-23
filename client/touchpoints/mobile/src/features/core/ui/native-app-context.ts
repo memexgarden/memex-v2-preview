@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
-import { useLogicState } from "@/features/core/logic/use-logic-state";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import type {
   GlobalUILogic,
   GlobalUIState,
 } from "~/features/global-ui-state/types";
-import type { AppDependencies } from "~/setup/types";
+import type { AppDependencies } from "~/features/core/types";
 
 export const AppDependenciesContext = createContext<AppDependencies | null>(
   null,

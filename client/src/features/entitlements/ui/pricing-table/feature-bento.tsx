@@ -1,7 +1,7 @@
 import { Card } from "@/features/core/ui/coss/card";
 import { Badge } from "@/features/core/ui/coss/badge";
 import type { FC } from "react";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 import { IconKeys } from "@/features/icons/types";
 import pricingDataRaw from "./pricing-data.json";
 interface PricingData {

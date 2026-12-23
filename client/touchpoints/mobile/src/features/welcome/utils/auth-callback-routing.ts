@@ -1,4 +1,4 @@
-export const MOBILE_OAUTH_CALLBACK_ROUTE_QUERY_PARAM = "oauthCallbackUrl";
+const MOBILE_OAUTH_CALLBACK_ROUTE_QUERY_PARAM = "oauthCallbackUrl";
 
 function parsePotentialMobileAppUrl(value: string): URL | null {
   if (!value) {

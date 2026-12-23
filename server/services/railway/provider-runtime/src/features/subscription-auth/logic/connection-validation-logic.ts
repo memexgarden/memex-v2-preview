@@ -1,0 +1,101 @@
+import { Logic } from "@app/common/features/core/logic/logic";
+import type { AiRuntimeConnection, AiRuntimeProvider } from "../../core/types";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import type { SubscriptionCredentialOwner } from "../types";
+import type { SubscriptionConnectionValidationServiceInterface } from "../services/types";
+import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
+
+interface ConnectionValidationLogicDeps {
+  storage: Pick<
+    AiRuntimeStorageInterface,
+    "getConnection" | "getConnectionCredential" | "setConnectionValidation"
+  >;
+  credentials: Pick<SubscriptionCredentialOwner, "acquire">;
+  subscriptions: SubscriptionConnectionValidationServiceInterface;
+  validateApiKey: (
+    provider: AiRuntimeProvider,
+    credential: string,
+  ) => Promise<string>;
+}
+
+export class ConnectionValidationLogic extends Logic<
+  ConnectionValidationLogicDeps,
+  Record<string, never>
+> {
+  constructor(deps: ConnectionValidationLogicDeps) {
+    super({ deps, initialState: {} });
+  }
+
+  async validate(
+    userId: string,
+    connectionId: string,
+  ): Promise<AiRuntimeConnection> {
+    const stored = await this.deps.storage.getConnectionCredential(
+      userId,
+      connectionId,
+    );
+    const { provider, authMode } = stored.connection;
+    if (
+      authMode === "subscription" &&
+      (provider === "codex" || provider === "claude" || provider === "muse")
+    ) {
+      const lease = await this.deps.credentials.acquire({
+        userId,
+        connectionId,
+        forValidation: true,
+      });
+      try {
+        try {
+          await this.deps.subscriptions.validate({
+            provider,
+            credential: lease.credential,
+            nativeHome: lease.path,
+            signal: lease.signal,
+          });
+        } catch (error) {
+          // Keep newly rotated credentials even when a later provider call fails.
+          await lease.flush();
+          if (subscriptionAuthenticationFailure(error))
+            await lease.requireReauthentication();
+          throw error;
+        }
+        await lease.confirmValidation();
+      } finally {
+        await lease.close();
+      }
+      return this.deps.storage.getConnection(userId, connectionId);
+    }
+
+    try {
+      if (authMode === "api_key")
+        await this.deps.validateApiKey(provider, stored.credential);
+      else
+        await this.deps.subscriptions.validate({
+          provider,
+          credential: stored.credential,
+        });
+    } catch (error) {
+      if (
+        subscriptionAuthenticationFailure(error) ||
+        /rejected the supplied API key/.test(
+          error instanceof Error ? error.message : "",
+        )
+      ) {
+        await this.deps.storage.setConnectionValidation({
+          userId,
+          connectionId,
+          credentialIv: stored.credentialIv,
+          valid: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      throw error;
+    }
+    return this.deps.storage.setConnectionValidation({
+      userId,
+      connectionId,
+      credentialIv: stored.credentialIv,
+      valid: true,
+    });
+  }
+}

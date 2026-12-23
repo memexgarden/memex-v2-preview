@@ -1,25 +1,26 @@
-import { extractTextFromTiptapJSON } from "@app/common/features/annotations/util/extract-text-from-tiptap";
+import { Logic } from "@app/common/features/core/logic/logic";
+import { extractTextFromTiptapJSON } from "@app/common/features/annotations/types";
 import type {
   AgentSource,
   AgentSourceAnnotation,
   GetAgentReferenceContextInput,
   GetAgentReferenceContextOutput,
-} from "@app/common/features/page-interactions/cloud-functions/types";
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
   ContentReferences,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { JSONContent } from "@app/common/types/tiptap-json-content";
+import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import {
   getContentEntityUrl,
   getReferencedContentEntityUrl,
-} from "@app/common/features/page-interactions/utils";
-import type { FunctionHandlerDeps } from "~/functions/types";
-import { getContentEntities } from "./get-content-entities-logic";
+} from "@app/common/features/core/utils/content/content-entity-utils";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { getContentEntities } from "../utils/get-content-entities";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
-import { needsRequiredMediaEnrichment } from "@app/common/features/page-interactions/utils/required-media-ready";
+import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
   SEARCH_CHUNK_STRATEGY_VERSION,
@@ -149,7 +150,7 @@ async function getStoredSourceChunks(params: {
   });
 }
 
-export async function getAgentReferenceContext(
+async function getAgentReferenceContext(
   input: GetAgentReferenceContextInput,
   deps: FunctionHandlerDeps,
 ): Promise<GetAgentReferenceContextOutput> {
@@ -403,8 +404,13 @@ export async function getAgentReferenceContext(
   };
 }
 
-export class GetAgentReferenceContextLogic {
-  constructor(private readonly deps: FunctionHandlerDeps) {}
+export class GetAgentReferenceContextLogic extends Logic<
+  FunctionHandlerDeps,
+  Record<string, never>
+> {
+  constructor(deps: FunctionHandlerDeps) {
+    super({ deps, initialState: {} });
+  }
 
   execute(input: GetAgentReferenceContextInput) {
     return getAgentReferenceContext(input, this.deps);

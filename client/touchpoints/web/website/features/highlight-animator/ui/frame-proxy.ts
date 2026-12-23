@@ -1,4 +1,4 @@
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
+import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
 
 export const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
 

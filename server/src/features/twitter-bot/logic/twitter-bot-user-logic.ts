@@ -1,6 +1,7 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { User } from "@supabase/supabase-js";
 import type { UserDoc } from "@app/common/features/users/types";
-import type { UserInitializationWorkflow } from "../../../functions/types";
+import type { UserInitializationWorkflow } from "../../core/handlers/types";
 import type { TwitterBotBackendDeps, TwitterBotUserInput } from "../types";
 import { isTwitterBotPlaceholderEmail } from "../utils/placeholder-email";
 
@@ -290,8 +291,13 @@ async function resolveExistingTwitterBotUser(
   return null;
 }
 
-export class TwitterBotUserLogic {
-  constructor(private readonly deps: TwitterBotUserDeps) {}
+export class TwitterBotUserLogic extends Logic<
+  TwitterBotUserDeps,
+  Record<string, never>
+> {
+  constructor(deps: TwitterBotUserDeps) {
+    super({ deps, initialState: {} });
+  }
 
   getOrCreate(params: TwitterBotUserInput): Promise<UserDoc> {
     return getOrCreateTwitterBotUser(this.deps, params);

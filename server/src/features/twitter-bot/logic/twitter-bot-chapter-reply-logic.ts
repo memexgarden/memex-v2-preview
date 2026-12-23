@@ -1,18 +1,10 @@
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { BuildChapterRepliesResult, ChapterReplyInput } from "./types";
-import { mapWithConcurrency } from "./twitter-bot-map-with-concurrency";
-import type {
-  StructuredVideoChapter,
-  StructuredVideoChapters,
-} from "@app/common/features/page-interactions/types";
-import {
-  normalizeStructuredVideoChapter,
-  normalizeStructuredVideoChapters,
-} from "@app/common/features/page-interactions/utils/video-summary-data";
-import type { TwitterVideoTranscriptGroup } from "@app/common/features/twitter/utils/video-transcripts";
-import type { TranscriptSegment } from "@app/common/features/youtube/types";
-import { clusterTranscript } from "@app/common/features/youtube/utils/cluster-transcript";
-import { jsonrepair } from "jsonrepair";
-import { createOpenRouterChatModelConfig } from "~/utils/open-router-model-config";
+import { mapWithConcurrency } from "../utils/twitter-bot-map-with-concurrency";
+import type { StructuredVideoChapters } from "@app/common/features/page-interactions/types";
+import { normalizeStructuredVideoChapters } from "@app/common/features/core/utils/content/video-summary-data";
+import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
+import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import type {
   OpenRouterBillingContext,
   OpenRouterServiceInterface,
@@ -21,34 +13,25 @@ import {
   appendFooterToLastReply,
   chunkReplyUnits,
 } from "../utils/build-transcript-replies";
+import {
+  getChapterCandidatePayloadLength,
+  type StructuredVideoChapterCandidate,
+} from "../utils/twitter-bot-chapter-reply-helpers";
+import {
+  buildChapterAnalysisWindows,
+  formatChapterAnalysisWindow,
+  normalizeWhitespace,
+} from "../utils/chapter-transcript-windows";
+import {
+  parseChapterCandidateDocument,
+  parseStructuredChaptersDocument,
+} from "../utils/chapter-response-parsing";
 
 const CHAPTER_MODEL = "qwen/qwen3.5-flash-02-23";
 const CHAPTER_REPLY_CHARACTER_LIMIT = 20_000;
-const CHAPTER_EXTRACTION_MIN_DURATION_SECONDS = 8 * 60;
-const CHAPTER_EXTRACTION_MAX_DURATION_SECONDS = 12 * 60;
-const CHAPTER_EXTRACTION_OVERLAP_SECONDS = 90;
-const CHAPTER_PROMPT_BLOCK_MIN_DURATION_SECONDS = 25;
-const CHAPTER_PROMPT_BLOCK_MAX_DURATION_SECONDS = 40;
 const CHAPTER_EXTRACTION_CONCURRENCY = 30;
 const SECONDS_PER_HOUR = 60 * 60;
 const CHAPTER_CANDIDATE_PAYLOAD_MAX_CHARACTERS = 90_000;
-
-type ChapterPromptWindow = {
-  videoIndex: number;
-  coreStart: number;
-  coreEnd: number;
-  analysisStart: number;
-  analysisEnd: number;
-  text: string;
-};
-
-type StructuredVideoChapterCandidate = StructuredVideoChapter & {
-  boundary_reason: string;
-};
-
-function normalizeWhitespace(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
 
 function normalizeLanguage(language: string | null | undefined): string {
   const normalized = language?.trim().toLowerCase().replace(/_/g, "-") ?? "";
@@ -70,218 +53,6 @@ function formatTimestamp(seconds: number): string {
   return `${minutes.toString().padStart(2, "0")}:${remainingSeconds
     .toString()
     .padStart(2, "0")}`;
-}
-
-function normalizeTranscriptSegmentsForClustering(
-  segments: TwitterVideoTranscriptGroup["segments"],
-): TranscriptSegment[] {
-  const sortedSegments = segments
-    .map((segment) => ({
-      ...segment,
-      text: normalizeWhitespace(segment.text),
-      offset: Number(segment.offset ?? segment.start) || 0,
-      start: Number(segment.start ?? segment.offset) || 0,
-      duration: Number(segment.duration) || 0,
-    }))
-    .filter((segment) => segment.text.length > 0)
-    .sort((first, second) => first.offset - second.offset);
-
-  return sortedSegments.map((segment, index) => {
-    const nextSegment = sortedSegments[index + 1];
-    const wallClockDuration =
-      nextSegment && nextSegment.offset > segment.offset
-        ? nextSegment.offset - segment.offset
-        : segment.duration;
-
-    return {
-      ...segment,
-      duration: Math.max(0, wallClockDuration),
-    };
-  });
-}
-
-function buildPromptTextForRange(params: {
-  segments: TranscriptSegment[];
-  start: number;
-  end: number;
-}): string {
-  return clusterTranscript({
-    transcript: params.segments,
-    minDuration: CHAPTER_PROMPT_BLOCK_MIN_DURATION_SECONDS,
-    maxDuration: CHAPTER_PROMPT_BLOCK_MAX_DURATION_SECONDS,
-    startTime: params.start,
-    endTime: params.end,
-  })
-    .map(
-      (segment) =>
-        `[${Math.max(0, Math.floor(segment.offset))}] ${normalizeWhitespace(
-          segment.text,
-        )}`,
-    )
-    .join("\n");
-}
-
-function buildChapterAnalysisWindows(
-  groups: TwitterVideoTranscriptGroup[],
-): ChapterPromptWindow[] {
-  return groups.flatMap((group) => {
-    const segments = normalizeTranscriptSegmentsForClustering(group.segments);
-    if (!segments.length) {
-      return [];
-    }
-
-    const coreWindows = clusterTranscript({
-      transcript: segments,
-      minDuration: CHAPTER_EXTRACTION_MIN_DURATION_SECONDS,
-      maxDuration: CHAPTER_EXTRACTION_MAX_DURATION_SECONDS,
-    });
-
-    return coreWindows
-      .map((window, index) => {
-        const coreStart = Math.max(0, Math.floor(window.offset));
-        const coreEnd = Math.max(
-          coreStart,
-          Math.floor(window.offset + window.duration),
-        );
-        const analysisStart =
-          index === 0
-            ? coreStart
-            : Math.max(0, coreStart - CHAPTER_EXTRACTION_OVERLAP_SECONDS);
-        const analysisEnd =
-          index === coreWindows.length - 1
-            ? coreEnd
-            : coreEnd + CHAPTER_EXTRACTION_OVERLAP_SECONDS;
-        const text = buildPromptTextForRange({
-          segments,
-          start: analysisStart,
-          end: analysisEnd,
-        });
-
-        return {
-          videoIndex: group.videoIndex,
-          coreStart,
-          coreEnd,
-          analysisStart,
-          analysisEnd,
-          text,
-        };
-      })
-      .filter((window) => window.text.trim().length > 0);
-  });
-}
-
-function formatChapterAnalysisWindow(window: ChapterPromptWindow): string {
-  return [
-    `Video ${window.videoIndex + 1}`,
-    `Core interval: ${window.coreStart}-${window.coreEnd}`,
-    `Analysis interval with overlap: ${window.analysisStart}-${window.analysisEnd}`,
-    window.text,
-  ].join("\n");
-}
-
-function extractJsonObject(content: string): string | null {
-  const start = content.indexOf("{");
-  const end = content.lastIndexOf("}");
-
-  if (start === -1 || end === -1 || end <= start) {
-    return null;
-  }
-
-  return content.slice(start, end + 1);
-}
-
-function stripMarkdownJsonCodeFence(content: string): string {
-  const trimmedContent = content.trim();
-  const fencedJsonMatch = trimmedContent.match(
-    /```(?:json)?\s*([\s\S]*?)\s*```/i,
-  );
-
-  if (!fencedJsonMatch?.[1]) {
-    return trimmedContent;
-  }
-
-  return fencedJsonMatch[1].trim();
-}
-
-function parseJsonPayload(content: string): unknown | null {
-  const normalizedContent = stripMarkdownJsonCodeFence(content);
-  const jsonObject = extractJsonObject(normalizedContent);
-  if (!jsonObject) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(jsonObject);
-  } catch {
-    try {
-      return JSON.parse(jsonrepair(jsonObject));
-    } catch {
-      return null;
-    }
-  }
-}
-
-function normalizeChapterCandidate(
-  value: unknown,
-): StructuredVideoChapterCandidate | null {
-  const chapter = normalizeStructuredVideoChapter(value);
-  if (!chapter || !value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  const boundaryReason = (value as { boundary_reason?: unknown })
-    .boundary_reason;
-  return {
-    ...chapter,
-    boundary_reason:
-      typeof boundaryReason === "string"
-        ? normalizeWhitespace(boundaryReason)
-        : "",
-  };
-}
-
-function parseChapterCandidateDocument(
-  content: string,
-): StructuredVideoChapterCandidate[] | null {
-  const parsed = parseJsonPayload(content);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-
-  const candidates = (parsed as { candidates?: unknown }).candidates;
-  if (!Array.isArray(candidates)) {
-    return null;
-  }
-
-  return candidates
-    .map(normalizeChapterCandidate)
-    .filter(
-      (candidate): candidate is StructuredVideoChapterCandidate =>
-        candidate != null,
-    );
-}
-
-function parseStructuredChaptersDocument(params: {
-  content: string;
-  outputLanguage: string;
-  sourceLanguage: string;
-}): StructuredVideoChapters | null {
-  const parsed = parseJsonPayload(params.content);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-
-  return normalizeStructuredVideoChapters(
-    {
-      version: 1,
-      generated_at: Date.now(),
-      language: params.outputLanguage,
-      source_language: params.sourceLanguage,
-      ...(parsed as Record<string, unknown>),
-    },
-    params.outputLanguage,
-    params.sourceLanguage,
-  );
 }
 
 async function extractChapterCandidates(params: {
@@ -424,12 +195,6 @@ Rules:
   }
 
   return chapters;
-}
-
-function getChapterCandidatePayloadLength(
-  candidates: StructuredVideoChapterCandidate[],
-): number {
-  return JSON.stringify(candidates).length;
 }
 
 function groupChapterCandidatesByHour(
@@ -648,10 +413,15 @@ async function buildChapterReplies(
   };
 }
 
-export class TwitterBotChapterReplyLogic {
-  constructor(private readonly openRouter: OpenRouterServiceInterface) {}
+export class TwitterBotChapterReplyLogic extends Logic<
+  { openRouter: OpenRouterServiceInterface },
+  Record<string, never>
+> {
+  constructor(deps: { openRouter: OpenRouterServiceInterface }) {
+    super({ deps, initialState: {} });
+  }
 
   execute(params: ChapterReplyInput): Promise<BuildChapterRepliesResult> {
-    return buildChapterReplies({ ...params, openRouter: this.openRouter });
+    return buildChapterReplies({ ...params, openRouter: this.deps.openRouter });
   }
 }

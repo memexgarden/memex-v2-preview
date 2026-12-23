@@ -1,4 +1,4 @@
-import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/page-interactions";
+import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { extractLinkedInEmbedText } from "../../extractors/types/linkedin";
 import { runStandardIndexingHandler } from "../shared/handler-utils";
 import { persistSelectorChunks } from "../shared/selector-chunks";
@@ -36,7 +36,6 @@ async function waitForIndexedLinkedInProfile(params: {
       );
 
     if (profileRow?.id) {
-      const metadata = toMetadataObject(profileRow.metadata);
       if (profileRow.lifecycle_status === INDEXING_DONE_STATUS) {
         return profileRow;
       }

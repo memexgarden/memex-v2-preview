@@ -8,7 +8,7 @@ import {
   memexExtensionCommandResponseSchema,
   type MemexExtensionCommand,
   type MemexExtensionCommandResponse,
-} from "@app/common/features/web-extension-api/command-bridge-protocol";
+} from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import type {
   RuntimeMessageListener,
   WebExtensionServiceInterface,
@@ -26,10 +26,19 @@ type RuntimeSendMessage = (
 
 export class WebExtensionService implements WebExtensionServiceInterface {
   constructor(
-    private readonly runtime: typeof chrome.runtime | undefined,
-    private readonly windowObject?: Window,
-    private readonly getChromeRuntime = () => runtime,
+    private readonly deps: {
+      runtime: typeof chrome.runtime | undefined;
+      windowObject?: Window;
+      /** Reads the runtime again, for a runtime that can change. Default: `runtime`. */
+      getChromeRuntime?: () => typeof chrome.runtime | undefined;
+    },
   ) {}
+
+  private getChromeRuntime(): typeof chrome.runtime | undefined {
+    return this.deps.getChromeRuntime
+      ? this.deps.getChromeRuntime()
+      : this.deps.runtime;
+  }
 
   isRuntimeContextInvalidated(): boolean {
     const runtime = this.getChromeRuntime();
@@ -48,11 +57,11 @@ export class WebExtensionService implements WebExtensionServiceInterface {
   }
 
   isRuntimeMessagingAvailable(): boolean {
-    return typeof this.runtime?.sendMessage === "function";
+    return typeof this.deps.runtime?.sendMessage === "function";
   }
 
   hasRuntimeId(options?: { excludedIds?: string[] }): boolean {
-    const runtimeId = this.runtime?.id;
+    const runtimeId = this.deps.runtime?.id;
     return (
       typeof runtimeId === "string" &&
       runtimeId.length > 0 &&
@@ -61,13 +70,13 @@ export class WebExtensionService implements WebExtensionServiceInterface {
   }
 
   getRuntimeUrl(path: string): string {
-    return this.runtime?.getURL?.(path) ?? path;
+    return this.deps.runtime?.getURL?.(path) ?? path;
   }
 
   async sendRuntimeMessage<Response = unknown>(params: {
     message: unknown;
   }): Promise<Response | undefined> {
-    const runtime = this.runtime;
+    const runtime = this.deps.runtime;
     if (!runtime?.sendMessage) {
       throw new Error("Memex extension messaging is not available");
     }
@@ -92,7 +101,7 @@ export class WebExtensionService implements WebExtensionServiceInterface {
   addRuntimeMessageListener<Message, Response>(
     listener: RuntimeMessageListener<Message, Response>,
   ): () => void {
-    const runtime = this.runtime;
+    const runtime = this.deps.runtime;
     if (!runtime?.onMessage) {
       throw new Error("Memex extension messaging is not available");
     }
@@ -102,7 +111,7 @@ export class WebExtensionService implements WebExtensionServiceInterface {
 
   isCommandBridgeReady(): boolean {
     return (
-      this.windowObject?.document.getElementById(
+      this.deps.windowObject?.document.getElementById(
         MEMEX_EXTENSION_COMMAND_READY_ELEMENT_ID,
       ) != null
     );
@@ -111,7 +120,7 @@ export class WebExtensionService implements WebExtensionServiceInterface {
   async sendCommandBridgeMessage(
     command: MemexExtensionCommand,
   ): Promise<MemexExtensionCommandResponse> {
-    const windowObject = this.windowObject;
+    const windowObject = this.deps.windowObject;
     if (!windowObject) {
       throw new Error("The Memex extension is not available here");
     }

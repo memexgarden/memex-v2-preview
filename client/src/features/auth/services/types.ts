@@ -9,6 +9,19 @@ import type {
   CompletedOAuthSessionPayload,
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
+import type {
+  MemexAuthSession,
+  MemexAuthTokens,
+  MemexAuthUser,
+} from "../types";
+
+/** A field of an instance response that has the wrong type or no value. */
+export interface ResponseIssue {
+  data: unknown;
+  path: (string | number)[];
+  expected: "object" | "string" | "boolean" | "array";
+  tooSmall?: "array" | "string";
+}
 
 export interface AuthenticatedInstanceSession {
   user: AuthUser & { accessToken: string };
@@ -49,7 +62,26 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   unlinkExtensionSession(): Promise<void>;
 }
 
-export type { McpAppConnection } from "../types";
+/** The Memex Auth session of one data client, kept in its session store. */
+export interface MemexAuthClientServiceInterface {
+  startBrowserSignIn(returnUrl: string): Promise<string>;
+  getSession(): Promise<MemexAuthSession | null>;
+  subscribe(
+    listener: (session: MemexAuthSession | null) => void | Promise<void>,
+  ): () => void;
+  refreshSession(): Promise<MemexAuthSession>;
+  getUser(accessToken: string): Promise<MemexAuthUser>;
+  restoreSession(tokens: MemexAuthTokens): Promise<MemexAuthSession>;
+  signIn(
+    path: string,
+    body: object,
+    requireSession: boolean,
+  ): Promise<{ user: MemexAuthUser; session: MemexAuthSession | null }>;
+  exchangeCodeForSession(code: string): Promise<MemexAuthSession>;
+  updateUser(attributes: object): Promise<MemexAuthUser>;
+  signOut(): Promise<void>;
+  handleRejectedSession(accessToken: string): Promise<void>;
+}
 
 export interface McpAppSessionServiceInterface {
   confirmAccount(currentUserId: string | null): Promise<void>;
@@ -112,6 +144,83 @@ export type SubscriptionOAuthProvider = Extract<
   OAuthProviderId,
   "chatgpt" | "claude" | "grok"
 >;
+
+export interface ChatgptLoginStatus {
+  status:
+    | "pending"
+    | "waiting_for_user"
+    | "completed"
+    | "failed"
+    | "expired"
+    | "cancelled";
+  userCode?: string;
+  verificationUrl?: string;
+  error?: string;
+}
+
+export interface ChatgptLoginServiceInterface {
+  resume(capturedHash?: string): boolean;
+  start(): Promise<ChatgptLoginStatus>;
+  getStatus(): Promise<ChatgptLoginStatus>;
+  complete(): Promise<void>;
+  cancel(): Promise<void>;
+  copyAndOpen(code: string, url: string): Promise<void>;
+}
+
+export interface ClaudeLoginStatus {
+  status:
+    | "pending"
+    | "waiting_for_user"
+    | "completed"
+    | "failed"
+    | "expired"
+    | "cancelled";
+  verificationUrl?: string;
+  codeSubmitted?: boolean;
+  error?: string;
+}
+
+export interface ClaudeLoginServiceInterface {
+  resume(capturedHash?: string): boolean;
+  start(): Promise<ClaudeLoginStatus>;
+  getStatus(): Promise<ClaudeLoginStatus>;
+  submitCode(code: string): Promise<ClaudeLoginStatus>;
+  complete(): Promise<void>;
+  cancel(): Promise<void>;
+  open(url: string): void;
+}
+
+export interface GrokLoginStatus {
+  status:
+    | "pending"
+    | "waiting_for_user"
+    | "completed"
+    | "failed"
+    | "expired"
+    | "cancelled";
+  userCode?: string;
+  verificationUrl?: string;
+  error?: string;
+}
+
+export interface GrokLoginServiceInterface {
+  resume(capturedHash?: string): boolean;
+  start(): Promise<GrokLoginStatus>;
+  getStatus(): Promise<GrokLoginStatus>;
+  complete(): Promise<void>;
+  cancel(): Promise<void>;
+  copyAndOpen(code: string, url: string): Promise<void>;
+}
+
+/**
+ * Each call makes the Service for one sign-in page, because the Service keeps
+ * the login that this page started.
+ */
+export interface SubscriptionLoginFactories {
+  createChatgptLogin(deps: { origin: string }): ChatgptLoginServiceInterface;
+  createClaudeLogin(deps: { origin: string }): ClaudeLoginServiceInterface;
+  createGrokLogin(deps: { origin: string }): GrokLoginServiceInterface;
+}
 
 export interface AuthPageBuildConfig {
   readonly isWebApp: boolean;

@@ -1,7 +1,7 @@
 import { DomHost } from "@/features/core/logic/dom-host";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { SearchSelectionController } from "./selection-controller";
-import type { SearchPersistenceBackgroundRemoteInterface } from "../../background/types";
+import type { SearchPersistenceBackgroundRemoteInterface } from "../../logic/types";
 
 export type SearchResultsNavigationScrollRequest = {
   key: number;

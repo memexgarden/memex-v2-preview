@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { access, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { APP_ENTRY_ROUTE_PREFIX_PATHS } from "../../client/src/features/app-entry-points/paths.ts";
+import { APP_ENTRY_ROUTE_PREFIX_PATHS } from "../../client/src/features/app-entry-points/utils/paths.ts";
 import { getWebsiteClientRouteEntry } from "../../client/touchpoints/web/website/client-route-entry.ts";
 import type { WebsiteRouteManifestEntry } from "../../client/touchpoints/web/website/route-manifest.ts";
 

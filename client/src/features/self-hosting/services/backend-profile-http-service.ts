@@ -3,9 +3,9 @@ import {
   createMemexClientRequestHeaders,
   memexCompatibilityErrorEnvelopeSchema,
   memexCompatibilityResponseSchema,
-} from "@app/common/features/self-hosting/contracts";
-import { resolveMemexApiUrl } from "@app/common/features/self-hosting/endpoints";
-import { memexExchangePairingCodeResponseSchema } from "@app/common/features/self-hosting/pairing";
+} from "@app/common/features/self-hosting/utils/contracts";
+import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
+import { memexExchangePairingCodeResponseSchema } from "@app/common/features/self-hosting/utils/pairing";
 import type { BackendProfileHttpServiceInterface } from "./types";
 
 export class BackendProfileHttpService implements BackendProfileHttpServiceInterface {

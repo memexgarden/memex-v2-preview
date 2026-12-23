@@ -16,7 +16,6 @@ import {
   useOverlayHandlers,
 } from "./context";
 import {
-  getOverlayStyleTarget,
   MEMEX_POPOUT_PORTAL_ROOT_ATTRIBUTE,
   type OverlayEnvironmentAnchor,
 } from "./environment";
@@ -28,28 +27,13 @@ import {
   type OverlayOptions,
 } from "./logic";
 
+export type { Placement } from "./logic";
 export type {
-  Placement,
-  OverlayPlacement,
-  Strategy,
-  OverlayOptions,
-} from "./logic";
-export type { VirtualAnchor } from "./environment";
-export {
-  resolveOverlaySurface,
-  resolveOverlayPortalContainer,
-  MEMEX_POPOUT_PORTAL_ROOT_ATTRIBUTE,
-  type OverlaySurface,
-  type OverlayEnvironmentAnchor,
+  OverlayEnvironmentAnchor,
+  OverlaySurface,
+  VirtualAnchor,
 } from "./environment";
-export { OverlayHoverBoundaryContext } from "./context";
-export { getOverlayPosition, getOverlayStyleTarget };
-export {
-  OverlayContext,
-  OverlayEnvironmentProvider,
-  useOverlayHandlers,
-  type OverlayHandlers,
-} from "./context";
+export { OverlayEnvironmentProvider } from "./context";
 
 export function OverlayRegistryProvider({
   registry,

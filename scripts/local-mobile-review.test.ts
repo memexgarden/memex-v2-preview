@@ -36,10 +36,12 @@ test("MOBILE_APP_BUNDLE_PATHSPECS matches tracked mobile + common sources and ex
   assert.ok(files.includes("client/touchpoints/mobile/index.js"));
   assert.ok(files.includes("client/touchpoints/mobile/app.config.ts"));
   assert.ok(
-    files.includes("client/src/features/core/logic/use-logic-state.ts"),
+    files.includes("common/src/features/core/logic/use-logic-state.ts"),
   );
   assert.ok(
-    files.includes("common/src/features/mobile-saved-page/bridge-protocol.ts"),
+    files.includes(
+      "common/src/features/mobile-saved-page/utils/bridge-protocol.ts",
+    ),
   );
 
   assert.equal(
@@ -80,7 +82,9 @@ test("MOBILE_SHARE_RECEPTOR_PATHSPECS covers the four contract paths", () => {
     files.includes("client/src/features/mobile-saved-page/ui/index.tsx"),
   );
   assert.ok(
-    files.includes("common/src/features/mobile-saved-page/bridge-protocol.ts"),
+    files.includes(
+      "common/src/features/mobile-saved-page/utils/bridge-protocol.ts",
+    ),
   );
   assert.ok(
     files.includes(
@@ -108,10 +112,12 @@ test("decideReviewMode picks full, share-only, or skip based on changed inputs",
   assert.match(fullNative.reason, /native fingerprint changed \(ios\)/);
 
   const fullWinsOverShare = decideReviewMode({
-    bundleChanged: ["common/src/features/mobile-saved-page/bridge-protocol.ts"],
+    bundleChanged: [
+      "common/src/features/mobile-saved-page/utils/bridge-protocol.ts",
+    ],
     nativeChanged: false,
     shareReceptorChanged: [
-      "common/src/features/mobile-saved-page/bridge-protocol.ts",
+      "common/src/features/mobile-saved-page/utils/bridge-protocol.ts",
     ],
   });
   assert.equal(fullWinsOverShare.mode, "full");

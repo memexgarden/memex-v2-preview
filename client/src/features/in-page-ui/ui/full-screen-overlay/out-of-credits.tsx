@@ -1,7 +1,7 @@
 import type { FC } from "react";
 
 import { Button as ButtonComponent } from "@/features/core/ui/coss/button";
-import Icon from "@/features/icons/icon";
+import Icon from "@/features/core/ui/components/icon";
 
 export interface OutOfCreditsOverlayProps {
   onAddCredits: () => void;

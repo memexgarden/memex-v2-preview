@@ -6,12 +6,12 @@ import type {
 const CHANNEL = "memex_library_invalidation";
 
 export class PostgresLibraryInvalidationService implements LibraryInvalidationServiceInterface {
-  constructor(private readonly connectionString: string) {}
+  constructor(private readonly deps: { connectionString: string }) {}
 
   async createSession(): Promise<LibraryInvalidationSession> {
     const { Client } = await import("pg");
     const client = new Client({
-      connectionString: this.connectionString,
+      connectionString: this.deps.connectionString,
       application_name: "memex-library-invalidation",
       connectionTimeoutMillis: 10_000,
       query_timeout: 10_000,

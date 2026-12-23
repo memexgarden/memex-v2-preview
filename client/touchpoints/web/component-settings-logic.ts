@@ -5,7 +5,7 @@ import {
   SEARCH_PERFORMANCE_MODES,
   SEARCH_PERFORMANCE_SPEED_ACTIONS,
   SEARCH_PERFORMANCE_SPEED_PERIODS,
-} from "@app/common/features/search/performance-types";
+} from "@app/common/features/search-performance/types";
 import {
   getVisibleSettingsNavGroups,
   type SettingsPageId,

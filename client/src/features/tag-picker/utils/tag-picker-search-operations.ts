@@ -1,0 +1,274 @@
+import type { TagEntity } from "@app/common/features/page-interactions/types";
+import type { TaskState } from "@app/common/features/core/logic/logic";
+import { getVisibleNodes } from "../ui/visible-nodes";
+import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
+import { isTouchMode, usesStaticTagSource } from "./tag-picker-context-queries";
+import type { TagPickerOperationContext } from "./tag-picker-operation-context";
+
+type TagPickerSearchOperationsDeps = Pick<
+  TagPickerOperationContext,
+  | "deps"
+  | "runtime"
+  | "getSignal"
+  | "getState"
+  | "setState"
+  | "getInputs"
+  | "getSnapshot"
+>;
+
+const TAG_PICKER_SERVER_PAGE_SIZE = 50;
+const TAG_PICKER_SERVER_SEARCH_DEBOUNCE_MS = 200;
+const TAG_PICKER_SCROLL_LOAD_MORE_THRESHOLD_PX = 64;
+
+export async function loadServerTags(
+  ctx: TagPickerSearchOperationsDeps,
+  params: {
+    query: string;
+    append?: boolean;
+  },
+): Promise<void> {
+  const signal = ctx.getSignal();
+  if (signal.aborted || usesStaticTagSource(ctx)) {
+    return;
+  }
+  if (ctx.runtime.pendingServerTagSearchTimeout != null) {
+    clearTimeout(ctx.runtime.pendingServerTagSearchTimeout);
+    ctx.runtime.pendingServerTagSearchTimeout = null;
+  }
+
+  const append = params.append === true;
+  const requestId = ++ctx.runtime.latestServerTagSearchRequestId;
+  const offset = append ? ctx.runtime.serverTagsOffset : 0;
+
+  ctx.setState({
+    serverTagsLoadState: "running",
+    serverTagsLoadError: null,
+    isLoadingMoreServerTags: append,
+  });
+
+  let result: { tags: TagEntity[]; hasMore: boolean };
+  try {
+    result = await ctx.deps.globalLogic.plugins.tags.searchUserTags({
+      query: params.query,
+      limit: TAG_PICKER_SERVER_PAGE_SIZE,
+      offset,
+    });
+  } catch (error) {
+    if (signal.aborted) {
+      return;
+    }
+    ctx.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "tag-picker:search-user-tags",
+        errorClass: "yellow",
+      },
+    });
+    if (requestId === ctx.runtime.latestServerTagSearchRequestId) {
+      const errorMessage = "Could not load tags";
+      ctx.setState({
+        serverTagsLoadState: "error",
+        serverTagsLoadError: errorMessage,
+        isLoadingMoreServerTags: false,
+      });
+      ctx.getInputs().events.emitDetached({
+        type: "showError",
+        errorCategory: "yellow",
+        message: errorMessage,
+      });
+    }
+    throw error;
+  }
+
+  if (
+    signal.aborted ||
+    requestId !== ctx.runtime.latestServerTagSearchRequestId
+  ) {
+    return;
+  }
+
+  const pageTagIds = result.tags.map((tag) => tag.id);
+  const nextServerTagIds = append
+    ? Array.from(
+        new Set([...(ctx.getState().serverTagIds ?? []), ...pageTagIds]),
+      )
+    : pageTagIds;
+  ctx.runtime.serverTagsOffset = offset + pageTagIds.length;
+
+  ctx.setState({
+    serverTagIds: nextServerTagIds,
+    serverTagsHasMore: result.hasMore,
+    serverTagsLoadState: "success",
+    serverTagsLoadError: null,
+    isLoadingMoreServerTags: false,
+  });
+
+  if (!isTouchMode(ctx) && !append && ctx.getState().query.trim().length > 0) {
+    syncFocusedRowForQuery(ctx, ctx.getState().query);
+  }
+}
+
+function scheduleServerTagSearch(
+  ctx: TagPickerSearchOperationsDeps,
+  query: string,
+): void {
+  ctx.runtime.latestServerTagSearchRequestId += 1;
+  if (ctx.runtime.pendingServerTagSearchTimeout != null) {
+    clearTimeout(ctx.runtime.pendingServerTagSearchTimeout);
+  }
+  ctx.runtime.pendingServerTagSearchTimeout = setTimeout(() => {
+    ctx.runtime.pendingServerTagSearchTimeout = null;
+    void loadServerTags(ctx, { query, append: false }).catch(() => undefined);
+  }, TAG_PICKER_SERVER_SEARCH_DEBOUNCE_MS);
+}
+
+export async function loadMoreServerTags(
+  ctx: TagPickerSearchOperationsDeps,
+): Promise<void> {
+  if (
+    ctx.getSignal().aborted ||
+    usesStaticTagSource(ctx) ||
+    !ctx.getState().serverTagsHasMore ||
+    ctx.getState().isLoadingMoreServerTags ||
+    ctx.getState().serverTagsLoadState === "running" ||
+    ctx.getState().serverTagsLoadState === "pristine"
+  ) {
+    return;
+  }
+  try {
+    await loadServerTags(ctx, {
+      query: ctx.getState().query.trim(),
+      append: true,
+    });
+  } catch {
+    // Captured and surfaced in state by loadServerTags.
+  }
+}
+
+export function handleTagListScroll(
+  ctx: TagPickerSearchOperationsDeps,
+  event: React.UIEvent<HTMLDivElement>,
+): void {
+  const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+  if (
+    scrollHeight - scrollTop - clientHeight <=
+    TAG_PICKER_SCROLL_LOAD_MORE_THRESHOLD_PX
+  ) {
+    void loadMoreServerTags(ctx);
+  }
+}
+
+export function setLoadMoreSentinelElement(
+  ctx: TagPickerSearchOperationsDeps,
+  element: HTMLDivElement | null,
+): void {
+  if (ctx.runtime.loadMoreSentinelElement === element) {
+    return;
+  }
+  ctx.runtime.loadMoreIntersectionObserver?.disconnect();
+  ctx.runtime.loadMoreIntersectionObserver = null;
+  ctx.runtime.loadMoreSentinelElement = element;
+  if (
+    element == null ||
+    ctx.getSignal().aborted ||
+    typeof IntersectionObserver === "undefined"
+  ) {
+    return;
+  }
+  const root = element.closest('[data-slot="scroll-area-viewport"]');
+  ctx.runtime.loadMoreIntersectionObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        void loadMoreServerTags(ctx);
+      }
+    },
+    {
+      root: root instanceof Element ? root : null,
+      rootMargin: "0px 0px 80px 0px",
+    },
+  );
+  ctx.runtime.loadMoreIntersectionObserver.observe(element);
+}
+
+function syncFocusedRowForQuery(
+  ctx: TagPickerSearchOperationsDeps,
+  query: string,
+): void {
+  const visible = getVisibleNodes(ctx.getSnapshot());
+  if (visible.length > 0) {
+    const lowerQuery = query.trim().toLowerCase();
+    let firstMatch = visible[0];
+    if (lowerQuery.length > 0) {
+      const match = visible.find(
+        (node) =>
+          node.type === "tag" && node.name.toLowerCase().includes(lowerQuery),
+      );
+      if (match) firstMatch = match;
+    }
+    ctx.setState({ focusedRowId: firstMatch.rowId });
+  } else {
+    ctx.setState({ focusedRowId: undefined });
+  }
+}
+
+export function setQuery(ctx: TagPickerSearchOperationsDeps, query: string) {
+  // Clearing the search puts the selected tags back on top.
+  const previousTrimmedQuery = ctx.getState().query.trim();
+  const nextTrimmedQuery = query.trim();
+  const isSearchReset =
+    nextTrimmedQuery.length === 0 && previousTrimmedQuery.length > 0;
+  const queryChanged = nextTrimmedQuery !== previousTrimmedQuery;
+  ctx.setState({
+    query,
+    openPlusMenuFolderIds: new Set(),
+    ...(isSearchReset ? { frozenListOrder: null } : {}),
+    ...(!usesStaticTagSource(ctx) && queryChanged
+      ? {
+          serverTagsHasMore: false,
+          serverTagsLoadState: "running" as TaskState,
+          serverTagsLoadError: null,
+          isLoadingMoreServerTags: false,
+        }
+      : {}),
+  });
+  if (!usesStaticTagSource(ctx) && queryChanged) {
+    scheduleServerTagSearch(ctx, nextTrimmedQuery);
+  }
+  // Touch has no keyboard or hover focus. A focused first row would look selected, as `active` and `selected` share one style.
+  if (isTouchMode(ctx)) {
+    ctx.setState({ focusedRowId: undefined });
+    return;
+  }
+  syncFocusedRowForQuery(ctx, query);
+}
+
+/** Typing in the search field: the field shows the text at once, the list filters after that paint. */
+export function typeSearchText(
+  ctx: TagPickerSearchOperationsDeps,
+  searchText: string,
+): void {
+  ctx.setState({ searchText });
+  if (!ctx.runtime.isTypedSearchScheduled) {
+    ctx.runtime.isTypedSearchScheduled = true;
+    void applyTypedSearchAfterPaint(ctx);
+  }
+}
+
+async function applyTypedSearchAfterPaint(
+  ctx: TagPickerSearchOperationsDeps,
+): Promise<void> {
+  const signal = ctx.getSignal();
+  await waitForNextPaint(signal);
+  if (signal.aborted) {
+    return;
+  }
+  ctx.runtime.isTypedSearchScheduled = false;
+  applyTypedSearch(ctx);
+}
+
+export function applyTypedSearch(ctx: TagPickerSearchOperationsDeps): void {
+  if (ctx.getState().searchText !== ctx.getState().query) {
+    setQuery(ctx, ctx.getState().searchText);
+  }
+}

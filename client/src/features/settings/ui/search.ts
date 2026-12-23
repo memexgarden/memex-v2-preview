@@ -7,7 +7,7 @@ import {
   SPECIAL_TAG_TYPES,
   TIKTOK_SAVE_TYPES,
   YOUTUBE_SHORTS_SAVE_TYPES,
-} from "@app/common/features/page-interactions/constants";
+} from "@app/common/features/content-tags/types";
 import {
   AI_RUNTIME_TASK_LABELS,
   SETTINGS_AI_RUNTIME_TASK_KINDS,
@@ -18,7 +18,10 @@ import {
   X_INTEGRATION_DESCRIPTIONS,
   YOUTUBE_SHORTS_INTEGRATION_DESCRIPTIONS,
 } from "./constants";
-import { getSettingsSearchMatchScore, getSettingsSearchTerms } from "./logic";
+import {
+  getSettingsSearchMatchScore,
+  getSettingsSearchTerms,
+} from "../utils/settings-search";
 type SearchText = string | null | undefined | SearchText[];
 export interface SettingsSearchItem {
   /** The id of the group or row on the page, which the result scrolls to. */
