@@ -1,141 +1,116 @@
-// @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  clearDocument,
-  createTooltip,
-  noteContent,
-  openWithSelection,
-  PAGE_ID,
-  selectText,
-  USER_ID,
-} from "./test-highlighting-tooltip";
+import { describe, expect, it } from "vitest";
+import { getHighlightTooltipSetting } from "../../utils/highlight-tooltip-settings";
+import { mouseUp, selectText } from "./test-highlighting-tooltip";
+import { setupTooltipApp } from "./test-tooltip-app";
 
-type Tooltip = ReturnType<typeof createTooltip>;
-
-/** Opens the tooltip for an own highlight that has one note. */
-async function clickHighlight(tooltip: Tooltip): Promise<void> {
-  await tooltip.logic.initialize();
-  const { range } = selectText("Highlighted words");
-  document.getSelection()!.removeAllRanges();
-  tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
-  tooltip.highlightAnchoring.findAnnotationBySelectorId.mockReturnValue({
-    id: "note-9",
-  });
-  tooltip.globalState.contentEntities["selector-9"] = {
-    id: "selector-9",
-    type: "selector",
-    selector_type: "text",
-    target_id: PAGE_ID,
-    user_id: USER_ID,
-    color: 1,
-  };
-  tooltip.globalState.contentEntities["note-9"] = {
-    id: "note-9",
-    type: "annotation",
-    user_id: USER_ID,
-    content: noteContent("selector-9"),
-  };
-  await tooltip.logic.handleHighlightClick({ contentId: "selector-9" });
-}
-
-function expectOneReport(
-  tooltip: Tooltip,
-  report: { error: Error; context: string; message: string },
-): void {
-  expect(tooltip.errorEvents.emitDetached.mock.calls).toEqual([
-    [
-      {
-        type: "captureError",
-        error: report.error,
-        options: { context: report.context, errorClass: "red" },
-      },
-    ],
-  ]);
-  expect(tooltip.eventsOfType("showError")).toEqual([
-    { type: "showError", errorCategory: "red", message: report.message },
-  ]);
-}
+type TooltipApp = Awaited<ReturnType<typeof setupTooltipApp>>;
 
 describe("HighlightingTooltipLogic writes that outlive the tooltip", () => {
-  afterEach(() => {
-    clearDocument();
-    vi.restoreAllMocks();
-  });
+  it.each([false, true])(
+    "reports a failed color change one time (tooltip closed during the save: %s)",
+    async (closeDuringSave) => {
+      const app = await setupTooltipApp();
+      const { tooltip, sql, firstUser } = app;
+      const { selectorId } = await app.highlight("Selected words");
+      await tooltip.handleHighlightClick({ contentId: selectorId });
+      // Another device removed the highlight, so the database has no row to change.
+      await sql.query(
+        "delete from public.user_content_entities where user_id = $1 and content_id = $2",
+        [firstUser.id, selectorId],
+      );
+      const save = app.holdNext("user_content_entities");
 
-  it("reports a failed colour change one time, also after the tooltip closes", async () => {
-    for (const closeDuringSave of [false, true]) {
-      const tooltip = createTooltip();
-      await clickHighlight(tooltip);
-      const save = Promise.withResolvers<undefined>();
-      tooltip.pageInteractions.updateSelector.mockReturnValue(save.promise);
-      const error = new Error("offline");
-
-      const changing = tooltip.logic.selectColor(3);
-      if (closeDuringSave) await tooltip.logic.cleanup();
-      save.reject(error);
+      const changing = tooltip.selectColor(3);
+      await save.reached;
+      if (closeDuringSave) await tooltip.cleanup();
+      save.release();
       await changing;
 
-      expectOneReport(tooltip, {
-        error,
-        context: "highlighting-tooltip:change-highlight-color",
-        message: "Could not save the highlight color.",
-      });
-      expect(tooltip.logger.error).toHaveBeenCalledExactlyOnceWith(
-        "Error selecting color",
-        { error },
-      );
-      await tooltip.logic.cleanup();
-    }
-  });
+      expect(app.errors).toEqual(["Could not save the highlight color."]);
+      expect(app.capturedContexts()).toEqual([
+        "highlighting-tooltip:change-highlight-color",
+      ]);
+    },
+    30_000,
+  );
 
-  it("reports a default colour that was not saved", async () => {
-    const tooltip = createTooltip();
-    await openWithSelection(tooltip);
-    const error = new Error("offline");
-    tooltip.settingsPlugin.updateHighlightColorsConfig.mockRejectedValue(error);
+  it("stores the color of a clicked highlight after the tooltip closes", async () => {
+    const app = await setupTooltipApp();
+    const { tooltip } = app;
+    const { selectorId } = await app.highlight("Selected words");
+    await tooltip.handleHighlightClick({ contentId: selectorId });
+    const save = app.holdNext("user_content_entities");
 
-    await tooltip.logic.selectColor(2);
+    const changing = tooltip.selectColor(3);
+    await save.reached;
+    await tooltip.cleanup();
+    save.release();
+    await changing;
 
-    expect(tooltip.globalLogic.saveNoteToPage).toHaveBeenCalledOnce();
-    expectOneReport(tooltip, {
-      error,
-      context: "highlighting-tooltip:save-default-color",
-      message: "Could not save the default highlight color.",
+    expect(await app.storedHighlights()).toContainEqual({
+      id: selectorId,
+      type: "selector",
+      color: 3,
     });
-    await tooltip.logic.cleanup();
-  });
+    expect(app.errors).toEqual([]);
+  }, 30_000);
+
+  it("stores the highlight and reports a default color that was not saved", async () => {
+    const app = await setupTooltipApp();
+    selectText("Selected words");
+    mouseUp();
+    await app.refuseSettingSaves();
+
+    await app.tooltip.selectColor(2);
+
+    expect(await app.storedHighlights()).toEqual([
+      expect.objectContaining({ type: "annotation" }),
+      expect.objectContaining({ type: "selector", color: 2 }),
+    ]);
+    expect((await app.storedSettings()).highlightColors.localConfig).toEqual({
+      defaultColor: 1,
+    });
+    expect(app.errors).toEqual(["Could not save the default highlight color."]);
+    expect(app.capturedContexts()).toEqual([
+      "highlighting-tooltip:save-default-color",
+    ]);
+  }, 30_000);
 
   it.each([
     {
       name: "turning the tooltip on",
-      save: (tooltip: Tooltip) => tooltip.logic.enableHighlightTooltip(),
+      save: ({ tooltip }: TooltipApp) => tooltip.enableHighlightTooltip(),
     },
     {
       name: "blocking the page",
-      save: (tooltip: Tooltip) =>
-        tooltip.logic.blockHighlightTooltipOnCurrentPage(),
+      save: ({ tooltip }: TooltipApp) =>
+        tooltip.blockHighlightTooltipOnCurrentPage(),
     },
     {
       name: "the highlight shortcut",
-      save: (tooltip: Tooltip) =>
-        tooltip.logic.handleShortcutTriggered({
-          shortcutId: "createHighlight",
-        }),
+      save: ({ tooltip }: TooltipApp) =>
+        tooltip.handleShortcutTriggered({ shortcutId: "createHighlight" }),
     },
-  ])("reports a setting that $name did not save", async ({ save }) => {
-    const tooltip = createTooltip();
-    await tooltip.logic.initialize();
-    const error = new Error("offline");
-    tooltip.settingsPlugin.updateSettingConfig.mockRejectedValue(error);
+  ])(
+    "reports a setting that $name did not save",
+    async ({ save }) => {
+      const app = await setupTooltipApp();
+      const before = getHighlightTooltipSetting(await app.storedSettings());
+      await app.refuseSettingSaves();
 
-    await save(tooltip);
+      await save(app);
 
-    expectOneReport(tooltip, {
-      error,
-      context: "highlighting-tooltip:save-setting",
-      message: "Could not save the highlight tooltip setting.",
-    });
-    expect(tooltip.eventsOfType("showSaveNotification")).toEqual([]);
-    await tooltip.logic.cleanup();
-  });
+      expect(app.errors).toEqual([
+        "Could not save the highlight tooltip setting.",
+      ]);
+      expect(app.capturedContexts()).toEqual([
+        "highlighting-tooltip:save-setting",
+      ]);
+      expect(app.notifications).toEqual([]);
+      expect(getHighlightTooltipSetting(await app.storedSettings())).toEqual(
+        before,
+      );
+    },
+    30_000,
+  );
 });
