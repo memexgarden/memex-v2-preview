@@ -26,3 +26,5 @@ export const click = (button: Element, shiftKey = false) => {
 };
 export const setTime = (video: HTMLVideoElement, value: number) =>
   Object.defineProperty(video, "currentTime", { value, configurable: true });
+
+export const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#123" fill-opacity="0.5" stroke="red"/></svg>`;

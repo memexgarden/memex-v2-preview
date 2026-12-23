@@ -49,6 +49,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
 > {
   private memexLogoUrl: string;
   private uiEvents?: EventEmitter<ExtUIEvent>;
+  private errorListener?: AbortSignal;
   private pendingLogoError = false;
   private globalReader?: VideoSummaryGlobalReader;
   private memexLogoSvgPromise: Promise<SVGSVGElement | null> | null = null;
@@ -71,7 +72,13 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     this.showPendingLogoError();
   }
 
+  onErrorListenerReady = (signal: AbortSignal): void => {
+    this.errorListener = signal;
+    this.showPendingLogoError();
+  };
+
   private showPendingLogoError(): void {
+    if (!this.errorListener || this.errorListener.aborted) return;
     if (!this.pendingLogoError || !this.uiEvents || this.signal.aborted) return;
     this.pendingLogoError = false;
     this.uiEvents.emitDetached({

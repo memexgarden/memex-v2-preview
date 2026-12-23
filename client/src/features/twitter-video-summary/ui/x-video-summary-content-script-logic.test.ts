@@ -14,9 +14,11 @@ import {
   post,
   buttons,
   click,
+  LOGO,
   setTime,
 } from "./x-video-summary-content-script-logic-test-fixtures";
 
+const listening = new AbortController().signal;
 const NOW = 1_700_000_000_000;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
@@ -31,7 +33,6 @@ const settle = async () => {
     await new Promise((resolve) => setImmediate(resolve));
   }
 };
-const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#123" fill-opacity="0.5" stroke="red"/></svg>`;
 const page = { id: "row-1", type: "twitter", external_id: "11" };
 
 async function start({
@@ -99,7 +100,10 @@ async function start({
     });
   const { logic } = await setupLogicTest({}, () => {
     const created = new XVideoSummaryContentScriptLogic(deps);
-    if (attachOnStart) attach(created);
+    if (attachOnStart) {
+      attach(created);
+      created.onErrorListenerReady(listening);
+    }
     return created;
   });
   return {
@@ -607,7 +611,7 @@ it("reports one active logo failure for all waiting buttons", async () => {
   expect(types(emitted)).toEqual(["showError"]);
 });
 
-it("shows an early logo failure once when UI events attach", async () => {
+it("waits for the error listener after attaching the X actions", async () => {
   post(1);
   post(2);
   const error = new Error("Logo unavailable");
@@ -618,8 +622,12 @@ it("shows an early logo failure once when UI events attach", async () => {
   await settle();
   expect(reported).toEqual([expect.objectContaining({ error })]);
   expect(emitted).toEqual([]);
+  logic.onErrorListenerReady(AbortSignal.abort());
   attach(logic);
   attach(logic);
+  expect(emitted).toEqual([]);
+  logic.onErrorListenerReady(listening);
+  logic.onErrorListenerReady(listening);
   await settle();
   expect(emitted).toEqual([
     expect.objectContaining({ type: "showError", errorCategory: "red" }),
@@ -640,6 +648,7 @@ it("discards an early logo failure when the session stops", async () => {
   await cleanup;
   await logic.initialize();
   attach(logic);
+  logic.onErrorListenerReady(listening);
   await settle();
   expect(emitted).toEqual([]);
 });
