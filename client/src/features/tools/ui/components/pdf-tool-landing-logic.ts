@@ -143,7 +143,7 @@ export class PdfToolLandingLogic extends Logic<
     url?: string;
   }): Promise<void> {
     await this.executeTask("import", () =>
-      // A started import finishes after the page closes; only the reader stays shut.
+      // A started import finishes after the page closes; only the reader does not open.
       Effect.uninterruptible(this.importPdfEffect(params)),
     );
   }
