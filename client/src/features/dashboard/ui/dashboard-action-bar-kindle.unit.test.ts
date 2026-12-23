@@ -266,6 +266,20 @@ describe("DashboardActionBarLogic Kindle import actions", () => {
     );
   });
 
+  it("ends the syncing state when the sync fails after the action bar reopened", async () => {
+    const { logic, uiCapabilities } = await setupDashboardActionBarTest();
+    const sync = Promise.withResolvers<void>();
+    uiCapabilities.kindleImport.forceSync = () => sync.promise;
+    logic.manualSyncKindleImport();
+    expect(logic.state.isKindleImportSyncing).toBe(true);
+
+    await logic.cleanup();
+    await logic.initialize();
+    sync.reject(new Error("Extension did not answer"));
+
+    await expect.poll(() => logic.state.isKindleImportSyncing).toBe(false);
+  });
+
   it("opens the extension install overlay instead of the Kindle login without the extension", async () => {
     const { logic, uiCapabilities } = await setupDashboardActionBarTest({
       inputs: { hasInstalledExtension: false },

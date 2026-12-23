@@ -1,3 +1,4 @@
+import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { Effect, Result } from "effect";
 import { requireCurrentAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
@@ -29,9 +30,12 @@ import { getCurrentWindowTabImportPreview } from "./page-actions";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 import {
+  clearSavedAnnotation,
   enqueueFailedSaveRequest,
   getSaveErrorCode,
   publishSaveEvents,
+  stageAnnotationRevision,
+  withAnnotationWrite,
 } from "./save-outbox";
 
 type SaveContext = Pick<OperationContext, "deps" | "events" | "getRunSignal">;
@@ -74,12 +78,14 @@ function submitSave<Input extends SaveContentFunctionInput>(
       }),
     );
     if (Result.isFailure(reply)) {
-      if (options.expectedUserId !== undefined) {
+      if (options.expectedUserId !== undefined && !options.retryPayload) {
         yield* Effect.tryPromise({
           try: () => requireCurrentUserId(deps, userId),
           catch: (error) => error,
         });
       }
+      if (options.retryPayload && isReadOnlyDemoAccountError(reply.failure))
+        return yield* Effect.fail(reply.failure);
       yield* enqueueFailedSaveRequest(deps, {
         payload: options.retryPayload ?? payload,
         source: "items" in payload ? "batch-save" : "direct-save",
@@ -289,6 +295,9 @@ export async function saveSelectors(
 export function saveAnnotationWithRelationships(
   ctx: OperationContext,
   params: {
+    expectedUserId?: string;
+    draftSavedAt?: number;
+    retrySavedAt?: number;
     annotationId: string;
     annotationMetadata: Record<string, unknown>;
     relatedContentIds?: string[];
@@ -322,10 +331,63 @@ export function saveAnnotationWithRelationships(
   const payload = shouldUseReceiptMode
     ? { ...basePayload, responseMode: "receipt" as const }
     : basePayload;
+  const { deps } = ctx;
   return Effect.runPromise(
-    submitSave(ctx, payload, { retryPayload: basePayload }).pipe(
-      Effect.map(({ result }) => result),
-    ),
+    Effect.gen(function* () {
+      const userId = yield* Effect.tryPromise({
+        try: () => requireCurrentUserId(deps, params.expectedUserId),
+        catch: (error) => error,
+      });
+      const key = { userId, annotationId: params.annotationId };
+      return yield* withAnnotationWrite(deps, key, (rows) =>
+        Effect.gen(function* () {
+          yield* Effect.tryPromise({
+            try: () => requireCurrentUserId(deps, userId),
+            catch: (error) => error,
+          });
+          const savedAt = params.retrySavedAt;
+          if (
+            savedAt !== undefined &&
+            !(yield* deps.annotationBackups.hasDraft({ ...key, savedAt }))
+          ) {
+            return yield* Effect.fail(
+              new Error("The saved draft has changed."),
+            );
+          }
+          const staged = rows.length
+            ? yield* stageAnnotationRevision(deps, {
+                payload: basePayload,
+                userId,
+              })
+            : undefined;
+          const { result } = yield* submitSave(ctx, payload, {
+            expectedUserId: userId,
+            retryPayload: basePayload,
+          });
+          if (staged) yield* clearSavedAnnotation(deps, staged.id);
+          const completedAt = savedAt ?? params.draftSavedAt;
+          if (completedAt !== undefined) {
+            const removed = yield* Effect.result(
+              deps.annotationBackups.removeDraft({
+                ...key,
+                savedAt: completedAt,
+              }),
+            );
+            if (Result.isFailure(removed))
+              deps.services.errorHandling.captureError(
+                removed.failure instanceof Error
+                  ? removed.failure
+                  : new Error(String(removed.failure)),
+                {
+                  context: "page-interactions:clear-note-backup",
+                  errorClass: "yellow",
+                },
+              );
+          }
+          return result;
+        }),
+      );
+    }),
   );
 }
 

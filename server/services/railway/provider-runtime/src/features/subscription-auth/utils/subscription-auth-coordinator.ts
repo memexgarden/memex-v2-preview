@@ -12,6 +12,7 @@ import {
   captureMuseCredential,
   serializeNativeHome,
 } from "../../core/utils/native-home-bundle";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import { MuseHost } from "../../core/utils/muse-host";
 import type {
@@ -282,7 +283,7 @@ export class SubscriptionAuthCoordinator {
           await host.close();
         }
         const credential = await serializeNativeHome(nativeHome);
-        await captureMuseCredential(credential, nativeHome);
+        await runRuntimeEffect(captureMuseCredential(credential, nativeHome));
         const current = this.beginCredentialSave(ceremony.id);
         if (!current) return;
         const connection = await this.storage.createConnection({

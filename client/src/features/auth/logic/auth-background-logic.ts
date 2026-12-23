@@ -1,3 +1,5 @@
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
+import { Effect } from "effect";
 import type {
   OAuthProviderId,
   AuthSessionPayload,
@@ -68,7 +70,7 @@ import { CurrentUserPlugin } from "./current-user-plugin";
 import {
   getCachedCurrentUser,
   getCurrentUser,
-  getCurrentUserMemexHandle,
+  readCurrentUserMemexHandle,
   hydrateCurrentUserProfile,
   refreshCurrentUser,
 } from "../utils/get-current-user";
@@ -105,7 +107,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   AuthBackgroundRemoteInterface,
   AuthBackgroundPlugins
 > {
-  private isSyncSetup = false;
   async initializeUserFn(
     options?: InitializeUserOptions,
   ): Promise<InitializeUserFunctionOutput> {
@@ -316,16 +317,18 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return consumeXSyncConnectProviderToken(this.deps.storage.auth);
   }
   protected async onInitialize() {
+    const runSignal = this.signal;
+    this.registerCleanup(() => this.plugins.authSession.reset());
     this.registerCleanup(
       listenForExtensionOAuthResults(this.operationContext()),
     );
-    if (!this.isSyncSetup) {
-      this.isSyncSetup = true;
-      await startAuthSession({
+    await Effect.runPromise(
+      startAuthSession({
         ...this.operationContext(),
+        signal: runSignal,
         registerCleanup: (cleanup) => this.registerCleanup(cleanup),
-      });
-    }
+      }),
+    );
   }
   getCurrentAuthUser(): Promise<AuthUser | null> {
     return getCurrentAuthUser(this.operationContext());
@@ -336,8 +339,10 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
     return hydrateCurrentUserBootBundle(this.operationContext());
   }
-  async getCurrentUserMemexHandle() {
-    return getCurrentUserMemexHandle(this.operationContext());
+  getCurrentUserMemexHandle() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(readCurrentUserMemexHandle(this.operationContext()), signal),
+    );
   }
   /**
    * The profile stored at the last sign-in on this device, read without a

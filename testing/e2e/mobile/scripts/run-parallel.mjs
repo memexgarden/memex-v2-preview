@@ -37,6 +37,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { emulatorArgs } from "./emulator-args.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -200,16 +201,7 @@ async function bootAndroid(serial, avd) {
     console.log(`[android] booting ${avd} on ${serial}`);
     emulator = spawn(
       path.join(sdk, "emulator/emulator"),
-      [
-        "-avd",
-        avd,
-        "-port",
-        port,
-        "-no-window",
-        "-no-audio",
-        "-no-boot-anim",
-        "-no-snapshot-save",
-      ],
+      emulatorArgs({ avd, port }),
       // A pre-boot leaves the emulator running after this script exits.
       { stdio: "ignore", detached: bootOnly },
     );

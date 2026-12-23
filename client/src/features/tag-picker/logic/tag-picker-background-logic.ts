@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
@@ -72,25 +75,41 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     // The createFolder method creates folders for the current user.
   }
 
-  async getPreferences(): Promise<{
-    listMode: "lastUsed" | "favourites";
-    recentTagIds: string[];
-  }> {
-    const [storedListMode, storedRecentTagIds] = await Promise.all([
-      this.deps.preferencesStorage.readListMode(),
-      this.deps.preferencesStorage.readRecentTagIds(),
-    ]);
-    return {
-      listMode:
-        storedListMode === "lastUsed" || storedListMode === "favourites"
-          ? storedListMode
-          : "favourites",
-      recentTagIds: Array.isArray(storedRecentTagIds)
-        ? storedRecentTagIds
-            .filter((tagId): tagId is string => typeof tagId === "string")
-            .slice(0, 50)
-        : [],
-    };
+  getPreferences(): ReturnType<
+    TagPickerBackgroundRemoteInterface["getPreferences"]
+  > {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const [storedListMode, storedRecentTagIds] = yield* Effect.all(
+            [
+              Effect.tryPromise({
+                try: () => this.deps.preferencesStorage.readListMode(),
+                catch: (error) => error,
+              }),
+              Effect.tryPromise({
+                try: () => this.deps.preferencesStorage.readRecentTagIds(),
+                catch: (error) => error,
+              }),
+            ],
+            { concurrency: "unbounded" },
+          );
+          const listMode =
+            storedListMode === "lastUsed"
+              ? ("lastUsed" as const)
+              : ("favourites" as const);
+          return {
+            listMode,
+            recentTagIds: Array.isArray(storedRecentTagIds)
+              ? storedRecentTagIds
+                  .filter((tagId): tagId is string => typeof tagId === "string")
+                  .slice(0, 50)
+              : [],
+          };
+        }),
+        signal,
+      ),
+    );
   }
 
   setListMode(params: { listMode: "lastUsed" | "favourites" }): Promise<void> {
@@ -225,35 +244,67 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  async getTagFolders(): Promise<TagFolder[]> {
-    try {
-      const user = await this.deps.services.auth.getCurrentUser();
-      if (!user) {
-        return [];
-      }
-      return await this.deps.storage.tagPicker.getAll(user.uid);
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "tag-picker:get-tag-folders",
-        errorClass: "yellow",
-      });
-      throw error;
-    }
+  getTagFolders(): Promise<TagFolder[]> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const user = yield* cacheRead(() =>
+            this.deps.services.auth.getCurrentUser(),
+          );
+          if (!user) return [];
+          return yield* cacheRead((readSignal) =>
+            this.deps.storage.tagPicker.getAll(user.uid, {
+              signal: readSignal,
+            }),
+          );
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              this.deps.services.errorHandling.captureError(error, {
+                context: "tag-picker:get-tag-folders",
+                errorClass: "yellow",
+              });
+            }),
+          ),
+        ),
+        signal,
+      ),
+    );
   }
 
-  async searchUserTags(
+  searchUserTags(
     params: SearchUserTagsParams = {},
   ): Promise<SearchUserTagsResult> {
-    try {
-      const userId = await this.requireCurrentUserId();
-      return await this.deps.storage.tagPicker.searchUserTags(userId, params);
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "tag-picker:search-user-tags",
-        errorClass: "yellow",
-      });
-      throw error;
-    }
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const userId = yield* Effect.tryPromise({
+            try: () => this.requireCurrentUserId(),
+            catch: (error) => error,
+          });
+          if (signal.aborted) return yield* Effect.interrupt;
+          return yield* Effect.tryPromise({
+            try: (readSignal) =>
+              this.deps.storage.tagPicker.searchUserTags(userId, params, {
+                signal: readSignal,
+              }),
+            catch: (error) => error,
+          });
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              this.deps.services.errorHandling.captureError(error, {
+                context: "tag-picker:search-user-tags",
+                errorClass: "yellow",
+              });
+            }),
+          ),
+        ),
+        signal,
+      ),
+    );
   }
 
   private async getRootFolderId(userId: string): Promise<string> {

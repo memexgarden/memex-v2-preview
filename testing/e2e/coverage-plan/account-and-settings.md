@@ -237,7 +237,7 @@ native mobile OAuth (`bec6e6f03`, recent churn) and the v1 migration screen.
 
 ## onboarding (client/src/features/onboarding)
 
-Surfaces: web `/get-started` (`/onboarding` redirects there; `client/touchpoints/web/features/get-started/`), dashboard resume overlay (`onboarding/ui/resume-overlay.tsx`), extension tutorial highlights on real pages (`onboarding/ui/step-highlight/`), mobile onboarding bridge.
+Surfaces: web `/get-started` (`/onboarding` redirects there; `client/src/features/onboarding/ui/get-started/`), dashboard resume overlay (`onboarding/ui/resume-overlay.tsx`), extension tutorial highlights on real pages (`onboarding/ui/step-highlight/`), mobile onboarding bridge.
 Stability: stable for the questionnaire; unstable for the extension tutorial steps (flows deferred in `a8c9770db`).
 
 ### Workflow: new-user-get-started
@@ -486,7 +486,7 @@ Stability: stable; Integrations X sync and Kindle parts are unstable (flagged fe
 
 ## entitlements (client/src/features/entitlements)
 
-Surfaces: web/mobile Settings → Billing (`settings/ui/pages/billing.tsx`), account menu credits row → Add Credits view (`entitlements/ui/add-credits/`), pricing overlay (`entitlements/ui/pricing-table/`), web `/checkout` and `/upgradeSuccessful` (`client/touchpoints/web/features/entitlements/`), mobile RevenueCat purchase and iOS restore (`client/touchpoints/mobile/src/features/entitlements/services/`).
+Surfaces: web/mobile Settings → Billing (`settings/ui/pages/billing.tsx`), account menu credits row → Add Credits view (`entitlements/ui/add-credits/`), pricing overlay (`entitlements/ui/pricing-table/`), web `/checkout` and `/upgradeSuccessful` (`client/src/features/entitlements/`), mobile RevenueCat purchase and iOS restore (`client/touchpoints/mobile/src/features/entitlements/services/`).
 Stability: unstable for pricing/plans (credits-only pricing planned Nov 2026, not built); stable for billing overview and Add Credits.
 
 Localhost-testable: billing overview with credits granted by fixture; Add Credits up to the Stripe Checkout page (test key, network); Stripe webhook handling as a backend entry test with a real captured test-mode event signed with the local secret. Not localhost-testable: completing Stripe Checkout end to end (needs Stripe hosted page plus `stripe listen` forwarding), saved-card off-session purchase, billing portal, RevenueCat/App Store purchases and restore.

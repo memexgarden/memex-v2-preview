@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { afterEach, beforeEach, vi } from "vitest";
 import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { FeatureFlagsLogic } from "~/features/feature-flags/logic/feature-flags-logic";
+import type { FeatureFlagOperations } from "~/features/feature-flags/types";
 import type { SelfHostedServerConfig } from "~/features/self-hosting/runtime/config";
 import { createPublicGatewayRuntime } from "~/features/self-hosting/runtime/public-gateway-runtime";
 import { McpServerLogic } from "../utils/mcp-server";
@@ -43,6 +46,7 @@ function createMcpDeps(params: {
     storage: {
       mcpServer: params.storage,
       user: {
+        getUser: async () => null,
         getUserSettings: async () => null,
         findUserIdByApiKey: async () => null,
       },
@@ -69,6 +73,11 @@ function createMcpDeps(params: {
     },
     mcpRuntimeWorkflow: {
       chargeUsageBalance: async () => undefined,
+      isFeatureEnabledForUser: ((deps, userId, flagId) =>
+        new FeatureFlagsLogic(deps).isFeatureEnabledForUser(
+          userId,
+          flagId,
+        )) satisfies FeatureFlagOperations["isFeatureEnabledForUser"],
     },
   } as unknown as FunctionHandlerDeps;
 }
@@ -160,7 +169,7 @@ export function createTestHarness(
     const logic = new McpServerLogic(
       createMcpDeps({ request, storage, validSessionTokens }),
     );
-    return logic.execute(undefined);
+    return runHandlerEffect(logic.execute(undefined), request);
   };
 
   const dispatchHostedGateway = async (

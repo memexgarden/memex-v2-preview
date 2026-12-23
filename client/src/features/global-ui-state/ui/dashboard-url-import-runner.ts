@@ -64,6 +64,17 @@ export function runDashboardUrlImportEffect(
     let jobId: string | null = null;
     let receivedSaveResult = false;
     let pendingItems: PendingUrlImportItem[] = [];
+    const owner = host.getUserId();
+    // The server keeps an accepted import. Its queued links stay hidden until
+    // the owner returns.
+    const endForChangedAccount = (): boolean => {
+      if (owner === undefined || host.getUserId() === owner) return false;
+      controller.cancelPendingItems(
+        pendingItems.filter((item) => !item.processingRequestId),
+      );
+      host.removeCancelledBulkImportProgress(jobId);
+      return true;
+    };
 
     const workflow = Effect.gen(function* () {
       for (const url of params.urls) {
@@ -130,6 +141,7 @@ export function runDashboardUrlImportEffect(
           source: "shared-url-import",
         }),
       );
+      if (endForChangedAccount()) return;
       if (!creditCheck.allowed) {
         const failureMessage = getUrlImportCreditFailureMessage(creditCheck);
         const failedEntries = yield* Effect.forEach(
@@ -145,6 +157,7 @@ export function runDashboardUrlImportEffect(
             }),
           { concurrency: "unbounded" },
         );
+        if (endForChangedAccount()) return;
         pendingItems.forEach((item, index) => {
           controller.markPendingFailed({
             pendingId: item.pendingId,
@@ -190,6 +203,7 @@ export function runDashboardUrlImportEffect(
                 }),
               );
         receivedSaveResult = true;
+        if (endForChangedAccount()) return;
         host.startBulkImportProgress({
           jobId,
           items: [
@@ -208,6 +222,7 @@ export function runDashboardUrlImportEffect(
           pendingId: pendingItem.pendingId,
           url,
           entity,
+          ownerId: owner,
           expectedUserId,
         });
         return;
@@ -270,6 +285,19 @@ export function runDashboardUrlImportEffect(
         });
       });
 
+      if (endForChangedAccount()) {
+        const queued = progressItems.filter((item) => item.status === "queued");
+        if (owner !== undefined && queued.length > 0) {
+          host.storeQueuedBulkImport(owner, {
+            id: batchJobId,
+            items: queued,
+            tagIds,
+            trigger,
+          });
+        }
+        return;
+      }
+
       host.startBulkImportProgress({
         jobId: batchJobId,
         items: progressItems,
@@ -305,6 +333,7 @@ export function runDashboardUrlImportEffect(
                 failureCode: item.errorCode ?? "save-content-entity-error",
                 failureMessage: item.error,
               });
+              if (endForChangedAccount()) return;
               controller.markPendingFailed({
                 pendingId: pendingItem.pendingId,
                 errorMessage: item.error,
@@ -321,6 +350,7 @@ export function runDashboardUrlImportEffect(
               pendingId: pendingItem.pendingId,
               url,
               entity: item.entity,
+              ownerId: owner,
             });
           }),
         { concurrency: "unbounded" },
@@ -333,6 +363,10 @@ export function runDashboardUrlImportEffect(
           if (isAccountChangedError(error)) {
             controller.cancelPendingItems(pendingItems);
             host.removeCancelledBulkImportProgress(jobId);
+            return yield* Effect.fail(error);
+          }
+          if (endForChangedAccount()) {
+            host.reportProcessingError(error, "dashboard-url-import");
             return yield* Effect.fail(error);
           }
           const failureMessage =
@@ -382,6 +416,7 @@ export function runDashboardUrlImportEffect(
               return Effect.fail(inboxError);
             }),
           );
+          if (endForChangedAccount()) return yield* Effect.fail(error);
           controller.failPendingItems(
             pendingItems,
             failureMessage,

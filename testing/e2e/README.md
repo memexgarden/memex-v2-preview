@@ -214,12 +214,12 @@ nothing.
 
 ### RAM
 
-Measured on a 32 GB Mac next to the dev stack: one idle namespace takes
-0.8–1.1 GB, one under a run 1.2–1.7 GB, one `e2e run` with one worker about
-1.2 GB. Up to 8 namespaces with one run each fit; past that the CPU is the
-limit. `down` a namespace you are not using. A second web worker adds about
-0.5–0.6 GB on the runner side (worker process ~0.2 GB, its headless Chromium
-~0.3 GB, video encoder ~0.1 GB); two workers measured 1.3 GB in total.
+On 32 GB, one idle namespace takes 0.8–1.1 GB, one under a run 1.2–1.7 GB, one
+`e2e run` with one worker about 1.2 GB. Up to 8 namespaces with one run each
+fit; past that the CPU is the limit. Namespaces use the launcher's `eco`
+preset, `MEMEX_PERF_*` in `provider-keys.env` wins. `down` a namespace you are
+not using. A second web worker adds 0.5–0.6 GB (worker ~0.2 GB, headless
+Chromium ~0.3 GB, video encoder ~0.1 GB); two measured 1.3 GB.
 
 ## Web scenarios
 

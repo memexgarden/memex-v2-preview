@@ -17,6 +17,7 @@ import { TestCloudFunctionsService } from "@/features/cloud-functions/services/t
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/error-handling-background-logic";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import { createPageScope } from "@/features/mobile-sidebar-page/utils/page-bridge/page-scope";
@@ -240,7 +241,13 @@ async function setupShortsPage(
   errorHandling.events.listen((event) => {
     capturedErrors.push(event);
   });
-  const pageInteractions = createPageInteractionsBackground(deps);
+  const pageInteractions = createPageInteractionsBackground({
+    ...deps,
+    annotationBackups: new GlobalUIStorage({
+      storage: webExtAPIs.storage.local,
+      locks: navigator.locks,
+    }),
+  });
   const settings = new SettingsBackgroundLogic({
     ...deps,
     localSettingsStorage: new SettingsLocalStorage({
@@ -493,6 +500,19 @@ describe("YouTube Shorts content script", () => {
     });
     expect(page.statuses()).toEqual(["saving", "error"]);
     expect(page.openedUrls).toEqual([]);
+  });
+
+  it("reports a save once that fails after the script stops", async () => {
+    renderCapturedShortsDom();
+    const page = await setupShortsPage(LIKE_AND_BOOKMARK_ON);
+    page.failSavesWith(new Error("offline"));
+
+    click("shorts-bookmark-btn");
+    await page.youtubeShorts.cleanup();
+
+    await vi.waitFor(() => expect(page.capturedErrors).toHaveLength(1));
+    expect(page.saveRequests).toHaveLength(1);
+    expect(page.statuses()).toEqual(["saving", "error"]);
   });
 
   it("listens to clicks again only after a restart", async () => {

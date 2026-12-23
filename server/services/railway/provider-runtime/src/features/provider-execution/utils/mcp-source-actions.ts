@@ -1,4 +1,8 @@
 import { MEMEX_ACTION_CATALOG } from "@app/common/features/core/utils/agent-actions/agent-action-catalog";
+import {
+  getMemexActionPath,
+  isMemexActionRun,
+} from "@app/common/features/core/utils/agent-actions/agent-action-tree";
 import { createMemexSourcePackets } from "@app/common/features/core/utils/ai/memex-source-packets";
 import { formatAiRuntimeSourcesAsYAML } from "@app/common/features/core/utils/ai/ai-runtime-source-prompt";
 import { parseAiRuntimeSourceRegistrationEnvelope } from "@app/common/features/core/utils/ai/ai-runtime-source-registry";
@@ -22,14 +26,13 @@ function isSourceActionCall(request: unknown): boolean {
   if (!isRecord(request) || request.method !== "tools/call") return false;
   const params = isRecord(request.params) ? request.params : {};
   const args = isRecord(params.arguments) ? params.arguments : {};
-  const actionId =
-    typeof args.actionId === "string" ? args.actionId.trim() : "";
-  if (!actionId) return false;
+  const path = getMemexActionPath(args);
   const action = MEMEX_ACTION_CATALOG.find(
-    (candidate) => candidate.id === actionId,
+    (candidate) => candidate.id === path,
   );
+  // Without input the server answers with the action's details, not sources.
   return Boolean(
-    action?.sourceProjection && params.name === action.api.mcpToolName,
+    action?.sourceProjection && isMemexActionRun(params.name, args, action),
   );
 }
 

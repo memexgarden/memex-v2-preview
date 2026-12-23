@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   LogicPluginFactories,
   LogicPluginLifecycle,
@@ -166,6 +167,33 @@ export class SettingsLogic<
       if (failure) throw failure.error;
       return result;
     };
+    return this.enqueueSettingsTask(name, run);
+  }
+  /** Like `runSettingsTask`, but the close of the page interrupts the work. */
+  protected runSettingsEffect(
+    name: TaskName<SettingsLogicState>,
+    task: () => Effect.Effect<void, unknown>,
+  ): Promise<void> {
+    return this.enqueueSettingsTask(name, async () => {
+      if (this.signal.aborted) return;
+      let failure: { error: unknown } | undefined;
+      await this.executeTask(name, () =>
+        task().pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              failure = { error };
+            }),
+          ),
+        ),
+      );
+      if (failure) throw failure.error;
+    });
+  }
+  /** Tasks with the same name run one after the other. */
+  private enqueueSettingsTask<Result>(
+    name: TaskName<SettingsLogicState>,
+    run: () => Promise<Result>,
+  ): Promise<Result> {
     const previous = this.pendingSettingsTasks.get(name);
     const current = previous ? previous.then(run) : run();
     const settled = current.then(
@@ -187,12 +215,12 @@ export class SettingsLogic<
   private readonly ctx: SettingsOperationContext = {
     deps: this.deps,
     runtime: this.runtime,
-    instanceAdminAccessRequest: this.instanceAdminAccessRequest,
     getSignal: () => this.signal,
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
     getInputs: () => this.currentInputs,
     runSettingsTask: (name, task) => this.runSettingsTask(name, task),
+    runSettingsEffect: (name, task) => this.runSettingsEffect(name, task),
     executeTask: (name, task) => this.executeTask(name, task),
   };
   protected async onInitialize(): Promise<void> {
@@ -273,7 +301,8 @@ export class SettingsLogic<
     });
   }
   private handleUIEvent = bindOp(this.ctx, handleUIEvent);
-  checkInstanceAdminAccess = bindOp(this.ctx, checkInstanceAdminAccess);
+  checkInstanceAdminAccess = (): Promise<void> =>
+    checkInstanceAdminAccess(this.ctx, this.instanceAdminAccessRequest.start());
   refreshAiRuntimeSettings = bindOp(this.ctx, refreshAiRuntimeSettings);
   refreshAiRuntimeModels = bindOp(this.ctx, refreshAiRuntimeModels);
   openAiProviderConnection = bindOp(this.ctx, openAiProviderConnection);

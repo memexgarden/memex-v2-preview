@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-root-styles";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -68,7 +69,8 @@ export class NotebookSyncButtonLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
-    if (this.signal.aborted) {
+    const signal = this.signal;
+    if (signal.aborted) {
       return;
     }
     this.setState({
@@ -77,7 +79,7 @@ export class NotebookSyncButtonLogic extends Logic<
     });
     this.registerCleanup(
       this.deps.bgModules.kindleImport.events.listen((event) => {
-        if (event.type !== "statusChanged") {
+        if (signal.aborted || event.type !== "statusChanged") {
           return;
         }
 
@@ -142,26 +144,32 @@ export class NotebookSyncButtonLogic extends Logic<
   }
 
   startSync = (): void => {
-    void this.executeTask("requestSync", async () => {
-      this.setState({ syncStatus: "running" });
-      await forceKindleImportSync({
-        bgModules: this.deps.bgModules,
-        bridgeService: this.currentInputs.bridgeService,
-        marketplaceDomain: this.currentInputs.marketplaceDomain,
-      }).catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this import, so its failure is reported after cleanup.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "kindle-import:notebook-sync",
-            errorClass: "yellow",
-          },
-        });
-        this.setState({ syncStatus: "error" });
-        throw error;
-      });
-    });
+    if (this.state.requestSyncState === "running") return;
+    const signal = this.signal;
+    const { bridgeService, marketplaceDomain } = this.currentInputs;
+    this.setState({ syncStatus: "running" });
+    void this.executeTask("requestSync", () =>
+      Effect.tryPromise({
+        try: () =>
+          forceKindleImportSync({
+            bgModules: this.deps.bgModules,
+            bridgeService,
+            marketplaceDomain,
+          }),
+        catch: (error) => {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "kindle-import:notebook-sync",
+              errorClass: "yellow",
+            },
+          });
+          if (!signal.aborted) this.setState({ syncStatus: "error" });
+          return error;
+        },
+      }).pipe(Effect.uninterruptible),
+    );
   };
 
   private injectButtonHost(signal: AbortSignal): void {

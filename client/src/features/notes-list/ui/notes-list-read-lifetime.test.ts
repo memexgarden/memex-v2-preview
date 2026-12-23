@@ -318,3 +318,30 @@ it("keeps the shared source and focus when a save gives the page a new ID", asyn
   expect(globalLogic.state.activeEditorId).toBeUndefined();
   expect(setup.newNoteEditor.calls).toEqual(["focus"]);
 });
+
+it.each([
+  { order: "before", source: "my" },
+  { order: "before", source: "same" },
+  { order: "before", source: "other" },
+  { order: "after", source: "my" },
+  { order: "after", source: "other" },
+])(
+  "keeps the $source source picked $order a save gives the page a new ID",
+  async ({ order, source }) => {
+    const { logic, shared, finishSave, openPage, externalId } =
+      await setupPendingSharedSave();
+    const picked = source === "same" ? shared : crypto.randomUUID();
+    if (order === "after") openPage(externalId);
+    if (source === "my") await logic.selectMyNotes();
+    else await logic.selectSharedNoteSource(picked);
+    if (order === "before") openPage(externalId);
+    await finishSave();
+    expect(logic.getSelectedSharedResourceId()).toBe(
+      source === "my" ? undefined : picked,
+    );
+    if (source !== "my")
+      await vi.waitFor(() =>
+        expect(logic.state.selectedSharedSourceNotesLoadState).toBe("success"),
+      );
+  },
+);

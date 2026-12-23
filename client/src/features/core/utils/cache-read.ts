@@ -5,6 +5,15 @@ export function cacheRead<A>(read: (signal: AbortSignal) => Promise<A>) {
   return Effect.tryPromise({ try: read, catch: (error) => error });
 }
 
+export function waitForAbort(signal: AbortSignal): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    const abort = () => resume(Effect.void);
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    return Effect.sync(() => signal.removeEventListener("abort", abort));
+  });
+}
+
 /** Preserve the abort reason at a Promise boundary, including for a driver that ignores cancellation. */
 export function runCacheRead<A>(
   work: Effect.Effect<A, unknown>,

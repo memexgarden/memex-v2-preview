@@ -17,6 +17,7 @@ import { createAdminDatabaseClient } from "./admin-database-client";
 import type { FunctionHandlerDeps } from "../handlers/types";
 import type { BackendContext } from "../handlers/wrapper-types";
 import { getEnv } from "../utils/env";
+import { backendLogger } from "./backend-logger";
 import { createBackendServices } from "./backend-services";
 import { createProcessSentryService } from "./create-process-sentry-service";
 import { createObjectStorageAccess } from "./object-storage";
@@ -32,6 +33,7 @@ export function createMemexV1MigrationWorker(options: {
   backendSentry?: BackendSentryServiceInterface;
 }): MemexV1MigrationWorkerService {
   const db = createAdminDatabaseClient({
+    logger: backendLogger,
     fetch: createDatabaseWriteLimitedFetch(),
   });
   const serviceAccount = parseMemexV1ServiceAccount(options.serviceAccountJson);
@@ -55,7 +57,7 @@ export function createMemexV1MigrationWorker(options: {
       );
     },
     db,
-    ...createObjectStorageAccess(),
+    ...createObjectStorageAccess({ logger: services.logger }),
     getServerTimestamp,
   });
   const backendContext: BackendContext = {

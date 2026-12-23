@@ -1,16 +1,16 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
-import {
-  formatAuthError,
-  isAuthSessionMissing,
-} from "@/features/auth/utils/auth-form-errors";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
+import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import {
   getPasswordValidationError,
   isPasswordConfirmationError,
 } from "@/features/auth/utils/auth-password-validation";
 import { readAuthRedirectResult } from "@/features/auth/utils/auth-redirect-result";
-import { isRecentlyCreatedAuthUser } from "@/features/auth/utils/recently-created-auth-user";
 import {
   peekPairingProvider,
   type SubscriptionLoginProvider,
@@ -21,7 +21,11 @@ import {
   submitClaudeAuthorizationCode,
 } from "./claude-login-operations";
 import { copyGrokCode, runGrokLogin } from "./grok-login-operations";
-import { completeExistingSession } from "./existing-session-operations";
+import { awaitAccountChange } from "@/features/auth/utils/await-account-change";
+import {
+  completeExistingSessionEffect,
+  subscribePreflightAuthState,
+} from "./existing-session-operations";
 import {
   performOAuthSignIn,
   startSubscriptionLoginInFrame,
@@ -31,7 +35,6 @@ import type {
   AuthPageLogicDependencies,
   AuthPageMode,
   AuthSuccessPayload,
-  SubscriptionLoginRun,
 } from "./logic-types";
 
 export class AuthPageLogic extends Logic<
@@ -39,13 +42,18 @@ export class AuthPageLogic extends Logic<
     services: { logger: LoggerServiceInterface };
     initialInputs: AuthPageLogicDependencies;
   },
-  AuthPageLogicState
+  AuthPageLogicState,
+  never,
+  { loginCancels: KeyedSavesPlugin }
 > {
-  private unsubscribeMigration?: () => void;
-  private unsubscribeAuthState?: () => void;
-  private readonly chatgptRun: SubscriptionLoginRun = { operation: 0 };
-  private readonly claudeRun: SubscriptionLoginRun = { operation: 0 };
-  private readonly grokRun: SubscriptionLoginRun = { operation: 0 };
+  /** Each ends on cancel, on a new login of the provider and on cleanup. */
+  private readonly loginRuns = {
+    chatgpt: new LatestRequest(() => this.signal),
+    claude: new LatestRequest(() => this.signal),
+    grok: new LatestRequest(() => this.signal),
+  };
+  private claudeLoginSignal: AbortSignal | undefined;
+  private loginCancelCount = 0;
   private readonly subscriptionLoginFrame: { current: AbortController | null } =
     { current: null };
 
@@ -58,6 +66,9 @@ export class AuthPageLogic extends Logic<
   }) {
     super({
       deps,
+      plugins: {
+        loginCancels: ({ services }) => new KeyedSavesPlugin({ services }),
+      },
       initialState: {
         mode: "signup",
         email: "",
@@ -117,64 +128,75 @@ export class AuthPageLogic extends Logic<
   };
 
   protected async onInitialize() {
-    await this.executeTask("initialize", () => this.initializeAuth());
+    await this.executeTask("initialize", () => this.initializeAuthEffect());
   }
 
-  private async initializeAuth(): Promise<void> {
-    try {
-      if (this.currentInputs.chatgptLogin?.resume()) {
-        this.setState({
-          initializeState: "success",
-          preflightStage: "ready",
-        });
-        this.resumeLogin("chatgpt");
-        return;
-      }
-      if (this.currentInputs.claudeLogin?.resume()) {
-        this.setState({
-          initializeState: "success",
-          preflightStage: "ready",
-        });
-        this.resumeLogin("claude");
-        return;
-      }
-      if (this.currentInputs.grokLogin?.resume()) {
-        this.setState({
-          initializeState: "success",
-          preflightStage: "ready",
-        });
-        this.resumeLogin("grok");
-        return;
-      }
-    } catch (error) {
-      this.setState({
-        chatgptPairing: null,
-        claudePairing: null,
-        grokPairing: null,
-        error: formatAuthError(error),
-      });
-      throw new Error(formatAuthError(error));
-    }
-    const { isRecoveryMode, error: redirectError } = readAuthRedirectResult();
-
-    if (isRecoveryMode) {
-      this.setState({ mode: "recovery" });
-    }
-    if (redirectError && !/auth session missing/i.test(redirectError)) {
+  private initializeAuthEffect(): Effect.Effect<void, Error> {
+    const runSignal = this.signal;
+    return Effect.gen({ self: this }, function* () {
       try {
-        this.setState({ error: decodeURIComponent(redirectError) });
-      } catch (decodingError) {
+        if (this.currentInputs.chatgptLogin?.resume()) {
+          this.setState({
+            initializeState: "success",
+            preflightStage: "ready",
+          });
+          this.resumeLogin("chatgpt");
+          return;
+        }
+        if (this.currentInputs.claudeLogin?.resume()) {
+          this.setState({
+            initializeState: "success",
+            preflightStage: "ready",
+          });
+          this.resumeLogin("claude");
+          return;
+        }
+        if (this.currentInputs.grokLogin?.resume()) {
+          this.setState({
+            initializeState: "success",
+            preflightStage: "ready",
+          });
+          this.resumeLogin("grok");
+          return;
+        }
+      } catch (error) {
+        const message = formatAuthError(error);
         this.setState({
-          error: formatAuthError(decodingError),
+          chatgptPairing: null,
+          claudePairing: null,
+          grokPairing: null,
+          error: message,
         });
+        return yield* Effect.fail(new Error(message));
       }
-    }
+      const { isRecoveryMode, error: redirectError } = readAuthRedirectResult();
 
-    const instanceAdminSetup = this.currentInputs.instanceAdminSetup;
-    if (instanceAdminSetup && !isRecoveryMode) {
-      try {
-        const needsAdmin = await instanceAdminSetup.needsAdmin();
-        if (this.signal.aborted) return;
+      if (isRecoveryMode) {
+        this.setState({ mode: "recovery" });
+      }
+      if (redirectError && !/auth session missing/i.test(redirectError)) {
+        try {
+          this.setState({ error: decodeURIComponent(redirectError) });
+        } catch (decodingError) {
+          this.setState({
+            error: formatAuthError(decodingError),
+          });
+        }
+      }
+
+      const instanceAdminSetup = this.currentInputs.instanceAdminSetup;
+      if (instanceAdminSetup && !isRecoveryMode) {
+        const needsAdmin = yield* Effect.tryPromise({
+          try: () => instanceAdminSetup.needsAdmin(),
+          catch: (error) => {
+            const message = formatAuthError(error);
+            this.setState({
+              error: message,
+              preflightStage: "ready",
+            });
+            return new Error(message);
+          },
+        });
         if (needsAdmin) {
           this.setState({
             mode: "create-admin",
@@ -183,98 +205,89 @@ export class AuthPageLogic extends Logic<
           });
           return;
         }
-      } catch (error) {
-        this.setState({
-          error: formatAuthError(error),
-          preflightStage: "ready",
-        });
-        throw new Error(formatAuthError(error));
       }
-    }
 
-    this.unsubscribeMigration =
-      this.currentInputs.preflight?.subscribeMigrationState?.(
-        (migrationState) => {
-          this.setState({ migrationState });
-        },
-      );
-    this.unsubscribeAuthState =
-      this.currentInputs.preflight?.subscribeAuthState?.((hasAuthSession) => {
-        if (!hasAuthSession || isRecoveryMode) {
-          return;
-        }
-
-        const getCurrentUser = this.currentInputs.authService.getCurrentUser;
-        if (!getCurrentUser) {
-          return;
-        }
-
-        void getCurrentUser()
-          .then((user) => {
-            if (!user) {
-              return;
-            }
-            this.setSuccessAndClose({
-              isNewUser: isRecentlyCreatedAuthUser(user),
-            });
-          })
-          .catch((error) => {
-            if (isAuthSessionMissing(error)) {
-              return;
-            }
-            this.setState({
-              error: formatAuthError(error),
-            });
-          });
+      if (this.signal.aborted || runSignal.aborted) return;
+      const unsubscribeMigration =
+        this.currentInputs.preflight?.subscribeMigrationState?.(
+          (migrationState) => {
+            this.setState({ migrationState });
+          },
+        );
+      if (unsubscribeMigration) {
+        this.registerCleanup(unsubscribeMigration);
+      }
+      const initialRead = new AbortController();
+      const options = {
+        isRecoveryMode,
+        getInputs: () => this.currentInputs,
+        setState: this.applyPatch,
+        setSuccessAndClose: (params: AuthSuccessPayload) =>
+          this.setSuccessAndClose(params),
+      };
+      const unsubscribeAuthState = subscribePreflightAuthState({
+        ...options,
+        initialRead,
+        signal: runSignal,
+        reportError: (error) =>
+          this.deps.services.logger.error("Auth session change failed", {
+            error,
+          }),
       });
-
-    await completeExistingSession({
-      isRecoveryMode,
-      signal: this.signal,
-      getInputs: () => this.currentInputs,
-      setState: this.applyPatch,
-      setSuccessAndClose: (params) => this.setSuccessAndClose(params),
+      if (unsubscribeAuthState) this.registerCleanup(unsubscribeAuthState);
+      this.registerCleanup(() => initialRead.abort());
+      if (!initialRead.signal.aborted) {
+        yield* Effect.raceFirst(
+          completeExistingSessionEffect({
+            ...options,
+            signal: initialRead.signal,
+          }),
+          awaitAccountChange(initialRead.signal),
+        );
+      }
+      if (!runSignal.aborted && initialRead.signal.aborted) {
+        this.setState({ preflightStage: "ready" });
+      }
     });
   }
 
   protected async onCleanup() {
     this.subscriptionLoginFrame.current?.abort();
-    this.chatgptRun.operation++;
-    clearTimeout(this.chatgptRun.pollTimer);
-    this.claudeRun.operation++;
-    clearTimeout(this.claudeRun.pollTimer);
-    this.grokRun.operation++;
-    clearTimeout(this.grokRun.pollTimer);
-    this.unsubscribeMigration?.();
-    this.unsubscribeMigration = undefined;
-    this.unsubscribeAuthState?.();
-    this.unsubscribeAuthState = undefined;
   }
 
   private resumeLogin(providerId: SubscriptionLoginProvider): void {
-    const page = {
-      getSignal: () => this.signal,
-      setState: this.applyPatch,
+    const signal = this.loginRuns[providerId].start();
+    if (providerId === "claude") this.claudeLoginSignal = signal;
+    const { chatgptLogin, claudeLogin, grokLogin } = this.currentInputs;
+    const setState = this.applyPatch;
+    const logins = {
+      chatgpt: () => runChatgptLogin({ service: chatgptLogin!, setState }),
+      claude: () => runClaudeLogin({ service: claudeLogin!, setState }),
+      grok: () => runGrokLogin({ service: grokLogin!, setState }),
     };
-    if (providerId === "chatgpt") {
-      void runChatgptLogin({
-        ...page,
-        service: this.currentInputs.chatgptLogin!,
-        run: this.chatgptRun,
-      });
-    } else if (providerId === "claude") {
-      void runClaudeLogin({
-        ...page,
-        service: this.currentInputs.claudeLogin!,
-        run: this.claudeRun,
-      });
-    } else {
-      void runGrokLogin({
-        ...page,
-        service: this.currentInputs.grokLogin!,
-        run: this.grokRun,
-      });
-    }
+    void runTask({
+      name: "subscriptionLogin",
+      signal,
+      deps: this.deps,
+      task: logins[providerId],
+    });
+  }
+
+  /**
+   * The card closes first; the server-side cancel is not worth waiting for.
+   * Each cancel has its own key: a second login can be cancelled while the
+   * cancel of the first one still runs.
+   */
+  private cancelLoginOnServer(
+    login: { cancel(): Effect.Effect<void, unknown> },
+    logFailure: (error: unknown) => void,
+  ): void {
+    this.loginCancelCount += 1;
+    void this.plugins.loginCancels.save(String(this.loginCancelCount), () =>
+      login
+        .cancel()
+        .pipe(Effect.tapError((error) => Effect.sync(() => logFailure(error)))),
+    );
   }
 
   copyChatgptCodeAndOpen = async (): Promise<void> => {
@@ -293,16 +306,16 @@ export class AuthPageLogic extends Logic<
 
   cancelChatgptLogin = async (): Promise<void> => {
     this.subscriptionLoginFrame.current?.abort();
-    this.chatgptRun.operation++;
-    clearTimeout(this.chatgptRun.pollTimer);
+    this.loginRuns.chatgpt.cancel();
     this.setState({
       chatgptPairing: null,
       isLoading: false,
       pendingOAuthProvider: null,
       error: null,
     });
-    // The card closes first; the server-side cancel is not worth waiting for.
-    void this.currentInputs.chatgptLogin?.cancel().catch((error) => {
+    const login = this.currentInputs.chatgptLogin;
+    if (!login) return;
+    this.cancelLoginOnServer(login, (error) => {
       // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
       this.deps.services.logger.error("Chatgpt login cancel failed", {
         error,
@@ -325,19 +338,27 @@ export class AuthPageLogic extends Logic<
     this.setState({ claudeAuthorizationCode: code });
   };
 
-  submitClaudeAuthorizationCode = (): Promise<void> =>
-    submitClaudeAuthorizationCode({
-      getService: () => this.currentInputs.claudeLogin!,
-      run: this.claudeRun,
-      getSignal: () => this.signal,
-      getState: () => this.state,
-      setState: this.applyPatch,
-    });
+  submitClaudeAuthorizationCode = async (): Promise<void> => {
+    const service = this.currentInputs.claudeLogin;
+    const signal = this.claudeLoginSignal;
+    const { claudePairing, submitCodeState } = this.state;
+    const code = this.state.claudeAuthorizationCode.trim();
+    if (!service || !signal || !code || !claudePairing) return;
+    if (claudePairing.codeSubmitted || submitCodeState === "success") return;
+    await this.executeTask("submitCode", () =>
+      submitClaudeAuthorizationCode({
+        service,
+        code,
+        signal,
+        getState: () => this.state,
+        setState: this.applyPatch,
+      }),
+    );
+  };
 
   cancelClaudeLogin = async (): Promise<void> => {
     this.subscriptionLoginFrame.current?.abort();
-    this.claudeRun.operation++;
-    clearTimeout(this.claudeRun.pollTimer);
+    this.loginRuns.claude.cancel();
     this.setState({
       claudePairing: null,
       claudeAuthorizationCode: "",
@@ -347,8 +368,9 @@ export class AuthPageLogic extends Logic<
       pendingOAuthProvider: null,
       error: null,
     });
-    // The card closes first; the server-side cancel is not worth waiting for.
-    void this.currentInputs.claudeLogin?.cancel().catch((error) => {
+    const login = this.currentInputs.claudeLogin;
+    if (!login) return;
+    this.cancelLoginOnServer(login, (error) => {
       // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
       this.deps.services.logger.error("Claude login cancel failed", {
         error,
@@ -372,16 +394,16 @@ export class AuthPageLogic extends Logic<
 
   cancelGrokLogin = async (): Promise<void> => {
     this.subscriptionLoginFrame.current?.abort();
-    this.grokRun.operation++;
-    clearTimeout(this.grokRun.pollTimer);
+    this.loginRuns.grok.cancel();
     this.setState({
       grokPairing: null,
       isLoading: false,
       pendingOAuthProvider: null,
       error: null,
     });
-    // The card closes first; the server-side cancel is not worth waiting for.
-    void this.currentInputs.grokLogin?.cancel().catch((error) => {
+    const login = this.currentInputs.grokLogin;
+    if (!login) return;
+    this.cancelLoginOnServer(login, (error) => {
       // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cancel is logged also when the page has closed.
       this.deps.services.logger.error("Grok login cancel failed", {
         error,

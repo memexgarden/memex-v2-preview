@@ -1,37 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
 
-export async function clearSearchChunkEmbeddingsForEntityIds(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-): Promise<void> {
-  const { error } = await db
-    .from("content_search_chunks")
-    .update({
-      model_version: null,
-      embedding_updated_at: null,
-    })
-    .in("content_entity_id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-}
-
-export async function clearSearchChunkEmbeddingsForChunkIds(
-  db: BackendDatabaseClient,
-  searchChunkIds: string[],
-): Promise<void> {
-  const { error } = await db
-    .from("content_search_chunks")
-    .update({
-      model_version: null,
-      embedding_updated_at: null,
-    })
-    .in("id", searchChunkIds);
-  if (error) {
-    throw error;
-  }
-}
-
 export async function updateSearchChunkEmbedding(
   db: BackendDatabaseClient,
   params: {

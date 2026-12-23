@@ -151,10 +151,9 @@ describe("Qdrant points", () => {
     ]);
   });
 
-  test("updates and deletes vectors, points and payload", async () => {
+  test("updates vectors and payload, and deletes points", async () => {
     const { storage, requests } = createTestQdrantHttp();
     await storage.updateDenseVectors([{ id: uuid(1), dense: vector(2) }]);
-    await storage.deleteDenseVectors([uuid(1)]);
     await storage.deleteContentPoints(uuid(2), [uuid(1)], 4);
     await storage.deletePoints([uuid(1)]);
     await storage.setPayloadByContentId(
@@ -168,11 +167,6 @@ describe("Qdrant points", () => {
         method: "PUT",
         path: `${COLLECTION}/points/vectors${suffix}`,
         body: { points: [{ id: uuid(1), vector: { dense: vector(2) } }] },
-      },
-      {
-        method: "POST",
-        path: `${COLLECTION}/points/vectors/delete${suffix}`,
-        body: { points: [uuid(1)], vector: ["dense"] },
       },
       {
         method: "POST",
@@ -213,7 +207,6 @@ describe("Qdrant points", () => {
     await storage.upsertPoints([]);
     await storage.syncPoints([]);
     await storage.updateDenseVectors([]);
-    await storage.deleteDenseVectors([]);
     await storage.deletePoints([]);
     await storage.getExistingPointIds([]);
     await storage.getDenseVectors([]);
