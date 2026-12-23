@@ -278,8 +278,9 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
   }
 
   handleIframeLoad = () => {
-    this.cancelDisplayRequests();
-    this.controllerRef.current?.handleIframeLoad();
+    if (this.controllerRef.current?.handleIframeLoad()) {
+      this.cancelDisplayRequests();
+    }
   };
 
   handleIframeRef = (node: HTMLIFrameElement | null) => {

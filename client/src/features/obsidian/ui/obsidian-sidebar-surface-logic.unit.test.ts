@@ -392,6 +392,35 @@ describe("ObsidianSidebarSurfaceLogic", () => {
     },
   );
 
+  it("keeps the pending session and later theme changes when the iframe is ready before its load event", async () => {
+    const gate = createDeferred<AuthSessionPayload | null>();
+    const refreshIdToken = vi.fn(() => gate.promise);
+    const { runtime, setGlobalState } = createFakeRuntime({ refreshIdToken });
+    const logic = new ObsidianSidebarSurfaceLogic({
+      runtime,
+      initialInputs: { startLoginFlow: vi.fn(), openExternalUrl: vi.fn() },
+    });
+    await logic.initialize();
+    const { posted, dispatchReady } = attachIframe(logic);
+    dispatchReady();
+    await vi.waitFor(() => expect(refreshIdToken).toHaveBeenCalledOnce());
+    logic.handleIframeLoad();
+    gate.resolve(createAuthSession("token-initial"));
+    await vi.waitFor(() =>
+      expect(logic.state.initializeHostState).toBe("success"),
+    );
+    setGlobalState({ colorTheme: "light" });
+    await vi.waitFor(() =>
+      expect(posted.map(({ message }) => message.type)).toEqual([
+        "memex:host:init",
+        "memex:host:auth-session",
+        "memex:host:event",
+      ]),
+    );
+    await logic.cleanup();
+    await runtime.dispose();
+  });
+
   it("drops a pending session when the iframe reloads", async () => {
     const gate = createDeferred<AuthSessionPayload | null>();
     const refreshIdToken = vi.fn(() => gate.promise);
@@ -402,6 +431,7 @@ describe("ObsidianSidebarSurfaceLogic", () => {
     });
     await logic.initialize();
     const { posted, dispatchReady } = attachIframe(logic);
+    logic.handleIframeLoad();
     dispatchReady();
     await vi.waitFor(() => expect(refreshIdToken).toHaveBeenCalledOnce());
     logic.handleIframeLoad();
