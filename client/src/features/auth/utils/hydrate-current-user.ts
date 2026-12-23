@@ -81,21 +81,6 @@ function runHydration(
     userInitialization,
     events,
   } = context;
-  const commit = (user: UserDoc | null, sessionUser: AuthUser | null) =>
-    Effect.gen(function* () {
-      currentUser.setUser(user);
-      currentUser.setHydratedAuthUserId(
-        user || sessionUser == null ? (sessionUser?.uid ?? null) : undefined,
-      );
-      yield* call(() => currentUser.persist());
-      // A deleted account's own sign-out leaves nobody signed in.
-      if (signal.aborted && (user || authSession.authUser)) return;
-      events.emitDetached({
-        type: "authStateChanged",
-        user,
-        hasAuthSession: sessionUser != null,
-      });
-    });
   return Effect.gen(function* () {
     if (currentUser.isHydratedFor(authUser?.uid ?? null)) {
       const cached = currentUser.user;
@@ -219,7 +204,7 @@ function runHydration(
             });
             const sessionUserId = authSession.authUser?.uid ?? authUser.uid;
             if (cleared && sessionUserId === authUser.uid) {
-              yield* commit(null, null);
+              yield* endDeletedAccountSession(context, authUser);
             }
             return cleared;
           }).pipe(Effect.uninterruptible),
@@ -227,8 +212,52 @@ function runHydration(
       );
       if (clearedDeletedAccount) return null;
     }
-    yield* commit(user, effectiveAuthUser);
+    yield* storeSessionProfile(currentUser, user, effectiveAuthUser);
+    if (signal.aborted) return null;
+    events.emitDetached({
+      type: "authStateChanged",
+      user,
+      hasAuthSession: effectiveAuthUser != null,
+    });
     return user;
+  });
+}
+
+function storeSessionProfile(
+  currentUser: HydrationContext["currentUser"],
+  user: UserDoc | null,
+  sessionUser: AuthUser | null,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    currentUser.setUser(user);
+    currentUser.setHydratedAuthUserId(
+      user || sessionUser == null ? (sessionUser?.uid ?? null) : undefined,
+    );
+    yield* call(() => currentUser.persist());
+  });
+}
+
+/**
+ * The end of a sign-out that removed a deleted account. It follows no signal,
+ * because that sign-out itself aborts the signal of the profile load.
+ */
+function endDeletedAccountSession(
+  {
+    authSession,
+    currentUser,
+    events,
+  }: Pick<HydrationContext, "authSession" | "currentUser" | "events">,
+  deletedUser: AuthUser,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    yield* storeSessionProfile(currentUser, null, null);
+    const { authUser } = authSession;
+    if (authUser && authUser.uid !== deletedUser.uid) return;
+    events.emitDetached({
+      type: "authStateChanged",
+      user: null,
+      hasAuthSession: false,
+    });
   });
 }
 
