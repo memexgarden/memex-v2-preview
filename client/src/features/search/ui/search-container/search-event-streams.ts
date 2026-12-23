@@ -35,6 +35,9 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
   const startSearch = () => {
     const searchId = ++ctx.runtime.latestSearchId;
     searchSignal = request.start();
+    // Superseded reads never settle, so their count must not hold this search.
+    ctx.runtime.pendingAnnotationHydrationCount = 0;
+    ctx.runtime.hasAnnotationHydrationError = false;
     return searchId;
   };
 

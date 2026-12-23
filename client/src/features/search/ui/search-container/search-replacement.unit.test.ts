@@ -56,3 +56,49 @@ it("releases a pending page and ignores its late results after a new query", asy
   expect(logic.state.activeSearchNextOffset).toBe(1);
   expect(logic.state.loadState).toBe("success");
 });
+
+it("finishes card details after a content set update replaces a pending read", async () => {
+  const oldDetails = deferred();
+  const emptyDetails = {
+    extraEntities: [],
+    referencesByContentEntityId: {},
+    annotationEntities: [],
+    referencedEntities: [],
+    referencedTags: [],
+    noteEntitiesByResultId: {},
+    namedEntitiesByResultId: {},
+  };
+  let detailReads = 0;
+  const { logic, inputs, globalLogic, callsTo, settle } = await startDashboard({
+    answers: {
+      "search.enrichSearchResultsRelatedContent": async () => {
+        detailReads += 1;
+        if (detailReads === 1) await oldDetails.promise;
+        return emptyDetails;
+      },
+    },
+    pages: [{ results: fixtureResults }],
+  });
+  expect(logic.state.annotationHydrationState).toBe("running");
+  globalLogic.addContentEntitiesToCache(fixtureResults);
+  logic.receiveInputs({
+    ...inputs,
+    contentEntitySet: {
+      key: "videos",
+      ids: [fixtureResults[1].id],
+      updateMode: "patch",
+    },
+    contentEntitySetLoadState: "success",
+  });
+  await settle();
+  expect(callsTo("search", "enrichSearchResultsRelatedContent")).toHaveLength(
+    2,
+  );
+  expect(logic.state.filteredResults.map((result) => result.id)).toEqual([
+    fixtureResults[1].id,
+  ]);
+  expect(logic.state.annotationHydrationState).toBe("success");
+  oldDetails.resolve();
+  await settle();
+  expect(logic.state.annotationHydrationState).toBe("success");
+});
