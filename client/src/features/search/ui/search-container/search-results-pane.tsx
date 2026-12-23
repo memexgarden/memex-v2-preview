@@ -180,6 +180,8 @@ export const SearchResultsPane = (props: SearchResultsPaneProps) => {
           onRegisterAnnotationEditing,
           snippets,
           detailsStore: searchLogic,
+          claimSummaryScroll: searchLogic.claimSummaryScroll,
+          selectSummaryErrorForEntity: searchLogic.selectSummaryErrorForEntity,
           contentEntitiesById,
           referencesByContentEntityId,
           searchResultReferencesByContentEntityId,

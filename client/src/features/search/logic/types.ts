@@ -1,3 +1,4 @@
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type {
   SearchContentInput,
@@ -201,14 +202,18 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
     params: SearchBackgroundContentInput & {
       contentTypes?: ContentType[];
     },
+    options?: RpcCallOptions,
   ): AsyncIterableIterator<SearchStreamEvent>;
   warmUpSearch(): Promise<void>;
-  enrichSearchResultsRelatedContent(params: {
-    results: ContentEntity[];
-    includeTags?: boolean;
-    includeNotes?: boolean;
-    includeNamedEntities?: boolean;
-  }): Promise<SearchResultsRelatedContent>;
+  enrichSearchResultsRelatedContent(
+    params: {
+      results: ContentEntity[];
+      includeTags?: boolean;
+      includeNotes?: boolean;
+      includeNamedEntities?: boolean;
+    },
+    options?: RpcCallOptions,
+  ): Promise<SearchResultsRelatedContent>;
   getNamedEntityFilterOptions(params: {
     query?: string;
     limit?: number;
@@ -228,9 +233,12 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
   loadSearchRelatedAnnotationsForResults(params: {
     results: ContentEntity[];
   }): Promise<SearchRelatedAnnotationsForResults>;
-  loadSearchResultNotePresence(params: {
-    results: ContentEntity[];
-  }): Promise<SearchResultNotePresenceResult>;
+  loadSearchResultNotePresence(
+    params: {
+      results: ContentEntity[];
+    },
+    options?: RpcCallOptions,
+  ): Promise<SearchResultNotePresenceResult>;
   loadSearchAnnotationRelatedEntities(params: {
     results: ContentEntity[];
   }): Promise<SearchRelatedEntitiesForResults>;

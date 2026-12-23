@@ -147,6 +147,7 @@ type SearchPage = {
   error?: Error;
   /** Keeps the stream open after the results until the Logic closes it. */
   hold?: boolean;
+  firstRead?: Promise<void>;
 };
 
 /**
@@ -214,14 +215,14 @@ export async function createSearchLogicHarness(options?: {
         next: () => {
           if (sent) return new Promise(() => {});
           sent = true;
-          return Promise.resolve({
-            done: false,
+          return Promise.resolve(page.firstRead).then(() => ({
+            done: false as const,
             value: {
-              type: "results",
+              type: "results" as const,
               results: page.results,
               meta: { offset, limit: 20, returnedCount: page.results.length },
             },
-          });
+          }));
         },
         return: async () => {
           closedStreams += 1;

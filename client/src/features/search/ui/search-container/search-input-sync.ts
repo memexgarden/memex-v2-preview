@@ -40,9 +40,9 @@ export interface SearchInputSyncContext extends Pick<
     | "hasUserChangedContentScope"
     | "lastNonPageContentScope"
     | "pendingScopeRefresh"
-    | "summaryRequest"
     | "warmUpSearchInFlight"
   >;
+  readonly clearSummarySelection: () => void;
   readonly loadTriggers: () => Pick<
     SearchLoadTriggers,
     "refreshChangedSearchScope"
@@ -150,13 +150,7 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
         previousUserId = nextUserId;
         previousHasAuthSession = nextHasAuthSession;
         if (userChanged) {
-          ctx.runtime.summaryRequest.cancel();
-          if (ctx.getState().selectSummaryState === "running") {
-            ctx.setState({
-              selectSummaryState: "pristine",
-              selectSummaryError: null,
-            });
-          }
+          ctx.clearSummarySelection();
         }
         // The notes view title comes from the cached entity, so a cache
         // write that replaces that entity notifies the observers again.

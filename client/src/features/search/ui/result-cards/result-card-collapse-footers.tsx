@@ -94,7 +94,9 @@ export const buildResultCardCollapseFooters = ({
               <div
                 className={cn(
                   "flex items-center gap-1 justify-end",
-                  centerControl != null ? "flex-1 min-w-0" : "shrink-0",
+                  centerControl != null && afterTags == null
+                    ? "flex-1 min-w-0"
+                    : "shrink-0",
                 )}
               >
                 {footerActions}

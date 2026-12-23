@@ -1,3 +1,4 @@
+import { useSummaryAlert } from "./use-summary-alert";
 import type {
   ResultCardActions,
   ResultCardDataProps,
@@ -69,6 +70,8 @@ export type SearchContentResultCardProps = ResultCardDataProps & {
   shouldShowReferenceModeSelector: boolean;
   selectedReferenceMode: "chunk" | "summary";
   isReferenceModeLoading: boolean;
+  claimSummaryScroll: (count: number) => boolean;
+  selectSummaryErrorCount?: number;
   onDeleteEntity: (entityId: string) => void;
   onSelectEntity: (entity: SearchResultEntity) => void;
   getResultLinkUrl?: (entity: SearchResultEntity) => string | null;
@@ -140,6 +143,8 @@ export const SearchContentResultCard = ({
   shouldShowReferenceModeSelector,
   selectedReferenceMode,
   isReferenceModeLoading,
+  claimSummaryScroll,
+  selectSummaryErrorCount,
   onDeleteEntity,
   onSelectEntity,
   getResultLinkUrl,
@@ -167,6 +172,12 @@ export const SearchContentResultCard = ({
           hydratedEntity,
         });
   const annotationEditorRef = useRef<MemexEditorRef | null>(null);
+  const { summaryErrorAlertRef, hasSelectSummaryError } = useSummaryAlert({
+    claimSummaryScroll,
+    selectSummaryErrorCount,
+    heightMeasurementKey,
+    onResultCardHeightMayChange,
+  });
   const annotationEditorId =
     resultCardEditorContext === "notes"
       ? `notes-list-${contentEntity.id}`
@@ -412,10 +423,18 @@ export const SearchContentResultCard = ({
         stickyMetadataFooter={cardOverrides?.stickyMetadataFooter}
         contentHeader={
           annotationState.saveAnnotationError != null ||
+          hasSelectSummaryError ||
           (isEditingAnnotation &&
             cardViewState.focusAnnotationEditorError != null) ? (
             <>
               {cardOverrides?.contentHeader}
+              {hasSelectSummaryError && (
+                <Alert ref={summaryErrorAlertRef} variant="error" role="alert">
+                  <AlertDescription>
+                    Couldn’t load the summary. Select the result again to retry.
+                  </AlertDescription>
+                </Alert>
+              )}
               {annotationState.saveAnnotationError != null && (
                 <Alert variant="error" role="alert">
                   <AlertDescription>
