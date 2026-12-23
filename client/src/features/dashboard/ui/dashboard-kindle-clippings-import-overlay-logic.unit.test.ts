@@ -93,3 +93,19 @@ describe("DashboardKindleClippingsImportOverlayLogic", () => {
     expect(overlay.emitDetached).not.toHaveBeenCalled();
   });
 });
+
+it("does not submit the same clippings import again after a restart", async () => {
+  const overlay = setup();
+  await overlay.logic.initialize();
+  const imported = overlay.logic.handleImport();
+  await vi.waitFor(() => expect(overlay.steps).toContain("save"));
+  await overlay.logic.cleanup();
+  overlay.finishSave();
+  await imported;
+  await overlay.logic.initialize();
+  const second = overlay.logic.handleImport();
+  expect(overlay.logic.state.saveState).not.toBe("running");
+  await second;
+  expect(overlay.steps.filter((step) => step === "save")).toHaveLength(1);
+  expect(overlay.saveLastManualImportStartedAt).toHaveBeenCalledTimes(1);
+});
