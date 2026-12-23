@@ -1,7 +1,10 @@
+import { Effect } from "effect";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { KindleImportBook } from "@app/common/features/books/types";
 import type {
   SaveContentBatchInput,
+  SaveContentBatchOutput,
   SaveContentInput,
   SaveContentOutput,
 } from "@app/common/features/page-interactions/handlers/types";
@@ -28,6 +31,7 @@ import {
 } from "./kindle-library-parsing";
 
 type KindlePayloadSaveDeps = {
+  auth: Pick<BackgroundModuleDeps["services"]["auth"], "getCurrentSession">;
   cloudFunctions: Pick<
     BackgroundModuleDeps["services"]["cloudFunctions"],
     "callFunction"
@@ -35,19 +39,33 @@ type KindlePayloadSaveDeps = {
   logger: Pick<BackgroundModuleDeps["services"]["logger"], "warn">;
 };
 
-async function saveContentBatch(
-  deps: Pick<KindlePayloadSaveDeps, "cloudFunctions">,
+const tryAsync = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+const trySync = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
+
+function saveContentBatch(
+  deps: Pick<KindlePayloadSaveDeps, "auth" | "cloudFunctions">,
   items: SaveContentInput[],
-): Promise<SaveContentOutput[]> {
+  userId: string,
+): Effect.Effect<SaveContentOutput[], unknown> {
   if (items.length === 0) {
-    return [];
+    return Effect.succeed([]);
   }
 
   const payload: SaveContentBatchInput = { items };
-  const result = await deps.cloudFunctions.callFunction(
-    "save-content-entity",
-    payload,
-  );
+  return Effect.gen(function* () {
+    const accessToken = yield* readAccountAccessToken(deps.auth, userId);
+    const result = yield* tryAsync(() =>
+      deps.cloudFunctions.callFunction("save-content-entity", payload, {
+        accessToken,
+      }),
+    );
+    return yield* trySync(() => readSavedContent(result));
+  });
+}
+
+function readSavedContent(result: SaveContentBatchOutput): SaveContentOutput[] {
   const failures = result.results.filter((item) => !item.ok);
   if (failures.length > 0) {
     throw new Error(failures.map((item) => item.error).join("\n"));
@@ -65,22 +83,34 @@ async function saveContentBatch(
   );
 }
 
-async function enrichKindleBooks(
-  deps: Pick<KindlePayloadSaveDeps, "cloudFunctions">,
+function enrichKindleBooks(
+  deps: Pick<KindlePayloadSaveDeps, "auth" | "cloudFunctions">,
   books: KindleImportBook[],
-): Promise<KindleImportBook[]> {
-  const candidates = getUniqueBookEnrichmentCandidates(books);
-  if (candidates.length === 0) {
-    return books;
-  }
+  userId: string,
+): Effect.Effect<KindleImportBook[], unknown> {
+  return Effect.gen(function* () {
+    const candidates = yield* trySync(() =>
+      getUniqueBookEnrichmentCandidates(books),
+    );
+    if (candidates.length === 0) {
+      return books;
+    }
+    const accessToken = yield* readAccountAccessToken(deps.auth, userId);
+    const response = (yield* tryAsync(() =>
+      deps.cloudFunctions.callFunction(
+        "enrich-kindle-clippings-books",
+        { books: candidates, enrich: true },
+        { accessToken },
+      ),
+    )) as EnrichKindleClippingsBooksOutput;
+    return yield* trySync(() => mergeBookMetadata(books, response));
+  });
+}
 
-  const response = (await deps.cloudFunctions.callFunction(
-    "enrich-kindle-clippings-books",
-    {
-      books: candidates,
-      enrich: true,
-    },
-  )) as EnrichKindleClippingsBooksOutput;
+function mergeBookMetadata(
+  books: KindleImportBook[],
+  response: EnrichKindleClippingsBooksOutput,
+): KindleImportBook[] {
   const metadataByLookupKey = new Map<string, KindleClippingBookMetadata>();
   for (const metadata of response.books ?? []) {
     metadataByLookupKey.set(getBookEnrichmentLookupKey(metadata), metadata);
@@ -94,25 +124,62 @@ async function enrichKindleBooks(
   );
 }
 
-export async function saveKindlePayload(
+type SaveableBook = { book: KindleImportBook; originalBook: KindleImportBook };
+
+/**
+ * Saves the books and then their highlights with the session of `userId`.
+ * After an account change no later request is sent.
+ */
+export function saveKindlePayload(
   deps: KindlePayloadSaveDeps,
   params: {
     payload: ExtractedKindlePayload;
     userId: string;
   },
-): Promise<void> {
-  const extractedBooks = mergeBooks(params.payload.books);
-  const enrichedBooks = await enrichKindleBooks(deps, extractedBooks);
-  const saveableBooks = enrichedBooks
-    .map((book, index) => ({
-      book,
-      originalBook: extractedBooks[index] ?? book,
-    }))
-    .filter(({ book }) => hasBookSaveIdentity(book));
-  const bookResults = await saveContentBatch(
-    deps,
-    saveableBooks.map(({ book }) => buildKindleBookSaveInput(book)),
-  );
+): Effect.Effect<void, unknown> {
+  const { payload, userId } = params;
+  return Effect.gen(function* () {
+    const extractedBooks = yield* trySync(() => mergeBooks(payload.books));
+    const enrichedBooks = yield* enrichKindleBooks(
+      deps,
+      extractedBooks,
+      userId,
+    );
+    const { saveableBooks, bookItems } = yield* trySync(() => {
+      const saveableBooks = enrichedBooks
+        .map((book, index) => ({
+          book,
+          originalBook: extractedBooks[index] ?? book,
+        }))
+        .filter(({ book }) => hasBookSaveIdentity(book));
+      return {
+        saveableBooks,
+        bookItems: saveableBooks.map(({ book }) =>
+          buildKindleBookSaveInput(book),
+        ),
+      };
+    });
+    const bookResults = yield* saveContentBatch(deps, bookItems, userId);
+    const annotationItems = yield* tryAsync(() =>
+      buildAnnotationItems(deps, {
+        annotations: payload.annotations,
+        saveableBooks,
+        bookResults,
+      }),
+    );
+    yield* saveContentBatch(deps, annotationItems, userId);
+  });
+}
+
+async function buildAnnotationItems(
+  deps: Pick<KindlePayloadSaveDeps, "logger">,
+  params: {
+    annotations: ExtractedKindlePayload["annotations"];
+    saveableBooks: SaveableBook[];
+    bookResults: SaveContentOutput[];
+  },
+): Promise<SaveContentInput[]> {
+  const { annotations, saveableBooks, bookResults } = params;
   const bookIdsByKey = new Map<string, string>();
   const booksByKey = new Map<string, KindleImportBook>();
   const titleKeyCounts = new Map<string, number>();
@@ -163,7 +230,7 @@ export async function saveKindlePayload(
   let skippedUnmatchedAnnotations = 0;
   const annotationItems = (
     await Promise.all(
-      params.payload.annotations.map((annotation) => {
+      annotations.map((annotation) => {
         const annotationBookKeys = getAnnotationBookKeys(annotation);
         const matchedBookKey = annotationBookKeys.find((key) =>
           bookIdsByKey.has(key),
@@ -188,9 +255,9 @@ export async function saveKindlePayload(
       "Kindle import skipped annotations with no saved matching book",
       {
         skippedAnnotations: skippedUnmatchedAnnotations,
-        totalAnnotations: params.payload.annotations.length,
+        totalAnnotations: annotations.length,
       },
     );
   }
-  await saveContentBatch(deps, annotationItems);
+  return annotationItems;
 }

@@ -241,7 +241,8 @@ export function createKindleImportBackgroundLogic(
   const savedBatches: SaveItem[][] = [];
   const enrichRequests: unknown[] = [];
   let nextEntityId = 1;
-  const callFunction = vi.fn(async (name: string, payload: unknown) => {
+  const callFunction = vi.fn(async (...args: [string, unknown, unknown?]) => {
+    const [name, payload] = args;
     if (name === "enrich-kindle-clippings-books") {
       enrichRequests.push(payload);
       return { books: options.enrichedBooks };
@@ -267,7 +268,7 @@ export function createKindleImportBackgroundLogic(
     }
     throw new Error(`Unexpected cloud function ${name}`);
   });
-  const userId = options.userId === undefined ? "user-1" : options.userId;
+  let userId = options.userId === undefined ? "user-1" : options.userId;
   const captureError = vi.fn();
   const warn = vi.fn();
   const http = createFetch(new Map(Object.entries(options.fetchRoutes ?? {})));
@@ -284,6 +285,10 @@ export function createKindleImportBackgroundLogic(
     services: {
       auth: {
         getCurrentUser: vi.fn(async () => (userId ? { uid: userId } : null)),
+        getCurrentSession: async (session: { userId: string }) =>
+          session.userId === userId
+            ? { accessToken: `token-${session.userId}` }
+            : null,
       },
       cloudFunctions: { callFunction },
       errorHandling: { captureError },
@@ -345,6 +350,9 @@ export function createKindleImportBackgroundLogic(
     setUserSettings,
     alarmStorageItems,
     getStoredSettings: () => storedSettings,
+    signIn: (nextUserId: string) => {
+      userId = nextUserId;
+    },
   };
 }
 
