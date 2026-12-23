@@ -1,4 +1,4 @@
-import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
+import { createObjectStorageClient } from "@app/common/features/object-storage/services/object-storage-service";
 import { resolveApiRouting } from "../utils/api-routing";
 import { getEnv, requireEnv } from "../utils/env";
 
@@ -7,9 +7,9 @@ import { getEnv, requireEnv } from "../utils/env";
 export function createObjectStorageService(
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
   key = requireEnv("MEMEX_STORAGE_KEY"),
-): ObjectStorageService {
+): ReturnType<typeof createObjectStorageClient> {
   const routing = resolveApiRouting(getEnv);
-  return new ObjectStorageService({
+  return createObjectStorageClient({
     fetch: routing.clientFetch(fetchImpl),
     publicOrigin: routing.publicUrl,
     serviceKey: key,

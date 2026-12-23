@@ -67,6 +67,24 @@ export interface ObjectStorageServiceInterface {
   >;
 }
 
+type StorageOperation<K extends keyof ObjectStorageServiceInterface> = (
+  ...args: Parameters<ObjectStorageServiceInterface[K]>
+) => Effect.Effect<
+  Awaited<ReturnType<ObjectStorageServiceInterface[K]>>,
+  unknown
+>;
+
+export interface ObjectStorageEffectsServiceInterface {
+  upload: StorageOperation<"upload">;
+  download: ObjectStorageServiceInterface["downloadEffect"];
+  remove: StorageOperation<"remove">;
+  move: StorageOperation<"move">;
+  createSignedUrl: ObjectStorageServiceInterface["createSignedUrl"];
+  createSignedUploadUrl: StorageOperation<"createSignedUploadUrl">;
+  getPublicUrl: ObjectStorageServiceInterface["getPublicUrl"];
+  listBuckets: StorageOperation<"listBuckets">;
+}
+
 export class ObjectStorageError extends Error {
   constructor(
     message: string,
