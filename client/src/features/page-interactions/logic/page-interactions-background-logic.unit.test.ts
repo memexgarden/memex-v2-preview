@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createOutbox } from "./test-save-outbox";
 import type { PageInteractionsEvent } from "./types";
 import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
 
@@ -33,7 +34,13 @@ interface BrowserHooks {
   }) => unknown;
 }
 
-function createFakeDeps({ userId = USER_ID as string | null } = {}) {
+function createFakeDeps({
+  userId = USER_ID,
+  outboxStorage,
+}: {
+  userId?: string | null;
+  outboxStorage?: Deps["storage"]["saveOutbox"];
+} = {}) {
   const hooks: BrowserHooks = {};
   const pageInteractionsStorage = {
     deleteTagEntity: vi.fn(async () => undefined),
@@ -80,7 +87,10 @@ function createFakeDeps({ userId = USER_ID as string | null } = {}) {
       pageInteractions: {},
       logger: { error: vi.fn() },
     },
-    storage: { pageInteractions: pageInteractionsStorage, saveOutbox },
+    storage: {
+      pageInteractions: pageInteractionsStorage,
+      saveOutbox: outboxStorage ?? saveOutbox,
+    },
     contentScriptRpcClient: vi.fn(() => ({
       lifecycle: { checkLoaded },
       navigation: { handleUrlChanged },
@@ -274,18 +284,39 @@ describe("PageInteractionsBackgroundLogic saves", () => {
     ]);
   });
 
-  it("replays a queued save and deletes it from the outbox", async () => {
-    const { logic, callFunction, saveOutbox, events } = createLogic();
-    const entity = { id: CONTENT_ID, type: "web", url: "https://example.com" };
-    saveOutbox.listDueSaveRequests.mockResolvedValueOnce([
+  async function queueFailedSave() {
+    const outbox = createOutbox();
+    const { logic, callFunction, captureError, events } = createLogic({
+      outboxStorage: outbox.storage,
+    });
+    const payload = { data: { url: "https://example.com" } };
+    const failure = new Error("offline");
+    callFunction.mockRejectedValueOnce(failure);
+    await expect(logic.saveContentEntity(payload)).rejects.toBe(failure);
+    const rows = await outbox.rows();
+    expect(rows).toMatchObject([
       {
-        id: "queued-1",
+        id: expect.any(String),
         userId: USER_ID,
         functionName: "save-content-entity",
-        payload: { data: { url: "https://example.com" } },
+        payload,
         attemptCount: 0,
       },
     ]);
+    return {
+      logic,
+      callFunction,
+      captureError,
+      events,
+      outbox,
+      queued: rows[0],
+    };
+  }
+
+  it("replays a queued save and deletes it from the outbox", async () => {
+    const { logic, callFunction, outbox, queued, events } =
+      await queueFailedSave();
+    const entity = { id: CONTENT_ID, type: "web", url: "https://example.com" };
     callFunction.mockResolvedValueOnce({
       entity,
       entities: [entity],
@@ -294,7 +325,14 @@ describe("PageInteractionsBackgroundLogic saves", () => {
 
     await logic.replayQueuedSaveRequests();
 
-    expect(saveOutbox.deleteSaveRequest).toHaveBeenCalledWith("queued-1");
+    expect(callFunction).toHaveBeenCalledTimes(2);
+    expect(callFunction).toHaveBeenLastCalledWith(
+      queued.functionName,
+      queued.payload,
+      expect.anything(),
+    );
+    expect(outbox.deletedIds).toEqual([queued.id]);
+    expect(await outbox.rows()).toEqual([]);
     expect(events.map((event) => event.type)).toEqual([
       "entityUpdated",
       "queuedSavesReplayed",
@@ -302,32 +340,53 @@ describe("PageInteractionsBackgroundLogic saves", () => {
   });
 
   it("marks a queued save as failed and reports the error when it fails again", async () => {
-    const { logic, callFunction, saveOutbox, captureError } = createLogic();
-    saveOutbox.listDueSaveRequests.mockResolvedValueOnce([
-      {
-        id: "queued-1",
-        userId: USER_ID,
-        functionName: "save-content-entity",
-        payload: { data: { url: "https://example.com" } },
-        attemptCount: 0,
-      },
-    ]);
-    callFunction.mockRejectedValueOnce(new Error("still offline"));
+    const { logic, callFunction, outbox, queued, captureError, events } =
+      await queueFailedSave();
+    const failure = new Error("still offline");
+    callFunction.mockRejectedValueOnce(failure);
 
     await logic.replayQueuedSaveRequests();
 
-    expect(saveOutbox.markSaveRequestFailed).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "queued-1",
-        errorMessage: "still offline",
-      }),
+    expect(callFunction).toHaveBeenCalledTimes(2);
+    expect(callFunction).toHaveBeenLastCalledWith(
+      queued.functionName,
+      queued.payload,
+      expect.anything(),
     );
-    expect(captureError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "still offline" }),
+    expect(outbox.deletedIds).toEqual([]);
+    expect(await outbox.rows()).toMatchObject([
+      {
+        id: queued.id,
+        userId: queued.userId,
+        payload: queued.payload,
+        attemptCount: 1,
+        lastErrorMessage: failure.message,
+      },
+    ]);
+    expect(events).toEqual([{ type: "queuedSavesReplayed" }]);
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      failure,
       expect.objectContaining({
         context: "page-interactions:save-outbox-replay",
       }),
     );
+
+    const entity = { id: CONTENT_ID, type: "web", url: "https://example.com" };
+    callFunction.mockResolvedValueOnce({
+      entity,
+      entities: [entity],
+      isNew: false,
+    });
+    await logic.replayQueuedSaveRequests();
+    expect(callFunction).toHaveBeenCalledTimes(3);
+    expect(callFunction).toHaveBeenLastCalledWith(
+      queued.functionName,
+      queued.payload,
+      expect.anything(),
+    );
+    expect(outbox.deletedIds).toEqual([queued.id]);
+    expect(await outbox.rows()).toEqual([]);
+    expect(captureError).toHaveBeenCalledOnce();
   });
 });
 
