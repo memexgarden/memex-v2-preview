@@ -10,7 +10,7 @@ second deletion while the first runs. For bulk changes run `savePage` inside
 
 ## How it works
 
-Register `saves: () => new KeyedSavesPlugin()` from
+Register `saves: ({ services }) => new KeyedSavesPlugin({ services })` from
 `client/src/features/core/logic/keyed-saves-plugin.ts`. Supply a
 [lazy factory](effect.md#ui-logic), e.g.
 `this.plugins.saves.save(itemId, () => this.removeEffect(itemId))`.
@@ -24,8 +24,11 @@ Register `saves: () => new KeyedSavesPlugin()` from
 - `savePage` waits for earlier page saves and running or queued item saves.
   Later items wait for it. If an awaited item fails, page work skips and rejects
   to avoid applying stale values.
-- Omit the Logic signal. Submitted writes survive cleanup. Results received
-  while closed appear on restart.
+- Omit the Logic signal. Running and queued saves continue after cleanup.
+  Results received while closed appear on restart. Closing the browser loses
+  the in-memory queue.
+- An interrupted item resolves to `false` and restores its previous messages.
+  An interrupted page save rejects so `executeTask` can restore its fields.
 
 ## State
 
@@ -40,6 +43,10 @@ errors. Show errors at the item or above the list if gone.
 Apply [optimistic changes](optimistic-ui.md) when work starts, including after
 queueing. Correct only the failed item. Use `Effect.tapError` for
 [reporting](error-tracking.md) so the plugin retains failures.
+Pass the logger in `services` to report defects. The plugin shows a generic
+message and keeps defect details out of field errors. A page save rejects
+with the original expected error or a safe error with the defect as its
+`cause`. The enclosing task skips reports that the plugin already made.
 
 ## Tests
 
