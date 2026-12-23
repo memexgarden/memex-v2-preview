@@ -26,34 +26,38 @@ export interface SearchFailedUrlInboxContext extends Pick<
 /** Loads, retries and removes the entries of the failed URL inbox. */
 export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
   const reads = new LatestRequest(ctx.getSignal);
-  const removed = new Map<string, Promise<void>>();
+  const removed = new Set<string>();
   let owner: string | null | undefined;
 
-  /** Old app versions stored a share key as a failed URL. Overlapping reads share one delete. */
+  /** Old app versions stored a share key as a failed URL. Overlapping reads send one delete. */
   const removeShareKeyEntry = (
     userId: string | undefined,
     id: string,
-  ): Promise<void> => {
-    const key = JSON.stringify([userId, id]);
-    const existing = removed.get(key);
-    if (existing) return existing;
-    const { pageInteractions, errorHandling } = ctx.deps.bgModules;
-    const deletion = pageInteractions
-      .deleteFailedUrlInboxEntry({ id })
-      .catch((error) => {
-        removed.delete(key);
-        errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-failed-url-inbox-cleanup",
-            errorClass: "yellow",
-          },
-        });
-      });
-    removed.set(key, deletion);
-    return deletion;
-  };
+  ): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const key = JSON.stringify([userId, id]);
+      if (removed.has(key)) return;
+      removed.add(key);
+      const { pageInteractions, errorHandling } = ctx.deps.bgModules;
+      yield* Effect.tryPromise({
+        try: () => pageInteractions.deleteFailedUrlInboxEntry({ id }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            removed.delete(key);
+            errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "search-failed-url-inbox-cleanup",
+                errorClass: "yellow",
+              },
+            });
+          }),
+        ),
+      );
+    }).pipe(Effect.uninterruptible);
 
   const loadFailedUrlInboxEntries = async (): Promise<void> => {
     const signal = reads.start();
@@ -89,13 +93,10 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
               (entry) => !isShareKey(entry),
             ),
           });
-          yield* Effect.all(
-            entries
-              .filter(isShareKey)
-              .map((entry) =>
-                Effect.promise(() => removeShareKeyEntry(userId, entry.id)),
-              ),
-            { concurrency: "unbounded" },
+          yield* Effect.forEach(
+            entries.filter(isShareKey),
+            (entry) => removeShareKeyEntry(userId, entry.id),
+            { concurrency: "unbounded", discard: true },
           );
         }),
     });
