@@ -60,7 +60,10 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
   startSubscription(
     input: StartAiRuntimeSubscriptionInput,
   ): Promise<AiRuntimeSubscriptionCeremony>;
-  getSubscription(ceremonyId: string): Promise<AiRuntimeSubscriptionCeremony>;
+  getSubscription(
+    ceremonyId: string,
+    rpcOptions?: RpcCallOptions,
+  ): Promise<AiRuntimeSubscriptionCeremony>;
   streamSubscription(
     ceremonyId: string,
     rpcOptions?: RpcCallOptions,
