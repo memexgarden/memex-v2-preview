@@ -168,13 +168,14 @@ it("rejects immediately when the caller disabled missing target retries", async 
 it("saves the library entry once when the database rejects the first tag write", async () => {
   const { respond, acceptedTagWrites } = savedPage({ rejectedTagWrites: 1 });
   const { attach, services } = setup(respond);
-  const saveEntry = vi.fn(async () => ({}));
-  services.cloudFunctions.setMockResponse("save-user-library-entry", saveEntry);
+  const callFunction = vi.spyOn(services.cloudFunctions, "callFunction");
   const outcome = attach();
   await vi.advanceTimersByTimeAsync(5_000);
   await outcome;
   expect(acceptedTagWrites).toHaveLength(1);
-  expect(saveEntry).toHaveBeenCalledTimes(1);
+  expect(callFunction.mock.calls.map(([name]) => name)).toEqual([
+    "save-user-library-entry",
+  ]);
   expect(vi.getTimerCount()).toBe(0);
 });
 
