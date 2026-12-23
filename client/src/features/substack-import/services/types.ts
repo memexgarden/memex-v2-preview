@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { SubstackImportInput } from "../logic/types";
 
 export interface SubstackImportHttpServiceInterface {
@@ -13,7 +14,9 @@ export interface SubstackImportHttpServiceDeps {
 
 export interface SubstackImportBridgeServiceInterface {
   canUseDirectExtensionRuntime(): boolean;
-  sendStartImportCommand(input: SubstackImportInput): Promise<void>;
+  sendStartImportCommand(
+    input: SubstackImportInput,
+  ): Effect.Effect<void, Error>;
 }
 
 interface SubstackImportStartMessage {

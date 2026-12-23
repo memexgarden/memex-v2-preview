@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   MEMEX_EXTENSION_COMMANDS,
   type MemexExtensionCommand,
@@ -13,7 +14,7 @@ export class KindleImportBridgeService implements KindleImportBridgeServiceInter
       hasRuntimeId: (options: { excludedIds: string[] }) => boolean;
       sendCommandBridgeMessage: (
         command: MemexExtensionCommand,
-      ) => Promise<MemexExtensionCommandResponse>;
+      ) => Effect.Effect<MemexExtensionCommandResponse, Error>;
     },
   ) {}
 
@@ -27,35 +28,43 @@ export class KindleImportBridgeService implements KindleImportBridgeServiceInter
     });
   }
 
-  async sendStartLoginCommand(input: {
+  sendStartLoginCommand(input: {
     marketplaceDomain?: string;
     syncsPerDay: number;
-  }): Promise<void> {
-    const response = await this.deps.sendCommandBridgeMessage({
-      type: MEMEX_EXTENSION_COMMANDS.kindleImportStartLogin,
-      ...(input.marketplaceDomain
-        ? { marketplaceDomain: input.marketplaceDomain }
-        : {}),
-      syncsPerDay: input.syncsPerDay,
+  }): Effect.Effect<void, Error> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* this.deps.sendCommandBridgeMessage({
+        type: MEMEX_EXTENSION_COMMANDS.kindleImportStartLogin,
+        ...(input.marketplaceDomain
+          ? { marketplaceDomain: input.marketplaceDomain }
+          : {}),
+        syncsPerDay: input.syncsPerDay,
+      });
+      if (response.status !== "success") {
+        return yield* Effect.fail(
+          new Error(
+            response.message ?? "Kindle login flow could not be started",
+          ),
+        );
+      }
     });
-    if (response.status !== "success") {
-      throw new Error(
-        response.message ?? "Kindle login flow could not be started",
-      );
-    }
   }
 
-  async sendForceSyncCommand(input?: {
+  sendForceSyncCommand(input?: {
     marketplaceDomain?: string;
-  }): Promise<void> {
-    const response = await this.deps.sendCommandBridgeMessage({
-      type: MEMEX_EXTENSION_COMMANDS.kindleImportForceSync,
-      ...(input?.marketplaceDomain
-        ? { marketplaceDomain: input.marketplaceDomain }
-        : {}),
+  }): Effect.Effect<void, Error> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* this.deps.sendCommandBridgeMessage({
+        type: MEMEX_EXTENSION_COMMANDS.kindleImportForceSync,
+        ...(input?.marketplaceDomain
+          ? { marketplaceDomain: input.marketplaceDomain }
+          : {}),
+      });
+      if (response.status !== "success") {
+        return yield* Effect.fail(
+          new Error(response.message ?? "Kindle sync could not be started"),
+        );
+      }
     });
-    if (response.status !== "success") {
-      throw new Error(response.message ?? "Kindle sync could not be started");
-    }
   }
 }
