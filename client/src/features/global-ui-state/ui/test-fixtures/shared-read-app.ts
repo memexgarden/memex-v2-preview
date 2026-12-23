@@ -217,6 +217,7 @@ async function setupSharedBackground(options?: {
     modules,
     services,
     storage,
+    webExtAPIs,
     sql: connection.driver,
   };
 }
