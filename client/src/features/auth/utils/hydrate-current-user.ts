@@ -64,6 +64,9 @@ export async function hydrateCurrentUser(
   }
 }
 
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
 function runHydration(
   context: HydrationContext,
   authUser: AuthUser | null,
@@ -78,8 +81,6 @@ function runHydration(
     userInitialization,
     events,
   } = context;
-  const call = <A>(work: () => Promise<A>) =>
-    Effect.tryPromise({ try: work, catch: (error) => error });
   const commit = (user: UserDoc | null, sessionUser: AuthUser | null) =>
     Effect.gen(function* () {
       currentUser.setUser(user);
@@ -199,17 +200,19 @@ function runHydration(
         // The sign-out event of the deleted account interrupts this load.
         Effect.catch((error) =>
           Effect.gen(function* () {
-            const cleared = yield* call(() =>
-              clearDeletedAccountSessionIfNeeded(
-                context,
-                error,
-                authUser,
-              ).catch((signOutError) => {
-                logger.error("Failed to clear deleted-account auth session", {
-                  error: signOutError,
-                });
-                return false;
-              }),
+            const cleared = yield* clearDeletedAccountSessionIfNeeded(
+              context,
+              error,
+              authUser,
+            ).pipe(
+              Effect.catch((signOutError) =>
+                Effect.sync(() => {
+                  logger.error("Failed to clear deleted-account auth session", {
+                    error: signOutError,
+                  });
+                  return false;
+                }),
+              ),
             );
             logger.error("Failed to initialize user for auth session", {
               error,
@@ -229,19 +232,21 @@ function runHydration(
   });
 }
 
-async function clearDeletedAccountSessionIfNeeded(
+function clearDeletedAccountSessionIfNeeded(
   { auth, currentUser }: Pick<AuthOperationContext, "auth" | "currentUser">,
   error: unknown,
   deletedUser: AuthUser,
-): Promise<boolean> {
-  if (!isDeletedAccountError(error)) {
-    return false;
-  }
-  await currentUser.clear();
-  // The sign-out would end the session of an account that signed in meanwhile.
-  // The service also knows a session from another tab or after cleanup.
-  const sessionUser = await auth.getCurrentUser();
-  if (sessionUser && sessionUser.uid !== deletedUser.uid) return false;
-  await auth.signOut();
-  return true;
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    if (!isDeletedAccountError(error)) {
+      return false;
+    }
+    yield* call(() => currentUser.clear());
+    // The sign-out would end the session of an account that signed in meanwhile.
+    // The service also knows a session from another tab or after cleanup.
+    const sessionUser = yield* call(() => auth.getCurrentUser());
+    if (sessionUser && sessionUser.uid !== deletedUser.uid) return false;
+    yield* call(() => auth.signOut());
+    return true;
+  });
 }
