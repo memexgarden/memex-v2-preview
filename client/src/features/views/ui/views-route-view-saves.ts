@@ -194,7 +194,11 @@ export async function deleteViewsRouteView(
           if (!signal.aborted) core.discardCreateModal();
         }),
       ),
-      Effect.andThen(core.reloadAfterWrite()),
+      Effect.andThen(
+        core.reloadAfterWrite((views) =>
+          views.filter((candidate) => candidate.id !== view.id),
+        ),
+      ),
       Effect.ensuring(
         Effect.sync(() => {
           if (core.getState().deletingViewId === view.id)
