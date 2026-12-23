@@ -8,7 +8,7 @@ import type { SaveContentItemInput } from "@app/common/features/page-interaction
 import { withForcedRetryProcessing } from "../../core/utils/with-forced-retry-processing";
 import { annotationTextBeforeRelationships } from "./annotation-images";
 import type { MemexV1ProjectedAnnotation } from "./contracts";
-import { MigrationLeaseLostError } from "./migration-lease";
+import { MigrationStoppedError } from "./migration-run-state";
 import type {
   MigrationRun,
   MigrationWorkerContext,
@@ -25,15 +25,6 @@ export function isContentProcessingPending(
   error: unknown,
 ): error is ContentProcessingPendingError {
   return error instanceof ContentProcessingPendingError;
-}
-
-export function createItemsStillProcessingError(runId: string): Error {
-  return new ContentProcessingPendingError(
-    "Migration items are still processing",
-    runId,
-    "indexing",
-    60_000,
-  );
 }
 
 /** Saves an annotation without its relationships, so that they can name it. */
@@ -64,7 +55,7 @@ export async function saveAnnotationIdentity(
 export async function saveMigrationItem(
   context: Pick<
     MigrationWorkerContext,
-    "contentPipeline" | "progressStorage" | "progress" | "lease"
+    "contentPipeline" | "progressStorage" | "progress" | "activity"
   >,
   params: {
     run: MigrationRun;
@@ -74,10 +65,10 @@ export async function saveMigrationItem(
     deps: FunctionHandlerDeps;
     durable: boolean;
     reprocess?: boolean;
-    waitForExistingProcessing?: boolean;
+    resumeProcessing?: boolean;
   },
 ): Promise<string> {
-  if (context.lease.error) throw context.lease.error;
+  if (context.activity.stopped) throw context.activity.stopped;
   if (!params.durable) {
     const result =
       await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
@@ -107,22 +98,18 @@ export async function saveMigrationItem(
   }
   if (
     !params.reprocess &&
-    params.waitForExistingProcessing !== false &&
+    params.resumeProcessing !== false &&
     request.overall_status === "running" &&
     request.fetch_status === "completed" &&
     request.indexing_status !== "failed"
   ) {
+    // Only one process works on a run, so an unfinished item was interrupted.
+    // One that stopped before indexing is saved again below.
     await context.contentPipeline.resumeContentIndexing({
       deps: params.deps,
       processingRequestId: request.id,
-    });
-    await contentProcessing.waitForContentProcessingStage({
-      deps: params.deps,
-      requestId: request.id,
-      stage: "indexing",
-      // Already-dispatched work must not occupy an import slot while
-      // waiting. The next durable pass observes its latest status.
-      timeoutMs: 0,
+      ignoreStaleness: true,
+      rerunIncomplete: true,
     });
     const finished = await params.deps.storage.contentProcessing.loadRequest(
       request.id,
@@ -136,14 +123,11 @@ export async function saveMigrationItem(
     }
   }
   if (
-    context.lease.active &&
-    !(await context.progressStorage.hasActiveLease(
-      params.run.id,
-      context.lease.active.workerId,
-    ))
+    context.activity.runId &&
+    !(await context.progressStorage.isRunActive(params.run.id))
   ) {
-    context.lease.error = new MigrationLeaseLostError();
-    throw context.lease.error;
+    context.activity.stopped = new MigrationStoppedError();
+    throw context.activity.stopped;
   }
   let payload = params.payload;
   if (request.overall_status !== "queued" || Boolean(request.migration_error)) {

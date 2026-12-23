@@ -4,6 +4,7 @@ import type {
   CommonJson,
 } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import type { MigrationRun } from "../utils/migration-worker-context";
 
 type RequestTable =
   CommonDatabase["public"]["Tables"]["content_processing_requests"];
@@ -63,6 +64,21 @@ export type MigrationProcessingCheckpoint = {
   resolvedContentId?: string;
 };
 
+type UnfinishedMigrationRun = { id: string; updated_at: string };
+
+/** The states in which a worker may go on with a run. */
+export const ACTIVE_RUN_STATUSES = ["queued", "running", "finalizing"];
+
+export function failedRunValues(failure: { code: string; message: string }) {
+  return {
+    status: "failed",
+    stage: "failed",
+    failed_at: new Date().toISOString(),
+    failure_code: failure.code,
+    failure_metadata: { support_message: failure.message.slice(0, 500) },
+  };
+}
+
 export class MemexV1MigrationProgressStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
@@ -90,13 +106,13 @@ export class MemexV1MigrationProgressStorage {
     if (error) throw error;
   }
 
-  async hasActiveLease(runId: string, workerId: string): Promise<boolean> {
+  /** Whether a worker may start more items of the run. */
+  async isRunActive(runId: string): Promise<boolean> {
     const { data, error } = await this.deps.db
       .from("user_data_migration_runs")
       .select("id")
       .eq("id", runId)
-      .eq("lease_owner", workerId)
-      .gt("lease_expires_at", new Date().toISOString())
+      .in("status", ACTIVE_RUN_STATUSES)
       .neq("stage", "paused")
       .maybeSingle();
     if (error) throw error;
@@ -105,14 +121,12 @@ export class MemexV1MigrationProgressStorage {
 
   async seedRequests(
     requests: MigrationProcessingRequestSeed[],
-    workerId?: string,
   ): Promise<void> {
     for (let offset = 0; offset < requests.length; offset += 250) {
       const { error } = await this.deps.db.rpc(
         "seed_migration_processing_requests",
         {
           p_requests: requests.slice(offset, offset + 250) as CommonJson,
-          p_worker_id: workerId,
         },
       );
       if (error) throw error;
@@ -178,7 +192,6 @@ export class MemexV1MigrationProgressStorage {
   async checkpointRequests(
     runId: string,
     checkpoints: MigrationProcessingCheckpoint[],
-    workerId?: string,
   ): Promise<void> {
     for (let offset = 0; offset < checkpoints.length; offset += 250) {
       const { error } = await this.deps.db.rpc(
@@ -186,7 +199,6 @@ export class MemexV1MigrationProgressStorage {
         {
           p_run_id: runId,
           p_checkpoints: checkpoints.slice(offset, offset + 250),
-          p_worker_id: workerId,
         },
       );
       if (error) throw error;
@@ -202,13 +214,91 @@ export class MemexV1MigrationProgressStorage {
     return data;
   }
 
-  async loadLegacyProgress(runId: string): Promise<CommonJson> {
-    const { data, error } = await this.deps.db
-      .from("user_data_migration_runs")
-      .select("failure_metadata")
-      .eq("id", runId)
-      .single();
-    if (error) throw error;
-    return data.failure_metadata;
+  /** The runs that a stopped process may have left, without the paused ones. */
+  listUnfinishedRuns(): Effect.Effect<UnfinishedMigrationRun[], unknown> {
+    return Effect.tryPromise({
+      try: async () => {
+        const { data, error } = await this.deps.db
+          .from("user_data_migration_runs")
+          .select("id,updated_at")
+          .in("status", ACTIVE_RUN_STATUSES)
+          .neq("stage", "paused")
+          .order("queued_at");
+        if (error) throw error;
+        return data;
+      },
+      catch: (error) => error,
+    });
+  }
+
+  /** Ends a run as failed, unless something changed it since it was read. */
+  failUnchangedRun(
+    run: UnfinishedMigrationRun,
+    failure: { code: string; message: string },
+  ): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: async () => {
+        const { error } = await this.deps.db
+          .from("user_data_migration_runs")
+          .update(failedRunValues(failure))
+          .eq("id", run.id)
+          .eq("updated_at", run.updated_at)
+          .in("status", ACTIVE_RUN_STATUSES)
+          .neq("stage", "paused");
+        if (error) throw error;
+      },
+      catch: (error) => error,
+    });
+  }
+
+  /**
+   * Marks the run as running. Returns null for a run with nothing to do:
+   * paused, completed or deleted. Only a request may restart a failed run.
+   */
+  beginRun(
+    runId: string,
+    options: { recovering: boolean },
+  ): Effect.Effect<MigrationRun | null, unknown> {
+    return Effect.tryPromise({
+      try: async () => {
+        const { data: current, error: readError } = await this.deps.db
+          .from("user_data_migration_runs")
+          .select("consecutive_failures,started_at")
+          .eq("id", runId)
+          .maybeSingle();
+        if (readError) throw readError;
+        if (!current) return null;
+        const { data, error } = await this.deps.db
+          .from("user_data_migration_runs")
+          .update({
+            status: "running",
+            stage: "v1_source_read",
+            started_at: current.started_at ?? new Date().toISOString(),
+            failed_at: null,
+            failure_code: null,
+            updated_at: new Date().toISOString(),
+            // Counts the starts since the last progress, so that a run that
+            // takes the process down cannot restart without end.
+            consecutive_failures: options.recovering
+              ? current.consecutive_failures + 1
+              : 0,
+          })
+          .eq("id", runId)
+          .in(
+            "status",
+            options.recovering
+              ? ACTIVE_RUN_STATUSES
+              : [...ACTIVE_RUN_STATUSES, "failed"],
+          )
+          .neq("stage", "paused")
+          .select(
+            "id,legacy_firebase_uid,destination_user_id,consecutive_failures,status,stage",
+          )
+          .maybeSingle();
+        if (error) throw error;
+        return data;
+      },
+      catch: (error) => error,
+    });
   }
 }

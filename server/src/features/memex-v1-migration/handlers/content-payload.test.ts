@@ -114,7 +114,7 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
     previousStatus?: string,
   ) =>
     stageRequestSeed(
-      { run, item, queueOrderTimestamp: Date.now(), previousStatus },
+      { run, item, previousStatus },
       prepareWebPayload({
         item,
         requestId,
@@ -166,8 +166,8 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
   );
   const recovered = await read(failed);
   expect(recovered.id).toBe(broken.id);
-  expect(recovered.overall_status).toBe("queued");
-  expect(recovered.migration_error).toBeNull();
+  // The page stays failed, with a payload that a later retry can use.
+  expect(recovered.overall_status).toBe("failed");
   expect(recovered.original_payload.data.html).toBe(html);
   downloads.length = 0;
   await progress.seedRequests(await Effect.runPromise(seed(good, request?.id)));

@@ -1,4 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { LegacyMigrationAuthSession } from "../types";
@@ -43,6 +44,10 @@ function normalizeError(error: unknown): string {
       .replace(/\s*\(auth\/[\w-]+\)\.?$/i, "");
   }
   return "Something went wrong. Please try again.";
+}
+
+function fromPromise<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: work, catch: (error) => error });
 }
 
 function getStatusResult(
@@ -94,38 +99,38 @@ export class MigrationWizardLogic extends Logic<
 
   private async bootstrap(): Promise<void> {
     const signal = this.signal;
-    await this.executeTask("transition", async () => {
-      try {
-        await this.deps.bgModules.auth.waitForSync().catch(() => undefined);
-        if (signal.aborted) return;
-        const v2User = await this.deps.bgModules.auth.getCurrentAuthUser();
-        if (signal.aborted) return;
-        if (v2User) {
-          const existingStatus = await this.readStatus(signal);
-          if (signal.aborted) return;
-          if (existingStatus) {
-            await this.navigateToProduct(signal);
-            return;
-          }
-          clearV1MigrationStarted();
-        }
+    await this.executeTask("transition", () => this.bootstrapEffect(signal));
+  }
 
-        const auth = await this.getLegacyAuthSession();
-        if (signal.aborted) return;
-        if (auth.hasUser()) {
-          await this.handleVerifiedV1Session(signal);
-          return;
+  private bootstrapEffect(signal: AbortSignal): Effect.Effect<void, Error> {
+    const { auth } = this.deps.bgModules;
+    return Effect.gen({ self: this }, function* () {
+      yield* fromPromise(() => auth.waitForSync()).pipe(Effect.ignore);
+      if (yield* fromPromise(() => auth.getCurrentAuthUser())) {
+        const existingStatus = yield* fromPromise(() =>
+          this.readStatus(signal),
+        );
+        // A failed run continues from its saved position when it starts again.
+        if (existingStatus && existingStatus.status !== "failed") {
+          return yield* fromPromise(() => this.navigateToProduct(signal));
         }
-        this.setState({ step: "v1-auth" });
-      } catch (error) {
-        if (signal.aborted) return;
-        this.setState({
-          step: "error",
-        });
-        this.captureTransitionError(error);
-        throw new Error(normalizeError(error));
+        if (!existingStatus) clearV1MigrationStarted();
       }
-    });
+
+      const legacyAuth = yield* fromPromise(() => this.getLegacyAuthSession());
+      if (legacyAuth.hasUser()) {
+        return yield* fromPromise(() => this.handleVerifiedV1Session(signal));
+      }
+      this.setState({ step: "v1-auth" });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.suspend(() => {
+          this.setState({ step: "error" });
+          this.captureTransitionError(error);
+          return Effect.fail(new Error(normalizeError(error)));
+        }),
+      ),
+    );
   }
 
   private captureTransitionError(error: unknown): void {
