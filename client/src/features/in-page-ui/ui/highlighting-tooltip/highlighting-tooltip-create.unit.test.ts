@@ -12,6 +12,40 @@ import {
   selectText,
 } from "./test-highlighting-tooltip";
 
+function imageRange(): Range {
+  const paragraph = document.createElement("p");
+  paragraph.innerHTML = 'Image <img src="/picture.png" alt="Chart">';
+  document.body.appendChild(paragraph);
+  const range = document.createRange();
+  range.selectNodeContents(paragraph);
+  return range;
+}
+
+function expectOneHighlightReport(
+  tooltip: ReturnType<typeof createTooltip>,
+  error: Error,
+): void {
+  expect(tooltip.errorEvents.emitDetached.mock.calls).toEqual([
+    [
+      {
+        type: "captureError",
+        error,
+        options: {
+          context: "highlighting-tooltip:create-highlight",
+          errorClass: "red",
+        },
+      },
+    ],
+  ]);
+  expect(tooltip.eventsOfType("showError")).toEqual([
+    {
+      type: "showError",
+      errorCategory: "red",
+      message: "Could not save the highlight.",
+    },
+  ]);
+}
+
 describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
   afterEach(() => {
     clearDocument();
@@ -156,6 +190,89 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
         message: "Could not save an image in the highlight.",
       },
     ]);
+    await tooltip.logic.cleanup();
+  });
+
+  it("reports an image that the cache cannot take, and still saves the note", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    const error = new Error("cache is closed");
+    tooltip.globalLogic.addTempImageContentToCache.mockImplementation(() => {
+      throw error;
+    });
+
+    await tooltip.logic.createHighlight({ range: imageRange() });
+
+    expect(tooltip.errorEvents.emitDetached.mock.calls).toEqual([
+      [
+        {
+          type: "captureError",
+          error,
+          options: {
+            context: "highlighting-tooltip:upload-formatted-image",
+            errorClass: "red",
+          },
+        },
+      ],
+    ]);
+    expect(tooltip.imageSupport.uploadImage).not.toHaveBeenCalled();
+    expect(tooltip.globalLogic.saveNoteToPage).toHaveBeenCalledOnce();
+    await tooltip.logic.cleanup();
+  });
+
+  it.each([
+    { name: "a rejected selector save", renderImmediately: false },
+    { name: "a rejected immediate selector save", renderImmediately: true },
+  ])(
+    "reports $name one time, also after the tooltip closes",
+    async ({ renderImmediately }) => {
+      const tooltip = createTooltip();
+      const { range } = await openWithSelection(tooltip);
+      const error = new Error("offline");
+      const save = Promise.withResolvers<never>();
+      tooltip.highlightAnchoring.addHighlight.mockReturnValue(save.promise);
+
+      const saving = tooltip.logic
+        .createHighlight({ range, renderImmediately })
+        .catch((reason: unknown) => reason);
+      await vi.waitFor(() =>
+        expect(tooltip.highlightAnchoring.addHighlight).toHaveBeenCalledOnce(),
+      );
+      await tooltip.logic.cleanup();
+      save.reject(error);
+
+      expect(await saving).toBe(error);
+      expectOneHighlightReport(tooltip, error);
+      expect(tooltip.globalLogic.saveNoteToPage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports an error that the immediate highlight rendering throws", async () => {
+    const tooltip = createTooltip();
+    const { range } = await openWithSelection(tooltip);
+    const error = new Error("range is detached");
+    tooltip.annotations.renderHighlightRange.mockImplementation(() => {
+      throw error;
+    });
+
+    await expect(
+      tooltip.logic.createHighlight({ range, renderImmediately: true }),
+    ).rejects.toBe(error);
+
+    expectOneHighlightReport(tooltip, error);
+    await tooltip.logic.cleanup();
+  });
+
+  it("leaves the report of a failed note save to the note owner", async () => {
+    const tooltip = createTooltip();
+    await openWithSelection(tooltip);
+    const error = new Error("offline");
+    tooltip.globalLogic.saveNoteToPage.mockRejectedValue(error);
+
+    await expect(tooltip.logic.createHighlight()).rejects.toBe(error);
+
+    expect(tooltip.errorEvents.emitDetached).not.toHaveBeenCalled();
+    expect(tooltip.eventsOfType("showError")).toEqual([]);
     await tooltip.logic.cleanup();
   });
 

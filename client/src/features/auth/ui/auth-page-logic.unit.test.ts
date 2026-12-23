@@ -95,6 +95,26 @@ describe("auth page email sign-in", () => {
       expect.objectContaining({ session: { accessToken: "access-2" } }),
     ]);
   });
+
+  it("reports a failed sign-in once, also after the page closed", async () => {
+    const { logic, auth, captureError } = createAuthPageLogic();
+    const answer = deferred<{ isNewUser: boolean }>();
+    auth.authWithEmailAndPassword.mockReturnValueOnce(answer.promise);
+    const signingIn = logic
+      .getAuthPageProps()
+      .authService.authWithEmailAndPassword("a@b.c", "secret", "login");
+    await vi.waitFor(() =>
+      expect(auth.authWithEmailAndPassword).toHaveBeenCalledOnce(),
+    );
+    await logic.cleanup();
+    const error = new Error("offline");
+    answer.reject(error);
+
+    await expect(signingIn).rejects.toBe(error);
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "captureError", error }),
+    );
+  });
 });
 
 describe("auth page provider sign-in", () => {
