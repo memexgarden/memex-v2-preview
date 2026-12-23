@@ -99,19 +99,25 @@ export class ServerUpdateNoticeLogic extends Logic<
     this.executeTask("openSettings", () => this.openSettingsEffect());
 
   private openSettingsEffect(): Effect.Effect<void, unknown> {
-    return Effect.tryPromise({
-      try: () =>
-        sendNoticeMessage({
-          type: MEMEX_SERVER_UPDATE_NOTICE_MESSAGE,
-          action: "open-settings",
-        }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.asVoid,
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          this.captureError(error, "self-hosting:server-update-open-settings");
-        }),
+    // The page can close while the settings open, and a failure is still reported.
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () =>
+          sendNoticeMessage({
+            type: MEMEX_SERVER_UPDATE_NOTICE_MESSAGE,
+            action: "open-settings",
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.asVoid,
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.captureError(
+              error,
+              "self-hosting:server-update-open-settings",
+            ),
+          ),
+        ),
       ),
     );
   }

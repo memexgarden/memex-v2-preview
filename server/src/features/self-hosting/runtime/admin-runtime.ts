@@ -21,32 +21,6 @@ import {
   runBoundaryEffect,
 } from "../../core/utils/boundary-effect";
 
-function createRequestDisconnectSignal(
-  request: IncomingMessage,
-  response: ServerResponse,
-): { signal: AbortSignal; dispose: () => void } {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  const onResponseClose = () => {
-    if (!response.writableEnded) {
-      abort();
-    }
-  };
-  if (request.destroyed || response.destroyed) {
-    abort();
-    return { signal: controller.signal, dispose: () => undefined };
-  }
-  request.once("aborted", abort);
-  response.once("close", onResponseClose);
-  return {
-    signal: controller.signal,
-    dispose: () => {
-      request.off("aborted", abort);
-      response.off("close", onResponseClose);
-    },
-  };
-}
-
 export function createAdminRuntime(params: {
   config: SelfHostedServerConfig;
   releaseRuntime: ReleaseRuntime;
@@ -92,21 +66,20 @@ export function createAdminRuntime(params: {
         return false;
       }
 
-      const disconnect = createRequestDisconnectSignal(
-        input.request,
-        input.response,
-      );
+      const disconnected = new AbortController();
+      const onResponseClose = () => {
+        if (!input.response.writableFinished) {
+          disconnected.abort();
+        }
+      };
+      input.response.once("close", onResponseClose);
       const sendJson = (statusCode: number, value: unknown): void => {
         if (!input.response.writableEnded && !input.response.destroyed) {
           writeJson(input.response, statusCode, value);
         }
       };
-      const runRead = <A, E>(work: Effect.Effect<A, E>): Promise<A> => {
-        if (disconnect.signal.aborted) {
-          return Promise.reject(new RequestCancelledError());
-        }
-        return runBoundaryEffect(work, { signal: disconnect.signal });
-      };
+      const runRead = <A, E>(work: Effect.Effect<A, E>): Promise<A> =>
+        runBoundaryEffect(work, { signal: disconnected.signal });
       // Accepted admin writes and queued operations finish even if the caller disconnects.
       const runWrite = <A, E>(work: Effect.Effect<A, E>): Promise<A> =>
         runBoundaryEffect(Effect.uninterruptible(work));
@@ -364,7 +337,7 @@ export function createAdminRuntime(params: {
         });
         return true;
       } finally {
-        disconnect.dispose();
+        input.response.off("close", onResponseClose);
       }
     },
   };

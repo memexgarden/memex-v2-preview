@@ -59,9 +59,6 @@ export class MigrationStatusBannerLogic extends Logic<
 
   private connect(): void {
     this.refreshRequest = new LatestRequest(this.signal);
-    if (this.state.refreshState === "running") {
-      this.setState({ refreshState: "pristine" });
-    }
     this.connected = true;
     window.addEventListener("focus", this.handleWindowFocus);
   }

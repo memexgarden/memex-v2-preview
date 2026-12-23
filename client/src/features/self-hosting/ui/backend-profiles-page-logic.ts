@@ -105,19 +105,6 @@ export class BackendProfilesPageLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
-    if (
-      this.state.refreshState === "running" ||
-      this.state.serverUpdateLoadState === "running"
-    ) {
-      this.setState({
-        ...(this.state.refreshState === "running"
-          ? { refreshState: "pristine" }
-          : {}),
-        ...(this.state.serverUpdateLoadState === "running"
-          ? { serverUpdateLoadState: "pristine" }
-          : {}),
-      });
-    }
     this.registerCleanup(() => {
       this.clearServerUpdatePollTimer();
       this.refreshRequest.cancel();
@@ -134,6 +121,15 @@ export class BackendProfilesPageLogic extends Logic<
     this.serverUpdatePollTimer = undefined;
   }
 
+  /** Ends the current read and its poll, so the page has one status reader. */
+  private stopServerUpdateRead(): void {
+    this.clearServerUpdatePollTimer();
+    this.serverUpdateRequest.cancel();
+    if (this.state.serverUpdateLoadState === "running") {
+      this.setState({ serverUpdateLoadState: "pristine" });
+    }
+  }
+
   private captureError(error: unknown, context: string): void {
     this.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
@@ -143,37 +139,71 @@ export class BackendProfilesPageLogic extends Logic<
   }
 
   loadServerUpdate = (): Promise<void> => {
-    this.clearServerUpdatePollTimer();
+    this.stopServerUpdateRead();
     const signal = this.serverUpdateRequest.start();
     return runTask({
-      task: () => this.readServerUpdateEffect(signal, true),
+      task: () => this.loadServerUpdateEffect(signal),
       signal,
       deps: this.deps,
       name: "serverUpdateLoad",
     }).then(() => undefined);
   };
 
+  private loadServerUpdateEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.setState({
+        serverUpdateLoadState: "running",
+        serverUpdateLoadError: null,
+      });
+      yield* this.readServerUpdateEffect(signal);
+      if (signal.aborted) return;
+      this.setState({ serverUpdateLoadState: "success" });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => this.showServerUpdateReadError(error, signal)),
+      ),
+    );
+  }
+
   private pollServerUpdate(signal: AbortSignal): Promise<void> {
     return runTask({
-      task: () => this.readServerUpdateEffect(signal, false),
+      task: () =>
+        this.readServerUpdateEffect(signal).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              const current = this.state.serverUpdate;
+              // The page lost track of the update; the error offers a
+              // retry instead of a spinner that never ends.
+              this.setState({
+                serverUpdate: current ? { ...current, update: null } : null,
+              });
+              this.showServerUpdateReadError(error, signal);
+            }),
+          ),
+        ),
       signal,
       deps: this.deps,
       name: "serverUpdatePoll",
     }).then(() => undefined);
   }
 
+  private showServerUpdateReadError(error: unknown, signal: AbortSignal): void {
+    if (signal.aborted) return;
+    this.captureError(error, "self-hosting:server-update-status");
+    this.setState({
+      serverUpdateLoadState: "error",
+      serverUpdateLoadError:
+        error instanceof Error ? error.message : String(error),
+    });
+  }
+
   private readServerUpdateEffect(
     signal: AbortSignal,
-    isInitialLoad: boolean,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      this.clearServerUpdatePollTimer();
-      if (isInitialLoad) {
-        this.setState({
-          serverUpdateLoadState: "running",
-          serverUpdateLoadError: null,
-        });
-      }
       const response = yield* Effect.tryPromise({
         try: () =>
           sendCommand({
@@ -182,38 +212,15 @@ export class BackendProfilesPageLogic extends Logic<
           }),
         catch: (error) => error,
       });
-      if (signal.aborted || this.signal.aborted) return;
+      if (signal.aborted) return;
       const serverUpdate = response.serverUpdate ?? null;
-      this.setState({
-        serverUpdate,
-        ...(isInitialLoad ? { serverUpdateLoadState: "success" } : {}),
-      });
+      this.setState({ serverUpdate });
       if (serverUpdate?.update?.status !== "running") return;
-      this.serverUpdatePollTimer = setTimeout(() => {
-        this.serverUpdatePollTimer = undefined;
-        if (!signal.aborted && !this.signal.aborted) {
-          void this.pollServerUpdate(signal);
-        }
-      }, SERVER_UPDATE_POLL_MS);
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          if (signal.aborted || this.signal.aborted) return;
-          this.captureError(error, "self-hosting:server-update-status");
-          const current = this.state.serverUpdate;
-          this.setState({
-            // The page lost track of the update; the error offers a
-            // retry instead of a spinner that never ends.
-            ...(!isInitialLoad
-              ? { serverUpdate: current ? { ...current, update: null } : null }
-              : {}),
-            serverUpdateLoadState: "error",
-            serverUpdateLoadError:
-              error instanceof Error ? error.message : String(error),
-          });
-        }),
-      ),
-    );
+      this.serverUpdatePollTimer = setTimeout(
+        () => void this.pollServerUpdate(signal),
+        SERVER_UPDATE_POLL_MS,
+      );
+    });
   }
 
   /** The background sends the request with the admin's session. */
@@ -222,47 +229,58 @@ export class BackendProfilesPageLogic extends Logic<
 
   private updateServerEffect(): Effect.Effect<void, unknown> {
     const signal = this.signal;
-    return Effect.gen({ self: this }, function* () {
-      // Rule W: the admin requested a server update, so the request finishes after the page closes.
-      const response = yield* Effect.uninterruptible(
-        Effect.tryPromise({
+    const profileId = this.state.store?.activeProfileId;
+    // Rule W: the admin requested a server update, so the request finishes and
+    // reports its failure after the page closes.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const response = yield* Effect.tryPromise({
           try: () =>
             sendCommand({
               type: MEMEX_BACKEND_PROFILE_COMMAND,
               action: "request-server-update",
             }),
           catch: (error) => error,
-        }),
-      );
-      if (signal.aborted) return;
-      const current = this.state.serverUpdate;
-      if (current && response.update) {
-        this.setState({
-          serverUpdate: { ...current, update: response.update },
         });
-      }
-      const statusSignal = this.serverUpdateRequest.start();
-      yield* this.readServerUpdateEffect(statusSignal, false);
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          this.captureError(error, "self-hosting:server-update-request");
-        }),
+        // A profile action reads the status itself when it ends.
+        if (
+          signal.aborted ||
+          this.state.busy !== null ||
+          this.state.store?.activeProfileId !== profileId
+        ) {
+          return;
+        }
+        const current = this.state.serverUpdate;
+        if (current && response.update) {
+          this.setState({
+            serverUpdate: { ...current, update: response.update },
+          });
+        }
+        this.stopServerUpdateRead();
+        const statusSignal = this.serverUpdateRequest.start();
+        yield* this.readServerUpdateEffect(statusSignal).pipe(
+          Effect.catch((error) =>
+            statusSignal.aborted ? Effect.void : Effect.fail(error),
+          ),
+        );
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.captureError(error, "self-hosting:server-update-request"),
+          ),
+        ),
       ),
     );
   }
 
   runProfileAction = async (key: string, action: () => Promise<void>) => {
-    this.clearServerUpdatePollTimer();
-    this.serverUpdateRequest.cancel();
+    this.stopServerUpdateRead();
     this.setBusy(key);
     this.setError(null);
     try {
       await action();
       if (this.signal.aborted) return;
       await this.refresh();
-      if (this.signal.aborted) return;
-      void this.loadServerUpdate();
     } catch (caught) {
       if (!this.signal.aborted) {
         this.setError(
@@ -272,6 +290,7 @@ export class BackendProfilesPageLogic extends Logic<
     } finally {
       if (!this.signal.aborted) {
         this.setBusy(null);
+        void this.loadServerUpdate();
       }
     }
   };
@@ -300,7 +319,7 @@ export class BackendProfilesPageLogic extends Logic<
           } satisfies MemexBackendProfileCommand) as Promise<ListResponse>,
         catch: (error) => error,
       });
-      if (signal.aborted || this.signal.aborted) return;
+      if (signal.aborted) return;
       if (!response?.ok || !response.store) {
         return yield* Effect.fail(
           new Error(response?.error ?? "Could not load backend profiles"),
@@ -312,7 +331,7 @@ export class BackendProfilesPageLogic extends Logic<
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (signal.aborted || this.signal.aborted) return;
+          if (signal.aborted) return;
           this.setState({
             refreshState: "error",
             refreshError:

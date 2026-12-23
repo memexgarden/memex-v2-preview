@@ -193,9 +193,6 @@ export class SelfHostingAdminLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     this.refreshRequest = new LatestRequest(this.signal);
-    if (this.state.refreshState === "running") {
-      this.setState({ refreshState: "pristine" });
-    }
     this.registerCleanup(() => {
       this.clearRunningRefreshTimer();
       this.releaseBackupsHold?.();
@@ -214,6 +211,18 @@ export class SelfHostingAdminLogic extends Logic<
       previous.auth !== this.currentInputs.auth ||
       previous.runtime.publicOrigin !== this.runtime.publicOrigin
     ) {
+      if (previous.runtime.publicOrigin !== this.runtime.publicOrigin) {
+        this.setState({
+          status: null,
+          loading: true,
+          editingBackups: false,
+          backupRunning: false,
+          backupFailure: null,
+          activeAction: null,
+          error: null,
+          notice: null,
+        });
+      }
       this.showCachedBackups();
       this.holdBackups();
       this.startPolling();
@@ -280,9 +289,11 @@ export class SelfHostingAdminLogic extends Logic<
           ? combineSignals(ownerSignal, init.signal)
           : ownerSignal
         : undefined;
-    const session = await this.currentInputs.auth.refreshIdToken();
+    // Read before the wait, so an accepted write stays with its instance.
+    const { auth, runtime } = this.currentInputs;
+    const session = await auth.refreshIdToken();
     signal?.throwIfAborted();
-    const response = await fetch(`${this.runtime.publicOrigin}${pathname}`, {
+    const response = await fetch(`${runtime.publicOrigin}${pathname}`, {
       ...init,
       signal,
       headers: {

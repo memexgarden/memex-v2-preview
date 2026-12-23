@@ -3,7 +3,6 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
@@ -57,9 +56,6 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
   }
   protected async onInitialize(): Promise<void> {
     this.refreshRequest = new LatestRequest(this.signal);
-    if (this.state.refreshState === "running") {
-      this.setState({ refreshState: "pristine" });
-    }
     this.ready = true;
     this.registerCleanup(() => {
       this.ready = false;
@@ -98,16 +94,11 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
           this.deps.adminUpdate.check({
             publicOrigin,
             accessToken,
-            signal: combineSignals(signal, requestSignal),
+            signal: requestSignal,
           }),
         catch: (error) => error,
       });
-      if (
-        signal.aborted ||
-        this.currentInputs.runtime?.publicOrigin !== publicOrigin
-      ) {
-        return;
-      }
+      if (signal.aborted) return;
       this.setState({
         visible:
           prompt.state.updateAvailable &&
@@ -154,6 +145,16 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
         previous.runtime?.publicOrigin !==
           this.currentInputs.runtime?.publicOrigin)
     ) {
+      // A choice must not send the release of one instance to another one.
+      this.setState({
+        visible: false,
+        release: null,
+        installedVersion: null,
+        refreshState: "pristine",
+        refreshError: null,
+        updateError: null,
+        continueError: null,
+      });
       void this.refreshUpdatePrompt();
     }
   }
@@ -210,9 +211,7 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
             }),
           catch: (error) => error,
         });
-        if (!this.signal.aborted) {
-          this.setState({ visible: false });
-        }
+        this.hidePrompt(publicOrigin);
       }),
     );
   }
@@ -261,11 +260,16 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
             }),
           catch: (error) => error,
         });
-        if (!this.signal.aborted) {
-          this.setState({ visible: false });
-        }
+        this.hidePrompt(publicOrigin);
       }),
     );
+  }
+
+  /** The prompt of another instance stays open when an earlier choice ends. */
+  private hidePrompt(publicOrigin: string): void {
+    if (this.currentInputs.runtime?.publicOrigin === publicOrigin) {
+      this.setState({ visible: false });
+    }
   }
 
   private accessTokenEffect(): Effect.Effect<string, unknown> {

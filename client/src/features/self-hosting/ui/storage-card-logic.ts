@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import type {
   InstanceStorageMode,
@@ -63,9 +62,6 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
   }
 
   protected onInitialize(): Promise<void> {
-    if (this.state.loadState === "running") {
-      this.setState({ loadState: "pristine" });
-    }
     return this.load();
   }
 
@@ -74,6 +70,10 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
       previous.publicOrigin !== this.currentInputs.publicOrigin ||
       previous.auth !== this.currentInputs.auth
     ) {
+      if (previous.publicOrigin !== this.currentInputs.publicOrigin) {
+        // A save must not send the settings of one instance to another one.
+        this.setState({ settings: null, saveError: null });
+      }
       void this.load();
     }
   }
@@ -121,29 +121,23 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
         try: () => auth.refreshIdToken(),
         catch: (error) => error,
       });
-      if (signal.aborted || this.signal.aborted) return;
+      if (signal.aborted) return;
       const settings = yield* Effect.tryPromise({
         try: (requestSignal) =>
           this.deps.adminUpdate.getStorage({
             publicOrigin,
             accessToken: session.accessToken,
-            signal: combineSignals(signal, requestSignal),
+            signal: requestSignal,
           }),
         catch: (error) => error,
       });
-      if (
-        signal.aborted ||
-        this.signal.aborted ||
-        this.currentInputs.publicOrigin !== publicOrigin
-      ) {
-        return;
-      }
+      if (signal.aborted) return;
       this.sync(settings);
       this.setState({ loadState: "success" });
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (signal.aborted || this.signal.aborted) return;
+          if (signal.aborted) return;
           this.report(error, "load");
           this.setState({
             loadState: "error",

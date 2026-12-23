@@ -295,23 +295,25 @@ export class MigrationWizardLogic extends Logic<
   private handleV2AuthSuccessEffect(
     signal: AbortSignal,
   ): Effect.Effect<void, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      this.setState({ step: "starting" });
-      yield* Effect.uninterruptible(
-        Effect.tryPromise({
+    // Rule W: the sign-in submits the migration, so the start and the report
+    // of its failure finish after the wizard closes.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        this.setState({ step: "starting" });
+        yield* Effect.tryPromise({
           try: () => this.deps.bgModules.auth.hydrateCurrentUserProfile(),
           catch: (error) => error,
+        });
+        yield* this.startMigrationEffect(signal);
+      }).pipe(
+        Effect.catch((error) => {
+          if (!signal.aborted) {
+            this.setState({ step: "error" });
+          }
+          this.captureTransitionError(error);
+          return Effect.fail(new Error(normalizeError(error)));
         }),
-      );
-      yield* this.startMigrationEffect(signal);
-    }).pipe(
-      Effect.catch((error) => {
-        if (!signal.aborted) {
-          this.setState({ step: "error" });
-        }
-        this.captureTransitionError(error);
-        return Effect.fail(new Error(normalizeError(error)));
-      }),
+      ),
     );
   }
 
@@ -375,6 +377,7 @@ export class MigrationWizardLogic extends Logic<
           try: () => this.deps.bgModules.auth.signOut(),
           catch: (error) => error,
         });
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the last step of the sign-out, so it runs after the wizard closes.
         this.deps.globalLogic.clearWebsiteAuthentication();
         if (!this.signal.aborted) {
           this.setState({ step: "v2-auth" });

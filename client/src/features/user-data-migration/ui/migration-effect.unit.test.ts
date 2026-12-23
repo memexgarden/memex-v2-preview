@@ -20,6 +20,37 @@ const RUNNING: SelfServeMigrationStatus = {
   supportReference: "ref-running",
 };
 
+function createWizard(auth: Record<string, unknown>) {
+  const navigate = vi.fn();
+  const captureError = vi.fn();
+  const logic = new MigrationWizardLogic({
+    services: {
+      legacyMigrationAuth: {
+        openSession: vi.fn(async () => ({
+          hasUser: () => false,
+          signInWithEmail: vi.fn(),
+          signInWithGoogle: vi.fn(),
+          getIdToken: vi.fn(async () => "firebase-token"),
+        })),
+      },
+    },
+    bgModules: {
+      auth: {
+        waitForSync: vi.fn(async () => undefined),
+        getCurrentAuthUser: vi.fn(async () => null),
+        hydrateCurrentUserProfile: vi.fn(async () => undefined),
+        getSelfServeMigrationStatus: vi.fn(async () => ({ status: null })),
+        ...auth,
+      },
+      errorHandling: { events: { emitDetached: captureError } },
+    },
+    globalLogic: { clearWebsiteAuthentication: vi.fn() },
+    storage: {},
+    initialInputs: { navigate },
+  } as never);
+  return { logic, navigate, captureError };
+}
+
 afterEach(() => {
   vi.useRealTimers();
   window.localStorage.clear();
@@ -77,33 +108,7 @@ describe("MigrationWizardLogic Rule W survival", () => {
       status: SelfServeMigrationStatus;
     }>();
     const startSelfServeMigration = vi.fn(() => startGate.promise);
-    const navigate = vi.fn();
-
-    const logic = new MigrationWizardLogic({
-      services: {
-        legacyMigrationAuth: {
-          openSession: vi.fn(async () => ({
-            hasUser: () => false,
-            signInWithEmail: vi.fn(),
-            signInWithGoogle: vi.fn(),
-            getIdToken: vi.fn(async () => "firebase-token"),
-          })),
-        },
-      },
-      bgModules: {
-        auth: {
-          waitForSync: vi.fn(async () => undefined),
-          getCurrentAuthUser: vi.fn(async () => null),
-          hydrateCurrentUserProfile: vi.fn(async () => undefined),
-          startSelfServeMigration,
-          getSelfServeMigrationStatus: vi.fn(async () => ({ status: null })),
-        },
-        errorHandling: { events: { emitDetached: vi.fn() } },
-      },
-      globalLogic: { clearWebsiteAuthentication: vi.fn() },
-      storage: {},
-      initialInputs: { navigate },
-    } as never);
+    const { logic, navigate } = createWizard({ startSelfServeMigration });
 
     await logic.initialize();
     const starting = logic.handleV2AuthSuccess();
@@ -122,5 +127,36 @@ describe("MigrationWizardLogic Rule W survival", () => {
       window.localStorage.getItem("memex:v1-migration-started"),
     ).not.toBeNull();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("starts a submitted migration when the wizard closes during the profile read", async () => {
+    const profile = Promise.withResolvers<void>();
+    const startSelfServeMigration = vi.fn(async () => ({ status: RUNNING }));
+    const { logic, captureError } = createWizard({
+      hydrateCurrentUserProfile: () => profile.promise,
+      startSelfServeMigration,
+    });
+    await logic.initialize();
+    const starting = logic.handleV2AuthSuccess();
+    await logic.cleanup();
+    profile.resolve();
+    await starting;
+
+    expect(startSelfServeMigration).toHaveBeenCalledTimes(1);
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it("reports a submitted migration that fails after the wizard closes", async () => {
+    const started = Promise.withResolvers<never>();
+    const { logic, captureError } = createWizard({
+      startSelfServeMigration: () => started.promise,
+    });
+    await logic.initialize();
+    const starting = logic.handleV2AuthSuccess();
+    await logic.cleanup();
+    started.reject(new Error("Start failed"));
+    await starting;
+
+    expect(captureError).toHaveBeenCalledTimes(1);
   });
 });

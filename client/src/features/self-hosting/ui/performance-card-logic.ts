@@ -192,9 +192,6 @@ export class PerformanceCardLogic extends Logic<
   protected async onInitialize(): Promise<void> {
     this.loadRequest = new LatestRequest(this.signal);
     this.pendingPollInFlight = false;
-    if (this.state.loadState === "running") {
-      this.setState({ loadState: "pristine" });
-    }
     await this.load();
   }
 
@@ -233,25 +230,23 @@ export class PerformanceCardLogic extends Logic<
         try: () => this.currentInputs.auth.refreshIdToken(),
         catch: (error) => error,
       });
-      if (this.signal.aborted || signal.aborted) return;
+      if (signal.aborted) return;
       const response = yield* Effect.tryPromise({
         try: (requestSignal) =>
           this.deps.adminUpdate.getPerformance({
             publicOrigin,
             accessToken: session.accessToken,
-            signal: combineSignals(signal, requestSignal),
+            signal: requestSignal,
           }),
         catch: (error) => error,
       });
-      if (this.signal.aborted || signal.aborted) return;
+      if (signal.aborted) return;
       this.applyLoadedResponse(response, true);
       this.setState({ loadState: "success" });
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (this.signal.aborted || signal.aborted || isAbortError(error)) {
-            return;
-          }
+          if (signal.aborted) return;
           this.captureError(error, "self-hosting:performance-load");
           this.setState({
             loadState: "error",
@@ -590,28 +585,27 @@ export class PerformanceCardLogic extends Logic<
         try: () => this.currentInputs.auth.refreshIdToken(),
         catch: (error) => error,
       });
-      if (this.signal.aborted || signal.aborted) return;
+      if (signal.aborted) return;
       const response = yield* Effect.tryPromise({
         try: (requestSignal) =>
           this.deps.adminUpdate.getPerformance({
             publicOrigin,
             accessToken: session.accessToken,
             signal: combineSignals(
-              signal,
               requestSignal,
               AbortSignal.timeout(PENDING_POLL_TIMEOUT_MS),
             ),
           }),
         catch: (error) => error,
       });
-      if (this.signal.aborted || signal.aborted) return;
+      if (signal.aborted) return;
       const finishedNow =
         this.state.pending !== null && response.pending === null;
       this.applyLoadedResponse(response, finishedNow);
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (this.signal.aborted || signal.aborted || isAbortError(error)) {
+          if (signal.aborted || isAbortError(error)) {
             return;
           }
           this.captureError(error, "self-hosting:performance-poll");
