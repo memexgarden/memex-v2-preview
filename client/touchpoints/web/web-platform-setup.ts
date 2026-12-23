@@ -1,7 +1,7 @@
 import {
   getPreviewMode,
   loadDemoContext,
-} from "./website/features/landing-page/card-preview";
+} from "@/features/landing-page/utils/card-preview";
 import { registerUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
 import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";

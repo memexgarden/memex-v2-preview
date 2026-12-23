@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { MarketingProviders } from "./marketing-providers";
-import { LandingPageChrome } from "./features/landing-page-chrome/ui";
+import { LandingPageChrome } from "@/features/landing-page/ui/chrome";
 import { DynamicDirectComparisonPage } from "@/features/direct-comparison/ui";
 
 const rootElement = document.getElementById("root");

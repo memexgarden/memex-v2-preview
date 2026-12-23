@@ -30,7 +30,7 @@ import {
   WebsiteContextLogic,
   type WebAppRouteModuleLoader,
   type WebsiteContextLogicInputs,
-} from "./website-entry-logic";
+} from "./website-context-logic";
 import { WebAppInner } from "./web-app-inner";
 import { getInitialWebsiteTheme } from "./app-routes-helpers";
 

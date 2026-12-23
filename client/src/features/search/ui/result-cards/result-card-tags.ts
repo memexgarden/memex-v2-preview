@@ -23,7 +23,6 @@ export interface ResultCardTagsContext extends Pick<
     | "firstTagPillRef"
     | "setTagButtonElement"
     | "tagButtonRef"
-    | "unsortedPillRef"
   >;
   readonly overlays: Pick<
     ResultCardOverlays,
@@ -77,9 +76,7 @@ export function createResultCardTags(ctx: ResultCardTagsContext) {
     const buttonTarget = ctx.elements.tagButtonRef.current;
     const target =
       anchor === "footer"
-        ? (ctx.elements.unsortedPillRef.current ??
-          ctx.elements.firstTagPillRef.current ??
-          buttonTarget)
+        ? (ctx.elements.firstTagPillRef.current ?? buttonTarget)
         : buttonTarget;
 
     return {

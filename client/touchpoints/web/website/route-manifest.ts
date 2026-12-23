@@ -58,7 +58,7 @@ export const MARKETING_STATIC_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     lastmodSources: [
       "client/touchpoints/web/index.html",
       "client/touchpoints/web/website/marketing-routes-eager.tsx",
-      "client/touchpoints/web/website/features/landing-page/ui/index.tsx",
+      "client/src/features/landing-page/ui/index.tsx",
     ],
   },
   {

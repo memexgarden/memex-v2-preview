@@ -1,8 +1,5 @@
 import type { ViewExpression } from "@app/common/features/views/types";
-import type {
-  ContentEntity,
-  TagEntity,
-} from "@app/common/features/page-interactions/types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
 import type {
   SearchBackgroundRemoteInterface,
@@ -10,12 +7,6 @@ import type {
 } from "@/features/search/logic/types";
 import type { SearchContentRawOutput } from "@app/common/features/cloud-functions/services/types";
 import type { DemoShadowBackgroundLogic } from "../logic/demo-shadow-background-logic";
-
-export interface PreviewLibrary {
-  entities: ContentEntity[];
-  tags: TagEntity[];
-  assets: Map<string, string>;
-}
 
 function matchesScope(item: ContentEntity, scope: ViewExpression): boolean {
   switch (scope.type) {
