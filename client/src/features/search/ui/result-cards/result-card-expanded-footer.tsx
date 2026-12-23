@@ -41,7 +41,6 @@ export function ResultCardCollapseControl({
   );
 }
 
-/** The footer of an expanded card, with the control that collapses it. */
 export function ResultCardExpandedFooter({
   hasMedia,
   isOverlay,

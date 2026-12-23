@@ -141,10 +141,8 @@ export const buildResultCardCollapseFooters = ({
     isShrinkable &&
     viewMode !== "list" &&
     expandedMetadataFooter != null;
-  // The visible button may cover an image, but not the last lines of the text.
-  const overlaysExpandedFooter =
-    useOverlayCollapseControl &&
-    (isTouchDevice || (hasMedia && viewMode !== "list"));
+  // The visible button would cover the last lines of a post or of its quote.
+  const overlaysExpandedFooter = useOverlayCollapseControl && isTouchDevice;
   const shouldRenderInlineMetadataFooter =
     viewMode === "list"
       ? shouldRenderDatePillInMetadataFooterForList
