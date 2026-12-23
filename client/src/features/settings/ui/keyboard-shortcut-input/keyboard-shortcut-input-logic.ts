@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 
@@ -118,7 +119,7 @@ export class KeyboardShortcutInputLogic extends Logic<
         }
       }
     };
-    this.keyUpHandler = async (event: KeyboardEvent) => {
+    this.keyUpHandler = (event: KeyboardEvent) => {
       event.preventDefault();
       event.stopPropagation();
       if (event.code === "Escape") {
@@ -137,15 +138,7 @@ export class KeyboardShortcutInputLogic extends Logic<
             shortcutModifiers.includes(modifier) &&
             !shortcutModifiers.includes(key)
           ) {
-            try {
-              await this.currentInputs.onSave([modifier, key]);
-              if (this.signal.aborted) return;
-              this.stopEditing();
-            } catch (error) {
-              this.deps.logger.error("Failed to save shortcut", {
-                error,
-              });
-            }
+            void Effect.runPromise(this.saveShortcutEffect([modifier, key]));
           } else {
             this.setState({
               selectedKeys: [],
@@ -177,6 +170,26 @@ export class KeyboardShortcutInputLogic extends Logic<
       document.addEventListener("mousedown", this.clickOutsideHandler!, true);
     }, 100);
   };
+  /** The save and the log of its failure finish also after the input closes. */
+  private saveShortcutEffect(shortcut: [string, string]): Effect.Effect<void> {
+    const { signal } = this;
+    return Effect.tryPromise({
+      try: () => this.currentInputs.onSave(shortcut),
+      catch: (error) => error,
+    }).pipe(
+      Effect.matchEffect({
+        onSuccess: () =>
+          Effect.sync(() => {
+            if (!signal.aborted) this.stopEditing();
+          }),
+        onFailure: (error) => Effect.sync(() => this.logFailedSave(error)),
+      }),
+      Effect.uninterruptible,
+    );
+  }
+  private logFailedSave(error: unknown): void {
+    this.deps.logger.error("Failed to save shortcut", { error });
+  }
   private removeEventListeners = () => {
     if (this.keyDownHandler) {
       window.removeEventListener("keydown", this.keyDownHandler, true);

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { HighlightingTooltipLogicState } from "./floating-style-types";
@@ -21,7 +22,7 @@ import { createTooltipPositioning } from "./tooltip-positioning";
 import { createTooltipUndo } from "./tooltip-undo";
 import { deleteClickedHighlight } from "./highlight-deletion";
 import {
-  createTooltipHighlight,
+  createTooltipHighlightEffect,
   type CreateHighlightProps,
 } from "./highlight-creation";
 import { askAIAboutSelection } from "./tooltip-ask-ai";
@@ -414,9 +415,11 @@ export class HighlightingTooltipLogic extends Logic<
   };
 
   createHighlight = (props: CreateHighlightProps = {}) =>
-    createTooltipHighlight(
-      { ...this.core, recordHighlight: this.undo.recordHighlight },
-      props,
+    Effect.runPromise(
+      createTooltipHighlightEffect(
+        { ...this.core, recordHighlight: this.undo.recordHighlight },
+        props,
+      ),
     );
 
   askAI = (params: { source?: AskAISource } = {}) =>
