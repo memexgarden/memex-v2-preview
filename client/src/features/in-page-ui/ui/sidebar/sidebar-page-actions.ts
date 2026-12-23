@@ -4,6 +4,7 @@ import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { SidebarLogicDependencies } from "./logic-state";
 import {
   reportedSidebarWrite,
+  reportSidebarWriteFailure,
   type SidebarWriteReportDeps,
 } from "./sidebar-write-report";
 
@@ -40,9 +41,17 @@ export async function openMemexDashboard(
   await webExtension.openTab({ url });
 }
 
+/** An extension that reloads ends a request to its background. */
+function isExtensionReload(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.message.includes("Extension context invalidated")
+  );
+}
+
 /**
- * Asks for the auto update permission, then hides its request card. An
- * extension that reloads ends the request without an error.
+ * Asks for the auto update permission, then hides its request card. A failure
+ * is reported and keeps the card.
  */
 export function grantAutoUpdatePermission(
   deps: SidebarWriteReportDeps & {
@@ -54,31 +63,23 @@ export function grantAutoUpdatePermission(
   },
 ): Promise<void> {
   return Effect.runPromise(
-    reportedSidebarWrite(deps, {
-      write: () => requestAutoUpdatePermission(deps.bgModules),
-      context: "sidebar-grant-auto-update-permission",
-      message: "Could not get the permission for automatic updates.",
-    }).pipe(
+    reportSidebarWriteFailure(
+      deps,
+      Effect.tryPromise({
+        try: () => deps.bgModules.onboarding.requestAutoUpdatePermission(),
+        catch: (error) => error,
+      }).pipe(Effect.catchIf(isExtensionReload, () => Effect.void)),
+      {
+        context: "sidebar-grant-auto-update-permission",
+        message: "Could not get the permission for automatic updates.",
+      },
+    ).pipe(
       Effect.andThen(
         Effect.sync(() => deps.globalLogic.setPermissionRequestVisible(false)),
       ),
+      Effect.ignore,
     ),
   );
-}
-
-async function requestAutoUpdatePermission(
-  bgModules: Pick<BgModules, "onboarding">,
-): Promise<void> {
-  try {
-    await bgModules.onboarding.requestAutoUpdatePermission();
-  } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !error.message.includes("Extension context invalidated")
-    ) {
-      throw error;
-    }
-  }
 }
 
 export function listenToPageInteractions(

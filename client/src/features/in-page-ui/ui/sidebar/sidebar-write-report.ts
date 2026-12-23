@@ -10,16 +10,13 @@ export type SidebarWriteReportDeps = {
  * Rule W: the write finishes also after the sidebar closes. A failure is
  * captured and shown one time, and stays a failure of the Effect.
  */
-export function reportedSidebarWrite<A>(
+export function reportSidebarWriteFailure<A, E>(
   deps: SidebarWriteReportDeps,
-  {
-    write,
-    context,
-    message,
-  }: { write: () => Promise<A>; context: string; message: string },
-): Effect.Effect<A, unknown> {
+  write: Effect.Effect<A, E>,
+  { context, message }: { context: string; message: string },
+): Effect.Effect<A, E> {
   return Effect.uninterruptible(
-    Effect.tryPromise({ try: write, catch: (error) => error }).pipe(
+    write.pipe(
       Effect.tapCause((cause) =>
         Effect.sync(() => {
           deps.bgModules.errorHandling.events.emitDetached({
@@ -35,5 +32,20 @@ export function reportedSidebarWrite<A>(
         }),
       ),
     ),
+  );
+}
+
+/** One request to save, with its failure report. */
+export function reportedSidebarWrite<A>(
+  deps: SidebarWriteReportDeps,
+  {
+    write,
+    ...report
+  }: { write: () => Promise<A>; context: string; message: string },
+): Effect.Effect<A, unknown> {
+  return reportSidebarWriteFailure(
+    deps,
+    Effect.tryPromise({ try: write, catch: (error) => error }),
+    report,
   );
 }

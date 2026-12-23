@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
@@ -134,7 +134,10 @@ export class SidebarLogic extends Logic<
     );
   }
 
-  /** Shows the state of a write that is already on its way, and passes on its result. */
+  /**
+   * Rule W: each call starts its own write, and the end of the sidebar does not
+   * stop it. The task only shows its state. The caller gets its result.
+   */
   private async trackWrite<A>(
     name:
       | "confirmPageDelete"
@@ -142,14 +145,13 @@ export class SidebarLogic extends Logic<
       | "saveDraggedImage"
       | "savePage"
       | "toggleTheme",
-    write: Promise<A>,
+    write: () => Promise<A>,
   ): Promise<A> {
-    await this.executeTask(name, () =>
-      Effect.tryPromise({ try: () => write, catch: (error) => error }).pipe(
-        Effect.asVoid,
-      ),
+    const running = Effect.runFork(
+      Effect.tryPromise({ try: write, catch: (error) => error }),
     );
-    return write;
+    await this.executeTask(name, () => Fiber.join(running).pipe(Effect.asVoid));
+    return Effect.runPromise(Fiber.join(running));
   }
 
   constructor(deps: SidebarLogicDeps) {
@@ -248,7 +250,9 @@ export class SidebarLogic extends Logic<
     finishActionRibbonReorder(this.reorderDeps());
 
   openDashboard = () =>
-    this.trackWrite("openDashboard", openMemexDashboard(this.deps.bgModules));
+    this.trackWrite("openDashboard", () =>
+      openMemexDashboard(this.deps.bgModules),
+    );
 
   openAskAI = (options?: { shiftKey?: boolean }) => {
     requestAskAI(
@@ -489,7 +493,7 @@ export class SidebarLogic extends Logic<
   };
 
   savePage = (): Promise<boolean> =>
-    this.trackWrite("savePage", this.deps.globalLogic.savePage());
+    this.trackWrite("savePage", () => this.deps.globalLogic.savePage());
 
   showCurrentWindowTabImportOverlay = (): void => {
     this.deps.globalLogic.showCurrentWindowTabImportOverlay();
@@ -527,13 +531,14 @@ export class SidebarLogic extends Logic<
   };
 
   confirmPageDelete = (): Promise<boolean> =>
-    this.trackWrite(
-      "confirmPageDelete",
+    this.trackWrite("confirmPageDelete", () =>
       this.deps.globalLogic.confirmPageDelete(),
     );
 
   toggleTheme = () =>
-    this.trackWrite("toggleTheme", this.deps.globalLogic.toggleColorTheme());
+    this.trackWrite("toggleTheme", () =>
+      this.deps.globalLogic.toggleColorTheme(),
+    );
 
   private tagPickerDeps(): SidebarTagPickerDeps & { signal: AbortSignal } {
     return {
@@ -580,8 +585,7 @@ export class SidebarLogic extends Logic<
   };
 
   saveDraggedImage = (fallbackImageUrl?: string | null) =>
-    this.trackWrite(
-      "saveDraggedImage",
+    this.trackWrite("saveDraggedImage", () =>
       saveDraggedImage(
         { ...this.access, globalLogic: this.deps.globalLogic },
         fallbackImageUrl,

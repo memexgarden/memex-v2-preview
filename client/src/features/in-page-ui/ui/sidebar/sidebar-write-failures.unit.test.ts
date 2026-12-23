@@ -39,7 +39,6 @@ async function setup() {
     ...app,
     logic,
     errors,
-    /** The contexts of the captured errors. */
     capturedContexts: () =>
       app.capturedErrors.flatMap((event) =>
         event.type === "captureError" ? [event.options?.context] : [],
@@ -142,9 +141,7 @@ describe("SidebarLogic writes that fail", () => {
       throw new Error("Permission denied");
     };
 
-    await expect(app.logic.grantAutoUpdatePermission()).rejects.toThrow(
-      "Permission denied",
-    );
+    await app.logic.grantAutoUpdatePermission();
 
     expect(app.errors).toEqual([
       "Could not get the permission for automatic updates.",
