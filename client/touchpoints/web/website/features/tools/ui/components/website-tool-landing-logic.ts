@@ -32,7 +32,7 @@ export function normalizeWebsiteToolUrl(value: string): string | null {
   }
 }
 
-export function buildWebsiteToolViewerUrl(input: {
+function buildWebsiteToolViewerUrl(input: {
   url: string;
   search?: string;
 }): string {

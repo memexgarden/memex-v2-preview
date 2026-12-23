@@ -424,13 +424,6 @@ Stability: stable (4 commits, cosmetic).
 
 ---
 
-## clipboard (client/src/features/clipboard)
-
-Surfaces: none of its own.
-Stability: not-applicable (a browser clipboard Service with a fake for
-tests; exercised by export-notes-to-clipboard, copy share links and
-copy-chat-message-formats).
-
 ## cancellation (common/src/features/cancellation)
 
 Surfaces: none of its own.

@@ -5,12 +5,6 @@ export interface BreadcrumbItem {
   path: string;
 }
 
-export interface HowToStep {
-  name: string;
-  text: string;
-  url?: string;
-}
-
 export interface FAQSchemaItem {
   question: string;
   answer: string;
@@ -30,26 +24,6 @@ export const createBreadcrumbSchema = (items: BreadcrumbItem[]) => ({
     position: index + 1,
     name: item.name,
     item: getWebsiteUrl(item.path),
-  })),
-});
-
-export const createHowToSchema = (input: {
-  name: string;
-  description: string;
-  path: string;
-  steps: HowToStep[];
-}) => ({
-  "@context": "https://schema.org",
-  "@type": "HowTo",
-  name: input.name,
-  description: input.description,
-  url: getWebsiteUrl(input.path),
-  step: input.steps.map((step, index) => ({
-    "@type": "HowToStep",
-    position: index + 1,
-    name: step.name,
-    text: step.text,
-    url: step.url ?? getWebsiteUrl(input.path),
   })),
 });
 

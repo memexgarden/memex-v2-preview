@@ -5,7 +5,6 @@ import type {
   ContentEntityReference,
   ContentType,
 } from "@app/common/features/page-interactions/types";
-import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { FeedSaveNotificationRequest } from "@/features/core/live/ui/types";
 import type { GlobalUIOptimisticAnnotationEntity as OptimisticAnnotationEntity } from "./storage/types";
 import type { VisitedSharedLinkListItem } from "@app/common/features/sharing/types";
@@ -17,8 +16,6 @@ import type { TwitterBotDashboardViewerState } from "@/features/twitter-bot/type
 import type { BrowserDeviceInfo } from "@/features/core/utils/device-info";
 import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import type { UIThemePreference } from "@/features/ui-theme/utils/ui-theme-bootstrap";
-
-export type ContentScriptLoadReader = LogicStateStore<{ loadState: TaskState }>;
 
 export type CachedContentEntity = (
   ContentEntity | OptimisticAnnotationEntity

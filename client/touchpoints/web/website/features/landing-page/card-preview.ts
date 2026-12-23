@@ -33,7 +33,7 @@ export function getPreviewMode(
   } as const;
 }
 
-export function loadDemoContextEffect(
+function loadDemoContextEffect(
   demoMode: DemoModeConfig,
   modules: BackgroundModuleRemoteInterfaces,
   usePreviewLibrary: boolean,

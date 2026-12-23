@@ -201,11 +201,6 @@ const SearchComponent = lazySurface(async () => {
 });
 export const preloadSearchComponent = (): Promise<void> =>
   SearchComponent.preload();
-const ResultTemplateEditor = lazy(() =>
-  import("@/features/obsidian/ui/result-template-editor").then((module) => ({
-    default: module.ResultTemplateEditor,
-  })),
-);
 const KindleResultsViewer = lazy(() =>
   // The viewer shows the books as result cards, so both load together.
   Promise.all([
@@ -342,7 +337,6 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
   },
   obsidian: {
     isObsidianHostedDashboard,
-    ResultTemplateEditor,
     MEMEX_RESULT_CARD_DRAG_MIME_TYPE,
   },
   dashboard: {

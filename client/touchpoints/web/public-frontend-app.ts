@@ -2,9 +2,7 @@ import { createPublicFrontendApp } from "@/features/core/live/create-public-fron
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { ConnectInstanceApprovalBackgroundLogic } from "@/features/auth/logic/connect-instance-approval-background-logic";
 
-export function createPublicWebRuntime(
-  runtimeConfig = createAppRuntimeConfig(),
-) {
+function createPublicWebRuntime(runtimeConfig = createAppRuntimeConfig()) {
   return createPublicFrontendApp({
     runtimeConfig,
     createConnectInstanceApproval: (authStorage) =>

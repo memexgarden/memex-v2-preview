@@ -15,7 +15,6 @@ export type ResolveUIThemePreferenceOptions = {
 
 export const UI_THEME_STORAGE_KEY = "memex-ext-ui-theme";
 export const UI_THEME_LOCAL_STORAGE_FALLBACK_KEY = "ui-theme";
-export const UI_THEME_SETTING_KEY = "ui-theme";
 export const DEFAULT_UI_THEME_PREFERENCE: UIThemePreference = "system";
 
 function normalizeStoredUIThemePreference(

@@ -15,7 +15,7 @@ export type WindowWithMobileBridge = Window & {
   ReactNativeWebView?: { postMessage?: (message: string) => void };
 };
 
-export type GlobalWithSidebarRuntimeConfig = typeof globalThis & {
+type GlobalWithSidebarRuntimeConfig = typeof globalThis & {
   __memexSidebarRuntimeConfig?: {
     savedUrl?: string;
     publicOrigin?: string;
@@ -107,7 +107,7 @@ export const getClientRuntimePublicOrigin = (): string => {
   );
 };
 
-export const normalizeMobileWebViewLocalUrl = (url: string): string => {
+const normalizeMobileWebViewLocalUrl = (url: string): string => {
   const trimmedUrl = url.trim();
   if (!trimmedUrl) {
     return trimmedUrl;

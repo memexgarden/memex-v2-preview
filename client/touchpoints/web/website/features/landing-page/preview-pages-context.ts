@@ -1,4 +1,4 @@
-export type PreviewEntityTags = {
+type PreviewEntityTags = {
   energy: string;
   reading: string;
   ai: string;

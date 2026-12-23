@@ -5,7 +5,7 @@ import type {
 } from "@/features/ui-environment/types";
 
 export type DashboardViewType = "mobilePhone" | "mobileTablet" | "desktop";
-export type DashboardLayoutMode = "phone" | "tablet" | "desktop";
+type DashboardLayoutMode = "phone" | "tablet" | "desktop";
 export type DashboardOrientation = BrowserOrientation;
 
 export interface DashboardViewState {

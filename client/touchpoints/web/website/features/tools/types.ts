@@ -1,5 +1,5 @@
 export type SupportedLanguage = "en" | "de";
-export type ToolStatus = "active" | "soon";
+type ToolStatus = "active" | "soon";
 export type YoutubeToolMode = "transcript" | "summary" | "notes";
 
 export type MultilingualText = {
@@ -14,7 +14,7 @@ export type ContentBlock =
   | { type: "paragraph"; text: MultilingualText }
   | { type: "table"; headers: MultilingualText[]; rows: MultilingualText[][] };
 
-export interface FAQItem {
+interface FAQItem {
   question: MultilingualText;
   answer: MultilingualText;
 }

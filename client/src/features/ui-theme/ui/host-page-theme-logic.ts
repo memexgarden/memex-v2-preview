@@ -2,7 +2,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 
 type PageTheme = "dark" | "light" | "unknown";
 
-export function detectHostPageTheme(): PageTheme {
+function detectHostPageTheme(): PageTheme {
   const classTheme = detectPageThemeFromClasses();
   if (classTheme !== "unknown") return classTheme;
 

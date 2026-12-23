@@ -29,6 +29,5 @@
       "answer": "Ground the brainstorm in saved Memex sources, user annotations, audience context, and concrete topics. The agent should reject ideas that could fit any creator and favor ideas that depend on the user's actual source library."
     }
   ],
-  "tags": ["marketing", "research", "social", "writing"],
-  "featured": true
+  "tags": ["marketing", "research", "social", "writing"]
 }

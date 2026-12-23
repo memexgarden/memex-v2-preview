@@ -46,11 +46,3 @@ export function getMemexHandleProfileEditIssue(params: {
 
   return null;
 }
-
-export function getMemexHandleProfileEditError(params: {
-  handle?: string | null;
-  required?: boolean;
-  isLifetimePlan: boolean;
-}): string | null {
-  return getMemexHandleProfileEditIssue(params)?.message ?? null;
-}

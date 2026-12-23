@@ -41,4 +41,3 @@ export const ObsidianHostedDashboardSurface: FC<{
     </div>
   );
 };
-export default ObsidianHostedDashboardSurface;

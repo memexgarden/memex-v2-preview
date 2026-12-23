@@ -9,8 +9,6 @@ import {
   type HostPresentation,
 } from "./host-environment";
 
-export { isBrowserTouchDevice } from "@/features/core/utils/browser-touch-device";
-
 export type BrowserOrientation = "portrait" | "landscape";
 export type PointerInputType = "mouse" | "touch" | "pen" | null;
 
@@ -47,8 +45,7 @@ const defaultBrowserDeviceInfo: BrowserDeviceInfo = {
 };
 
 let currentBrowserDeviceInfo: BrowserDeviceInfo = defaultBrowserDeviceInfo;
-let cleanupFns: Array<() => void> = [];
-let subscribers = new Set<() => void>();
+const subscribers = new Set<() => void>();
 let initialized = false;
 // Center of the activating control, as a share of the visible viewport.
 let lastPointerDownViewportY: number | null = null;
@@ -66,11 +63,6 @@ function getOrientation(
 ): BrowserOrientation {
   return viewportWidth > viewportHeight ? "landscape" : "portrait";
 }
-
-export {
-  isTabletSizedViewport,
-  type NativeMobileDeviceType,
-} from "@app/common/features/ui-environment/utils/viewport-size";
 
 export { isNativeAppShell } from "./host-environment";
 
@@ -189,10 +181,6 @@ export function initializeBrowserDeviceInfoTracking(): void {
 
   window.addEventListener("resize", handleResize);
 
-  cleanupFns.push(() => {
-    window.removeEventListener("resize", handleResize);
-  });
-
   let clearTriggerTimer: number | undefined;
   const clearTrigger = () => {
     window.clearTimeout(clearTriggerTimer);
@@ -218,33 +206,16 @@ export function initializeBrowserDeviceInfoTracking(): void {
   window.addEventListener("pointerdown", trackTrigger, true);
   window.addEventListener("click", trackTrigger, true);
   window.addEventListener("keydown", clearTrigger, true);
-  cleanupFns.push(() => {
-    clearTrigger();
-    window.removeEventListener("pointerdown", trackTrigger, true);
-    window.removeEventListener("click", trackTrigger, true);
-    window.removeEventListener("keydown", clearTrigger, true);
-  });
 
   if (typeof hoverInteractionMediaQuery.addEventListener === "function") {
     hoverInteractionMediaQuery.addEventListener(
       "change",
       handleHoverInteractionCapabilityChange,
     );
-    cleanupFns.push(() => {
-      hoverInteractionMediaQuery.removeEventListener(
-        "change",
-        handleHoverInteractionCapabilityChange,
-      );
-    });
   } else if (typeof hoverInteractionMediaQuery.addListener === "function") {
     hoverInteractionMediaQuery.addListener(
       handleHoverInteractionCapabilityChange,
     );
-    cleanupFns.push(() => {
-      hoverInteractionMediaQuery.removeListener(
-        handleHoverInteractionCapabilityChange,
-      );
-    });
   }
 }
 
@@ -279,15 +250,4 @@ export function subscribeToBrowserDeviceInfo(
   return () => {
     subscribers.delete(onStoreChange);
   };
-}
-
-export function __resetBrowserDeviceInfoForTests(): void {
-  cleanupFns.forEach((cleanup) => cleanup());
-  cleanupFns = [];
-  subscribers = new Set();
-  initialized = false;
-  currentBrowserDeviceInfo = defaultBrowserDeviceInfo;
-  if (typeof document !== "undefined") {
-    document.documentElement.removeAttribute(HOVER_INTERACTIONS_DATA_ATTRIBUTE);
-  }
 }

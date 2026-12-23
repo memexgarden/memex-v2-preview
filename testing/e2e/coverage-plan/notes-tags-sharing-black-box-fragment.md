@@ -34,10 +34,6 @@
         "copy-chat-message-formats": { "status": "planned" }
       }
     },
-    "clipboard": {
-      "status": "not-applicable",
-      "reason": "Browser clipboard Service with no UI; exercised by note export, share-link copy and chat copy workflows."
-    },
     "cancellation": {
       "status": "not-applicable",
       "reason": "One LatestRequest helper that aborts superseded requests; no UI. Covered by UI Logic integration of its users."

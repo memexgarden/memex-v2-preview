@@ -1,4 +1,4 @@
-import type { Element, Root, RootContent } from "hast";
+import type { Element, Root, RootContent } from "./hast-types";
 
 export function githubHeadingSlug(text: string): string {
   return text

@@ -49,7 +49,7 @@ export interface BuildContext {
   sharedPublicFilesSourceDirs: string[];
 }
 
-export function getWebDistDir() {
+function getWebDistDir() {
   return process.env.MEMEX_WEB_OUT_DIR
     ? resolve(clientDir, process.env.MEMEX_WEB_OUT_DIR)
     : resolve(clientDir, "../dist/client/web");

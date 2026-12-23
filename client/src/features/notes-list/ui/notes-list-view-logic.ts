@@ -1,6 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { observeResize } from "@/features/core/logic/observe-resize";
-import type { NamedEntityAssociation } from "@app/common/features/named-entities/types";
 import type {
   SharedLibraryEntryLinkListItem,
   SharedLibraryEntryLinkPermission,
@@ -31,8 +30,6 @@ import {
   updateNotesSharePermission,
 } from "./notes-list-share-operations";
 import {
-  type LoadNamedEntityAssociationsParams,
-  loadNotesNamedEntities,
   loadNotesNamedEntitiesForInputs,
   type NotesNamedEntitiesLoadCore,
 } from "./notes-list-named-entities-load";
@@ -470,13 +467,6 @@ export class NotesListViewLogic extends Logic<
     this.setState({ shareTitleInput });
   };
 
-  setRemovingGrantUserId = (removingGrantUserId: string | null): void => {
-    this.setState({ removingGrantUserId });
-  };
-
-  loadNamedEntityAssociations = (params: LoadNamedEntityAssociationsParams) =>
-    loadNotesNamedEntities(this.namedEntities, params);
-
   ensureViewerShareLink = (params: EnsureViewerShareLinkParams) =>
     ensureNotesViewerShareLink(this.share, params);
 
@@ -523,26 +513,10 @@ export class NotesListViewLogic extends Logic<
     loadNotesNamedEntitiesForInputs(this.namedEntities);
   };
 
-  setLoadedNamedEntityAssociations = (
-    contentEntityId: string,
-    associations: NamedEntityAssociation[],
-  ): void => {
-    this.setState({
-      loadedNamedEntityAssociationsByContentId: {
-        ...this.state.loadedNamedEntityAssociationsByContentId,
-        [contentEntityId]: associations,
-      },
-    });
-  };
-
   setNotesRenderModelReadyKey = (
     notesRenderModelReadyKey: string | null,
   ): void => {
     this.setState({ notesRenderModelReadyKey });
-  };
-
-  setCompactHeaderActions = (useCompactHeaderActions: boolean): void => {
-    this.setState({ useCompactHeaderActions });
   };
 
   resetShareInviteControls = (): void => {

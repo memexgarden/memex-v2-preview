@@ -4,9 +4,6 @@ import type { ThemeColorToken } from "@/features/ui-theme/types";
 /** Interface icons that the comparison content names by key. */
 export type DirectComparisonContentIcon =
   "bookmark" | "ebook" | "globe" | "highlight" | "imageIcon" | "rss";
-export interface DirectComparisonPagesData {
-  pages: DirectComparisonPageConfig[];
-}
 export interface DirectComparisonPageConfig {
   slug: string;
   title: string;
@@ -36,7 +33,7 @@ export interface DirectComparisonProduct {
   logoSize?: string;
   useOriginalLogoIcon?: boolean;
 }
-export interface DirectComparisonHero {
+interface DirectComparisonHero {
   eyebrow?: string;
   title: string;
   subtitle: string;
@@ -67,7 +64,7 @@ export interface DirectComparisonCallToAction {
   description: string;
   actions?: DirectComparisonCallToActionButton[];
 }
-export interface DirectComparisonCallToActionButton {
+interface DirectComparisonCallToActionButton {
   label: string;
   href: string;
   product: "memex" | "competitor";
@@ -169,33 +166,22 @@ export interface DirectComparisonMediaFeatureComparisonSection {
   description?: string;
   items: DirectComparisonMediaFeatureComparisonItem[];
 }
-export interface DirectComparisonMediaFeatureComparisonItem {
+interface DirectComparisonMediaFeatureComparisonItem {
   title: string;
   memex: DirectComparisonFeatureComparisonEntry;
   competitor: DirectComparisonFeatureComparisonEntry;
 }
-export interface DirectComparisonFeatureComparisonEntry {
+interface DirectComparisonFeatureComparisonEntry {
   text: string;
   images: DirectComparisonImage[];
 }
-export type DirectComparisonMedia =
-  | {
-      type: "image";
-      image: DirectComparisonImage;
-    }
-  | {
-      type: "youtube";
-      youtubeVideoId: string;
-      videoTitle: string;
-      thumbnailUrl?: string;
-    };
 export interface DirectComparisonProsConsSection {
   type: "prosCons";
   title: string;
   memex: DirectComparisonProsConsList;
   competitor: DirectComparisonProsConsList;
 }
-export interface DirectComparisonProsConsList {
+interface DirectComparisonProsConsList {
   title: string;
   pros: string[];
   cons: string[];

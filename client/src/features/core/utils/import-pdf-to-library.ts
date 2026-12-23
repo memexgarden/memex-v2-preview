@@ -12,7 +12,7 @@ export type PdfImportPageInteractions = Pick<
   "fetchPdfBytesByUrl" | "saveContentEntity" | "uploadPdfSourceForIngestion"
 >;
 
-export function getSyntheticLocalPdfUrl(file: Pick<File, "name">): string {
+function getSyntheticLocalPdfUrl(file: Pick<File, "name">): string {
   return `file:///memex-uploaded/${encodeURIComponent(file.name)}`;
 }
 

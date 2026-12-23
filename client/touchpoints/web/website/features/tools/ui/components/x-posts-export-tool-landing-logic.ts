@@ -20,7 +20,7 @@ export function getNormalizedXPostCount(value: string): number {
   return Math.min(MAX_POST_COUNT, Math.max(MIN_POST_COUNT, parsedValue));
 }
 
-export function buildTopXPostsConsoleScript(input: {
+function buildTopXPostsConsoleScript(input: {
   postCount: number;
   format: XPostsExportFormat;
 }): string {

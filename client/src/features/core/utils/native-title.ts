@@ -1,6 +1,6 @@
 import { getBrowserDeviceInfoSnapshot } from "@/features/core/ui/browser-device-info";
 
-export const shouldShowNativeTitle = (): boolean => {
+const shouldShowNativeTitle = (): boolean => {
   if (typeof window === "undefined") {
     return true;
   }

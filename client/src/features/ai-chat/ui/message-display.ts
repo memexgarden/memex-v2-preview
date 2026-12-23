@@ -23,7 +23,7 @@ export function shouldSuppressErrorBodyMarkdown(params: {
   return false;
 }
 
-export const AI_CHAT_THREAD_SKELETON_BLOCK_PATTERNS = [
+const AI_CHAT_THREAD_SKELETON_BLOCK_PATTERNS = [
   ["78%", "92%", "84%", "56%"],
   ["64%", "88%", "73%"],
   ["90%", "76%", "82%", "68%", "42%"],

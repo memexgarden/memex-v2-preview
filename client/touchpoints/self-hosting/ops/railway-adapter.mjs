@@ -63,14 +63,6 @@ const LAUNCHER_TO_RAILWAY_SERVICE_NAMES = {
   "public-proxy": ["memex-caddy"],
 };
 
-export function isRailwaySelfUpdateConfigured(env = process.env) {
-  return (
-    isSelfHostedOpsEnabled(env) &&
-    env.MEMEX_MANAGED_DEPLOYMENT === "true" &&
-    Boolean(env.MEMEX_RAILWAY_PROJECT_TOKEN?.trim())
-  );
-}
-
 function requiredEnvironment(name) {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`Railway updates require ${name}`);

@@ -1,4 +1,4 @@
-import type { Element, Root, RootContent } from "hast";
+import type { Element, Root, RootContent } from "./hast-types";
 import { STORED_REFERENCE_TOKEN_REGEX } from "@app/common/features/core/utils/ai/reference-tokens";
 
 declare module "hast" {

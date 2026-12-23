@@ -245,4 +245,3 @@ export const HighlightAnimatorTool: FC = () => {
     </main>
   );
 };
-export default HighlightAnimatorTool;

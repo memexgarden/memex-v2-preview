@@ -12,11 +12,11 @@ import { resolveCurrentContentEntityWithFallback } from "../utils/current-page-r
 import { getEntityLookupIds } from "../utils/reference-counters";
 import { getRuntimeReferenceIdForEntity } from "./chat-message-helpers";
 
-export interface PendingReferencePersistence extends SaveContentUnsavedReference {
+interface PendingReferencePersistence extends SaveContentUnsavedReference {
   entity: ContentEntity;
 }
 
-export interface CollectUnsavedReferencesParams {
+interface CollectUnsavedReferencesParams {
   editorContentJson: JSONContent;
   options?: { includeCurrentPage?: boolean };
   globalLogic: ExtUIContextType["globalLogic"];
@@ -28,7 +28,7 @@ export interface CollectUnsavedReferencesParams {
   ) => ContentEntity | undefined;
 }
 
-export function collectUnsavedReferencesForEditorContentEffect(
+function collectUnsavedReferencesForEditorContentEffect(
   params: CollectUnsavedReferencesParams,
 ): Effect.Effect<PendingReferencePersistence[], unknown> {
   return Effect.gen(function* () {

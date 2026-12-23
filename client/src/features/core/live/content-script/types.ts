@@ -1,4 +1,3 @@
-import type { JSONContent } from "@tiptap/core";
 import type { ContentScriptEvent } from "./events";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { PageContent } from "@/features/page-interactions/types";
@@ -70,17 +69,5 @@ export interface ContentScriptRemoteInterface extends RemotelyCallableInterface<
     addNote(): Promise<void>;
     askAI(): Promise<void>;
     saveImage(params: { imageUrl: string }): Promise<void>;
-  };
-}
-export interface UnsavedState {
-  editors: Record<string, JSONContent>;
-  sidebar?: {
-    tab?: "notes" | "summarize" | "search" | "settings" | "help";
-    mode: string;
-    displayMode: "overlay" | "sidepanel";
-    width?: number;
-  };
-  aiChat?: {
-    threadId?: string;
   };
 }
