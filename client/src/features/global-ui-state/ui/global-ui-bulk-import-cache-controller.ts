@@ -9,7 +9,7 @@ import {
   type CachedSaveContentBulkImportProgressJob,
   type StoredBulkImportProgressChange,
   SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
-} from "./bulk-import-progress-cache";
+} from "../utils/bulk-import-progress-cache";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { tryAsync } from "./content-script-save-helpers";

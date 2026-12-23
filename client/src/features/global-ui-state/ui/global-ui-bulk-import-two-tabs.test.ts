@@ -87,3 +87,46 @@ it("removes a restored import that this tab finished, and keeps the other one", 
 
   await vi.waitFor(async () => expect(await jobIds()).toEqual(imported));
 }, 30_000);
+
+it("keeps the finished links of both tabs and removes a finished import", async () => {
+  const { app, id } = await setupTwoTabs();
+  const { globalUI } = app.modules;
+  const item = (processingRequestId: string) => ({
+    processingRequestId,
+    url: `https://example.com/${processingRequestId}`,
+    status: "succeeded" as const,
+  });
+  const job = (jobId: string, requestIds: string[]) => ({
+    id: jobId,
+    trigger: "add-content" as const,
+    items: requestIds.map(item),
+    tagIds: [],
+    isExpanded: false,
+    createdAt: 1,
+  });
+  await app.storeProgress(id, {
+    version: 1,
+    userId: id,
+    jobs: [job("open", ["first", "second", "third"]), job("done", ["single"])],
+  });
+  const fetched = (...fetchedRequestIds: string[]) =>
+    globalUI.remoteInterface.setSaveContentBulkImportProgressCache({
+      version: 1,
+      userId: id,
+      jobs: [],
+      change: { fetchedRequestIds },
+    });
+
+  await Promise.all([fetched("first", "single"), fetched("second")]);
+
+  expect(await app.storedJobs(id)).toEqual([
+    {
+      ...job("open", []),
+      items: [
+        { ...item("first"), entityFetched: true },
+        { ...item("second"), entityFetched: true },
+        item("third"),
+      ],
+    },
+  ]);
+}, 30_000);

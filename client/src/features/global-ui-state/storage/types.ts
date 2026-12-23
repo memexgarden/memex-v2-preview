@@ -68,33 +68,21 @@ export type GlobalUICachedBulkImportProgressState = {
   jobs: GlobalUICachedBulkImportProgressJob[];
 };
 
-export type BulkImportProgressUpdate = GlobalUICachedBulkImportProgressState & {
-  /**
-   * What one tab changed. The other stored jobs stay, because another tab
-   * can own them. Without it, the jobs replace all stored jobs.
-   */
-  change?:
-    | {
-        /** Each stored job of this list that is not in `jobs` is removed. */
-        knownJobIds: string[];
-      }
-    | {
-        /** The saved links that the app has loaded. `jobs` is not used. */
-        fetchedRequestIds: string[];
-      };
-};
-
 export interface GlobalUIStorageInterface {
   getSaveContentBulkImportProgressCache(
     userId?: string,
   ): Effect.Effect<unknown, unknown>;
   setSaveContentBulkImportProgressCache(
-    value: BulkImportProgressUpdate,
+    value: GlobalUICachedBulkImportProgressState,
   ): Effect.Effect<void, unknown>;
   clearSaveContentBulkImportProgressCache(
     userId?: string,
-    /** Removes only these jobs. Without it, all jobs are removed. */
-    knownJobIds?: string[],
+  ): Effect.Effect<void, unknown>;
+  updateSaveContentBulkImportProgressCache(
+    userId: string | undefined,
+    change: (
+      stored: GlobalUICachedBulkImportProgressJob[],
+    ) => GlobalUICachedBulkImportProgressJob[],
   ): Effect.Effect<void, unknown>;
   getAskAiDebugPreference(): Promise<boolean>;
   getUnsavedAnnotationSaves(): Promise<unknown>;

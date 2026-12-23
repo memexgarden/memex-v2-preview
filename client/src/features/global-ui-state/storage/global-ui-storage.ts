@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import type {
-  BulkImportProgressUpdate,
   GlobalUICachedBulkImportProgressState,
   GlobalUIUnsavedAnnotationSavesStorage,
   GlobalUIStorageInterface,
@@ -26,19 +25,12 @@ type DraftKey = Omit<
 
 type ImportJob = GlobalUICachedBulkImportProgressState["jobs"][number];
 
-const isFinished = ({ status, entityFetched }: ImportJob["items"][number]) =>
-  status === "failed" || (status === "succeeded" && entityFetched === true);
-
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
 export class GlobalUIStorage implements GlobalUIStorageInterface {
   constructor(
-    private readonly deps: {
-      storage: BrowserStorageArea;
-      /** Missing on an insecure origin, where the tabs cannot share a lock. */
-      locks: LockManager | null | undefined;
-    },
+    private readonly deps: { storage: BrowserStorageArea; locks: LockManager },
   ) {}
 
   getSaveContentBulkImportProgressCache(
@@ -56,40 +48,21 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
   }
 
   setSaveContentBulkImportProgressCache(
-    value: BulkImportProgressUpdate,
+    value: GlobalUICachedBulkImportProgressState,
   ): Effect.Effect<void, unknown> {
-    const { change, jobs, userId } = value;
-    return this.changeJobs(userId, (stored) => {
-      if (!change) return jobs;
-      if ("knownJobIds" in change) {
-        const known = new Set(change.knownJobIds);
-        return [...jobs, ...stored.filter((job) => !known.has(job.id))];
-      }
-      const fetched = new Set(change.fetchedRequestIds);
-      return stored
-        .map((job) => ({
-          ...job,
-          items: job.items.map((item) =>
-            fetched.has(item.processingRequestId)
-              ? { ...item, entityFetched: true }
-              : item,
-          ),
-        }))
-        .filter((job) => !job.items.every(isFinished));
-    });
+    return attempt(() =>
+      this.deps.storage.set({ [progressKey(value.userId)]: value }),
+    );
   }
 
   clearSaveContentBulkImportProgressCache(
     userId?: string,
-    knownJobIds?: string[],
   ): Effect.Effect<void, unknown> {
-    return this.changeJobs(userId, (stored) =>
-      knownJobIds ? stored.filter((job) => !knownJobIds.includes(job.id)) : [],
-    );
+    return attempt(() => this.deps.storage.remove(progressKey(userId)));
   }
 
   /** Reads and stores the jobs in one step, so that no tab loses a job. */
-  private changeJobs(
+  updateSaveContentBulkImportProgressCache(
     userId: string | undefined,
     change: (stored: ImportJob[]) => ImportJob[],
   ): Effect.Effect<void, unknown> {
@@ -97,17 +70,19 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     const key = progressKey(userId);
     return this.withLock(
       key,
-      Effect.gen(function* () {
+      Effect.gen({ self: this }, function* () {
         const values = yield* attempt(() => storage.get(key));
         const stored = values[
           key
         ] as GlobalUICachedBulkImportProgressState | null;
         const jobs = change(stored?.version === 1 ? stored.jobs : []);
-        yield* attempt(() =>
-          jobs.length
-            ? storage.set({ [key]: { version: 1, userId, jobs } })
-            : storage.remove(key),
-        );
+        yield* jobs.length
+          ? this.setSaveContentBulkImportProgressCache({
+              version: 1,
+              userId,
+              jobs,
+            })
+          : this.clearSaveContentBulkImportProgressCache(userId);
       }),
     );
   }
@@ -226,12 +201,10 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
 
   /** Waits for the lock that all tabs share and returns its release. */
   private lock(name: string): Effect.Effect<() => void, unknown> {
-    const { locks } = this.deps;
-    if (!locks) return Effect.succeed(() => undefined);
     return attempt(
       () =>
         new Promise<() => void>((resolve, reject) => {
-          locks
+          this.deps.locks
             .request(
               name,
               () => new Promise<void>((release) => resolve(release)),

@@ -1,10 +1,26 @@
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type {
-  BulkImportProgressUpdate,
+  GlobalUICachedBulkImportProgressState,
   UnsavedAnnotationSavesUpdate,
 } from "../storage/types";
 
 export type GlobalUIBackgroundEvent = { type: "nothing" };
+
+/**
+ * What one tab changed. The other stored jobs stay, because another tab can
+ * own them.
+ */
+export type BulkImportProgressUpdate = GlobalUICachedBulkImportProgressState & {
+  change:
+    | {
+        /** Each stored job of this list that is not in `jobs` is removed. */
+        knownJobIds: string[];
+      }
+    | {
+        /** The saved links that the app has loaded. `jobs` is not used. */
+        fetchedRequestIds: string[];
+      };
+};
 
 export interface GlobalUIBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<GlobalUIBackgroundEvent> {
   getSaveContentBulkImportProgressCache(userId?: string): Promise<unknown>;
@@ -13,6 +29,7 @@ export interface GlobalUIBackgroundRemoteInterface extends BackgroundModuleRemot
   ): Promise<void>;
   clearSaveContentBulkImportProgressCache(
     userId?: string,
+    /** Removes only these jobs. Without it, all jobs are removed. */
     knownJobIds?: string[],
   ): Promise<void>;
   getAskAiDebugPreference(): Promise<boolean>;

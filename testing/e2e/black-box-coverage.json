@@ -1389,7 +1389,10 @@
         },
         "add-multiple-urls": {
           "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/save-outbox/add-urls.e2e.ts"]
+          "scenarios": [
+            "testing/e2e/scenarios/save-outbox/add-urls.e2e.ts",
+            "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts"
+          ]
         },
         "retry-or-remove-failed-import": {
           "status": "covered",

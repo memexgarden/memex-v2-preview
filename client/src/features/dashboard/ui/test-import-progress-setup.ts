@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import { expect, onTestFinished } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
@@ -12,10 +11,8 @@ import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/back
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
-import type {
-  BulkImportProgressUpdate,
-  GlobalUICachedBulkImportProgressState,
-} from "@/features/global-ui-state/storage/types";
+import { GlobalUIBackgroundLogic } from "@/features/global-ui-state/logic/global-ui-background-logic";
+import type { GlobalUICachedBulkImportProgressState } from "@/features/global-ui-state/storage/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import type {
@@ -89,10 +86,14 @@ export async function setupImportProgressTest(options?: {
       cacheClears.push(undefined);
     },
   } as BrowserStorageArea;
-  const globalUIStorage = new GlobalUIStorage({
-    storage: storageArea,
-    locks: navigator.locks,
-  });
+  // The test page has no lock manager. This one grants each lock to its only tab.
+  const locks = {
+    request: async (_name: string, run: LockGrantedCallback<unknown>) =>
+      run(null),
+  } as LockManager;
+  const globalUIBackground = new GlobalUIBackgroundLogic({
+    globalUIStorage: new GlobalUIStorage({ storage: storageArea, locks }),
+  } as never);
 
   const getSaveContentBulkImportProgress: PageInteractionsBackgroundRemoteInterface["getSaveContentBulkImportProgress"] =
     bulkReads.call;
@@ -112,31 +113,7 @@ export async function setupImportProgressTest(options?: {
       events: kindleImportEvents,
       remoteInterface: { getStatus: () => kindleReads.call(undefined) },
     },
-    globalUI: {
-      events: new EventEmitter<unknown>(),
-      remoteInterface: {
-        getSaveContentBulkImportProgressCache: (userId?: string) =>
-          Effect.runPromise(
-            globalUIStorage.getSaveContentBulkImportProgressCache(userId),
-          ),
-        setSaveContentBulkImportProgressCache: (
-          value: BulkImportProgressUpdate,
-        ) =>
-          Effect.runPromise(
-            globalUIStorage.setSaveContentBulkImportProgressCache(value),
-          ),
-        clearSaveContentBulkImportProgressCache: (
-          userId?: string,
-          knownJobIds?: string[],
-        ) =>
-          Effect.runPromise(
-            globalUIStorage.clearSaveContentBulkImportProgressCache(
-              userId,
-              knownJobIds,
-            ),
-          ),
-      },
-    },
+    globalUI: globalUIBackground,
     pageInteractions: {
       events: new EventEmitter<unknown>(),
       remoteInterface: {

@@ -6,7 +6,9 @@ import type {
   BackgroundModuleRemoteInterface,
 } from "@/features/core/live/background-worker/common";
 import type { GlobalUIStorageInterface } from "../storage/types";
+import { isSaveContentBulkImportItemTerminal } from "../utils/bulk-import-progress-cache";
 import type {
+  BulkImportProgressUpdate,
   GlobalUIBackgroundEvent,
   GlobalUIBackgroundRemoteInterface,
 } from "./types";
@@ -36,10 +38,16 @@ export class GlobalUIBackgroundLogic extends LogicWithRPC<
         ),
       // A submitted write finishes when the page that sent it closes.
       setSaveContentBulkImportProgressCache: (value) =>
-        Effect.runPromise(storage.setSaveContentBulkImportProgressCache(value)),
+        Effect.runPromise(this.storeBulkImportProgress(value)),
       clearSaveContentBulkImportProgressCache: (userId, knownJobIds) =>
         Effect.runPromise(
-          storage.clearSaveContentBulkImportProgressCache(userId, knownJobIds),
+          knownJobIds
+            ? storage.updateSaveContentBulkImportProgressCache(
+                userId,
+                (stored) =>
+                  stored.filter((job) => !knownJobIds.includes(job.id)),
+              )
+            : storage.clearSaveContentBulkImportProgressCache(userId),
         ),
       getAskAiDebugPreference: storage.getAskAiDebugPreference.bind(storage),
       getUnsavedAnnotationSaves:
@@ -53,4 +61,33 @@ export class GlobalUIBackgroundLogic extends LogicWithRPC<
   }
 
   remoteInterface: GlobalUIBackgroundRemoteInterface;
+
+  private storeBulkImportProgress({
+    change,
+    jobs,
+    userId,
+  }: BulkImportProgressUpdate): Effect.Effect<void, unknown> {
+    return this.deps.globalUIStorage.updateSaveContentBulkImportProgressCache(
+      userId,
+      (stored) => {
+        if ("knownJobIds" in change) {
+          const known = new Set(change.knownJobIds);
+          return [...jobs, ...stored.filter((job) => !known.has(job.id))];
+        }
+        const fetched = new Set(change.fetchedRequestIds);
+        return stored
+          .map((job) => ({
+            ...job,
+            items: job.items.map((item) =>
+              fetched.has(item.processingRequestId)
+                ? { ...item, entityFetched: true }
+                : item,
+            ),
+          }))
+          .filter(
+            (job) => !job.items.every(isSaveContentBulkImportItemTerminal),
+          );
+      },
+    );
+  }
 }

@@ -7,90 +7,64 @@ import type { GlobalUICachedBulkImportProgressState } from "./types";
 
 type Job = GlobalUICachedBulkImportProgressState["jobs"][number];
 
-const job = (id: string, items: Partial<Job["items"][number]>[] = [{}]) =>
-  ({
-    id,
-    trigger: "add-content",
-    items: items.map((item, index) => ({
-      processingRequestId: `${id}-${index}`,
-      url: `https://example.com/${id}/${index}`,
+const job = (id: string): Job => ({
+  id,
+  trigger: "add-content",
+  items: [
+    {
+      processingRequestId: `request-${id}`,
+      url: `https://example.com/${id}`,
       status: "queued",
-      ...item,
-    })),
-    tagIds: [],
-    isExpanded: false,
-    createdAt: 1,
-  }) satisfies Job;
+    },
+  ],
+  tagIds: [],
+  isExpanded: false,
+  createdAt: 1,
+});
 
 /** Two tabs of the web app: each has its own storage object. */
 function openTabs() {
   const userId = crypto.randomUUID();
   const { localStorage } = new Window({ url: "https://memex.example" });
-  const open = () =>
-    new GlobalUIStorage({
+  const open = () => {
+    const tab = new GlobalUIStorage({
       storage: new WebChromeLocalStorage({ storage: localStorage }),
       locks: navigator.locks,
     });
-  const [first, second] = [open(), open()];
-  const set = (
-    tab: GlobalUIStorage,
-    jobs: Job[],
-    change?: Parameters<
-      GlobalUIStorage["setSaveContentBulkImportProgressCache"]
-    >[0]["change"],
-  ) =>
-    Effect.runPromise(
-      tab.setSaveContentBulkImportProgressCache({
-        version: 1,
-        userId,
-        jobs,
-        ...(change && { change }),
-      }),
+    return (change: (jobs: Job[]) => Job[]) =>
+      Effect.runPromise(
+        tab.updateSaveContentBulkImportProgressCache(userId, change),
+      );
+  };
+  // Read the browser storage itself, not through the code under test.
+  const stored = (): unknown =>
+    JSON.parse(
+      localStorage.getItem(
+        `memex-ext-dashboardSaveContentBulkImportProgressJobs:v1:${userId}`,
+      ) ?? "null",
     );
-  const clear = (tab: GlobalUIStorage, knownJobIds?: string[]) =>
-    Effect.runPromise(
-      tab.clearSaveContentBulkImportProgressCache(userId, knownJobIds),
-    );
-  const stored = () =>
-    Effect.runPromise(first.getSaveContentBulkImportProgressCache(userId));
-  return { userId, first, second, set, clear, stored };
+  return { userId, first: open(), second: open(), stored };
 }
 
 it("keeps both jobs when two tabs store at the same time", async () => {
-  const { userId, first, second, set, stored } = openTabs();
+  const { userId, first, second, stored } = openTabs();
   await Promise.all([
-    set(first, [job("a")], { knownJobIds: ["a"] }),
-    set(second, [job("b")], { knownJobIds: ["b"] }),
+    first((jobs) => [...jobs, job("a")]),
+    second((jobs) => [...jobs, job("b")]),
   ]);
-  expect(await stored()).toEqual({
+  expect(stored()).toEqual({
     version: 1,
     userId,
-    jobs: [job("b"), job("a")],
+    jobs: [job("a"), job("b")],
   });
 });
 
-it("removes only the jobs that the tab knows", async () => {
-  const { first, second, set, clear, stored } = openTabs();
-  await set(first, [job("a"), job("b"), job("c")]);
-  await Promise.all([clear(first, ["a"]), clear(second, ["b"])]);
-  expect(await stored()).toMatchObject({ jobs: [job("c")] });
-  await clear(first, ["c"]);
-  expect(await stored()).toBeNull();
-});
-
-it("keeps the finished links of both tabs and removes a finished job", async () => {
-  const { first, second, set, stored } = openTabs();
-  const succeeded = { status: "succeeded" as const };
-  await set(first, [
-    job("a", [succeeded, succeeded, {}]),
-    job("b", [succeeded]),
-  ]);
+it("removes the stored progress when no job remains", async () => {
+  const { first, second, stored } = openTabs();
+  await first(() => [job("a"), job("b")]);
   await Promise.all([
-    set(first, [], { fetchedRequestIds: ["a-0", "b-0"] }),
-    set(second, [], { fetchedRequestIds: ["a-1"] }),
+    first((jobs) => jobs.filter(({ id }) => id !== "a")),
+    second((jobs) => jobs.filter(({ id }) => id !== "b")),
   ]);
-  const fetched = { ...succeeded, entityFetched: true };
-  expect(await stored()).toMatchObject({
-    jobs: [job("a", [fetched, fetched, {}])],
-  });
+  expect(stored()).toBeNull();
 });
