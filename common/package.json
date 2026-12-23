@@ -194,6 +194,7 @@
         "./features/entitlements/utils/mobile-upgrade-bridge": "./src/features/entitlements/utils/mobile-upgrade-bridge.ts",
         "./features/entitlements/utils/open-router-credentials": "./src/features/entitlements/utils/open-router-credentials.ts",
         "./features/error-handling/services/types": "./src/features/error-handling/services/types.ts",
+        "./features/error-handling/utils/failure-report": "./src/features/error-handling/utils/failure-report.ts",
         "./features/favicons/services/favicon-discovery-service": "./src/features/favicons/services/favicon-discovery-service.ts",
         "./features/favicons/services/types": "./src/features/favicons/services/types.ts",
         "./features/favicons/storage/favicon-storage": "./src/features/favicons/storage/favicon-storage.ts",

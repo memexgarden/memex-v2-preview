@@ -1,3 +1,7 @@
+import {
+  privateSentryEvent,
+  sendDetachedReport,
+} from "@app/common/features/error-handling/utils/failure-report";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
@@ -7,14 +11,6 @@ import type {
 
 type ParsedSentryDsn = {
   storeUrl: string;
-};
-
-type SentryStackFrame = {
-  filename?: string;
-  function?: string;
-  lineno?: number;
-  colno?: number;
-  in_app?: boolean;
 };
 
 function createEventId(): string {
@@ -30,18 +26,6 @@ function createEventId(): string {
   return Array.from(bytes)
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
-}
-
-function stringifyUnknown(value: unknown): string {
-  if (value == null) {
-    return String(value);
-  }
-
-  try {
-    return JSON.stringify(value) ?? String(value);
-  } catch {
-    return String(value);
-  }
 }
 
 function parseSentryDsn(dsn: string | undefined): ParsedSentryDsn | null {
@@ -71,74 +55,6 @@ function parseSentryDsn(dsn: string | undefined): ParsedSentryDsn | null {
   }
 }
 
-function parseStackFrame(line: string): SentryStackFrame | null {
-  const trimmed = line.trim();
-  const chromeMatch = /^at (?:(.*?) )?\(?(.+?):(\d+):(\d+)\)?$/.exec(trimmed);
-  if (chromeMatch) {
-    return {
-      function: chromeMatch[1] || undefined,
-      filename: chromeMatch[2],
-      lineno: Number(chromeMatch[3]),
-      colno: Number(chromeMatch[4]),
-      in_app: true,
-    };
-  }
-
-  const hermesMatch = /^(.*?)@(.+?):(\d+):(\d+)$/.exec(trimmed);
-  if (hermesMatch) {
-    return {
-      function: hermesMatch[1] || undefined,
-      filename: hermesMatch[2],
-      lineno: Number(hermesMatch[3]),
-      colno: Number(hermesMatch[4]),
-      in_app: true,
-    };
-  }
-
-  return null;
-}
-
-function parseStackTrace(error: Error): SentryStackFrame[] {
-  return (error.stack ?? "")
-    .split("\n")
-    .slice(1)
-    .map((line) => parseStackFrame(line))
-    .filter((frame): frame is SentryStackFrame => frame != null)
-    .toReversed();
-}
-
-function getErrorDetails(error: unknown): {
-  type: string;
-  value: string;
-  stacktrace?: { frames: SentryStackFrame[] };
-} {
-  if (error instanceof Error) {
-    const frames = parseStackTrace(error);
-    return {
-      type: error.name || "Error",
-      value: error.message || String(error),
-      stacktrace: frames.length ? { frames } : undefined,
-    };
-  }
-
-  return {
-    type: "Error",
-    value: typeof error === "string" ? error : stringifyUnknown(error),
-  };
-}
-
-function getSentryUser(user: UserDoc | null) {
-  if (!user) {
-    return undefined;
-  }
-
-  return {
-    id: user.id,
-    email: user.email,
-    username: user.memexHandle ?? user.name ?? undefined,
-  };
-}
-
 export class SentryErrorReportService implements SentryErrorReportServiceInterface {
   private readonly dsn: ParsedSentryDsn | null;
 
@@ -157,50 +73,40 @@ export class SentryErrorReportService implements SentryErrorReportServiceInterfa
     return this.dsn != null;
   }
 
-  sendOperation(operation: SentryOperation, user: UserDoc | null): void {
+  sendOperation(operation: SentryOperation, _user: UserDoc | null): void {
     const dsn = this.dsn;
     if (!dsn) {
       return;
     }
 
-    const event =
-      operation.type === "error"
-        ? {
-            event_id: createEventId(),
-            timestamp: new Date().toISOString(),
-            platform: "javascript",
-            level: "error",
-            exception: {
-              values: [getErrorDetails(operation.error)],
-            },
-            tags: {
-              context: operation.context,
-              "error-class": operation.errorClass,
-            },
-            user: getSentryUser(user),
-          }
-        : {
-            event_id: createEventId(),
-            timestamp: new Date().toISOString(),
-            platform: "javascript",
-            level: "info",
-            message: operation.message,
-            tags: operation.context
-              ? { context: operation.context }
-              : undefined,
-            user: getSentryUser(user),
-          };
-
-    void this.deps
-      .fetch(dsn.storeUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(event),
-      })
-      .catch((error: unknown) => {
+    const event = privateSentryEvent(
+      {
+        event_id: createEventId(),
+        timestamp: Date.now() / 1000,
+        tags: {
+          context: operation.context,
+          "error-class":
+            operation.type === "error" ? operation.errorClass : undefined,
+        },
+        message: operation.type === "message" ? operation.message : undefined,
+      },
+      {
+        originalException:
+          operation.type === "error" ? operation.error : undefined,
+      },
+    );
+    if (!event) return;
+    sendDetachedReport(
+      () =>
+        this.deps.fetch(dsn.storeUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(event),
+        }),
+      (error) =>
         this.deps.logger.warn("Failed to send a mobile Sentry event", {
           error,
-        });
-      });
+        }),
+    );
   }
 }

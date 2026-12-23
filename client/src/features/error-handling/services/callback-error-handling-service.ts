@@ -1,3 +1,12 @@
+import {
+  hostError,
+  reportableFailure,
+  sendDetachedReport,
+} from "@app/common/features/error-handling/utils/failure-report";
+import {
+  diagnosticKey,
+  diagnosticText,
+} from "@app/common/features/core/errors/diagnostics";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { ErrorClass, ErrorHandlingServiceInterface } from "./types";
 
@@ -22,36 +31,42 @@ export type ErrorHandlingReport =
  * runtime in the mobile WebView, which forwards to the app's native Sentry).
  */
 export class CallbackErrorHandlingService implements ErrorHandlingServiceInterface {
-  private user: Pick<UserDoc, "id" | "email"> | null = null;
-
   constructor(
     private readonly deps: { report: (report: ErrorHandlingReport) => void },
   ) {}
 
+  private report(report: ErrorHandlingReport): void {
+    sendDetachedReport(
+      () => this.deps.report(report),
+      () => console.warn("Error report delivery failed"),
+    );
+  }
+
   captureError: ErrorHandlingServiceInterface["captureError"] = (
     error,
     { context, errorClass },
-  ) =>
-    this.deps.report({
+  ) => {
+    const failure = reportableFailure(error, context);
+    if (!failure) return;
+    this.report({
       type: "error",
-      error,
-      context,
+      error: hostError(failure),
+      context: context && diagnosticKey(context),
       errorClass,
-      user: this.user,
+      user: null,
     });
+  };
 
   captureMessage: ErrorHandlingServiceInterface["captureMessage"] = (
     message,
     options,
   ) =>
-    this.deps.report({
+    this.report({
       type: "message",
-      message,
-      context: options?.context,
-      user: this.user,
+      message: diagnosticText(message),
+      context: options?.context && diagnosticKey(options.context),
+      user: null,
     });
 
-  setUser: ErrorHandlingServiceInterface["setUser"] = (user) => {
-    this.user = user ? { id: user.id, email: user.email } : null;
-  };
+  setUser: ErrorHandlingServiceInterface["setUser"] = () => {};
 }
