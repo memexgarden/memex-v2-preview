@@ -118,10 +118,10 @@ export interface AiRuntimeServiceInterface {
   ): Promise<void>;
   validateConnection(connectionId: string): Promise<AiRuntimeConnection>;
   deleteConnection(connectionId: string): Promise<void>;
-  getTaskPreference(
+  getTaskPreferenceEffect(
     taskKind: AiRuntimeTaskKind,
     options?: AiRuntimeClientOptions,
-  ): Promise<AiRuntimeTaskPreference | null>;
+  ): Effect.Effect<AiRuntimeTaskPreference | null, unknown>;
   updateTaskPreference(
     taskKind: AiRuntimeTaskKind,
     input: UpdateAiRuntimeTaskPreferenceInput,

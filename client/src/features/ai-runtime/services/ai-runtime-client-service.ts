@@ -433,20 +433,22 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     return body.selection;
   }
 
-  async getTaskPreference(
+  getTaskPreferenceEffect(
     taskKind: AiRuntimeTaskKind,
     options: AiRuntimeClientOptions = {},
-  ): Promise<AiRuntimeTaskPreference | null> {
-    if (!isProviderRuntimeEnabled()) {
-      return null;
-    }
-    const body = await this.jsonRequest<{
-      preference?: AiRuntimeTaskPreference | null;
-    }>(`/preferences/${encodeURIComponent(taskKind)}`, {
-      method: "GET",
-      signal: options.signal,
+  ): Effect.Effect<AiRuntimeTaskPreference | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!isProviderRuntimeEnabled()) {
+        return null;
+      }
+      const body = yield* this.jsonRequestEffect<{
+        preference?: AiRuntimeTaskPreference | null;
+      }>(`/preferences/${encodeURIComponent(taskKind)}`, {
+        method: "GET",
+        signal: options.signal,
+      });
+      return body.preference ?? null;
     });
-    return body.preference ?? null;
   }
 
   async updateTaskPreference(

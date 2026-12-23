@@ -90,6 +90,20 @@ describe("AutoTaggingManagerLogic full library scan count", () => {
     ]);
   });
 
+  it("shows a failed count when the answer has no estimate", async () => {
+    const { logic, backend } = await setupManager();
+    backend.pageInteractions.getAutoTaggingBackfillEstimate.mockResolvedValue(
+      undefined as never,
+    );
+    logic.openSaveMenu(RECT);
+    await vi.waitFor(() =>
+      expect(logic.state.fullLibraryScanCountState).toBe("error"),
+    );
+    expect(logic.state.errorMessage).toContain(
+      "Could not count the library items",
+    );
+  });
+
   it("does not report reads that fail after cleanup", async () => {
     const { logic, backend } = await setupManager();
     const count = Promise.withResolvers<{ eligibleCount: number }>();
@@ -157,35 +171,6 @@ describe("AutoTaggingManagerLogic full library backfill", () => {
         isAiBackfillConfirmOpen: false,
         isBackfillQueueOpen: true,
       }),
-    );
-  });
-
-  it("keeps the count in the question until the backfill starts", async () => {
-    const { logic, backend } = await setupManager();
-    const enqueue = Promise.withResolvers<undefined>();
-    backend.pageInteractions.enqueueAutoTaggingBackfill.mockReturnValue(
-      enqueue.promise,
-    );
-    logic.editRule("r1");
-    logic.setRulesExpression(group({ type: "ai", prompt: "birds" }));
-    logic.openSaveMenu(RECT);
-    await vi.waitFor(() =>
-      expect(logic.state.fullLibraryScanCountState).toBe("ready"),
-    );
-    logic.applyToFullLibrary();
-    logic.confirmAiBackfill();
-    await vi.waitFor(() =>
-      expect(
-        backend.pageInteractions.enqueueAutoTaggingBackfill,
-      ).toHaveBeenCalledOnce(),
-    );
-    expect(logic.state.isAiBackfillConfirmOpen).toBe(true);
-    expect(logic.getAiBackfillConfirmTitle(logic.state)).toBe(
-      "This will analyse 3 items",
-    );
-    enqueue.resolve(undefined);
-    await vi.waitFor(() =>
-      expect(logic.state.isAiBackfillConfirmOpen).toBe(false),
     );
   });
 

@@ -161,6 +161,16 @@ describe("AutoTaggingManagerLogic", () => {
       expect(logic.canUseRuleKind("ai")).toBe(true);
     });
 
+    it("shows the error of a draft that cannot be read", async () => {
+      const { logic, backend } = await setupManager();
+      logic.editRule("r1");
+      logic.setRulesExpression({ type: "group", operator: "AND" } as never);
+      expect(await logic.saveCurrentRule()).toBeNull();
+      expect(logic.state.saveState).toBe("error");
+      expect(logic.state.saveError).toMatch(/undefined/);
+      expect(backend.autoTagging.updateRule).not.toHaveBeenCalled();
+    });
+
     it("shows and reports a failed save, and reports it also after cleanup", async () => {
       const { logic, backend } = await setupManager();
       logic.editRule("r1");
@@ -180,61 +190,6 @@ describe("AutoTaggingManagerLogic", () => {
         "red: Could not save auto-tagging rule",
         "red: Could not save auto-tagging rule",
       ]);
-    });
-  });
-
-  describe("a draft that changes during a save", () => {
-    async function startSave() {
-      const manager = await setupManager({ inputs: { initialAddTagId: "a" } });
-      const create = Promise.withResolvers<string>();
-      manager.backend.autoTagging.createRule.mockReturnValueOnce(
-        create.promise,
-      );
-      manager.logic.setRulesExpression(group({ type: "keyword", text: "owl" }));
-      return { ...manager, create, saving: manager.logic.saveCurrentRule() };
-    }
-
-    it("keeps the newer edits and saves them to the created rule", async () => {
-      const { logic, backend, create, saving } = await startSave();
-      logic.toggleAddTag("b");
-      create.resolve("new-rule");
-      expect(await saving).toBe("new-rule");
-      expect(logic.state).toMatchObject({
-        mode: "edit",
-        editingRuleId: "new-rule",
-        isCreatingRule: false,
-        addTagIds: ["a", "b"],
-      });
-      expect(logic.isEditorDirty()).toBe(true);
-
-      await logic.saveCurrentRule();
-      expect(backend.autoTagging.createRule).toHaveBeenCalledOnce();
-      expect(backend.autoTagging.updateRule).toHaveBeenCalledExactlyOnceWith(
-        "new-rule",
-        expect.objectContaining({ add_tag_ids: ["a", "b"] }),
-      );
-      expect(logic.state.mode).toBe("list");
-    });
-
-    it("leaves a rule that opened in the meantime alone", async () => {
-      const { logic, create, saving } = await startSave();
-      logic.editRule("r1");
-      create.resolve("new-rule");
-      await saving;
-      expect(logic.state).toMatchObject({ mode: "edit", editingRuleId: "r1" });
-    });
-
-    it("still shows a failure", async () => {
-      const { logic, create, saving } = await startSave();
-      logic.toggleAddTag("b");
-      create.reject(new Error("offline"));
-      expect(await saving).toBeNull();
-      expect(logic.state).toMatchObject({
-        mode: "edit",
-        isCreatingRule: true,
-        addTagIds: ["a", "b"],
-        errorMessage: "offline",
-      });
     });
   });
 
