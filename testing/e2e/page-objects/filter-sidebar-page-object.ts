@@ -110,7 +110,6 @@ export class FilterSidebarPageObject {
     });
   }
 
-  /** The text field that searches the expanded Domains folder. */
   get domainSearchField(): Locator {
     return this.#screen.getByRole("textbox", {
       name: "Search domains",
@@ -118,14 +117,12 @@ export class FilterSidebarPageObject {
     });
   }
 
-  /** A domain in the expanded Domains folder. */
   domainRow(domain: string): Locator {
     return this.#screen
       .getByRole("tree", { name: "Domains", exact: true })
       .getByRole("treeitem", { name: new RegExp(escapeRegExp(domain)) });
   }
 
-  /** The button on the Domains row that removes every chosen domain. */
   get clearDomainsButton(): Locator {
     return this.#screen.getByRole("button", {
       name: "Clear domains",
