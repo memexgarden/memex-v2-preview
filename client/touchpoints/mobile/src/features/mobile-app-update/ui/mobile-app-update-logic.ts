@@ -105,7 +105,7 @@ export class MobileAppUpdateLogic extends Logic<
   MobileAppUpdateLogicDeps & { initialInputs: MobileAppUpdateLogicProps },
   MobileAppUpdateState
 > {
-  private readonly systemUIRequest = new LatestRequest(this.signal);
+  private readonly systemUIRequest = new LatestRequest(() => this.signal);
   private lastNativeAppUpdateCheckStartedAt = -Infinity;
   private lastManualCheckStartedAt = -Infinity;
   private isCheckingForUpdate = false;

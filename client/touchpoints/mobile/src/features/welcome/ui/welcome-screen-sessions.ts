@@ -150,7 +150,7 @@ export interface WelcomeScreenContext
   extends WelcomeScreenOperationBase, WelcomeScreenSessions {}
 
 export const createWelcomeScreenSessions = (
-  signal: AbortSignal,
+  getSignal: () => AbortSignal,
 ): WelcomeScreenSessions => ({
   nativeBridge: { isInstanceSelectionInFlight: false },
   child: {
@@ -196,7 +196,7 @@ export const createWelcomeScreenSessions = (
     featurebaseJwtRequests: {},
   },
   sidebar: {
-    sidebarVisibilityRequest: new LatestRequest(signal),
+    sidebarVisibilityRequest: new LatestRequest(getSignal),
     sidebarViewNavigationUrl: null,
     isSidebarViewReady: false,
     sidebarViewHasOpenOverlay: false,
@@ -213,7 +213,7 @@ export const createWelcomeScreenSessions = (
     lastHandledShareSignature: null,
     inFlightFileShare: null,
     nativeShareIntentHandledForWebViewUrl: undefined,
-    shareIntentRequest: new LatestRequest(signal),
+    shareIntentRequest: new LatestRequest(getSignal),
     lastHandledRouteParamUrl: null,
     shareAccountId: null,
   },
