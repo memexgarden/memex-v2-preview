@@ -132,13 +132,33 @@ function createFakeRuntime(options?: {
 }
 
 async function openWithFailedRead(hasAuthSession: boolean | null) {
-  let refreshIdToken = async (): Promise<AuthSessionPayload> => {
+  return openPage({ hasAuthSession, firstToken: null });
+}
+
+/** Opens a page. Session reads fail until `recover`, except for a first token. */
+async function openPage({
+  hasAuthSession = true,
+  user = { id: "user-1" },
+  firstToken,
+}: {
+  hasAuthSession?: boolean | null;
+  user?: { id: string } | null;
+  firstToken: string | null;
+}) {
+  const failRead = async (): Promise<AuthSessionPayload> => {
     throw new Error("Auth session lookup timed out");
   };
+  let refreshIdToken =
+    firstToken == null
+      ? failRead
+      : async () => {
+          refreshIdToken = failRead;
+          return createAuthSession(firstToken);
+        };
   const { runtime, setGlobalState } = createFakeRuntime({
     refreshIdToken: () => refreshIdToken(),
   });
-  setGlobalState({ hasAuthSession });
+  setGlobalState({ hasAuthSession, user });
   const report = vi
     .spyOn(runtime, "reportSidebarError")
     .mockImplementation((_error, context) => new Notice(context));
@@ -152,6 +172,7 @@ async function openWithFailedRead(hasAuthSession: boolean | null) {
   return {
     logic,
     posted,
+    dispatchReady,
     report,
     setGlobalState,
     recover: () => {
@@ -419,6 +440,50 @@ describe("ObsidianSidebarSurfaceLogic", () => {
     recover();
     setGlobalState({ colorTheme: "dark" });
     await vi.waitFor(() => expect(sessions(posted)).toEqual(["recovered"]));
+    await stop();
+  });
+
+  it.each([
+    { name: "another account", user: { id: "user-1" } },
+    { name: "an account without a profile", user: null },
+  ])(
+    "signs an open page of $name out when the read for a new account fails, then sends the new session",
+    async ({ user }) => {
+      const { posted, setGlobalState, recover, stop } = await openPage({
+        user,
+        firstToken: "token-a",
+      });
+      await vi.waitFor(() => expect(sessions(posted)).toEqual(["token-a"]));
+      setGlobalState({ user: { id: "user-2" } });
+      await vi.waitFor(() =>
+        expect(sessions(posted)).toEqual(["token-a", null]),
+      );
+      recover();
+      setGlobalState({ colorTheme: "light" });
+      await vi.waitFor(() =>
+        expect(sessions(posted)).toEqual(["token-a", null, "recovered"]),
+      );
+      await stop();
+    },
+  );
+
+  it("keeps the session of a reloaded page only for the same account when the read fails", async () => {
+    const { logic, posted, dispatchReady, report, setGlobalState, stop } =
+      await openPage({ firstToken: "token-a" });
+    await vi.waitFor(() => expect(sessions(posted)).toEqual(["token-a"]));
+    dispatchReady();
+    await vi.waitFor(() => expect(report).toHaveBeenCalledOnce());
+    await vi.waitFor(() =>
+      expect(logic.state.initializeHostState).toBe("success"),
+    );
+    expect(sessions(posted)).toEqual(["token-a"]);
+
+    // The page reloads before the change reaches it, so the first load reads.
+    logic.handleIframeLoad();
+    logic.handleIframeLoad();
+    setGlobalState({ user: { id: "user-2" } });
+    dispatchReady();
+    await vi.waitFor(() => expect(sessions(posted)).toEqual(["token-a", null]));
     await stop();
   });
 

@@ -1,3 +1,9 @@
+import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import {
+  OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
+  type MemexSidebarHostMessage,
+} from "@/features/obsidian/utils/sidebar-iframe-bridge";
+
 /** A runtime context without a backend, which counts its lifecycle calls. */
 export function createFakeContext(onDispose?: () => void) {
   const listeners = new Set<() => void>();
@@ -9,7 +15,7 @@ export function createFakeContext(onDispose?: () => void) {
     state: {
       colorTheme: "dark" as "light" | "dark",
       hasAuthSession: false,
-      user: null,
+      user: null as { id: string } | null,
       contentEntities: {},
       referencesByContentEntityId: {},
     },
@@ -44,10 +50,11 @@ export function createFakeContext(onDispose?: () => void) {
     globalLogic,
     bgModules: {
       auth: {
-        refreshIdToken: async () => null,
+        refreshIdToken: async (): Promise<AuthSessionPayload | null> => null,
         completeOAuthFromCallbackUrl: async () => undefined,
         confirmAuth: async () => undefined,
       },
+      errorHandling: { events: { emitDetached: () => undefined } },
     },
     services: {
       logger: {
@@ -72,6 +79,12 @@ export function createFakeContext(onDispose?: () => void) {
 
   return {
     context,
+    setGlobalState: (patch: Partial<typeof globalLogic.state>) => {
+      globalLogic.state = { ...globalLogic.state, ...patch };
+      for (const listener of listeners) {
+        listener();
+      }
+    },
     disposeContext: () => {
       disposed += 1;
       onDispose?.();
@@ -83,4 +96,27 @@ export function createFakeContext(onDispose?: () => void) {
       listenerCount: listeners.size,
     }),
   };
+}
+
+/** Loads a stand-in page in the iframe and lists the sessions that it receives. */
+export function connectPage(iframe: HTMLIFrameElement): Array<string | null> {
+  const received: Array<string | null> = [];
+  const page = {
+    postMessage: (message: MemexSidebarHostMessage) => {
+      if (message.type === "memex:host:auth-session")
+        received.push(message.session?.accessToken ?? null);
+    },
+  };
+  Object.defineProperty(iframe, "contentWindow", { value: page });
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "https://memex.garden",
+      source: iframe.contentWindow,
+      data: {
+        type: "memex:iframe:ready",
+        bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
+      },
+    }),
+  );
+  return received;
 }

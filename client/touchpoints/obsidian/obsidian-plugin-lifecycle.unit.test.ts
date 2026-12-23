@@ -105,7 +105,7 @@ vi.mock("@/features/core/live/create-obsidian-dependencies", async () => {
 });
 
 import MemexObsidianPlugin from "./main";
-import { createFakeContext } from "./test-obsidian-context";
+import { connectPage, createFakeContext } from "./test-obsidian-context";
 import type { MemexSidebarView } from "./view";
 
 function createDeferred<T>() {
@@ -407,6 +407,7 @@ describe("Obsidian sidebar sessions", () => {
     await plugin.onload();
     return {
       plugin,
+      fake,
       ready: () => contextGate.resolve(fake.context),
       createPane: () => {
         const pane = createView({} as WorkspaceLeaf);
@@ -490,6 +491,47 @@ describe("Obsidian sidebar sessions", () => {
     expect(pages()).toEqual([firstPage, secondPage]);
     await plugin.onunload();
     expect(overlays()).toHaveLength(0);
+  });
+
+  it("signs a parked page out when another account signs in and its session read fails", async () => {
+    const { plugin, fake, ready, createPane } = await startPlugin();
+    const { auth } = fake.context.bgModules;
+    const readSession = async () => ({
+      accessToken: `token-${fake.context.globalLogic.state.user?.id}`,
+      refreshToken: "refresh",
+      expiresAt: null,
+      tokenType: "bearer",
+      providerToken: null,
+      providerRefreshToken: null,
+    });
+    auth.refreshIdToken = readSession;
+    fake.setGlobalState({ hasAuthSession: true, user: { id: "account-a" } });
+    ready();
+    const pane = createPane();
+    await pane.onOpen();
+    await vi.waitFor(() => expect(pages()[0]).toBeTruthy());
+    const received = connectPage(pages()[0]!);
+    await vi.waitFor(() => expect(received).toEqual(["token-account-a"]));
+    await pane.onClose();
+
+    const failedRead = vi.fn(async () => {
+      throw new Error("Auth session lookup timed out");
+    });
+    auth.refreshIdToken = failedRead;
+    fake.setGlobalState({ colorTheme: "light" });
+    fake.setGlobalState({ user: { id: "account-b" } });
+    await vi.waitFor(() => expect(received).toEqual(["token-account-a", null]));
+
+    await createPane().onOpen();
+    expect(failedRead).toHaveBeenCalled();
+    expect(received).toEqual(["token-account-a", null]);
+
+    auth.refreshIdToken = readSession;
+    fake.setGlobalState({ colorTheme: "dark" });
+    await vi.waitFor(() =>
+      expect(received).toEqual(["token-account-a", null, "token-account-b"]),
+    );
+    await plugin.onunload();
   });
 
   it("does not share or lose a page when open and close overlap", async () => {

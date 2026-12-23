@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -58,6 +59,12 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
       authFingerprint: string | null | undefined;
     };
   } = { current: { theme: null, authFingerprint: undefined } };
+  /**
+   * The account of the session that the host gave to the page. Null means that
+   * its profile was not loaded. Undefined means that the page has no session
+   * from the host.
+   */
+  private pageAccountId: string | null | undefined = undefined;
 
   constructor(deps: ObsidianSidebarSurfaceDeps) {
     super({
@@ -177,22 +184,47 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
         current.hasAuthSession !== hasAuthSession
       )
         return;
-      // The page keeps its own session. The next state change reads again.
-      if (session === undefined) return;
-      this.postHostMessage({
-        type: "memex:host:auth-session",
-        bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
+      this.sendAuthSession({
         session,
-      });
-
-      this.syncStateRef.current = {
-        ...this.syncStateRef.current,
+        accountId: user?.id ?? null,
         authFingerprint:
           session != null
             ? `${user?.id ?? ""}:${hasAuthSession === true}`
             : null,
-      };
+      });
     });
+  }
+
+  /**
+   * Sends the result of a session read. A failed read (undefined) keeps the
+   * page signed in only if its session is for the current account. The unknown
+   * fingerprint makes the next state change read again.
+   */
+  private sendAuthSession({
+    session,
+    accountId,
+    authFingerprint,
+  }: {
+    session: AuthSessionPayload | null | undefined;
+    accountId: string | null;
+    authFingerprint: string | null;
+  }): void {
+    const readFailed = session === undefined;
+    if (
+      readFailed &&
+      (this.pageAccountId === undefined || this.pageAccountId === accountId)
+    )
+      return;
+    this.pageAccountId = session != null ? accountId : undefined;
+    this.postHostMessage({
+      type: "memex:host:auth-session",
+      bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
+      session: session ?? null,
+    });
+    this.syncStateRef.current = {
+      ...this.syncStateRef.current,
+      authFingerprint: readFailed ? undefined : authFingerprint,
+    };
   }
 
   syncRuntimeStateToIframe = async (): Promise<void> => {
@@ -264,16 +296,12 @@ export class ObsidianSidebarSurfaceLogic extends Logic<
       const session = runtimeState.hasAuthSession
         ? yield* this.deps.runtime.getAuthSessionEffect(signal)
         : null;
-      if (signal.aborted || session === undefined) return;
-      this.postHostMessage({
-        type: "memex:host:auth-session",
-        bridgeVersion: OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
+      if (signal.aborted) return;
+      this.sendAuthSession({
         session,
-      });
-      this.syncStateRef.current = {
-        ...this.syncStateRef.current,
+        accountId: runtimeState.user?.id ?? null,
         authFingerprint,
-      };
+      });
     });
   }
 
