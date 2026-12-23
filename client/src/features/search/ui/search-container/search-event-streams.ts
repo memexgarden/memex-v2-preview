@@ -38,12 +38,12 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
     return searchId;
   };
 
-  const closeStream = (iterator: AsyncIterator<SearchStreamEvent>) => {
-    if (!ctx.runtime.activeSearchStreams.delete(iterator)) return;
+  const closeStream = (stop: () => Promise<void>) => {
+    if (!ctx.runtime.activeSearchStreams.delete(stop)) return;
     const close = async () => {
       const signal = ctx.getSignal();
       try {
-        await iterator.return?.();
+        await stop();
       } catch (error) {
         if (signal.aborted) return;
         ctx.deps.services.logger.error("Failed to close search stream", {
