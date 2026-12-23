@@ -117,6 +117,15 @@ function createRealHarness(options: { signal: AbortSignal }) {
     created_at: null,
   });
 
+  vi.spyOn(bgServices.auth, "getCurrentSession").mockResolvedValue({
+    accessToken: "test-access-token",
+    refreshToken: "test-refresh-token",
+    expiresAt: null,
+    tokenType: "bearer",
+    providerToken: null,
+    providerRefreshToken: null,
+  });
+
   const cloudFunctions = assertInstance(
     bgServices.cloudFunctions,
     TestCloudFunctionsService,
