@@ -1,4 +1,5 @@
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
@@ -94,8 +95,13 @@ export class SearchPerformanceBackgroundLogic extends LogicWithRPC<
   getMySearchPerformanceSummary(params: {
     days: number;
   }): Promise<SearchPerformanceSummary> {
-    return this.deps.storage.searchPerformance.getMySearchPerformanceSummary(
-      params,
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.deps.storage.searchPerformance.getMySearchPerformanceSummary(
+          params,
+        ),
+        signal,
+      ),
     );
   }
 
@@ -103,7 +109,12 @@ export class SearchPerformanceBackgroundLogic extends LogicWithRPC<
     limit: number;
     before?: string;
   }): Promise<RecentSearchEntry[]> {
-    return this.deps.storage.searchPerformance.getMyRecentSearches(params);
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.deps.storage.searchPerformance.getMyRecentSearches(params),
+        signal,
+      ),
+    );
   }
 
   private scheduleFlush(): void {
