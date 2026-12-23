@@ -27,7 +27,7 @@ async function waitForIndexedYoutubeChannel(params: {
 }): Promise<{ id: string; metadata: unknown } | null> {
   const deadline = Date.now() + CHANNEL_INDEX_WAIT_TIMEOUT_MS;
 
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !params.context.signal?.aborted) {
     const channelRow =
       await params.context.deps.storage.search.findContentEntityByTypeAndExternalId(
         {

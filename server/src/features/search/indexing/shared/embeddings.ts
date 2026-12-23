@@ -298,6 +298,8 @@ export async function generateEmbeddingsInBatches(params: {
   errorLabel: string;
   throwOnFailure?: boolean;
   onEmbeddingError?: (error: unknown, searchChunkId?: string) => void;
+  /** Stops before the next request. A sent request finishes, because it is billed. */
+  signal?: AbortSignal;
 }): Promise<ResolvedEmbedding[]> {
   if (areContentEmbeddingsDisabled()) {
     logContentEmbeddingsDisabledOnce({
@@ -354,22 +356,30 @@ export async function generateEmbeddingsInBatches(params: {
     i < batches.length;
     i += params.concurrency ?? DEFAULT_CONCURRENCY
   ) {
+    if (params.signal?.aborted) {
+      if (params.throwOnFailure) {
+        throw params.signal.reason;
+      }
+      params.onEmbeddingError?.(params.signal.reason);
+      break;
+    }
     const batchGroup = batches.slice(
       i,
       i + (params.concurrency ?? DEFAULT_CONCURRENCY),
     );
     const settledResults = await Promise.allSettled(
       batchGroup.map((batch) =>
-        limiter.run(() =>
-          generateEmbeddingsForBatch({
+        limiter.run(async () => {
+          params.signal?.throwIfAborted();
+          return generateEmbeddingsForBatch({
             deps: params.deps,
             userId: params.userId,
             batch,
             errorLabel: params.errorLabel,
             throwOnFailure: params.throwOnFailure,
             onEmbeddingError: params.onEmbeddingError,
-          }),
-        ),
+          });
+        }),
       ),
     );
 
@@ -443,6 +453,7 @@ export async function insertPendingEmbeddings(params: {
   throwOnFailure?: boolean;
   skipPrepare?: boolean;
   onEmbeddingError?: (error: unknown, searchChunkId?: string) => void;
+  signal?: AbortSignal;
 }): Promise<boolean> {
   if (areContentEmbeddingsDisabled()) {
     logContentEmbeddingsDisabledOnce({
@@ -474,6 +485,7 @@ export async function insertPendingEmbeddings(params: {
     errorLabel: params.errorLabel,
     throwOnFailure: params.throwOnFailure,
     onEmbeddingError: params.onEmbeddingError,
+    signal: params.signal,
   });
 
   return insertResolvedEmbeddings({

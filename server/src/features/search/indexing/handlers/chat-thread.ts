@@ -86,6 +86,9 @@ export const indexChatThreadContent: IndexingHandler = async (context) => {
       return { ...chunk, index: nextMessageOrdinal++ };
     });
 
+  // The next run skips chunks that exist, so the embeddings of new chunks must
+  // not stop after this point.
+  context.signal?.throwIfAborted();
   if (staleChunkIds.length > 0) {
     await context.deps.storage.search.cleanupStaleContentIndexRows({
       parentContentEntityId: context.row.id,

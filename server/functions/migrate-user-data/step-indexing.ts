@@ -1,4 +1,9 @@
-import { indexContent } from "~/features/search/handlers/index-content.ts";
+import { Effect } from "effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect.ts";
+import {
+  indexContent,
+  type IndexContentPayload,
+} from "~/features/search/handlers/index-content.ts";
 import type { WrapperDeps } from "../_shared/wrapper.ts";
 import {
   INDEXING_ENTITY_TIMEOUT_MS,
@@ -6,6 +11,37 @@ import {
 } from "./migration-constants.ts";
 import { addWarningToState, completeMigration } from "./migration-state.ts";
 import type { MigrationState } from "./types.ts";
+
+/**
+ * Fails at the deadline without a wait for the indexing. The signal stops the
+ * steps that have not started. A write that started finishes on its own, and
+ * its result cannot reach the migration state.
+ */
+function indexEntityWithDeadline(
+  payload: IndexContentPayload,
+  deps: WrapperDeps,
+): Promise<void> {
+  const stop = new AbortController();
+  return runBoundaryEffect(
+    Effect.tryPromise({
+      try: () => indexContent(payload, deps, { signal: stop.signal }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: INDEXING_ENTITY_TIMEOUT_MS,
+        orElse: () =>
+          Effect.suspend(() => {
+            const error = new Error(
+              `Indexing timed out after ${INDEXING_ENTITY_TIMEOUT_MS}ms`,
+            );
+            stop.abort(error);
+            return Effect.fail(error);
+          }),
+      }),
+      Effect.asVoid,
+    ),
+  );
+}
 
 export async function stepIndexingPhase(
   deps: WrapperDeps,
@@ -64,29 +100,16 @@ export async function stepIndexingPhase(
   for (const item of contentItems) {
     if (!state.dryRun) {
       try {
-        await Promise.race([
-          indexContent(
-            {
-              entity_id: item.id,
-              type: item.type,
-              user_id: userId,
-              force: true,
-              skip_embeddings: Boolean(state.skipEmbeddings),
-            },
-            deps,
-          ),
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () =>
-                reject(
-                  new Error(
-                    `Indexing timed out after ${INDEXING_ENTITY_TIMEOUT_MS}ms`,
-                  ),
-                ),
-              INDEXING_ENTITY_TIMEOUT_MS,
-            ),
-          ),
-        ]);
+        await indexEntityWithDeadline(
+          {
+            entity_id: item.id,
+            type: item.type,
+            user_id: userId,
+            force: true,
+            skip_embeddings: Boolean(state.skipEmbeddings),
+          },
+          deps,
+        );
         state.migratedCounts.indexed_entities++;
       } catch (err) {
         addWarningToState(state, {

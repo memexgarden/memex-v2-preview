@@ -107,7 +107,13 @@ export type {
 export function indexContentEffect(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Effect.Effect<IndexContentResult, unknown> {
+  const signal = options?.signal;
+  const failWhenStopped = Effect.try({
+    try: () => signal?.throwIfAborted(),
+    catch: (error) => error,
+  });
   return Effect.gen(function* () {
     const normalizedRequest = normalizeIndexContentPayload(payload);
     const entityId = normalizedRequest.entityId;
@@ -193,6 +199,7 @@ export function indexContentEffect(
     const skipEmbeddingsRequested =
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
+    yield* failWhenStopped;
     const defaultSummary = yield* Effect.tryPromise({
       try: () =>
         deps.contentSummaryWorkflow.enrichDefaultContentSummary({
@@ -218,6 +225,7 @@ export function indexContentEffect(
       ...((row.metadata ?? {}) as Record<string, unknown>),
     };
 
+    yield* failWhenStopped;
     const handlerResult = yield* Effect.tryPromise({
       try: () =>
         handler({
@@ -234,6 +242,7 @@ export function indexContentEffect(
           skipEmbedding,
           skipEmbeddingsRequested,
           supportsEmbeddings,
+          signal,
         }),
       catch: (error) => error,
     });
@@ -252,6 +261,9 @@ export function indexContentEffect(
 export function indexContent(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Promise<IndexContentResult> {
-  return runBoundaryEffect(indexContentEffect(payload, deps));
+  // The signal does not interrupt the Effect: a stopped run must still record
+  // the chunks that it did not embed.
+  return runBoundaryEffect(indexContentEffect(payload, deps, options));
 }
