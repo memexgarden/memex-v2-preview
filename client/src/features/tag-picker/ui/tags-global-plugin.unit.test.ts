@@ -312,6 +312,20 @@ describe("TagsGlobalLogicPlugin reads", () => {
     expect(plugin.state.loadState).toBe("success");
   });
 
+  it("keeps late hydration out of the restarted plugin cache", async () => {
+    const { plugin, pageInteractions } = setup();
+    await plugin.initialize();
+    const tags = deferred<ReturnType<typeof tag>[]>();
+    pageInteractions.getTagEntities.mockReturnValue(tags.promise);
+    const hydrating = plugin.ensureTagEntitiesLoaded(["x"]);
+    await plugin.cleanup();
+    await plugin.initialize();
+    const previous = [tag("x", "Previous")];
+    tags.resolve(previous);
+    expect(await hydrating).toEqual(previous);
+    expect(plugin.state.tagEntities.x).toBeUndefined();
+  });
+
   it("does not report a load that fails after the plugin closed", async () => {
     const { plugin, deps, pageInteractions } = setup();
     await plugin.initialize();

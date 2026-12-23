@@ -1,3 +1,4 @@
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type { GlobalReader } from "@/features/core/logic/global-reader";
 import type {
@@ -55,7 +56,10 @@ export interface TagPickerBackgroundRemoteInterface extends BackgroundModuleRemo
   }>;
   setListMode(params: { listMode: "lastUsed" | "favourites" }): Promise<void>;
   setRecentTagIds(params: { tagIds: string[] }): Promise<void>;
-  searchUserTags(params?: SearchUserTagsParams): Promise<SearchUserTagsResult>;
+  searchUserTags(
+    params?: SearchUserTagsParams,
+    options?: RpcCallOptions,
+  ): Promise<SearchUserTagsResult>;
   createFolder(
     name: string,
     parent_id?: TagFolder["id"],
@@ -244,7 +248,10 @@ export interface TagsGlobalPluginInterface
     folderId: string;
     memberId: string;
   }): Promise<void>;
-  searchUserTags(params?: SearchUserTagsParams): Promise<SearchUserTagsResult>;
+  searchUserTags(
+    params?: SearchUserTagsParams,
+    signal?: AbortSignal,
+  ): Promise<SearchUserTagsResult>;
   ensureTagEntitiesLoaded(tagIds: string[]): Promise<TagEntity[]>;
   loadAllTagsIntoCache(options?: {
     force?: boolean;

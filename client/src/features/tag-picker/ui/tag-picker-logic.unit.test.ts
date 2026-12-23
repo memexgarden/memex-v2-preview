@@ -301,11 +301,10 @@ describe("TagPickerLogic", () => {
     expect(tags.searchUserTags).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(200);
 
-    expect(tags.searchUserTags).toHaveBeenCalledWith({
-      query: "serv",
-      limit: 50,
-      offset: 0,
-    });
+    expect(tags.searchUserTags).toHaveBeenCalledWith(
+      { query: "serv", limit: 50, offset: 0 },
+      expect.any(AbortSignal),
+    );
     expect(logic.state.serverTagIds).toEqual(["s1"]);
     expect(logic.state.serverTagsLoadState).toBe("success");
   });

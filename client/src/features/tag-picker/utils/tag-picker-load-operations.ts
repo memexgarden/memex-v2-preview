@@ -1,3 +1,14 @@
+import type {
+  RpcCallOptions,
+  RemoteClient,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import type { TagPickerBackgroundRemoteInterface } from "../types";
+import type {
+  ListViewsInput,
+  ListViewsOutput,
+} from "@app/common/features/views/types";
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import {
   shouldEnableListModeToggle,
   getAvailableTagFolders,
@@ -99,43 +110,53 @@ export async function refreshTree(
   }
 
   const errors: unknown[] = [];
-  await ctx.executeTask("load", async () => {
-    try {
+  await ctx.executeTask("load", () =>
+    Effect.gen(function* () {
       const needsFolders =
         ctx.getInputs().hideFolders !== true &&
         (options.force === true ||
           ctx.deps.globalLogic.plugins.tags.state.foldersLoadState !==
             "success");
-      const foldersPromise = needsFolders
-        ? ctx.deps.globalLogic.loadLibraryResourcesIntoGlobalCache({
-            force: options.force,
-          })
-        : Promise.resolve();
-
-      await Promise.all([
-        foldersPromise,
-        loadServerTags(ctx, {
-          query: ctx.getState().query.trim(),
-          append: false,
+      yield* Effect.all(
+        [
+          needsFolders
+            ? cacheRead(() =>
+                ctx.deps.globalLogic.loadLibraryResourcesIntoGlobalCache({
+                  force: options.force,
+                }),
+              )
+            : Effect.void,
+          cacheRead(() =>
+            loadServerTags(ctx, {
+              query: ctx.getState().query.trim(),
+              append: false,
+            }),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (signal.aborted) return;
+      yield* cacheRead(() => hydrateMissingContextualTagEntities(ctx));
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          errors.push(error);
         }),
-      ]);
-      if (signal.aborted) {
-        return;
-      }
-      await hydrateMissingContextualTagEntities(ctx);
-    } catch (error) {
-      errors.push(error);
-      throw error;
-    }
-  });
-  if (signal.aborted) {
-    return;
-  }
+      ),
+    ),
+  );
+  if (signal.aborted) return;
   // The load changed loadState; reveal the selected items in the tree.
   expandFoldersForSelectedItems(ctx);
   if (errors.length > 0) {
     throw errors[0];
   }
+}
+
+function isRemotePicker(
+  picker: TagPickerBackgroundRemoteInterface,
+): picker is RemoteClient<TagPickerBackgroundRemoteInterface> {
+  return typeof picker === "function";
 }
 
 export async function hydratePickerPreferences(
@@ -145,25 +166,47 @@ export async function hydratePickerPreferences(
     return;
   }
 
-  await ctx.executeTask("preferences", async () => {
-    try {
-      const preferences = await ctx.deps.bgModules.tagPicker.getPreferences();
-      const listMode = ctx.getInputs().forcedListMode ?? preferences.listMode;
+  const signal = ctx.getSignal();
+  await ctx.executeTask("preferences", () =>
+    Effect.gen(function* () {
+      const picker = ctx.deps.bgModules.tagPicker;
+      const preferences = yield* cacheRead((readSignal) =>
+        (isRemotePicker(picker)
+          ? picker({ signal: readSignal })
+          : picker
+        ).getPreferences(),
+      );
+      if (signal.aborted) return;
       ctx.setState({
-        listMode,
+        listMode: ctx.getInputs().forcedListMode ?? preferences.listMode,
         recentTagIds: preferences.recentTagIds,
       });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed preferences read is logged also when the page has closed.
-      ctx.deps.services.logger.warn("Failed to load tag picker preferences", {
-        error,
-      });
-      throw error;
-    }
-  });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          ctx.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Failed to load tag picker preferences",
+              errorClass: "yellow",
+            },
+          });
+          ctx.getInputs().events.emitDetached({
+            type: "showError",
+            errorCategory: "yellow",
+            message: "Could not load tag picker preferences",
+          });
+        }),
+      ),
+    ),
+  );
 }
 
-export async function loadViews(ctx: TagPickerLoadOperationsDeps) {
+export async function loadViews(
+  ctx: TagPickerLoadOperationsDeps,
+): Promise<void> {
   if (
     !shouldEnableListModeToggle(ctx.getSnapshot()) &&
     !shouldEnableViewMode(ctx)
@@ -181,20 +224,36 @@ export async function loadViews(ctx: TagPickerLoadOperationsDeps) {
   }
 
   const errors: unknown[] = [];
-  await ctx.executeTask("viewLoad", async () => {
-    try {
+  const signal = ctx.getSignal();
+  const userId = ctx.deps.globalLogic.state.user?.id;
+  await ctx.executeTask("viewLoad", () =>
+    Effect.gen(function* () {
       if (typeof viewsPlugin?.loadViewsIntoCache === "function") {
-        await viewsPlugin.loadViewsIntoCache({ force: false });
+        yield* cacheRead(() =>
+          viewsPlugin.loadViewsIntoCache({ force: false }),
+        );
       } else {
-        const output = await ctx.deps.bgModules.search.listViews({});
-        if (ctx.getSignal().aborted) return;
+        const listViews: (
+          input: ListViewsInput,
+          options: RpcCallOptions,
+        ) => Promise<ListViewsOutput> = ctx.deps.bgModules.search.listViews;
+        const output = yield* cacheRead((readSignal) =>
+          listViews({}, { signal: readSignal }),
+        );
+        if (signal.aborted || userId !== ctx.deps.globalLogic.state.user?.id)
+          return;
         ctx.setState({ views: output.views });
       }
-    } catch (error) {
-      errors.push(error);
-      throw error;
-    }
-  });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          errors.push(error);
+        }),
+      ),
+    ),
+  );
+  if (signal.aborted) return;
+  if (userId !== ctx.deps.globalLogic.state.user?.id) return loadViews(ctx);
   // The load changed viewLoadState; reveal the selected view.
   expandFoldersForSelectedItems(ctx);
   if (errors.length > 0) {

@@ -1,3 +1,4 @@
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { Effect, Result } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
@@ -121,10 +122,6 @@ export class TagsGlobalPlugin extends LogicPlugin<
       this.setState({ tagEntities: nextTagEntities });
     }
   };
-
-  protected async onCleanup(): Promise<void> {
-    // No listeners to unsubscribe from currently, but added for consistency
-  }
 
   /**
    * Runs a write of the user's library. The cache already shows the change, so
@@ -395,9 +392,21 @@ export class TagsGlobalPlugin extends LogicPlugin<
 
   searchUserTags = async (
     params: SearchUserTagsParams = {},
+    request?: AbortSignal,
   ): Promise<SearchUserTagsResult> => {
+    const { signal } = this;
+    const lifetime = new AbortController();
     try {
-      const result = await this.deps.folders.searchUserTags(params);
+      const result = await runCacheRead(
+        cacheRead((readSignal) =>
+          request
+            ? this.deps.folders.searchUserTags(params, { signal: readSignal })
+            : this.deps.folders.searchUserTags(params),
+        ),
+        request ? combineSignals(signal, request, lifetime.signal) : signal,
+      );
+      signal.throwIfAborted();
+      request?.throwIfAborted();
       if (result.tags.length > 0) {
         this.cacheTagEntities(result.tags);
       }
@@ -407,6 +416,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
         return { tags: [], hasMore: false };
       }
       throw error;
+    } finally {
+      lifetime.abort();
     }
   };
 
@@ -423,9 +434,14 @@ export class TagsGlobalPlugin extends LogicPlugin<
     }
     const { signal } = this;
     try {
-      const tags = await this.deps.pageInteractions.getTagEntities({
-        tag_ids: missingIds,
-      });
+      const tags = await runCacheRead(
+        cacheRead(() =>
+          this.deps.pageInteractions.getTagEntities({
+            tag_ids: missingIds,
+          }),
+        ),
+      );
+      if (signal.aborted) return tags;
       if (tags.length > 0) {
         this.cacheTagEntities(tags);
       }
