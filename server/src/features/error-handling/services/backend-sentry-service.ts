@@ -1,5 +1,5 @@
 import type { BrowserClient } from "@sentry/browser";
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import {
   privateSentryEvent,
   reportableFailure,
@@ -18,7 +18,7 @@ import type {
 type BackendSentryClient = Pick<BrowserClient, "captureException" | "flush">;
 
 export class BackendSentryService implements BackendSentryServiceInterface {
-  private clientPromise: Promise<BackendSentryClient | null> | null = null;
+  private client?: Deferred.Deferred<BackendSentryClient, unknown>;
 
   constructor(
     private readonly deps: {
@@ -59,10 +59,7 @@ export class BackendSentryService implements BackendSentryServiceInterface {
       const failure = reportableFailure(error);
       if (!failure || failure.error instanceof RequestCancelledError)
         return false;
-      const client = yield* Effect.tryPromise({
-        try: () => this.getClient(),
-        catch: (error) => error,
-      });
+      const client = yield* this.getClient();
       if (!client) return false;
       client.captureException(failure.error, {
         originalException: failure.error,
@@ -84,18 +81,21 @@ export class BackendSentryService implements BackendSentryServiceInterface {
     });
   }
 
-  private async getClient(): Promise<BackendSentryClient | null> {
-    // MEMEX_DISABLE_SENTRY=1 turns off error reporting for the whole
-    // process, whatever the caller's isEnabled says (E2E test backends).
-    if (getEnv("MEMEX_DISABLE_SENTRY") === "1" || !this.deps.isEnabled()) {
-      return null;
-    }
+  private getClient(): Effect.Effect<BackendSentryClient | null, unknown> {
+    return Effect.suspend(() => {
+      if (getEnv("MEMEX_DISABLE_SENTRY") === "1" || !this.deps.isEnabled()) {
+        return Effect.succeed(null);
+      }
+      if (this.client) return Deferred.await(this.client);
 
-    // The SDK loads with the first captured error, not with every
-    // function bundle that imports this service.
-    if (!this.clientPromise) {
-      this.clientPromise = import("@sentry/browser")
-        .then(
+      // A report can time out while other reports still need the same client.
+      const client = Deferred.makeUnsafe<BackendSentryClient, unknown>();
+      this.client = client;
+      const load = Effect.tryPromise({
+        try: () => import("@sentry/browser"),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map(
           ({ BrowserClient, defaultStackParser, makeFetchTransport }) =>
             new BrowserClient({
               dsn: this.deps.dsn,
@@ -106,13 +106,17 @@ export class BackendSentryService implements BackendSentryServiceInterface {
               integrations: [],
               beforeSend: privateSentryEvent,
             }),
-        )
-        .catch((error: unknown) => {
-          this.clientPromise = null;
-          throw error;
-        });
-    }
-
-    return this.clientPromise;
+        ),
+        Effect.onError(() =>
+          Effect.sync(() => {
+            this.client = undefined;
+          }),
+        ),
+        Deferred.into(client),
+      );
+      return Effect.forkDetach(load).pipe(
+        Effect.andThen(Deferred.await(client)),
+      );
+    });
   }
 }
