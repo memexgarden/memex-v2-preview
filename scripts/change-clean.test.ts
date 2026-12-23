@@ -43,7 +43,7 @@ test("clean removes only finished worktrees", async (t) => {
     });
 
   git(main, "init", "--quiet", "--initial-branch=main");
-  writeFileSync(path.join(main, ".gitignore"), ".env\n.data/\n");
+  writeFileSync(path.join(main, ".gitignore"), ".env\n.data/\n.claude/\n");
   writeFileSync(path.join(main, ".env"), "PORT=1\n");
   git(main, "add", ".gitignore");
   commit(main, "Start");
@@ -64,16 +64,30 @@ test("clean removes only finished worktrees", async (t) => {
   const finished = add("finished");
   mkdirSync(path.join(finished, ".data"));
   writeFileSync(path.join(finished, ".data/database"), "data");
+  writeFileSync(
+    path.join(finished, ".env"),
+    "PORT=2\nDATABASE_URL=postgresql://127.0.0.1:5433/app\nBETTER_AUTH_SECRET=other\n",
+  );
   const kept = {
     unmerged: add("unmerged", { merge: false }),
     changed: add("changed"),
     settings: add("settings"),
     running: add("running"),
     locked: add("locked"),
+    outer: add("outer"),
     fresh: add("fresh", { own: false }),
   };
   writeFileSync(path.join(kept.changed, "new.txt"), "unsaved");
-  writeFileSync(path.join(kept.settings, ".env"), "PORT=2\n");
+  writeFileSync(path.join(kept.settings, ".env"), "API_KEY=only-here\n");
+  git(
+    main,
+    "worktree",
+    "add",
+    "--quiet",
+    "-b",
+    "inner",
+    path.join(kept.outer, ".claude/inner"),
+  );
   git(main, "worktree", "lock", kept.locked);
   const server = spawn("sleep", ["60"], { cwd: kept.running });
   t.after(() => server.kill());

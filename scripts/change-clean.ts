@@ -12,6 +12,7 @@ import {
   realpathSync,
 } from "node:fs";
 import path from "node:path";
+import { parseEnv } from "node:util";
 
 interface Worktree {
   path: string;
@@ -52,9 +53,17 @@ function destinations(main: string): string[] {
   if (hasRemote) {
     git(main, "fetch", "--quiet", "origin");
   }
-  return ["main", "master", "develop"]
-    .map((name) => `refs/${hasRemote ? "remotes/origin" : "heads"}/${name}`)
+  const prefix = hasRemote ? "refs/remotes/origin" : "refs/heads";
+  // A clone knows the default branch of its remote as `origin/HEAD`.
+  const found = ["HEAD", "main", "master", "develop"]
+    .map((name) => `${prefix}/${name}`)
     .filter((ref) => succeeds(main, "rev-parse", "--verify", "--quiet", ref));
+  if (found.length === 0) {
+    throw new Error(
+      "Cannot find the branch that finished work lands on. Run git remote set-head origin --auto.",
+    );
+  }
+  return found;
 }
 
 function runningPlaces(): string[] {
@@ -114,7 +123,12 @@ function isInUse(worktree: string, places: string[]): boolean {
   return places.some((place) => `${place}/`.includes(`${worktree}/`));
 }
 
-function ownEnvFile(worktree: string, main: string): string | undefined {
+function readEnv(file: string): NodeJS.Dict<string> {
+  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+}
+
+/** A setting that only this worktree has, such as an API key. */
+function ownSetting(worktree: string, main: string): string | undefined {
   const find = (folder: string): string[] =>
     readdirSync(path.join(worktree, folder), { withFileTypes: true }).flatMap(
       (entry) => {
@@ -127,22 +141,32 @@ function ownEnvFile(worktree: string, main: string): string | undefined {
         return /^\.env(\..+)?$|\.env$/.test(entry.name) ? [file] : [];
       },
     );
-  return find("").find((file) => {
+  for (const file of find("")) {
     if (succeeds(worktree, "ls-files", "--error-unmatch", "--", file)) {
-      return false;
+      continue;
     }
-    const original = path.join(main, file);
-    return (
-      !existsSync(original) ||
-      !readFileSync(original).equals(readFileSync(path.join(worktree, file)))
-    );
-  });
+    const original = readEnv(path.join(main, file));
+    for (const [name, value] of Object.entries(
+      readEnv(path.join(worktree, file)),
+    )) {
+      // Each worktree has its own local ports and addresses, and its own secret
+      // for the sessions in the database that goes with it.
+      const isDisposable =
+        name === "BETTER_AUTH_SECRET" ||
+        /^\d*$|localhost|127\.0\.0\.1|\[::1\]/.test(value ?? "");
+      if (!isDisposable && value !== original[name]) {
+        return `${name} in ${file}`;
+      }
+    }
+  }
+  return undefined;
 }
 
 function reasonToKeep(
   worktree: Worktree,
   context: {
     main: string;
+    linked: Worktree[];
     merged: string[];
     places: string[];
     named: boolean;
@@ -174,8 +198,15 @@ function reasonToKeep(
   if (isInUse(folder, context.places)) {
     return "a process runs in it";
   }
-  const envFile = ownEnvFile(folder, context.main);
-  return envFile && `${envFile} is not the same in the main checkout`;
+  // Git does not see an ignored worktree inside this one, and would delete it.
+  const inner = context.linked.find((other) =>
+    other.path.startsWith(`${folder}/`),
+  );
+  if (inner) {
+    return `the worktree ${inner.path} is inside it`;
+  }
+  const setting = ownSetting(folder, context.main);
+  return setting && `${setting} is not the same in the main checkout`;
 }
 
 export function clean(args: string[]): void {
@@ -200,6 +231,7 @@ export function clean(args: string[]): void {
   for (const worktree of named.length > 0 ? named : linked) {
     const reason = reasonToKeep(worktree, {
       main,
+      linked,
       merged,
       places,
       named: named.length > 0,
