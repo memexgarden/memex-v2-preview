@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   AccountChangedError,
   requireCurrentAccountAccessToken,
@@ -278,15 +279,17 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
       // during the request, the next replay can finish it independently.
       const now = Date.now();
       try {
-        const request = await storage.saveOutbox.enqueueSaveRequest({
-          functionName: "upload-image",
-          payload: { ...payload, skipContentEntitySave: true },
-          publicOrigin: services.runtimeConfig.publicOrigin,
-          userId,
-          now,
-          attemptCount: 0,
-          nextRetryAt: now + 5 * 60 * 1000,
-        });
+        const request = await Effect.runPromise(
+          storage.saveOutbox.enqueueSaveRequest({
+            functionName: "upload-image",
+            payload: { ...payload, skipContentEntitySave: true },
+            publicOrigin: services.runtimeConfig.publicOrigin,
+            userId,
+            now,
+            attemptCount: 0,
+            nextRetryAt: now + 5 * 60 * 1000,
+          }),
+        );
         requestId = request.id;
       } catch (error) {
         // Storage pressure should not prevent the original upload.
@@ -343,7 +346,10 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
         { ...payload },
         { accessToken: session.accessToken },
       );
-      if (requestId) await storage.saveOutbox.deleteSaveRequest(requestId);
+      if (requestId)
+        await Effect.runPromise(
+          storage.saveOutbox.deleteSaveRequest(requestId),
+        );
       this.emitUploadProgress(params.progressEventId, 1);
     } catch (error) {
       const rejected = isRejectedCloudRequest(error);
@@ -358,7 +364,9 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
         willRetry,
       });
       if (rejected && requestId) {
-        await storage.saveOutbox.deleteSaveRequest(requestId);
+        await Effect.runPromise(
+          storage.saveOutbox.deleteSaveRequest(requestId),
+        );
       }
     }
   }

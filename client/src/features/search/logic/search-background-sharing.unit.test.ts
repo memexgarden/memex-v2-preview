@@ -43,7 +43,11 @@ describe("shared links and views over RPC", () => {
       "updateVisitedSharedSearchLinkAlias",
       "update-visited-shared-search-link-alias",
     ],
-    ["getView", "get-view", { skipJwtCheck: true }],
+    [
+      "getView",
+      "get-view",
+      { skipJwtCheck: true, signal: expect.any(AbortSignal) },
+    ],
     ["joinView", "join-view"],
     ["shareView", "share-view"],
     ["deleteSharedViewLink", "delete-shared-view-link"],

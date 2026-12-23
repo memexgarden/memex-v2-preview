@@ -7,6 +7,7 @@ import type {
   ContentReferences,
 } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
+import type { NotesSourceSelection } from "../types";
 import type { NotesListOperationCore } from "./notes-list-operation-core";
 
 type SharedSourcesCore = Pick<
@@ -313,17 +314,31 @@ export async function refreshNotesListSharedSources(
   });
 }
 
+export function beginNotesListSourceSelection(
+  core: Pick<
+    NotesListOperationCore,
+    "getInputs" | "getState" | "setState" | "requests" | "sharedSourceSelection"
+  >,
+  source: NotesSourceSelection,
+): void {
+  const { contentEntityId } = core.getInputs();
+  core.sharedSourceSelection.readerChoice = { contentEntityId, source };
+  core.requests.notes.cancel();
+  core.requests.selectedSource.cancel();
+  if (core.getState().notesLoadState === "running")
+    core.setState({ notesLoadState: "pristine" });
+}
+
 /** Selects a shared source and loads its notes when no cache has them. */
 export async function selectNotesListSharedSource(
   core: Pick<NotesListOperationCore, LoadMember>,
   sharedResourceId: string,
 ): Promise<void> {
+  const selectedSource = { type: "sharedResource", sharedResourceId } as const;
+  beginNotesListSourceSelection(core, selectedSource);
   const signal = core.requests.selectedSource.start();
   core.setState({
-    selectedSource: {
-      type: "sharedResource",
-      sharedResourceId,
-    },
+    selectedSource,
     isSourceDropdownOpen: false,
     selectedSharedSourceNotesLoadState: "pristine",
     selectedSharedSourceNotesLoadError: null,
