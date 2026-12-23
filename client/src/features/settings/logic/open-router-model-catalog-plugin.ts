@@ -126,7 +126,6 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
     );
   }
 
-  /** Has the server read the list from OpenRouter again. */
   async refresh(): Promise<void> {
     await runCacheRead(this.requestRefresh({ onlyIfMissing: false }));
   }
