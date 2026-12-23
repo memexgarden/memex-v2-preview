@@ -44,6 +44,7 @@ export interface SearchFilterUpdatesContext extends Pick<
     | "pendingTimeRangeSearchTimeout"
     | "pendingWebDomainFilterSearchTimeout"
   >;
+  readonly clearSummarySelection: () => void;
   readonly loadContent: (options?: {
     reuseSearchSession?: boolean;
     performance?: SearchPerformanceTrigger;
@@ -109,6 +110,7 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
       resetSelectionView?: boolean;
     } = {},
   ): void => {
+    ctx.clearSummarySelection();
     if (options.resetSelectionView === true) {
       ctx.selection().setSelectionViewActive(false);
     }

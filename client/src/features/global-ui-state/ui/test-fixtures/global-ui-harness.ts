@@ -166,10 +166,10 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
 
   return {
     globalLogic,
-    bgModules,
     capturedErrors,
     logger,
     services,
+    bgModules,
     logicRpcTransport,
   };
 }
