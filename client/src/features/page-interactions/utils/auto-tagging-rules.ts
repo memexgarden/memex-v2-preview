@@ -20,10 +20,12 @@ export async function getAutoTaggingRules(
           catch: (error) => error,
         });
         return yield* Effect.tryPromise({
-          try: () =>
-            ctx.deps.storage.pageInteractions.getAutoTaggingRules({
+          try: (readSignal) => {
+            readSignal.throwIfAborted();
+            return ctx.deps.storage.pageInteractions.getAutoTaggingRules({
               user_id: userId,
-            }),
+            });
+          },
           catch: (error) => error,
         });
       }),
