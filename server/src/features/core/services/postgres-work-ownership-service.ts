@@ -19,6 +19,7 @@ const LOCK_SQL = {
     "select pg_try_advisory_lock_shared(hashtextextended($1, 0)) as acquired",
   exclusive: "select pg_try_advisory_lock(hashtextextended($1, 0)) as acquired",
 };
+const WAIT_SQL = "select pg_advisory_lock(hashtextextended($1, 0))";
 const UNLOCK_SQL = {
   shared: "select pg_advisory_unlock_shared(hashtextextended($1, 0))",
   exclusive: "select pg_advisory_unlock(hashtextextended($1, 0))",
@@ -33,6 +34,8 @@ const DEFAULT_IDLE_CLOSE_MS = 30_000;
 export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterface {
   private readonly held = new Map<string, HeldKey>();
   private readonly mutex = Semaphore.makeUnsafe(1);
+  // One waiting session at a time, however many items a stopping process holds.
+  private readonly waiting = Semaphore.makeUnsafe(1);
   private client: WorkOwnershipClient | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -80,6 +83,33 @@ export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterfa
         () => this.release(key),
       );
     });
+  }
+
+  waitUntilFree(key: string): Effect.Effect<void, unknown> {
+    // The shared session cannot wait: it would block every other lock.
+    const session = Effect.tryPromise({
+      try: () => this.deps.createClient(),
+      catch: (error) => error,
+    });
+    return this.waiting.withPermit(
+      Effect.acquireUseRelease(
+        session,
+        (client) =>
+          Effect.tryPromise({
+            try: async () => {
+              client.on("error", this.deps.onError);
+              await client.connect();
+              await client.query(WAIT_SQL, [key]);
+            },
+            catch: (error) => error,
+          }),
+        // Ending the session releases the lock and cancels a wait.
+        (client) =>
+          Effect.sync(() => {
+            void client.end().catch(this.deps.onError);
+          }),
+      ),
+    );
   }
 
   private acquire(

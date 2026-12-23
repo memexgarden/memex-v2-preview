@@ -24,6 +24,12 @@ class FakeLockDatabase {
           return { rows: [] };
         }
         const mode = sql.includes("shared") ? "shared" : "exclusive";
+        while (
+          !sql.includes("try") &&
+          [...this.sessions].some((other) => other !== locks && other.has(key))
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 1));
+        }
         const conflict = [...this.sessions].some((other) => {
           const heldMode = other === locks ? undefined : other.get(key);
           return (
@@ -83,6 +89,28 @@ describe("PostgresWorkOwnershipService", () => {
       acquired: true,
       result: "resumed",
     });
+  });
+
+  it("waits for the process that still holds the work", async () => {
+    const { createProcess } = setUp();
+    const gate = deferred();
+    const events: string[] = [];
+    const live = Effect.runPromise(
+      createProcess().hold(
+        "request",
+        Effect.promise(() => gate.promise),
+      ),
+    ).then(() => events.push("old process ended"));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const wait = Effect.runPromise(
+      createProcess().waitUntilFree("request"),
+    ).then(() => events.push("free"));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(events).toEqual([]);
+
+    gate.resolve();
+    await Promise.all([live, wait]);
+    expect(events).toEqual(["old process ended", "free"]);
   });
 
   it("frees the key after a failed resume", async () => {

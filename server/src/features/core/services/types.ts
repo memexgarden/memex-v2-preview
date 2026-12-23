@@ -24,6 +24,11 @@ export interface WorkOwnershipServiceInterface {
     key: string,
     work: Effect.Effect<A, E, R>,
   ): Effect.Effect<OwnedWorkResult<A>, unknown, R>;
+  /**
+   * Waits until no other process holds the key. During a deploy, recovery waits
+   * so for the process that is stopping. Read the item again afterwards.
+   */
+  waitUntilFree(key: string): Effect.Effect<void, unknown>;
 }
 
 export interface CloudFunctionServiceInterface {

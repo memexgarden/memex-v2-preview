@@ -407,7 +407,7 @@ Stability: stable in code.
 
 ## user-data-migration (client/src/features/user-data-migration)
 
-Surfaces: web route `/migrate` (`touchpoints/web/app-routes.tsx:1308`): steps "Sign in to Memex V1" (Firebase, "Continue with Google"/email "Continue") → "Choose your Memex account" ("Log in or sign up for Memex", "Sign in with a different account") → "Use the linked Memex account" → "Your migration is running" ("Continue to Memex") / "Migration unavailable" ("Try again"); dashboard banner while a migration is queued/running/finalizing ("Dismiss", "Contact support", `ui/banner.tsx`). Backend `self-serve-user-data-migration` (preflight/start/status), worker `run-user-data-migration-worker`; tables `user_data_migration_runs`, `user_data_migration_state`.
+Surfaces: web route `/migrate` (`touchpoints/web/app-routes.tsx:1308`): steps "Sign in to Memex V1" (Firebase, "Continue with Google"/email "Continue") → "Choose your Memex account" ("Log in or sign up for Memex", "Sign in with a different account") → "Use the linked Memex account" → "Your migration is running" ("Continue to Memex") / "Migration unavailable" ("Try again"); dashboard banner while a migration is queued/running/finalizing ("Dismiss", "Contact support", `ui/banner.tsx`). Backend `self-serve-user-data-migration` (preflight/start/status), worker runner `user-data-migration`; tables `user_data_migration_runs`, `user_data_migration_state`.
 Stability: stable (no behaviour changes in recent history).
 
 ### Workflow: migrate-v1-account

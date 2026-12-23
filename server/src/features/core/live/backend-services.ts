@@ -42,6 +42,7 @@ import {
 import {
   createAutoTaggingBackfillRunnerService,
   createMediaTranscriptionRunnerService,
+  createNamedEntityIndexingRunnerService,
   createPdfIngestionRunnerService,
   createSaveContentBulkImportRunnerService,
 } from "./create-worker-runner-services";
@@ -440,6 +441,7 @@ export function createBackendServices(options?: {
     autoTaggingBackfillRunner: createAutoTaggingBackfillRunnerService(),
     saveContentBulkImportRunner: createSaveContentBulkImportRunnerService(),
     mediaTranscriptionRunner: createMediaTranscriptionRunnerService(),
+    namedEntityIndexingRunner: createNamedEntityIndexingRunnerService(),
     providerRuntime: createProviderRuntimeService(),
     books: {
       searchOpenLibrary: async (params) =>

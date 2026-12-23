@@ -56,9 +56,8 @@ Use this file for backend code, edge functions, background workers, schema work,
   set.
 - The database calls nobody: no `pg_net`, no URLs or secrets in database
   settings. Application work starts in the Node code that causes it, in
-  that long-running process. Do not add new job queues, `pg_notify` wake-ups
-  or worker timers; the remaining ones in background workers are being
-  removed. Scheduled `pg_cron` jobs only run SQL.
+  that long-running process. Do not add job queues, `pg_notify` wake-ups or
+  worker timers. Scheduled `pg_cron` jobs only run SQL.
 
 ## Local Reset Workflow
 

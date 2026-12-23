@@ -25,8 +25,7 @@ export const backgroundWorkerFunctionNames: ReadonlySet<string> = new Set([
   "index-content",
   "process-pdf-embeddings",
   "process-twitter-mention",
-  "sweep-auto-tagging-backfill",
-  "sweep-pdf-embedding-jobs",
+  "resume-content-processing",
   "tiktok-enrich-content",
   "youtube-enrich-content",
 ]);

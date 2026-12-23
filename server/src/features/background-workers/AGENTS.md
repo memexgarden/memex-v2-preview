@@ -8,7 +8,7 @@ Worker runners are execution adapters. Keep them limited to:
 
 - payload validation and normalization
 - dependency composition
-- process lifecycle, polling, scheduling, and concurrency control
+- process lifecycle, scheduling, startup recovery and concurrency control
 - invoking a backend feature-logic entrypoint
 - process-level logging and outcome reporting
 
@@ -18,6 +18,17 @@ and SDK calls in feature services.
 
 Creating clients while composing runtime dependencies is allowed. Using those
 clients directly for feature work in a runner is not.
+
+## Direct work
+
+A runner gets each item by a direct call and runs it with `createDirectWork`
+(`core/utils/direct-work.ts`), which joins calls for the same item and limits
+how many run at once. It holds the item with `workOwnership.hold`; startup
+recovery uses `runIfFree`. Do not add claims, leases, `LISTEN` or polling. Only
+work that no call causes gets a schedule: X sync and the content body cleanup.
+
+With idle sleep, a direct call wakes the workers. Work that no call wakes them
+for needs a check in `self-hosting/runtime/core-idle-waker.ts`.
 
 ## Existing code
 

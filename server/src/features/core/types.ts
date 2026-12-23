@@ -106,6 +106,7 @@ import type {
   PageInteractionsObjectStorageInterface,
   PageInteractionsStorageInterface,
 } from "../page-interactions/storage/types";
+import type { NamedEntityIndexingRunnerServiceInterface } from "../named-entities/types";
 import type { SharingStorageInterface } from "../sharing/storage/types";
 import type { ElevenLabsCredentialStorageInterface } from "../transcription/storage/types";
 import type { ViewsStorageInterface } from "../views/storage/types";
@@ -188,6 +189,7 @@ export interface BackendServicesModules extends CoreServices {
   autoTaggingBackfillRunner: AutoTaggingBackfillRunnerServiceInterface;
   saveContentBulkImportRunner: SaveContentBulkImportRunnerServiceInterface;
   mediaTranscriptionRunner: MediaTranscriptionRunnerServiceInterface;
+  namedEntityIndexingRunner: NamedEntityIndexingRunnerServiceInterface;
   providerRuntime?: ProviderRuntimeServiceInterface;
 }
 
@@ -241,6 +243,8 @@ export interface BackendStorageModules {
   tagPicker: TagPickerStorage;
   aiChat: Pick<
     AIChatStorageInterface,
+    | "persistThreadState"
+    | "persistThreadMessages"
     | "getThreads"
     | "mapSearchResultsToThreadHistory"
     | "getReferencingThreadIds"

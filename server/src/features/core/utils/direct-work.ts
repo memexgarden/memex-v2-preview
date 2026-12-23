@@ -1,6 +1,6 @@
 import { Effect, Semaphore } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import type { BackgroundWorkerActivityReporter } from "../types";
+import { runBoundaryEffect } from "./boundary-effect";
+import type { BackgroundWorkerActivityReporter } from "../../background-workers/types";
 
 export class WorkerStoppingError extends Error {
   constructor() {

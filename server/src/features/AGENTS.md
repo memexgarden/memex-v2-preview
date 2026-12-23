@@ -92,12 +92,18 @@ concurrency limits and short retries inside the call. Do not add job queues,
 claims, leases, `pg_notify`/`LISTEN` wake-ups, sweeps or interval timers to
 this pipeline.
 
-Recovery after a deploy or crash runs once at process startup: the process that
-hosts `index-content` takes the session advisory lock
-`memex-resume:content-indexing` (granted once the previous instance's session
-has ended), then re-runs indexing for requests left in it and embeds chunks
-left `pending`. A failure that persists after the in-call retries marks the
-stage `failed` on the request; it is not retried later by a timer.
+The same rule holds for all background work: imports, PDFs, transcription,
+named entities, auto-tagging, chats and the v1 migration. The code that causes
+the work calls the worker with the exact item (`POST /run/<runner>`).
+
+While a process works on an item, it holds the item's key with the
+`workOwnership` service, which uses a Postgres session lock. Recovery runs once
+when a process starts. It continues unfinished items of the last 24 hours (v1
+migration: 7 days) whose key is free, so it never touches live work. For saves,
+the functions process does this in
+`content-processing/logic/content-processing-recovery-logic.ts`. A failure that
+persists after the in-call retries marks the item `failed`; the user can retry
+it, and no timer does.
 
 Callers that wait for a stage poll compact database status for that one
 request. Do not add a status cloud function just to wait for a stage.
