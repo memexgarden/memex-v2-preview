@@ -450,13 +450,15 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
         }
       }
 
-      for (
-        let attempt = 1;
-        attempt <= 5 && local && isTransientFunctionError(error);
-        attempt++
-      ) {
-        yield* Effect.sleep(300 * attempt);
-        ({ data, error } = yield* invoke());
+      if (local) {
+        for (
+          let attempt = 1;
+          attempt <= 5 && isTransientFunctionError(error);
+          attempt++
+        ) {
+          yield* Effect.sleep(300 * attempt);
+          ({ data, error } = yield* invoke());
+        }
       }
       if (error) return yield* Effect.fail(error);
       return data;

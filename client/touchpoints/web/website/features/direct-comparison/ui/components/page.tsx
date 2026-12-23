@@ -11,8 +11,8 @@ import { Button } from "@/features/core/ui/coss/button";
 import { secureLinkRel } from "@/features/core/utils/secure-link-rel";
 import { Fragment, useEffect, type CSSProperties, type FC } from "react";
 import Icon from "@/features/core/ui/components/icon";
-import { SEOMeta } from "../../../page-head/ui/seo";
-import { SHARED_OG_IMAGE_URLS } from "../../../../site-config";
+import { SEOMeta } from "@/features/core/ui/website-seo";
+import { SHARED_OG_IMAGE_URLS } from "@/features/core/utils/website/site-config";
 import {
   createDirectComparisonStructuredData,
   getDirectComparisonCanonicalUrl,

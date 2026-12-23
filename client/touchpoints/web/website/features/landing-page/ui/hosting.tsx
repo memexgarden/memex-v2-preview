@@ -1,4 +1,4 @@
-import { GITHUB_URL } from "../../../constants";
+import { GITHUB_URL } from "@/features/core/utils/website/links";
 import {
   CalendarIcon,
   ClockIcon,
@@ -6,7 +6,7 @@ import {
   CommentIcon,
 } from "@/features/icons/ui";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { useWebsiteDependencies } from "../../../website-dependencies";
+import { useWebsiteDependencies } from "@/features/core/ui/website-dependencies";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
 import {
   BOOK_CALL_URL,
