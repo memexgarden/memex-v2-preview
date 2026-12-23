@@ -161,14 +161,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
       }).pipe(
         Effect.mapError((error) => {
           this.submittedAt = undefined;
-          inputs.uiContext.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "Failed to import Kindle clippings",
-              errorClass: "yellow",
-            },
-          });
+          this.captureImportError(error, inputs.uiContext);
           const message =
             error instanceof Error
               ? error.message
@@ -182,6 +175,20 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
       ),
     );
   };
+
+  private captureImportError(
+    error: unknown,
+    { bgModules }: Pick<ExtUIContextType, "bgModules">,
+  ): void {
+    bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "Failed to import Kindle clippings",
+        errorClass: "yellow",
+      },
+    });
+  }
 
   private emitMessage(
     errorCategory: "green" | "yellow" | "red",

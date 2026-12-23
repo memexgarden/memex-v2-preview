@@ -171,6 +171,7 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     searchId: number;
   }): Effect.Effect<void> =>
     Effect.gen(function* () {
+      const pageSignal = ctx.getSignal();
       const signal = ctx.streams().getSearchSignal();
       if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId)
         return;
@@ -245,6 +246,7 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             if (
+              pageSignal.aborted ||
               signal.aborted ||
               params.searchId !== ctx.runtime.latestSearchId
             )

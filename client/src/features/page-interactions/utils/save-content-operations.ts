@@ -180,13 +180,7 @@ export function saveContentEntityBatch(
         });
         results.push({ ...item, entity });
       }
-      yield* publishSaveEvents({
-        ctx,
-        signal,
-        userId,
-        expectedUserId,
-        events,
-      });
+      yield* publishSaveEvents({ ctx, signal, userId, events });
       return {
         ...(result.bulkImport ? { bulkImport: result.bulkImport } : {}),
         results,

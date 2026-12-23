@@ -163,30 +163,34 @@ export class LoginCompleteOverlayLogic extends Logic<
           this.deps.browserWindow.close();
       }).pipe(
         Effect.tapError((error) =>
-          Effect.sync(() => {
-            this.deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "kindle-import:start-first-sync",
-                errorClass: "yellow",
-              },
-            });
-            if (displayMode !== "popup") {
-              toastManager.add({
-                title: "Could not start the first Kindle sync",
-                description: error instanceof Error ? error.message : undefined,
-                type: "error",
-              });
-            }
-            this.deps.services.logger.error(
-              "First Kindle sync could not be started",
-              { error },
-            );
-          }),
+          Effect.sync(() => this.reportFirstSyncFailure(error, displayMode)),
         ),
         Effect.uninterruptible,
       ),
     );
   };
+
+  private reportFirstSyncFailure(
+    error: unknown,
+    displayMode: KindleLoginCompleteOverlayProps["displayMode"],
+  ): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "kindle-import:start-first-sync",
+        errorClass: "yellow",
+      },
+    });
+    if (displayMode !== "popup") {
+      toastManager.add({
+        title: "Could not start the first Kindle sync",
+        description: error instanceof Error ? error.message : undefined,
+        type: "error",
+      });
+    }
+    this.deps.services.logger.error("First Kindle sync could not be started", {
+      error,
+    });
+  }
 }

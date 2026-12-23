@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { Logic } from "@app/common/features/core/logic/logic";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
   preloadAccountMenu,
@@ -10,8 +10,7 @@ import type {
   AccountMenuVariant,
   useUICapabilities,
 } from "@/features/core/live/ui/ui-capabilities";
-import type { KindleDashboardImportModule } from "@/features/kindle-import/types";
-import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { getDashboardLoadBenchmark } from "@/features/core/utils/dashboard-load-benchmark";
 import { preloadResultCardModulesInBackground } from "@/features/core/live/ui/lazy-ui-modules";
 import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
@@ -26,9 +25,12 @@ import {
 type KindleImportCapability = ReturnType<
   typeof useUICapabilities
 >["kindleImport"];
-type PreparedKindleDashboardImport = Awaited<
-  ReturnType<KindleDashboardImportModule["prepareDashboardImport"]>
->;
+
+function getImportErrorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : "Failed to save Kindle import.";
+}
 
 export interface DashboardBootInputs {
   props: DashboardInnerProps;
@@ -47,6 +49,8 @@ export interface DashboardBootState {
   hasCompletedFirstFrame: boolean;
   /** The entities of the Kindle import, shown in the search column. */
   kindleImportContentEntitySet: { key?: string; ids: string[] } | undefined;
+  kindleAuthIntentImportState: TaskState;
+  kindleAuthIntentImportError: string | null;
 }
 
 /**
@@ -72,6 +76,8 @@ export class DashboardBootLogic extends Logic<
         hasInstalledExtension: hasMemexExtensionInjection(),
         hasCompletedFirstFrame: false,
         kindleImportContentEntitySet: undefined,
+        kindleAuthIntentImportState: "pristine",
+        kindleAuthIntentImportError: null,
       },
     });
   }
@@ -257,155 +263,138 @@ export class DashboardBootLogic extends Logic<
       return;
     }
     this.hasStartedKindleImport = true;
-    const emit = (errorCategory: "red" | "yellow", message: string) => {
-      props.events.emitDetached({
-        type: "showError",
-        errorCategory,
-        message,
-      });
-    };
-    const markImportEntities = (
-      dashboardImport: KindleDashboardImportModule,
-      preparedImport: PreparedKindleDashboardImport,
-      params: {
-        state?: "saving" | "error";
-        error?: string;
-      },
-    ) => {
-      props.globalLogic.addContentEntitiesToCache(
-        dashboardImport.updateDashboardImportContentEntitySaveState({
-          contentEntitiesById: props.globalLogic.state.contentEntities,
-          importContentEntityIds: preparedImport.importContentEntityIds,
-          state: params.state,
-          error: params.error,
-        }),
-      );
-    };
-    void Effect.runPromise(
-      this.runKindleAuthIntentImport({
-        markImportEntities,
-        emit,
-      }),
+    void this.executeTask("kindleAuthIntentImport", () =>
+      this.kindleAuthIntentImportEffect(),
     );
   }
 
   /**
-   * Saves the Kindle import stored before the auth redirect, for the account
-   * that is signed in at the start.
+   * Saves the Kindle import stored before the auth redirect. Closing the
+   * dashboard stops the reads. A submitted save finishes and is recorded.
    */
-  private runKindleAuthIntentImport(ctx: {
-    markImportEntities: (
-      dashboardImport: KindleDashboardImportModule,
-      preparedImport: PreparedKindleDashboardImport,
-      params: { state?: "saving" | "error"; error?: string },
-    ) => void;
-    emit: (errorCategory: "red" | "yellow", message: string) => void;
-  }): Effect.Effect<void> {
-    const { props, kindleImport } = this.currentInputs;
-    const { markImportEntities, emit } = ctx;
+  private kindleAuthIntentImportEffect(): Effect.Effect<void, unknown> {
     const signal = this.signal;
-    const { bgModules, globalLogic } = props;
+    const { props, kindleImport } = this.currentInputs;
+    const { bgModules, events, globalLogic } = props;
     const importStateStorage = bgModules.kindleClippingsTool;
     const userId = globalLogic.state.user?.id;
+    // The import belongs to this account. Another account must not see it.
     const isSameAccount = () => globalLogic.state.user?.id === userId;
     const request = <A>(run: () => Promise<A>) =>
       Effect.tryPromise({ try: run, catch: (error) => error });
+    const attempt = <A>(run: () => A) =>
+      Effect.try({ try: run, catch: (error) => error });
+    const emitMessage = (errorCategory: "red" | "yellow", message: string) =>
+      events.emitDetached({ type: "showError", errorCategory, message });
     const capture = (error: unknown, context: string) =>
       bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
         options: { context, errorClass: "yellow" },
       });
-    let markFailed: ((message: string) => void) | undefined;
+    const reportFailure = (context: string) =>
+      Effect.tapError((error: unknown) =>
+        Effect.sync(() => {
+          capture(error, context);
+          // The import stopped between its steps, and the person must know it.
+          if (isSameAccount() || isAccountChangedError(error))
+            emitMessage("red", getImportErrorMessage(error));
+        }),
+      );
 
     return Effect.gen({ self: this }, function* () {
       const storedImport = yield* request(() =>
         importStateStorage.getLastImportState(),
-      );
-      if (!storedImport || signal.aborted) return;
-      // The import code loads only when an import runs.
+      ).pipe(reportFailure("Failed to read the stored Kindle import"));
+      if (!storedImport || signal.aborted || !isSameAccount()) return;
       const dashboardImport = yield* request(() =>
         kindleImport.loadDashboardImport(),
-      );
-      if (signal.aborted) return;
+      ).pipe(reportFailure("Failed to load the Kindle import"));
+      if (signal.aborted || !isSameAccount()) return;
       const preparedImport = yield* request(() =>
         dashboardImport.prepareDashboardImport(storedImport),
-      );
-      if (signal.aborted) return;
-      if (!isSameAccount())
-        return yield* Effect.fail(new AccountChangedError());
-      markFailed = (message) =>
-        markImportEntities(dashboardImport, preparedImport, {
-          state: "error",
-          error: message,
-        });
-      globalLogic.addContentEntitiesAndReferencesToCache({
-        entities: preparedImport.contentEntities,
-        referencesByContentEntityId: preparedImport.referencesByContentEntityId,
-      });
-      this.setState({
-        kindleImportContentEntitySet: {
-          key: preparedImport.key,
-          ids: preparedImport.displayContentEntityIds,
-        },
-      });
-      const skippedBooksMessage = dashboardImport.formatSkippedBooksMessage(
-        preparedImport.skippedBooks,
-      );
-      if (skippedBooksMessage) emit("yellow", skippedBooksMessage);
+      ).pipe(reportFailure("Failed to prepare the Kindle import"));
+      if (signal.aborted || !isSameAccount()) return;
 
-      yield* request(() =>
-        globalLogic.runWithTabBlocking(() =>
-          dashboardImport.savePreparedDashboardImport({
-            importData: preparedImport,
-            cloudFunctions: {
-              callFunction: (_name, input) =>
-                bgModules.pageInteractions.saveContentEntityBatch({
-                  ...input,
-                  expectedUserId: userId,
-                }),
-            },
-            contentLookup: {
-              getContentEntities: ({ contentIds }) =>
-                bgModules.pageInteractions.getContentEntities({ contentIds }),
-            },
+      const markImportEntities = (failure?: string) => {
+        if (!isSameAccount()) return;
+        globalLogic.addContentEntitiesToCache(
+          dashboardImport.updateDashboardImportContentEntitySaveState({
+            contentEntitiesById: globalLogic.state.contentEntities,
+            importContentEntityIds: preparedImport.importContentEntityIds,
+            ...(failure === undefined
+              ? {}
+              : { state: "error" as const, error: failure }),
           }),
+        );
+      };
+      const save = Effect.gen({ self: this }, function* () {
+        const skippedBooksMessage = yield* attempt(() => {
+          globalLogic.addContentEntitiesAndReferencesToCache({
+            entities: preparedImport.contentEntities,
+            referencesByContentEntityId:
+              preparedImport.referencesByContentEntityId,
+          });
+          return dashboardImport.formatSkippedBooksMessage(
+            preparedImport.skippedBooks,
+          );
+        });
+        this.setState({
+          kindleImportContentEntitySet: {
+            key: preparedImport.key,
+            ids: preparedImport.displayContentEntityIds,
+          },
+        });
+        if (skippedBooksMessage) emitMessage("yellow", skippedBooksMessage);
+        yield* request(() =>
+          globalLogic.runWithTabBlocking(() =>
+            dashboardImport.savePreparedDashboardImport({
+              importData: preparedImport,
+              cloudFunctions: {
+                callFunction: (_name, input) =>
+                  bgModules.pageInteractions.saveContentEntityBatch({
+                    ...input,
+                    expectedUserId: userId,
+                  }),
+              },
+              contentLookup: {
+                getContentEntities: ({ contentIds }) =>
+                  bgModules.pageInteractions.getContentEntities({ contentIds }),
+              },
+            }),
+          ),
+        );
+        yield* attempt(() => markImportEntities());
+        yield* request(() =>
+          importStateStorage.saveLastManualImportStartedAt(
+            storedImport.manualImportStartedAt ?? storedImport.savedAt,
+          ),
+        );
+      }).pipe(
+        reportFailure("Failed to save the Kindle import"),
+        Effect.tapError((error) =>
+          attempt(() => markImportEntities(getImportErrorMessage(error))),
         ),
       );
-      if (signal.aborted) return;
-      if (isSameAccount())
-        markImportEntities(dashboardImport, preparedImport, {});
-      yield* request(() =>
-        importStateStorage.saveLastManualImportStartedAt(
-          storedImport.manualImportStartedAt ?? storedImport.savedAt,
-        ),
-      );
-      yield* request(() => importStateStorage.deleteLastImportState()).pipe(
+      const clearStoredImport = request(() =>
+        importStateStorage.deleteLastImportState(),
+      ).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
             capture(error, "kindle-import:delete-saved-import-state");
-            if (signal.aborted) return;
-            emit(
-              "yellow",
-              "Kindle clippings were saved. The pending import could not be cleared.",
-            );
+            if (isSameAccount())
+              emitMessage(
+                "yellow",
+                "Kindle clippings were saved. The pending import could not be cleared.",
+              );
           }),
         ),
       );
-    }).pipe(
-      Effect.catchDefect((defect) => Effect.fail(defect)),
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          capture(error, "kindle-import:saved-clippings-import");
-          const message =
-            error instanceof Error
-              ? error.message
-              : "Failed to save Kindle import.";
-          if (!signal.aborted && isSameAccount()) markFailed?.(message);
-          emit("red", message);
-        }),
-      ),
-    );
+      yield* save.pipe(
+        Effect.andThen(clearStoredImport),
+        Effect.uninterruptible,
+      );
+    });
   }
 
   private watchExtensionInstall(): void {
