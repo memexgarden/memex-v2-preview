@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AddNoteToContentInput,
   AddNoteToContentOutput,
@@ -242,7 +243,7 @@ export interface PageInteractionsLogicInterface {
 export interface GetAgentReferenceContextLogicInterface {
   execute(
     input: GetAgentReferenceContextInput,
-  ): Promise<GetAgentReferenceContextOutput>;
+  ): Effect.Effect<GetAgentReferenceContextOutput, unknown>;
 }
 
 export type ContentEntityRow =
