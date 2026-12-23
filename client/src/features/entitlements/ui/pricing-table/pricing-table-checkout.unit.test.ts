@@ -27,10 +27,10 @@ async function openPricingTable(
         initialInputs: {
           checkoutNavigationMode,
           createCheckout: async ({ variantId }) => {
-            const { checkoutUrl } = await bgModules.entitlements.checkout({
-              variantId,
-            });
-            return { checkoutUrl };
+            const output = await bgModules.entitlements.checkout({ variantId });
+            return output.status === "payment_link"
+              ? { checkoutUrl: output.checkoutUrl }
+              : {};
           },
           waitForCheckoutSuccess: () => paid.promise,
           getEntitlements: () => bgModules.entitlements.getFreshEntitlements(),
@@ -45,7 +45,7 @@ async function openPricingTable(
         [
           first.user.id,
           JSON.stringify({
-            currentPlanId: "pro-monthly",
+            currentPlanId: "lifetime",
             updatedAt: Date.now(),
           }),
         ],
@@ -56,7 +56,7 @@ async function openPricingTable(
 }
 
 const selectPlan = (logic: PricingTableLogic) =>
-  logic.handlePlanSelect("pro-monthly" as never, { variantId: "variant-1" });
+  logic.handlePlanSelect("lifetime", { variantId: "variant-1" });
 
 it("opens the checkout in a new tab and waits for the paid plan", async () => {
   const { logic, storePaidPlan } = await openPricingTable("new-tab");
