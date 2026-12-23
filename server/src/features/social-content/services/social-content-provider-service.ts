@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
@@ -12,7 +12,6 @@ import {
 } from "../utils/provider-config";
 import {
   asRecord,
-  firstString,
   nextProviderCursor,
   normalizeJsonPayload,
   youtubeUrl,
@@ -42,7 +41,7 @@ import type {
 
 function mapHttpError(
   response: Response,
-  message: string,
+  operation: MemexSocialOperation,
 ): SocialContentProviderError {
   const retryAfter = Number(response.headers.get("retry-after") ?? "");
   const retryAfterSeconds =
@@ -57,7 +56,7 @@ function mapHttpError(
           : "provider_unavailable";
   return new SocialContentProviderError({
     code,
-    message,
+    message: `Social-content provider failed ${operation} (${response.status})`,
     retryAfterSeconds,
   });
 }
@@ -73,9 +72,7 @@ function unwrapProviderPayload(payload: unknown): unknown {
   if (envelope.success === false) {
     throw new SocialContentProviderError({
       code: "provider_unavailable",
-      message:
-        firstString(envelope, ["message", "error.message", "error"]) ??
-        "Social-content provider rejected the request",
+      message: "Social-content provider rejected the request",
     });
   }
   if (envelope.data != null) {
@@ -268,16 +265,11 @@ export class SocialContentProviderService implements SocialContentPlatformServic
         );
       }
 
+      // Let the boundary apply an already-aborted owner signal before fetch.
+      yield* Effect.yieldNow;
       return yield* Effect.acquireUseRelease(
-        Effect.sync(() => {
-          const controller = new AbortController();
-          const timeout = setTimeout(
-            () => controller.abort(),
-            this.deps.config.requestTimeoutMs,
-          );
-          return { controller, timeout };
-        }),
-        ({ controller }) =>
+        Effect.sync(() => new AbortController()),
+        (controller) =>
           Effect.gen({ self: this }, function* () {
             const response =
               this.deps.config.mode === "socialcrawl"
@@ -292,51 +284,30 @@ export class SocialContentProviderService implements SocialContentPlatformServic
                     controller.signal,
                     options,
                   );
+            if (!response.ok) {
+              return yield* Effect.fail(mapHttpError(response, operation));
+            }
             const body = yield* Effect.tryPromise({
               try: () => response.text(),
               catch: (error) => error,
             });
-            if (!response.ok) {
-              return yield* Effect.fail(
-                mapHttpError(
-                  response,
-                  `Social-content provider failed ${operation} (${response.status}): ${body.slice(0, 300)}`,
-                ),
-              );
-            }
-
-            const parsed = yield* Effect.try({
-              try: () => JSON.parse(body),
-              catch: (error) =>
-                new SocialContentProviderError({
+            return yield* Effect.try({
+              try: () => unwrapProviderPayload(JSON.parse(body)),
+              catch: (error) => {
+                if (error instanceof SocialContentProviderError) return error;
+                // JSON.parse can quote private response text in the cause.
+                if (error instanceof SyntaxError)
+                  error.message = "Invalid JSON";
+                return new SocialContentProviderError({
                   code: "invalid_response",
                   message: `Social-content provider returned invalid JSON for ${operation}`,
                   cause: error,
-                }),
-            });
-            return yield* Effect.try({
-              try: () => unwrapProviderPayload(parsed),
-              catch: (error) =>
-                error instanceof SocialContentProviderError
-                  ? error
-                  : new SocialContentProviderError({
-                      code: "invalid_response",
-                      message: `Social-content provider returned invalid JSON for ${operation}`,
-                      cause: error,
-                    }),
+                });
+              },
             });
           }).pipe(
             Effect.mapError((error) => {
-              if (error instanceof SocialContentProviderError) {
-                return error;
-              }
-              if (error instanceof Error && error.name === "AbortError") {
-                return new SocialContentProviderError({
-                  code: "provider_unavailable",
-                  message: `Social-content provider timed out after ${this.deps.config.requestTimeoutMs}ms`,
-                  cause: error,
-                });
-              }
+              if (error instanceof SocialContentProviderError) return error;
               return new SocialContentProviderError({
                 code: "provider_unavailable",
                 message: `Social-content provider request failed for ${operation}`,
@@ -344,7 +315,22 @@ export class SocialContentProviderService implements SocialContentPlatformServic
               });
             }),
           ),
-        ({ timeout }) => Effect.sync(() => clearTimeout(timeout)),
+        (controller, exit) =>
+          Effect.sync(() => {
+            // The fetch Effect finishes at headers. Its body can still be open.
+            if (Exit.isFailure(exit)) controller.abort();
+          }),
+      ).pipe(
+        Effect.timeout(this.deps.config.requestTimeoutMs),
+        Effect.mapError((error) =>
+          error instanceof SocialContentProviderError
+            ? error
+            : new SocialContentProviderError({
+                code: "provider_unavailable",
+                message: `Social-content provider timed out after ${this.deps.config.requestTimeoutMs}ms`,
+                cause: error,
+              }),
+        ),
       );
     });
   }

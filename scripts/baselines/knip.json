@@ -81,31 +81,6 @@
         "client/src/features/substack-import/ui/start-import-flow.ts": {}
       }
     },
-    "client/src/features/svg-renderer/services/svg-renderer-service.ts": {
-      "files": {
-        "client/src/features/svg-renderer/services/svg-renderer-service.ts": {}
-      }
-    },
-    "client/src/features/svg-renderer/services/types.ts": {
-      "files": {
-        "client/src/features/svg-renderer/services/types.ts": {}
-      }
-    },
-    "client/src/features/svg-renderer/types.ts": {
-      "files": {
-        "client/src/features/svg-renderer/types.ts": {}
-      }
-    },
-    "client/src/features/svg-renderer/ui/index.tsx": {
-      "files": {
-        "client/src/features/svg-renderer/ui/index.tsx": {}
-      }
-    },
-    "client/src/features/svg-renderer/ui/svg-renderer-logic.ts": {
-      "files": {
-        "client/src/features/svg-renderer/ui/svg-renderer-logic.ts": {}
-      }
-    },
     "client/src/features/user-data-migration/ui/banner.tsx": {
       "files": {
         "client/src/features/user-data-migration/ui/banner.tsx": {}

@@ -1,3 +1,11 @@
+import {
+  reportableFailure,
+  sendDetachedReport,
+} from "@app/common/features/error-handling/utils/failure-report";
+import {
+  diagnosticKey,
+  diagnosticText,
+} from "@app/common/features/core/errors/diagnostics";
 import type {
   LogFields,
   LoggerServiceInterface,
@@ -26,14 +34,27 @@ export class DiagnosticLoggerService implements LoggerServiceInterface {
 
   warn(message: string, fields?: LogFields): void {
     this.deps.consoleLogger.warn(message, fields);
-    this.deps.captureMessage(message);
+    sendDetachedReport(
+      () => this.deps.captureMessage(diagnosticText(message)),
+      this.reportFailure,
+    );
   }
 
   error(message: string, fields?: LogFields): void {
+    const failure = reportableFailure(fields?.error, message);
+    if (!failure) return;
     this.deps.consoleLogger.error(message, fields);
-    this.deps.captureError(fields?.error ?? new Error(message), {
-      context: message,
-      errorClass: "red",
-    });
+    sendDetachedReport(
+      () =>
+        this.deps.captureError(failure.error ?? new Error(message), {
+          context: diagnosticKey(message),
+          errorClass: "red",
+        }),
+      this.reportFailure,
+    );
   }
+
+  private reportFailure = (error: unknown): void => {
+    this.deps.consoleLogger.warn("Diagnostic delivery failed", { error });
+  };
 }

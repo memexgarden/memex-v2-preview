@@ -263,6 +263,7 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/auth/session.e2e.ts",
+            "testing/e2e/scenarios/auth/session-compatibility.e2e.ts",
             "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts"
           ]
         },

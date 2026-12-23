@@ -1,21 +1,19 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { BrowserClient } from "@sentry/browser";
-import type { UserDoc } from "@app/common/features/users/types";
+import { Effect } from "effect";
+import {
+  reportableFailure,
+  runDetachedReport,
+  sendDetachedReport,
+} from "@app/common/features/error-handling/utils/failure-report";
 import type { ErrorHandlingServiceInterface } from "./types";
-
-async function loadClient(): Promise<BrowserClient> {
-  const { createBackgroundSentryClient } =
-    await import("../utils/sentry-client");
-  return createBackgroundSentryClient();
-}
 
 type CaptureClient = Pick<BrowserClient, "captureException" | "captureMessage">;
 
 export class BackgroundSentryErrorHandlingService implements ErrorHandlingServiceInterface {
   private client?: CaptureClient;
-  private loading?: Promise<void>;
+  private loading = false;
   private pending: Array<(client: CaptureClient) => void> = [];
-  private user?: Pick<UserDoc, "id" | "email">;
   private readonly enabled =
     import.meta.env?.MODE === "production" &&
     Boolean(import.meta.env?.VITE_SENTRY_DSN);
@@ -24,36 +22,57 @@ export class BackgroundSentryErrorHandlingService implements ErrorHandlingServic
 
   private capture(send: (client: CaptureClient) => void): void {
     if (!this.enabled) return;
+    const capture = (client: CaptureClient) =>
+      sendDetachedReport(
+        () => send(client),
+        (error) =>
+          this.deps.logger.error("Background Sentry capture failed", { error }),
+      );
     if (this.client) {
-      send(this.client);
+      capture(this.client);
       return;
     }
 
     if (this.pending.length === 50) this.pending.shift();
-    this.pending.push(send);
-    this.loading ??= loadClient()
-      .then((client) => {
-        this.client = client;
-        for (const capture of this.pending.splice(0)) capture(client);
-      })
-      .catch((error) => {
-        this.loading = undefined;
+    this.pending.push(capture);
+    if (this.loading) return;
+    this.loading = true;
+    runDetachedReport(
+      Effect.gen({ self: this }, function* () {
+        const { createBackgroundSentryClient } = yield* Effect.tryPromise({
+          try: () => import("../utils/sentry-client"),
+          catch: (error) => error,
+        });
+        this.client = createBackgroundSentryClient();
+        for (const report of this.pending.splice(0)) report(this.client);
+      }),
+      (error) => {
+        this.loading = false;
         this.deps.logger.error("Failed to initialize background Sentry", {
           error,
         });
-      });
+      },
+    );
   }
 
   captureError: ErrorHandlingServiceInterface["captureError"] = (
     error,
     { context, errorClass },
   ) => {
+    const failure = reportableFailure(error, context);
+    if (!failure) return;
     const captureContext = {
-      user: this.user,
-      tags: { context, "error-class": errorClass },
+      tags: {
+        context,
+        "error-class": errorClass,
+        "failure-kind": failure.kind,
+      },
     };
     this.capture((client) =>
-      client.captureException(error, { captureContext }),
+      client.captureException(failure.error, {
+        originalException: failure.error,
+        captureContext,
+      }),
     );
   };
 
@@ -62,7 +81,6 @@ export class BackgroundSentryErrorHandlingService implements ErrorHandlingServic
     options,
   ) => {
     const captureContext = {
-      user: this.user,
       tags: options?.context ? { context: options.context } : undefined,
     };
     this.capture((client) =>
@@ -70,7 +88,5 @@ export class BackgroundSentryErrorHandlingService implements ErrorHandlingServic
     );
   };
 
-  setUser: ErrorHandlingServiceInterface["setUser"] = (user) => {
-    this.user = user ? { id: user.id, email: user.email } : undefined;
-  };
+  setUser: ErrorHandlingServiceInterface["setUser"] = () => {};
 }

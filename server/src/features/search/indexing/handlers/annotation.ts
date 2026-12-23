@@ -5,7 +5,8 @@ import {
   insertPendingEmbeddings,
 } from "../shared/embeddings";
 import { buildCanonicalChunkSpecsForIndexing } from "../shared/canonical-chunks";
-import { syncAndEmbedContentEntity } from "../../logic/content-entity-embedding-logic";
+import { syncAndEmbedContentEntityEffect } from "../../logic/content-entity-embedding-logic";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { splitAnnotationSections } from "../../extractors/shared/annotation";
 import { persistSelectorChunks } from "../shared/selector-chunks";
 import type { IndexingContext, IndexingHandler } from "../shared/types";
@@ -67,13 +68,15 @@ export const indexAnnotationContent: IndexingHandler = async (
   const canonicalChunkEmbeddings = persistedChunks.chunks;
   // Write the annotation's Qdrant points and drop points of removed chunks
   // in this call; embeddings below only add the dense vectors.
-  await syncAndEmbedContentEntity({
-    deps: context.deps,
-    entityId: context.row.id,
-    embedPendingChunks: false,
-    deleteStaleWhenEmpty: persistedChunks.hadPriorIndexRows,
-    errorLabel: "Annotation embedding error:",
-  });
+  await runBoundaryEffect(
+    syncAndEmbedContentEntityEffect({
+      deps: context.deps,
+      entityId: context.row.id,
+      embedPendingChunks: false,
+      deleteStaleWhenEmpty: persistedChunks.hadPriorIndexRows,
+      errorLabel: "Annotation embedding error:",
+    }),
+  );
   const embeddingErrors: unknown[] = [];
   if (!context.skipEmbeddingsRequested && context.supportsEmbeddings) {
     embeddingUpdated =

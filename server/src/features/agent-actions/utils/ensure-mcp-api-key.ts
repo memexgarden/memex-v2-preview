@@ -9,13 +9,10 @@ import type { UsersAccountLogic } from "~/features/users/types";
 
 export function ensureMcpApiKeyEffect(
   userId: string,
-  users: Pick<UsersAccountLogic, "getUser" | "updateUser">,
+  users: Pick<UsersAccountLogic, "getUserEffect" | "updateUser">,
 ): Effect.Effect<string, unknown> {
   return Effect.gen(function* () {
-    const user = yield* Effect.tryPromise({
-      try: () => users.getUser(userId),
-      catch: (error) => error,
-    });
+    const user = yield* users.getUserEffect(userId);
     const baseSettings = user?.settings ?? SETTINGS_CONFIG;
     const baseMcpServer =
       user?.settings?.mcpServer ?? SETTINGS_CONFIG.mcpServer;
@@ -47,7 +44,7 @@ export function ensureMcpApiKeyEffect(
 
 export function ensureMcpApiKey(
   userId: string,
-  users: Pick<UsersAccountLogic, "getUser" | "updateUser">,
+  users: Pick<UsersAccountLogic, "getUserEffect" | "updateUser">,
 ): Promise<string> {
   return runBoundaryEffect(ensureMcpApiKeyEffect(userId, users));
 }

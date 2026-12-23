@@ -9,7 +9,8 @@ import {
   buildEmbeddingGenerationIssue,
   insertPendingEmbeddings,
 } from "./embeddings";
-import { syncAndEmbedContentEntity } from "../../logic/content-entity-embedding-logic";
+import { syncAndEmbedContentEntityEffect } from "../../logic/content-entity-embedding-logic";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import {
   persistSelectorChunks,
   type PersistSelectorChunksResult,
@@ -216,19 +217,21 @@ export async function runStandardIndexingHandler(
       }
 
       const { embeddingUpdated: entityEmbeddingUpdated } =
-        await syncAndEmbedContentEntity({
-          deps: context.deps,
-          entityId: context.row.id,
-          billingUserId:
-            context.processingUserId ??
-            context.deps.userId ??
-            context.effectiveUserId,
-          embedPendingChunks: shouldQueueContentEmbeddingJobs,
-          deleteStaleWhenEmpty: persistedSelectorChunks?.hadPriorIndexRows,
-          batchSize: params.batchSize,
-          concurrency: params.concurrency,
-          errorLabel: params.embeddingErrorLabel,
-        });
+        await runBoundaryEffect(
+          syncAndEmbedContentEntityEffect({
+            deps: context.deps,
+            entityId: context.row.id,
+            billingUserId:
+              context.processingUserId ??
+              context.deps.userId ??
+              context.effectiveUserId,
+            embedPendingChunks: shouldQueueContentEmbeddingJobs,
+            deleteStaleWhenEmpty: persistedSelectorChunks?.hadPriorIndexRows,
+            batchSize: params.batchSize,
+            concurrency: params.concurrency,
+            errorLabel: params.embeddingErrorLabel,
+          }),
+        );
 
       return {
         ftsUpdated: false,
@@ -238,17 +241,19 @@ export async function runStandardIndexingHandler(
   }
 
   if (persistedSelectorChunks != null) {
-    await syncAndEmbedContentEntity({
-      deps: context.deps,
-      entityId: context.row.id,
-      billingUserId:
-        context.processingUserId ??
-        context.deps.userId ??
-        context.effectiveUserId,
-      embedPendingChunks: false,
-      deleteStaleWhenEmpty: persistedSelectorChunks.hadPriorIndexRows,
-      errorLabel: params.embeddingErrorLabel,
-    });
+    await runBoundaryEffect(
+      syncAndEmbedContentEntityEffect({
+        deps: context.deps,
+        entityId: context.row.id,
+        billingUserId:
+          context.processingUserId ??
+          context.deps.userId ??
+          context.effectiveUserId,
+        embedPendingChunks: false,
+        deleteStaleWhenEmpty: persistedSelectorChunks.hadPriorIndexRows,
+        errorLabel: params.embeddingErrorLabel,
+      }),
+    );
   }
 
   const skipEmbeddings = context.skipEmbedding;

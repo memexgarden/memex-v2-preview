@@ -112,10 +112,13 @@ export interface ContentEntityTags {
 }
 
 export interface PageInteractionsBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<PageInteractionsEvent> {
-  subscribeToContentProcessingRealtime(params: {
-    subscriptionId: string;
-    jobId: string;
-  }): Promise<void>;
+  subscribeToContentProcessingRealtime(
+    params: {
+      subscriptionId: string;
+      jobId: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<void>;
   unsubscribeFromContentProcessingRealtime(params: {
     subscriptionId: string;
   }): Promise<void>;
@@ -123,7 +126,10 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
    * Emits `contentEntitiesChanged` and `contentEntitiesResyncRequired` for
    * the signed-in user while any subscription is open.
    */
-  subscribeToContentChanges(params: { subscriptionId: string }): Promise<void>;
+  subscribeToContentChanges(
+    params: { subscriptionId: string },
+    options?: RpcCallOptions,
+  ): Promise<void>;
   unsubscribeFromContentChanges(params: {
     subscriptionId: string;
   }): Promise<void>;
@@ -245,10 +251,13 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   }): Promise<void>;
   indexAnnotation(params: { annotationContentId: string }): Promise<void>;
   deletePage(params: { pageId: string }): Promise<void>;
-  getPersonalPageStatus(params: {
-    externalId: string;
-    normalizedUrl: string;
-  }): Promise<
+  getPersonalPageStatus(
+    params: {
+      externalId: string;
+      normalizedUrl: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<
     | { page: ContentEntity; unsaved: false; noteCount: number }
     | { page: null; unsaved: true; noteCount: 0 }
   >;
@@ -322,7 +331,10 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     contentEntityId: string;
     createdAfter: string;
   }): Promise<string | null>;
-  getContentProcessingJobStatus(params: { jobId: string }): Promise<{
+  getContentProcessingJobStatus(
+    params: { jobId: string },
+    options?: RpcCallOptions,
+  ): Promise<{
     jobId: string;
     currentStage: string;
     overallStatus: "queued" | "running" | "completed" | "failed";
@@ -378,15 +390,18 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   /** Opens the page in a new tab with the in-page sidebar open on its notes. */
   openPageWithSidebar(params: { url: string }): Promise<void>;
   generateContentId(): Promise<string>;
-  getContentEntities(params: {
-    contentIds: string[];
-    includeHtml?: boolean;
-    includeTranscript?: boolean;
-    includeSelectors?: boolean;
-    publicNoteId?: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<ContentEntity[]>;
+  getContentEntities(
+    params: {
+      contentIds: string[];
+      includeHtml?: boolean;
+      includeTranscript?: boolean;
+      includeSelectors?: boolean;
+      publicNoteId?: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<ContentEntity[]>;
   getCurrentUserLibraryEntryIdForContentId(params: {
     contentEntityId: string;
   }): Promise<string | null>;

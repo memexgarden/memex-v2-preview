@@ -9,7 +9,10 @@ import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/back
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import { createPageInteractionsBackground } from "@/features/core/live/create-page-interactions-background";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
-import { AuthService } from "@/features/auth/services/auth-service";
+import { MemexAuthClientService } from "@/features/auth/services/memex-auth-client-service";
+import { attachMemexAuthClient } from "@/features/auth/utils/data-client-auth";
+import { createInstanceAuthRequest } from "@/features/auth/utils/instance-api";
+import type { MemexAuthSession } from "@/features/auth/types";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { ErrorHandlingBackgroundLogic } from "@/features/error-handling/logic/error-handling-background-logic";
@@ -183,20 +186,34 @@ async function setupShortsPage(
     getFunctionsUrl: () => API_URL,
     ...rpc,
   });
-  bgServices.auth = new (class extends AuthService {
-    override getCurrentUser = async () => ({
-      uid: account.userId,
-      isAnonymous: false,
-      email: null,
-      displayName: null,
-      photoURL: null,
-      created_at: account.createdAt,
-    });
-  })({
+  const storageKey = `shorts-owner-${dbSeq}`;
+  const session: MemexAuthSession = {
+    user: { id: account.userId, created_at: account.createdAt },
+    access_token: crypto.randomUUID(),
+    refresh_token: crypto.randomUUID(),
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    expires_in: 3600,
+    token_type: "bearer",
+  };
+  window.sessionStorage.setItem(storageKey, JSON.stringify(session));
+  onTestFinished(() => window.sessionStorage.removeItem(storageKey));
+  attachMemexAuthClient(
     db,
-    getPublishableKey: () => "local-anon-key",
-    getApiUrl: () => API_URL,
-  });
+    new MemexAuthClientService({
+      request: createInstanceAuthRequest({
+        getPublishableKey: () => "local-anon-key",
+        getApiUrl: () => API_URL,
+        fetch: postgrest.fetch,
+      }),
+      storageKey,
+      storage: window.sessionStorage,
+      detectSessionInUrl: false,
+      observeStorage: () => () => {},
+      reportError: (error) => {
+        throw error;
+      },
+    }),
+  );
 
   const saveRequests: Array<Record<string, unknown> | undefined> = [];
   let answerSave: () => Promise<unknown> = async () => RECEIPT;

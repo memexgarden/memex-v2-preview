@@ -212,12 +212,14 @@ export class ContentScriptPageInfoController {
         }
         const contentInfoFiber = yield* Effect.forkScoped(
           Effect.result(
-            tryAsync(() =>
-              this.deps.bgModules.pageInteractions.getPersonalPageStatus({
-                externalId,
-                normalizedUrl,
-              }),
-            ),
+            Effect.tryPromise({
+              try: (readSignal) =>
+                this.deps.bgModules.pageInteractions.getPersonalPageStatus(
+                  { externalId, normalizedUrl },
+                  { signal: readSignal },
+                ),
+              catch: (error) => error,
+            }),
           ),
           { startImmediately: true },
         );

@@ -1,9 +1,11 @@
+import { Effect, Result } from "effect";
 import { requireCurrentAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
   SaveContentBatchInput,
   SaveContentBatchOutput,
   SaveContentBatchResult,
   SaveContentInput,
+  SaveContentFunctionInput,
   SaveContentItemInput,
   SaveContentOutput,
   SaveContentReceiptInput,
@@ -17,6 +19,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type {
   CurrentWindowTabImportOutput,
+  PageInteractionsEvent,
   SaveContentForCurrentAccount,
   SavedContentEntityWithJob,
 } from "../logic/types";
@@ -25,93 +28,114 @@ import type { OperationContext } from "./operation-context";
 import { getCurrentWindowTabImportPreview } from "./page-actions";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
-import { enqueueFailedSaveRequest, getSaveErrorCode } from "./save-outbox";
+import {
+  enqueueFailedSaveRequest,
+  getSaveErrorCode,
+  publishSaveEvents,
+} from "./save-outbox";
+
+type SaveContext = Pick<OperationContext, "deps" | "events" | "getRunSignal">;
+
+// The background command owns dispatch and the outbox transfer, even if
+// the RPC caller disconnects. Only publication depends on the current run.
+function submitSave<Input extends SaveContentFunctionInput>(
+  ctx: SaveContext,
+  payload: Input,
+  options: {
+    expectedUserId?: string;
+    retryPayload?: SaveContentItemInput;
+  } = {},
+) {
+  return Effect.gen(function* () {
+    const { deps } = ctx;
+    const userId =
+      options.expectedUserId ??
+      (yield* Effect.tryPromise({
+        try: () => requireCurrentUserId(deps),
+        catch: (error) => error,
+      }));
+    const session = yield* Effect.tryPromise({
+      try: () => deps.services.auth.getCurrentSession({ userId }),
+      catch: (error) => error,
+    });
+    const accessToken = yield* Effect.try({
+      try: () => requireCurrentAccountAccessToken(session),
+      catch: (error) => error,
+    });
+    const reply = yield* Effect.result(
+      Effect.tryPromise({
+        try: () =>
+          deps.services.cloudFunctions.callFunction(
+            "save-content-entity",
+            payload,
+            { accessToken },
+          ),
+        catch: (error) => error,
+      }),
+    );
+    if (Result.isFailure(reply)) {
+      if (options.expectedUserId !== undefined) {
+        yield* Effect.tryPromise({
+          try: () => requireCurrentUserId(deps, userId),
+          catch: (error) => error,
+        });
+      }
+      yield* enqueueFailedSaveRequest(deps, {
+        payload: options.retryPayload ?? payload,
+        source: "items" in payload ? "batch-save" : "direct-save",
+        userId,
+        errorCode: getSaveErrorCode(reply.failure),
+      });
+      return yield* Effect.fail(reply.failure);
+    }
+    return { result: reply.success, userId };
+  });
+}
 
 export function saveContentEntity(
-  ctx: Pick<OperationContext, "deps" | "events">,
+  ctx: SaveContext,
   params: SaveContentReceiptInput,
 ): Promise<SaveContentReceiptOutput>;
 export function saveContentEntity(
-  ctx: Pick<OperationContext, "deps" | "events">,
+  ctx: SaveContext,
   params: SaveContentForCurrentAccount,
 ): Promise<SavedContentEntityWithJob>;
 export function saveContentEntity(
-  ctx: Pick<OperationContext, "deps" | "events">,
+  ctx: SaveContext,
   entity: ContentEntity,
 ): Promise<SavedContentEntityWithJob>;
 export function saveContentEntity(
-  ctx: Pick<OperationContext, "deps" | "events">,
+  ctx: SaveContext,
   input: SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
 ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput>;
-export async function saveContentEntity(
-  ctx: Pick<OperationContext, "deps" | "events">,
+export function saveContentEntity(
+  ctx: SaveContext,
   input: SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
 ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput> {
-  if (isSaveContentReceiptInput(input)) {
-    try {
-      return await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        input,
-      );
-    } catch (error) {
-      await enqueueFailedSaveRequest(ctx.deps, {
-        payload: input,
-        source: "direct-save",
-        errorCode: getSaveErrorCode(error),
+  const signal = ctx.getRunSignal();
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      if (isSaveContentReceiptInput(input)) {
+        return (yield* submitSave(ctx, input)).result;
+      }
+      const { expectedUserId, ...params }: SaveContentForCurrentAccount =
+        "data" in input ? input : ({ data: input } satisfies SaveContentInput);
+      const { result, userId } = yield* submitSave(ctx, params, {
+        expectedUserId,
       });
-      throw error;
-    }
-  }
-
-  const { expectedUserId, ...params }: SaveContentForCurrentAccount =
-    "data" in input ? input : ({ data: input } satisfies SaveContentInput);
-  const isPdfRectangle =
-    "type" in params.data &&
-    params.data.type === "selector" &&
-    params.data.selector_type === "image" &&
-    params.data.asset_type === "embedpdf_rectangle_region";
-  const owner = isPdfRectangle
-    ? await ctx.deps.services.auth.getCurrentUserWithAccessToken()
-    : null;
-  if (isPdfRectangle && !owner) {
-    throw new Error("User is not authenticated");
-  }
-  const accessToken =
-    expectedUserId === undefined
-      ? owner?.accessToken
-      : requireCurrentAccountAccessToken(
-          await ctx.deps.services.auth.getCurrentSession({
-            userId: expectedUserId,
-          }),
-        );
-  let result: SaveContentOutput;
-  try {
-    result = await ctx.deps.services.cloudFunctions.callFunction(
-      "save-content-entity",
-      params,
-      accessToken ? { accessToken } : undefined,
-    );
-  } catch (error) {
-    if (expectedUserId !== undefined) {
-      await requireCurrentUserId(ctx.deps, expectedUserId);
-    }
-    await enqueueFailedSaveRequest(ctx.deps, {
-      payload: params,
-      userId: expectedUserId ?? owner?.uid,
-      source: "direct-save",
-      errorCode: getSaveErrorCode(error),
-    });
-    throw error;
-  }
-  if (expectedUserId !== undefined) {
-    await requireCurrentUserId(ctx.deps, expectedUserId);
-  }
-  const entity = normalizeSaveContentOutputForClient(result);
-  ctx.events.emitDetached({
-    type: result.isNew ? "entityCreated" : "entityUpdated",
-    entity,
-  });
-  return entity;
+      const entity = normalizeSaveContentOutputForClient(result);
+      yield* publishSaveEvents({
+        ctx,
+        signal,
+        userId,
+        expectedUserId,
+        events: [
+          { type: result.isNew ? "entityCreated" : "entityUpdated", entity },
+        ],
+      });
+      return entity;
+    }),
+  );
 }
 
 function isSaveContentReceiptInput(
@@ -120,61 +144,43 @@ function isSaveContentReceiptInput(
   return "data" in input && input.responseMode === "receipt";
 }
 
-export async function saveContentEntityBatch(
+export function saveContentEntityBatch(
   ctx: OperationContext,
   params: SaveContentBatchInput,
 ): Promise<SaveContentBatchOutput> {
-  let result: SaveContentBatchOutput;
-  try {
-    result = await ctx.deps.services.cloudFunctions.callFunction(
-      "save-content-entity",
-      params,
-    );
-  } catch (error) {
-    await enqueueFailedSaveRequest(ctx.deps, {
-      payload: params,
-      source: "batch-save",
-      errorCode: getSaveErrorCode(error),
-    });
-    throw error;
-  }
-
-  const normalizedResults: SaveContentBatchOutput["results"] = [];
-  for (const [index, item] of result.results.entries()) {
-    if (!item.ok) {
-      const failedPayload = params.items[index];
-      if (failedPayload) {
-        await enqueueFailedSaveRequest(ctx.deps, {
-          payload: failedPayload,
-          source: "batch-save",
-          errorCode: item.errorCode,
+  const signal = ctx.getRunSignal();
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const { result, userId } = yield* submitSave(ctx, params);
+      const results: SaveContentBatchOutput["results"] = [];
+      const events: PageInteractionsEvent[] = [];
+      for (const [index, item] of result.results.entries()) {
+        if (!item.ok && params.items[index]) {
+          yield* enqueueFailedSaveRequest(ctx.deps, {
+            payload: params.items[index],
+            source: "batch-save",
+            userId,
+            errorCode: item.errorCode,
+          });
+        }
+        if (!item.ok || "queued" in item) {
+          results.push(item);
+          continue;
+        }
+        const entity = normalizeContentEntityForClient(item.entity);
+        events.push({
+          type: item.isNew ? "entityCreated" : "entityUpdated",
+          entity,
         });
+        results.push({ ...item, entity });
       }
-      normalizedResults.push(item);
-      continue;
-    }
-
-    if ("queued" in item) {
-      normalizedResults.push(item);
-      continue;
-    }
-
-    const entity = normalizeContentEntityForClient(item.entity);
-    ctx.events.emitDetached({
-      type: item.isNew ? "entityCreated" : "entityUpdated",
-      entity,
-    });
-
-    normalizedResults.push({
-      ...item,
-      entity,
-    });
-  }
-
-  return {
-    ...(result.bulkImport ? { bulkImport: result.bulkImport } : {}),
-    results: normalizedResults,
-  };
+      yield* publishSaveEvents({ ctx, signal, userId, events });
+      return {
+        ...(result.bulkImport ? { bulkImport: result.bulkImport } : {}),
+        results,
+      };
+    }),
+  );
 }
 
 export async function saveCurrentWindowTabs(
@@ -280,7 +286,7 @@ export async function saveSelectors(
   return result.results;
 }
 
-export async function saveAnnotationWithRelationships(
+export function saveAnnotationWithRelationships(
   ctx: OperationContext,
   params: {
     annotationId: string;
@@ -295,11 +301,6 @@ export async function saveAnnotationWithRelationships(
     waitForPersistence?: boolean;
   },
 ): Promise<SaveContentOutput | SaveContentReceiptOutput | void> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
   const shouldUseReceiptMode =
     !params.waitForPersistence && Boolean(params.unsavedReferences?.length);
   const basePayload = {
@@ -318,58 +319,24 @@ export async function saveAnnotationWithRelationships(
     sourceContentExternalId: params.sourceContentExternalId,
   } satisfies SaveContentInput;
 
-  try {
-    if (shouldUseReceiptMode) {
-      return await ctx.deps.services.cloudFunctions.callFunction(
-        "save-content-entity",
-        {
-          ...basePayload,
-          responseMode: "receipt",
-        },
-      );
-    }
-    const result = await ctx.deps.services.cloudFunctions.callFunction(
-      "save-content-entity",
-      basePayload,
-    );
-    return result;
-  } catch (error) {
-    await enqueueFailedSaveRequest(ctx.deps, {
-      payload: basePayload,
-      source: "direct-save",
-      errorCode: getSaveErrorCode(error),
-    });
-    throw error;
-  }
+  const payload = shouldUseReceiptMode
+    ? { ...basePayload, responseMode: "receipt" as const }
+    : basePayload;
+  return Effect.runPromise(
+    submitSave(ctx, payload, { retryPayload: basePayload }).pipe(
+      Effect.map(({ result }) => result),
+    ),
+  );
 }
 
-export async function createAnnotation(
+export function createAnnotation(
   ctx: OperationContext,
   annotation: Omit<AnnotationEntity, "created_at" | "updated_at">,
   targetContentId?: string,
 ) {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
-  const payload = { data: annotation } satisfies SaveContentInput;
-  try {
-    await ctx.deps.services.cloudFunctions.callFunction(
-      "save-content-entity",
-      payload,
-    );
-  } catch (error) {
-    await enqueueFailedSaveRequest(ctx.deps, {
-      payload,
-      source: "direct-save",
-      errorCode: getSaveErrorCode(error),
-    });
-    throw error;
-  }
-
-  return { id: annotation.id };
+  return Effect.runPromise(
+    Effect.as(submitSave(ctx, { data: annotation }), { id: annotation.id }),
+  );
 }
 
 export async function retryFailedUrlInboxEntry(

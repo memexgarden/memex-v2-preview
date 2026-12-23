@@ -1,15 +1,17 @@
-import { Effect } from "effect";
+import type { Effect } from "effect";
 import {
   readFieldErrors,
   type TaskFieldErrors,
 } from "@app/common/features/core/logic/logic";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
+import {
+  runTask,
+  TaskExitError,
+} from "@app/common/features/core/logic/logic-task";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 
-function runSaveWork<E>(
-  work: () => Promise<void> | Effect.Effect<void, E>,
-): Promise<void> {
-  const result = work();
-  return Effect.isEffect(result) ? Effect.runPromise(result) : result;
+interface SaveDeps {
+  services?: { logger: LoggerServiceInterface };
 }
 
 interface KeyedSavesState {
@@ -41,7 +43,7 @@ export const PAGE_SAVE_SKIPPED =
  * `executeTask` does not fit a list: it ignores a second call while the first
  * runs, and its one state makes each control of the page wait.
  */
-export class KeyedSavesPlugin extends LogicPlugin<object, KeyedSavesState> {
+export class KeyedSavesPlugin extends LogicPlugin<SaveDeps, KeyedSavesState> {
   // `setState` does nothing while the owner is closed, but a save can end
   // then. This copy keeps the result, and `onInitialize` shows it again, so
   // a restart has no key that stays pending.
@@ -49,8 +51,8 @@ export class KeyedSavesPlugin extends LogicPlugin<object, KeyedSavesState> {
   private readonly lastByKey = new Map<string, Promise<boolean>>();
   private page: Promise<unknown> | null = null;
 
-  constructor() {
-    super({ deps: {}, initialState: EMPTY });
+  constructor(deps: SaveDeps = {}) {
+    super({ deps, initialState: EMPTY });
   }
 
   protected override async onInitialize(): Promise<void> {
@@ -68,8 +70,9 @@ export class KeyedSavesPlugin extends LogicPlugin<object, KeyedSavesState> {
   ): Promise<boolean> {
     const waitsFor = this.lastByKey.get(key);
     const page = this.page;
-    const { [key]: _error, ...errorsByKey } = this.saved.errorsByKey;
-    const { [key]: _fields, ...fieldErrorsByKey } = this.saved.fieldErrorsByKey;
+    const { [key]: previousError, ...errorsByKey } = this.saved.errorsByKey;
+    const { [key]: previousFields, ...fieldErrorsByKey } =
+      this.saved.fieldErrorsByKey;
     this.write({ errorsByKey, fieldErrorsByKey });
     this.count(key, 1);
     // With nothing to wait for, `work` starts in this call, so that its
@@ -81,22 +84,31 @@ export class KeyedSavesPlugin extends LogicPlugin<object, KeyedSavesState> {
       if (page) {
         await page;
       }
-      try {
-        await runSaveWork(work);
+      const outcome = await runTask({
+        task: work,
+        deps: this.deps,
+        name: "save",
+      });
+      if (outcome.kind === "success") {
         return true;
-      } catch (error) {
-        const fields = readFieldErrors(error);
-        this.write({
-          errorsByKey: {
-            ...this.saved.errorsByKey,
-            [key]: error instanceof Error ? error.message : String(error),
-          },
-          ...(fields && {
-            fieldErrorsByKey: { ...this.saved.fieldErrorsByKey, [key]: fields },
-          }),
-        });
-        return false;
       }
+      const message =
+        outcome.kind === "interrupted" ? previousError : outcome.message;
+      const fields =
+        outcome.kind === "interrupted"
+          ? previousFields
+          : outcome.kind === "error"
+            ? readFieldErrors(outcome.error)
+            : null;
+      this.write({
+        ...(message !== undefined && {
+          errorsByKey: { ...this.saved.errorsByKey, [key]: message },
+        }),
+        ...(fields && {
+          fieldErrorsByKey: { ...this.saved.fieldErrorsByKey, [key]: fields },
+        }),
+      });
+      return false;
     })().finally(() => this.count(key, -1));
     this.lastByKey.set(key, done);
     return done;
@@ -119,7 +131,17 @@ export class KeyedSavesPlugin extends LogicPlugin<object, KeyedSavesState> {
         if (saved.includes(false)) {
           throw new Error(PAGE_SAVE_SKIPPED);
         }
-        await runSaveWork(work);
+        const outcome = await runTask({
+          task: work,
+          deps: this.deps,
+          name: "savePage",
+        });
+        if (outcome.kind === "error") {
+          throw outcome.error;
+        }
+        if (outcome.kind !== "success") {
+          throw new TaskExitError(outcome);
+        }
       },
     );
     const page = run.catch(() => undefined);
