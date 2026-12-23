@@ -4,6 +4,7 @@ import type {
   CommonJson,
 } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestOrDieEffect } from "../../core/storage/backend-read-query";
 
 type RequestTable =
   CommonDatabase["public"]["Tables"]["content_processing_requests"];
@@ -133,8 +134,9 @@ export class MemexV1MigrationProgressStorage {
           .order("id")
           .limit(500);
         if (afterId) query = query.gt("id", afterId);
-        const { data, error } = yield* Effect.promise(() => query);
-        if (error) throw error;
+        const data = yield* readPostgrestOrDieEffect((signal) =>
+          query.abortSignal(signal),
+        );
         rows.push(...data);
         // The worker keeps the newest request of an item, by creation order.
         if (data.length < 500)

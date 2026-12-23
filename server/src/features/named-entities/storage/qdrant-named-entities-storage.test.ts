@@ -1,8 +1,19 @@
 import { describe, expect, test } from "vitest";
+import {
+  createExternalHttpReplay,
+  type ExternalHttpCapture,
+} from "../../core/tests/external-http-replay";
+import collectionRace from "./test-fixtures/qdrant-collection-race.json";
 import { QdrantNamedEntitiesStorage } from "./qdrant-named-entities-storage";
 
 type Reply = { status?: number; body: unknown };
 type Request = { method: string; path: string; body?: any };
+
+const activeShard = {
+  shard_count: 1,
+  local_shards: [{ shard_id: 0, state: "Active" }],
+  remote_shards: [],
+};
 
 /** A Qdrant server that already holds the collection with every index. */
 function createStorage(params: {
@@ -40,9 +51,11 @@ function createStorage(params: {
           result:
             request.path === "/exists"
               ? { exists: params.exists ?? true }
-              : request.method === "GET"
-                ? collection
-                : {},
+              : request.path === "/cluster"
+                ? activeShard
+                : request.method === "GET"
+                  ? collection
+                  : {},
         },
       };
       return Response.json(reply.body, { status: reply.status ?? 200 });
@@ -100,7 +113,11 @@ describe("collection setup", () => {
   test("changes nothing in a complete collection", async () => {
     const { storage, requests } = createStorage({});
     await storage.ensureCollection();
-    expect(requests.map(({ method }) => method)).toEqual(["GET", "GET"]);
+    expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "GET /exists",
+      "GET /cluster",
+      "GET ",
+    ]);
   });
 
   test("rebuilds an index that is in the wrong memory", async () => {
@@ -116,7 +133,7 @@ describe("collection setup", () => {
       },
     });
     await storage.ensureCollection();
-    expect(requests.slice(2)).toEqual([
+    expect(requests.slice(3)).toEqual([
       { method: "DELETE", path: "/index/kind?wait=true" },
       {
         method: "PUT",
@@ -124,6 +141,76 @@ describe("collection setup", () => {
         body: { field_name: "kind", field_schema: "keyword" },
       },
     ]);
+  });
+
+  test("uses the collection that another process created first", async () => {
+    // The caller that lost the creation, recorded from Qdrant 1.20.2.
+    const replay = createExternalHttpReplay(
+      collectionRace as ExternalHttpCapture[],
+    );
+    const storage = new QdrantNamedEntitiesStorage({
+      endpoint: "http://127.0.0.1:7683",
+      apiKey: "secret",
+      collection: "named_entity_aliases",
+      memoryMode: "",
+      fetchImpl: replay.fetch,
+    });
+    await storage.ensureCollection();
+    await storage.upsertAliases([
+      {
+        id: "0b7e5c1e-6a3e-4a53-9d0b-1f0c4b1f7a01",
+        namedEntityId: "5d2f0c9a-2f4b-4a0e-8a53-7c0f5e0d9b02",
+        alias: "Qdrant",
+        normalizedAlias: "",
+        kind: "organization",
+        extractionCertainty: "certain",
+        isPrimary: true,
+      },
+    ]);
+    expect(await storage.countPoints()).toBe(1);
+    replay.assertExhausted();
+  });
+
+  test.each([
+    ["a creation error other than a conflict", 500, "PUT ", {}],
+    [
+      "a conflict of a later request",
+      409,
+      "PUT /index?wait=true",
+      { payload_schema: {} },
+    ],
+  ])("reports %s", async (_name, status, failed, collection) => {
+    const { storage, requests } = createStorage({
+      exists: false,
+      collection,
+      reply: ({ method, path }) =>
+        `${method} ${path}` === failed
+          ? { status, body: { status: { error: "refused" } } }
+          : undefined,
+    });
+    await expect(storage.ensureCollection()).rejects.toThrow(
+      `failed (${status}): refused`,
+    );
+    const last = requests.at(-1)!;
+    expect(`${last.method} ${last.path}`).toBe(failed);
+  });
+
+  test("ends a request after its time limit", async () => {
+    const signals: AbortSignal[] = [];
+    const storage = new QdrantNamedEntitiesStorage({
+      endpoint: "http://qdrant.test",
+      collection: "aliases",
+      memoryMode: "",
+      timeoutMs: 5,
+      fetchImpl: (_url, init) => {
+        signals.push(init!.signal!);
+        return new Promise(() => {});
+      },
+    });
+    await expect(storage.countPoints()).rejects.toThrow(
+      "Qdrant named-entities request GET /collections/aliases/exists failed: This operation was aborted",
+    );
+    expect(signals.map(({ aborted }) => aborted)).toEqual([true]);
   });
 
   test("refuses an unknown memory mode", async () => {
