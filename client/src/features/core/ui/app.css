@@ -37,7 +37,7 @@
 @source not "./registry/sortable/sortable-list.tsx";
 @source not "./vendor/shadcn/{card,chart}.tsx";
 
-/* Standalone routes and the hero shared by marketing and invite pages. */
+/* Standalone routes. */
 @source not "../../../../touchpoints/web/website/features/get-started/ui";
 
 /* Keep theme variables used by utilities compiled against @reference. */
