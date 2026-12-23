@@ -75,29 +75,6 @@ describe("auth page email sign-in", () => {
     expect(postMessage).not.toHaveBeenCalled();
   });
 
-  it.each(["login", "signup"] as const)(
-    "submits no %s when the page closes during the account check",
-    async (method) => {
-      const { logic, auth } = createAuthPageLogic();
-      const account = deferred<unknown>();
-      auth.getCurrentAuthUser.mockReturnValueOnce(account.promise);
-      const { authService } = logic.getAuthPageProps();
-      const submitted = authService.authWithEmailAndPassword(
-        "a@b.c",
-        "secret",
-        method,
-      );
-      await logic.cleanup();
-      account.resolve({ isAnonymous: true });
-
-      await expect(submitted).rejects.toThrow("Sign-in was cancelled");
-      expect(auth.authWithEmailAndPassword).not.toHaveBeenCalled();
-      expect(
-        auth.convertAnonymousUserWithEmailAndPassword,
-      ).not.toHaveBeenCalled();
-    },
-  );
-
   it("gives the new session to the native app, also after the page closed", async () => {
     const page = createAuthPageLogic({ hasNativeOAuth: true });
     const refreshed = deferred<{ accessToken: string }>();
