@@ -8,6 +8,7 @@ import type { TagPickerBackgroundRemoteInterface } from "@/features/tag-picker/t
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 
 interface TagsGlobalLogicPluginGlobalState {
+  user?: { id: string } | null;
   currentContentEntity?: string;
   contentEntities: Record<string, ContentEntity>;
 }
