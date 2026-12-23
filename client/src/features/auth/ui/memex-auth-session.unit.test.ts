@@ -148,6 +148,17 @@ describe("AuthGlobalPlugin session lifecycle", () => {
     expect(JSON.stringify(reports)).not.toContain(timeout.message);
   });
 
+  it("finishes on an account event before the old read rejects", async () => {
+    const { logger, plugin, startRun } = setupPlugin();
+    const { initP, listener, read } = await startRun();
+    listener(localUser);
+    await initP;
+    read.reject(new Error("Obsolete session read"));
+    await Promise.allSettled([read.promise]);
+    expect(plugin.state).toEqual(state("success", localUser));
+    expect(logger.entries).toEqual([]);
+  });
+
   it.each([
     { label: "resolution after sign-out", next: null, ok: true },
     { label: "resolution after user change", next: prodUser, ok: true },

@@ -1,5 +1,5 @@
-import { Logic } from "@app/common/features/core/logic/logic";
 import { Effect } from "effect";
+import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { LegacyMigrationAuthSession } from "../types";
@@ -44,10 +44,6 @@ function normalizeError(error: unknown): string {
       .replace(/\s*\(auth\/[\w-]+\)\.?$/i, "");
   }
   return "Something went wrong. Please try again.";
-}
-
-function fromPromise<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: work, catch: (error) => error });
 }
 
 function getStatusResult(
@@ -97,39 +93,52 @@ export class MigrationWizardLogic extends Logic<
     await this.bootstrap();
   }
 
-  private async bootstrap(): Promise<void> {
+  private bootstrap(): Promise<void> {
     const signal = this.signal;
-    await this.executeTask("transition", () => this.bootstrapEffect(signal));
+    return this.executeTask("transition", () => this.bootstrapEffect(signal));
   }
 
-  private bootstrapEffect(signal: AbortSignal): Effect.Effect<void, Error> {
-    const { auth } = this.deps.bgModules;
+  private bootstrapEffect(signal: AbortSignal): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      yield* fromPromise(() => auth.waitForSync()).pipe(Effect.ignore);
-      if (yield* fromPromise(() => auth.getCurrentAuthUser())) {
-        const existingStatus = yield* fromPromise(() =>
-          this.readStatus(signal),
-        );
+      yield* Effect.tryPromise({
+        try: () => this.deps.bgModules.auth.waitForSync(),
+        catch: () => undefined,
+      }).pipe(Effect.catch(() => Effect.void));
+      if (signal.aborted) return;
+      const v2User = yield* Effect.tryPromise({
+        try: () => this.deps.bgModules.auth.getCurrentAuthUser(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      if (v2User) {
+        const existingStatus = yield* this.readStatusEffect(signal);
+        if (signal.aborted) return;
         // A failed run continues from its saved position when it starts again.
         if (existingStatus && existingStatus.status !== "failed") {
-          return yield* fromPromise(() => this.navigateToProduct(signal));
+          yield* this.navigateToProductEffect(signal);
+          return;
         }
         if (!existingStatus) clearV1MigrationStarted();
       }
 
-      const legacyAuth = yield* fromPromise(() => this.getLegacyAuthSession());
-      if (legacyAuth.hasUser()) {
-        return yield* fromPromise(() => this.handleVerifiedV1Session(signal));
+      const auth = yield* this.getLegacyAuthSessionEffect();
+      if (signal.aborted) return;
+      const hasV1User = yield* Effect.try({
+        try: () => auth.hasUser(),
+        catch: (error) => error,
+      });
+      if (hasV1User) {
+        yield* this.handleVerifiedV1SessionEffect(signal);
+        return;
       }
       this.setState({ step: "v1-auth" });
     }).pipe(
-      Effect.catch((error) =>
-        Effect.suspend(() => {
-          this.setState({ step: "error" });
-          this.captureTransitionError(error);
-          return Effect.fail(new Error(normalizeError(error)));
-        }),
-      ),
+      Effect.catch((error) => {
+        if (signal.aborted) return Effect.void;
+        this.setState({ step: "error" });
+        this.captureTransitionError(error);
+        return Effect.fail(new Error(normalizeError(error)));
+      }),
     );
   }
 
@@ -147,196 +156,308 @@ export class MigrationWizardLogic extends Logic<
   setEmail = (email: string): void => this.setState({ email });
   setPassword = (password: string): void => this.setState({ password });
 
-  private async getLegacyAuthSession(): Promise<LegacyMigrationAuthSession> {
-    if (this.legacyAuthSession) {
-      return this.legacyAuthSession;
-    }
-
-    const session = await this.deps.services.legacyMigrationAuth.openSession();
-    this.legacyAuthSession = session;
-    return session;
+  private getLegacyAuthSessionEffect(): Effect.Effect<
+    LegacyMigrationAuthSession,
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      if (this.legacyAuthSession) {
+        return this.legacyAuthSession;
+      }
+      const session = yield* Effect.tryPromise({
+        try: () => this.deps.services.legacyMigrationAuth.openSession(),
+        catch: (error) => error,
+      });
+      this.legacyAuthSession = session;
+      return session;
+    });
   }
 
-  signInV1WithEmail = async (): Promise<void> => {
+  signInV1WithEmail = (): Promise<void> => {
     if (!this.state.email.trim() || !this.state.password) {
       this.setState({
         transitionError: "Enter the email and password for your V1 account.",
       });
-      return;
+      return Promise.resolve();
     }
     const signal = this.signal;
-    await this.executeTask("transition", async () => {
+    const email = this.state.email.trim();
+    const password = this.state.password;
+    return this.executeTask("transition", () =>
+      this.signInV1WithEmailEffect({ email, password, signal }),
+    );
+  };
+
+  private signInV1WithEmailEffect({
+    email,
+    password,
+    signal,
+  }: {
+    email: string;
+    password: string;
+    signal: AbortSignal;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
       this.setState({ step: "v1-checking" });
-      try {
-        const auth = await this.getLegacyAuthSession();
-        await auth.signInWithEmail({
-          email: this.state.email.trim(),
-          password: this.state.password,
-        });
-        if (signal.aborted) return;
-        await this.handleVerifiedV1Session(signal);
-      } catch (error) {
-        if (signal.aborted) return;
-        this.setState({
-          step: "v1-auth",
-        });
-        this.captureTransitionError(error);
-        throw new Error(normalizeError(error));
-      }
-    });
-  };
-
-  signInV1WithGoogle = async (): Promise<void> => {
-    const signal = this.signal;
-    await this.executeTask("transition", async () => {
-      this.setState({ step: "v1-checking" });
-      try {
-        const auth = await this.getLegacyAuthSession();
-        await auth.signInWithGoogle();
-        if (signal.aborted) return;
-        await this.handleVerifiedV1Session(signal);
-      } catch (error) {
-        if (signal.aborted) return;
-        this.setState({
-          step: "v1-auth",
-        });
-        this.captureTransitionError(error);
-        throw new Error(normalizeError(error));
-      }
-    });
-  };
-
-  private async getFirebaseIdToken(): Promise<string> {
-    const auth = await this.getLegacyAuthSession();
-    return auth.getIdToken();
-  }
-
-  private async handleVerifiedV1Session(signal: AbortSignal): Promise<void> {
-    this.setState({ step: "v1-checking", transitionError: null });
-    const auth = await this.getLegacyAuthSession();
-    if (signal.aborted) return;
-    const firebaseIdToken = await auth.getIdToken();
-    if (signal.aborted) return;
-    const result = await this.deps.bgModules.auth.preflightSelfServeMigration({
-      firebaseIdToken,
-    });
-    if (signal.aborted) return;
-    if (!("preflight" in result)) {
-      throw new Error("V1 account verification returned an invalid result.");
-    }
-
-    this.setState({ v1Preflight: result.preflight });
-    const v2User = await this.deps.bgModules.auth.getCurrentAuthUser();
-    if (signal.aborted) return;
-    if (!v2User) {
-      this.setState({ step: "v2-auth" });
-      return;
-    }
-    await this.startMigration(signal);
-  }
-
-  handleV2AuthSuccess = async (): Promise<void> => {
-    const signal = this.signal;
-    await this.executeTask("transition", async () => {
-      this.setState({ step: "starting" });
-      try {
-        await this.deps.bgModules.auth.hydrateCurrentUserProfile();
-        await this.startMigration(signal);
-      } catch (error) {
-        this.setState({
-          step: "error",
-        });
-        this.captureTransitionError(error);
-        throw new Error(normalizeError(error));
-      }
-    });
-  };
-
-  private async startMigration(signal: AbortSignal): Promise<void> {
-    this.setState({ step: "starting", transitionError: null });
-    const firebaseIdToken = await this.getFirebaseIdToken();
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the start of the migration is a write for the user, so it finishes after the wizard closes.
-    const result = await this.deps.bgModules.auth.startSelfServeMigration({
-      firebaseIdToken,
-    });
-    if (!("status" in result)) {
-      throw new Error("Migration start returned an invalid result.");
-    }
-    if (result.conflict === "legacy_already_linked") {
+      const auth = yield* this.getLegacyAuthSessionEffect();
+      yield* Effect.tryPromise({
+        try: () => auth.signInWithEmail({ email, password }),
+        catch: (error) => error,
+      });
       if (signal.aborted) return;
-      this.setState({ step: "v2-correction", migrationStatus: null });
-      return;
-    }
-    if (result.conflict === "destination_already_linked") {
-      if (signal.aborted) return;
-      await this.navigateToProduct(signal);
-      return;
-    }
-    if (!result.status) {
-      throw new Error("Migration start did not return a migration run.");
-    }
-    markV1MigrationStarted(result.status);
-    if (signal.aborted) return;
-    this.setState({ step: "confirmation", migrationStatus: result.status });
+      yield* this.handleVerifiedV1SessionEffect(signal);
+    }).pipe(
+      Effect.catch((error) => {
+        if (signal.aborted) return Effect.void;
+        this.setState({ step: "v1-auth" });
+        this.captureTransitionError(error);
+        return Effect.fail(new Error(normalizeError(error)));
+      }),
+    );
   }
 
-  signOutWrongV2Account = async (): Promise<void> => {
-    await this.executeTask("transition", async () => {
-      this.setState({ step: "starting" });
-      try {
-        await this.deps.bgModules.auth.signOut();
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the last step of the sign-out, so it runs after the wizard closes.
-        this.deps.globalLogic.clearWebsiteAuthentication();
-        this.setState({ step: "v2-auth" });
-      } catch (error) {
-        this.setState({
-          step: "v2-correction",
-        });
-        this.captureTransitionError(error);
-        throw new Error(normalizeError(error));
-      }
-    });
+  signInV1WithGoogle = (): Promise<void> => {
+    const signal = this.signal;
+    return this.executeTask("transition", () =>
+      this.signInV1WithGoogleEffect(signal),
+    );
   };
 
-  private async readStatus(
+  private signInV1WithGoogleEffect(
     signal: AbortSignal,
-  ): Promise<SelfServeMigrationStatus | null> {
-    const result = await this.deps.bgModules.auth.getSelfServeMigrationStatus();
-    if (signal.aborted) return null;
-    const status = getStatusResult(result);
-    if (status) {
-      markV1MigrationStarted(status);
-    } else {
-      clearV1MigrationStarted();
-    }
-    return status;
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.setState({ step: "v1-checking" });
+      const auth = yield* this.getLegacyAuthSessionEffect();
+      yield* Effect.tryPromise({
+        try: () => auth.signInWithGoogle(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      yield* this.handleVerifiedV1SessionEffect(signal);
+    }).pipe(
+      Effect.catch((error) => {
+        if (signal.aborted) return Effect.void;
+        this.setState({ step: "v1-auth" });
+        this.captureTransitionError(error);
+        return Effect.fail(new Error(normalizeError(error)));
+      }),
+    );
+  }
+
+  private getFirebaseIdTokenEffect(): Effect.Effect<string, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const auth = yield* this.getLegacyAuthSessionEffect();
+      return yield* Effect.tryPromise({
+        try: () => auth.getIdToken(),
+        catch: (error) => error,
+      });
+    });
+  }
+
+  private handleVerifiedV1SessionEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.setState({ step: "v1-checking", transitionError: null });
+      const firebaseIdToken = yield* this.getFirebaseIdTokenEffect();
+      if (signal.aborted) return;
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.auth.preflightSelfServeMigration({
+            firebaseIdToken,
+          }),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      if (!result || !("preflight" in result)) {
+        return yield* Effect.fail(
+          new Error("V1 account verification returned an invalid result."),
+        );
+      }
+
+      this.setState({ v1Preflight: result.preflight });
+      const v2User = yield* Effect.tryPromise({
+        try: () => this.deps.bgModules.auth.getCurrentAuthUser(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      if (!v2User) {
+        this.setState({ step: "v2-auth" });
+        return;
+      }
+      yield* this.startMigrationEffect(signal);
+    });
+  }
+
+  handleV2AuthSuccess = (): Promise<void> => {
+    const signal = this.signal;
+    return this.executeTask("transition", () =>
+      this.handleV2AuthSuccessEffect(signal),
+    );
+  };
+
+  private handleV2AuthSuccessEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    // Rule W: the sign-in submits the migration, so the start and the report
+    // of its failure finish after the wizard closes.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        this.setState({ step: "starting" });
+        yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.auth.hydrateCurrentUserProfile(),
+          catch: (error) => error,
+        });
+        yield* this.startMigrationEffect(signal);
+      }).pipe(
+        Effect.catch((error) => {
+          if (!signal.aborted) {
+            this.setState({ step: "error" });
+          }
+          this.captureTransitionError(error);
+          return Effect.fail(new Error(normalizeError(error)));
+        }),
+      ),
+    );
+  }
+
+  private startMigrationEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      this.setState({ step: "starting", transitionError: null });
+      // Rule W: the start of the migration is a write for the user, so it finishes after the wizard closes.
+      const result = yield* Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const firebaseIdToken = yield* this.getFirebaseIdTokenEffect();
+          const started = yield* Effect.tryPromise({
+            try: () =>
+              this.deps.bgModules.auth.startSelfServeMigration({
+                firebaseIdToken,
+              }),
+            catch: (error) => error,
+          });
+          if (!started || !("status" in started)) {
+            return yield* Effect.fail(
+              new Error("Migration start returned an invalid result."),
+            );
+          }
+          if (
+            started.conflict !== "legacy_already_linked" &&
+            started.conflict !== "destination_already_linked"
+          ) {
+            if (!started.status) {
+              return yield* Effect.fail(
+                new Error("Migration start did not return a migration run."),
+              );
+            }
+            markV1MigrationStarted(started.status);
+          }
+          return started;
+        }),
+      );
+      if (signal.aborted) return;
+      if (result.conflict === "legacy_already_linked") {
+        this.setState({ step: "v2-correction", migrationStatus: null });
+        return;
+      }
+      if (result.conflict === "destination_already_linked") {
+        yield* this.navigateToProductEffect(signal);
+        return;
+      }
+      this.setState({ step: "confirmation", migrationStatus: result.status });
+    });
+  }
+
+  signOutWrongV2Account = (): Promise<void> =>
+    this.executeTask("transition", () => this.signOutWrongV2AccountEffect());
+
+  private signOutWrongV2AccountEffect(): Effect.Effect<void, unknown> {
+    // Rule W: sign-out and clearing website auth finish after the wizard closes.
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        this.setState({ step: "starting" });
+        yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.auth.signOut(),
+          catch: (error) => error,
+        });
+        yield* Effect.try({
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the last step of the sign-out, so it runs after the wizard closes.
+          try: () => this.deps.globalLogic.clearWebsiteAuthentication(),
+          catch: (error) => error,
+        });
+        if (!this.signal.aborted) {
+          this.setState({ step: "v2-auth" });
+        }
+      }).pipe(
+        Effect.catch((error) => {
+          if (!this.signal.aborted) {
+            this.setState({ step: "v2-correction" });
+          }
+          this.captureTransitionError(error);
+          return Effect.fail(new Error(normalizeError(error)));
+        }),
+      ),
+    );
+  }
+
+  private readStatusEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<SelfServeMigrationStatus | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const result = yield* Effect.tryPromise({
+        try: () => this.deps.bgModules.auth.getSelfServeMigrationStatus(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return null;
+      const status = getStatusResult(result);
+      if (status) {
+        markV1MigrationStarted(status);
+      } else {
+        clearV1MigrationStarted();
+      }
+      return status;
+    });
   }
 
   continueToProduct = async (): Promise<void> => {
     const signal = this.signal;
     let failure: { error: unknown } | undefined;
-    await this.executeTask("transition", async () => {
-      try {
-        await this.navigateToProduct(signal);
-      } catch (error) {
-        this.captureTransitionError(error);
-        failure = { error };
-        throw error;
-      }
-    });
+    await this.executeTask("transition", () =>
+      this.navigateToProductEffect(signal).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.captureTransitionError(error);
+            failure = { error };
+          }),
+        ),
+      ),
+    );
     if (failure) throw failure.error;
   };
 
-  private async navigateToProduct(signal: AbortSignal): Promise<void> {
-    const user = await this.deps.bgModules.auth.getCurrentUser(false, {
-      refreshIfStale: true,
+  private navigateToProductEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const user = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.auth.getCurrentUser(false, {
+            refreshIfStale: true,
+          }),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      const nextPath =
+        user?.onboardingPath?.status === "in_progress"
+          ? "/get-started"
+          : "/dashboard";
+      yield* Effect.try({
+        try: () => this.currentInputs.navigate(nextPath, { replace: true }),
+        catch: (error) => error,
+      });
     });
-    if (signal.aborted) return;
-    const nextPath =
-      user?.onboardingPath?.status === "in_progress"
-        ? "/get-started"
-        : "/dashboard";
-    this.currentInputs.navigate(nextPath, { replace: true });
   }
 
   retry = (): void => {

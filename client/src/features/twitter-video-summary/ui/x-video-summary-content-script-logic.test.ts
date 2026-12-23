@@ -3,8 +3,24 @@
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { XVideoSummaryContentScriptLogic } from "./x-video-summary-content-script-logic";
+
+import {
+  icon,
+  player,
+  status,
+  show,
+  post,
+  buttons,
+  click,
+  listening,
+  LOGO,
+  page,
+  settle,
+  setTime,
+} from "./x-video-summary-content-script-logic-test-fixtures";
 
 const NOW = 1_700_000_000_000;
 beforeEach(() => {
@@ -15,15 +31,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const settle = async () => {
-  for (let turn = 0; turn < 6; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#123" fill-opacity="0.5" stroke="red"/></svg>`;
-const page = { id: "row-1", type: "twitter", external_id: "11" };
-
 async function start({
+  attachOnStart = true,
   loadLogo = () => Promise.resolve(LOGO),
   storedPage,
   userId = "reader",
@@ -33,7 +42,8 @@ async function start({
   target = document,
   supportsCss = () => true,
 }: {
-  loadLogo?: () => Promise<string>;
+  attachOnStart?: boolean;
+  loadLogo?: (signal?: AbortSignal) => Promise<string>;
   storedPage?: object;
   userId?: string | null;
   color?: number;
@@ -70,54 +80,44 @@ async function start({
       },
     },
     assetService: {
-      fetchSvg: (url: string) => {
-        logoLoads.push(url);
-        return loadLogo();
-      },
+      fetchSvg: (url: string) =>
+        Effect.tryPromise({
+          try: (signal) => {
+            logoLoads.push(url);
+            return loadLogo(signal);
+          },
+          catch: (error) => error as Error,
+        }),
     },
   } as unknown as ConstructorParameters<
     typeof XVideoSummaryContentScriptLogic
   >[0];
-  const { logic } = await setupLogicTest({}, () => {
-    const created = new XVideoSummaryContentScriptLogic(deps);
+  const attach = (created: XVideoSummaryContentScriptLogic) =>
     created.attachEvents(events, {
       getUserId: () => userId ?? undefined,
       getHighlightColor: () => color,
       cacheEntities: (entities) => cached.push(...entities),
     });
+  const { logic } = await setupLogicTest({}, () => {
+    const created = new XVideoSummaryContentScriptLogic(deps);
+    if (attachOnStart) {
+      attach(created);
+      created.onErrorListenerReady(listening);
+    }
     return created;
   });
-  return { logic, events, emitted, reported, cached, tracked, logoLoads };
+  return {
+    logic,
+    events,
+    emitted,
+    reported,
+    cached,
+    tracked,
+    logoLoads,
+    attach,
+  };
 }
 
-const icon = `<svg viewBox="0 0 9 9"><circle/><path/></svg>`;
-const player = (label = "Play") =>
-  `<div class="player"><video></video><div><button id="play" data-testid="x" aria-label="${label}">${icon}</button></div></div>`;
-const status = (id: number, name = "writer") =>
-  `<a href="/${name}/status/${id}"><time>1h</time></a>`;
-const show = (html: string) => {
-  const element = document.createElement("div");
-  element.innerHTML = html;
-  document.body.append(element);
-  return element;
-};
-const post = (id: number) =>
-  show(`<article>${status(id)}<p> A  video post </p>${player()}</article>`);
-const buttons = (root: ParentNode = document) =>
-  Array.from(
-    root.querySelectorAll<HTMLButtonElement>(".memex-x-video-summary-button"),
-  );
-const click = (button: Element, shiftKey = false) => {
-  const event = new MouseEvent("click", {
-    bubbles: true,
-    cancelable: true,
-    shiftKey,
-  });
-  button.dispatchEvent(event);
-  return event;
-};
-const setTime = (video: HTMLVideoElement, value: number) =>
-  Object.defineProperty(video, "currentTime", { value, configurable: true });
 const types = (events: Record<string, unknown>[]) =>
   events.map(({ type }) => type);
 
@@ -569,4 +569,86 @@ it("works again after a restart, one time for each request", async () => {
     "entityCreated",
     "sidebarOpen",
   ]);
+});
+
+it("shares the logo only until cleanup and ignores a late response after restart", async () => {
+  const pending = Promise.withResolvers<string>();
+  const signals: (AbortSignal | undefined)[] = [];
+  const first = post(1);
+  const { logic, logoLoads, reported } = await start({
+    loadLogo: (signal) => {
+      signals.push(signal);
+      return signals.length === 1 ? pending.promise : Promise.resolve(LOGO);
+    },
+  });
+  const second = post(2);
+  await settle();
+  expect(logoLoads).toHaveLength(1);
+  await logic.cleanup();
+  expect(signals[0]?.aborted).toBe(true);
+  await logic.initialize();
+  const current = post(3);
+  pending.resolve(LOGO);
+  await settle();
+
+  for (const root of [first, second]) {
+    expect(buttons(root)[0].querySelector("img")).toBeTruthy();
+  }
+  expect(logoLoads).toHaveLength(2);
+  expect(buttons(current)[0].querySelector("svg")).toBeTruthy();
+  expect(reported).toEqual([]);
+});
+
+it("reports one active logo failure for all waiting buttons", async () => {
+  const error = new Error("Logo unavailable");
+  const { reported, emitted } = await start({
+    loadLogo: () => Promise.reject(error),
+  });
+  post(1);
+  post(2);
+  await settle();
+  expect(reported).toEqual([expect.objectContaining({ error })]);
+  expect(types(emitted)).toEqual(["showError"]);
+});
+
+it("waits for the error listener after attaching the X actions", async () => {
+  post(1);
+  post(2);
+  const error = new Error("Logo unavailable");
+  const { logic, attach, reported, emitted } = await start({
+    attachOnStart: false,
+    loadLogo: () => Promise.reject(error),
+  });
+  await settle();
+  expect(reported).toEqual([expect.objectContaining({ error })]);
+  expect(emitted).toEqual([]);
+  logic.onErrorListenerReady(AbortSignal.abort());
+  attach(logic);
+  attach(logic);
+  expect(emitted).toEqual([]);
+  logic.onErrorListenerReady(listening);
+  logic.onErrorListenerReady(listening);
+  await settle();
+  expect(emitted).toEqual([
+    expect.objectContaining({ type: "showError", errorCategory: "red" }),
+  ]);
+  expect(reported).toHaveLength(1);
+});
+
+it("discards an early logo failure when the session stops", async () => {
+  post(1);
+  const { logic, attach, reported, emitted } = await start({
+    attachOnStart: false,
+    loadLogo: () => Promise.reject(new Error("Logo unavailable")),
+  });
+  await settle();
+  expect(reported).toHaveLength(1);
+  const cleanup = logic.cleanup();
+  attach(logic);
+  await cleanup;
+  await logic.initialize();
+  attach(logic);
+  logic.onErrorListenerReady(listening);
+  await settle();
+  expect(emitted).toEqual([]);
 });

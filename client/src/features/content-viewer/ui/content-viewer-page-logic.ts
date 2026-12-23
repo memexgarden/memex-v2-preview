@@ -6,10 +6,11 @@ import { createViewerInitialState } from "./viewer-initial-state";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ViewerFileRequest } from "../types";
-import { downloadViewerPdf } from "./pdf-download";
+import { downloadViewerPdfEffect } from "./pdf-download";
 import { buildViewerSidebarOpenEvent } from "../utils/viewer-sidebar-adapter";
 import {
   getCanonicalViewerContentEntityId,
@@ -22,7 +23,7 @@ import {
 } from "./shared-reader-invite-claim";
 import { autoSaveViewerDocument } from "./viewer-auto-save";
 import { applyViewerEntityUpdate } from "./viewer-resolution-updates";
-import { loadViewerDocument } from "./viewer-document-load";
+import { loadViewerDocumentEffect } from "./viewer-document-load";
 import {
   PDF_ZOOM_DEFAULT_PERCENT,
   getViewerNotesSource,
@@ -112,6 +113,7 @@ export class ContentViewerPageLogic extends Logic<
 
   protected async onCleanup(): Promise<void> {
     this.isStarted = false;
+    this.rememberViewerAuthSession(null);
     this.rememberLoadedDocument(null);
     this.currentInputs.context.globalLogic.setViewerStorageReady(false);
     this.syncBrowserDocumentTitle(null);
@@ -125,8 +127,19 @@ export class ContentViewerPageLogic extends Logic<
     }
 
     const next = this.currentInputs;
+    const ownerChanged =
+      previous.context.bgModules !== next.context.bgModules ||
+      previous.context.globalLogic !== next.context.globalLogic;
+    if (ownerChanged) {
+      this.rememberViewerAuthSession(null);
+      this.rememberSharedReaderInviteClaim(null);
+      this.rememberLoadedDocument(null);
+      this.viewerAutoSaveRequestKeysRef.current.clear();
+    }
     const documentChanged =
-      previous.contentId !== next.contentId || previous.url !== next.url;
+      ownerChanged ||
+      previous.contentId !== next.contentId ||
+      previous.url !== next.url;
     const notesSourceChanged =
       previous.viewerPublicToken !== next.viewerPublicToken ||
       previous.viewerPublicNoteId !== next.viewerPublicNoteId ||
@@ -236,7 +249,6 @@ export class ContentViewerPageLogic extends Logic<
 
   /** Loads the document of the current route unless it is already shown. */
   private syncDocumentLoad(): void {
-    this.documentLoadRequest.cancel();
     const { contentId, url } = this.currentInputs;
     const alreadyLoadedDocument = this.lastLoadedDocumentRef.current;
     const isSameContentId =
@@ -352,17 +364,26 @@ export class ContentViewerPageLogic extends Logic<
     });
   }
 
-  private loadViewerDocument = (loadSignal: AbortSignal): Promise<void> =>
-    loadViewerDocument(
-      {
-        viewer: this,
-        inputs: this.currentInputs,
-        selectedLocalFile: this.state.selectedLocalFile,
-        startSharedReaderInviteClaim: (token) =>
-          this.startSharedReaderInviteClaim(token),
-      },
-      loadSignal,
-    );
+  private loadViewerDocument = async (
+    loadSignal: AbortSignal,
+  ): Promise<void> => {
+    await runTask({
+      name: "loadViewerDocument",
+      signal: loadSignal,
+      deps: { services: this.currentInputs.context.services },
+      task: () =>
+        loadViewerDocumentEffect(
+          {
+            viewer: this,
+            inputs: this.currentInputs,
+            selectedLocalFile: this.state.selectedLocalFile,
+            startSharedReaderInviteClaim: (token) =>
+              this.startSharedReaderInviteClaim(token),
+          },
+          loadSignal,
+        ),
+    });
+  };
 
   async downloadOriginalPdfFromViewer(): Promise<void> {
     const { resolution, pdfDownloadState } = this.state;
@@ -371,10 +392,12 @@ export class ContentViewerPageLogic extends Logic<
     }
 
     await this.executeTask("pdfDownload", () =>
-      downloadViewerPdf({
+      downloadViewerPdfEffect({
         context: this.currentInputs.context,
-        onDownloaded: () =>
-          this.plugins.pdfToolbar.setIsPdfDownloadMenuOpen(false),
+        onDownloaded: () => {
+          if (this.state.resolution === resolution)
+            this.plugins.pdfToolbar.setIsPdfDownloadMenuOpen(false);
+        },
         resolvedDocument: resolution.resolvedDocument,
         signal: this.signal,
       }),

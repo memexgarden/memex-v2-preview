@@ -72,13 +72,14 @@ export interface SearchStorageInterface {
     userId: string,
     ids: string[],
     compact: boolean,
-  ): Promise<
+  ): Effect.Effect<
     Array<
       ContentEntity & {
         tag_ids: string[];
         tag_ratings: Record<string, number | null>;
       }
-    >
+    >,
+    unknown
   >;
   warmConnection(options?: {
     timeoutMs?: number;

@@ -235,6 +235,7 @@ async function scopeIndexRequestToCaller(
 export async function indexContent(
   requestPayload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Promise<IndexContentResult> {
   const payload =
     deps.isServiceRequest === false
@@ -248,13 +249,14 @@ export async function indexContent(
     deps,
     requestId: (payload as { processing_request_id?: string })
       .processing_request_id,
-    work: () => indexAuthorizedContent(payload, deps),
+    work: () => indexAuthorizedContent(payload, deps, options),
   });
 }
 
 async function indexAuthorizedContent(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Promise<IndexContentResult> {
   const worker = await getWorkerModule();
   const payloadWithCleanup = payload as IndexContentPayload & {
@@ -280,7 +282,7 @@ async function indexAuthorizedContent(
         )
       : null;
 
-    const result = await worker.indexContent(payload, deps);
+    const result = await worker.indexContent(payload, deps, options);
 
     if (result.success && entityId && processingRequestId) {
       await deps.searchRuntimeWorkflow.patchContentProcessingResult({

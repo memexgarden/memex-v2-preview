@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
+import { openObjectStorage } from "../../core/live/object-storage";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createTestBackend } from "../../core/tests/api";
@@ -59,7 +59,7 @@ async function scrollDenseVectors(params: {
 describe("content-entity-embedding-logic PDF image concurrency", () => {
   it("bounds per-entity PDF image embedding fan-out below the global limiter and persists outcomes", async () => {
     const backend = await createTestBackend();
-    const objectStorage = new ObjectStorageService({
+    const objects = openObjectStorage({
       publicOrigin: backend.stack.baseUrl,
       serviceKey: backend.stack.serviceRoleKey,
       fetch,
@@ -83,7 +83,7 @@ describe("content-entity-embedding-logic PDF image concurrency", () => {
           );
         }
         if (uploadedPaths.length > 0) {
-          const { error } = await objectStorage.remove({
+          const { error } = await objects.objectStorage.remove({
             bucket: "images",
             paths: uploadedPaths,
           });
@@ -116,7 +116,7 @@ describe("content-entity-embedding-logic PDF image concurrency", () => {
 
     const imagesStorage = new ImagesStorage({
       db: backend.serviceClient,
-      objectStorage,
+      ...objects,
     });
     const chunkIds: string[] = [];
 

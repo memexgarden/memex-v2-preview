@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { TagPickerLogic } from "./tag-picker-logic";
 import type { TagPickerLogicProps } from "./tag-picker-logic-types";
 
@@ -56,7 +57,14 @@ export function createPicker(inputs: Partial<TagPickerLogicProps> = {}) {
         currentContentEntity: undefined,
         contentEntities: {},
       },
-      plugins: { tags, views: { state: { views: [] } } },
+      plugins: {
+        // The plugin gives an Effect. The tests control the Promise of the request.
+        tags: Object.assign(Object.create(tags) as typeof tags, {
+          searchUserTags: (...params: Parameters<typeof tags.searchUserTags>) =>
+            cacheRead(() => tags.searchUserTags(...params)),
+        }),
+        views: { state: { views: [] } },
+      },
       reconcileContentEntityTagCache: vi.fn(),
       loadLibraryResourcesIntoGlobalCache: vi.fn(async () => undefined),
     },

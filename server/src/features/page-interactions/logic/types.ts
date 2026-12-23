@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   PageContentRetrieval,
   FetchedPublicUrlContent,
@@ -229,7 +230,7 @@ export interface GetContentEntitiesLogicInterface {
   execute(params: {
     input: GetContentEntitiesInput;
     userId: string | null;
-  }): Promise<GetContentEntitiesOutput>;
+  }): Effect.Effect<GetContentEntitiesOutput, unknown>;
 }
 
 export interface GetContentReferencesLogicInterface {
@@ -251,7 +252,9 @@ export interface GetPdfSearchSnippetsLogicInterface {
 }
 
 export interface GetPdfViewerSourceLogicInterface {
-  execute(params: PdfViewerSourceOperation): Promise<GetPdfViewerSourceOutput>;
+  execute(
+    params: PdfViewerSourceOperation,
+  ): Effect.Effect<GetPdfViewerSourceOutput, unknown>;
 }
 
 export type PdfViewerSourceOperation = {

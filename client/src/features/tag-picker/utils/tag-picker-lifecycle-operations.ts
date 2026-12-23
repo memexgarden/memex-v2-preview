@@ -1,3 +1,4 @@
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import type { TagPickerLogicProps } from "../ui/tag-picker-logic-types";
 import { handleDragEnd } from "./tag-picker-drag-operations";
 import {
@@ -33,7 +34,7 @@ export async function loadInitialPickerData(
   await Promise.all([
     hydratePickerPreferences(ctx).then(() => {
       if (!signal.aborted) {
-        return hydrateMissingContextualTagEntities(ctx);
+        return runCacheRead(hydrateMissingContextualTagEntities(ctx));
       }
     }),
     refreshTree(ctx, { force: false }),
@@ -87,6 +88,6 @@ export function applyPickerInputsChange(
     previous.selectedViewId !== inputs.selectedViewId
   ) {
     expandFoldersForSelectedItems(ctx);
-    void hydrateMissingContextualTagEntities(ctx);
+    void runCacheRead(hydrateMissingContextualTagEntities(ctx));
   }
 }
