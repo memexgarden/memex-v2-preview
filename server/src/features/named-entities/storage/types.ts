@@ -9,17 +9,28 @@ import type {
   QdrantNamedEntityCandidateMatch,
 } from "../types";
 
+/** The signal of a caller that no longer needs the result of a read. */
+export interface NamedEntityReadOptions {
+  signal?: AbortSignal;
+}
+
 export interface NamedEntitiesStorageInterface {
-  getUserNamedEntityIds(userId: string): Promise<string[]>;
-  getFilterOptions(params: {
-    userId: string;
-    limit: number;
-    namedEntityIds?: string[] | null;
-    cursor?: {
-      associationCount: number;
-      namedEntityId: string;
-    } | null;
-  }): Promise<NamedEntityFilterOptionRow[]>;
+  getUserNamedEntityIds(
+    userId: string,
+    options?: NamedEntityReadOptions,
+  ): Promise<string[]>;
+  getFilterOptions(
+    params: {
+      userId: string;
+      limit: number;
+      namedEntityIds?: string[] | null;
+      cursor?: {
+        associationCount: number;
+        namedEntityId: string;
+      } | null;
+    },
+    options?: NamedEntityReadOptions,
+  ): Promise<NamedEntityFilterOptionRow[]>;
   findCandidatesByAliases(
     normalizedAliases: string[],
   ): Promise<Map<string, NamedEntityCandidateRecord[]>>;
@@ -250,16 +261,22 @@ export interface QdrantNamedEntitiesStorageInterface {
    * least 4 and a trigram similarity of at least 0.45. Results sort by
    * match method, then similarity, then alias.
    */
-  matchQueryMentions(params: {
-    mentions: QdrantNamedEntityMentionInput[];
-    permittedEntityIds: string[];
-    maxCandidatesPerMention?: number;
-  }): Promise<QdrantNamedEntityCandidateMatch[]>;
-  matchFilterQuery(params: {
-    query: string;
-    permittedEntityIds: string[];
-    limit?: number;
-  }): Promise<string[]>;
+  matchQueryMentions(
+    params: {
+      mentions: QdrantNamedEntityMentionInput[];
+      permittedEntityIds: string[];
+      maxCandidatesPerMention?: number;
+    },
+    options?: NamedEntityReadOptions,
+  ): Promise<QdrantNamedEntityCandidateMatch[]>;
+  matchFilterQuery(
+    params: {
+      query: string;
+      permittedEntityIds: string[];
+      limit?: number;
+    },
+    options?: NamedEntityReadOptions,
+  ): Promise<string[]>;
 }
 
 export interface QdrantNamedEntityAliasRecord {

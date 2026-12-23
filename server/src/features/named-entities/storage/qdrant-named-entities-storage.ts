@@ -14,7 +14,10 @@ import {
   type QdrantQueryBatchResult,
   type QdrantQueryPoint,
 } from "../utils/qdrant-alias-matching";
-import type { QdrantNamedEntityAliasRecord } from "./types";
+import type {
+  NamedEntityReadOptions,
+  QdrantNamedEntityAliasRecord,
+} from "./types";
 import type {
   QdrantAliasPointPayload,
   QdrantNamedEntityMentionInput,
@@ -329,49 +332,59 @@ export class QdrantNamedEntitiesStorage {
    * least 4 and a trigram similarity of at least 0.45. Results sort by
    * match method, then similarity, then alias.
    */
-  async matchQueryMentions(params: {
-    mentions: QdrantNamedEntityMentionInput[];
-    permittedEntityIds: string[];
-    maxCandidatesPerMention?: number;
-  }): Promise<QdrantNamedEntityCandidateMatch[]> {
+  async matchQueryMentions(
+    params: {
+      mentions: QdrantNamedEntityMentionInput[];
+      permittedEntityIds: string[];
+      maxCandidatesPerMention?: number;
+    },
+    options?: NamedEntityReadOptions,
+  ): Promise<QdrantNamedEntityCandidateMatch[]> {
     const plan = planMentionSearches(params);
     if (!plan) {
       return [];
     }
     return rankMentionMatches({
       plan,
-      results: await this.queryBatchRaw(plan.searches),
+      results: await this.queryBatchRaw(plan.searches, options),
       maxCandidatesPerMention: params.maxCandidatesPerMention ?? 32,
     });
   }
 
-  async matchFilterQuery(params: {
-    query: string;
-    permittedEntityIds: string[];
-    limit?: number;
-  }): Promise<string[]> {
+  async matchFilterQuery(
+    params: {
+      query: string;
+      permittedEntityIds: string[];
+      limit?: number;
+    },
+    options?: NamedEntityReadOptions,
+  ): Promise<string[]> {
     const plan = planFilterSearches(params);
     if (!plan) {
       return [];
     }
     return selectFilterMatches({
       plan,
-      results: await this.queryBatchRaw(plan.searches),
+      results: await this.queryBatchRaw(plan.searches, options),
     });
   }
 
   private async queryBatchRaw(
     searches: Array<Record<string, unknown>>,
+    options?: NamedEntityReadOptions,
   ): Promise<QdrantQueryBatchResult[]> {
     if (searches.length === 0) {
       return [];
     }
     const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
     return (
-      (await this.request<QdrantQueryBatchResult[]>(
-        "POST",
-        `${collectionPath}/points/query/batch`,
-        { searches },
+      (await runBoundaryEffect(
+        this.requestEffect<QdrantQueryBatchResult[]>(
+          "POST",
+          `${collectionPath}/points/query/batch`,
+          { searches },
+        ),
+        options,
       )) ?? []
     );
   }
