@@ -1,5 +1,4 @@
-import { Effect } from "effect";
-import { runTask } from "@app/common/features/core/logic/logic-task";
+import { Effect, Exit } from "effect";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
@@ -49,49 +48,48 @@ export async function checkInstanceAdminAccess(
   }
 }
 
-export async function openBillingPortal(
-  ctx: Pick<SettingsOperationContext, "deps" | "getSignal" | "runSettingsTask">,
+export function openBillingPortal(
+  ctx: Pick<SettingsOperationContext, "deps" | "executeTask">,
 ): Promise<void> {
-  return ctx
-    .runSettingsTask("billingPortal", async () => {
-      const signal = ctx.getSignal();
+  return ctx.executeTask("billingPortal", () =>
+    Effect.acquireUseRelease(
       // Open during the click, or the browser blocks the window.
-      const portalWindow = window.open("about:blank", "_blank");
-      if (portalWindow) portalWindow.opener = null;
-      const outcome = await runTask({
-        name: "billingPortal",
-        signal,
-        deps: ctx.deps,
-        task: () =>
-          Effect.tryPromise({
-            try: () => ctx.deps.bgModules.entitlements.createBillingPortal(),
-            catch: (error) => error,
-          }).pipe(
-            Effect.map(({ portalUrl }) => {
-              if (portalWindow) {
-                portalWindow.location.replace(portalUrl);
-              } else {
-                window.open(portalUrl, "_blank", "noopener,noreferrer");
-              }
-            }),
+      Effect.sync(() => {
+        const portalWindow = window.open("about:blank", "_blank");
+        if (portalWindow) portalWindow.opener = null;
+        return portalWindow;
+      }),
+      (portalWindow) =>
+        Effect.tryPromise({
+          try: () => ctx.deps.bgModules.entitlements.createBillingPortal(),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map(({ portalUrl }) => {
+            if (portalWindow) {
+              portalWindow.location.replace(portalUrl);
+            } else {
+              window.open(portalUrl, "_blank", "noopener,noreferrer");
+            }
+          }),
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              ctx.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: {
+                  context: "settings-open-billing-portal",
+                  errorClass: "yellow",
+                },
+              }),
+            ),
           ),
-      });
-      if (outcome.kind === "success") return;
-      portalWindow?.close();
-      if (signal.aborted || outcome.kind === "interrupted") return;
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: outcome.error,
-        options: {
-          context: "settings-open-billing-portal",
-          errorClass: "yellow",
-        },
-      });
-      throw outcome.error;
-    })
-    .catch(() => {
-      // The task reports the failure beside the Manage button.
-    });
+        ),
+      (portalWindow, exit) =>
+        Effect.sync(() => {
+          if (Exit.isFailure(exit)) portalWindow?.close();
+        }),
+    ),
+  );
 }
 
 export async function refreshEntitlements(

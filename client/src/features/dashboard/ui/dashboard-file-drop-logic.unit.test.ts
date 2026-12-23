@@ -38,12 +38,18 @@ async function dropClippings() {
     stop();
     await logic.cleanup();
   });
-  const file = new HeldFile();
-  logic.handleFilePickerChange({
-    currentTarget: { files: [file], value: "" } as unknown as HTMLInputElement,
-  });
-  await file.started.promise;
-  return { logic, file, errors };
+  const drop = async () => {
+    const file = new HeldFile();
+    logic.handleFilePickerChange({
+      currentTarget: {
+        files: [file],
+        value: "",
+      } as unknown as HTMLInputElement,
+    });
+    await file.started.promise;
+    return file;
+  };
+  return { logic, drop, file: await drop(), errors };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -59,6 +65,16 @@ describe("DashboardFileDropLogic Kindle clippings", () => {
       previousManualImportStartedAt: null,
     });
     expect(errors).toEqual([]);
+  });
+
+  it("keeps the newest file when an earlier read ends later", async () => {
+    const { logic, drop, file } = await dropClippings();
+    const newest = await drop();
+    newest.content.resolve("newest");
+    await settled();
+    file.content.resolve("earlier");
+    await settled();
+    expect(logic.state.droppedKindleImport?.sourceText).toBe("newest");
   });
 
   it("shows a failed file read while the dashboard is open", async () => {

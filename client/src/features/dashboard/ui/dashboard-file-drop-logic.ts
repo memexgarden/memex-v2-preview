@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { DashboardInnerProps } from "../types";
@@ -42,6 +43,7 @@ export class DashboardFileDropLogic extends Logic<
   /** Drag enter and leave also fire for the dashboard's children. */
   private fileDragDepth = 0;
   private filePickerInput: HTMLInputElement | null = null;
+  private readonly kindleReadRequest = new LatestRequest(() => this.signal);
 
   constructor(deps: DashboardFileDropDeps) {
     super({
@@ -143,7 +145,7 @@ export class DashboardFileDropLogic extends Logic<
   }
 
   private async openKindleClippingsImport(file: File): Promise<void> {
-    const { signal } = this;
+    const signal = this.kindleReadRequest.start();
     const { kindleClippingsTool, events } = this.currentInputs;
     const outcome = await runTask({
       name: "openKindleClippingsImport",

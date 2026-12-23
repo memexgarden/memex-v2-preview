@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -46,7 +47,7 @@ export class ProfileCardLogic extends Logic<
   private readonly overlayId = Symbol("profile-card");
   private openTimeoutId: number | null = null;
   private closeTimeoutId: number | null = null;
-  private profileLoadRequestId = 0;
+  private readonly profileRequest = new LatestRequest(() => this.signal);
 
   constructor(
     deps: ProfileCardLogicDeps & { initialInputs: ProfileCardLogicProps },
@@ -73,7 +74,7 @@ export class ProfileCardLogic extends Logic<
       previous.cachedProfile !== this.currentInputs.cachedProfile;
 
     if (userChanged || cachedProfileChanged) {
-      this.profileLoadRequestId += 1;
+      this.profileRequest.cancel();
       if (this.state.isOpen) {
         void this.loadProfile();
       }
@@ -111,7 +112,7 @@ export class ProfileCardLogic extends Logic<
       activeProfileCardOverlay = null;
     }
 
-    this.profileLoadRequestId += 1;
+    this.profileRequest.cancel();
     this.clearPendingOpen();
     this.clearPendingClose();
     this.setState({ isOpen: false, loadState: "pristine", loadError: null });
@@ -126,12 +127,17 @@ export class ProfileCardLogic extends Logic<
   };
 
   private disconnectProfileCard(): void {
-    this.profileLoadRequestId += 1;
+    this.profileRequest.cancel();
     this.clearPendingOpen();
     this.clearPendingClose();
     if (activeProfileCardOverlay?.id === this.overlayId) {
       activeProfileCardOverlay = null;
     }
+  }
+
+  protected async onInitialize(): Promise<void> {
+    // A cleanup during the load leaves the state at "running".
+    if (this.state.loadState === "running") void this.loadProfile();
   }
 
   protected async onCleanup(): Promise<void> {
@@ -163,8 +169,7 @@ export class ProfileCardLogic extends Logic<
       return;
     }
 
-    const { signal } = this;
-    const requestId = ++this.profileLoadRequestId;
+    const signal = this.profileRequest.start();
     this.setState({ loadState: "running", loadError: null });
     const outcome = await runTask({
       name: "loadProfile",
@@ -177,7 +182,6 @@ export class ProfileCardLogic extends Logic<
           catch: (error) => error,
         }).pipe(
           Effect.map((profile) => {
-            if (requestId !== this.profileLoadRequestId) return;
             this.setState({
               profileState: { userId, profile: profile ?? null },
               loadState: "success",
@@ -201,7 +205,6 @@ export class ProfileCardLogic extends Logic<
         errorClass: "red",
       },
     });
-    if (requestId !== this.profileLoadRequestId) return;
     this.setState({
       profileState: { userId, profile: null },
       loadState: "error",
