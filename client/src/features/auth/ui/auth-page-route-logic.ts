@@ -321,15 +321,39 @@ export class AuthPageRouteLogic extends Logic<
     ) {
       return;
     }
-    void (async () => {
-      const currentAuthUser = await auth.getCurrentAuthUser();
-      if (signal.aborted || runId !== this.demoSessionRunId) return;
-      if (!isDemoUserId(currentAuthUser?.uid)) return;
-      await auth.signOut();
-      if (signal.aborted || runId !== this.demoSessionRunId) return;
-      globalLogic.clearWebsiteAuthentication();
-    })().catch((error) => {
-      console.error("Failed to clear persisted demo auth session", error);
+    let isSigningOut = false;
+    void Effect.runPromiseExit(
+      Effect.gen({ self: this }, function* () {
+        const currentAuthUser = yield* Effect.tryPromise({
+          try: () => auth.getCurrentAuthUser(),
+          catch: (error) => error,
+        });
+        if (signal.aborted || runId !== this.demoSessionRunId) return;
+        if (!isDemoUserId(currentAuthUser?.uid)) return;
+        isSigningOut = true;
+        yield* Effect.tryPromise({
+          try: () => auth.signOut(),
+          catch: (error) => error,
+        });
+        if (signal.aborted || runId !== this.demoSessionRunId) return;
+        globalLogic.clearWebsiteAuthentication();
+      }).pipe(
+        Effect.tapCause((cause) =>
+          Effect.sync(() => {
+            // A sign-out is a write, so its failure is reported also when the page closes.
+            if (signal.aborted && !isSigningOut) return;
+            this.reportDemoSessionFailure(Cause.squash(cause));
+          }),
+        ),
+      ),
+    );
+  }
+
+  private reportDemoSessionFailure(error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "Clear demo sign-in", errorClass: "yellow" },
     });
   }
 }

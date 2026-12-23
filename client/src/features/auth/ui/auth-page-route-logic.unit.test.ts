@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,13 +12,22 @@ import { deferred } from "./test-auth-form-logic";
 
 async function createLogic({
   demoUserId = "a" as string | null,
+  sessionUserId = "a",
+  holdDemoSignOut = false,
   ...inputs
-}: Record<string, unknown> & { demoUserId?: string | null } = {}) {
+}: Record<string, unknown> & {
+  demoUserId?: string | null;
+  sessionUserId?: string;
+  holdDemoSignOut?: boolean;
+} = {}) {
   const background = createAuthBackground({
-    signedInAs: authUser("a"),
-    users: [userDoc("a")],
+    signedInAs: authUser(sessionUserId),
+    users: [userDoc(sessionUserId)],
   });
   await background.logic.initialize();
+  const demoSignOut = holdDemoSignOut
+    ? background.hold("auth.signOut")
+    : undefined;
   const demoRecord = { userId: demoUserId };
   const captureError = vi.fn();
   const linkAnswer = deferred<{ accessToken: string }>();
@@ -78,6 +88,7 @@ async function createLogic({
     onboarding,
     captureError,
     linkAnswer,
+    demoSignOut,
   };
 }
 
@@ -252,4 +263,26 @@ describe("AuthPageRouteLogic", () => {
       expect(route).toEqual([]);
     },
   );
+
+  it("signs a persisted demo user out", async () => {
+    const { logic, background, captureError } = await createLogic({
+      sessionUserId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+    });
+    await vi.waitFor(() => expect(background.server.authUser).toBeNull());
+    expect(captureError).not.toHaveBeenCalled();
+    await logic.cleanup();
+  });
+
+  it("reports a demo sign-out that fails after the page closed", async () => {
+    const { logic, background, captureError, demoSignOut } = await createLogic({
+      sessionUserId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+      holdDemoSignOut: true,
+    });
+    await vi.waitFor(() => expect(background.trace).toContain("auth.signOut"));
+    background.failures.set("auth.signOut", new Error("offline"));
+    await logic.cleanup();
+    demoSignOut?.();
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledOnce());
+    expect(background.server.authUser).not.toBeNull();
+  });
 });
