@@ -1,3 +1,5 @@
+import { Cause, Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchSourceParams } from "./search-source-params";
@@ -11,7 +13,7 @@ import { recordDashboardSearchActivity } from "@/features/search/utils/dashboard
 /** What the search event streams read and change in the SearchLogic. */
 export interface SearchEventStreamsContext extends Pick<
   SearchLogicCore,
-  "deps" | "getInputs" | "getState" | "setState"
+  "deps" | "getSignal" | "getInputs" | "getState" | "setState"
 > {
   readonly runtime: Pick<
     SearchLogicRuntime,
@@ -25,11 +27,44 @@ export interface SearchEventStreamsContext extends Pick<
 
 /** Opens the search event streams, with fallbacks, and tracks the annotation hydration of a search. */
 export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
-  const abortActiveSearchStreams = async (): Promise<void> => {
-    const activeStreams = [...ctx.runtime.activeSearchStreams];
-    ctx.runtime.activeSearchStreams.clear();
+  const request = new LatestRequest(ctx.getSignal);
+  let searchSignal: AbortSignal | undefined;
+  const closing = new Set<Promise<void>>();
 
-    await Promise.allSettled(activeStreams.map((stream) => stream.return?.()));
+  const getSearchSignal = () => searchSignal ?? ctx.getSignal();
+
+  const startSearch = () => {
+    const searchId = ++ctx.runtime.latestSearchId;
+    searchSignal = request.start();
+    // Superseded reads never settle, so their count must not hold this search.
+    ctx.runtime.pendingAnnotationHydrationCount = 0;
+    ctx.runtime.hasAnnotationHydrationError = false;
+    return searchId;
+  };
+
+  const closeStream = (stop: Effect.Effect<void, unknown>) => {
+    if (!ctx.runtime.activeSearchStreams.delete(stop)) return;
+    const signal = ctx.getSignal();
+    // The close finishes after cleanup starts, so it takes no signal.
+    const pending = Effect.runPromise(
+      stop.pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            ctx.deps.services.logger.error("Failed to close search stream", {
+              error: Cause.squash(cause),
+            });
+          }),
+        ),
+      ),
+    );
+    closing.add(pending);
+    void pending.then(() => closing.delete(pending));
+  };
+
+  const abortActiveSearchStreams = async (): Promise<void> => {
+    request.cancel();
+    await Promise.all(closing);
   };
 
   const resetAnnotationHydrationTracking = () => {
@@ -285,7 +320,9 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
     const streamSearchContent = ctx.deps.bgModules.search.streamSearchContent;
 
     if (typeof streamSearchContent === "function") {
-      const stream = streamSearchContent(scopedParams);
+      const stream = streamSearchContent(scopedParams, {
+        signal: getSearchSignal(),
+      });
       if (
         stream &&
         typeof stream === "object" &&
@@ -302,6 +339,9 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
   };
 
   return {
+    startSearch,
+    getSearchSignal,
+    closeStream,
     abortActiveSearchStreams,
     resetAnnotationHydrationTracking,
     beginAnnotationHydration,

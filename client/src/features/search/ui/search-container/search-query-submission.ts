@@ -1,3 +1,6 @@
+import type { SearchStreamedSearch } from "./search-streamed-search";
+import { Cause, Effect } from "effect";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchSourceParams } from "./search-source-params";
@@ -10,12 +13,7 @@ import type { SearchResultKeyboard } from "./search-result-keyboard";
 import type { SearchFilterUpdates } from "./search-filter-updates";
 import type { SearchEventStreams } from "./search-event-streams";
 import type { SearchTopBar } from "./search-top-bar";
-import type { ContentType } from "@app/common/features/page-interactions/types";
-import type { ViewExpression } from "@app/common/features/views/types";
-import type {
-  SearchLogicState,
-  SearchQuerySubmissionResult,
-} from "./search-logic-types";
+import type { SearchQuerySubmissionResult } from "./search-logic-types";
 import { getImportableWebUrls } from "./web-url-import";
 import {
   isSharedSearchMode,
@@ -41,18 +39,13 @@ export interface SearchQuerySubmissionContext extends Pick<
   | "searchPerformance"
   | "setState"
 > {
-  readonly runtime: Pick<
-    SearchLogicRuntime,
-    "activeSearchStreams" | "latestSearchId"
-  >;
+  readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
+  readonly clearSummarySelection: () => void;
   readonly source: () => Pick<
     SearchSourceParams,
     "getActivePageScopeContentEntityId" | "getAllContentSearchSourceParams"
   >;
-  readonly loadContent: (options?: {
-    reuseSearchSession?: boolean;
-    performance?: SearchPerformanceTrigger;
-  }) => Promise<void>;
+  readonly loadContentEffect: () => Effect.Effect<void, unknown>;
   readonly selection: () => Pick<
     SearchResultSelection,
     "setSelectionViewActive"
@@ -73,64 +66,33 @@ export interface SearchQuerySubmissionContext extends Pick<
   >;
   readonly streams: () => Pick<
     SearchEventStreams,
-    "abortActiveSearchStreams" | "resetAnnotationHydrationTracking"
+    "startSearch" | "resetAnnotationHydrationTracking"
   >;
   readonly topBar: () => Pick<SearchTopBar, "shouldEnableRerankForSearchDepth">;
-  readonly startStreamedSearch: (
-    params: {
-      query?: string;
-      libraryBrowseCursor?: string;
-      siteDomains?: string[];
-      searchSessionId?: string;
-      reuseSearchSession?: boolean;
-      debugSearchRetrieval?: boolean;
-      enableRerank?: boolean;
-      rerankWindow?: number;
-      tag_ids?: string[];
-      contentTypes?: ContentType[];
-      namedEntityIds?: string[];
-      contentEntityIds?: string[];
-      viewIds?: string[];
-      scopeExpression?: ViewExpression;
-      includeUserLibrary?: boolean;
-      searchMode?: SearchLogicState["searchMode"];
-      sortBy?: "date-asc" | "date-desc";
-      timeRange?: { start?: number; end?: number };
-      relevanceThreshold?: number;
-      includeChunkContext?: boolean;
-      offset: number;
-      limit: number;
-    },
-    options: {
-      query: string;
-      searchId: number;
-      mode: "replace" | "append";
-      persistForBoot?: boolean;
-      performanceRequestId?: string | null;
-    },
-  ) => Promise<void>;
+  readonly startStreamedSearch: SearchStreamedSearch["startStreamedSearch"];
 }
 
 /** Submits the query or imports the URLs in it, sets the query and the search definition and runs the hybrid search. */
 export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
   let hasPendingDraftQuerySubmit = false;
 
-  const submitCurrentQuery = async (): Promise<void> => {
-    if (
-      ctx.source().getActivePageScopeContentEntityId() != null ||
-      ctx.getState().searchMode === "lexical"
-    ) {
-      await ctx.loadContent();
-      return;
-    }
+  const submitCurrentQueryEffect = () =>
+    Effect.gen(function* () {
+      if (
+        ctx.source().getActivePageScopeContentEntityId() != null ||
+        ctx.getState().searchMode === "lexical"
+      ) {
+        yield* ctx.loadContentEffect();
+        return;
+      }
 
-    if (ctx.getState().query.trim() !== "") {
-      await runHybridSearch();
-      return;
-    }
+      if (ctx.getState().query.trim() !== "") {
+        yield* runHybridSearchEffect();
+        return;
+      }
 
-    await ctx.loadContent();
-  };
+      yield* ctx.loadContentEffect();
+    });
 
   const hasImportableQueryUrls = (
     query: string = ctx.getState().query,
@@ -138,42 +100,49 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     return getImportableWebUrls(query).length > 0;
   };
 
-  const submitQuery = async (): Promise<SearchQuerySubmissionResult> => {
-    if (
-      isSharedSearchMode({
-        ...ctx.deps,
-        ...ctx.getInputs(),
-      })
-    ) {
-      await submitCurrentQuery();
-      return "submitted";
-    }
+  const submitQueryEffect = (): Effect.Effect<
+    SearchQuerySubmissionResult,
+    unknown
+  > =>
+    Effect.gen(function* () {
+      ctx.clearSummarySelection();
+      if (
+        isSharedSearchMode({
+          ...ctx.deps,
+          ...ctx.getInputs(),
+        })
+      ) {
+        yield* submitCurrentQueryEffect();
+        return "submitted";
+      }
 
-    const importableQueryUrls = getImportableWebUrls(ctx.getState().query);
-    if (importableQueryUrls.length > 0) {
-      ctx.selection().setSelectionViewActive(false);
-      void ctx
-        .mobileShare()
-        .importSharedUrls(importableQueryUrls)
-        .catch((error) => {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import that the user started finishes also when the page has closed, so its failure is still logged.
-          ctx.deps.services.logger.error("Failed to import shared URLs", {
-            error,
+      const importableQueryUrls = getImportableWebUrls(ctx.getState().query);
+      if (importableQueryUrls.length > 0) {
+        ctx.selection().setSelectionViewActive(false);
+        void ctx
+          .mobileShare()
+          .importSharedUrls(importableQueryUrls)
+          .catch((error) => {
+            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the import that the user started finishes also when the page has closed, so its failure is still logged.
+            ctx.deps.services.logger.error("Failed to import shared URLs", {
+              error,
+            });
           });
+        ctx.setState({
+          query: "",
+          draftQuery: "",
+          selectedIndex: undefined,
+          isVectorSearchRequired: false,
         });
-      ctx.setState({
-        query: "",
-        draftQuery: "",
-        selectedIndex: undefined,
-        isVectorSearchRequired: false,
-      });
-      ctx.persist().persistDashboardSearchState();
-      return "imported-urls";
-    }
+        ctx.persist().persistDashboardSearchState();
+        return "imported-urls";
+      }
 
-    await submitCurrentQuery();
-    return "submitted";
-  };
+      yield* submitCurrentQueryEffect();
+      return "submitted";
+    });
+  const submitQuery = () =>
+    runSearch(submitQueryEffect(), ctx.getSignal(), "submitted" as const);
 
   const submitDraftQuery = async (): Promise<void> => {
     if (hasPendingDraftQuerySubmit) {
@@ -223,6 +192,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     const isVectorSearchRequired =
       ctx.getState().searchMode === "hybrid" && trimmedQuery !== "";
 
+    ctx.clearSummarySelection();
     ctx.selection().setSelectionViewActive(false);
     ctx.setState({
       query,
@@ -233,31 +203,32 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     ctx.persist().persistDashboardSearchState();
   };
 
-  const setSearchDefinition = async (
-    definition: SharedSearchScopeDefinition,
-  ) => {
-    const mappedState = mapSearchDefinitionToState(definition);
-    const isVectorSearchRequired =
-      ctx.getState().searchMode === "hybrid" && mappedState.query.trim() !== "";
+  const setSearchDefinitionEffect = (definition: SharedSearchScopeDefinition) =>
+    Effect.gen(function* () {
+      ctx.clearSummarySelection();
+      const mappedState = mapSearchDefinitionToState(definition);
+      const isVectorSearchRequired =
+        ctx.getState().searchMode === "hybrid" &&
+        mappedState.query.trim() !== "";
 
-    ctx.selection().setSelectionViewActive(false);
-    ctx.setState({
-      query: mappedState.query,
-      draftQuery: mappedState.draftQuery,
-      selectedIndex: undefined,
-      isVectorSearchRequired,
-      startDate: mappedState.startDate,
-      endDate: mappedState.endDate,
-      relativeTimeRange: "all-time",
-      contentTypes: mappedState.contentTypes,
-      excludedContentTypes: mappedState.excludedContentTypes,
-      selectedTagIds: mappedState.selectedTagIds,
-      tagFilterMode: mappedState.tagFilterMode,
-      sortBy: mappedState.sortBy,
+      ctx.selection().setSelectionViewActive(false);
+      ctx.setState({
+        query: mappedState.query,
+        draftQuery: mappedState.draftQuery,
+        selectedIndex: undefined,
+        isVectorSearchRequired,
+        startDate: mappedState.startDate,
+        endDate: mappedState.endDate,
+        relativeTimeRange: "all-time",
+        contentTypes: mappedState.contentTypes,
+        excludedContentTypes: mappedState.excludedContentTypes,
+        selectedTagIds: mappedState.selectedTagIds,
+        tagFilterMode: mappedState.tagFilterMode,
+        sortBy: mappedState.sortBy,
+      });
+      ctx.events.emitDetached({ type: "stateChanged", state: ctx.getState() });
+      yield* ctx.loadContentEffect();
     });
-    ctx.events.emitDetached({ type: "stateChanged", state: ctx.getState() });
-    await ctx.loadContent();
-  };
 
   const setRelevanceThreshold = (threshold: number) => {
     ctx.filterUpdates().applySearchFilterStateUpdates({
@@ -276,103 +247,114 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     }
   };
 
-  const runHybridSearch = async (
+  const runHybridSearchEffect = (
     options: { performance?: SearchPerformanceTrigger } = {},
-  ) => {
-    const signal = ctx.getSignal();
-    if (signal.aborted) {
-      return;
-    }
-    const searchId = ++ctx.runtime.latestSearchId;
-    const performanceRequestId = ctx.searchPerformance.startSearch(
-      options.performance ?? "submit",
-    );
-    if (ctx.runtime.activeSearchStreams.size > 0) {
-      await ctx.streams().abortActiveSearchStreams();
-    }
-    if (signal.aborted || searchId !== ctx.runtime.latestSearchId) {
-      return;
-    }
-    ctx.streams().resetAnnotationHydrationTracking();
-    ctx.setState({
-      loadState: "running",
-      loadMoreState: "pristine",
-      errorMessage: null,
+  ) =>
+    Effect.gen(function* () {
+      const signal = ctx.getSignal();
+      if (signal.aborted) {
+        return;
+      }
+      ctx.clearSummarySelection();
+      const searchId = ctx.streams().startSearch();
+      const performanceRequestId = ctx.searchPerformance.startSearch(
+        options.performance ?? "submit",
+      );
+      if (signal.aborted || searchId !== ctx.runtime.latestSearchId) {
+        return;
+      }
+      ctx.streams().resetAnnotationHydrationTracking();
+      ctx.setState({
+        loadState: "running",
+        loadMoreState: "pristine",
+        errorMessage: null,
+      });
+
+      return yield* Effect.gen(function* () {
+        const query = ctx.getState().query.trim();
+        const pageSize = ctx.topBar().shouldEnableRerankForSearchDepth(query)
+          ? DEFAULT_SEARCH_LIMIT
+          : getSearchResultPageSize(query);
+        const activePageScopeContentEntityId = ctx
+          .source()
+          .getActivePageScopeContentEntityId();
+        const isPageScope = activePageScopeContentEntityId != null;
+        const requestContentEntityIds =
+          ctx.getInputs().contentEntitySet?.ids ??
+          (activePageScopeContentEntityId != null
+            ? [activePageScopeContentEntityId]
+            : undefined);
+        const allContentSearchSourceParams = ctx
+          .source()
+          .getAllContentSearchSourceParams();
+        const scopeExpression =
+          isPageScope || ctx.getState().selectedViewId
+            ? undefined
+            : buildPostViewFilterScopeExpression(ctx.getState());
+        const { selectedViewId } = ctx.getState();
+
+        yield* ctx.startStreamedSearch(
+          {
+            query,
+            siteDomains: isPageScope ? [] : ctx.getState().selectedDomains,
+            searchMode: "hybrid",
+            enableRerank: ctx.topBar().shouldEnableRerankForSearchDepth(query),
+            rerankWindow: DEEP_SEARCH_RERANK_WINDOW,
+            ...(!isPageScope && ctx.getState().selectedNamedEntityIds.length > 0
+              ? { namedEntityIds: ctx.getState().selectedNamedEntityIds }
+              : {}),
+            scopeExpression,
+            ...(requestContentEntityIds
+              ? { contentEntityIds: requestContentEntityIds }
+              : {}),
+            ...allContentSearchSourceParams,
+            ...(!isPageScope && selectedViewId
+              ? { viewIds: [selectedViewId] }
+              : {}),
+            sortBy: ctx.getState().sortBy,
+            relevanceThreshold: ctx.getState().relevanceThreshold / 10,
+            includeChunkContext: true,
+            limit: pageSize,
+            offset: 0,
+          },
+          {
+            query,
+            searchId,
+            mode: "replace",
+            performanceRequestId,
+          },
+        );
+      }).pipe(
+        Effect.catchCause((cause) => {
+          if (signal.aborted || searchId !== ctx.runtime.latestSearchId)
+            return Effect.void;
+          const e = Cause.squash(cause);
+          ctx.searchPerformance.markError(performanceRequestId);
+          ctx.setState({
+            loadState: "error",
+            errorMessage: normalizeErrorMessage(e, "Search failed"),
+          });
+          return Effect.failCause(cause);
+        }),
+      );
     });
 
-    try {
-      const query = ctx.getState().query.trim();
-      const pageSize = ctx.topBar().shouldEnableRerankForSearchDepth(query)
-        ? DEFAULT_SEARCH_LIMIT
-        : getSearchResultPageSize(query);
-      const activePageScopeContentEntityId = ctx
-        .source()
-        .getActivePageScopeContentEntityId();
-      const isPageScope = activePageScopeContentEntityId != null;
-      const requestContentEntityIds =
-        ctx.getInputs().contentEntitySet?.ids ??
-        (activePageScopeContentEntityId != null
-          ? [activePageScopeContentEntityId]
-          : undefined);
-      const allContentSearchSourceParams = ctx
-        .source()
-        .getAllContentSearchSourceParams();
-      const scopeExpression =
-        isPageScope || ctx.getState().selectedViewId
-          ? undefined
-          : buildPostViewFilterScopeExpression(ctx.getState());
-      const { selectedViewId } = ctx.getState();
-
-      await ctx.startStreamedSearch(
-        {
-          query,
-          siteDomains: isPageScope ? [] : ctx.getState().selectedDomains,
-          searchMode: "hybrid",
-          enableRerank: ctx.topBar().shouldEnableRerankForSearchDepth(query),
-          rerankWindow: DEEP_SEARCH_RERANK_WINDOW,
-          ...(!isPageScope && ctx.getState().selectedNamedEntityIds.length > 0
-            ? { namedEntityIds: ctx.getState().selectedNamedEntityIds }
-            : {}),
-          scopeExpression,
-          ...(requestContentEntityIds
-            ? { contentEntityIds: requestContentEntityIds }
-            : {}),
-          ...allContentSearchSourceParams,
-          ...(!isPageScope && selectedViewId
-            ? { viewIds: [selectedViewId] }
-            : {}),
-          sortBy: ctx.getState().sortBy,
-          relevanceThreshold: ctx.getState().relevanceThreshold / 10,
-          includeChunkContext: true,
-          limit: pageSize,
-          offset: 0,
-        },
-        {
-          query,
-          searchId,
-          mode: "replace",
-          performanceRequestId,
-        },
-      );
-    } catch (e) {
-      if (searchId === ctx.runtime.latestSearchId) {
-        ctx.searchPerformance.markError(performanceRequestId);
-        ctx.setState({
-          loadState: "error",
-          errorMessage: normalizeErrorMessage(e, "Search failed"),
-        });
-      }
-      throw e;
-    }
-  };
+  const runHybridSearch = (...args: Parameters<typeof runHybridSearchEffect>) =>
+    runSearch(runHybridSearchEffect(...args), ctx.getSignal(), undefined);
 
   return {
-    submitCurrentQuery,
+    submitCurrentQuery: () =>
+      runSearch(submitCurrentQueryEffect(), ctx.getSignal(), undefined),
     hasImportableQueryUrls,
     submitQuery,
     submitDraftQuery,
     setQuery,
-    setSearchDefinition,
+    setSearchDefinition: (definition: SharedSearchScopeDefinition) =>
+      runSearch(
+        setSearchDefinitionEffect(definition),
+        ctx.getSignal(),
+        undefined,
+      ),
     setRelevanceThreshold,
     confirmRelevanceThreshold,
     runHybridSearch,

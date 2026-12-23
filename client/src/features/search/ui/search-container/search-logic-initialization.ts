@@ -99,12 +99,9 @@ export function createSearchLogicInitialization(
       ctx.setState({
         savingVisitedSharedResourceId: null,
         deletingVisitedSharedResourceId: null,
-        ...(ctx.getState().selectSummaryState === "running"
-          ? {
-              selectSummaryState: "pristine" as const,
-              selectSummaryError: null,
-            }
-          : {}),
+        selectSummaryState: "pristine",
+        selectSummaryError: null,
+        selectSummaryErrorEntityId: null,
       });
     }
     ctx.inputs().applyInitialInputs();
