@@ -51,7 +51,6 @@ export interface ResultCardLogicState {
   actionMenuTriggerElement: HTMLElement | null;
   isTagPickerOpen: boolean;
   isMobileActionSheetOpen: boolean;
-  mobileSheetDragOffset: number;
   isSuppressingUnderlyingClick: boolean;
   hoveringTagId: string | null;
   tagPickerAnchor: "button" | "footer";
@@ -194,7 +193,6 @@ export function createResultCardInitialState(): ResultCardLogicState {
     actionMenuTriggerElement: null,
     isTagPickerOpen: false,
     isMobileActionSheetOpen: false,
-    mobileSheetDragOffset: 0,
     isSuppressingUnderlyingClick: false,
     hoveringTagId: null,
     tagPickerAnchor: "button",

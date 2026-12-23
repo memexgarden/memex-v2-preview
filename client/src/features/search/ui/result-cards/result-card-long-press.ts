@@ -21,7 +21,9 @@ export interface ResultCardLongPressContext {
   readonly elements: Pick<ResultCardElements, "cardRef">;
   readonly overlays: Pick<
     ResultCardOverlays,
-    "closeMobileActionSheet" | "openMobileActionSheet"
+    | "closeMobileActionSheet"
+    | "handleMobileSheetBackdropPointerDown"
+    | "openMobileActionSheet"
   >;
   readonly suppression: Pick<
     ResultCardClickSuppression,
@@ -87,6 +89,11 @@ export function createResultCardLongPress(ctx: ResultCardLongPressContext) {
   ) => {
     clearCardLongPressActionMenuTimeout();
 
+    const target = event.target as HTMLElement | null;
+    if (!event.currentTarget.contains(target)) {
+      ctx.overlays.handleMobileSheetBackdropPointerDown(target);
+      return;
+    }
     if (
       !params.isEnabled ||
       event.pointerType !== "touch" ||
@@ -95,7 +102,6 @@ export function createResultCardLongPress(ctx: ResultCardLongPressContext) {
       return;
     }
 
-    const target = event.target as HTMLElement | null;
     if (isResultCardInteractiveTarget(target)) {
       return;
     }
