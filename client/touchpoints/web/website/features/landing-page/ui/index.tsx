@@ -1,4 +1,4 @@
-import { GITHUB_URL } from "../../../constants";
+import { GITHUB_URL } from "@/features/core/utils/website/links";
 import {
   BanIcon,
   CommentIcon,
@@ -20,8 +20,11 @@ import {
   AccordionTrigger,
   AccordionPanel,
 } from "@/features/core/ui/coss/accordion";
-import { SEOMeta } from "../../page-head/ui/seo";
-import { getWebsiteUrl, SHARED_OG_IMAGE_URLS } from "../../../site-config";
+import { SEOMeta } from "@/features/core/ui/website-seo";
+import {
+  getWebsiteUrl,
+  SHARED_OG_IMAGE_URLS,
+} from "@/features/core/utils/website/site-config";
 import { WebsiteFooter } from "../../landing-page-chrome/ui";
 import { LandingHeader } from "./landing-header";
 import { LandingHero } from "./landing-hero";

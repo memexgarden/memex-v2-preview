@@ -1,6 +1,6 @@
 import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
-import type { IosPreviewDevicePreset } from "../types";
+import type { IosPreviewDevicePreset } from "@/features/ios-preview/types";
 import { PREVIEW_DEVICE_CONFIG } from "./device-presets";
 
 export const DevicePresetButton = (props: {

@@ -8,15 +8,15 @@ import { Navigate, useParams } from "react-router-dom";
 import { ToolLayout } from "./components/layout";
 import toolsData from "../content.json";
 import { ToolPageConfig, ToolsData } from "../types";
-import { SEOMeta } from "../../page-head/ui/seo";
+import { SEOMeta } from "@/features/core/ui/website-seo";
 import {
   createBreadcrumbSchema,
   createItemListSchema,
-} from "../../../utils/seo-schemas";
+} from "@/features/core/utils/website/seo-schemas";
 import {
   getCanonicalWebsiteUrl,
   SHARED_OG_IMAGE_URLS,
-} from "../../../site-config";
+} from "@/features/core/utils/website/site-config";
 import {
   StaticContentTypePill,
   type ContentTypePillConfig,
