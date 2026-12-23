@@ -26,8 +26,7 @@ approval is required. Publishing covers the local shipping checks.
    exception: the local review runs the native mobile suite by itself when the
    app bundle or its fingerprint changed ([details](release-pipeline-mobile.md#local-mobile-review)).
 4. Never run `:human` scripts, and never point tests at the production database:
-   legacy test setups wipe the database, and the isolated suites create and
-   delete accounts.
+   the isolated suites create and delete accounts.
 5. Never weaken production RLS, schema, interfaces or architecture to make a
    test pass. When a fix needs a broad change, stop and present options.
 6. UI end-to-end tests (web, extension, native mobile) follow

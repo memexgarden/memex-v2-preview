@@ -26,6 +26,14 @@
         "client/src/features/core/live/setup-onboarding-offer.ts": {}
       }
     },
+    "client/src/features/core/ui/components/feature-flag/index.tsx": {
+      "exports": {
+        "FeatureFlagGate": {}
+      },
+      "types": {
+        "FeatureFlagGateProps": {}
+      }
+    },
     "client/src/features/core/ui/error-fallbacks.tsx": {
       "files": {
         "client/src/features/core/ui/error-fallbacks.tsx": {}

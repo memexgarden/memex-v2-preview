@@ -1,3 +1,4 @@
+import type { FC, ReactNode } from "react";
 import {
   createFeatureFlagAccessContext,
   isFeatureFlagEnabled,
@@ -40,3 +41,14 @@ export function useFeatureFlag(flagId: FeatureFlagId): boolean {
     context.services.runtimeConfig,
   );
 }
+export interface FeatureFlagGateProps {
+  flag: FeatureFlagId;
+  children?: ReactNode;
+}
+export const FeatureFlagGate: FC<FeatureFlagGateProps> = ({
+  flag,
+  children,
+}) => {
+  const enabled = useFeatureFlag(flag);
+  return enabled ? <>{children}</> : null;
+};
