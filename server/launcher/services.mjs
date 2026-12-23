@@ -13,6 +13,7 @@ import {
 import {
   applyPerformanceSettings,
   resolveIdleSleepMinutes,
+  shouldWatchLocalRuntime,
 } from "./performance.mjs";
 import {
   httpReady,
@@ -171,8 +172,7 @@ export async function buildServiceRegistry(config) {
 
   const realtimeUsesCaddy = config.mode === "railway";
   const realtimeTenantName = config.env.SELF_HOST_TENANT_NAME || "realtime-dev";
-  const useLocalWatch =
-    config.mode === "local" && resolveIdleSleepMinutes(config) === 0;
+  const useLocalWatch = shouldWatchLocalRuntime(config);
   const pgEffectiveCacheSizeMb = parseOptionalPositiveIntMb(
     config.env,
     "MEMEX_PERF_PG_EFFECTIVE_CACHE_SIZE_MB",
