@@ -39,6 +39,7 @@ import {
   openPull,
   publishedPull,
   remoteShip,
+  mode,
   type Pull,
 } from "./pr-remote.ts";
 import { fail, git } from "./template-files.ts";
@@ -466,34 +467,46 @@ const others: Record<string, () => void | Promise<void>> = {
   ship,
   push,
   "push-all": async () => {
-    merge();
     await reviewAndCheck({ reuse: true });
     push();
   },
   "ship-all": async () => {
-    merge();
     await reviewAndCheck({ reuse: true });
     ship();
   },
 };
-const step = process.argv[2] ?? "all";
-if (step === "mode") {
-  // Older callers ask for the default before selecting a shipping command.
-  console.log("local");
-} else if (
-  process.argv[3] === "--remote" &&
-  (step === "ship-all" || step === "push-all")
+const [step = "all", flag, ...rest] = process.argv.slice(2);
+const publishes = step === "ship-all" || step === "push-all";
+if (
+  rest.length > 0 ||
+  (flag && !(publishes && (flag === "--local" || flag === "--remote")))
 ) {
+  fail("Use one of --local or --remote, only with pr:ship or pr:push.");
+}
+if (step === "mode") {
+  console.log(mode());
+} else if (publishes) {
+  // The merge can change the workflow, so the choice comes after it.
   merge();
-  remoteShip({
-    update: step === "push-all",
-    reviewIfNeeded,
-    review: () => recordOfHead()?.checks.review,
-    signOff,
-    warnings,
-  });
-} else if (process.argv[3]) {
-  fail("Use --remote only with pr:ship or pr:push.");
+  const selected = flag?.slice(2) ?? mode();
+  if (!flag) {
+    console.log(
+      selected === "remote"
+        ? "The checks run in draft CI on GitHub. Use --local to run them on this computer."
+        : "The checks run on this computer.",
+    );
+  }
+  if (selected === "remote") {
+    remoteShip({
+      update: step === "push-all",
+      reviewIfNeeded,
+      review: () => recordOfHead()?.checks.review,
+      signOff,
+      warnings,
+    });
+  } else {
+    await others[step]?.();
+  }
 } else if (step === "all") {
   Object.values(steps).forEach((runStep) => runStep());
 } else if (steps[step] ?? others[step]) {

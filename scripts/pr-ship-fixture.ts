@@ -146,7 +146,8 @@ next_response() {
   printf "%s" "$fallback"
 }
 case "$*" in
-"repo view "*) printf "%s" "$VISIBILITY";;
+"repo view "*) printf "%s" "$VISIBILITY"; [ -z "$FAIL_VISIBILITY" ] || exit 1;;
+*"/workflows/ci.yml --jq "*) printf "%s" "\${CI_STATE-active}";;
 *"/comments "*) [ -n "$FAIL_POST" ] && exit 1;;
 *"/pulls?"*) next_response "$PULLS_SEQ" "$PULLS";;
 *"/ci.yml/runs?"*) next_response "$RUNS_SEQ" "$RUNS";;
@@ -194,6 +195,13 @@ exit 0
     );
     return { status: result.status, output: result.stdout + result.stderr };
   };
+  const addDraftCI = () => {
+    const file = path.join(root, ".github/workflows/ci.yml");
+    mkdirSync(path.dirname(file), { recursive: true });
+    cpSync(new URL("../.github/workflows/ci.yml", import.meta.url), file);
+    git(root, "add", ".github");
+    git(root, "commit", "-m", "Add draft CI");
+  };
   const passAll = () => {
     for (const step of ["review", "check"]) {
       assert.equal(run(step).status, 0);
@@ -203,6 +211,7 @@ exit 0
     root,
     origin,
     run,
+    addDraftCI,
     passAll,
     calls: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""),
     record: () =>

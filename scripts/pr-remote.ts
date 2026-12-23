@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import {
   githubRepository,
   type GithubRepository,
@@ -74,6 +76,40 @@ export function publishedPull() {
 }
 
 const label = "remote-babysit";
+const read = (args: string) => {
+  const result = spawnSync("gh", args.split(" "), { encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : undefined;
+};
+/**
+ * Where the checks of a publication run when the caller does not choose.
+ * `requireCI` finds its run by the title "Draft CI", so the workflow must give
+ * labeled drafts that title. A file in the checkout can still be disabled on
+ * GitHub, so its state counts too. Each failed read gives "local".
+ */
+export function mode(): "remote" | "local" {
+  const workflow = path.join(root, ".github/workflows/ci.yml");
+  if (
+    !existsSync(workflow) ||
+    !/^run-name:.*'remote-babysit'.*'Draft CI'/m.test(
+      readFileSync(workflow, "utf8"),
+    )
+  ) {
+    return "local";
+  }
+  cachedRepository ??= githubRepository(root);
+  if (!cachedRepository) {
+    return "local";
+  }
+  const repo = `${cachedRepository.owner}/${cachedRepository.name}`;
+  return read(`repo view ${repo} --json visibility --jq .visibility`) ===
+    "PUBLIC" &&
+    read(
+      `api --method GET repos/${repo}/actions/workflows/ci.yml --jq .state`,
+    ) === "active"
+    ? "remote"
+    : "local";
+}
+
 function execute(program: string, ...args: string[]) {
   const result = spawnSync(program, args, { stdio: "inherit" });
   if (result.status !== 0) {
