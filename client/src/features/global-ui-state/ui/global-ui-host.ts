@@ -112,6 +112,7 @@ export type GlobalUILinks = {
   getSavedEntityForUnsavedReference: GlobalUINoteReferencesController["getSavedEntityForUnsavedReference"];
   hasInFlightSourceContentSave: GlobalUINoteReferencesController["hasInFlightSourceContentSave"];
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
+  hideUpgradeStatusOverlay: GlobalUIOverlayController["hideUpgradeStatusOverlay"];
   hideSaveNotification: GlobalUISaveNotificationController["hideSaveNotification"];
   incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
   isAskAiDebugEnabled: GlobalUIPreferencesController["isAskAiDebugEnabled"];
