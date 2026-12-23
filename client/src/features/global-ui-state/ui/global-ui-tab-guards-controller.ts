@@ -1,8 +1,11 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUITabGuardsControllerDeps = Pick<
   GlobalUIPartDeps,
-  "emitSharedEvent" | "getState" | "services" | "setSharedState"
+  "emitSharedEvent" | "getState" | "getSignal" | "services" | "setSharedState"
 >;
 
 /**
@@ -17,9 +20,12 @@ export class GlobalUITabGuardsController {
   }
 
   private activeBlockingProcesses = 0;
+  private ping?: { owner: AbortSignal; request: LatestRequest };
 
   /** Lets the tab unload again on cleanup. */
   cleanUp(): void {
+    this.ping?.request.cancel();
+    this.ping = undefined;
     this.deps.services.globalUIBrowser.removeBeforeUnloadListener(
       this.handleBeforeUnload,
     );
@@ -46,27 +52,34 @@ export class GlobalUITabGuardsController {
       ) {
         isInvalidated = true;
       } else {
-        // This is the most reliable way to check if the extension context is still valid
-        try {
-          this.deps.services.webExtension
-            .sendRuntimeMessage({ message: { type: "ping" } })
-            .then(() => {})
-            .catch((err) => {
-              // Only trigger invalidation if the error specifically says the context is gone.
-              // Ignore "disconnected port" errors as they just mean the background script is briefly unavailable.
-              if (err.message?.includes("Extension context invalidated")) {
-                this.deps.setSharedState({
-                  extensionInvalidated: true,
-                });
-              }
-            });
-        } catch (err) {
+        const owner = this.deps.getSignal();
+        if (this.ping?.owner !== owner) {
+          this.ping = { owner, request: new LatestRequest(owner) };
+        }
+        const signal = this.ping.request.start();
+        // Chrome cannot cancel sendMessage. Only the current ping can invalidate the tab.
+        void runTask({
+          name: "pingExtension",
+          deps: this.deps,
+          signal,
+          task: () =>
+            Effect.tryPromise({
+              try: () =>
+                this.deps.services.webExtension.sendRuntimeMessage({
+                  message: { type: "ping" },
+                }),
+              catch: (error) => error,
+            }).pipe(Effect.asVoid),
+        }).then((outcome) => {
+          // A disconnected port can also mean the background worker is asleep.
           if (
-            (err as Error).message?.includes("Extension context invalidated")
+            !signal.aborted &&
+            outcome.kind === "error" &&
+            outcome.message.includes("Extension context invalidated")
           ) {
             this.deps.setSharedState({ extensionInvalidated: true });
           }
-        }
+        });
       }
     } catch (e) {
       if (
