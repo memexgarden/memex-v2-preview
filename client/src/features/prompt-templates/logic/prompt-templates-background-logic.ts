@@ -1,3 +1,5 @@
+import { Effect, Cause } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
 import {
   asPromptTemplate,
@@ -41,148 +43,190 @@ export class PromptTemplatesBackgroundLogic extends LogicWithRPC<
     return options?.collectionId ?? DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID;
   }
 
-  private async requireCurrentUserId(): Promise<string> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User is not authenticated");
-    }
-    return user.uid;
+  private requireCurrentUserId(expected?: string) {
+    return Effect.gen({ self: this }, function* () {
+      const user = yield* Effect.tryPromise({
+        try: () => this.deps.services.auth.getCurrentUser(),
+        catch: (error) => error,
+      });
+      if (expected !== undefined && user?.uid !== expected)
+        return yield* Effect.interrupt;
+      if (!user)
+        return yield* Effect.fail(new Error("User is not authenticated"));
+      return user.uid;
+    });
   }
 
-  async savePromptTemplate(
+  private cachedTemplates(
+    userId: string,
+    collectionId: PromptTemplateCollectionId,
+  ) {
+    return this.deps.storage.promptTemplatesMirror
+      .getPromptTemplates(userId, { collectionId })
+      .pipe(Effect.tap(() => this.requireCurrentUserId(userId)));
+  }
+
+  savePromptTemplate(
     templates: PromptTemplate[],
     options?: { collectionId?: PromptTemplateCollectionId },
   ) {
-    const collectionId = this.getCollectionId(options);
-    const userId = await this.requireCurrentUserId();
-    await this.deps.storage.promptTemplates.savePromptTemplate(
-      userId,
-      templates,
-      { collectionId },
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const collectionId = this.getCollectionId(options);
+        const userId = yield* this.requireCurrentUserId();
+        yield* Effect.promise(() =>
+          this.deps.storage.promptTemplates.savePromptTemplate(
+            userId,
+            templates,
+            { collectionId },
+          ),
+        );
+        return yield* this.refreshAfterWrite(userId);
+      }),
     );
-    return this.refreshAfterWrite(userId);
   }
 
-  async getPromptTemplates(options?: {
+  getPromptTemplates(options?: { collectionId?: PromptTemplateCollectionId }) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const collectionId = this.getCollectionId(options);
+          const userId = yield* this.requireCurrentUserId();
+          const cached = yield* this.cachedTemplates(userId, collectionId);
+          if (cached.length > 0) return cached;
+          const rows = yield* this.readAndMirrorRows({
+            userId,
+            updatedAfter: 0,
+          });
+          const collectionRows = rows.filter(
+            (row) =>
+              asPromptTemplate(row.data, row).collectionId === collectionId,
+          );
+          return collectionRows.length === 0
+            ? null
+            : this.mapRowsToVisibleTemplates(collectionRows, collectionId);
+        }),
+        signal,
+      ),
+    );
+  }
+
+  getCachedPromptTemplates(options?: {
     collectionId?: PromptTemplateCollectionId;
   }) {
-    const collectionId = this.getCollectionId(options);
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User is not authenticated");
-    }
-
-    const cached =
-      await this.deps.storage.promptTemplatesMirror.getPromptTemplates(
-        user.uid,
-        { collectionId },
-      );
-    if (cached.length > 0) {
-      return cached;
-    }
-
-    const rows = await this.readAndMirrorRows({
-      userId: user.uid,
-      updatedAfter: 0,
-    });
-    const collectionRows = rows.filter(
-      (row) => asPromptTemplate(row.data, row).collectionId === collectionId,
-    );
-    return collectionRows.length === 0
-      ? null
-      : this.mapRowsToVisibleTemplates(collectionRows, collectionId);
-  }
-
-  async getCachedPromptTemplates(options?: {
-    collectionId?: PromptTemplateCollectionId;
-  }) {
-    const collectionId = this.getCollectionId(options);
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User is not authenticated");
-    }
-
-    return this.deps.storage.promptTemplatesMirror.getPromptTemplates(
-      user.uid,
-      { collectionId },
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const userId = yield* this.requireCurrentUserId();
+          return yield* this.cachedTemplates(
+            userId,
+            this.getCollectionId(options),
+          );
+        }),
+        signal,
+      ),
     );
   }
 
-  async syncPromptTemplates(options?: {
+  syncPromptTemplates(options?: {
     forceFull?: boolean;
     collectionId?: PromptTemplateCollectionId;
   }): Promise<PromptTemplate[]> {
-    const collectionId = this.getCollectionId(options);
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User is not authenticated");
-    }
-
-    const localMaxUpdatedAt = options?.forceFull
-      ? 0
-      : await this.deps.storage.promptTemplatesMirror.getMaxUpdatedAt(user.uid);
-    const rows = await this.readAndMirrorRows({
-      userId: user.uid,
-      updatedAfter: localMaxUpdatedAt,
-    });
-    return localMaxUpdatedAt === 0
-      ? this.mapRowsToVisibleTemplates(rows, collectionId)
-      : this.deps.storage.promptTemplatesMirror.getPromptTemplates(user.uid, {
-          collectionId,
-        });
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const collectionId = this.getCollectionId(options);
+          const userId = yield* this.requireCurrentUserId();
+          let localMaxUpdatedAt = 0;
+          if (!options?.forceFull) {
+            localMaxUpdatedAt =
+              yield* this.deps.storage.promptTemplatesMirror.getMaxUpdatedAt(
+                userId,
+              );
+            yield* this.requireCurrentUserId(userId);
+          }
+          const rows = yield* this.readAndMirrorRows({
+            userId,
+            updatedAfter: localMaxUpdatedAt,
+          });
+          return localMaxUpdatedAt === 0
+            ? this.mapRowsToVisibleTemplates(rows, collectionId)
+            : yield* this.cachedTemplates(userId, collectionId);
+        }),
+        signal,
+      ),
+    );
   }
 
-  private async readAndMirrorRows(params: {
+  private readAndMirrorRows({
+    userId,
+    updatedAfter,
+  }: {
     userId: string;
     updatedAfter: number;
-  }): Promise<PromptTemplateStorageRow[]> {
-    const { userId, updatedAfter } = params;
-    const rows =
-      updatedAfter > 0
-        ? await this.deps.storage.promptTemplates.getPromptTemplateRowsUpdatedAfter(
+  }) {
+    return Effect.gen({ self: this }, function* () {
+      const { promptTemplates, promptTemplatesMirror } = this.deps.storage;
+      const rows = yield* updatedAfter > 0
+        ? promptTemplates.getPromptTemplateRowsUpdatedAfter(
             userId,
             updatedAfter,
           )
-        : await this.deps.storage.promptTemplates.getPromptTemplateRows(
-            userId,
-            { includeDeleted: true },
+        : promptTemplates.getPromptTemplateRows(userId, {
+            includeDeleted: true,
+          });
+      yield* this.requireCurrentUserId(userId);
+      // Once the mirror write starts, its timestamp must finish with it.
+      yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          yield* Effect.promise(() => promptTemplatesMirror.putRows(rows));
+          yield* Effect.promise(() =>
+            promptTemplatesMirror.setMetadata(
+              "lastSyncCompletedAt",
+              Date.now(),
+            ),
           );
-
-    await this.deps.storage.promptTemplatesMirror.putRows(rows);
-    await this.deps.storage.promptTemplatesMirror.setMetadata(
-      "lastSyncCompletedAt",
-      Date.now(),
-    );
-    return rows;
+        }),
+      );
+      yield* this.requireCurrentUserId(userId);
+      return rows;
+    });
   }
 
-  private async refreshAfterWrite(
+  private refreshAfterWrite(
     userId: string,
-  ): Promise<PromptTemplateWriteResult> {
-    try {
-      await this.readAndMirrorRows({ userId, updatedAfter: 0 });
-      return "synced";
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "prompt-templates:refresh-after-write",
-        errorClass: "yellow",
-      });
-      return "sync-failed";
-    }
+  ): Effect.Effect<PromptTemplateWriteResult> {
+    return this.requireCurrentUserId(userId).pipe(
+      Effect.flatMap(() => this.readAndMirrorRows({ userId, updatedAfter: 0 })),
+      Effect.as("synced" as const),
+      Effect.catchCause((cause) => {
+        if (Cause.hasInterruptsOnly(cause))
+          return Effect.succeed("sync-failed" as const);
+        this.deps.services.errorHandling.captureError(Cause.squash(cause), {
+          context: "prompt-templates:refresh-after-write",
+          errorClass: "yellow",
+        });
+        return Effect.succeed("sync-failed" as const);
+      }),
+    );
   }
 
-  async deletePromptTemplate(
+  deletePromptTemplate(
     templateId: string,
     options?: { collectionId?: PromptTemplateCollectionId },
   ) {
-    const collectionId = this.getCollectionId(options);
-    const userId = await this.requireCurrentUserId();
-    await this.deps.storage.promptTemplates.deletePromptTemplate(
-      userId,
-      templateId,
-      { collectionId },
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const collectionId = this.getCollectionId(options);
+        const userId = yield* this.requireCurrentUserId();
+        yield* this.deps.storage.promptTemplates.deletePromptTemplate(
+          userId,
+          templateId,
+          { collectionId },
+        );
+        return yield* this.refreshAfterWrite(userId);
+      }),
     );
-    return this.refreshAfterWrite(userId);
   }
 
   private mapRowsToVisibleTemplates(

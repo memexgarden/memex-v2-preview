@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AppUpdateServiceInterface } from "../services/types";
@@ -15,6 +16,8 @@ export interface DashboardUpdateLogicDependencies {
 
 export interface DashboardUpdateLogicState {
   isUpdateAvailable: boolean;
+  checkState: TaskState;
+  checkError: string | null;
   updateState: TaskState;
   updateError: string | null;
 }
@@ -23,13 +26,13 @@ export class DashboardUpdateLogic extends Logic<
   DashboardUpdateLogicDependencies,
   DashboardUpdateLogicState
 > {
-  private isChecking = false;
-
   constructor(deps: DashboardUpdateLogicDependencies) {
     super({
       deps,
       initialState: {
         isUpdateAvailable: false,
+        checkState: "pristine",
+        checkError: null,
         updateState: "pristine",
         updateError: null,
       },
@@ -38,54 +41,71 @@ export class DashboardUpdateLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     // An app resumed from the background keeps its page, so check again.
-    document.addEventListener("visibilitychange", this.checkForUpdate);
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
     this.registerCleanup(() =>
-      document.removeEventListener("visibilitychange", this.checkForUpdate),
+      document.removeEventListener("visibilitychange", this.onVisibilityChange),
     );
-    const whenReady = this.currentInputs?.whenReady;
-    if (whenReady) {
-      await whenReady();
-      if (this.signal.aborted) return;
-    }
-    void this.checkForUpdate();
+    void this.checkForUpdate(this.currentInputs?.whenReady);
   }
 
-  private checkForUpdate = async (): Promise<void> => {
+  private onVisibilityChange = () => {
     if (
-      this.isChecking ||
-      this.state.isUpdateAvailable ||
-      document.visibilityState !== "visible"
+      !this.state.isUpdateAvailable &&
+      document.visibilityState === "visible"
     ) {
-      return;
-    }
-    this.isChecking = true;
-    const signal = this.signal;
-    try {
-      const isUpdateAvailable =
-        await this.deps.services.appUpdate.isUpdateAvailable(signal);
-      if (signal.aborted) return;
-      this.setState({ isUpdateAvailable });
-    } catch (error) {
-      if (signal.aborted) return;
-      this.captureError(error, "Failed to check for a dashboard update");
-    } finally {
-      this.isChecking = false;
+      void this.checkForUpdate();
     }
   };
 
-  update = async (): Promise<void> => {
-    // oxlint-disable-next-line stack/effect-factory -- This change only passes the Service in through deps. Follow-up: memex-ey6t.
-    await this.executeTask("update", async () => {
-      try {
-        // Fails while offline, before the running page is given up.
-        await this.deps.services.appUpdate.isUpdateAvailable();
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's update loads the new build also after the button closes.
-        await this.deps.services.appUpdate.reload();
-      } catch (error) {
-        this.captureError(error, "Failed to update the dashboard");
-        throw error;
-      }
-    });
+  private checkForUpdate(whenReady?: () => Promise<void>): Promise<void> {
+    const signal = this.signal;
+    return this.executeTask("check", () =>
+      Effect.gen({ self: this }, function* () {
+        if (whenReady) {
+          yield* Effect.tryPromise({
+            try: () => whenReady(),
+            catch: (error) => error,
+          });
+        }
+        if (
+          this.state.isUpdateAvailable ||
+          document.visibilityState !== "visible"
+        )
+          return;
+        const isUpdateAvailable =
+          yield* this.deps.services.appUpdate.isUpdateAvailable(signal);
+        if (!signal.aborted) this.setState({ isUpdateAvailable });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted)
+              this.captureError(
+                error,
+                "Failed to check for a dashboard update",
+              );
+          }),
+        ),
+      ),
+    );
+  }
+
+  update = (): Promise<void> => {
+    const { appUpdate } = this.deps.services;
+    return this.executeTask("update", () =>
+      Effect.gen(function* () {
+        // Verify connectivity before giving up the running page.
+        yield* appUpdate.isUpdateAvailable();
+        yield* appUpdate.reload();
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.captureError(error, "Failed to update the dashboard"),
+          ),
+        ),
+        // Rule W: the user's reload must finish even after the button closes.
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   private captureError(error: unknown, context: string): void {

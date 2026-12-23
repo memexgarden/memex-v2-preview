@@ -7,6 +7,7 @@
  *
  * Keep this chunk small: no React, UI runtime, zod, app storage or Sentry.
  */
+import { Effect } from "effect";
 import { buildCurrentUserBootBundleRpcArgs } from "@app/common/features/users/utils/current-user-boot-bundle";
 import { DEFAULT_SEARCH_LIMIT } from "@app/common/features/search/utils/search-constants";
 import { EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY } from "@app/common/features/search/utils";
@@ -249,79 +250,82 @@ async function prefetchDashboardSearch(
  * settings refresh (`SettingsBackgroundLogic.loadFreshSettings`) and the prompt
  * template load and sync (`PromptTemplatesBackgroundLogic`).
  */
-async function prefetchAskData(
+function prefetchAskData(
   session: DashboardBootSession,
   urls: DashboardBootUrls,
   isCurrentSession: () => boolean,
-): Promise<void> {
-  if (!isCurrentSession()) {
-    return;
-  }
-  bootPrefetch.prefetch({
-    slot: "current-user-settings",
-    url: urls.currentUserSettings,
-    init: {
-      method: "POST",
-      headers: buildStreamFunctionRequestHeaders({
-        functionRequestHeaders: filterFunctionRequestHeaders(
-          getWebFunctionRequestHeaders(),
-        ),
-        anonKey: getPublishableKey(),
-        accessToken: session.accessToken,
-        omitApiKey: false,
-      }),
-      body: JSON.stringify({}),
-    },
-  });
-  bootPrefetch.prefetch({
-    slot: "current-user-account-settings",
-    url: urls.memex_get_current_user_settings,
-    init: {
-      method: "POST",
-      headers: getPostgrestRpcHeaders(session.accessToken),
-      body: JSON.stringify({
-        p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
-      }),
-    },
-  });
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    if (!isCurrentSession()) {
+      return;
+    }
+    bootPrefetch.prefetch({
+      slot: "current-user-settings",
+      url: urls.currentUserSettings,
+      init: {
+        method: "POST",
+        headers: buildStreamFunctionRequestHeaders({
+          functionRequestHeaders: filterFunctionRequestHeaders(
+            getWebFunctionRequestHeaders(),
+          ),
+          anonKey: getPublishableKey(),
+          accessToken: session.accessToken,
+          omitApiKey: false,
+        }),
+        body: JSON.stringify({}),
+      },
+    });
+    bootPrefetch.prefetch({
+      slot: "current-user-account-settings",
+      url: urls.memex_get_current_user_settings,
+      init: {
+        method: "POST",
+        headers: getPostgrestRpcHeaders(session.accessToken),
+        body: JSON.stringify({
+          p_default_openrouter_model_ids: DEFAULT_AI_CHAT_SELECTED_MODEL_IDS,
+        }),
+      },
+    });
 
-  // An open thread shows its messages, not the templates.
-  if (getDashboardThreadRouteRequestFromCurrentUrl("agent-chat") != null) {
-    return;
-  }
-  const mirror = new PromptTemplatesIndexedDbStorage({
-    getIndexedDBFactory: getRuntimeIndexedDBFactory,
-  });
-  const cached = await mirror.getPromptTemplates(session.userId, {
-    collectionId: DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID,
-  });
-  // With cached templates the app syncs the rows changed since the newest
-  // one; without, it reads them all.
-  const localMaxUpdatedAt =
-    cached.length > 0 ? await mirror.getMaxUpdatedAt(session.userId) : 0;
-  if (!isCurrentSession()) {
-    return;
-  }
-  const url = new URL(urls.promptTemplates);
-  url.searchParams.set(
-    "select",
-    "id,user_id,data,created_at,updated_at,deleted_at",
-  );
-  url.searchParams.append("user_id", `eq.${session.userId}`);
-  if (localMaxUpdatedAt > 0) {
-    url.searchParams.append(
-      "updated_at",
-      `gt.${new Date(localMaxUpdatedAt).toISOString()}`,
+    // An open thread shows its messages, not the templates.
+    if (getDashboardThreadRouteRequestFromCurrentUrl("agent-chat") != null) {
+      return;
+    }
+    const mirror = new PromptTemplatesIndexedDbStorage({
+      getIndexedDBFactory: getRuntimeIndexedDBFactory,
+    });
+    const cached = yield* mirror.getPromptTemplates(session.userId, {
+      collectionId: DEFAULT_PROMPT_TEMPLATE_COLLECTION_ID,
+    });
+    if (!isCurrentSession()) return;
+    // With cached templates the app syncs the rows changed since the newest
+    // one; without, it reads them all.
+    const localMaxUpdatedAt =
+      cached.length > 0 ? yield* mirror.getMaxUpdatedAt(session.userId) : 0;
+    if (!isCurrentSession()) {
+      return;
+    }
+    const url = new URL(urls.promptTemplates);
+    url.searchParams.set(
+      "select",
+      "id,user_id,data,created_at,updated_at,deleted_at",
     );
-    url.searchParams.set("order", "updated_at.asc");
-  }
-  bootPrefetch.prefetch({
-    slot: "prompt-templates",
-    url: url.href,
-    init: {
-      method: "GET",
-      headers: getPostgrestReadHeaders(session.accessToken),
-    },
+    url.searchParams.append("user_id", `eq.${session.userId}`);
+    if (localMaxUpdatedAt > 0) {
+      url.searchParams.append(
+        "updated_at",
+        `gt.${new Date(localMaxUpdatedAt).toISOString()}`,
+      );
+      url.searchParams.set("order", "updated_at.asc");
+    }
+    bootPrefetch.prefetch({
+      slot: "prompt-templates",
+      url: url.href,
+      init: {
+        method: "GET",
+        headers: getPostgrestReadHeaders(session.accessToken),
+      },
+    });
   });
 }
 
@@ -400,11 +404,11 @@ export async function runDashboardBoot(
   }
   // The Ask route shows no search, so it sends the Ask reads instead.
   if (isAskRoute) {
-    await prefetchAskData(session, urls, isCurrentSession).catch(
-      (askError: unknown) => {
-        bootPrefetch.reportFailure(askError, "ask-data");
-      },
-    );
+    await Effect.runPromise(
+      prefetchAskData(session, urls, isCurrentSession),
+    ).catch((askError: unknown) => {
+      bootPrefetch.reportFailure(askError, "ask-data");
+    });
     return;
   }
   await prefetchDashboardSearch(session, urls, isCurrentSession).catch(

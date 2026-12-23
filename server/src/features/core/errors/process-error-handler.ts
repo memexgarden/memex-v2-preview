@@ -1,3 +1,4 @@
+import { Cause, Effect, Exit } from "effect";
 import { backendLogger } from "../live/backend-logger";
 import type {
   BackendSentryCaptureOptions,
@@ -88,31 +89,28 @@ export async function captureBackendSentryException(
   options: BackendSentryCaptureOptions,
   { flushTimeoutMs = DEFAULT_SENTRY_FLUSH_TIMEOUT_MS } = {},
 ): Promise<boolean> {
-  try {
-    const { createProcessSentryService } =
-      await import("../live/create-process-sentry-service");
-    processSentryService ??= createProcessSentryService();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeoutPromise = new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(false), flushTimeoutMs);
-      timer.unref?.();
+  const report = Effect.gen(function* () {
+    const { createProcessSentryService } = yield* Effect.tryPromise({
+      try: () => import("../live/create-process-sentry-service"),
+      catch: (error) => error,
     });
-    try {
-      return await Promise.race([
-        processSentryService.captureExceptionAndFlush(error, options),
-        timeoutPromise,
-      ]);
-    } finally {
-      if (timer) {
-        clearTimeout(timer);
-      }
-    }
-  } catch (captureError) {
-    backendLogger.warn("[core] failed to capture process error in Sentry", {
-      error: captureError,
-    });
-    return false;
-  }
+    const service = (processSentryService ??= createProcessSentryService());
+    return yield* Effect.tryPromise({
+      try: () => service.captureExceptionAndFlush(error, options),
+      catch: (error) => error,
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: flushTimeoutMs,
+        orElse: () => Effect.succeed(false),
+      }),
+    );
+  });
+  const exit = await Effect.runPromiseExit(report);
+  if (Exit.isSuccess(exit)) return exit.value;
+  backendLogger.warn("[core] failed to capture process error in Sentry", {
+    error: Cause.squash(exit.cause),
+  });
+  return false;
 }
 
 export function installCoreProcessErrorHandlers(
