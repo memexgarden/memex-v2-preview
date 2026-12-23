@@ -44,6 +44,7 @@ export function createTestContentViewerInputs(
   const reports: { options: { context: string } }[] = [];
   const calls = {
     saved: [] as Partial<ContentEntity>[],
+    expectedUserIds: [] as (string | undefined)[],
     savedPages: 0,
     cached: [] as string[],
     activated: [] as string[],
@@ -59,6 +60,7 @@ export function createTestContentViewerInputs(
     loadNotes: async (): Promise<unknown> => undefined,
     claim: async (): Promise<unknown> => undefined,
   };
+  const globalState: { user: { id: string } | null } = { user: { id: "me" } };
   const context = {
     events,
     services: {
@@ -71,6 +73,7 @@ export function createTestContentViewerInputs(
       },
     },
     globalLogic: {
+      state: globalState,
       setViewerStorageReady: () => undefined,
       saveCurrentPage: async () => {
         calls.savedPages += 1;
@@ -92,8 +95,15 @@ export function createTestContentViewerInputs(
         },
       },
       pageInteractions: {
-        saveContentEntity: ({ data }: { data: Partial<ContentEntity> }) => {
+        saveContentEntity: ({
+          data,
+          expectedUserId,
+        }: {
+          data: Partial<ContentEntity>;
+          expectedUserId?: string;
+        }) => {
           calls.saved.push(data);
+          calls.expectedUserIds.push(expectedUserId);
           return answers.save(data);
         },
       },
@@ -127,5 +137,16 @@ export function createTestContentViewerInputs(
     navigate: () => undefined,
     ...inputs,
   };
-  return { logger, events, emitted, reports, calls, answers, initialInputs };
+  return {
+    logger,
+    events,
+    emitted,
+    reports,
+    calls,
+    answers,
+    initialInputs,
+    signIn: (id: string | null) => {
+      globalState.user = id === null ? null : { id };
+    },
+  };
 }
