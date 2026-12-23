@@ -1,10 +1,13 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
+import { createTestBackend } from "~/features/core/tests/api";
 import { startAgentActionServer } from "./test-agent-action-server";
 
 const ACTIVITY = "/rpc/touch_x_sync_activity";
 
 it("stores the view when the caller disconnects before the nested create-view call", async () => {
-  const { backend, user, runAndLeaveDuring } = await startAgentActionServer();
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const { user, runAndLeaveDuring } = await startAgentActionServer(backend);
   const title = `Web pages ${crypto.randomUUID()}`;
 
   await runAndLeaveDuring(
@@ -35,7 +38,9 @@ it("stores the view when the caller disconnects before the nested create-view ca
 });
 
 it("stores the setting when the caller disconnects before the settings change starts", async () => {
-  const { backend, user, runAndLeaveDuring } = await startAgentActionServer();
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const { user, runAndLeaveDuring } = await startAgentActionServer(backend);
   const pattern = `blocked-${crypto.randomUUID()}.example`;
 
   await runAndLeaveDuring(
