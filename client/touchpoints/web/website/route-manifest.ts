@@ -1,9 +1,8 @@
 import pagesData from "./features/comparison/pages.json";
 import { directComparisonPages } from "./features/direct-comparison/pages";
-import toolsData from "./features/tools/content.json";
+import { toolPages } from "@/features/tools/utils/pages";
 import type { ComparisonPageConfig } from "./features/comparison/types";
 import type { DirectComparisonPageConfig } from "./features/direct-comparison/types";
-import type { ToolPageConfig } from "./features/tools/types";
 import {
   getCanonicalWebsiteUrl,
   getWebsiteUrl,
@@ -34,8 +33,7 @@ const COMPARISON_LASTMOD_SOURCE =
   "client/touchpoints/web/website/features/comparison/pages.json";
 const DIRECT_COMPARISON_LASTMOD_SOURCE =
   "client/touchpoints/web/website/features/direct-comparison/pages";
-const TOOL_LASTMOD_SOURCE =
-  "client/touchpoints/web/website/features/tools/content.json";
+const TOOL_LASTMOD_SOURCE = "client/src/features/tools/utils/pages";
 const SKILL_LASTMOD_SOURCE =
   "client/touchpoints/web/website/features/skills/library";
 
@@ -43,7 +41,7 @@ export const COMPARISON_PAGE_CONFIGS =
   pagesData.pages as ComparisonPageConfig[];
 export const DIRECT_COMPARISON_PAGE_CONFIGS =
   directComparisonPages as DirectComparisonPageConfig[];
-export const TOOL_PAGE_CONFIGS = toolsData.pages as ToolPageConfig[];
+export const TOOL_PAGE_CONFIGS = toolPages;
 export const ACTIVE_TOOL_PAGE_CONFIGS = TOOL_PAGE_CONFIGS.filter(
   (page) => (page.status ?? "active") === "active",
 );

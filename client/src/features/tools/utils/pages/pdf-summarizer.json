@@ -1,0 +1,121 @@
+{
+  "slug": "pdf-summarizer",
+  "title": {
+    "en": "AI PDF Summarizer"
+  },
+  "description": {
+    "en": "Upload a PDF, get a clear summary, and jump back to source passages when you need to verify the answer."
+  },
+  "seoTitle": {
+    "en": "Free AI PDF Summarizer with Source References | Memex"
+  },
+  "seoDescription": {
+    "en": "Summarize PDFs with AI, review key points, ask follow-up questions, and verify answers against source passages in your document."
+  },
+  "toolType": "placeholder",
+  "status": "soon",
+  "faqs": [
+    {
+      "question": {
+        "en": "Can I summarize a long PDF?"
+      },
+      "answer": {
+        "en": "Yes. You can upload a PDF and generate a structured summary of the main ideas, key details, and useful takeaways."
+      }
+    },
+    {
+      "question": {
+        "en": "Are summaries linked back to the PDF?"
+      },
+      "answer": {
+        "en": "Yes. You can verify answers by keeping references connected to the source document."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I ask questions after summarizing?"
+      },
+      "answer": {
+        "en": "Yes. You can ask follow-up questions to inspect specific sections, terms, claims, or conclusions."
+      }
+    },
+    {
+      "question": {
+        "en": "What kinds of PDFs work best?"
+      },
+      "answer": {
+        "en": "Text-based PDFs work best, especially research papers, reports, manuals, textbooks, policy documents, and briefs."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I reuse the summary elsewhere?"
+      },
+      "answer": {
+        "en": "Yes. You can copy or export the summary into your notes, documents, research workflow, or knowledge base."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Summarize PDFs without losing the source"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Get concise key points while keeping the original PDF close enough to verify claims. You can review dense documents faster without treating the summary as a replacement for the source."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Ask follow-up questions about the document"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Turn dense papers, reports, manuals, and contracts into focused Q&A. You can inspect specific sections, terms, claims, or conclusions after the first summary."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Use page-linked references for review"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "A useful PDF summary should help you trust the answer, not replace source checking. You can jump back to source passages when accuracy matters."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Turn PDFs into reusable research notes"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Copy or export summaries into writing, study notes, briefs, or knowledge bases. You can turn long documents into reusable research material."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Built for long, dense documents"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Use summaries for research papers, textbooks, business reports, policy documents, and technical manuals. You can get oriented before reading every page in detail."
+      }
+    }
+  ]
+}

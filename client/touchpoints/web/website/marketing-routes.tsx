@@ -34,19 +34,19 @@ const BlogPostPage = lazy(() =>
     default: m.BlogPostRoute,
   })),
 );
-const DynamicToolPage = lazy(() =>
-  import("./features/tools/ui/ssr").then((m) => ({
-    default: m.DynamicToolPage,
+const ToolPageRoute = lazy(() =>
+  import("./tool-page-route").then((m) => ({
+    default: m.ToolPageRoute,
   })),
 );
 const ToolsOverviewPage = lazy(() =>
-  import("./features/tools/ui").then((m) => ({
+  import("@/features/tools/ui").then((m) => ({
     default: m.ToolsOverviewPage,
   })),
 );
-const HighlightAnimatorTool = lazy(() =>
-  import("./features/highlight-animator/ui").then((m) => ({
-    default: m.HighlightAnimatorTool,
+const HighlightAnimatorRoute = lazy(() =>
+  import("./highlight-animator-route").then((m) => ({
+    default: m.HighlightAnimatorRoute,
   })),
 );
 const SkillDetailPage = lazy(() =>
@@ -125,9 +125,9 @@ export const MarketingRouteTree: FC = () => (
         <Route path="/tools" element={<ToolsOverviewPage />} />
         <Route
           path="/tools/highlight-animator"
-          element={<HighlightAnimatorTool />}
+          element={<HighlightAnimatorRoute />}
         />
-        <Route path="/tools/:slug" element={<DynamicToolPage />} />
+        <Route path="/tools/:slug" element={<ToolPageRoute />} />
         <Route path="/:slug" element={<DynamicComparisonPage />} />
       </Route>
       <Route

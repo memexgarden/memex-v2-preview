@@ -44,7 +44,7 @@
 /* Keep theme variables used by utilities compiled against @reference. */
 @source inline("max-w-3xs max-w-5xl text-3xl leading-normal tracking-tight tracking-wide text-sky-400 text-sky-600 border-(--color-border)");
 
-/* The public website owns these pages. The Kindle tools also render in the dashboard. */
-@source not "../../../../touchpoints/web/website/features/{blog,comparison,direct-comparison,highlight-animator,ios-preview,landing-page-chrome,legal,skills,tools}";
+/* The public website owns these pages. */
+@source not "../../../../touchpoints/web/website/features/{blog,comparison,direct-comparison,ios-preview,landing-page-chrome,legal,skills}";
 @source not "../../../../touchpoints/web/website/features/landing-page/ui";
-@source "../../../../touchpoints/web/website/features/tools/ui/components/kindle-*.tsx";
+@source not "../../{highlight-animator,tools}";
