@@ -3,9 +3,11 @@ import type { PageInteractionsEvent } from "../logic/types";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
+import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
 import type {
   SaveContentBatchInput,
   SaveContentFunctionInput,
+  SaveContentItemInput,
 } from "@app/common/features/page-interactions/handlers/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import { normalizeFailureMessage } from "./normalize-failure-message";
@@ -52,7 +54,30 @@ function reportFailure(
   );
 }
 
-export function clearSupersededAnnotation(
+/**
+ * Replaces the queued revisions of a note before the new one is sent. A
+ * cleanup that fails later can then only repeat the newest text. The delay
+ * keeps the replay away from the running save.
+ */
+export function stageAnnotationRevision(
+  deps: PageInteractionsBackgroundDeps,
+  params: { payload: SaveContentItemInput; userId: string },
+) {
+  return tryAsync(() => {
+    const now = Date.now();
+    return deps.storage.saveOutbox.enqueueSaveRequest({
+      ...params,
+      functionName: "save-content-entity",
+      publicOrigin: deps.services.runtimeConfig.publicOrigin,
+      source: "direct-save",
+      now,
+      attemptCount: 0,
+      nextRetryAt: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
+    });
+  });
+}
+
+export function clearSavedAnnotation(
   deps: PageInteractionsBackgroundDeps,
   id: string,
 ) {
@@ -64,14 +89,14 @@ export function clearSupersededAnnotation(
     );
     if (Result.isSuccess(deleted)) return;
     reportFailure(deps, context, deleted.failure);
-    // Invalidate any outstanding replay lease before releasing the note lock.
+    // Another device can edit the note before the replay repeats this text.
     const stopped = yield* Effect.result(
       tryAsync(() =>
         outbox.markSaveRequestFailed({
           id,
           now: Date.now(),
           nextRetryAt: SAVE_OUTBOX_STOPPED_RETRYING_AT,
-          errorMessage: "Superseded by a saved edit",
+          errorMessage: "Already saved",
           throwOnError: true,
         }),
       ),
@@ -203,9 +228,7 @@ function readSaveReply(
 export function withAnnotationWrite<A>(
   deps: PageInteractionsBackgroundDeps,
   key: { userId: string; annotationId: string },
-  work: (
-    rows: import("@/features/save-outbox/storage/types").QueuedSaveRequest[],
-  ) => Effect.Effect<A, unknown>,
+  work: (rows: QueuedSaveRequest[]) => Effect.Effect<A, unknown>,
 ) {
   const publicOrigin = deps.services.runtimeConfig.publicOrigin;
   const name = JSON.stringify([
@@ -357,14 +380,14 @@ function replayQueuedSaveRequests({
               return Effect.gen(function* () {
                 for (const older of rows.slice(1)) {
                   yield* tryAsync(() =>
-                    storage.saveOutbox.deleteSaveRequest(older.id),
+                    storage.saveOutbox.deleteSaveRequest(older.id, true),
                   );
                 }
                 return yield* replay();
               });
             }
             return tryAsync(() =>
-              storage.saveOutbox.deleteSaveRequest(request.id),
+              storage.saveOutbox.deleteSaveRequest(request.id, true),
             ).pipe(Effect.as(true));
           })
         : replay();

@@ -125,7 +125,8 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
 
   listAnnotationRequests(
     params: Parameters<SaveOutboxStorageInterface["listAnnotationRequests"]>[0],
-  ) {
+  ): Promise<QueuedSaveRequest[]> {
+    if (!this.deps.getIndexedDB()) return Promise.resolve([]);
     return this.getDB().then(
       (db) =>
         new Promise<QueuedSaveRequest[]>((resolve, reject) => {

@@ -30,10 +30,11 @@ import { getCurrentWindowTabImportPreview } from "./page-actions";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 import {
-  clearSupersededAnnotation,
+  clearSavedAnnotation,
   enqueueFailedSaveRequest,
   getSaveErrorCode,
   publishSaveEvents,
+  stageAnnotationRevision,
   withAnnotationWrite,
 } from "./save-outbox";
 
@@ -355,15 +356,17 @@ export function saveAnnotationWithRelationships(
               new Error("The saved draft has changed."),
             );
           }
-          const reply = yield* Effect.result(
-            submitSave(ctx, payload, {
-              expectedUserId: userId,
-              retryPayload: basePayload,
-            }),
-          );
-          if (Result.isFailure(reply)) return yield* Effect.fail(reply.failure);
-          for (const row of rows)
-            yield* clearSupersededAnnotation(deps, row.id);
+          const staged = rows.length
+            ? yield* stageAnnotationRevision(deps, {
+                payload: basePayload,
+                userId,
+              })
+            : undefined;
+          const { result } = yield* submitSave(ctx, payload, {
+            expectedUserId: userId,
+            retryPayload: basePayload,
+          });
+          if (staged) yield* clearSavedAnnotation(deps, staged.id);
           const completedAt = savedAt ?? params.draftSavedAt;
           if (completedAt !== undefined) {
             const removed = yield* Effect.result(
@@ -387,7 +390,7 @@ export function saveAnnotationWithRelationships(
                 },
               );
           }
-          return reply.success.result;
+          return result;
         }),
       );
     }),

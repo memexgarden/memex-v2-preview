@@ -100,9 +100,12 @@ export function createOutbox() {
         params,
       );
     },
-    async deleteSaveRequest(id) {
+    async deleteSaveRequest(id, throwOnError) {
       const { store } = await open();
-      await store.evaluate((db, key) => db.deleteSaveRequest(key), id);
+      await store.evaluate(
+        (db, input) => db.deleteSaveRequest(input.id, input.throwOnError),
+        { id, throwOnError },
+      );
       deletedIds.push(id);
     },
   };
