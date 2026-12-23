@@ -16,6 +16,9 @@ import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import process from "node:process";
+import { Effect } from "effect";
+import { io } from "../../../server/launcher/io.mjs";
+import { parseEnvFile } from "../../../server/launcher/storage-environment.mjs";
 import {
   build,
   buildComplete,
@@ -38,7 +41,10 @@ import {
   primaryCheckoutProgramCache,
   programCachePath,
 } from "./primary-checkout.mjs";
-import { ecoPerformanceEnv } from "./namespace-performance.mjs";
+import {
+  ecoPerformanceEnv,
+  overridesMarker,
+} from "./namespace-performance.mjs";
 import { namespaceSeedStatus, seedNamespace } from "./seed-namespace.mjs";
 import {
   restoreSnapshot,
@@ -48,7 +54,6 @@ import {
   unbindSearchIndex,
 } from "./seed-snapshot.mjs";
 
-const overridesMarker = "# >>> e2e namespace overrides (backend-namespace.mjs)";
 const namespacePattern = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // The developer's stack uses offset 0 and some processes on +100.
 const minPortOffset = 200;
@@ -218,10 +223,11 @@ function namespacePorts(offset) {
   };
 }
 
-async function writeOverrides({ home, offset }) {
+const writeOverrides = Effect.fnUntraced(function* ({ home, offset }) {
   const envFile = path.join(home, ".env");
-  const current = await readFile(envFile, "utf8");
+  const current = yield* io(() => readFile(envFile, "utf8"));
   const base = current.split(overridesMarker)[0].replace(/\n*$/, "\n");
+  const own = parseEnvFile(base);
   const serverPort = 3210 + offset;
   const origin = `http://localhost:${serverPort}`;
   const lines = [
@@ -237,8 +243,11 @@ async function writeOverrides({ home, offset }) {
     "MEMEX_LAUNCHER_DISABLE_WATCH=true",
     "MEMEX_LAUNCHER_SMALL_WAL=true",
     // Several namespaces run at once on one Mac, each with little data.
-    // provider-keys.env can still override a value.
-    ...Object.entries(await ecoPerformanceEnv()).map(([k, v]) => `${k}=${v}`),
+    // A value above this block or in provider-keys.env wins, such as the
+    // short idle sleep that run-full.mjs sets for one namespace.
+    ...Object.entries(yield* ecoPerformanceEnv())
+      .filter(([k]) => !Object.hasOwn(own, k))
+      .map(([k, v]) => `${k}=${v}`),
     ...Object.entries(namespacePorts(offset)).map(([k, v]) => `${k}=${v}`),
     `MEMEX_PUBLIC_ORIGIN=${origin}`,
     `MEMEX_WEB_PORT=${serverPort}`,
@@ -256,7 +265,7 @@ async function writeOverrides({ home, offset }) {
   // namespace and kept in <home>/generated-secrets.env.
   const generatedFile = path.join(home, "generated-secrets.env");
   const generated = existsSync(generatedFile)
-    ? (await readFile(generatedFile, "utf8")).trim()
+    ? (yield* io(() => readFile(generatedFile, "utf8"))).trim()
     : "";
   const missing = ["OPENROUTER_KEY_ENCRYPTION_KEY"].filter(
     (name) => !new RegExp(`^${name}=`, "m").test(generated),
@@ -265,15 +274,17 @@ async function writeOverrides({ home, offset }) {
     const added = missing.map(
       (name) => `${name}=${randomBytes(32).toString("base64url")}`,
     );
-    await writeFile(
-      generatedFile,
-      [generated, ...added].filter(Boolean).join("\n") + "\n",
-      { mode: 0o600 },
+    yield* io(() =>
+      writeFile(
+        generatedFile,
+        [generated, ...added].filter(Boolean).join("\n") + "\n",
+        { mode: 0o600 },
+      ),
     );
   }
   lines.push(
     "# Generated per namespace (generated-secrets.env)",
-    (await readFile(generatedFile, "utf8")).trim(),
+    (yield* io(() => readFile(generatedFile, "utf8"))).trim(),
     "",
   );
   // Optional per-namespace provider keys (never committed, never printed):
@@ -285,12 +296,12 @@ async function writeOverrides({ home, offset }) {
   if (existsSync(providerKeysFile)) {
     lines.push(
       "# Provider keys from provider-keys.env",
-      (await readFile(providerKeysFile, "utf8")).trim(),
+      (yield* io(() => readFile(providerKeysFile, "utf8"))).trim(),
       "",
     );
   }
-  await writeFile(envFile, base + lines.join("\n"), { mode: 0o600 });
-}
+  yield* io(() => writeFile(envFile, base + lines.join("\n"), { mode: 0o600 }));
+});
 
 async function up(namespace, flags) {
   const home = namespaceHome(namespace);
@@ -345,7 +356,7 @@ async function up(namespace, flags) {
     (await restoreSnapshot({ home, directory: snapshot }));
   // Writes an .env with fresh credentials, unless the seeded data brought one.
   await loadConfig(home, cacheDir);
-  await writeOverrides({ home, offset });
+  await Effect.runPromise(writeOverrides({ home, offset }));
 
   const buildId = buildIdOf(state);
   const { parts } = await copyParts({
