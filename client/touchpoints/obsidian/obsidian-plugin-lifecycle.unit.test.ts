@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// @vitest-environment-options { "settings": { "disableIframePageLoading": true } }
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventRef, TFile, WorkspaceLeaf } from "obsidian";
 import { ObsidianSidebarBridgeService } from "@/features/obsidian/services/obsidian-sidebar-bridge-service";
@@ -19,6 +20,10 @@ const { mocks } = vi.hoisted(() => ({
     pollImports: vi.fn(),
     createFileImpl: async (_path: string, _contents: string) => undefined,
   },
+}));
+
+vi.mock("@/features/ui-theme/utils/shadow-root-styles", () => ({
+  attachUiStylesToShadowRoot: () => undefined,
 }));
 
 vi.mock("@/features/core/live/setup/database-client", () => ({
@@ -100,6 +105,8 @@ vi.mock("@/features/core/live/create-obsidian-dependencies", async () => {
 });
 
 import MemexObsidianPlugin from "./main";
+import { createFakeContext } from "./test-obsidian-context";
+import type { MemexSidebarView } from "./view";
 
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -195,7 +202,12 @@ function createMockApp() {
   };
 }
 
-afterEach(() => {
+const startedPlugins: MemexObsidianPlugin[] = [];
+
+afterEach(async () => {
+  for (const plugin of startedPlugins.splice(0)) await plugin.onunload();
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -369,3 +381,161 @@ describe("MemexObsidianPlugin Effect resource ownership", () => {
     mocks.createFileImpl = async () => undefined;
   });
 });
+
+describe("Obsidian sidebar sessions", () => {
+  async function startPlugin() {
+    mocks.loadDataImpl = async () => ({});
+    mocks.authGetSession.mockResolvedValue(null);
+    const contextGate =
+      createDeferred<ReturnType<typeof createFakeContext>["context"]>();
+    const fake = createFakeContext();
+    mocks.setupContext.mockImplementation(() => contextGate.promise);
+    const plugin = new MemexObsidianPlugin();
+    plugin.app = createMockApp().app;
+    plugin.manifest = {
+      id: "memex",
+      dir: ".obsidian/plugins/memex",
+      name: "Memex",
+      version: "1.0.0",
+    };
+    plugin.loadData = () => mocks.loadDataImpl();
+    let createView!: (leaf: WorkspaceLeaf) => MemexSidebarView;
+    plugin.registerView = (_type, factory) => {
+      createView = factory as typeof createView;
+    };
+    startedPlugins.push(plugin);
+    await plugin.onload();
+    return {
+      plugin,
+      ready: () => contextGate.resolve(fake.context),
+      createPane: () => {
+        const pane = createView({} as WorkspaceLeaf);
+        pane.contentEl = document.createElement("div");
+        document.body.append(pane.contentEl);
+        return pane;
+      },
+    };
+  }
+
+  const overlays = () =>
+    Array.from(
+      document.querySelectorAll<HTMLElement>(
+        "[data-memex-obsidian-sidebar-overlay]",
+      ),
+    );
+  const pages = () =>
+    overlays().map((overlay) => overlay.shadowRoot?.querySelector("iframe"));
+
+  it("keeps the page of a closed pane for the next open and removes it on unload", async () => {
+    const { plugin, ready, createPane } = await startPlugin();
+    ready();
+    const listeners = trackWindowListeners();
+    const first = createPane();
+    await first.onOpen();
+    await vi.waitFor(() => expect(pages()[0]).toBeTruthy());
+    const [page] = pages();
+    expect(listeners("message")).toBe(1);
+    expect([listeners("resize"), listeners("scroll")]).toEqual([1, 1]);
+
+    await first.onClose();
+    expect(pages()).toEqual([page]);
+    expect(page?.isConnected).toBe(true);
+    expect(overlays()[0].style.visibility).toBe("hidden");
+    expect([listeners("resize"), listeners("scroll")]).toEqual([0, 0]);
+
+    await createPane().onOpen();
+    expect(pages()).toEqual([page]);
+    expect([listeners("resize"), listeners("scroll")]).toEqual([1, 1]);
+
+    await plugin.onunload();
+    expect(overlays()).toHaveLength(0);
+    expect(listeners("message")).toBe(0);
+  });
+
+  it("removes a parked page on unload", async () => {
+    const { plugin, ready, createPane } = await startPlugin();
+    ready();
+    const pane = createPane();
+    await pane.onOpen();
+    await pane.onClose();
+    expect(overlays()).toHaveLength(1);
+    await plugin.onunload();
+    expect(overlays()).toHaveLength(0);
+  });
+
+  it("keeps each page of two panes and gives the last closed one to the next open", async () => {
+    const { plugin, ready, createPane } = await startPlugin();
+    ready();
+    const [first, second] = [createPane(), createPane()];
+    await first.onOpen();
+    await second.onOpen();
+    await vi.waitFor(() => expect(pages().every(Boolean)).toBe(true));
+    const [firstPage, secondPage] = pages();
+    expect(firstPage).not.toBe(secondPage);
+
+    // A page can still hold a message that waits for its references.
+    await second.onClose();
+    expect(secondPage?.isConnected).toBe(true);
+    expect(overlays().map(({ style }) => style.visibility)[1]).toBe("hidden");
+
+    await first.onClose();
+    const visible = createPane();
+    await visible.onOpen();
+    visible.contentEl.getBoundingClientRect = () => new DOMRect(0, 0, 300, 500);
+    window.dispatchEvent(new Event("resize"));
+    expect(overlays().map(({ style }) => style.visibility)).toEqual([
+      "visible",
+      "hidden",
+    ]);
+    expect(pages()).toEqual([firstPage, secondPage]);
+    await plugin.onunload();
+    expect(overlays()).toHaveLength(0);
+  });
+
+  it("does not share or lose a page when open and close overlap", async () => {
+    const { plugin, ready, createPane } = await startPlugin();
+    const cancelled = createPane();
+    const cancelledOpen = cancelled.onOpen();
+    await cancelled.onClose();
+    await cancelledOpen;
+    expect(overlays()).toHaveLength(0);
+
+    ready();
+    const pane = createPane();
+    await pane.onOpen();
+    await vi.waitFor(() => expect(pages()[0]).toBeTruthy());
+    const [page] = pages();
+    const closing = pane.onClose();
+    const next = createPane();
+    const opening = next.onOpen();
+    await Promise.all([closing, opening]);
+    expect(pages()).toEqual([page]);
+
+    const other = createPane();
+    await other.onOpen();
+    expect(overlays()).toHaveLength(2);
+    await plugin.onunload();
+    expect(overlays()).toHaveLength(0);
+  });
+});
+
+/** Counts the window listeners that were added after this call and still exist. */
+function trackWindowListeners(): (type: string) => number {
+  const live = new Map<string, Set<unknown>>();
+  const viewport: EventTarget = window;
+  const add = viewport.addEventListener.bind(viewport);
+  const remove = viewport.removeEventListener.bind(viewport);
+  vi.spyOn(viewport, "addEventListener").mockImplementation(
+    (type, listener, options) => {
+      live.set(type, (live.get(type) ?? new Set()).add(listener));
+      add(type, listener, options);
+    },
+  );
+  vi.spyOn(viewport, "removeEventListener").mockImplementation(
+    (type, listener, options) => {
+      live.get(type)?.delete(listener);
+      remove(type, listener, options);
+    },
+  );
+  return (type) => live.get(type)?.size ?? 0;
+}

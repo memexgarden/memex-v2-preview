@@ -18,8 +18,10 @@ import { ObsidianResourceScope } from "./obsidian-resource-scope";
 import { ResultCardRenderChild } from "./result-card-render-child";
 import { ObsidianRuntime } from "./runtime";
 import { ObsidianSidebarSessionCache } from "./sidebar-session-cache";
+import { ObsidianSidebarSessionPool } from "./sidebar-session-pool";
 import type { ObsidianPullImportStorageInterface } from "./storage/obsidian-pull-import-storage";
 import type { ObsidianVaultStorageInterface } from "./storage/obsidian-vault-storage";
+import { createFakeContext } from "./test-obsidian-context";
 import { MemexSidebarView } from "./view";
 
 function createDeferred<T>() {
@@ -30,92 +32,6 @@ function createDeferred<T>() {
     reject = fail;
   });
   return { promise, resolve, reject };
-}
-
-function createFakeContext(onDispose?: () => void) {
-  const listeners = new Set<() => void>();
-  let initialized = 0;
-  let cleanedUp = 0;
-  let disposed = 0;
-
-  const globalLogic = {
-    state: {
-      colorTheme: "dark" as "light" | "dark",
-      hasAuthSession: false,
-      user: null,
-      contentEntities: {},
-      referencesByContentEntityId: {},
-    },
-    plugins: {
-      tags: {
-        cacheTagEntities: () => undefined,
-      },
-    },
-    initialize: async () => {
-      initialized += 1;
-    },
-    cleanup: async () => {
-      cleanedUp += 1;
-    },
-    applyHostColorTheme: (theme: "light" | "dark") => {
-      globalLogic.state = { ...globalLogic.state, colorTheme: theme };
-      for (const listener of listeners) {
-        listener();
-      }
-    },
-    addContentEntitiesToCache: () => undefined,
-    replaceContentEntityCache: () => undefined,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-
-  const context = {
-    globalLogic,
-    bgModules: {
-      auth: {
-        refreshIdToken: async () => null,
-        completeOAuthFromCallbackUrl: async () => undefined,
-        confirmAuth: async () => undefined,
-      },
-    },
-    services: {
-      logger: {
-        debug: () => undefined,
-        info: () => undefined,
-        warn: () => undefined,
-        error: () => undefined,
-      },
-      icons: {},
-      runtimeConfig: {
-        isEmulator: false,
-        publicOrigin: "https://memex.garden",
-        apiBaseUrl: "https://memex.garden/api/v1",
-        storageBaseUrl: "https://memex.garden/api/v1/storage",
-        publicImageFunctionBaseUrl: "https://memex.garden/api/v1/functions",
-        mediaBaseUrl: "https://memex.garden/media",
-      },
-    },
-    events: {},
-    uiCapabilities: {},
-  };
-
-  return {
-    context,
-    disposeContext: () => {
-      disposed += 1;
-      onDispose?.();
-    },
-    counts: () => ({
-      initialized,
-      cleanedUp,
-      disposed,
-      listenerCount: listeners.size,
-    }),
-  };
 }
 
 function createRuntime(options: {
@@ -159,6 +75,22 @@ function createConnectedContainer(bounds: {
   return el;
 }
 
+/** Sidebar pages without content, removed when the plugin scope closes. */
+function createSessions(pluginScope?: Scope.Scope) {
+  const sessions = new ObsidianSidebarSessionPool(
+    () => new ObsidianSidebarSessionCache({ renderSurface: () => null }),
+  );
+  if (pluginScope) {
+    Effect.runSync(
+      Scope.addFinalizer(
+        pluginScope,
+        Effect.sync(() => sessions.dispose()),
+      ),
+    );
+  }
+  return sessions;
+}
+
 describe("Obsidian pane close vs plugin unload and resource ownership", () => {
   it("cancels a closing sidebar pane without aborting shared runtime init or clobbering another open pane", async () => {
     const contextGate =
@@ -168,15 +100,12 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
       setupContext: () => contextGate.promise,
       disposeContext: fake.disposeContext,
     });
-    const cache = new ObsidianSidebarSessionCache({
-      renderSurface: () => null,
-    });
-
     const pluginScope = Scope.makeUnsafe();
+    const sessions = createSessions(pluginScope);
     const paneA = new MemexSidebarView(
       {} as WorkspaceLeaf,
       runtime,
-      new ObsidianSidebarSessionCache({ renderSurface: () => null }),
+      sessions,
       pluginScope,
     );
     paneA.contentEl = createConnectedContainer({
@@ -189,7 +118,7 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     const paneB = new MemexSidebarView(
       {} as WorkspaceLeaf,
       runtime,
-      cache,
+      sessions,
       pluginScope,
     );
     paneB.contentEl = createConnectedContainer({
@@ -228,14 +157,16 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     expect(overlay?.style.visibility).toBe("visible");
     expect(overlay?.style.left).toBe("400px");
 
-    expect(overlays[1].isConnected).toBe(false);
+    // The closed pane keeps its page, hidden, until plugin unload.
+    expect(overlays[1].isConnected).toBe(true);
+    expect(overlays[1].style.visibility).toBe("hidden");
     await Effect.runPromise(Scope.close(pluginScope, Exit.void));
     expect(overlay?.isConnected).toBe(false);
+    expect(overlays[1].isConnected).toBe(false);
     expect(fake.counts().disposed).toBe(0);
     expect(fake.counts().cleanedUp).toBe(0);
 
-    // Plugin unload disposes both the session cache and the shared runtime.
-    cache.dispose();
+    // Plugin unload also disposes the shared runtime.
     await runtime.dispose();
     expect(
       document.querySelector('[data-memex-obsidian-sidebar-overlay="true"]'),
@@ -259,7 +190,7 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     const pane = new MemexSidebarView(
       {} as WorkspaceLeaf,
       runtime,
-      new ObsidianSidebarSessionCache({ renderSurface: () => null }),
+      createSessions(scope),
       scope,
     );
     pane.contentEl = createConnectedContainer({
@@ -447,13 +378,11 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
       setupContext: async () => fake.context,
       disposeContext: fake.disposeContext,
     });
-    const cache = new ObsidianSidebarSessionCache({
-      renderSurface: () => null,
-    });
+    const sessions = createSessions();
     const sidebarPane = new MemexSidebarView(
       {} as WorkspaceLeaf,
       runtime,
-      cache,
+      sessions,
     );
     sidebarPane.contentEl = createConnectedContainer({
       left: 0,
@@ -573,7 +502,7 @@ describe("Obsidian pane close vs plugin unload and resource ownership", () => {
     expect(renamed).toBe(true);
     expect(settings.rules[0].targetFolderPath).toBe("Archive/Inbox");
 
-    cache.dispose();
+    sessions.dispose();
     await runtime.dispose();
     sidebarPane.contentEl.remove();
   });

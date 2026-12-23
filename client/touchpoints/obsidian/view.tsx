@@ -3,6 +3,7 @@ import { ItemView, WorkspaceLeaf } from "obsidian";
 import { ObsidianResourceScope } from "./obsidian-resource-scope";
 import type { ObsidianRuntime } from "./runtime";
 import type { ObsidianSidebarSessionCache } from "./sidebar-session-cache";
+import type { ObsidianSidebarSessionPool } from "./sidebar-session-pool";
 import {
   OBSIDIAN_SIDEBAR_BRIDGE_VERSION,
   type MemexSidebarHostMessage,
@@ -12,11 +13,12 @@ export const MEMEX_OBSIDIAN_VIEW_TYPE = "memex-sidebar";
 
 export class MemexSidebarView extends ItemView {
   private readonly paneScope = new ObsidianResourceScope();
+  private session: ObsidianSidebarSessionCache | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
     private readonly runtime: ObsidianRuntime,
-    private readonly sidebarSessionCache: ObsidianSidebarSessionCache,
+    private readonly sidebarSessions: ObsidianSidebarSessionPool,
     private readonly pluginScope?: Scope.Scope,
   ) {
     super(leaf);
@@ -35,14 +37,17 @@ export class MemexSidebarView extends ItemView {
     await this.paneScope.runScoped(
       scope,
       Effect.gen({ self: this }, function* () {
-        yield* this.runtime.ensureContextEffect();
+        const session = this.sidebarSessions.take();
+        this.session = session;
         yield* Scope.addFinalizer(
           scope,
           Effect.sync(() => {
-            this.sidebarSessionCache.dispose();
+            this.session = null;
+            this.sidebarSessions.park(session);
           }),
         );
-        this.sidebarSessionCache.attach(this.contentEl);
+        yield* this.runtime.ensureContextEffect();
+        session.attach(this.contentEl);
       }),
     );
   }
@@ -63,6 +68,6 @@ export class MemexSidebarView extends ItemView {
     };
 
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- ObsidianSidebarSessionCache.postMessage is an internal method, not window.postMessage, and takes only a message argument
-    this.sidebarSessionCache.postMessage(message);
+    this.session?.postMessage(message);
   }
 }

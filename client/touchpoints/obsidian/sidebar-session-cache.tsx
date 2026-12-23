@@ -37,6 +37,10 @@ export class ObsidianSidebarSessionCache {
 
   constructor(private readonly options: ObsidianSidebarSessionCacheOptions) {}
 
+  get hasPage(): boolean {
+    return this.overlayHost != null;
+  }
+
   attach(containerEl: HTMLElement): void {
     this.ensureSession();
     const scope = this.attachmentScope.open();

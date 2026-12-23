@@ -18,6 +18,7 @@ import {
 import { MemexObsidianSettingTab } from "./pull-import-settings-tab";
 import { ResultCardRenderChild } from "./result-card-render-child";
 import { ObsidianSidebarSessionCache } from "./sidebar-session-cache";
+import { ObsidianSidebarSessionPool } from "./sidebar-session-pool";
 import { ObsidianAuthSessionLogic } from "./obsidian-auth-session-logic";
 import { MEMEX_OBSIDIAN_VIEW_TYPE, MemexSidebarView } from "./view";
 import { isSupportedExternalUrl } from "@/features/obsidian/services/obsidian-external-url-service";
@@ -159,15 +160,19 @@ export default class MemexObsidianPlugin extends Plugin {
         );
       }
 
+      const sidebarSessions = new ObsidianSidebarSessionPool(() =>
+        this.createSidebarSession(),
+      );
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          sidebarSessions.dispose();
+        }),
+      );
       this.registerView(
         MEMEX_OBSIDIAN_VIEW_TYPE,
         (leaf) =>
-          new MemexSidebarView(
-            leaf,
-            this.runtime,
-            this.createSidebarSession(),
-            scope,
-          ),
+          new MemexSidebarView(leaf, this.runtime, sidebarSessions, scope),
       );
 
       this.addSettingTab(
