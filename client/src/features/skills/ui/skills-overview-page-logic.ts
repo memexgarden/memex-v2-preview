@@ -80,7 +80,7 @@ export class SkillsOverviewPageLogic extends Logic<
   protected async onInitialize(): Promise<void> {
     await this.executeTask("load", async () => {
       try {
-        const { loadAllSkillMetadata } = await import("../library");
+        const { loadAllSkillMetadata } = await import("../utils/library");
         const skills = await loadAllSkillMetadata();
         this.replaceFilters({ skills });
       } catch (error) {

@@ -8,7 +8,7 @@ import type {
   DirectComparisonMediaFeatureComparisonSection,
   DirectComparisonProduct,
 } from "../../types";
-import { DirectComparisonMediaImagePreviewLogic } from "../logic";
+import { DirectComparisonMediaImagePreviewLogic } from "../direct-comparison-media-image-preview-logic";
 import { SECTION_STYLE } from "./page-helpers";
 import { ProductHeaderLogo } from "./product-header-logo";
 import { ResponsiveImage } from "./responsive-image";

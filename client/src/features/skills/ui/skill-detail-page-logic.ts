@@ -87,7 +87,7 @@ export class SkillDetailPageLogic extends Logic<
       copyState: "idle",
     });
     try {
-      const { loadSkillDetail } = await import("../library");
+      const { loadSkillDetail } = await import("../utils/library");
       if (signal.aborted) return;
 
       const detail = await loadSkillDetail(skillId);

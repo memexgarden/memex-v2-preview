@@ -1,7 +1,7 @@
 import type { FC, ReactNode } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { DirectComparisonPage } from "./components/page";
-import { findDirectComparisonPage } from "./logic";
+import { findDirectComparisonPage } from "../utils/page-lookup";
 export const DynamicDirectComparisonPage: FC<{
   renderPageChrome(page: ReactNode): ReactNode;
 }> = ({ renderPageChrome }) => {

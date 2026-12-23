@@ -16,10 +16,10 @@ import { SHARED_OG_IMAGE_URLS } from "@/features/core/utils/website/site-config"
 import {
   createDirectComparisonStructuredData,
   getDirectComparisonCanonicalUrl,
-} from "../../schema";
+} from "../../utils/structured-data";
 import { ResolvedImage } from "@/features/image-support/ui/resolved-image";
 import { useLogic } from "@/features/core/logic/use-logic";
-import { DirectComparisonChapterNavigationLogic } from "../logic";
+import { DirectComparisonChapterNavigationLogic } from "../direct-comparison-chapter-navigation-logic";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   buildFeatureMatrixRows,

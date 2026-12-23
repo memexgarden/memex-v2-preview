@@ -4,10 +4,15 @@ import { ComparisonPageWrapper } from "./components/page-wrapper";
 import { comparisonPages } from "../utils/pages";
 import { comparisonTools } from "../utils/tools";
 import { ComparisonTool, ComparisonPageConfig } from "../types";
+import type { IconKeys } from "@/features/icons/types";
 interface Props {
   config?: ComparisonPageConfig;
+  downloadIcon: IconKeys;
 }
-export const DynamicComparisonPage: FC<Props> = ({ config: propConfig }) => {
+export const DynamicComparisonPage: FC<Props> = ({
+  config: propConfig,
+  downloadIcon,
+}) => {
   const { slug } = useParams<{
     slug: string;
   }>();
@@ -23,6 +28,7 @@ export const DynamicComparisonPage: FC<Props> = ({ config: propConfig }) => {
       config={pageConfig}
       alternatives={alternatives}
       lang="en"
+      downloadIcon={downloadIcon}
     />
   );
 };

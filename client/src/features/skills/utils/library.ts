@@ -1,4 +1,4 @@
-import type { SkillDetail, SkillMetadata } from "./types";
+import type { SkillDetail, SkillMetadata } from "../types";
 
 type SkillMetadataModule = {
   default: SkillMetadata;

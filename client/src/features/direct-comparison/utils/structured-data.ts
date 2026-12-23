@@ -7,7 +7,7 @@ import type {
   DirectComparisonMediaFeatureComparisonSection,
   DirectComparisonYouTubeEvidenceSection,
   DirectComparisonFAQSection,
-} from "./types";
+} from "../types";
 import { createBreadcrumbSchema } from "@/features/core/utils/website/seo-schemas";
 import { getWebsiteUrl } from "@/features/core/utils/website/site-config";
 const getComparisonPath = (slug: string) => `/compare/${slug}`;

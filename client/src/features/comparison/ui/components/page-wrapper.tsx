@@ -19,7 +19,6 @@ import { createBreadcrumbSchema } from "@/features/core/utils/website/seo-schema
 import { ToolComparisonBlock } from "./tool-block";
 import Icon from "@/features/core/ui/components/icon";
 import { IconKeys } from "@/features/icons/types";
-import { getWebsiteDownloadInfo } from "@/features/onboarding/utils/download-target";
 import {
   getWebsiteUrl,
   SHARED_OG_IMAGE_URLS,
@@ -28,6 +27,7 @@ interface Props {
   config: ComparisonPageConfig;
   alternatives: ComparisonTool[];
   lang: "en" | "de";
+  downloadIcon: IconKeys;
 }
 const createSchemaMarkup = ({
   alternatives,
@@ -70,8 +70,8 @@ export const ComparisonPageWrapper: FC<Props> = ({
   config,
   alternatives,
   lang,
+  downloadIcon,
 }) => {
-  const downloadInfo = getWebsiteDownloadInfo();
   const {
     title,
     description,
@@ -280,10 +280,9 @@ export const ComparisonPageWrapper: FC<Props> = ({
           className={"flex items-center gap-3 mt-4"}
         >
           <Icon
-            icon={downloadInfo.icon}
+            icon={downloadIcon}
             originalImage={
-              downloadInfo.icon === "chrome" ||
-              downloadInfo.icon === "googlePlay"
+              downloadIcon === "chrome" || downloadIcon === "googlePlay"
             }
           />
           Get started
