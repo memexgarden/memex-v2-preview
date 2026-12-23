@@ -1,3 +1,6 @@
+import { Cause, Effect, Exit, Result } from "effect";
+import type { PageInteractionsEvent } from "../logic/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
 import type {
@@ -33,188 +36,268 @@ export function getSaveErrorCode(error: unknown): string | undefined {
   return typeof errorCode === "string" ? errorCode : undefined;
 }
 
-export async function enqueueFailedSaveRequest(
+type SaveContext = Pick<OperationContext, "deps" | "events">;
+
+const tryAsync = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+function reportFailure(
+  deps: PageInteractionsBackgroundDeps,
+  context: string,
+  error: unknown,
+) {
+  deps.services.errorHandling.captureError(
+    error instanceof Error ? error : new Error(String(error)),
+    { context, errorClass: "yellow" },
+  );
+}
+
+export function publishSaveEvents({
+  ctx,
+  signal,
+  userId,
+  expectedUserId,
+  events,
+}: {
+  ctx: SaveContext;
+  signal: AbortSignal;
+  userId: string;
+  expectedUserId?: string;
+  events: PageInteractionsEvent[];
+}) {
+  return Effect.gen(function* () {
+    if (expectedUserId === undefined && (signal.aborted || !events.length))
+      return;
+    const current = yield* Effect.result(
+      tryAsync(() => ctx.deps.services.auth.getCurrentUser()),
+    );
+    if (Result.isFailure(current)) {
+      if (expectedUserId !== undefined)
+        return yield* Effect.fail(current.failure);
+      reportFailure(ctx.deps, "page-interactions:save-events", current.failure);
+      return;
+    }
+    if (current.success?.uid !== userId) {
+      if (expectedUserId !== undefined)
+        return yield* Effect.fail(new AccountChangedError());
+      return;
+    }
+    for (const event of events) {
+      if (signal.aborted) return;
+      ctx.events.emitDetached(event);
+    }
+  });
+}
+
+export function enqueueFailedSaveRequest(
   deps: PageInteractionsBackgroundDeps,
   params: {
     payload: SaveContentFunctionInput;
     source: "direct-save" | "batch-save";
-    userId?: string;
+    userId: string;
     errorCode?: string;
   },
-): Promise<void> {
+) {
   // Replaying would fail the same way until the user adds credits.
-  if (isSaveCreditsErrorCode(params.errorCode)) {
-    return;
-  }
+  if (isSaveCreditsErrorCode(params.errorCode)) return Effect.void;
 
-  const userId =
-    params.userId ?? (await deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    return;
-  }
-
-  try {
+  return tryAsync(() => {
     const now = Date.now();
-    await deps.storage.saveOutbox.enqueueSaveRequest({
+    return deps.storage.saveOutbox.enqueueSaveRequest({
       functionName: "save-content-entity",
       publicOrigin: deps.services.runtimeConfig.publicOrigin,
       payload: params.payload,
-      userId,
+      userId: params.userId,
       source: params.source,
       now,
       attemptCount: 0,
       nextRetryAt: now,
     });
-  } catch (error) {
-    const reportedError =
-      error instanceof Error ? error : new Error(String(error));
-    deps.services.errorHandling.captureError(reportedError, {
-      context: "page-interactions:save-outbox-enqueue",
-      errorClass: "yellow",
-    });
-  }
+  }).pipe(
+    Effect.asVoid,
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        reportFailure(deps, "page-interactions:save-outbox-enqueue", error),
+      ),
+    ),
+  );
 }
 
-async function replayQueuedSaveRequestsOnce(
-  ctx: Pick<OperationContext, "deps" | "events">,
-): Promise<void> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
+const REPLAY_CONTEXT = "page-interactions:save-outbox-replay";
+
+function readSaveReply(
+  payload: SaveContentFunctionInput,
+  result: unknown,
+  events: PageInteractionsEvent[],
+): { error: Error; remainingBatch?: SaveContentBatchInput } | undefined {
+  if (result == null) {
+    return { error: new Error("Missing queued save response") };
+  }
+  if (!("items" in payload)) {
+    if (isSaveContentBatchOutput(result)) {
+      return { error: new Error("Invalid queued save batch response") };
+    }
+    if (isSaveContentOutput(result)) {
+      events.push({
+        type: result.isNew ? "entityCreated" : "entityUpdated",
+        entity: normalizeSaveContentOutputForClient(result),
+      });
+    }
     return;
   }
-
-  const replayStartedAt = Date.now();
-  const queuedRequests = await ctx.deps.storage.saveOutbox.listDueSaveRequests({
-    userId,
-    publicOrigin: ctx.deps.services.runtimeConfig.publicOrigin,
-    now: replayStartedAt,
-    leaseUntil: replayStartedAt + SAVE_OUTBOX_RETRY_INTERVAL_MS,
-    limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
-  });
-
-  for (const queuedRequest of queuedRequests) {
-    const session = await ctx.deps.services.auth.getCurrentSession({
-      userId: queuedRequest.userId,
-    });
-    if (!session?.accessToken) break;
-
-    let remainingBatch: SaveContentBatchInput | undefined;
-    try {
-      if (queuedRequest.functionName === "upload-image") {
-        // Replay only the content-addressed asset. Its selector
-        // may already have been edited or deleted.
-        await ctx.deps.services.cloudFunctions.call(
-          "upload-image",
-          {
-            ...queuedRequest.payload,
-            skipContentEntitySave: true,
-          },
-          { accessToken: session.accessToken },
-        );
-        await ctx.deps.storage.saveOutbox.deleteSaveRequest(queuedRequest.id);
-        continue;
+  if (
+    !isSaveContentBatchOutput(result) ||
+    result.results.length !== payload.items.length
+  ) {
+    return { error: new Error("Invalid queued save batch response") };
+  }
+  const items: SaveContentBatchInput["items"] = [];
+  let message: string | undefined;
+  for (const [index, item] of result.results.entries()) {
+    if (!item.ok) {
+      if (!isSaveCreditsErrorCode(item.errorCode)) {
+        items.push(payload.items[index]);
+        message ??= item.error;
       }
-      const result = await ctx.deps.services.cloudFunctions.callFunction(
-        queuedRequest.functionName,
-        queuedRequest.payload,
-        { accessToken: session.accessToken },
-      );
-
-      if (isSaveContentBatchOutput(result)) {
-        const payload = queuedRequest.payload;
-        if (
-          !("items" in payload) ||
-          result.results.length !== payload.items.length
-        ) {
-          throw new Error("Invalid queued save batch response");
-        }
-
-        const failedItems: SaveContentBatchInput["items"] = [];
-        let failureMessage: string | undefined;
-        for (const [index, item] of result.results.entries()) {
-          if (!item.ok) {
-            if (!isSaveCreditsErrorCode(item.errorCode)) {
-              failedItems.push(payload.items[index]);
-              failureMessage ??= item.error;
-            }
-            continue;
-          }
-          if ("queued" in item) {
-            continue;
-          }
-
-          const entity = normalizeContentEntityForClient(item.entity);
-          ctx.events.emitDetached({
-            type: item.isNew ? "entityCreated" : "entityUpdated",
-            entity,
-          });
-        }
-        if (failedItems.length > 0) {
-          remainingBatch = { ...payload, items: failedItems };
-          throw new Error(failureMessage);
-        }
-      } else if (isSaveContentOutput(result)) {
-        const entity = normalizeSaveContentOutputForClient(result);
-        ctx.events.emitDetached({
-          type: result.isNew ? "entityCreated" : "entityUpdated",
-          entity,
-        });
-      }
-
-      await ctx.deps.storage.saveOutbox.deleteSaveRequest(queuedRequest.id);
-    } catch (error) {
-      if (
-        (queuedRequest.functionName === "upload-image" &&
-          isRejectedCloudRequest(error)) ||
-        isSaveCreditsErrorCode(getSaveErrorCode(error))
-      ) {
-        await ctx.deps.storage.saveOutbox.deleteSaveRequest(queuedRequest.id);
-        continue;
-      }
-
-      const nextReplayFailureCount = queuedRequest.attemptCount + 1;
-      const now = Date.now();
-      // Asset bytes exist only on this device. Back off to hourly
-      // retries so a prolonged outage cannot exhaust the save budget.
-      const nextRetryAt =
-        queuedRequest.functionName === "upload-image"
-          ? now +
-            SAVE_OUTBOX_RETRY_INTERVAL_MS *
-              Math.min(12, 2 ** queuedRequest.attemptCount)
-          : nextReplayFailureCount >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
-            ? SAVE_OUTBOX_STOPPED_RETRYING_AT
-            : now;
-      await ctx.deps.storage.saveOutbox.markSaveRequestFailed({
-        id: queuedRequest.id,
-        errorMessage: normalizeFailureMessage(error),
-        payload: remainingBatch,
-        now,
-        nextRetryAt,
-      });
-
-      const reportedError =
-        error instanceof Error ? error : new Error(String(error));
-      ctx.deps.services.errorHandling.captureError(reportedError, {
-        context: "page-interactions:save-outbox-replay",
-        errorClass: "yellow",
+    } else if (!("queued" in item)) {
+      events.push({
+        type: item.isNew ? "entityCreated" : "entityUpdated",
+        entity: normalizeContentEntityForClient(item.entity),
       });
     }
   }
-  if (queuedRequests.length > 0) {
-    ctx.events.emitDetached({ type: "queuedSavesReplayed" });
+  if (items.length) {
+    return { error: new Error(message), remainingBatch: { ...payload, items } };
   }
 }
 
-export function replayQueuedSaveRequestsAndReport(
-  ctx: Pick<OperationContext, "deps" | "events">,
-): Promise<void> {
-  return replayQueuedSaveRequestsOnce(ctx).catch((error) => {
-    ctx.deps.services.errorHandling.captureError(
-      error instanceof Error ? error : new Error(String(error)),
-      {
-        context: "page-interactions:save-outbox-replay",
-        errorClass: "yellow",
-      },
+function replayQueuedSaveRequests({
+  ctx,
+  signal,
+  userId,
+}: {
+  ctx: SaveContext;
+  signal: AbortSignal;
+  userId: string;
+}) {
+  return Effect.gen(function* () {
+    const { services, storage } = ctx.deps;
+
+    // This read-write transaction leases the batch. Cleanup must not
+    // interrupt a claim, a submitted request, or its final storage update.
+    const now = Date.now();
+    const requests = yield* tryAsync(() =>
+      storage.saveOutbox.listDueSaveRequests({
+        userId,
+        publicOrigin: services.runtimeConfig.publicOrigin,
+        now,
+        leaseUntil: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
+        limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
+      }),
     );
+
+    for (const request of requests) {
+      const session = yield* tryAsync(() =>
+        services.auth.getCurrentSession({
+          userId: request.userId,
+        }),
+      );
+      if (!session?.accessToken) break;
+      const options = { accessToken: session.accessToken };
+      const reply = yield* Effect.result(
+        tryAsync<unknown>(() =>
+          request.functionName === "upload-image"
+            ? services.cloudFunctions.call<void>(
+                "upload-image",
+                {
+                  ...request.payload,
+                  skipContentEntitySave: true,
+                },
+                options,
+              )
+            : services.cloudFunctions.callFunction(
+                request.functionName,
+                request.payload,
+                options,
+              ),
+        ),
+      );
+      const events: PageInteractionsEvent[] = [];
+      let failure:
+        { error: unknown; remainingBatch?: SaveContentBatchInput } | undefined;
+      if (Result.isFailure(reply)) {
+        const error = reply.failure;
+        const rejectedImage =
+          request.functionName === "upload-image" &&
+          isRejectedCloudRequest(error);
+        if (
+          !rejectedImage &&
+          !isSaveCreditsErrorCode(getSaveErrorCode(error))
+        ) {
+          failure = { error };
+        }
+      } else if (request.functionName === "save-content-entity") {
+        failure = readSaveReply(request.payload, reply.success, events);
+      }
+
+      if (failure) {
+        const { error, remainingBatch } = failure;
+        const failedAt = Date.now();
+        // Asset bytes exist only on this device. Back off to hourly
+        // retries so a prolonged outage cannot exhaust the save budget.
+        const nextRetryAt =
+          request.functionName === "upload-image"
+            ? failedAt +
+              SAVE_OUTBOX_RETRY_INTERVAL_MS *
+                Math.min(12, 2 ** request.attemptCount)
+            : request.attemptCount + 1 >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
+              ? SAVE_OUTBOX_STOPPED_RETRYING_AT
+              : failedAt;
+        yield* tryAsync(() =>
+          storage.saveOutbox.markSaveRequestFailed({
+            id: request.id,
+            errorMessage: normalizeFailureMessage(error),
+            payload: remainingBatch,
+            now: failedAt,
+            nextRetryAt,
+          }),
+        );
+        reportFailure(ctx.deps, REPLAY_CONTEXT, error);
+      } else {
+        yield* tryAsync(() => storage.saveOutbox.deleteSaveRequest(request.id));
+      }
+      yield* publishSaveEvents({ ctx, signal, userId, events });
+    }
+    if (requests.length) {
+      yield* publishSaveEvents({
+        ctx,
+        signal,
+        userId,
+        events: [{ type: "queuedSavesReplayed" }],
+      });
+    }
+  });
+}
+
+export function replayQueuedSaveRequestsAndReport(
+  ctx: SaveContext,
+  signal: AbortSignal,
+) {
+  // Cleanup releases the lookup. Once the claim starts, the queue owns it.
+  return Effect.runPromiseExit(
+    tryAsync(() => ctx.deps.services.auth.getCurrentUser()),
+    { signal },
+  ).then((exit) => {
+    if (Exit.isFailure(exit)) {
+      if (!Cause.hasInterruptsOnly(exit.cause)) {
+        reportFailure(ctx.deps, REPLAY_CONTEXT, Cause.squash(exit.cause));
+      }
+      return;
+    }
+    const userId = exit.value?.uid;
+    if (!userId || signal.aborted) return;
+    return Effect.runPromise(
+      replayQueuedSaveRequests({ ctx, signal, userId }),
+    ).catch((error) => reportFailure(ctx.deps, REPLAY_CONTEXT, error));
   });
 }

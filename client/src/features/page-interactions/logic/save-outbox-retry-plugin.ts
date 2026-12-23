@@ -65,20 +65,13 @@ export class SaveOutboxRetryPlugin extends LogicPlugin<
     }, SAVE_OUTBOX_RETRY_INTERVAL_MS);
   }
 
-  replayQueuedSaveRequests = async (events: EmitEvents): Promise<void> => {
-    if (this.saveOutboxReplayPromise) {
-      return this.saveOutboxReplayPromise;
-    }
-
-    this.saveOutboxReplayPromise = replayQueuedSaveRequestsAndReport({
-      deps: this.deps,
-      events,
-    });
-
-    try {
-      await this.saveOutboxReplayPromise;
-    } finally {
+  replayQueuedSaveRequests = (events: EmitEvents): Promise<void> => {
+    this.saveOutboxReplayPromise ??= replayQueuedSaveRequestsAndReport(
+      { deps: this.deps, events },
+      this.signal,
+    ).finally(() => {
       this.saveOutboxReplayPromise = null;
-    }
+    });
+    return this.saveOutboxReplayPromise;
   };
 }

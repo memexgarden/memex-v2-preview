@@ -18,6 +18,9 @@ function make() {
   const callFunction = vi.fn(async (..._a: any[]) => {
     throw new Error("offline");
   });
+  const getCurrentUser = vi.fn(async () => ({ uid: "u" }));
+  const listDueSaveRequests = vi.fn(async () => []);
+  const enqueueSaveRequest = vi.fn(async () => undefined);
   const upsert = vi.fn(async (..._a: any[]) => undefined);
   const stop = vi.fn();
   const start = vi.fn();
@@ -33,7 +36,7 @@ function make() {
   const deps: any = {
     services: {
       auth: {
-        getCurrentUser: async () => ({ uid: "u" }),
+        getCurrentUser,
         getCurrentSession: async () => ({ accessToken: "t" }),
         getCurrentUserWithAccessToken: async () => ({
           user: { uid: "u" },
@@ -58,8 +61,8 @@ function make() {
       },
       failedUrlInbox: new Proxy({}, { get: () => upsert }),
       saveOutbox: {
-        listDueSaveRequests: async () => [],
-        enqueueSaveRequest: async () => undefined,
+        listDueSaveRequests,
+        enqueueSaveRequest,
       },
     },
     contentScriptRpcClient: () => ({
@@ -90,6 +93,10 @@ function make() {
   };
   return {
     logic: new PageInteractionsBackgroundLogic(deps),
+    callFunction,
+    getCurrentUser,
+    listDueSaveRequests,
+    enqueueSaveRequest,
     getTab,
     preview,
     upsert,
@@ -98,7 +105,7 @@ function make() {
     closeTab: (id: number) => tabRemoved(id),
   };
 }
-function viaPort(module: any) {
+function viaPort(module: any, disconnect?: AbortSignal) {
   const t = new DirectRpcTransport();
   createRpcServer(t, { pageInteractions: module } as any);
   const listener = createWebExtensionRpcServerListener({
@@ -117,7 +124,15 @@ function viaPort(module: any) {
             onMsg = f;
           },
         },
-        onDisconnect: { addListener() {}, removeListener() {} },
+        onDisconnect: {
+          addListener(listener: () => void) {
+            disconnect?.addEventListener("abort", listener);
+          },
+          removeListener(listener: () => void) {
+            disconnect?.removeEventListener("abort", listener);
+            if (disconnect?.aborted) resolve(undefined);
+          },
+        },
         postMessage: resolve,
       } as any);
       onMsg({
@@ -130,6 +145,75 @@ function viaPort(module: any) {
     });
 }
 describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
+  it("releases a pending account lookup before a new run claims work", async () => {
+    const { logic, getCurrentUser, listDueSaveRequests } = make();
+    let release!: () => void;
+    getCurrentUser.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ uid: "old-account" });
+        }),
+    );
+    await logic.initialize();
+    const pending = logic.replayQueuedSaveRequests();
+    await logic.cleanup();
+    await logic.initialize();
+    try {
+      await vi.waitFor(() =>
+        expect(listDueSaveRequests).toHaveBeenCalledOnce(),
+      );
+    } finally {
+      release();
+      await pending;
+      await logic.cleanup();
+    }
+    expect(listDueSaveRequests).toHaveBeenCalledOnce();
+  });
+
+  it("refuses to retry an account-scoped save after the account changes", async () => {
+    const { logic, callFunction, getCurrentUser, enqueueSaveRequest } = make();
+    const { uid } = await getCurrentUser();
+    callFunction.mockImplementationOnce(async () => {
+      getCurrentUser.mockResolvedValue({ uid: "another-account" });
+      throw new Error("offline");
+    });
+    const reply = await viaPort(logic)(
+      "saveContentEntity",
+      [
+        {
+          data: { url: "https://example.com/a" },
+          expectedUserId: uid,
+        },
+      ],
+      42,
+    );
+    expect(reply.error.errorCode).toBe("ACCOUNT_CHANGED");
+    expect(enqueueSaveRequest).not.toHaveBeenCalled();
+    await logic.cleanup();
+  });
+
+  it("transfers a submitted receipt save to the outbox after disconnect", async () => {
+    const { logic, callFunction, enqueueSaveRequest } = make();
+    const port = new AbortController();
+    const payload = {
+      data: { url: "https://example.com/a" },
+      responseMode: "receipt",
+    };
+    const request = viaPort(logic, port.signal)(
+      "saveContentEntity",
+      [payload],
+      42,
+    );
+    port.abort();
+    await logic.cleanup();
+    await expect(request).resolves.toBeUndefined();
+
+    expect(callFunction).toHaveBeenCalledOnce();
+    expect(enqueueSaveRequest).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ payload, source: "direct-save" }),
+    );
+  });
+
   it.each(["eager", "lazy"])(
     "saveCurrentPage over the extension port (%s module)",
     async (mode) => {
