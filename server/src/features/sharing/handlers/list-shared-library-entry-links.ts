@@ -9,6 +9,7 @@ import type {
 
 export const listSharedLibraryEntryLinksOptions: FunctionHandlerOptions = {
   requiresAuth: true,
+  cancelOnDisconnect: true,
 };
 
 export async function listSharedLibraryEntryLinks(

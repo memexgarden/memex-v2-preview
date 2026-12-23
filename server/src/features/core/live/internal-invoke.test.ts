@@ -79,6 +79,25 @@ it.each([
   },
 );
 
+it.each([
+  { name: "get-view", cancelled: true },
+  { name: "create-view", cancelled: false },
+])(
+  "gives $name its own read owner under an accepted request ($cancelled)",
+  async ({ name, cancelled }) => {
+    const { started, release, run } = await setup();
+    const owner = new AbortController();
+    const pending = run(false, (deps) =>
+      deps.invokeRegisteredFunction!(name, {}, { signal: owner.signal }),
+    );
+    const nested = await started.promise;
+    owner.abort();
+    release.resolve(Response.json({}));
+    expect((await pending).status).toBe(cancelled ? 499 : 200);
+    expect(nested.signal.aborted).toBe(cancelled);
+  },
+);
+
 it("does not dispatch new work from a disconnected read", async () => {
   const { controller, services, run } = await setup();
   const invoke = vi.spyOn(services.cloudFunctions, "invoke");

@@ -2,7 +2,11 @@ import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type {
+  GetViewInput,
   GetViewOutput,
   JoinViewInput,
 } from "@app/common/features/views/types";
@@ -60,20 +64,33 @@ export class SharedViewWelcomeLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     const signal = this.signal;
-    await this.executeTask("load", async () => {
-      try {
-        const viewOutput = await this.deps.bgModules.search.getView({
-          token: this.deps.token,
-        });
-        if (signal.aborted) return;
-        this.setState({ viewOutput });
-      } catch (error) {
-        if (!signal.aborted) {
-          this.currentInputs.onNotViewToken();
-        }
-        throw error;
-      }
-    });
+    await this.executeTask("load", () =>
+      this.readView().pipe(
+        Effect.tapCause(() =>
+          Effect.sync(() => {
+            if (!signal.aborted) this.currentInputs.onNotViewToken();
+          }),
+        ),
+      ),
+    );
+  }
+
+  private readView(): Effect.Effect<void, unknown> {
+    const search: {
+      getView(
+        input: GetViewInput,
+        options: RpcCallOptions,
+      ): Promise<GetViewOutput>;
+    } = this.deps.bgModules.search;
+    return cacheRead((signal) =>
+      search.getView({ token: this.deps.token }, { signal }),
+    ).pipe(
+      Effect.map((viewOutput) => this.setState({ viewOutput })),
+      // A sign-in while the page opens does not make the token wrong.
+      Effect.catch((error) =>
+        isAccountChangedError(error) ? this.readView() : Effect.fail(error),
+      ),
+    );
   }
 
   joinView = async (role: JoinViewInput["role"]) => {
