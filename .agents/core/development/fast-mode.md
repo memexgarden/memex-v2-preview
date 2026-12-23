@@ -10,7 +10,7 @@ default mode again.
 
 ## What to skip
 
-Skip only these steps, also where another guide requires them.
+Skip only these steps.
 
 - The [check for template updates](sync-source.md#check-before-new-work).
 - New integration, unit and black box tests, and black box runs. This includes
@@ -30,10 +30,10 @@ both themes and the phone layout.
 ## Record what you skipped
 
 Before the first handoff, file one beads issue with the title
-`Harden <feature>`. Give the branch, the base commit, the confirmed workflows
-and each skipped step. Add the workflows to
-`testing/e2e/black-box-coverage.json` as `unstable` with this issue, also those
-that the person calls stable. Update the issue when a revision changes the list.
+`Harden <feature>`. Give the branch, the base commit, each skipped step and each
+workflow with the person's answer about its stability. Update the issue when a
+revision changes the list. Leave `testing/e2e/black-box-coverage.json` as it is
+until hardening. The warning about the missing feature is correct until then.
 
 In each handoff, say that this is a prototype, name the skipped steps and give
 the issue ID. Do not say that the feature is tested or reviewed.
@@ -49,7 +49,6 @@ hardening comes first, and then do it.
 2. Read the complete diff from the base commit. Remove code from abandoned
    versions of the prototype.
 3. Do [Build and verify](add-feature.md#build-and-verify) in full. Write the
-   tests for the current behavior and mark each stable workflow `covered`.
-   A workflow that is still changing stays `unstable` with a new issue.
+   tests for the current behavior and add the workflows to the coverage file.
 4. Run `pnpm run check`, fix the failures and close the hardening issue. Hand
    off as in the default mode.
