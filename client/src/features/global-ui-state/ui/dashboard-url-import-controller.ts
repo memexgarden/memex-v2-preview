@@ -344,14 +344,7 @@ export class DashboardUrlImportController {
     });
   }
 
-  // The bulk import's completion pass is Promise code, so it keeps this facade.
-  finalizeQueuedBulkImportSuccess(params: QueuedImportSuccess): Promise<void> {
-    return Effect.runPromise(
-      this.finalizeQueuedBulkImportSuccessEffect(params),
-    );
-  }
-
-  private finalizeQueuedBulkImportSuccessEffect(
+  finalizeQueuedBulkImportSuccess(
     params: QueuedImportSuccess,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {

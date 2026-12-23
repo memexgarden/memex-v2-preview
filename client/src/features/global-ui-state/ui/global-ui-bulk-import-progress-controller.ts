@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Deferred, Effect, Exit } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { tryAsync } from "./content-script-save-helpers";
 import {
@@ -60,7 +60,10 @@ export class GlobalUIBulkImportProgressController {
   private saveContentBulkImportPollTimer: number | null = null;
   private saveContentBulkImportJobCounter = 0;
   /** In-flight or completed inbox clears awaiting live state to mark `entityFetched`. */
-  private readonly bulkImportInboxClears = new Map<string, Promise<void>>();
+  private readonly bulkImportInboxClears = new Map<
+    string,
+    Deferred.Deferred<void, unknown>
+  >();
 
   /** Stops the bulk import polling on cleanup. */
   cleanUp(): void {
@@ -309,16 +312,17 @@ export class GlobalUIBulkImportProgressController {
 
       yield* Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
-          const completionResults = yield* tryAsync(() =>
-            Promise.allSettled(
-              itemsToComplete.map(
-                async ({ processingRequestId, contentEntityId, url }) => {
+          const completionResults = yield* Effect.forEach(
+            itemsToComplete,
+            ({ processingRequestId, contentEntityId, url }) =>
+              Effect.exit(
+                Effect.gen({ self: this }, function* () {
                   const entityFetched = fetchedEntityIds.has(contentEntityId);
                   if (
                     entityFetched &&
                     !isEntityAlreadyFetched(processingRequestId)
                   ) {
-                    await urlImportController.finalizeQueuedBulkImportSuccess({
+                    yield* urlImportController.finalizeQueuedBulkImportSuccess({
                       processingRequestId,
                       contentEntityId,
                       url,
@@ -326,41 +330,25 @@ export class GlobalUIBulkImportProgressController {
                     });
                     // A newer read or the next account's page handles this item.
                     if (!active()) return null;
-                    const key = JSON.stringify([userId, processingRequestId]);
-                    let clearPromise = this.bulkImportInboxClears.get(key);
-                    if (!clearPromise) {
-                      clearPromise = this.deps.bgModules.pageInteractions
-                        .deleteFailedUrlInboxEntryByNormalizedUrl({
-                          normalizedUrl: normalizeUrl(url),
-                          expectedUserId: userId,
-                        })
-                        .catch((error) => {
-                          if (
-                            this.bulkImportInboxClears.get(key) === clearPromise
-                          ) {
-                            this.bulkImportInboxClears.delete(key);
-                          }
-                          throw error;
-                        });
-                      this.bulkImportInboxClears.set(key, clearPromise);
-                    }
-                    await clearPromise;
+                    yield* this.clearBulkImportInboxEntry({
+                      userId,
+                      processingRequestId,
+                      url,
+                    });
                   }
                   return [processingRequestId, entityFetched] as const;
-                },
+                }),
               ),
-            ),
+            { concurrency: "unbounded" },
           );
           const completedRequests = new Map(
-            completionResults.flatMap((result) =>
-              result.status === "fulfilled" && result.value
-                ? [result.value]
-                : [],
+            completionResults.flatMap((exit) =>
+              Exit.isSuccess(exit) && exit.value ? [exit.value] : [],
             ),
           );
 
-          const failures = completionResults.flatMap((result) =>
-            result.status === "rejected" ? [result.reason] : [],
+          const failures = completionResults.flatMap((exit) =>
+            Exit.isFailure(exit) ? [Cause.squash(exit.cause)] : [],
           );
           if (!active()) {
             // The caller of an interrupted read gets no failure, and the live
@@ -425,6 +413,37 @@ export class GlobalUIBulkImportProgressController {
           }
         }),
       );
+    });
+  }
+
+  /** Overlapping reads of a request share one delete. A failed delete can run again. */
+  private clearBulkImportInboxEntry(params: {
+    userId: string | undefined;
+    processingRequestId: string;
+    url: string;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { userId, url } = params;
+      const key = JSON.stringify([userId, params.processingRequestId]);
+      const existing = this.bulkImportInboxClears.get(key);
+      if (existing) return yield* Deferred.await(existing);
+      const clear = yield* Deferred.make<void, unknown>();
+      this.bulkImportInboxClears.set(key, clear);
+      const exit = yield* Effect.exit(
+        tryAsync(() =>
+          this.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntryByNormalizedUrl(
+            { normalizedUrl: normalizeUrl(url), expectedUserId: userId },
+          ),
+        ),
+      );
+      if (
+        Exit.isFailure(exit) &&
+        this.bulkImportInboxClears.get(key) === clear
+      ) {
+        this.bulkImportInboxClears.delete(key);
+      }
+      yield* Deferred.done(clear, exit);
+      return yield* exit;
     });
   }
 
