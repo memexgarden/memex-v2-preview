@@ -134,6 +134,37 @@ describe("AIChatLogic when the chat closes", () => {
     expect(errorContexts()).toEqual([]);
   });
 
+  it("finishes a deletion and logs its failure once when the chat closed during it", async () => {
+    const deletion = createHeldCall();
+    deletion.arm();
+    const { logic, logger, deletedThreadIds } = await setup({
+      deleteThread: deletion.call,
+    });
+    onTestFinished(logic.plugins.confirmation.mountDialog());
+    await logic.loadThread(STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID);
+
+    const deleting = logic.deleteThread(
+      STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
+    );
+    await vi.waitFor(() =>
+      expect(logic.plugins.confirmation.state.request).not.toBeNull(),
+    );
+    logic.plugins.confirmation.confirm();
+    await deletion.entered;
+    await logic.cleanup();
+    deletion.fail(new Error("Delete is not allowed"));
+    await deleting;
+
+    expect(deletedThreadIds).toEqual([
+      STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
+    ]);
+    expect(
+      logger.entries
+        .filter(({ level }) => level === "error")
+        .map(({ message }) => message),
+    ).toEqual(["Failed to delete thread"]);
+  });
+
   it("reports a failed cancellation when the chat closed during it", async () => {
     const cancelling = createHeldCall();
     const test = await setup({ cancelExecution: cancelling.call });

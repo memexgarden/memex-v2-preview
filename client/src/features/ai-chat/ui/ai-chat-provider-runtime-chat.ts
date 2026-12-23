@@ -125,6 +125,7 @@ async function runProviderRuntimeChat(
     onEvent: (event: AIChatStreamEvent) => void;
   },
 ): Promise<void> {
+  const signal = ctx.getSignal();
   const startedAt = performance.now();
   const isCurrentRequest = () => isActiveStreamSession(ctx, session);
   const userId = getLiveGlobalState(ctx).user?.id;
@@ -298,7 +299,7 @@ async function runProviderRuntimeChat(
     await cancelExecutionForSession(ctx, session, execution.id);
     throw new Error(USER_STOPPED_RESPONSE_MESSAGE);
   }
-  if (!isCurrentRequest()) {
+  if (signal.aborted || !isCurrentRequest()) {
     return;
   }
   const recordFirstTokenLatency = () => {
