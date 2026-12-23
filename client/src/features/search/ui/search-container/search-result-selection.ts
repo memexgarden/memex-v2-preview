@@ -2,6 +2,8 @@ import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultEntity } from "../../types";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
+import { runSearchWrite } from "./run-search-write";
+import type { SearchResultDeletion } from "./search-result-deletion";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
 /** What the result selection reads and changes in the SearchLogic. */
@@ -11,14 +13,7 @@ export interface SearchResultSelectionContext extends Pick<
 > {
   readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
   readonly getNavigableResults: () => SearchResultEntity[];
-  readonly removeEntitiesFromLocalCache: (entityIds: string[]) => void;
-  readonly deleteEntity: (
-    entityId: string,
-    options?: {
-      skipConfirmation?: boolean;
-      skipOptimisticCacheUpdate?: boolean;
-    },
-  ) => Promise<void>;
+  readonly deletion: () => Pick<SearchResultDeletion, "deleteResults">;
   readonly addTag: (
     entityId: string,
     tagId: string,
@@ -44,6 +39,17 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
     };
   };
 
+  const saveSelectedContentIds = (ids: string[]): void => {
+    void runSearchWrite({
+      deps: ctx.deps,
+      context: "search:save-selection-failed",
+      message: "Could not save your selection.",
+      errorCategory: "yellow",
+      write: () =>
+        ctx.deps.bgModules.searchPersistence.setSelectedContentIds(ids),
+    });
+  };
+
   const resetSelectionState = (options?: { persist?: boolean }) => {
     const inputs = ctx.getInputs();
     if (inputs.selectionController != null) {
@@ -58,7 +64,7 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
     });
 
     if (options?.persist !== false) {
-      void ctx.deps.bgModules.searchPersistence.setSelectedContentIds([]);
+      saveSelectedContentIds([]);
     }
   };
 
@@ -182,9 +188,7 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       selectedContentIds: nextSelectedContentIds,
       lastClickedIndex: options?.index ?? ctx.getState().lastClickedIndex,
     });
-    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
-      nextSelectedContentIds,
-    );
+    saveSelectedContentIds(nextSelectedContentIds);
   };
 
   const selectRange = (index: number) => {
@@ -221,9 +225,7 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       selectedContentIds: nextSelectedContentIds,
       lastClickedIndex: index,
     });
-    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
-      nextSelectedContentIds,
-    );
+    saveSelectedContentIds(nextSelectedContentIds);
   };
 
   const getLastSelectedResultIndex = (
@@ -291,15 +293,7 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       return;
     }
 
-    ctx.removeEntitiesFromLocalCache(ids);
-    await Promise.all(
-      ids.map((id) =>
-        ctx.deleteEntity(id, {
-          skipConfirmation: true,
-          skipOptimisticCacheUpdate: true,
-        }),
-      ),
-    );
+    await ctx.deletion().deleteResults(ids);
   };
 
   const addTagsToSelectedEntities = async (tagId: string, tagName: string) => {
@@ -414,9 +408,7 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       return;
     }
 
-    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
-      ctx.getState().selectedContentIds,
-    );
+    saveSelectedContentIds(ctx.getState().selectedContentIds);
   };
 
   const selectRangeBetween = (startIndex: number, endIndex: number) => {
@@ -453,13 +445,12 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       selectedContentIds: nextSelectedContentIds,
       lastClickedIndex: endIndex,
     });
-    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
-      nextSelectedContentIds,
-    );
+    saveSelectedContentIds(nextSelectedContentIds);
   };
 
   return {
     getSelectionState,
+    saveSelectedContentIds,
     resetSelectionState,
     setSelectionViewActive,
     toggleSelectionView,
