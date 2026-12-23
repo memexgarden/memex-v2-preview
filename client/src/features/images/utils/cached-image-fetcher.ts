@@ -1,12 +1,18 @@
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
+import { Effect, Result } from "effect";
+import {
+  cacheRead,
+  runCacheRead,
+  startCacheRead,
+  type PendingCacheRead,
+} from "@/features/core/utils/cache-read";
 import { isBackgroundFetchableImageUrl } from "@/features/image-support/utils/allowed-remote-image-hosts";
 import type { ImageHttpServiceInterface } from "../services/types";
 import type { CachedImage } from "../storage/image-support-storage";
 import type { FetchImageParams } from "../logic/types";
 
-type ImageFetch = {
-  key: string;
+type ImageFetch = PendingCacheRead<FetchCachedImageResult> & {
   url: string;
-  result: Promise<FetchCachedImageResult>;
   cacheWrite?: Promise<void>;
 };
 
@@ -26,6 +32,8 @@ export interface FetchCachedImageResult {
 export interface CachedImageFetcherOptions {
   storage: CachedImageFetcherStorage;
   httpService: ImageHttpServiceInterface;
+  getOwnerSignal?: () => AbortSignal;
+  reportFailure?: (error: unknown) => void;
   cacheLimit?: number;
   failedFetchTtlMs?: number;
 }
@@ -64,7 +72,7 @@ export class CachedImageFetcher {
     { errorMessage: string; expiresAt: number }
   >();
 
-  constructor(options: CachedImageFetcherOptions) {
+  constructor(private readonly options: CachedImageFetcherOptions) {
     this.storage = options.storage;
     this.httpService = options.httpService;
     this.cacheLimit = options.cacheLimit ?? DEFAULT_CACHE_LIMIT;
@@ -90,135 +98,136 @@ export class CachedImageFetcher {
     return error instanceof Error ? error : new Error(errorMessage);
   }
 
-  private async evictOldImages(): Promise<void> {
-    const count = await this.storage.getCount();
-    if (count >= this.cacheLimit) {
-      const oldestImages = await this.storage.getOldestImages(10);
-      for (const image of oldestImages) {
-        await this.storage.deleteImage(image.url);
+  private evictOldImages() {
+    return Effect.gen({ self: this }, function* () {
+      const count = yield* cacheRead(() => this.storage.getCount());
+      if (count < this.cacheLimit) return;
+      const oldest = yield* cacheRead(() => this.storage.getOldestImages(10));
+      for (const image of oldest) {
+        yield* cacheRead(() => this.storage.deleteImage(image.url));
       }
-    }
+    });
   }
 
-  private saveCachedImage(fetch: ImageFetch, image: CachedImage) {
-    if (this.inFlightFetches.get(fetch.key) !== fetch) return;
-    fetch.cacheWrite = this.storage.cacheImage(image);
-    return fetch.cacheWrite;
-  }
-
-  async fetchImageCached(
+  fetchImageCached(
     params: FetchImageParams,
+    viewer?: AbortSignal,
   ): Promise<FetchCachedImageResult> {
-    const fetchParams = {
-      ...params,
-      url: this.httpService.getFetchUrl(params.url, params.profile),
-    };
-    if (!isBackgroundFetchableImageUrl(fetchParams.url)) {
-      throw new Error(
-        "Background image fetch disabled for unsupported image URL",
-      );
-    }
-    await this.httpService.assertCacheAccess(fetchParams.url);
+    const owner =
+      this.options.getOwnerSignal?.() ?? new AbortController().signal;
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const url = this.httpService.getFetchUrl(params.url, params.profile);
+        if (!isBackgroundFetchableImageUrl(url)) {
+          return yield* Effect.fail(
+            new Error(
+              "Background image fetch disabled for unsupported image URL",
+            ),
+          );
+        }
+        yield* this.httpService.assertCacheAccess(url);
+        for (;;) {
+          const invalidation = this.invalidations.get(url);
+          if (!invalidation) break;
+          yield* cacheRead(() => invalidation);
+        }
+        this.pruneExpiredFetchFailures();
+        const failure = this.recentFetchFailures.get(url);
+        if (!params.bypassRecentFailure && failure) {
+          return yield* Effect.fail(new Error(failure.errorMessage));
+        }
 
-    let invalidation = this.invalidations.get(fetchParams.url);
-    while (invalidation) {
-      await invalidation;
-      invalidation = this.invalidations.get(fetchParams.url);
-    }
+        const key = getFetchKey({ ...params, url });
+        const existing = this.inFlightFetches.get(key);
+        if (existing) return yield* cacheRead(() => existing.promise);
 
-    this.pruneExpiredFetchFailures();
-    const recentFailure = fetchParams.bypassRecentFailure
-      ? undefined
-      : this.recentFetchFailures.get(fetchParams.url)?.errorMessage;
-    if (recentFailure) {
-      throw new Error(recentFailure);
-    }
-
-    const fetchKey = getFetchKey(fetchParams);
-    const existingFetch = this.inFlightFetches.get(fetchKey);
-    if (existingFetch) {
-      return existingFetch.result;
-    }
-
-    const fetch: ImageFetch = {
-      key: fetchKey,
-      url: fetchParams.url,
-      result: Promise.resolve().then(() =>
-        this.fetchAndCacheImage(fetchParams, fetch),
-      ),
-    };
-    this.inFlightFetches.set(fetchKey, fetch);
-    return fetch.result;
-  }
-
-  private async fetchAndCacheImage(
-    fetchParams: FetchImageParams,
-    fetch: ImageFetch,
-  ): Promise<FetchCachedImageResult> {
-    try {
-      const cached = await this.storage.getCachedImage(fetch.url);
-      if (cached && isCachedImageFresh(cached, fetchParams.maxAgeMs)) {
-        await this.saveCachedImage(fetch, {
-          ...cached,
-          lastAccessed: Date.now(),
-        });
-        return {
-          bytesBase64: cached.bytesBase64,
-          mimeType: cached.mimeType,
+        const work = this.fetchAndCacheImage({
+          url,
+          maxAgeMs: params.maxAgeMs,
+          key,
+        }).pipe(
+          Effect.mapError((error) => {
+            if (
+              this.inFlightFetches.get(key) !== read ||
+              isAccountChangedError(error)
+            )
+              return error;
+            this.options.reportFailure?.(error);
+            return this.rememberFetchFailure(url, error);
+          }),
+        );
+        const read: ImageFetch = {
+          url,
+          ...startCacheRead(work, owner),
         };
-      }
-
-      let fetchedImage: FetchCachedImageResult;
-      try {
-        fetchedImage = await this.httpService.fetchImage(fetchParams.url);
-      } catch (error) {
-        if (cached) {
-          await this.saveCachedImage(fetch, {
-            ...cached,
-            lastAccessed: Date.now(),
-          });
-          return {
-            bytesBase64: cached.bytesBase64,
-            mimeType: cached.mimeType,
-          };
-        }
-
-        throw new Error(`Failed to fetch image: ${getErrorMessage(error)}`);
-      }
-
-      if (this.inFlightFetches.get(fetch.key) === fetch) {
-        await this.evictOldImages();
-        const now = Date.now();
-        await this.saveCachedImage(fetch, {
-          url: fetchParams.url,
-          ...fetchedImage,
-          lastAccessed: now,
-          fetchedAt: now,
+        this.inFlightFetches.set(key, read);
+        read.promise = read.promise.finally(() => {
+          if (this.inFlightFetches.get(key) === read)
+            this.inFlightFetches.delete(key);
         });
-        if (this.inFlightFetches.get(fetch.key) === fetch) {
-          this.recentFetchFailures.delete(fetchParams.url);
-        }
-      }
-      return fetchedImage;
-    } catch (error) {
-      if (this.inFlightFetches.get(fetch.key) === fetch) {
-        throw this.rememberFetchFailure(fetchParams.url, error);
-      }
-      throw error;
-    } finally {
-      if (this.inFlightFetches.get(fetch.key) === fetch) {
-        this.inFlightFetches.delete(fetch.key);
-      }
-    }
+        return yield* cacheRead(() => read.promise);
+      }),
+      viewer ?? owner,
+    );
   }
 
-  async invalidateImage(url: string): Promise<void> {
-    const fetchUrls = new Set([
-      this.httpService.getFetchUrl(url),
-      this.httpService.getFetchUrl(url, "thumbnail"),
-    ]);
-    await Promise.all(
-      [...fetchUrls].map((fetchUrl) => this.invalidateFetchUrl(fetchUrl)),
+  private fetchAndCacheImage({
+    url,
+    maxAgeMs,
+    key,
+  }: {
+    url: string;
+    maxAgeMs?: number;
+    key: string;
+  }) {
+    return Effect.gen({ self: this }, function* () {
+      const cached = yield* cacheRead(() => this.storage.getCachedImage(url));
+      let image = cached;
+      if (!cached || !isCachedImageFresh(cached, maxAgeMs)) {
+        const result = yield* Effect.result(this.httpService.fetchImage(url));
+        if (Result.isSuccess(result)) {
+          const now = Date.now();
+          image = { url, ...result.success, fetchedAt: now, lastAccessed: now };
+        } else if (isAccountChangedError(result.failure)) {
+          return yield* Effect.fail(result.failure);
+        } else if (!cached) {
+          return yield* Effect.fail(
+            new Error(
+              `Failed to fetch image: ${getErrorMessage(result.failure)}`,
+              { cause: result.failure },
+            ),
+          );
+        }
+      }
+      if (image !== cached) yield* this.evictOldImages();
+      // Recheck the account before submitting a write and before returning private bytes.
+      yield* this.httpService.assertCacheAccess(url);
+      const read = this.inFlightFetches.get(key);
+      if (!read || !image) return yield* Effect.interrupt;
+      const updated = { ...image, lastAccessed: Date.now() };
+      yield* cacheRead(() => {
+        read.cacheWrite = this.storage.cacheImage(updated);
+        return read.cacheWrite;
+      });
+      yield* this.httpService.assertCacheAccess(url);
+      this.recentFetchFailures.delete(url);
+      return { bytesBase64: image.bytesBase64, mimeType: image.mimeType };
+    });
+  }
+
+  invalidateImage(url: string): Promise<void> {
+    return Effect.runPromise(
+      Effect.suspend(() => {
+        const urls = new Set([
+          this.httpService.getFetchUrl(url),
+          this.httpService.getFetchUrl(url, "thumbnail"),
+        ]);
+        return Effect.forEach(
+          urls,
+          (fetchUrl) => cacheRead(() => this.invalidateFetchUrl(fetchUrl)),
+          { concurrency: "unbounded", discard: true },
+        );
+      }),
     );
   }
 
@@ -231,11 +240,20 @@ export class CachedImageFetcher {
     for (const [key, fetch] of this.inFlightFetches) {
       if (fetch.url !== url) continue;
       this.inFlightFetches.delete(key);
+      fetch.cancel();
       if (fetch.cacheWrite) writes.push(fetch.cacheWrite);
     }
-    const invalidation = Promise.allSettled(writes)
-      .then(() => this.storage.deleteImage(url))
-      .finally(() => this.invalidations.delete(url));
+    // A submitted IndexedDB put must finish before the delete.
+    const invalidation = Effect.runPromise(
+      cacheRead(() => Promise.allSettled(writes)).pipe(
+        Effect.andThen(() => cacheRead(() => this.storage.deleteImage(url))),
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.invalidations.delete(url);
+          }),
+        ),
+      ),
+    );
     this.invalidations.set(url, invalidation);
     return invalidation;
   }
