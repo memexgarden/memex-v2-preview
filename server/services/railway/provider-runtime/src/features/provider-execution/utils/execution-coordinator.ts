@@ -258,8 +258,7 @@ export class ExecutionCoordinator {
       execution,
       session,
       releaseCapacity,
-      runEffect: ({ admission, markSessionReady }) =>
-        this.runEffect(admission, persistInitialChat, markSessionReady),
+      runEffect: (admission) => this.runEffect(admission, persistInitialChat),
     });
     this.watchConnections();
     return execution;
@@ -517,7 +516,6 @@ export class ExecutionCoordinator {
   private runEffect(
     admission: AdmittedExecution,
     persistInitialChat: () => Promise<void>,
-    markSessionReady: () => void,
   ): Effect.Effect<void, unknown> {
     const { execution, session, authority } = admission;
     const { signal } = authority;
@@ -555,7 +553,6 @@ export class ExecutionCoordinator {
             execution,
             session,
             persistInitialChat,
-            markSessionReady,
             signal,
           }),
       },

@@ -76,7 +76,6 @@ export function runExecutionAttempt(
     execution: AiExecution;
     session: AiExecutionSessionBinding;
     persistInitialChat: () => Promise<void>;
-    markSessionReady: () => void;
     signal: AbortSignal;
   },
 ): Effect.Effect<void, unknown> {
@@ -306,7 +305,6 @@ export function runExecutionAttempt(
               events,
               latency,
               authenticationRetry,
-              markSessionReady: params.markSessionReady,
               signal: combineSignals(signal, effectSignal),
             }),
           catch: (error) => error,

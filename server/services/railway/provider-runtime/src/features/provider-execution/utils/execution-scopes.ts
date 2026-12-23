@@ -19,13 +19,6 @@ export interface ExecutionScopeRecord extends AdmittedExecution {
   readonly run: Promise<void>;
 }
 
-interface SessionScopeEntry {
-  readonly scope: Scope.Closeable;
-  readonly run: Promise<void>;
-  readonly ready: Promise<void>;
-  readonly markReady: () => void;
-}
-
 function failureMessage(cause: Cause.Cause<unknown>): string {
   const expected = Cause.findError(cause);
   if (Result.isSuccess(expected)) {
@@ -50,7 +43,7 @@ function failureMessage(cause: Cause.Cause<unknown>): string {
 export class ExecutionScopeRegistry {
   readonly coordinatorScope: Scope.Closeable;
   private readonly executions = new Map<string, ExecutionScopeRecord>();
-  private readonly sessions = new Map<string, SessionScopeEntry>();
+  private readonly sessions = new Map<string, ExecutionScopeRecord>();
   private readonly running = new Set<Promise<void>>();
 
   constructor(processScope?: Scope.Scope) {
@@ -89,21 +82,13 @@ export class ExecutionScopeRegistry {
     execution: AiExecution;
     session: AiExecutionSessionBinding;
     releaseCapacity: () => void;
-    runEffect: (context: {
-      admission: AdmittedExecution;
-      markSessionReady: () => void;
-    }) => Effect.Effect<void, unknown>;
+    runEffect: (admission: AdmittedExecution) => Effect.Effect<void, unknown>;
   }): ExecutionScopeRecord {
     const { execution, session, releaseCapacity } = params;
     const sessionScope = createRuntimeScope({ parent: this.coordinatorScope });
     const executionScope = createRuntimeScope({ parent: sessionScope });
-    let markReady: () => void = () => undefined;
-    const ready = new Promise<void>((resolve) => {
-      markReady = resolve;
-    });
     const authority = new AbortController();
     let record!: ExecutionScopeRecord;
-    let sessionEntry!: SessionScopeEntry;
 
     addSyncRuntimeFinalizer(executionScope, () => {
       releaseCapacity();
@@ -112,33 +97,30 @@ export class ExecutionScopeRegistry {
       }
     });
     addSyncRuntimeFinalizer(sessionScope, () => {
-      markReady();
-      if (this.sessions.get(session.id) === sessionEntry) {
+      if (this.sessions.get(session.id) === record) {
         this.sessions.delete(session.id);
       }
     });
 
     const admission: AdmittedExecution = { execution, session, authority };
-    const work = params
-      .runEffect({ admission, markSessionReady: markReady })
-      .pipe(
-        Effect.catchCause((cause) =>
-          Effect.sync(() => {
-            if (Cause.hasInterruptsOnly(cause)) return;
-            console.error("Provider execution lifecycle failed", {
-              executionId: execution.id,
-              userId: execution.userId,
-              error: failureMessage(cause),
-            });
-          }),
-        ),
-        Effect.ensuring(
-          Effect.gen(function* () {
-            yield* Scope.close(executionScope, Exit.void);
-            yield* Scope.close(sessionScope, Exit.void);
-          }),
-        ),
-      );
+    const work = params.runEffect(admission).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          if (Cause.hasInterruptsOnly(cause)) return;
+          console.error("Provider execution lifecycle failed", {
+            executionId: execution.id,
+            userId: execution.userId,
+            error: failureMessage(cause),
+          });
+        }),
+      ),
+      Effect.ensuring(
+        Effect.gen(function* () {
+          yield* Scope.close(executionScope, Exit.void);
+          yield* Scope.close(sessionScope, Exit.void);
+        }),
+      ),
+    );
 
     // Fork into coordinatorScope so closing executionScope inside ensuring
     // does not interrupt its own finalization, while staying detached from HTTP.
@@ -151,14 +133,8 @@ export class ExecutionScopeRegistry {
       sessionScope,
       run: done,
     };
-    sessionEntry = {
-      scope: sessionScope,
-      run: done,
-      ready,
-      markReady,
-    };
     this.executions.set(execution.id, record);
-    this.sessions.set(session.id, sessionEntry);
+    this.sessions.set(session.id, record);
     this.running.add(done);
     void done.finally(() => {
       this.running.delete(done);
