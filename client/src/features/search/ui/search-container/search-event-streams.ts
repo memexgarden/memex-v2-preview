@@ -29,7 +29,7 @@ export function createSearchEventStreams(ctx: SearchEventStreamsContext) {
     const activeStreams = [...ctx.runtime.activeSearchStreams];
     ctx.runtime.activeSearchStreams.clear();
 
-    await Promise.allSettled(activeStreams.map((stream) => stream.return?.()));
+    await Promise.allSettled(activeStreams.map((stop) => stop()));
   };
 
   const resetAnnotationHydrationTracking = () => {

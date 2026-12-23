@@ -44,11 +44,11 @@ export function createSearchScopedContentSet(
     ).entities;
   };
 
-  const loadScopedContentEntitySetFromCache = async (params: {
+  const loadScopedContentEntitySetFromCache = (params: {
     searchId: number;
     offset: number;
     mode: "replace" | "append";
-  }): Promise<void> => {
+  }): void => {
     const results = getScopedContentEntitySetResults();
     const page = results.slice(
       params.offset,
@@ -189,7 +189,7 @@ export function createSearchScopedContentSet(
       return;
     }
 
-    await loadScopedContentEntitySetFromCache({
+    loadScopedContentEntitySetFromCache({
       searchId: ++ctx.runtime.latestSearchId,
       offset: 0,
       mode: "replace",

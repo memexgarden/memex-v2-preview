@@ -232,7 +232,7 @@ export function createSearchLogicParts({
     runtime: runtime,
     clearSummarySelection: () => keyboard.clearSummarySelection(),
     source: () => source,
-    loadContent: (...args) => load.loadContent(...args),
+    loadContentEffect: () => load.loadContentEffect(),
     selection: () => selection,
     mobileShare: () => mobileShare,
     persist: () => persist,
