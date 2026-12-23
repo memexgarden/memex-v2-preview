@@ -136,6 +136,30 @@ export class FilterSidebarPageObject {
     await menu.getByRole("menuitem", { name: range, exact: true }).click();
   }
 
+  /** The month grid of the open "From" or "Until" calendar. */
+  get calendarGrid(): Locator {
+    return this.#screen.getByRole("grid");
+  }
+
+  /** The button that opens the calendar of the "From" field. */
+  get openFromCalendarButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Open From calendar",
+      exact: true,
+    });
+  }
+
+  /** Whether the open calendar's popup is wide enough for every weekday. */
+  async calendarFitsItsPopup(): Promise<boolean> {
+    const popup = await this.#screen
+      .getByRole("dialog")
+      .filter({ has: this.calendarGrid })
+      .boundingBox();
+    const grid = await this.calendarGrid.boundingBox();
+    if (!popup || !grid) return false;
+    return grid.x >= popup.x && grid.x + grid.width <= popup.x + popup.width;
+  }
+
   /** The custom range's start date field in the expanded Time Range folder. */
   get fromField(): Locator {
     return this.#screen.getByRole("textbox", { name: "From", exact: true });

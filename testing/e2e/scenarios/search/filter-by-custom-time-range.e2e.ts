@@ -42,6 +42,36 @@ describe("filter by a custom time range", () => {
     await expect(library.card(page!.title!)).toBeVisible();
   });
 
+  test("the calendar shows the whole week the first time it opens, and Today sets the field", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    evidence,
+  }) => {
+    const {
+      account,
+      pages: [page],
+    } = await accounts.copy("library", { urls: [TARDIGRADE] });
+    await signIn(app, browser, account);
+    const library = new LibraryPageObject(app, screen);
+    const sidebar = new FilterSidebarPageObject(app, screen);
+    await library.goto();
+    await expect(library.card(page!.title!)).toBeVisible();
+    await sidebar.expandFilter("Time Range");
+
+    await sidebar.openFromCalendarButton.click();
+
+    await expect(sidebar.calendarGrid).toBeVisible();
+    await evidence.capture("first-open-calendar");
+    await expect.poll(() => sidebar.calendarFitsItsPopup()).toBe(true);
+
+    await screen.getByRole("button", { name: "Today", exact: true }).click();
+
+    await expect(sidebar.calendarGrid).toBeHidden();
+    await expect(sidebar.fromField).toHaveValue(day(0));
+  });
+
   test("a range from today keeps the page; a range from tomorrow hides it", async ({
     app,
     browser,
