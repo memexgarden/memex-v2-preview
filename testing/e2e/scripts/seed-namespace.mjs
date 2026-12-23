@@ -22,11 +22,11 @@ const repoRoot = path.resolve(scriptDir, "../../..");
 const e2eRoot = path.join(repoRoot, ".cache/e2e");
 const catalogPath = path.resolve(scriptDir, "../seed-catalog.json");
 
-export function loadSeedCatalog() {
+function loadSeedCatalog() {
   return JSON.parse(readFileSync(catalogPath, "utf8"));
 }
 
-export function seedCatalogHash(catalog = loadSeedCatalog()) {
+function seedCatalogHash(catalog = loadSeedCatalog()) {
   return createHash("sha256")
     .update(JSON.stringify(catalog))
     .digest("hex")

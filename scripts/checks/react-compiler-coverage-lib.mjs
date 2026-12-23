@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 
 // `:(glob)` makes `**/` match zero folders. Without it, the files directly in
 // a root are not listed and so never checked.
-export const sourcePathspecs = (sourceRoots) =>
+const sourcePathspecs = (sourceRoots) =>
   sourceRoots.flatMap((root) => [
     `:(glob)${root}/**/*.ts`,
     `:(glob)${root}/**/*.tsx`,

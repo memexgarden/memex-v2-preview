@@ -29,7 +29,7 @@ async function waitForReplication(source, target) {
   throw new Error("Replication did not catch up within five minutes.");
 }
 
-export async function copySequences(source, target) {
+async function copySequences(source, target) {
   const list = await rows(
     source,
     `select schemaname as schema, sequencename as name, last_value
@@ -56,7 +56,7 @@ export async function copySequences(source, target) {
 }
 
 // The old database keeps these only in auth.users.
-export async function copyUserMetadata(source, target) {
+async function copyUserMetadata(source, target) {
   let after = "00000000-0000-0000-0000-000000000000";
   let updated = 0;
   for (;;) {

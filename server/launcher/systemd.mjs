@@ -10,8 +10,7 @@ import { resolveDependencyOrder } from "./supervisor.mjs";
 
 export const DEFAULT_SYSTEMD_UNIT_DIR = "/etc/systemd/system";
 export const DEFAULT_SYSTEMD_ENV_FILE = "/etc/memex/memex.env";
-export const SYSTEMD_SOCKET_PROXYD_BIN =
-  "/usr/lib/systemd/systemd-socket-proxyd";
+const SYSTEMD_SOCKET_PROXYD_BIN = "/usr/lib/systemd/systemd-socket-proxyd";
 
 const NATIVE_SOCKET_SLEEP_SERVICES = new Set(["workers", "provider-runtime"]);
 const PROXIED_SOCKET_SLEEP_SERVICES = new Set([

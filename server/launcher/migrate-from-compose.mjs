@@ -198,7 +198,7 @@ async function ensureS3Bucket(s3Config) {
   }
 }
 
-export async function copyS3Objects({
+async function copyS3Objects({
   source,
   target,
   log = (line) => process.stdout.write(`[launcher:migrate] ${line}\n`),

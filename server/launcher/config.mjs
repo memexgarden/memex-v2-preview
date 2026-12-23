@@ -19,7 +19,7 @@ import {
 export { parseEnvFile, signProjectJwt };
 
 const launcherDir = path.dirname(fileURLToPath(import.meta.url));
-export const defaultRepoRoot = path.resolve(launcherDir, "../..");
+const defaultRepoRoot = path.resolve(launcherDir, "../..");
 
 const DEFAULT_PORTS = {
   gateway: 54321,
@@ -180,7 +180,7 @@ function formatEnvValue(value) {
   return str;
 }
 
-export function extractCredentialsFromEnv(env) {
+function extractCredentialsFromEnv(env) {
   const jwtSecret =
     env.JWT_SECRET?.trim() || env.MEMEX_JWT_SECRET?.trim() || "";
   return {
@@ -535,7 +535,7 @@ async function resolveLauncherPorts({ repoRoot, env, portOffsetOverride }) {
   return { localDbConfig, portOffset, ports };
 }
 
-export function resolveNodeBin(env = process.env) {
+function resolveNodeBin(env = process.env) {
   if (env.MEMEX_NODE_BIN?.trim()) return env.MEMEX_NODE_BIN.trim();
   const currentMajor = Number(process.versions.node.split(".")[0]);
   if (currentMajor >= 24) return process.execPath;
@@ -896,11 +896,6 @@ export async function loadLauncherConfig(options = {}) {
     },
   };
 }
-
-export const defaultLocalLauncherHome = path.join(
-  defaultRepoRoot,
-  ".cache/native-backend",
-);
 
 export async function localDevelopmentEnvironment(options = {}) {
   const repoRoot = path.resolve(options.repoRoot ?? defaultRepoRoot);

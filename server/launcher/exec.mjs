@@ -28,7 +28,7 @@ export function shellQuote(value) {
   return `'${str.replace(/'/g, "'\\''")}'`;
 }
 
-export function isValidShellEnvName(name) {
+function isValidShellEnvName(name) {
   return typeof name === "string" && SHELL_ENV_NAME_RE.test(name);
 }
 
@@ -79,7 +79,7 @@ export function stripExecInternalArgs(rawArgs, valueFlags) {
   return forwarded;
 }
 
-export function formatExecScript({
+function formatExecScript({
   command,
   args = [],
   cwd = null,

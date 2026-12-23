@@ -661,8 +661,8 @@ Stability: stable (`a26748569`, `2c1822a47` callback hardening)
 
 ### Workflow: guest-and-demo-sessions
 
-- Entry: `create-landing-demo-session`, `guest-sessions.mjs`, `cleanup-anonymous-users`.
-- Acceptance: demo session limited to demo data; cleanup removes expired anonymous users and their data. Layer: backend entry. Priority: P2.
+- Entry: `create-landing-demo-session`, `guest-sessions.mjs`.
+- Acceptance: demo session limited to demo data; nothing removes expired anonymous users yet. Layer: backend entry. Priority: P2.
 
 ## railway-monitoring (server/src/features/railway-monitoring)
 

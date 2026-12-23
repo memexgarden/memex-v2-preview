@@ -151,6 +151,8 @@
     "test:e2e:mobile": "e2e run --config e2e.mobile.config.ts",
     "test:e2e:extension": "tsx testing/e2e/extension/run.ts",
     "test:e2e:extension:rerun": "tsx testing/e2e/extension/run.ts --skip-build",
+    "test:e2e:proof": "node scripts/e2e-proof.ts",
+    "test:e2e:mutate": "node scripts/e2e-mutate.ts",
     "test:e2e:full": "node testing/e2e/scripts/run-full.mjs",
     "ui-e2e:check": "tsc --noEmit --project testing/e2e/tsconfig.json",
     "e2e:ns": "node testing/e2e/scripts/backend-namespace.mjs",

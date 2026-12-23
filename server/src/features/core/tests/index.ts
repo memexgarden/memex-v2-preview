@@ -11,8 +11,11 @@
  * The namespace's URLs and keys come from the launcher's own config loader,
  * so this file never derives ports itself.
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { RealtimeClient } from "@supabase/realtime-js";
+import {
+  createClient,
+  RealtimeClient,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

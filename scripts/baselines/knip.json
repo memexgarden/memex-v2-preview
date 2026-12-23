@@ -45,12 +45,6 @@
         "client/src/features/core/live/setup-onboarding-offer.ts": {}
       }
     },
-    "client/src/features/core/logic/keep-unchanged.ts": {
-      "exports": {
-        "mergeById": {},
-        "removeIds": {}
-      }
-    },
     "client/src/features/core/ui/components/feature-flag/index.tsx": {
       "exports": {
         "FeatureFlagGate": {},
@@ -63,12 +57,6 @@
     "client/src/features/core/ui/error-fallbacks.tsx": {
       "files": {
         "client/src/features/core/ui/error-fallbacks.tsx": {}
-      }
-    },
-    "client/src/features/core/ui/global-logic-provider.tsx": {
-      "exports": {
-        "useGlobalPlugin": {},
-        "useResetGlobalData": {}
       }
     },
     "client/src/features/core/ui/keep-alive-outlet.tsx": {
@@ -370,12 +358,6 @@
         "common/src/features/testing/utils/instagram-fixtures.ts": {}
       }
     },
-    "lint/lint-fixture.ts": {
-      "exports": {
-        "oxlint": {},
-        "repoRoot": {}
-      }
-    },
     "package.json": {
       "dependencies": {
         "@react-three/drei": {},
@@ -431,42 +413,11 @@
         "tinycolor2": {}
       },
       "devDependencies": {
-        "@electric-sql/pglite": {},
         "@iarna/toml": {},
-        "@supabase/lite": {},
         "@types/scroll-into-view": {},
         "clsx": {},
         "nodemon": {},
         "supabase": {}
-      }
-    },
-    "scripts/agent-review-fixtures.ts": {
-      "exports": {
-        "EVENTS": {},
-        "ISSUE_URL": {},
-        "MASTER_GET": {},
-        "MASTER_PATCH": {},
-        "MASTER_URL": {},
-        "NOT_SET_UP": {},
-        "POSTED": {},
-        "PROJECT_RULES": {},
-        "REVIEW_POST": {},
-        "SUMMARY_URL": {},
-        "decode": {},
-        "earlierOf": {},
-        "editsAnswer": {},
-        "encode": {},
-        "inputOf": {},
-        "scriptFiles": {},
-        "versions": {}
-      }
-    },
-    "scripts/agent-review-local-fixture.ts": {
-      "exports": {
-        "LOGIN": {},
-        "PULLS": {},
-        "callOf": {},
-        "pullAnswer": {}
       }
     },
     "scripts/agent-review-script-findings.ts": {
@@ -481,62 +432,14 @@
         "FailedTest": {}
       }
     },
-    "scripts/build-tools/release-version.mjs": {
-      "exports": {
-        "getClaudePluginDownloadFileName": {}
-      }
-    },
-    "scripts/build-tools/sync-memex-claude-skill.mjs": {
-      "files": {
-        "scripts/build-tools/sync-memex-claude-skill.mjs": {}
-      }
-    },
-    "scripts/build-tools/website-seo-utils.ts": {
-      "exports": {
-        "ROOT_DIR": {},
-        "buildAppEntryHtmlShellPath": {},
-        "getRouteLastmod": {},
-        "isMarketingRoute": {},
-        "loadFileFromDist": {},
-        "routePathToOutputFile": {}
-      }
-    },
-    "scripts/change.mjs": {
-      "files": {
-        "scripts/change.mjs": {}
-      }
-    },
     "scripts/check-react-compiler.ts": {
       "files": {
         "scripts/check-react-compiler.ts": {}
       }
     },
-    "scripts/checks/react-compiler-coverage-lib.mjs": {
-      "exports": {
-        "sourcePathspecs": {}
-      }
-    },
-    "scripts/checks/tsc-watch-status.mjs": {
-      "exports": {
-        "tscWatchStatusPath": {}
-      }
-    },
     "scripts/checks/ui-composition.mjs": {
       "files": {
         "scripts/checks/ui-composition.mjs": {}
-      }
-    },
-    "scripts/deploy/complete-railway-selfhost-env.mjs": {
-      "files": {
-        "scripts/deploy/complete-railway-selfhost-env.mjs": {}
-      }
-    },
-    "scripts/deploy/staging-components.mjs": {
-      "exports": {
-        "STAGING_PROTOCOL_VERSION": {},
-        "listEnabledFunctionSlugs": {},
-        "planStagingDeploy": {},
-        "readMigrationLedger": {}
       }
     },
     "scripts/dev/local-functions-env.mjs": {
@@ -549,67 +452,9 @@
         "scripts/dev/local-service-ports.mjs": {}
       }
     },
-    "scripts/dev/local-web-origin.mjs": {
-      "exports": {
-        "DEFAULT_MEMEX_WEB_PORT": {}
-      }
-    },
-    "scripts/dev/run-dev-local-node-gateway.mjs": {
-      "files": {
-        "scripts/dev/run-dev-local-node-gateway.mjs": {}
-      }
-    },
     "scripts/dev/watch-prepare-functions.mjs": {
       "unlisted": {
         "chokidar": {}
-      }
-    },
-    "scripts/e2e-mutate.ts": {
-      "files": {
-        "scripts/e2e-mutate.ts": {}
-      }
-    },
-    "scripts/e2e-proof.ts": {
-      "files": {
-        "scripts/e2e-proof.ts": {}
-      }
-    },
-    "scripts/install-coss.ts": {
-      "files": {
-        "scripts/install-coss.ts": {}
-      }
-    },
-    "scripts/install-vendor.ts": {
-      "files": {
-        "scripts/install-vendor.ts": {}
-      }
-    },
-    "scripts/instructions.mjs": {
-      "files": {
-        "scripts/instructions.mjs": {}
-      }
-    },
-    "scripts/memex-sync/common.ts": {
-      "types": {
-        "Decision": {},
-        "Halt": {},
-        "SkippedCommit": {},
-        "Weave": {}
-      }
-    },
-    "scripts/memex-sync/customizations.ts": {
-      "types": {
-        "CustomizationCheck": {}
-      }
-    },
-    "scripts/memex-sync/plan.ts": {
-      "exports": {
-        "filesOf": {}
-      }
-    },
-    "scripts/optional-feature.ts": {
-      "files": {
-        "scripts/optional-feature.ts": {}
       }
     },
     "scripts/pr-ready-checks.ts": {
@@ -623,12 +468,6 @@
         "LocalCiPlan": {},
         "PlannedCommand": {},
         "SkippedJob": {}
-      }
-    },
-    "scripts/pr-ship-fixture.ts": {
-      "exports": {
-        "BODY": {},
-        "TITLE": {}
       }
     },
     "scripts/release-check.ts": {
@@ -663,17 +502,6 @@
         "SkippedCommit": {}
       }
     },
-    "scripts/ui-registry.ts": {
-      "exports": {
-        "licenseUrl": {}
-      }
-    },
-    "scripts/ui-screens-store.ts": {
-      "exports": {
-        "containsCommit": {},
-        "pruneStores": {}
-      }
-    },
     "scripts/verify-publication.ts": {
       "files": {
         "scripts/verify-publication.ts": {}
@@ -682,88 +510,6 @@
     "server/functions/self-serve-user-data-migration/index.ts": {
       "unlisted": {
         "jose": {}
-      }
-    },
-    "server/launcher/backup.mjs": {
-      "exports": {
-        "PGBACKREST_STANZA": {},
-        "PGBACKREST_VERSION": {},
-        "decideBackupType": {},
-        "isBackupEnabled": {},
-        "resolvePgBackRestBin": {},
-        "resolvePgBackRestConfigPath": {},
-        "writePgBackRestConfig": {}
-      }
-    },
-    "server/launcher/bench-machine-units.mjs": {
-      "exports": {
-        "BENCH_DROP_IN": {},
-        "BENCH_NETEM_UNIT": {}
-      }
-    },
-    "server/launcher/config.mjs": {
-      "exports": {
-        "defaultLocalLauncherHome": {},
-        "defaultRepoRoot": {},
-        "extractCredentialsFromEnv": {},
-        "resolveNodeBin": {}
-      }
-    },
-    "server/launcher/exec.mjs": {
-      "exports": {
-        "formatExecScript": {},
-        "isValidShellEnvName": {}
-      }
-    },
-    "server/launcher/installer.mjs": {
-      "exports": {
-        "PINNED_PNPM_VERSION": {},
-        "SELF_HOSTED_NODE_DEPENDENCY_PACKAGES": {},
-        "installProgram": {},
-        "resolvePnpmInvoker": {}
-      }
-    },
-    "server/launcher/instance-credentials.mjs": {
-      "exports": {
-        "deriveObjectStorageCredentials": {}
-      }
-    },
-    "server/launcher/manifest.mjs": {
-      "exports": {
-        "MANIFEST_PATH": {}
-      }
-    },
-    "server/launcher/migrate-from-compose.mjs": {
-      "exports": {
-        "copyS3Objects": {}
-      }
-    },
-    "server/launcher/performance.mjs": {
-      "exports": {
-        "PERFORMANCE_PROFILES_PATH": {},
-        "PROXIED_BACKEND_PORT_SPECS": {},
-        "SERVICE_RESTART_ORDER": {},
-        "parseIdleSleepMinutesFromEnv": {},
-        "parseRealtimeIdleSleepMinutesFromEnv": {},
-        "sortServicesForRestart": {}
-      }
-    },
-    "server/launcher/railway-setup.mjs": {
-      "exports": {
-        "createRailwaySetupClient": {},
-        "diffMissingVariables": {},
-        "isVariableSet": {}
-      }
-    },
-    "server/launcher/supervisor.mjs": {
-      "exports": {
-        "isPidAlive": {},
-        "logFilePath": {}
-      }
-    },
-    "server/launcher/systemd.mjs": {
-      "exports": {
-        "SYSTEMD_SOCKET_PROXYD_BIN": {}
       }
     },
     "server/package.json": {
@@ -778,55 +524,14 @@
         "chokidar": {}
       }
     },
-    "server/scripts/database/cutover/finalize.mjs": {
-      "exports": {
-        "copySequences": {},
-        "copyUserMetadata": {}
-      }
-    },
-    "server/scripts/ops/start-local-railway-background-workers.mjs": {
-      "files": {
-        "server/scripts/ops/start-local-railway-background-workers.mjs": {}
-      }
-    },
-    "server/scripts/utils/database-url.ts": {
-      "files": {
-        "server/scripts/utils/database-url.ts": {}
-      }
-    },
-    "server/scripts/utils/require-social-content-provider.ts": {
-      "files": {
-        "server/scripts/utils/require-social-content-provider.ts": {}
-      }
-    },
     "server/services/database-setup/setup.mjs": {
       "files": {
         "server/services/database-setup/setup.mjs": {}
       }
     },
-    "server/src/features/ai-billing/utils/direct-open-router-billing.ts": {
-      "exports": {
-        "invalidateDirectOpenRouterBillingCacheForUser": {}
-      }
-    },
-    "server/src/features/auth/handlers/cleanup-anonymous-users.ts": {
-      "files": {
-        "server/src/features/auth/handlers/cleanup-anonymous-users.ts": {}
-      }
-    },
     "server/src/features/auth/handlers/offscreen-oauth.ts": {
       "files": {
         "server/src/features/auth/handlers/offscreen-oauth.ts": {}
-      }
-    },
-    "server/src/features/auth/handlers/on-user-deleted.ts": {
-      "files": {
-        "server/src/features/auth/handlers/on-user-deleted.ts": {}
-      }
-    },
-    "server/src/features/blog/handlers/on-blog-webhook.ts": {
-      "files": {
-        "server/src/features/blog/handlers/on-blog-webhook.ts": {}
       }
     },
     "server/src/features/core/handlers/wrapper-types.ts": {
@@ -846,11 +551,6 @@
         "registerTestBackgroundTaskTracker": {}
       }
     },
-    "server/src/features/core/tests/index.ts": {
-      "unlisted": {
-        "@supabase/realtime-js": {}
-      }
-    },
     "server/src/features/core/tests/mocks.ts": {
       "files": {
         "server/src/features/core/tests/mocks.ts": {}
@@ -866,99 +566,14 @@
         "hasRequiredMediaEnrichment": {}
       }
     },
-    "server/src/features/media-transcription/workers/scripts/generate-static-synthetic-fixture-playlists.mjs": {
-      "files": {
-        "server/src/features/media-transcription/workers/scripts/generate-static-synthetic-fixture-playlists.mjs": {}
-      }
-    },
     "server/src/features/media-transcription/workers/scripts/generate-synthetic-fixture-primitives.mjs": {
       "files": {
         "server/src/features/media-transcription/workers/scripts/generate-synthetic-fixture-primitives.mjs": {}
       }
     },
-    "server/src/features/media-transcription/workers/scripts/migrate-fixtures-to-synthetic-hls.mjs": {
-      "files": {
-        "server/src/features/media-transcription/workers/scripts/migrate-fixtures-to-synthetic-hls.mjs": {}
-      }
-    },
-    "server/src/features/scrapers/services/scraper-service.ts": {
-      "files": {
-        "server/src/features/scrapers/services/scraper-service.ts": {}
-      }
-    },
-    "testing/e2e/evidence.ts": {
-      "types": {
-        "CaptureOptions": {}
-      }
-    },
-    "testing/e2e/extension/build-cache.ts": {
-      "exports": {
-        "extensionBuildRoot": {}
-      }
-    },
     "testing/e2e/extension/chrome-provider.ts": {
       "unlisted": {
         "playwright-core": {}
-      }
-    },
-    "testing/e2e/extension/fixtures.ts": {
-      "types": {
-        "CitedPageChatThread": {}
-      }
-    },
-    "testing/e2e/extension/helpers.ts": {
-      "exports": {
-        "IN_PAGE_UI_HOST_SELECTOR": {}
-      }
-    },
-    "testing/e2e/fixtures-backend.ts": {
-      "exports": {
-        "cachedSeededSessions": {},
-        "passwordSession": {}
-      }
-    },
-    "testing/e2e/fixtures.ts": {
-      "exports": {
-        "copyAccount": {},
-        "createAccount": {},
-        "deleteOwnedViews": {},
-        "markOnboardingComplete": {},
-        "seededAccount": {}
-      },
-      "types": {
-        "CopyAccountOptions": {},
-        "CreateAccountOptions": {},
-        "SeedPresetName": {},
-        "SeededAccountData": {},
-        "SeededNote": {},
-        "SeededPage": {},
-        "SeededTag": {},
-        "SeededView": {}
-      }
-    },
-    "testing/e2e/mobile/fixtures.ts": {
-      "types": {
-        "SavedPage": {}
-      }
-    },
-    "testing/e2e/pglite/database.ts": {
-      "files": {
-        "testing/e2e/pglite/database.ts": {}
-      }
-    },
-    "testing/e2e/pglite/object-storage.ts": {
-      "files": {
-        "testing/e2e/pglite/object-storage.ts": {}
-      }
-    },
-    "testing/e2e/pglite/project.ts": {
-      "exports": {
-        "testPublishableKey": {}
-      }
-    },
-    "testing/e2e/pglite/start-app.ts": {
-      "files": {
-        "testing/e2e/pglite/start-app.ts": {}
       }
     },
     "testing/e2e/scripts/local-managed-environment.mjs": {
@@ -1004,12 +619,6 @@
     "testing/e2e/scripts/run-openhands-extension-suite.mjs": {
       "files": {
         "testing/e2e/scripts/run-openhands-extension-suite.mjs": {}
-      }
-    },
-    "testing/e2e/scripts/seed-namespace.mjs": {
-      "exports": {
-        "loadSeedCatalog": {},
-        "seedCatalogHash": {}
       }
     },
     "testing/e2e/scripts/verify-dashboard-content-storage.ts": {

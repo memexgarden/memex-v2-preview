@@ -134,8 +134,13 @@ function runCommand(
     if (stdinStream && child.stdin) {
       // tar can stop reading at the end marker of the archive, before the
       // padding after it. Its exit code then tells whether the unpack worked.
+      // The write or shutdown of the closed pipe fails with EPIPE, and on
+      // macOS also with ECANCELED or ENOTCONN.
       const written = pipeline(stdinStream, child.stdin).catch((error) => {
-        if (!["EPIPE", "ERR_STREAM_PREMATURE_CLOSE"].includes(error.code)) {
+        if (
+          !["write", "shutdown"].includes(error.syscall) &&
+          error.code !== "ERR_STREAM_PREMATURE_CLOSE"
+        ) {
           throw error;
         }
       });
@@ -205,7 +210,7 @@ export async function unpackArchive(archivePath, entry, stagingDir) {
   }
 }
 
-export async function installProgram({
+async function installProgram({
   cacheDir,
   programName,
   platform = detectPlatform(),
@@ -309,9 +314,9 @@ export async function installPrograms({
   return results;
 }
 
-export const PINNED_PNPM_VERSION = "12.26.0";
+const PINNED_PNPM_VERSION = "12.26.0";
 
-export const SELF_HOSTED_NODE_DEPENDENCY_PACKAGES = [
+const SELF_HOSTED_NODE_DEPENDENCY_PACKAGES = [
   {
     name: "runtime-dependencies",
     relDir: "client/touchpoints/self-hosting/runtime-dependencies",
@@ -343,7 +348,7 @@ function findExecutableOnPath(name, extraDirs = []) {
   return null;
 }
 
-export function resolvePnpmInvoker(nodeBin = process.execPath) {
+function resolvePnpmInvoker(nodeBin = process.execPath) {
   const nodeDir = path.dirname(nodeBin);
   const pnpmBin = findExecutableOnPath("pnpm", [nodeDir]);
   if (pnpmBin) {

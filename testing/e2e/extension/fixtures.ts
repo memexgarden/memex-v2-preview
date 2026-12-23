@@ -28,10 +28,7 @@ import {
 import type { ExtensionDatabase, ExtensionTestUser } from "./fixture-types.ts";
 
 export type { ExtensionDatabase, ExtensionTestUser };
-export {
-  createCitedPageChatThreadAsAccount,
-  type CitedPageChatThread,
-} from "./fixtures-cited-chat.ts";
+export { createCitedPageChatThreadAsAccount } from "./fixtures-cited-chat.ts";
 
 /**
  * Brings a new account past onboarding so it lands on the dashboard.

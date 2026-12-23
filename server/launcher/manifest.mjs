@@ -4,7 +4,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const launcherDir = path.dirname(fileURLToPath(import.meta.url));
-export const MANIFEST_PATH = path.join(launcherDir, "manifest.json");
+const MANIFEST_PATH = path.join(launcherDir, "manifest.json");
 
 const PLATFORM_MAP = {
   "darwin:arm64": "darwin-arm64",
