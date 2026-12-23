@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthPageLogicDependencies } from "./logic-types";
@@ -21,11 +22,17 @@ const WAITING: PairingStatus = {
 function createLoginService() {
   return {
     resume: vi.fn(() => true),
-    start: vi.fn(async (): Promise<PairingStatus> => WAITING),
-    getStatus: vi.fn(async (): Promise<PairingStatus> => WAITING),
-    submitCode: vi.fn(async (): Promise<PairingStatus> => WAITING),
-    complete: vi.fn(async () => {}),
-    cancel: vi.fn(async () => {}),
+    start: vi.fn((): Effect.Effect<PairingStatus, unknown> =>
+      Effect.succeed(WAITING),
+    ),
+    getStatus: vi.fn((): Effect.Effect<PairingStatus, unknown> =>
+      Effect.succeed(WAITING),
+    ),
+    submitCode: vi.fn((_code: string): Effect.Effect<PairingStatus, unknown> =>
+      Effect.succeed(WAITING),
+    ),
+    complete: vi.fn(() => Effect.void),
+    cancel: vi.fn((): Effect.Effect<void, unknown> => Effect.void),
     copyAndOpen: vi.fn(async () => {}),
     open: vi.fn(),
   };
@@ -107,7 +114,9 @@ describe.each(PROVIDERS)(
       await vi.advanceTimersByTimeAsync(1);
       expect(service.getStatus).toHaveBeenCalledTimes(1);
 
-      service.getStatus.mockResolvedValueOnce({ status: "completed" });
+      service.getStatus.mockReturnValueOnce(
+        Effect.succeed({ status: "completed" }),
+      );
       await vi.advanceTimersByTimeAsync(POLL_MS);
       expect(service.complete).toHaveBeenCalledOnce();
       expect(logic.state.isLoading).toBe(true);
@@ -118,7 +127,7 @@ describe.each(PROVIDERS)(
 
     it("ends with the provider error, or with a default error", async () => {
       const service = createLoginService();
-      service.start.mockResolvedValueOnce({ status: "expired" });
+      service.start.mockReturnValueOnce(Effect.succeed({ status: "expired" }));
       const first = setup(service);
       await first.logic.initialize();
       await flush();
@@ -127,7 +136,9 @@ describe.each(PROVIDERS)(
         error: `${title} sign-in ended. Go back and try again.`,
       });
 
-      service.start.mockResolvedValueOnce({ status: "failed", error: "No" });
+      service.start.mockReturnValueOnce(
+        Effect.succeed({ status: "failed", error: "No" }),
+      );
       const second = setup(service);
       await second.logic.initialize();
       await flush();
@@ -138,7 +149,7 @@ describe.each(PROVIDERS)(
 
     it("shows a failed card when a status request fails", async () => {
       const service = createLoginService();
-      service.getStatus.mockRejectedValueOnce(new Error("Offline"));
+      service.getStatus.mockReturnValueOnce(Effect.fail(new Error("Offline")));
       const { logic } = setup(service);
 
       await logic.initialize();
@@ -151,10 +162,32 @@ describe.each(PROVIDERS)(
       });
     });
 
+    it("shows a failed card and logs when a status request has a defect", async () => {
+      const service = createLoginService();
+      const defect = new Error("Bug");
+      service.getStatus.mockReturnValueOnce(Effect.die(defect));
+      const { logic, logger } = setup(service);
+
+      await logic.initialize();
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+
+      expect(logic.state).toMatchObject({
+        [pairing]: { status: "failed" },
+        isLoading: false,
+        error: "Bug",
+      });
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        "Logic task failed with an unexpected defect",
+        { task: "subscriptionLogin", error: defect },
+      );
+    });
+
     it("closes the card at once on cancel, and ignores the running request", async () => {
       const service = createLoginService();
       const status = deferred<PairingStatus>();
-      service.getStatus.mockReturnValueOnce(status.promise);
+      service.getStatus.mockReturnValueOnce(
+        Effect.promise(() => status.promise),
+      );
       const { logic } = setup(service);
       await logic.initialize();
       await vi.advanceTimersByTimeAsync(POLL_MS);
@@ -190,7 +223,7 @@ describe.each(PROVIDERS)(
     it("logs a failed cancel without an error on the page", async () => {
       const service = createLoginService();
       const failure = new Error("Offline");
-      service.cancel.mockRejectedValueOnce(failure);
+      service.cancel.mockReturnValueOnce(Effect.fail(failure));
       const { logic, logger } = setup(service);
       await logic.initialize();
 
@@ -201,6 +234,18 @@ describe.each(PROVIDERS)(
         error: failure,
       });
       expect(logic.state.error).toBeNull();
+    });
+
+    it("sends a second cancel while the first one still runs", async () => {
+      const service = createLoginService();
+      service.cancel.mockReturnValueOnce(Effect.never);
+      const { logic } = setup(service);
+      await logic.initialize();
+      await cancel(logic);
+
+      await cancel(logic);
+
+      expect(service.cancel).toHaveBeenCalledTimes(2);
     });
 
     it("stops polling when the page closes", async () => {
@@ -218,7 +263,7 @@ describe.each(PROVIDERS)(
     it("does not complete a login whose status arrives after the page closes", async () => {
       const service = createLoginService();
       const status = deferred<PairingStatus>();
-      service.start.mockReturnValueOnce(status.promise);
+      service.start.mockReturnValueOnce(Effect.promise(() => status.promise));
       const { logic } = setup(service);
       await logic.initialize();
 
@@ -227,6 +272,25 @@ describe.each(PROVIDERS)(
       await flush();
 
       expect(service.complete).not.toHaveBeenCalled();
+    });
+
+    it("interrupts a running status read when the page closes", async () => {
+      const service = createLoginService();
+      let read: AbortSignal | undefined;
+      service.getStatus.mockReturnValueOnce(
+        Effect.promise((signal) => {
+          read = signal;
+          return new Promise<PairingStatus>(() => {});
+        }),
+      );
+      const { logic } = setup(service);
+      await logic.initialize();
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(read?.aborted).toBe(false);
+
+      await logic.cleanup();
+      await flush();
+      expect(read?.aborted).toBe(true);
     });
 
     it("polls again after the same Logic restarts", async () => {
@@ -341,7 +405,9 @@ describe("Claude authorization code", () => {
 
   it("does not submit again when the provider reports a submitted code", async () => {
     const service = createLoginService();
-    service.start.mockResolvedValueOnce({ ...WAITING, codeSubmitted: true });
+    service.start.mockReturnValueOnce(
+      Effect.succeed({ ...WAITING, codeSubmitted: true }),
+    );
     const { logic } = await openClaude(service);
 
     await logic.submitClaudeAuthorizationCode();
@@ -361,7 +427,9 @@ describe("Claude authorization code", () => {
 
   it("keeps the code after a rejected submit, so the user can retry", async () => {
     const service = createLoginService();
-    service.submitCode.mockRejectedValueOnce(new Error("Wrong code"));
+    service.submitCode.mockReturnValueOnce(
+      Effect.fail(new Error("Wrong code")),
+    );
     const { logic } = await openClaude(service);
 
     await logic.submitClaudeAuthorizationCode();
@@ -376,12 +444,35 @@ describe("Claude authorization code", () => {
     expect(logic.state.submitCodeState).toBe("success");
   });
 
+  it("lets the user submit again after a defect", async () => {
+    const service = createLoginService();
+    service.submitCode.mockReturnValueOnce(Effect.die(new Error("Bug")));
+    const { logic } = await openClaude(service);
+
+    await logic.submitClaudeAuthorizationCode();
+    expect(logic.state).toMatchObject({
+      claudePairing: WAITING,
+      isLoading: true,
+      submitCodeState: "error",
+      submitCodeError: "An unexpected error occurred",
+      error: "Bug",
+    });
+
+    await logic.submitClaudeAuthorizationCode();
+    expect(logic.state.submitCodeState).toBe("success");
+  });
+
   it.each(["resolve", "reject"] as const)(
     "ignores the submit result after cancel (%s)",
     async (outcome) => {
       const service = createLoginService();
       const submit = deferred<PairingStatus>();
-      service.submitCode.mockReturnValueOnce(submit.promise);
+      service.submitCode.mockReturnValueOnce(
+        Effect.tryPromise({
+          try: () => submit.promise,
+          catch: (error) => error,
+        }),
+      );
       const { logic } = await openClaude(service);
       const submitting = logic.submitClaudeAuthorizationCode();
 

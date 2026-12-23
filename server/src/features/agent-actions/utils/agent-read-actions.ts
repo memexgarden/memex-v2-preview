@@ -1,7 +1,8 @@
 import type { MemexActionId } from "@app/common/features/agent-actions/types";
 
 // The catalog effect describes an action to agents. Opt in here only when no
-// step of the action saves data. content.get is out because it saves by default.
+// step of the action saves data. library.get_content is out because it saves by
+// default.
 const AGENT_READ_ACTION_IDS: ReadonlySet<string> = new Set<MemexActionId>([
   "agent.threads.get",
   "agent.threads.list",

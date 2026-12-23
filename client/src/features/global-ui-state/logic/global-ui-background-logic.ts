@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   BackgroundModuleDeps,
@@ -26,12 +27,20 @@ export class GlobalUIBackgroundLogic extends LogicWithRPC<
     super({ deps, initialState: {} });
     const storage = this.deps.globalUIStorage;
     this.remoteInterface = {
-      getSaveContentBulkImportProgressCache:
-        storage.getSaveContentBulkImportProgressCache.bind(storage),
-      setSaveContentBulkImportProgressCache:
-        storage.setSaveContentBulkImportProgressCache.bind(storage),
-      clearSaveContentBulkImportProgressCache:
-        storage.clearSaveContentBulkImportProgressCache.bind(storage),
+      getSaveContentBulkImportProgressCache: (userId) =>
+        this.withRpcReadSignal((signal) =>
+          runRpcRead(
+            storage.getSaveContentBulkImportProgressCache(userId),
+            signal,
+          ),
+        ),
+      // A submitted write finishes when the page that sent it closes.
+      setSaveContentBulkImportProgressCache: (value) =>
+        Effect.runPromise(storage.setSaveContentBulkImportProgressCache(value)),
+      clearSaveContentBulkImportProgressCache: (userId) =>
+        Effect.runPromise(
+          storage.clearSaveContentBulkImportProgressCache(userId),
+        ),
       getAskAiDebugPreference: storage.getAskAiDebugPreference.bind(storage),
       getUnsavedAnnotationSaves:
         storage.getUnsavedAnnotationSaves.bind(storage),
