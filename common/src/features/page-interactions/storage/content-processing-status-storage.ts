@@ -1,3 +1,7 @@
+import { Effect } from "effect";
+import { readDatabase } from "../../core/storage/storage-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readDatabaseRow } from "../../core/storage/database-row-read";
 import {
   parseContentProcessingTranscriptionProgress,
   type ContentProcessingTranscriptionProgress,
@@ -67,100 +71,112 @@ function getSaveContentBulkImportProgressUrl(payload: CommonJson): string {
   return typeof url === "string" ? url : "";
 }
 
-export async function getSaveContentBulkImportProgress(
+export function getSaveContentBulkImportProgress(
   db: CommonDataClient,
   params: {
     processingRequestIds: string[];
     userId: string;
   },
+  options?: { signal?: AbortSignal },
 ): Promise<SaveContentBulkImportProgressItem[]> {
-  const processingRequestIds = [
-    ...new Set(params.processingRequestIds.filter(Boolean)),
-  ];
-  if (processingRequestIds.length === 0) {
-    return [];
-  }
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const processingRequestIds = [
+        ...new Set(params.processingRequestIds.filter(Boolean)),
+      ];
+      if (processingRequestIds.length === 0) {
+        return [];
+      }
 
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select(
-      "id,overall_status,fetch_status,fetch_error,last_error_message,content_entity_id,original_payload,result_payload",
-    )
-    .eq("user_id", params.userId)
-    .eq("source", SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE)
-    .in("id", processingRequestIds);
+      const data = yield* readDatabase(() =>
+        db
+          .from("content_processing_requests")
+          .select(
+            "id,overall_status,fetch_status,fetch_error,last_error_message,content_entity_id,original_payload,result_payload",
+          )
+          .eq("user_id", params.userId)
+          .eq("source", SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE)
+          .in("id", processingRequestIds),
+      );
 
-  if (error) {
-    throw error;
-  }
+      const byId = new Map(
+        ((data ?? []) as SaveContentBulkImportProgressRow[]).map((row) => [
+          row.id,
+          row,
+        ]),
+      );
 
-  const byId = new Map(
-    ((data ?? []) as SaveContentBulkImportProgressRow[]).map((row) => [
-      row.id,
-      row,
-    ]),
+      return processingRequestIds.flatMap((processingRequestId) => {
+        const row = byId.get(processingRequestId);
+        if (!row) {
+          return [];
+        }
+
+        const status = getSaveContentBulkImportProgressStatus(row);
+        return [
+          {
+            processingRequestId,
+            status,
+            url: getSaveContentBulkImportProgressUrl(row.original_payload),
+            ...(row.content_entity_id
+              ? { contentEntityId: row.content_entity_id }
+              : {}),
+            ...(status === "failed"
+              ? {
+                  error:
+                    row.last_error_message ??
+                    row.fetch_error ??
+                    "Import failed",
+                  ...(getProcessingRequestErrorCode(row.result_payload)
+                    ? {
+                        errorCode: getProcessingRequestErrorCode(
+                          row.result_payload,
+                        )!,
+                      }
+                    : {}),
+                }
+              : {}),
+          },
+        ];
+      });
+    }),
+    options,
   );
-
-  return processingRequestIds.flatMap((processingRequestId) => {
-    const row = byId.get(processingRequestId);
-    if (!row) {
-      return [];
-    }
-
-    const status = getSaveContentBulkImportProgressStatus(row);
-    return [
-      {
-        processingRequestId,
-        status,
-        url: getSaveContentBulkImportProgressUrl(row.original_payload),
-        ...(row.content_entity_id
-          ? { contentEntityId: row.content_entity_id }
-          : {}),
-        ...(status === "failed"
-          ? {
-              error:
-                row.last_error_message ?? row.fetch_error ?? "Import failed",
-              ...(getProcessingRequestErrorCode(row.result_payload)
-                ? {
-                    errorCode: getProcessingRequestErrorCode(
-                      row.result_payload,
-                    )!,
-                  }
-                : {}),
-            }
-          : {}),
-      },
-    ];
-  });
 }
 
 /**
  * The newest of the user's processing requests for this content entity,
  * created at or after `createdAfter`, with enrichment pending or running.
  */
-export async function getActiveContentProcessingRequestIdForContentEntity(
+export function getActiveContentProcessingRequestIdForContentEntity(
   db: CommonDataClient,
   params: {
     contentEntityId: string;
     userId: string;
     createdAfter: string;
   },
+  options?: { signal?: AbortSignal },
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select("id")
-    .eq("content_entity_id", params.contentEntityId)
-    .eq("user_id", params.userId)
-    .in("enrichment_status", ["pending", "running"])
-    .gte("created_at", params.createdAfter)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const data = yield* readDatabaseRow((signal) =>
+        db
+          .from("content_processing_requests")
+          .select("id")
+          .eq("content_entity_id", params.contentEntityId)
+          .eq("user_id", params.userId)
+          .in("enrichment_status", ["pending", "running"])
+          .gte("created_at", params.createdAfter)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
 
-  if (error) {
-    throw error;
-  }
-  return data?.id ?? null;
+      return data?.id ?? null;
+    }),
+    options,
+  );
 }
 
 /**
@@ -168,78 +184,96 @@ export async function getActiveContentProcessingRequestIdForContentEntity(
  * could not use (`result_payload.aiConnectionUnavailable`), one entry per
  * stage.
  */
-export async function getContentProcessingAiConnectionUnavailable(
+export function getContentProcessingAiConnectionUnavailable(
   db: CommonDataClient,
   params: {
     requestId: string;
     userId: string;
   },
+  options?: { signal?: AbortSignal },
 ): Promise<ContentProcessingAiConnectionUnavailable[]> {
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select("result_payload")
-    .eq("id", params.requestId)
-    .eq("user_id", params.userId)
-    .maybeSingle();
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const data = yield* readDatabaseRow((signal) =>
+        db
+          .from("content_processing_requests")
+          .select("result_payload")
+          .eq("id", params.requestId)
+          .eq("user_id", params.userId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
 
-  if (error) {
-    throw error;
-  }
-  const entries = getRecordValue(
-    getRecordValue(data?.result_payload)?.aiConnectionUnavailable,
+      const entries = getRecordValue(
+        getRecordValue(data?.result_payload)?.aiConnectionUnavailable,
+      );
+      if (!entries) {
+        return [];
+      }
+      return (["auto_tagging", "summary"] as const).flatMap((stage) => {
+        const entry = getRecordValue(entries[stage]);
+        if (typeof entry?.provider !== "string" || !entry.provider) {
+          return [];
+        }
+        return [
+          {
+            stage,
+            provider: entry.provider,
+            connectionId:
+              typeof entry.connectionId === "string"
+                ? entry.connectionId
+                : null,
+          },
+        ];
+      });
+    }),
+    options,
   );
-  if (!entries) {
-    return [];
-  }
-  return (["auto_tagging", "summary"] as const).flatMap((stage) => {
-    const entry = getRecordValue(entries[stage]);
-    if (typeof entry?.provider !== "string" || !entry.provider) {
-      return [];
-    }
-    return [
-      {
-        stage,
-        provider: entry.provider,
-        connectionId:
-          typeof entry.connectionId === "string" ? entry.connectionId : null,
-      },
-    ];
-  });
 }
 
-export async function getContentProcessingWaitStatus(
+export function getContentProcessingWaitStatus(
   db: CommonDataClient,
   params: {
     requestId: string;
   },
+  options?: { signal?: AbortSignal },
 ): Promise<ContentProcessingWaitStatusRow | null> {
-  const { data, error } = await db
-    .rpc("get_content_processing_wait_status", {
-      p_request_id: params.requestId,
-    })
-    .maybeSingle();
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const data = yield* readDatabaseRow((signal) =>
+        db
+          .rpc("get_content_processing_wait_status", {
+            p_request_id: params.requestId,
+          })
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
 
-  if (error) {
-    throw error;
-  }
-  return (data as ContentProcessingWaitStatusRow | null) ?? null;
+      return (data as ContentProcessingWaitStatusRow | null) ?? null;
+    }),
+    options,
+  );
 }
 
-export async function getContentProcessingTranscriptionProgress(
+export function getContentProcessingTranscriptionProgress(
   db: CommonDataClient,
   params: {
     requestId: string;
   },
+  options?: { signal?: AbortSignal },
 ): Promise<ContentProcessingTranscriptionProgress | null> {
-  const { data, error } = await db.rpc(
-    "get_content_processing_transcription_progress",
-    { p_request_id: params.requestId },
-  );
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const data = yield* readDatabase(() =>
+        db.rpc("get_content_processing_transcription_progress", {
+          p_request_id: params.requestId,
+        }),
+      );
 
-  if (error) {
-    throw error;
-  }
-  return data == null
-    ? null
-    : parseContentProcessingTranscriptionProgress(data);
+      return data == null
+        ? null
+        : parseContentProcessingTranscriptionProgress(data);
+    }),
+    options,
+  );
 }

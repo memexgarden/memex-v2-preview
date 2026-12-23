@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import {
   getSpecialTagTypeFromTag,
@@ -256,7 +259,7 @@ export async function updateTag(
   }
 }
 
-export async function getTagEntities(
+export function getTagEntities(
   ctx: OperationContext,
   {
     tag_ids,
@@ -264,10 +267,28 @@ export async function getTagEntities(
     tag_ids: string[];
   },
 ): Promise<TagEntity[]> {
-  const userId = await requireCurrentUserId(ctx.deps);
-  return ctx.deps.storage.pageInteractions.getTagEntities(tag_ids, {
-    user_id: userId,
-  });
+  return readTags(ctx, (options) =>
+    ctx.deps.storage.pageInteractions.getTagEntities(tag_ids, options),
+  );
+}
+
+/** Reads for the signed-in user. The caller or a cleanup can stop it. */
+function readTags(
+  ctx: OperationContext,
+  read: (options: {
+    user_id: string;
+    signal: AbortSignal;
+  }) => Promise<TagEntity[]>,
+): Promise<TagEntity[]> {
+  return ctx.withRpcReadSignal((callSignal) =>
+    runRpcRead(
+      Effect.gen(function* () {
+        const userId = yield* cacheRead(() => requireCurrentUserId(ctx.deps));
+        return yield* cacheRead((signal) => read({ user_id: userId, signal }));
+      }),
+      callSignal,
+    ),
+  );
 }
 
 export async function getAllTagsSorted(
@@ -298,11 +319,8 @@ export async function generateTagId(ctx: OperationContext): Promise<string> {
   return ctx.deps.storage.pageInteractions.generateTagId();
 }
 
-export async function getAllTagEntities(
-  ctx: OperationContext,
-): Promise<TagEntity[]> {
-  const userId = await requireCurrentUserId(ctx.deps);
-  return ctx.deps.storage.pageInteractions.getAllTagEntities({
-    user_id: userId,
-  });
+export function getAllTagEntities(ctx: OperationContext): Promise<TagEntity[]> {
+  return readTags(ctx, (options) =>
+    ctx.deps.storage.pageInteractions.getAllTagEntities(options),
+  );
 }
