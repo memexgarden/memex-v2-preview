@@ -14,7 +14,6 @@
   "client/src/features/auth/ui/index.tsx": 24608,
   "client/src/features/auth/ui/logic.ts": 31980,
   "client/src/features/auto-tagging/ui/auto-tagging-manager-logic.ts": 27516,
-  "client/src/features/cloud-functions/services/cloud-functions-service.ts": 30185,
   "client/src/features/content-viewer/ui/content-viewer-page-logic.ts": 26716,
   "client/src/features/content-viewer/ui/pdf-renderer.tsx": 219870,
   "client/src/features/content-viewer/utils/demo-pages/meditations-on-moloch.html": 144457,
