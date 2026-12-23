@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+
 export async function openOptionsTab({
   webExtAPIs,
   requestAutoUpdate,
@@ -12,25 +14,30 @@ export async function openOptionsTab({
   await webExtAPIs.tabs.create({ url });
 }
 
-export async function openAutoUpdatePermissionPopup({
+export function openAutoUpdatePermissionPopup({
   webExtAPIs,
   tabId,
 }: {
   webExtAPIs: typeof chrome;
   tabId?: number;
-}): Promise<void> {
-  let url = webExtAPIs.runtime.getURL(
-    "options.html?request_permissions=auto-update",
-  );
-  if (tabId) {
-    url += `&tabId=${tabId}`;
-  }
+}): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: async () => {
+      let url = webExtAPIs.runtime.getURL(
+        "options.html?request_permissions=auto-update",
+      );
+      if (tabId) {
+        url += `&tabId=${tabId}`;
+      }
 
-  await webExtAPIs.windows.create({
-    url,
-    type: "popup",
-    width: 450,
-    height: 350,
-    focused: true,
+      await webExtAPIs.windows.create({
+        url,
+        type: "popup",
+        width: 450,
+        height: 350,
+        focused: true,
+      });
+    },
+    catch: (error) => error,
   });
 }
