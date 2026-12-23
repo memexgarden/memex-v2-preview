@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
@@ -17,6 +19,7 @@ import { redirectNewUser } from "./redirect-new-user";
 export type HydrationContext = Pick<
   AuthOperationContext,
   | "auth"
+  | "authSession"
   | "logger"
   | "userStorage"
   | "extensionBrowser"
@@ -35,136 +38,173 @@ export async function hydrateCurrentUser(
   context: HydrationContext,
   authUser: AuthUser | null,
 ): Promise<UserDoc | null> {
-  const { currentUser } = context;
+  const { currentUser, authSession } = context;
+  const signal = authSession.accountSignal;
   const nextAuthUserId = authUser?.uid ?? null;
   const pendingHydration = currentUser.getPendingHydrationFor(nextAuthUserId);
   if (pendingHydration) {
     return pendingHydration;
   }
-  if (currentUser.isHydratedFor(nextAuthUserId)) {
-    if (
-      !authUser ||
-      !currentUser.user ||
-      !(await isCachedCurrentUserStale(context, authUser, currentUser.user))
-    ) {
-      return currentUser.user;
-    }
-    currentUser.setHydratedAuthUserId(undefined);
-  }
-  const hydration = runHydration(context, authUser);
+  const hydration = runRpcRead(runHydration(context, authUser), signal).catch(
+    (error) => {
+      if (signal.aborted) return null;
+      throw error;
+    },
+  );
   currentUser.startHydration(nextAuthUserId, hydration);
+  const release = () => currentUser.endHydration(hydration);
+  signal.addEventListener("abort", release, { once: true });
   try {
     return await hydration;
   } finally {
-    currentUser.endHydration(hydration);
+    signal.removeEventListener("abort", release);
+    release();
   }
 }
 
-async function runHydration(
+function runHydration(
   context: HydrationContext,
   authUser: AuthUser | null,
-): Promise<UserDoc | null> {
+): Effect.Effect<UserDoc | null, unknown> {
   const { auth, logger, isWebApp, currentUser, userInitialization, events } =
     context;
-  const webSubscriptionProviderId =
-    authUser &&
-    isWebAuthCallbackRoute(isWebApp) &&
-    (authUser.providerId === "chatgpt" ||
-      authUser.providerId === "claude" ||
-      authUser.providerId === "grok")
-      ? authUser.providerId
-      : null;
-  if (authUser && webSubscriptionProviderId) {
-    const session = await auth.refreshIdToken().catch(() => null);
-    await userInitialization.initializeOnce({
-      userId: authUser.uid,
-      accessToken: session?.accessToken,
-      providerId: webSubscriptionProviderId,
-      providerToken: session?.providerToken,
-    });
-  }
-  if (authUser) {
-    const restoredUser = await currentUser.restore(authUser);
-    if (
-      restoredUser &&
-      !(await isCachedCurrentUserStale(context, authUser, restoredUser))
-    ) {
-      currentUser.setHydratedAuthUserId(authUser.uid);
-      events.emitDetached({
-        type: "authStateChanged",
-        user: restoredUser,
-        hasAuthSession: true,
-      });
-      return restoredUser;
-    }
-  }
-  let effectiveAuthUser = authUser;
-  let user = authUser ? await readUserDoc(context, authUser) : null;
-
-  // When auth session exists but user record doesn't (e.g. just after OAuth redirect),
-  // wait for explicit initialization owners to finish and for storage replication.
-  if (authUser && !user) {
-    try {
-      const pendingInitialization = userInitialization.getPending(authUser.uid);
-      if (pendingInitialization) {
-        await pendingInitialization;
-      } else if (
-        isWebAuthCallbackRoute(isWebApp) &&
-        !webSubscriptionProviderId
+  const call = <A>(work: () => Promise<A>) =>
+    Effect.tryPromise({ try: work, catch: (error) => error });
+  return Effect.gen(function* () {
+    if (currentUser.isHydratedFor(authUser?.uid ?? null)) {
+      const cached = currentUser.user;
+      if (
+        !authUser ||
+        !cached ||
+        !(yield* call(() =>
+          isCachedCurrentUserStale(context, authUser, cached),
+        ))
       ) {
-        const session = await auth.refreshIdToken().catch(() => null);
-        await userInitialization.initializeOnce({
+        return cached;
+      }
+      currentUser.setHydratedAuthUserId(undefined);
+    }
+    const webSubscriptionProviderId =
+      authUser &&
+      isWebAuthCallbackRoute(isWebApp) &&
+      (authUser.providerId === "chatgpt" ||
+        authUser.providerId === "claude" ||
+        authUser.providerId === "grok")
+        ? authUser.providerId
+        : null;
+    if (authUser && webSubscriptionProviderId) {
+      const session = yield* call(() =>
+        auth.refreshIdToken().catch(() => null),
+      );
+      yield* call(() =>
+        userInitialization.initializeOnce({
           userId: authUser.uid,
           accessToken: session?.accessToken,
-        });
-      }
-      user = await timeDashboardLoad(
-        "auth.handle-auth-user-update:wait-for-user-doc",
-        () => waitForUserDoc(context, authUser),
+          providerId: webSubscriptionProviderId,
+          providerToken: session?.providerToken,
+        }),
       );
-      if (!user) {
-        const latestAuthUser = await auth.getCurrentUser();
-        if (latestAuthUser?.uid !== authUser.uid) {
-          effectiveAuthUser = latestAuthUser;
-        }
-      }
-      if (user) {
-        const isNewUser = isRecentlyCreatedAuthUser(authUser);
-        await redirectNewUser(context, {
-          isNewUser,
-          tabId: context.callingTabId,
-          user,
-        });
-      }
-    } catch (e) {
-      const clearedDeletedAccountSession =
-        await clearDeletedAccountSessionIfNeeded(context, e).catch(
-          (signOutError) => {
-            logger.error("Failed to clear deleted-account auth session", {
-              error: signOutError,
-            });
-            return false;
-          },
-        );
-      if (clearedDeletedAccountSession) {
-        effectiveAuthUser = null;
-      }
-      logger.error("Failed to initialize user for auth session", { error: e });
     }
-  }
-  currentUser.setUser(user);
-  currentUser.setHydratedAuthUserId(
-    user || effectiveAuthUser == null
-      ? (effectiveAuthUser?.uid ?? null)
-      : undefined,
-  );
-  await currentUser.persist();
-  events.emitDetached({
-    type: "authStateChanged",
-    user,
-    hasAuthSession: effectiveAuthUser != null,
+    if (authUser) {
+      const stored = yield* call(() =>
+        currentUser.readStoredUser().catch(() => null),
+      );
+      const restoredUser = stored?.id === authUser.uid ? stored : null;
+      if (restoredUser) currentUser.setUser(restoredUser);
+      if (
+        restoredUser &&
+        !(yield* call(() =>
+          isCachedCurrentUserStale(context, authUser, restoredUser),
+        ))
+      ) {
+        currentUser.setHydratedAuthUserId(authUser.uid);
+        events.emitDetached({
+          type: "authStateChanged",
+          user: restoredUser,
+          hasAuthSession: true,
+        });
+        return restoredUser;
+      }
+    }
+    let effectiveAuthUser = authUser;
+    let user = authUser
+      ? yield* call(() => readUserDoc(context, authUser))
+      : null;
+
+    if (authUser && !user) {
+      const clearedDeletedAccount = yield* Effect.gen(function* () {
+        const pending = userInitialization.getPending(authUser.uid);
+        if (pending) {
+          yield* call(() => pending);
+        } else if (
+          isWebAuthCallbackRoute(isWebApp) &&
+          !webSubscriptionProviderId
+        ) {
+          const session = yield* call(() =>
+            auth.refreshIdToken().catch(() => null),
+          );
+          yield* call(() =>
+            userInitialization.initializeOnce({
+              userId: authUser.uid,
+              accessToken: session?.accessToken,
+            }),
+          );
+        }
+        const profile = yield* call(() =>
+          timeDashboardLoad(
+            "auth.handle-auth-user-update:wait-for-user-doc",
+            () => waitForUserDoc(context, authUser),
+          ),
+        );
+        if (!profile) {
+          const latest = yield* call(() => auth.getCurrentUser());
+          if (latest?.uid !== authUser.uid) effectiveAuthUser = latest;
+        } else {
+          user = profile;
+          yield* call(() =>
+            redirectNewUser(context, {
+              isNewUser: isRecentlyCreatedAuthUser(authUser),
+              tabId: context.callingTabId,
+              user: profile,
+            }),
+          );
+        }
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            const cleared = yield* call(() =>
+              clearDeletedAccountSessionIfNeeded(context, error).catch(
+                (signOutError) => {
+                  logger.error("Failed to clear deleted-account auth session", {
+                    error: signOutError,
+                  });
+                  return false;
+                },
+              ),
+            );
+            logger.error("Failed to initialize user for auth session", {
+              error,
+            });
+            return cleared;
+          }),
+        ),
+      );
+      if (clearedDeletedAccount) effectiveAuthUser = null;
+    }
+    currentUser.setUser(user);
+    currentUser.setHydratedAuthUserId(
+      user || effectiveAuthUser == null
+        ? (effectiveAuthUser?.uid ?? null)
+        : undefined,
+    );
+    yield* call(() => currentUser.persist());
+    events.emitDetached({
+      type: "authStateChanged",
+      user,
+      hasAuthSession: effectiveAuthUser != null,
+    });
+    return user;
   });
-  return user;
 }
 
 async function clearDeletedAccountSessionIfNeeded(

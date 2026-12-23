@@ -1,3 +1,4 @@
+import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UserDoc } from "@app/common/features/users/types";
 import {
@@ -113,6 +114,28 @@ describe("AuthBackgroundLogic auth changes", () => {
       "log.error Failed to hydrate user after auth change",
       "event null true",
     ]);
+  });
+
+  it("reads the session again after cleanup and discards the old profile", async () => {
+    const t = createAuthBackground();
+    await t.logic.initialize();
+    const release = t.hold("user.profile");
+    const account = authUser(LOCAL_LANDING_DEMO_OWNER_USER_ID);
+    t.users.set(account.uid, userDoc(account.uid));
+    t.authListeners.send(account);
+    await settle();
+    await t.logic.cleanup();
+    expect(t.authListeners.handlers.size).toBe(0);
+    await t.logic.initialize();
+    expect(t.authListeners.handlers.size).toBe(1);
+    release();
+    await settle();
+    expect(t.cachedUser()).toBeNull();
+    await expect(t.logic.getCurrentAuthUser()).resolves.toBeNull();
+    t.authListeners.send(account);
+    await settle();
+    expect(t.cachedUser()?.id).toBe(account.uid);
+    await t.logic.cleanup();
   });
 
   it("stops listening at cleanup", async () => {

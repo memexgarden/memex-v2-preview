@@ -1,4 +1,7 @@
+import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AuthUser } from "@app/common/features/auth/services/types";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
 import {
   setupExtensionSessionLink,
@@ -23,9 +26,11 @@ type AuthUserReadContext = ExtensionSessionLinkSideDeps &
  */
 export async function startAuthSession(
   context: ExtensionSessionLinkSetupContext &
-    Pick<AuthOperationContext, "authSession">,
+    Pick<AuthOperationContext, "authSession"> & {
+      signal: AbortSignal;
+    },
 ): Promise<void> {
-  const { logger, authSession, currentUser, events } = context;
+  const { logger, authSession, currentUser, events, signal } = context;
   if (context.disableExtensionAuthSync) {
     context.setSyncState("success");
     authSession.setInitialLinkRun(Promise.resolve());
@@ -38,25 +43,34 @@ export async function startAuthSession(
     // Captured in the run; waitForSync callers still see it.
     linkRun.catch(() => undefined);
   }
+  const readSignal = combineSignals(signal, authSession.accountSignal);
   context.registerCleanup(listenForAuthChanges(context));
   const hadBootstrappedUser = currentUser.user != null;
-  let initialAuthReadSucceeded = false;
+  let initialAuthReadSucceeded = true;
   try {
     const authUser = await timeDashboardLoad(
       "auth.initialize:get-current-user",
-      () => readAuthUserAfterInitialLinkRestore(context),
+      () =>
+        runRpcRead(readAuthUserAfterInitialLinkRestore(context), readSignal),
     );
-    authSession.setAuthUser(authUser);
-    initialAuthReadSucceeded = true;
+    if (signal.aborted) return;
+    if (!readSignal.aborted) authSession.setAuthUser(authUser);
   } catch (error) {
-    authSession.setAuthUser(null);
-    logger.error("Failed to read current auth user during auth bootstrap", {
-      error,
-    });
+    if (signal.aborted) return;
+    if (!readSignal.aborted) {
+      initialAuthReadSucceeded = false;
+      authSession.setAuthUser(null);
+      logger.error("Failed to read current auth user during auth bootstrap", {
+        error,
+      });
+    }
   }
   authSession.completeInitialRead();
   if (initialAuthReadSucceeded && authSession.authUser == null) {
     await currentUser.clear().catch(() => undefined);
+    if (signal.aborted || authSession.authUser != null) {
+      return;
+    }
     events.emitDetached({
       type: "authStateChanged",
       user: null,
@@ -73,10 +87,21 @@ export async function startAuthSession(
 
 /** Loads the profile again for each other user; returns the unsubscribe. */
 function listenForAuthChanges(
-  context: HydrationContext & Pick<AuthOperationContext, "authSession">,
+  context: HydrationContext &
+    ExtensionSessionLinkSideDeps & { signal: AbortSignal },
 ): () => void {
-  const { auth, logger, authSession, currentUser, events } = context;
+  const { auth, logger, authSession, currentUser, events, signal } = context;
   return auth.onAuthStateChanged((authUser) => {
+    if (signal.aborted) {
+      return;
+    }
+    // The initial empty web notification precedes the browser link restore.
+    if (
+      !authUser &&
+      authSession.authUser === undefined &&
+      getExtensionSessionLinkSide(context) === "web"
+    )
+      return;
     const nextAuthUserId = authUser?.uid ?? null;
     const previousAuthUserId = authSession.authUser?.uid ?? null;
     authSession.setAuthUser(authUser);
@@ -86,20 +111,31 @@ function listenForAuthChanges(
     ) {
       return;
     }
-    if (previousAuthUserId !== nextAuthUserId) {
-      currentUser.setUser(
-        currentUser.user?.id === nextAuthUserId ? currentUser.user : null,
-      );
-      void currentUser.persist().catch(() => undefined);
-    }
-    void hydrateCurrentUser(context, authUser).catch((error) => {
-      logger.error("Failed to hydrate user after auth change", { error });
-      events.emitDetached({
-        type: "authStateChanged",
-        user: null,
-        hasAuthSession: authUser != null,
-      });
-    });
+    const hydrationSignal = authSession.accountSignal;
+    currentUser.setUser(
+      currentUser.user?.id === nextAuthUserId ? currentUser.user : null,
+    );
+    void currentUser.persist().catch(() => undefined);
+    const hydration = Effect.tryPromise({
+      try: () => hydrateCurrentUser(context, authUser),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (hydrationSignal.aborted) {
+            return;
+          }
+          logger.error("Failed to hydrate user after auth change", { error });
+          events.emitDetached({
+            type: "authStateChanged",
+            user: null,
+            hasAuthSession: authUser != null,
+          });
+        }),
+      ),
+      Effect.ignore,
+    );
+    void Effect.runPromiseExit(hydration, { signal: hydrationSignal });
   });
 }
 
@@ -114,11 +150,17 @@ export async function getCurrentAuthUser(
   ) {
     return authSession.authUser;
   }
-  const authUser = await readAuthUserAfterInitialLinkRestore(context);
-  if (authSession.hasCompletedInitialRead) {
-    authSession.setAuthUser(authUser);
+  const signal = authSession.accountSignal;
+  try {
+    const user = await runRpcRead(
+      readAuthUserAfterInitialLinkRestore(context),
+      signal,
+    );
+    return signal.aborted ? (authSession.authUser ?? null) : user;
+  } catch (error) {
+    if (signal.aborted) return authSession.authUser ?? null;
+    throw error;
   }
-  return authUser;
 }
 
 /**
@@ -128,19 +170,26 @@ export async function getCurrentAuthUser(
  * person to sign in. The extension does not wait: holding its startup on
  * that request kept it from opening the onboarding tab after install.
  */
-async function readAuthUserAfterInitialLinkRestore(
+function readAuthUserAfterInitialLinkRestore(
   context: AuthUserReadContext,
-): Promise<AuthUser | null> {
+): Effect.Effect<AuthUser | null, unknown> {
   const { auth, authSession } = context;
-  const authUser = await auth.getCurrentUser();
-  if (
-    authUser != null ||
-    authSession.initialLinkRun == null ||
-    getExtensionSessionLinkSide(context) !== "web"
-  ) {
-    return authUser;
-  }
-  // A failed restore is captured in its run and kept in syncState.
-  await authSession.initialLinkRun.catch(() => undefined);
-  return auth.getCurrentUser();
+  const read = Effect.tryPromise({
+    try: () => auth.getCurrentUser(),
+    catch: (error) => error,
+  });
+  return Effect.gen(function* () {
+    const user = yield* read;
+    const link = authSession.initialLinkRun;
+    if (
+      user != null ||
+      !link ||
+      getExtensionSessionLinkSide(context) !== "web"
+    ) {
+      return user;
+    }
+    // The link reports its own failure and keeps it in syncState.
+    yield* Effect.promise(() => link.catch(() => undefined));
+    return yield* read;
+  });
 }

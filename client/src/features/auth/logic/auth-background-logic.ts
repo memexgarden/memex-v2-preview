@@ -105,7 +105,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   AuthBackgroundRemoteInterface,
   AuthBackgroundPlugins
 > {
-  private isSyncSetup = false;
   async initializeUserFn(
     options?: InitializeUserOptions,
   ): Promise<InitializeUserFunctionOutput> {
@@ -320,16 +319,16 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return consumeXSyncConnectProviderToken(this.deps.storage.auth);
   }
   protected async onInitialize() {
+    const runSignal = this.signal;
+    this.registerCleanup(() => this.plugins.authSession.reset());
     this.registerCleanup(
       listenForExtensionOAuthResults(this.operationContext()),
     );
-    if (!this.isSyncSetup) {
-      this.isSyncSetup = true;
-      await startAuthSession({
-        ...this.operationContext(),
-        registerCleanup: (cleanup) => this.registerCleanup(cleanup),
-      });
-    }
+    await startAuthSession({
+      ...this.operationContext(),
+      signal: runSignal,
+      registerCleanup: (cleanup) => this.registerCleanup(cleanup),
+    });
   }
   getCurrentAuthUser(): Promise<AuthUser | null> {
     return getCurrentAuthUser(this.operationContext());

@@ -8,6 +8,7 @@ export class AuthSessionPlugin extends LogicPlugin<
   NoDeps,
   Record<string, never>
 > {
+  private account = new AbortController();
   private currentAuthUser: AuthUser | null | undefined = undefined;
   private isInitialReadCompleted = false;
   private linkRun: Promise<void> | null = null;
@@ -20,7 +21,22 @@ export class AuthSessionPlugin extends LogicPlugin<
     return this.currentAuthUser;
   }
 
+  get accountSignal(): AbortSignal {
+    return this.account.signal;
+  }
+
+  private invalidateReads(): void {
+    this.account.abort();
+    this.account = new AbortController();
+  }
+
   setAuthUser(authUser: AuthUser | null): void {
+    if (
+      this.currentAuthUser === undefined ||
+      this.currentAuthUser?.uid !== authUser?.uid
+    ) {
+      this.invalidateReads();
+    }
     this.currentAuthUser = authUser;
   }
 
@@ -39,5 +55,12 @@ export class AuthSessionPlugin extends LogicPlugin<
 
   setInitialLinkRun(linkRun: Promise<void>): void {
     this.linkRun = linkRun;
+  }
+
+  reset(): void {
+    this.invalidateReads();
+    this.currentAuthUser = undefined;
+    this.isInitialReadCompleted = false;
+    this.linkRun = null;
   }
 }
