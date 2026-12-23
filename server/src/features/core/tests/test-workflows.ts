@@ -1,6 +1,6 @@
 import { createBackendWorkflows, type XSyncConfig } from "../live/workflows";
 
-export const testXSyncConfig: XSyncConfig = {
+const testXSyncConfig: XSyncConfig = {
   api: {
     oauthClientId: "",
     oauthClientSecret: "",

@@ -14,12 +14,8 @@ import {
   AiProviderGatewayError,
   CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
 } from "./provider-gateway-contract";
-import {
-  DirectOpenRouterBillingUserCache,
-  invalidateDirectOpenRouterBillingCacheForUser,
-} from "./open-router-billing-cache";
+import { DirectOpenRouterBillingUserCache } from "./open-router-billing-cache";
 export { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
-export { invalidateDirectOpenRouterBillingCacheForUser };
 
 export function getRequestUserActionBillingContext(params: {
   request: Request;

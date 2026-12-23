@@ -18,7 +18,7 @@ import {
 import { MobileDashboardPageObject } from "../page-objects/mobile/mobile-dashboard-page-object.ts";
 import { MobileSignInPageObject } from "../page-objects/mobile/mobile-sign-in-page-object.ts";
 
-export { savePage, type SavedPage, type TestAccount } from "../fixtures.ts";
+export { savePage, type TestAccount } from "../fixtures.ts";
 
 export const test = base.extend<{ accounts: Accounts; backend: BackendProbe }>(
   prerequisiteFixtures,

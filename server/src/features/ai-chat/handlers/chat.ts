@@ -3,7 +3,7 @@ import type {
   FunctionHandlerOptions,
   NonStreamingChatRequest,
 } from "../../core/handlers/types";
-import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error";
+import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import { parseAIModelSelection } from "@app/common/features/core/utils/billing/ai-billing";
 
 export const llmRequestNonStreamingOptions: FunctionHandlerOptions = {

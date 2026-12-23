@@ -48,7 +48,7 @@ export * from "./fixtures-chat-cited-pdf.ts";
 export * from "./fixtures-connector.ts";
 export * from "./fixtures-storage.ts";
 
-export interface CreateAccountOptions {
+interface CreateAccountOptions {
   /**
    * `'ready'` (default): onboarding is complete, so the account lands on
    * the dashboard. `'new'`: as right after sign-up, before onboarding.
@@ -69,7 +69,7 @@ export interface StoredAccount {
   emailConfirmed: boolean;
 }
 
-export type SeedPresetName =
+type SeedPresetName =
   | "empty"
   | "library"
   | "libraryTagged"
@@ -81,24 +81,24 @@ export type SeedPresetName =
   | "librarySixteen";
 
 /** A page saved on a seeded account. */
-export interface SeededPage extends SavedPage {
+interface SeededPage extends SavedPage {
   /** The URL requested when seeding (kept when the server canonicalizes it). */
   requestedUrl: string;
 }
 
 /** A tag created on a seeded account. */
-export interface SeededTag extends PrerequisiteTag {
+interface SeededTag extends PrerequisiteTag {
   contentIds: readonly string[];
 }
 
 /** A view created on a seeded account. */
-export interface SeededView {
+interface SeededView {
   id: string;
   title: string;
 }
 
 /** A note created on a seeded account. */
-export interface SeededNote extends PrerequisiteNote {
+interface SeededNote extends PrerequisiteNote {
   contentId: string;
 }
 
@@ -108,7 +108,7 @@ export interface SeededNote extends PrerequisiteNote {
  * notes, settings changes or sign-out); use `accounts.copy()` or
  * `accounts.create()` for mutating tests.
  */
-export interface SeededAccountData {
+interface SeededAccountData {
   account: TestAccount;
   pages: readonly SeededPage[];
   tags: readonly SeededTag[];
@@ -122,7 +122,7 @@ export interface SeededAccountData {
   view(title: string): SeededView;
 }
 
-export interface CopyAccountOptions extends CreateAccountOptions {
+interface CopyAccountOptions extends CreateAccountOptions {
   /**
    * Subset (and oldest-to-newest order) of URLs to copy from the preset.
    * Omit to copy every page of the preset in its seeded order.
@@ -219,7 +219,7 @@ async function timeOp<T>(
   }
 }
 
-export async function markOnboardingComplete(
+async function markOnboardingComplete(
   account: TestAccount,
   session: Session,
 ): Promise<void> {
@@ -279,7 +279,7 @@ export async function markOnboardingComplete(
   );
 }
 
-export async function createAccount(
+async function createAccount(
   options: CreateAccountOptions = {},
 ): Promise<TestAccount> {
   return timeOp(
@@ -570,7 +570,7 @@ function wrapSeededPreset(
  * lazy preset (such as `librarySixteen` or `libraryPdf`) or an unseeded
  * namespace is requested, seeds that preset once under a per-namespace lock.
  */
-export async function seededAccount(
+async function seededAccount(
   preset: SeedPresetName,
 ): Promise<SeededAccountData> {
   return timeOp(
@@ -705,7 +705,7 @@ async function drainQdrantUserIdsSync(
  * syncs Qdrant `user_ids` through the application's `qdrant-search-sync`
  * worker. Use `accounts.copy()` inside scenarios so teardown tracks it.
  */
-export async function copyAccount(
+async function copyAccount(
   preset: SeedPresetName,
   options: CopyAccountOptions = {},
 ): Promise<CopiedAccountData> {
@@ -1233,7 +1233,7 @@ export function instanceAdminEmail(): string {
  * view scenarios use `testWithViews`, which runs this before the account
  * fixture deletes the account.
  */
-export async function deleteOwnedViews(account: TestAccount): Promise<void> {
+async function deleteOwnedViews(account: TestAccount): Promise<void> {
   await timeOp("deleteOwnedViews", async () => {
     const headers = await userHeaders(account);
     const views = await requireOk<{ id: string }[]>(

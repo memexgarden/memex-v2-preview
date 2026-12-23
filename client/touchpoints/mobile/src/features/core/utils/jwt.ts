@@ -1,4 +1,4 @@
-export const decodeBase64Url = (value: string): string | null => {
+const decodeBase64Url = (value: string): string | null => {
   try {
     const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
     const alphabet =

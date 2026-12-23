@@ -17,7 +17,7 @@ import {
 } from "./agent-review-fixtures.ts";
 
 export const WORKFLOW = ".github/workflows/agent-review.yml";
-export const PULLS = `GET repos/${REPOSITORY}/pulls?head=acme:feature-test&state=open`;
+const PULLS = `GET repos/${REPOSITORY}/pulls?head=acme:feature-test&state=open`;
 export const LOGIN = '{"tokens":{"refresh_token":"developer"}}';
 
 export interface Setup extends Repo {
@@ -67,7 +67,7 @@ export interface Review {
   calls: Call[];
 }
 
-export const pullAnswer = (body = "The plan of the work.") => [
+const pullAnswer = (body = "The plan of the work.") => [
   {
     number: 7,
     title: "Add the plan",

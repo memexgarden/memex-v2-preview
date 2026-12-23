@@ -13,7 +13,7 @@ import { ExtensionRibbonPageObject } from "../page-objects/extension-ribbon-page
 import { MEMEX_EXTENSION_ID, type ExtensionNamespace } from "./namespace.ts";
 
 /** The element the content script mounts the in-page UI (sidebar, tooltip, ribbon) into, with an open shadow root. */
-export const IN_PAGE_UI_HOST_SELECTOR = "#memex-in-page-ui-host";
+const IN_PAGE_UI_HOST_SELECTOR = "#memex-in-page-ui-host";
 
 /**
  * The sidebar's corner trigger, rendered only once the in-page sidebar has

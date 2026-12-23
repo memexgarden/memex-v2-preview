@@ -3,7 +3,7 @@ import type {
   SaveNoteToPageResult,
   UnsavedAnnotationSaveEntry,
 } from "./annotation-save-types";
-import { isReadOnlyDemoAccountError } from "@app/common/features/core/errors/read-only-demo-error";
+import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import type { ExtGlobalUIState } from "../types";
 import type {
   AnnotationEntity,

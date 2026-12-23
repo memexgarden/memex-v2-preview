@@ -1,6 +1,4 @@
 import { Effect } from "effect";
-import type { PageInteractionsBackgroundRemoteInterface } from "../logic/types";
-import { getPersonalPageStatusEffect } from "./get-personal-page-status";
 import { openPageWithSidebarEffect } from "./open-page-with-sidebar";
 import type { OperationContext } from "./operation-context";
 
@@ -45,18 +43,6 @@ export function openPageWithSidebar(
   params: { url: string },
 ): Promise<void> {
   return Effect.runPromise(openPageWithSidebarEffect(ctx.deps, params));
-}
-
-export function getPersonalPageStatus(
-  ctx: OperationContext,
-  params: {
-    externalId: string;
-    normalizedUrl: string;
-  },
-): ReturnType<
-  PageInteractionsBackgroundRemoteInterface["getPersonalPageStatus"]
-> {
-  return Effect.runPromise(getPersonalPageStatusEffect(ctx.deps, params));
 }
 
 export function getCurrentWindowTabImportPreview(ctx: OperationContext) {

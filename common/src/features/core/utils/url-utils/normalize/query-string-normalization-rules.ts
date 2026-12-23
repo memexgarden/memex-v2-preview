@@ -5,7 +5,7 @@ import { NormalizationRule } from "./types";
  *
  * May move this to external source at later stage.
  */
-export const rules: { [domain: string]: NormalizationRule } = {
+const rules: { [domain: string]: NormalizationRule } = {
   // https://developers.google.com/youtube/player_parameters
   "youtube.com": {
     rules: ["v"],

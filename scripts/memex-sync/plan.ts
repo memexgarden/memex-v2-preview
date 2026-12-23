@@ -37,7 +37,7 @@ export interface Plan {
 export const leftOut = (file: string): boolean =>
   file.startsWith(CUSTOMIZATIONS_DIRECTORY) || file === VERSION_FILE;
 
-export const filesOf = (commit: string): string[] =>
+const filesOf = (commit: string): string[] =>
   list(
     "diff-tree",
     "--no-commit-id",

@@ -5,8 +5,7 @@ import {
   BENCH_VOLUME_IOPS,
 } from "./bench-machine-profile.mjs";
 
-export const BENCH_NETEM_UNIT = "memex-bench-netem.service";
-export const BENCH_DROP_IN = "50-bench-limits.conf";
+const BENCH_NETEM_UNIT = "memex-bench-netem.service";
 
 // systemd drop-ins on the self-hosted install's own units: each service gets
 // the limits of the Railway service that runs it in production.

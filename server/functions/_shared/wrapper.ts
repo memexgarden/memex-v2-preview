@@ -1,7 +1,7 @@
 import { constantTimeEquals } from "./constant-time-equals.ts";
 import { handleCors, withCors } from "./cors.ts";
 import type { WrapperOptions } from "./wrapper-options.ts";
-import { assertUserCanWrite } from "@app/common/features/core/errors/read-only-demo-error.ts";
+import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createRoutedDatabaseClient } from "~/features/self-hosting/runtime/database-client.ts";
 import { createObjectStorageService } from "~/features/core/live/object-storage.ts";

@@ -19,7 +19,7 @@ import {
 import {
   AIProviderConnectionRequiredError,
   isAIProviderConnectionRequiredError,
-} from "@app/common/features/core/errors/ai-connection-errors";
+} from "@app/common/features/core/utils/ai-connection-errors";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import type { SearchRerankLogicDeps } from "../utils/search-rerank-helpers";

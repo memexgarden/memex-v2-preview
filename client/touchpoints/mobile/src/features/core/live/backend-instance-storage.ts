@@ -3,11 +3,6 @@ import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/t
 import { SELECTED_MOBILE_ORIGIN_KEY, getBootKeyStorage } from "./boot-storage";
 
 const instanceKey = (origin: string) => `memex-mobile-instance:v1:${origin}`;
-export { SELECTED_MOBILE_ORIGIN_KEY };
-
-export function readSelectedMobileOrigin(): Promise<string | null> {
-  return getBootKeyStorage().getItem(SELECTED_MOBILE_ORIGIN_KEY);
-}
 
 export function storeSelectedMobileOrigin(
   origin: string | null,

@@ -80,7 +80,9 @@ export class MemexEditorLogic extends Logic<
   private isMounted = false;
   private draggedPageImageUrl: string | null = null;
   private autoFocusTarget: Editor | null = null;
-  private readonly editorBootstrapRequests = new LatestRequest(this.signal);
+  private readonly editorBootstrapRequests = new LatestRequest(
+    () => this.signal,
+  );
   private editorBootstrapPromise: Promise<void> | undefined;
   private hasNotifiedInitialDisplayReady = false;
   private readonly initialDocumentCommand: InitialEditorDocumentCommand | null;

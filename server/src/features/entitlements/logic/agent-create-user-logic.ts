@@ -18,7 +18,10 @@ function getString(value: unknown): string | undefined {
 }
 
 type AgentCreateUserDeps = BackendLogicProps<never, "authAdmin"> & {
-  users: Pick<UsersAccountLogic, "getUser" | "getUserByEmail" | "updateUser">;
+  users: Pick<
+    UsersAccountLogic,
+    "getUserEffect" | "getUserByEmail" | "updateUser"
+  >;
   getServerTimestamp: () => number;
   /** Reads the MCP API key of the user, or makes one. */
   ensureMcpApiKey: (userId: string) => Promise<string>;

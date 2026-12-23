@@ -16,7 +16,7 @@ export interface AppContextType extends AppDependencies {
   globalState: GlobalUIState;
 }
 
-export function useAppDependencies(): AppDependencies {
+function useAppDependencies(): AppDependencies {
   const deps = useContext(AppDependenciesContext);
   if (!deps)
     throw new Error("useAppDependencies must be used within an AppProvider");
