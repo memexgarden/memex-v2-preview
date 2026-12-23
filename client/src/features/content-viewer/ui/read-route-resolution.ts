@@ -44,6 +44,7 @@ async function resolveReaderRouteContentId(params: {
       kind: "content";
     }
   >;
+  signal: AbortSignal;
 }): Promise<{
   contentId: string;
   sharedResourceId?: string;
@@ -54,16 +55,20 @@ async function resolveReaderRouteContentId(params: {
       await params.pageInteractions.getCurrentUserContentIdForLibraryEntryId({
         libraryEntryId: routeId,
       });
+    params.signal.throwIfAborted();
     if (ownedContentId) {
       return { contentId: ownedContentId };
     }
-    const [ownedEntity] = await params.pageInteractions.getContentEntities({
-      contentIds: [routeId],
-    });
+    const [ownedEntity] = await params.pageInteractions.getContentEntities(
+      { contentIds: [routeId] },
+      { signal: params.signal },
+    );
+    params.signal.throwIfAborted();
     if (ownedEntity) {
       return { contentId: ownedEntity.id };
     }
   }
+  // This read records a visit on the server, so a started one gets no signal.
   const resource = await params.search.getSharedResource(
     params.target.inviteToken
       ? { token: params.target.inviteToken }
@@ -89,6 +94,7 @@ async function resolveReaderRouteContentId(params: {
     sharedResourceId: resource.sharedResourceId,
   };
 }
+/** Starts no further read after the signal aborts. */
 export async function resolveReadRouteTarget(params: {
   pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
   search: OptionsContextType["bgModules"]["search"];
@@ -98,7 +104,9 @@ export async function resolveReadRouteTarget(params: {
       kind: "content" | "externalUrl";
     }
   >;
+  signal: AbortSignal;
 }): Promise<ReadRouteResolution> {
+  const { signal } = params;
   if (params.target.kind === "externalUrl") {
     return {
       kind: "reader",
@@ -111,33 +119,42 @@ export async function resolveReadRouteTarget(params: {
     pageInteractions: params.pageInteractions,
     search: params.search,
     target: params.target,
+    signal,
   });
+  signal.throwIfAborted();
   const contentId = resolvedRoute.contentId;
   let [entity] = await params.pageInteractions
-    .getContentEntities({
-      contentIds: [contentId],
-      publicToken: params.target.inviteToken,
-      sharedResourceId: resolvedRoute.sharedResourceId,
-    })
+    .getContentEntities(
+      {
+        contentIds: [contentId],
+        publicToken: params.target.inviteToken,
+        sharedResourceId: resolvedRoute.sharedResourceId,
+      },
+      { signal },
+    )
     .catch(() => []);
+  signal.throwIfAborted();
   let publicNoteId: string | undefined;
   let sharedResourceId = resolvedRoute.sharedResourceId;
   if (!entity && !params.target.inviteToken) {
     const [publicNote] = await params.pageInteractions
-      .getContentEntities({
-        contentIds: [contentId],
-        publicNoteId: contentId,
-      })
+      .getContentEntities(
+        { contentIds: [contentId], publicNoteId: contentId },
+        { signal },
+      )
       .catch(() => []);
+    signal.throwIfAborted();
     if (publicNote) {
       entity = publicNote;
       publicNoteId = contentId;
     }
   }
   if (!entity && !params.target.inviteToken) {
-    const { sources } = await params.search.listSharedNoteSourcesForContent({
-      contentId,
-    });
+    const { sources } = await params.search.listSharedNoteSourcesForContent(
+      { contentId },
+      { signal },
+    );
+    signal.throwIfAborted();
     const sharedSource = sources
       .filter(
         (source) =>
@@ -151,10 +168,11 @@ export async function resolveReadRouteTarget(params: {
       )[0];
     if (sharedSource) {
       sharedResourceId = sharedSource.sharedResourceId;
-      const [sharedEntity] = await params.pageInteractions.getContentEntities({
-        contentIds: [contentId],
-        sharedResourceId,
-      });
+      const [sharedEntity] = await params.pageInteractions.getContentEntities(
+        { contentIds: [contentId], sharedResourceId },
+        { signal },
+      );
+      signal.throwIfAborted();
       entity = sharedEntity;
     }
   }

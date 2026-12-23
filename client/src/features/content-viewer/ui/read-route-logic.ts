@@ -1,5 +1,6 @@
 import type { NavigateFunction } from "react-router-dom";
 import type { SharedLinkUrlMode } from "@app/common/features/core/utils/content/shared-link-url";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { buildReaderEntryPath } from "../utils/reader-entry-path";
@@ -22,6 +23,10 @@ type ReadRouteLogicInputs = {
 };
 
 interface ReadRouteDeps {
+  errorHandling: Pick<
+    OptionsContextType["bgModules"]["errorHandling"],
+    "events"
+  >;
   initialInputs: ReadRouteLogicInputs;
   /** Query parameters of the host page that stay when the route id changes. */
   hostQueryParams: readonly string[];
@@ -41,9 +46,11 @@ export class ReadRouteLogic extends Logic<
   ReadRouteDeps,
   { resolution: ReadRouteResolution | null }
 > {
-  private resolveRunId = 0;
-  private lookupRunId = 0;
-  private importRunId = 0;
+  private readonly targetRequest = new LatestRequest(() => this.signal);
+  private readonly lookupRequest = new LatestRequest(() => this.signal);
+  private readonly importRequest = new LatestRequest(() => this.signal);
+  /** Open while the route shows the target that it last resolved. */
+  private targetSignal: AbortSignal | undefined;
 
   constructor(deps: ReadRouteDeps) {
     const inputs = deps.initialInputs;
@@ -100,27 +107,16 @@ export class ReadRouteLogic extends Logic<
 
   /** Called by the reader after it saves the route's content. */
   handleSavedContentEntityId = (contentId: string): void => {
-    const runId = this.resolveRunId;
-    if (this.shouldPreservePublicLibraryEntryRoute()) {
+    const signal = this.targetSignal;
+    if (!signal || this.shouldPreservePublicLibraryEntryRoute()) {
       return;
     }
-
-    const signal = this.signal;
-    void this.currentInputs.pageInteractions
-      .getCurrentUserLibraryEntryIdForContentId({
-        contentEntityId: contentId,
-      })
-      .then((libraryEntryId) => {
-        // Dropped after leaving the route or opening another target.
-        if (runId === this.resolveRunId && !signal.aborted && libraryEntryId) {
-          this.replaceReaderRouteContentId(libraryEntryId);
-        }
-      });
+    void this.openOwnLibraryEntry({ contentId, signal });
   };
 
   private resolveTarget(): void {
-    this.resolveRunId += 1;
-    const runId = this.resolveRunId;
+    const signal = this.targetRequest.start();
+    this.targetSignal = signal;
     const inputs = this.currentInputs;
     if (inputs.targetKind === "externalUrl") {
       this.applyResolution({
@@ -139,30 +135,28 @@ export class ReadRouteLogic extends Logic<
       inviteToken: inputs.targetInviteToken,
       sharedResourceId: inputs.targetSharedResourceId,
     };
-    const signal = this.signal;
     this.applyResolution(null);
-    const isCurrent = () => runId === this.resolveRunId && !signal.aborted;
     void resolveReadRouteTarget({
       pageInteractions: inputs.pageInteractions,
       search: inputs.search,
       target,
-    })
-      .then((resolution) => {
-        if (isCurrent()) {
-          this.applyResolution(resolution);
-        }
-      })
-      .catch(() => {
-        if (isCurrent()) {
-          this.applyResolution({
-            kind: "reader",
-            contentId: target.contentId,
-            mode: target.mode,
-            inviteToken: target.inviteToken,
-            sharedResourceId: target.sharedResourceId,
-          });
-        }
-      });
+      signal,
+    }).then(
+      (resolution) => {
+        if (!signal.aborted) this.applyResolution(resolution);
+      },
+      () => {
+        if (signal.aborted) return;
+        // The reader loads the content itself and shows why it cannot open it.
+        this.applyResolution({
+          kind: "reader",
+          contentId: target.contentId,
+          mode: target.mode,
+          inviteToken: target.inviteToken,
+          sharedResourceId: target.sharedResourceId,
+        });
+      },
+    );
   }
 
   private applyResolution(resolution: ReadRouteResolution | null): void {
@@ -172,8 +166,7 @@ export class ReadRouteLogic extends Logic<
 
   /** Replaces the route id with the user's own library entry for the content. */
   private lookUpLibraryEntry(): void {
-    this.lookupRunId += 1;
-    const runId = this.lookupRunId;
+    const signal = this.lookupRequest.start();
     const { resolution } = this.state;
     if (
       resolution?.kind !== "reader" ||
@@ -183,43 +176,64 @@ export class ReadRouteLogic extends Logic<
       return;
     }
 
-    const signal = this.signal;
-    void this.currentInputs.pageInteractions
-      .getCurrentUserLibraryEntryIdForContentId({
-        contentEntityId: resolution.contentId,
-      })
-      .then((libraryEntryId) => {
-        if (
-          runId === this.lookupRunId &&
-          !signal.aborted &&
-          libraryEntryId &&
-          libraryEntryId !== this.currentInputs.targetContentId
-        ) {
-          this.replaceReaderRouteContentId(libraryEntryId);
-        }
-      });
+    void this.openOwnLibraryEntry({
+      contentId: resolution.contentId,
+      signal,
+      shownId: this.currentInputs.targetContentId,
+    });
+  }
+
+  private async openOwnLibraryEntry({
+    contentId,
+    signal,
+    shownId,
+  }: {
+    contentId: string;
+    signal: AbortSignal;
+    /** The entry that the route shows already, so it needs no navigation. */
+    shownId?: string;
+  }): Promise<void> {
+    try {
+      const libraryEntryId =
+        await this.currentInputs.pageInteractions.getCurrentUserLibraryEntryIdForContentId(
+          { contentEntityId: contentId },
+        );
+      if (signal.aborted || !libraryEntryId || libraryEntryId === shownId) {
+        return;
+      }
+      this.replaceReaderRouteContentId(libraryEntryId);
+    } catch (error) {
+      if (signal.aborted) return;
+      this.captureFailure(error, "Look up reader library entry");
+    }
   }
 
   private importExternalUrl(): void {
-    this.importRunId += 1;
-    const runId = this.importRunId;
+    const signal = this.importRequest.start();
     const { targetKind, targetUrl, pageInteractions } = this.currentInputs;
     if (targetKind !== "externalUrl" || !targetUrl) {
       return;
     }
 
-    const signal = this.signal;
+    // Rule W: a started import and its failure report finish also when the route changes.
     void (async () => {
       const { importUrlToLibrary } = await this.deps.loadImportUrlToLibrary();
       const { libraryEntryId } = await importUrlToLibrary({
         url: targetUrl,
         pageInteractions,
       });
-      if (runId === this.importRunId && !signal.aborted) {
-        this.replaceReaderRouteContentId(libraryEntryId);
-      }
-    })().catch((error) => {
-      console.error("Failed to import reader URL", error);
+      if (signal.aborted) return;
+      this.replaceReaderRouteContentId(libraryEntryId);
+    })().catch((error: unknown) =>
+      this.captureFailure(error, "Import reader URL"),
+    );
+  }
+
+  private captureFailure(error: unknown, context: string): void {
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "yellow" },
     });
   }
 

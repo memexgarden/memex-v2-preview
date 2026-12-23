@@ -52,7 +52,11 @@ export const ReadRouteContent: FC<{
   };
   const { logic: readRouteLogic, state: readRouteState } = useLogic({
     LogicClass: ReadRouteLogic,
-    deps: { loadImportUrlToLibrary, hostQueryParams },
+    deps: {
+      loadImportUrlToLibrary,
+      hostQueryParams,
+      errorHandling: context.bgModules.errorHandling,
+    },
     inputs: readRouteInputs,
   });
   const { resolution } = readRouteState;
