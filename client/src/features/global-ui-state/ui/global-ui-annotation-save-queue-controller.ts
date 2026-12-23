@@ -124,23 +124,27 @@ export class GlobalUIAnnotationSaveQueueController {
 
   private readonly backupLock = Semaphore.makeUnsafe(1);
 
-  private updateBackups(entry: UnsavedAnnotationSaveEntry, remove: boolean) {
-    return Effect.runPromise(
-      this.backupLock.withPermit(
-        Effect.gen({ self: this }, function* () {
-          const userId = entry.noteEntity.user_id;
-          if (!userId) return yield* Effect.fail(new AccountChangedError());
-          const current = yield* Effect.promise(() =>
-            this.getUnsavedAnnotationSaveEntries(),
-          );
-          const others = current.filter(
-            (item) =>
-              item.annotationId !== entry.annotationId ||
-              item.noteEntity.user_id !== userId ||
-              item.savedAt > entry.savedAt,
-          );
-          if (remove && others.length === current.length) return;
-          yield* Effect.promise(() =>
+  private updateBackups(
+    entry: UnsavedAnnotationSaveEntry,
+    remove: boolean,
+  ): Effect.Effect<void, unknown> {
+    return this.backupLock.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const userId = entry.noteEntity.user_id;
+        if (!userId) return yield* Effect.fail(new AccountChangedError());
+        const current = yield* Effect.tryPromise({
+          try: () => this.getUnsavedAnnotationSaveEntries(),
+          catch: (error) => error,
+        });
+        const others = current.filter(
+          (item) =>
+            item.annotationId !== entry.annotationId ||
+            item.noteEntity.user_id !== userId ||
+            item.savedAt > entry.savedAt,
+        );
+        if (remove && others.length === current.length) return;
+        yield* Effect.tryPromise({
+          try: () =>
             this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
               entries: remove ? others : [entry, ...others],
               change: {
@@ -150,9 +154,9 @@ export class GlobalUIAnnotationSaveQueueController {
                 remove,
               },
             }),
-          );
-        }),
-      ),
+          catch: (error) => error,
+        });
+      }),
     );
   }
 
@@ -319,10 +323,7 @@ export class GlobalUIAnnotationSaveQueueController {
                 return yield* Effect.fail(
                   new Error("The note save has not finished processing."),
                 );
-              yield* Effect.tryPromise({
-                try: () => this.removeUnsavedAnnotationSaveEntries(entry),
-                catch: (error) => error,
-              });
+              yield* this.removeUnsavedAnnotationSaveEntries(entry);
               if (
                 !signal.aborted &&
                 this.state.user?.id === ownerId &&

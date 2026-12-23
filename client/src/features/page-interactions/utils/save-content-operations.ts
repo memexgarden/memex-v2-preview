@@ -348,9 +348,7 @@ export function saveAnnotationWithRelationships(
           const savedAt = params.retrySavedAt;
           if (
             savedAt !== undefined &&
-            !(yield* Effect.promise(() =>
-              deps.annotationBackups.hasDraft({ ...key, savedAt }),
-            ))
+            !(yield* deps.annotationBackups.hasDraft({ ...key, savedAt }))
           ) {
             return yield* Effect.fail(
               new Error("The saved draft has changed."),
@@ -370,13 +368,9 @@ export function saveAnnotationWithRelationships(
           const completedAt = savedAt ?? params.draftSavedAt;
           if (completedAt !== undefined) {
             const removed = yield* Effect.result(
-              Effect.tryPromise({
-                try: () =>
-                  deps.annotationBackups.removeDraft({
-                    ...key,
-                    savedAt: completedAt,
-                  }),
-                catch: (error) => error,
+              deps.annotationBackups.removeDraft({
+                ...key,
+                savedAt: completedAt,
               }),
             );
             if (Result.isFailure(removed))

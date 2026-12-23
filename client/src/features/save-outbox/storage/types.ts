@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { UploadImageInput } from "@app/common/features/images/types";
 import type { SaveContentFunctionInput } from "@app/common/features/page-interactions/handlers/types";
 
@@ -42,10 +43,10 @@ export interface SaveOutboxStorageInterface {
     userId: string;
     publicOrigin: string;
     annotationId: string;
-  }): Promise<QueuedSaveRequest[]>;
+  }): Effect.Effect<QueuedSaveRequest[], unknown>;
   enqueueSaveRequest(
     params: EnqueueSaveRequestParams,
-  ): Promise<QueuedSaveRequest>;
+  ): Effect.Effect<QueuedSaveRequest, unknown>;
   listDueSaveRequests(params: {
     userId: string;
     publicOrigin: string;
@@ -60,6 +61,9 @@ export interface SaveOutboxStorageInterface {
     now: number;
     nextRetryAt: number;
     payload?: SaveContentFunctionInput;
-  }): Promise<void>;
-  deleteSaveRequest(id: string, throwOnError?: boolean): Promise<void>;
+  }): Effect.Effect<void, unknown>;
+  deleteSaveRequest(
+    id: string,
+    throwOnError?: boolean,
+  ): Effect.Effect<void, unknown>;
 }

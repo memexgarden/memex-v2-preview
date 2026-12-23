@@ -63,7 +63,7 @@ export function stageAnnotationRevision(
   deps: PageInteractionsBackgroundDeps,
   params: { payload: SaveContentItemInput; userId: string },
 ) {
-  return tryAsync(() => {
+  return Effect.suspend(() => {
     const now = Date.now();
     return deps.storage.saveOutbox.enqueueSaveRequest({
       ...params,
@@ -84,22 +84,18 @@ export function clearSavedAnnotation(
   const context = "page-interactions:clear-note-outbox";
   const outbox = deps.storage.saveOutbox;
   return Effect.gen(function* () {
-    const deleted = yield* Effect.result(
-      tryAsync(() => outbox.deleteSaveRequest(id, true)),
-    );
+    const deleted = yield* Effect.result(outbox.deleteSaveRequest(id, true));
     if (Result.isSuccess(deleted)) return;
     reportFailure(deps, context, deleted.failure);
     // Another device can edit the note before the replay repeats this text.
     const stopped = yield* Effect.result(
-      tryAsync(() =>
-        outbox.markSaveRequestFailed({
-          id,
-          now: Date.now(),
-          nextRetryAt: SAVE_OUTBOX_STOPPED_RETRYING_AT,
-          errorMessage: "Already saved",
-          throwOnError: true,
-        }),
-      ),
+      outbox.markSaveRequestFailed({
+        id,
+        now: Date.now(),
+        nextRetryAt: SAVE_OUTBOX_STOPPED_RETRYING_AT,
+        errorMessage: "Already saved",
+        throwOnError: true,
+      }),
     );
     if (Result.isFailure(stopped))
       reportFailure(deps, context, stopped.failure);
@@ -155,7 +151,7 @@ export function enqueueFailedSaveRequest(
   // Replaying would fail the same way until the user adds credits.
   if (isSaveCreditsErrorCode(params.errorCode)) return Effect.void;
 
-  return tryAsync(() => {
+  return Effect.suspend(() => {
     const now = Date.now();
     return deps.storage.saveOutbox.enqueueSaveRequest({
       functionName: "save-content-entity",
@@ -240,12 +236,9 @@ export function withAnnotationWrite<A>(
   return tryAsync(() =>
     deps.annotationLocks.request(name, () =>
       Effect.runPromise(
-        tryAsync(() =>
-          deps.storage.saveOutbox.listAnnotationRequests({
-            ...key,
-            publicOrigin,
-          }),
-        ).pipe(Effect.flatMap(work)),
+        deps.storage.saveOutbox
+          .listAnnotationRequests({ ...key, publicOrigin })
+          .pipe(Effect.flatMap(work)),
       ),
     ),
   );
@@ -345,29 +338,23 @@ function replayQueuedSaveRequests({
                 : request.attemptCount + 1 >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
                   ? SAVE_OUTBOX_STOPPED_RETRYING_AT
                   : failedAt;
-            yield* tryAsync(() =>
-              storage.saveOutbox.markSaveRequestFailed({
-                id: request.id,
-                errorMessage: normalizeFailureMessage(error),
-                payload: remainingBatch,
-                now: failedAt,
-                nextRetryAt,
-              }),
-            );
+            yield* storage.saveOutbox.markSaveRequestFailed({
+              id: request.id,
+              errorMessage: normalizeFailureMessage(error),
+              payload: remainingBatch,
+              now: failedAt,
+              nextRetryAt,
+            });
             reportFailure(ctx.deps, REPLAY_CONTEXT, error);
           } else {
             if (annotationId && !Result.isFailure(reply)) {
-              yield* tryAsync(() =>
-                ctx.deps.annotationBackups.removeDraft({
-                  userId,
-                  annotationId,
-                  savedAt: request.createdAt,
-                }),
-              );
+              yield* ctx.deps.annotationBackups.removeDraft({
+                userId,
+                annotationId,
+                savedAt: request.createdAt,
+              });
             }
-            yield* tryAsync(() =>
-              storage.saveOutbox.deleteSaveRequest(request.id),
-            );
+            yield* storage.saveOutbox.deleteSaveRequest(request.id);
           }
           yield* publishSaveEvents({ ctx, signal, userId, events });
           return true;
@@ -379,16 +366,14 @@ function replayQueuedSaveRequests({
                 return Effect.succeed(true);
               return Effect.gen(function* () {
                 for (const older of rows.slice(1)) {
-                  yield* tryAsync(() =>
-                    storage.saveOutbox.deleteSaveRequest(older.id, true),
-                  );
+                  yield* storage.saveOutbox.deleteSaveRequest(older.id, true);
                 }
                 return yield* replay();
               });
             }
-            return tryAsync(() =>
-              storage.saveOutbox.deleteSaveRequest(request.id, true),
-            ).pipe(Effect.as(true));
+            return storage.saveOutbox
+              .deleteSaveRequest(request.id, true)
+              .pipe(Effect.as(true));
           })
         : replay();
       if (!keepGoing) break;

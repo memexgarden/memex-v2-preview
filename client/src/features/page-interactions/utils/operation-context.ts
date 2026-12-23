@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
   PageInteractionsBrowserServiceInterface,
@@ -14,12 +15,12 @@ export interface PageInteractionsBackgroundDeps extends BackgroundModuleDeps {
       userId: string;
       annotationId: string;
       savedAt: number;
-    }): Promise<boolean>;
+    }): Effect.Effect<boolean, unknown>;
     removeDraft(params: {
       userId: string;
       annotationId: string;
       savedAt: number;
-    }): Promise<void>;
+    }): Effect.Effect<void, unknown>;
   };
   browser: PageInteractionsBrowserServiceInterface;
   recentlyUsedTagsStorage: RecentlyUsedTagsStorageInterface;

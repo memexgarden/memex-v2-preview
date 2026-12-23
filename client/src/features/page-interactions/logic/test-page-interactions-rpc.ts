@@ -1,5 +1,7 @@
 import { vi } from "vitest";
+import { MockWebExtAPIs } from "@/features/app-runtime/utils/web-ext-apis-mock";
 import type { CommonClientServices } from "@/features/core/live/services/types";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import { createOutbox } from "./test-save-outbox";
 import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
 
@@ -41,7 +43,10 @@ export function makePageInteractionsRpc(
     tag_ids: [],
     external_id: "12345",
   };
-  const annotationBackups = { removeDraft: vi.fn(async () => undefined) };
+  const annotationBackups = new GlobalUIStorage({
+    storage: new MockWebExtAPIs().storage.local,
+    locks: navigator.locks,
+  });
   const deps = {
     annotationLocks: navigator.locks,
     annotationBackups,

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOutbox } from "./test-save-outbox";
 import type { PageInteractionsEvent } from "./types";
@@ -59,10 +60,10 @@ function createFakeDeps({
     findPageEntityByExternalId: vi.fn(async () => null),
   };
   const saveOutbox = {
-    enqueueSaveRequest: vi.fn(async () => undefined),
+    enqueueSaveRequest: vi.fn(() => Effect.void),
     listDueSaveRequests: vi.fn(async () => [] as unknown[]),
-    deleteSaveRequest: vi.fn(async () => undefined),
-    markSaveRequestFailed: vi.fn(async () => undefined),
+    deleteSaveRequest: vi.fn(() => Effect.void),
+    markSaveRequestFailed: vi.fn(() => Effect.void),
   };
   const contentChangesRealtime = { start: vi.fn(), stop: vi.fn() };
   const callFunction = vi.fn();

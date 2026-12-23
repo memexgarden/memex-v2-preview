@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import type {
   GlobalUICachedBulkImportProgressState,
   GlobalUIUnsavedAnnotationSavesStorage,
   GlobalUIStorageInterface,
+  UnsavedAnnotationSavesUpdate,
 } from "./types";
 
 const SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_KEY =
@@ -11,8 +13,14 @@ const ASK_AI_DEBUG_STORAGE_KEY = "__MEMEX_DEBUG_ASK_AI";
 const UNSAVED_ANNOTATION_SAVES_STORAGE_KEY =
   "memex-unsaved-annotation-saves-v1";
 
-type DraftKey = { userId: string; annotationId: string; savedAt: number };
 type Draft = GlobalUIUnsavedAnnotationSavesStorage["entries"][number];
+type DraftKey = Omit<
+  NonNullable<UnsavedAnnotationSavesUpdate["change"]>,
+  "remove"
+>;
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 export class GlobalUIStorage implements GlobalUIStorageInterface {
   constructor(
@@ -53,25 +61,29 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
       .then((values) => values[UNSAVED_ANNOTATION_SAVES_STORAGE_KEY] ?? null);
   }
 
-  private drafts(): Promise<Draft[]> {
-    return this.getUnsavedAnnotationSaves().then((value) => {
-      const stored = value as GlobalUIUnsavedAnnotationSavesStorage | null;
-      return Array.isArray(stored?.entries) ? stored.entries : [];
-    });
+  private drafts(): Effect.Effect<Draft[], unknown> {
+    return attempt(() => this.getUnsavedAnnotationSaves()).pipe(
+      Effect.map((value) => {
+        const stored = value as GlobalUIUnsavedAnnotationSavesStorage | null;
+        return Array.isArray(stored?.entries) ? stored.entries : [];
+      }),
+    );
   }
 
-  hasDraft(key: DraftKey) {
-    return this.drafts().then((entries) =>
-      entries.some(
-        (entry) =>
-          entry.annotationId === key.annotationId &&
-          entry.noteEntity.user_id === key.userId &&
-          entry.savedAt === key.savedAt,
+  hasDraft(key: DraftKey): Effect.Effect<boolean, unknown> {
+    return this.drafts().pipe(
+      Effect.map((entries) =>
+        entries.some(
+          (entry) =>
+            entry.annotationId === key.annotationId &&
+            entry.noteEntity.user_id === key.userId &&
+            entry.savedAt === key.savedAt,
+        ),
       ),
     );
   }
 
-  removeDraft(key: DraftKey) {
+  removeDraft(key: DraftKey): Effect.Effect<void, unknown> {
     return this.setUnsavedAnnotationSaves({
       entries: [],
       change: { ...key, remove: true },
@@ -79,38 +91,54 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
   }
 
   setUnsavedAnnotationSaves(
-    value: GlobalUIUnsavedAnnotationSavesStorage & {
-      change?: DraftKey & { remove: boolean };
-    },
-  ): Promise<void> {
-    return this.deps.locks.request(UNSAVED_ANNOTATION_SAVES_STORAGE_KEY, () =>
-      this.drafts().then((current) => {
-        const { change } = value;
-        let entries = value.entries;
-        if (change) {
-          const others = current.filter(
-            (entry) =>
-              entry.annotationId !== change.annotationId ||
-              entry.noteEntity.user_id !== change.userId ||
-              entry.savedAt > change.savedAt,
-          );
-          if (
-            !change.remove &&
-            others.some(
-              (entry) =>
-                entry.annotationId === change.annotationId &&
-                entry.noteEntity.user_id === change.userId,
-            )
-          )
-            return;
-          entries = change.remove ? others : [value.entries[0], ...others];
-        }
-        if (entries.length === 0) return this.clearUnsavedAnnotationSaves();
-        return this.deps.storage.set({
-          [UNSAVED_ANNOTATION_SAVES_STORAGE_KEY]: { entries },
-        });
-      }),
+    value: UnsavedAnnotationSavesUpdate,
+  ): Effect.Effect<void, unknown> {
+    return Effect.acquireUseRelease(
+      this.lockDrafts(),
+      () => Effect.uninterruptible(this.mergeDrafts(value)),
+      (release) => Effect.sync(release),
     );
+  }
+
+  /** Waits for the lock that all tabs share and returns its release. */
+  private lockDrafts(): Effect.Effect<() => void, unknown> {
+    return attempt(
+      () =>
+        new Promise<() => void>((resolve, reject) => {
+          this.deps.locks
+            .request(
+              UNSAVED_ANNOTATION_SAVES_STORAGE_KEY,
+              () => new Promise<void>((release) => resolve(release)),
+            )
+            .catch(reject);
+        }),
+    );
+  }
+
+  private mergeDrafts(
+    value: UnsavedAnnotationSavesUpdate,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { change } = value;
+      let entries = value.entries;
+      if (change) {
+        const isSameNote = (entry: Draft) =>
+          entry.annotationId === change.annotationId &&
+          entry.noteEntity.user_id === change.userId;
+        const others = (yield* this.drafts()).filter(
+          (entry) => !isSameNote(entry) || entry.savedAt > change.savedAt,
+        );
+        if (!change.remove && others.some(isSameNote)) return;
+        entries = change.remove ? others : [value.entries[0], ...others];
+      }
+      yield* attempt(() =>
+        entries.length === 0
+          ? this.clearUnsavedAnnotationSaves()
+          : this.deps.storage.set({
+              [UNSAVED_ANNOTATION_SAVES_STORAGE_KEY]: { entries },
+            }),
+      );
+    });
   }
 
   clearUnsavedAnnotationSaves(): Promise<void> {

@@ -1,14 +1,22 @@
 // @vitest-environment happy-dom
+import { locks } from "node:worker_threads";
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import type { JSONContent } from "@tiptap/core";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
+import { MockWebExtAPIs } from "@/features/app-runtime/utils/web-ext-apis-mock";
+import { GlobalUIBackgroundLogic } from "../logic/global-ui-background-logic";
+import { GlobalUIStorage } from "../storage/global-ui-storage";
 import {
   buildAnnotationEntity,
   buildPageEntity,
   buildTestUser,
   setupGlobalUILogicTest,
 } from "./test-fixtures/global-ui-harness";
-import type { UnsavedAnnotationSaveEntry } from "./annotation-save-types";
+import type {
+  UnsavedAnnotationSaveEntry,
+  UnsavedAnnotationSavesStorage,
+} from "./annotation-save-types";
 
 type SaveRequest = {
   annotationId: string;
@@ -59,7 +67,14 @@ async function setupAnnotationSaveTest(params: {
   stored?: UnsavedAnnotationSaveEntry[];
   extraPageInteractions?: Record<string, (...args: never[]) => unknown>;
 }) {
-  let stored = params.stored ?? [];
+  const { local } = new MockWebExtAPIs().storage;
+  const globalUIStorage = new GlobalUIStorage({ storage: local, locks });
+  await Effect.runPromise(
+    globalUIStorage.setUnsavedAnnotationSaves({ entries: params.stored ?? [] }),
+  );
+  const { remoteInterface } = new GlobalUIBackgroundLogic({
+    globalUIStorage,
+  } as never);
   const saveRequests: SaveRequest[] = [];
   const harness = await setupGlobalUILogicTest({
     initialUser: buildTestUser(),
@@ -74,18 +89,11 @@ async function setupAnnotationSaveTest(params: {
       globalUI: {
         getUnsavedAnnotationSaves: async () => {
           params.beforeRead?.();
-          const entries = stored;
+          const stored = await remoteInterface.getUnsavedAnnotationSaves();
           await params.holdRead?.();
-          return entries.length > 0 ? { entries } : null;
+          return stored;
         },
-        setUnsavedAnnotationSaves: async (value: {
-          entries: UnsavedAnnotationSaveEntry[];
-        }) => {
-          stored = value.entries;
-        },
-        clearUnsavedAnnotationSaves: async () => {
-          stored = [];
-        },
+        setUnsavedAnnotationSaves: remoteInterface.setUnsavedAnnotationSaves,
       },
     },
   });
@@ -98,7 +106,10 @@ async function setupAnnotationSaveTest(params: {
     ...harness,
     saveRequests,
     errors,
-    getStored: () => stored,
+    getStored: async () => {
+      const stored = await globalUIStorage.getUnsavedAnnotationSaves();
+      return (stored as UnsavedAnnotationSavesStorage | null)?.entries ?? [];
+    },
   };
 }
 
@@ -145,7 +156,9 @@ describe("global UI annotation save", () => {
       unsaved: true,
       localSaveFailed: true,
     });
-    expect(getStored().map((entry) => entry.annotationId)).toEqual(["note-1"]);
+    expect((await getStored()).map((entry) => entry.annotationId)).toEqual([
+      "note-1",
+    ]);
     expect(errors).toEqual([
       "There was an issue saving your note. We saved it to local storage so you can retry",
     ]);
@@ -218,7 +231,9 @@ describe("global UI annotation save", () => {
       "note-1",
       "note-2",
     ]);
-    expect(getStored().map((entry) => entry.annotationId)).toEqual(["note-2"]);
+    expect((await getStored()).map((entry) => entry.annotationId)).toEqual([
+      "note-2",
+    ]);
 
     await expect(
       globalLogic.retryUnsavedAnnotationSaves(["note-9"]),
@@ -351,7 +366,9 @@ describe("note backup ownership", () => {
       failed: ["note-1"],
     });
     expect(capturedErrors).toContainEqual(expect.objectContaining({ error }));
-    expect(getStored().map((entry) => entry.annotationId)).toEqual(["note-1"]);
+    expect((await getStored()).map((entry) => entry.annotationId)).toEqual([
+      "note-1",
+    ]);
     expect((await globalLogic.retryUnsavedAnnotationSaves()).succeeded).toEqual(
       ["note-1"],
     );
@@ -370,9 +387,7 @@ describe("note backup ownership", () => {
     ]);
 
     expect(
-      getStored()
-        .map((entry) => entry.annotationId)
-        .sort(),
+      (await getStored()).map((entry) => entry.annotationId).sort(),
     ).toEqual(["note-1", "note-2"]);
   });
 
@@ -399,10 +414,12 @@ describe("note backup ownership", () => {
     retry.resolve();
     await Promise.all([pending, edit]);
 
-    expect(getStored().map((entry) => entry.annotationId)).toEqual(["note-1"]);
-    expect(JSON.stringify(getStored()[0]?.noteEntity.content)).toContain(
-      "Second text",
-    );
+    expect((await getStored()).map((entry) => entry.annotationId)).toEqual([
+      "note-1",
+    ]);
+    expect(
+      JSON.stringify((await getStored())[0]?.noteEntity.content),
+    ).toContain("Second text");
   });
 
   it("does not retry a different account's draft", async () => {
@@ -416,7 +433,7 @@ describe("note backup ownership", () => {
     await globalLogic.retryUnsavedAnnotationSaves();
 
     expect(saveRequests).toEqual([]);
-    expect(getStored()).toEqual([draft]);
+    expect(await getStored()).toEqual([draft]);
   });
 });
 

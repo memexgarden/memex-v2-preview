@@ -269,9 +269,7 @@ export class GlobalUINoteSaveRequestController {
                 ),
               );
               const cleared = yield* Effect.result(
-                attempt(() =>
-                  this.deps.removeUnsavedAnnotationSaveEntries(entry),
-                ),
+                this.deps.removeUnsavedAnnotationSaveEntries(entry),
               );
               if (Result.isFailure(cleared))
                 this.deps.services.logger.error(
@@ -438,9 +436,7 @@ export class GlobalUINoteSaveRequestController {
                     [failedNoteId]: failedNoteEntity,
                   },
                 });
-              yield* attempt(() =>
-                this.deps.upsertUnsavedAnnotationSaveEntry(failedEntry),
-              );
+              yield* this.deps.upsertUnsavedAnnotationSaveEntry(failedEntry);
               if (!sameAccount()) return noteId;
               // oxlint-disable-next-line architecture/logic-signal -- Rule W: the note save runs to the end after cleanup, so its failure is still reported.
               this.deps.events.emitDetached({
