@@ -25,7 +25,7 @@ library/my-new-skill/
 
 ## Metadata
 
-Put listing data in `metadata.json`. This file is loaded for overview pages and landing page previews, so keep it small.
+Put listing data in `metadata.json`. This file is loaded for overview pages, so keep it small.
 
 Required fields:
 
@@ -47,8 +47,7 @@ Required fields:
       "answer": "Concise answer grounded in what the Memex-backed skill helps the agent do."
     }
   ],
-  "tags": ["research", "writing"],
-  "featured": false
+  "tags": ["research", "writing"]
 }
 ```
 
@@ -61,7 +60,6 @@ Rules:
 - `seoKeywords` should contain 3-5 natural language search phrases. Use them to guide page copy and skill naming; do not use single-word tags here.
 - `faq` should contain 2-4 SEO-focused questions and concise answers for the skill detail page. Target practical search intent around the workflow, not generic product claims.
 - `tags` must use the available tag list below.
-- `featured: true` only controls whether the skill can appear in landing page previews. Add the id to `FEATURED_SKILL_IDS` in `skill-ids.ts` when featuring a skill.
 
 ## Skill Markdown
 

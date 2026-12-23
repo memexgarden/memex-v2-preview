@@ -9,7 +9,7 @@ import type { OptionsContextType } from "@/features/core/live/options-script/typ
  */
 export type WebAppRouteModuleLoader<RouteModule> = () => Promise<RouteModule>;
 
-export interface LoadedWebAppRouteModule<RouteModule> {
+interface LoadedWebAppRouteModule<RouteModule> {
   load: WebAppRouteModuleLoader<RouteModule>;
   module: RouteModule;
 }

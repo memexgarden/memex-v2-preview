@@ -4,7 +4,7 @@ export type HighlightAnimatorExportFormat =
   "png" | "webp" | "gif" | "webm" | "mp4";
 export type HighlightAnimatorStyle =
   "chalk-underline" | "cursor-select" | "text-marker" | "wiggly-marker";
-export type HighlightAnimatorRect = {
+type HighlightAnimatorRect = {
   x: number;
   y: number;
   width: number;
