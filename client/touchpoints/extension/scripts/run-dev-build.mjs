@@ -6,6 +6,7 @@ import {
   getExtensionWatchBuildCommand,
   stopStaleExtensionDevWatchers,
 } from "./extension-dev-build-output.mjs";
+import { createDevProcessLifecycle } from "../../../../scripts/dev/dev-process-lifecycle.mjs";
 
 const __dirname = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const rootDir = resolve(__dirname, "..");
@@ -49,7 +50,25 @@ async function main() {
     includeOptions,
     useHybridContentScript,
   });
-  const children = [];
+  let isCleaningUp = false;
+
+  function cleanup() {
+    if (isCleaningUp) {
+      return;
+    }
+    isCleaningUp = true;
+    lifecycle.terminateAll("SIGTERM");
+    setTimeout(() => {
+      lifecycle.terminateAll("SIGKILL");
+      lifecycle.disarm();
+      process.exit(0);
+    }, 1000).unref();
+  }
+
+  const lifecycle = createDevProcessLifecycle({
+    label: "dev:ext",
+    onCleanup: cleanup,
+  });
 
   const run = (command, args, options = {}) => {
     const child = spawn(command, args, {
@@ -58,7 +77,7 @@ async function main() {
       detached: true,
       ...options,
     });
-    children.push(child);
+    lifecycle.trackChild(child);
     return child;
   };
 
@@ -131,46 +150,12 @@ async function main() {
     runWatchBuild(target);
   }
 
-  let isCleaningUp = false;
-  const terminateChild = (child, signal) => {
-    if (!child.pid || child.killed) {
-      return;
-    }
-    try {
-      process.kill(-child.pid, signal);
-    } catch {
-      try {
-        child.kill(signal);
-      } catch {
-        // ignore
-      }
-    }
-  };
-
-  const cleanup = () => {
-    if (isCleaningUp) {
-      return;
-    }
-    isCleaningUp = true;
-    for (const child of children) {
-      terminateChild(child, "SIGTERM");
-    }
-    setTimeout(() => {
-      for (const child of children) {
-        terminateChild(child, "SIGKILL");
-      }
-      process.exit(0);
-    }, 1000).unref();
-  };
-
   process.on("SIGINT", cleanup);
   process.on("SIGTERM", cleanup);
   process.on("SIGHUP", cleanup);
 
   process.on("exit", () => {
-    for (const child of children) {
-      terminateChild(child, "SIGTERM");
-    }
+    lifecycle.terminateAll("SIGTERM");
   });
 }
 
