@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { QdrantHttpError } from "../utils/qdrant-http-error";
 import { QdrantSearchStorage } from "./qdrant-search-storage";
 import {
   testQdrantHttp,
@@ -78,11 +79,19 @@ describe("Qdrant endpoint", () => {
 });
 
 describe("Qdrant collection setup", () => {
+  const shards = (state: string) => ({
+    shard_count: 1,
+    local_shards: [{ shard_id: 0, points_count: 0, state }],
+    remote_shards: [],
+    shard_transfers: [],
+  });
+
   /** Answers as a Qdrant server that keeps the collection it was given. */
   function createCollectionServer(initial?: Record<string, unknown>) {
     let collection = initial;
     return ({ method, path, body }: QdrantHttpRequest) => {
       if (path.endsWith("/exists")) return { exists: collection != null };
+      if (path.endsWith("/cluster")) return shards("Active");
       if (path === COLLECTION && method === "PUT") {
         const created = body as Record<string, unknown>;
         collection = {
@@ -222,12 +231,13 @@ describe("Qdrant collection setup", () => {
     await storage.ensureCollection();
     expect(requests.map(describeRequest)).toEqual([
       `GET ${COLLECTION}/exists`,
+      `GET ${COLLECTION}/cluster`,
       `GET ${COLLECTION}`,
       `PATCH ${COLLECTION}`,
       `DELETE ${COLLECTION}/index/user_ids?wait=true`,
       `PUT ${COLLECTION}/index?wait=true`,
     ]);
-    expect(requests[2].body).toEqual({
+    expect(requests[3].body).toEqual({
       vectors: { dense: { on_disk: true } },
       quantization_config: {
         scalar: { type: "int8", quantile: 0.99, always_ram: false },
@@ -255,6 +265,111 @@ describe("Qdrant collection setup", () => {
     ).rejects.toThrow(
       "Qdrant payload index content_id has an incompatible type",
     );
+  });
+
+  /** Another process creates the collection between the check and the PUT. */
+  function lostCreation(
+    info: Record<string, unknown>,
+    failures: Record<string, number> = {},
+  ) {
+    const server = createCollectionServer(info);
+    return createTestQdrantHttp((request) => {
+      if (request.path.endsWith("/exists")) return { exists: false };
+      const status = { [`PUT ${COLLECTION}`]: 409, ...failures }[
+        describeRequest(request)
+      ];
+      return status ? new Response(null, { status }) : server(request);
+    });
+  }
+
+  test("uses the collection that another process created first", async () => {
+    const { storage, requests } = lostCreation({
+      ...existing(),
+      payload_schema: {},
+    });
+    await storage.ensureCollection();
+    expect(requests.map(describeRequest)).toEqual([
+      `GET ${COLLECTION}/exists`,
+      `PUT ${COLLECTION}`,
+      `GET ${COLLECTION}/cluster`,
+      `GET ${COLLECTION}`,
+      `PATCH ${COLLECTION}`,
+      ...Array<string>(4).fill(`PUT ${COLLECTION}/index?wait=true`),
+    ]);
+  });
+
+  test("waits until the shards of a new collection are active", async () => {
+    const server = createCollectionServer(existing());
+    const states = ["Initializing", "Initializing", "Active"];
+    let state = "";
+    const { storage, requests } = createTestQdrantHttp((request) => {
+      if (request.path.endsWith("/cluster"))
+        return shards((state = states.shift()!));
+      // Qdrant answers a read with 500 until the shard is active.
+      if (describeRequest(request) === `GET ${COLLECTION}` && states.length)
+        return new Response(null, { status: 500 });
+      return server(request);
+    });
+    await storage.ensureCollection();
+    expect(state).toBe("Active");
+    expect(requests.slice(0, 5).map(describeRequest)).toEqual([
+      `GET ${COLLECTION}/exists`,
+      ...Array<string>(3).fill(`GET ${COLLECTION}/cluster`),
+      `GET ${COLLECTION}`,
+    ]);
+  });
+
+  test("fails when the shards never become active", async () => {
+    vi.useFakeTimers();
+    const server = createCollectionServer(existing());
+    const { storage, requests } = createTestQdrantHttp((request) =>
+      request.path.endsWith("/cluster")
+        ? shards("Initializing")
+        : server(request),
+    );
+    const failed = expect(storage.ensureCollection()).rejects.toThrow(
+      "Qdrant collection did not become ready",
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    await failed;
+    expect(describeRequest(requests.at(-1)!)).toBe(`GET ${COLLECTION}/cluster`);
+  });
+
+  test("aborts a pending shard request when the wait ends", async () => {
+    vi.useFakeTimers();
+    const { storage, requests, signals } = createTestQdrantHttp(
+      ({ path }) =>
+        path.endsWith("/exists")
+          ? { exists: true }
+          : new Promise<never>(() => {}),
+      { timeoutMs: 60_000 },
+    );
+    const failed = expect(storage.ensureCollection()).rejects.toThrow(
+      "Qdrant collection did not become ready",
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    await failed;
+    expect(requests).toHaveLength(2);
+    expect(signals[1].aborted).toBe(true);
+  });
+
+  test("refuses an incompatible collection that another process created", async () => {
+    const wrongVectors = existing();
+    wrongVectors.config.params.vectors.dense.size = 768;
+    await expect(
+      lostCreation(wrongVectors).storage.ensureCollection(),
+    ).rejects.toThrow("Qdrant collection is incompatible");
+  });
+
+  test.each([
+    ["a creation error other than a conflict", 500, `PUT ${COLLECTION}`],
+    ["a conflict of a later request", 409, `PATCH ${COLLECTION}`],
+  ])("reports %s", async (_name, status, failed) => {
+    const { storage, requests } = lostCreation(existing(), {
+      [failed]: status,
+    });
+    await expect(storage.ensureCollection()).rejects.toMatchObject({ status });
+    expect(describeRequest(requests.at(-1)!)).toBe(failed);
   });
 
   test("reports the state and the storage of the collection", async () => {
@@ -330,7 +445,7 @@ describe("Qdrant requests", () => {
       () => new Response("query text", { status: 500 }),
     );
     await expect(storage.countPoints()).rejects.toThrow(
-      new Error("Qdrant POST request failed with HTTP 500"),
+      new QdrantHttpError("POST", 500),
     );
     expect(headers[0].get("api-key")).toBe("test-key");
   });
