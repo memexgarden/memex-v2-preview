@@ -1,7 +1,9 @@
-import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { InstanceBackupSettings } from "@app/common/features/self-hosting/utils/backup-settings";
 import { BackupSetupLogic } from "./backup-setup-logic";
+import { FeatureSettingsGlobalPlugin } from "./feature-settings-global-plugin";
+
+const ORIGIN = "https://memex.example";
 
 async function setup() {
   const write = Promise.withResolvers<InstanceBackupSettings>();
@@ -14,24 +16,38 @@ async function setup() {
     bucket: "",
     region: "",
   };
-  const logic = new BackupSetupLogic({
-    features: {
-      saveBackupsEffect: () =>
-        Effect.tryPromise({
-          try: () => write.promise,
-          catch: (error) => error,
-        }),
+  const errorHandling = { events: { emitDetached: captureError } };
+  const saveBackups = vi.fn((_input: unknown) => write.promise);
+  const plugin = new FeatureSettingsGlobalPlugin({
+    services: {
+      adminUpdate: { saveBackups },
+      auth: { getCurrentSession: async () => ({ accessToken: "token-1" }) },
     },
-    errorHandling: { events: { emitDetached: captureError } },
+    api: { background: { errorHandling } },
+  } as never);
+  await plugin.initialize();
+  onTestFinished(() => plugin.cleanup());
+  const logic = new BackupSetupLogic({
+    features: plugin.reader,
+    errorHandling,
     initialInputs: {
-      publicOrigin: "https://memex.example",
+      publicOrigin: ORIGIN,
       settings,
       onSaved,
     },
   } as never);
   await logic.initialize();
   onTestFinished(() => logic.cleanup());
-  return { logic, write, captureError, onSaved, settings };
+  const cachedSettings = () => plugin.state.backupsByOrigin[ORIGIN]?.settings;
+  return {
+    logic,
+    write,
+    captureError,
+    onSaved,
+    settings,
+    saveBackups,
+    cachedSettings,
+  };
 }
 
 const report = (error: Error) => ({
@@ -41,17 +57,33 @@ const report = (error: Error) => ({
 });
 
 it("gives the saved settings to the page", async () => {
-  const { logic, write, captureError, onSaved, settings } = await setup();
+  const {
+    logic,
+    write,
+    captureError,
+    onSaved,
+    settings,
+    saveBackups,
+    cachedSettings,
+  } = await setup();
   const save = logic.save();
   write.resolve(settings as InstanceBackupSettings);
   await save;
+  expect(saveBackups).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      accessToken: "token-1",
+      publicOrigin: ORIGIN,
+      payload: { mode: "folder", folder: "/backups" },
+    }),
+  );
+  expect(cachedSettings()).toEqual(settings);
   expect(onSaved).toHaveBeenCalledExactlyOnceWith(settings);
   expect(logic.state.saveState).toBe("success");
   expect(captureError).not.toHaveBeenCalled();
 });
 
 it("shows and reports a failed save", async () => {
-  const { logic, write, captureError, onSaved } = await setup();
+  const { logic, write, captureError, onSaved, cachedSettings } = await setup();
   const save = logic.save();
   const error = new Error("The folder is not writable");
   write.reject(error);
@@ -59,6 +91,7 @@ it("shows and reports a failed save", async () => {
   expect(logic.state.saveError).toBe("The folder is not writable");
   expect(captureError).toHaveBeenCalledExactlyOnceWith(report(error));
   expect(onSaved).not.toHaveBeenCalled();
+  expect(cachedSettings()).toBeUndefined();
 });
 
 it("reports a save that fails after the form closes", async () => {

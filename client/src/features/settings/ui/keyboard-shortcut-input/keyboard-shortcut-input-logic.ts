@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 
@@ -171,31 +171,24 @@ export class KeyboardShortcutInputLogic extends Logic<
     }, 100);
   };
   /** The save and the log of its failure finish also after the input closes. */
-  private saveShortcutEffect(
-    shortcut: [string, string],
-  ): Effect.Effect<void, unknown> {
+  private saveShortcutEffect(shortcut: [string, string]): Effect.Effect<void> {
     const { signal } = this;
-    return Effect.uninterruptible(
-      Effect.gen({ self: this }, function* () {
-        const saved = yield* Effect.result(
-          Effect.tryPromise({
-            try: () => this.currentInputs.onSave(shortcut),
-            catch: (error) => error,
+    return Effect.tryPromise({
+      try: () => this.currentInputs.onSave(shortcut),
+      catch: (error) => error,
+    }).pipe(
+      Effect.matchEffect({
+        onSuccess: () =>
+          Effect.sync(() => {
+            if (!signal.aborted) this.stopEditing();
           }),
-        );
-        if (Result.isFailure(saved)) {
-          yield* Effect.tryPromise({
-            try: async () =>
-              this.deps.logger.error("Failed to save shortcut", {
-                error: saved.failure,
-              }),
-            catch: (error) => error,
-          });
-          return;
-        }
-        if (!signal.aborted) this.stopEditing();
+        onFailure: (error) => Effect.sync(() => this.logFailedSave(error)),
       }),
+      Effect.uninterruptible,
     );
+  }
+  private logFailedSave(error: unknown): void {
+    this.deps.logger.error("Failed to save shortcut", { error });
   }
   private removeEventListeners = () => {
     if (this.keyDownHandler) {

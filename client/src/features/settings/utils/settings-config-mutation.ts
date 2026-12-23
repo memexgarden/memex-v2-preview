@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import type {
   PendingSettingConfigMutation,
   SettingsOperationContext,
@@ -11,7 +11,7 @@ import type { UserSettings } from "@app/common/features/users/types";
 import {
   runAtomicSettingsMutation,
   getCurrentRouteSettings,
-  updateSettingsForSettingsRoute,
+  saveRouteSettingsEffect,
   mergeSettingConfig,
 } from "./settings-route-operations";
 
@@ -58,48 +58,47 @@ function savePendingMutationEffect(
   ctx: SettingConfigContext,
   pending: PendingSettingConfigMutation,
 ): Effect.Effect<void, unknown> {
-  return Effect.uninterruptible(
-    Effect.gen(function* () {
-      const saved = yield* Effect.result(
-        Effect.tryPromise({
-          try: () =>
-            updateSettingsForSettingsRoute(
-              ctx,
-              settingsWithoutLaterEdits(ctx, pending),
-              () => ctx.runtime.pendingSettingConfigMutations.length === 1,
-            ),
-          catch: (error) => error,
-        }),
-      );
-      if (Result.isSuccess(saved)) return;
-      yield* Effect.tryPromise({
-        try: async () =>
-          ctx.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error: saved.failure,
-            options: {
-              context: "settings-update-failed",
-              errorClass: "yellow",
-            },
-          }),
-        catch: (error) => error,
-      });
-      yield* Effect.try({
+  const { pendingSettingConfigMutations } = ctx.runtime;
+  return saveRouteSettingsEffect(ctx, {
+    getSettings: () => settingsWithoutLaterEdits(ctx, pending),
+    shouldApplyResult: () => pendingSettingConfigMutations.length === 1,
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        reportFailedMutation(ctx.deps.bgModules.errorHandling, error),
+      ),
+    ),
+    Effect.tapError(() =>
+      Effect.try({
         try: () => restoreFailedMutation(ctx, pending),
         catch: (error) => error,
-      });
-      yield* Effect.fail(saved.failure);
-    }),
-  ).pipe(
+      }),
+    ),
     Effect.ensuring(
       Effect.sync(() => {
-        ctx.runtime.pendingSettingConfigMutations.splice(
-          ctx.runtime.pendingSettingConfigMutations.indexOf(pending),
+        pendingSettingConfigMutations.splice(
+          pendingSettingConfigMutations.indexOf(pending),
           1,
         );
       }),
     ),
+    Effect.asVoid,
+    Effect.uninterruptible,
   );
+}
+
+function reportFailedMutation(
+  errorHandling: SettingConfigContext["deps"]["bgModules"]["errorHandling"],
+  error: unknown,
+): void {
+  errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: {
+      context: "settings-update-failed",
+      errorClass: "yellow",
+    },
+  });
 }
 
 /**

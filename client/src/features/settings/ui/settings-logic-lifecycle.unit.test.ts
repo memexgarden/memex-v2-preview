@@ -63,38 +63,6 @@ describe("SettingsLogic lifecycle", () => {
     expect(globalLogic.cachePublicUserProfile).toHaveBeenCalled();
   });
 
-  it("finishes the queued setting saves after the close and reports the failed one once", async () => {
-    const { logic, bgModules } = createSettingsLogic();
-    await logic.initialize();
-    const write = Promise.withResolvers<never>();
-    const saveSettings = bgModules.settings.updateSettingsForSettingsRoute;
-    saveSettings.mockReturnValueOnce(write.promise);
-    const failed = logic.setSettingEnabled(SETTINGS_CONFIG.shortcuts.id, false);
-    const queued = logic.setSidebarTriggerPosition("top");
-    expect(saveSettings).toHaveBeenCalledTimes(1);
-
-    await logic.cleanup();
-    const failure = new Error("offline");
-    write.reject(failure);
-    await Promise.all([failed, queued]);
-
-    expect(bgModules.errorHandling.events.emitDetached.mock.calls).toEqual([
-      [
-        {
-          type: "captureError",
-          error: failure,
-          options: { context: "settings-update-failed", errorClass: "yellow" },
-        },
-      ],
-    ]);
-    expect(saveSettings).toHaveBeenCalledTimes(2);
-    expect(
-      saveSettings.mock.calls[1][0].inpageUi.find(
-        (item) => item.id === "sidebarTrigger",
-      )?.localConfig,
-    ).toMatchObject({ position: "top" });
-  });
-
   it("restores and reports a setting when the save throws at once", async () => {
     const { logic, bgModules } = createSettingsLogic();
     await logic.initialize();

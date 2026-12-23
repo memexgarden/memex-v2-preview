@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type {
   InstanceBackupMode,
@@ -97,28 +97,29 @@ export class BackupSetupLogic extends Logic<Dependencies, State> {
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
           const signal = this.signal;
-          const saved = yield* Effect.result(
-            this.deps.features.saveBackupsEffect(publicOrigin, payload),
+          const saved = yield* this.deps.features.saveBackupsEffect(
+            publicOrigin,
+            payload,
           );
-          if (Result.isFailure(saved)) {
-            yield* Effect.tryPromise({
-              try: async () =>
-                this.deps.errorHandling.events.emitDetached({
-                  type: "captureError",
-                  error: saved.failure,
-                  options: {
-                    context: "self-hosting:backups-save",
-                    errorClass: "yellow",
-                  },
-                }),
-              catch: (error) => error,
-            });
-            return yield* Effect.fail(saved.failure);
-          }
           if (signal.aborted) return;
-          this.currentInputs.onSaved(saved.success);
-        }),
+          this.currentInputs.onSaved(saved);
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => this.reportFailedSave(error)),
+          ),
+        ),
       ),
     );
   };
+
+  private reportFailedSave(error: unknown): void {
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "self-hosting:backups-save",
+        errorClass: "yellow",
+      },
+    });
+  }
 }
