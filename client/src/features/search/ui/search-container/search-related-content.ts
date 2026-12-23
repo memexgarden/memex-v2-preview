@@ -27,7 +27,7 @@ export interface SearchRelatedContentContext extends Pick<
   ) => Promise<void>;
   readonly streams: () => Pick<
     SearchEventStreams,
-    "beginAnnotationHydration" | "settleAnnotationHydration"
+    "getSearchSignal" | "beginAnnotationHydration" | "settleAnnotationHydration"
   >;
 }
 
@@ -41,7 +41,7 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     referencesByContentEntityId: ExtUIContextType["globalState"]["referencesByContentEntityId"];
     searchId: number;
   }): Promise<void> => {
-    const signal = ctx.getSignal();
+    const signal = ctx.streams().getSearchSignal();
     if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
       return;
     }
@@ -109,7 +109,7 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     try {
       await ctx.hydrateMissingTagEntities(entities, params.searchId);
     } catch (error) {
-      if (signal.aborted) {
+      if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
         return;
       }
       ctx.deps.services.logger.error(
@@ -123,7 +123,7 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     annotationEntities: ContentEntity[];
     searchId: number;
   }): Promise<void> => {
-    const signal = ctx.getSignal();
+    const signal = ctx.streams().getSearchSignal();
     if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
       return;
     }
@@ -142,7 +142,7 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
         params.searchId,
       );
     } catch (error) {
-      if (signal.aborted) {
+      if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
         return;
       }
       ctx.deps.services.logger.error(
@@ -156,7 +156,9 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
     results: SearchResultEntity[];
     searchId: number;
   }): Promise<void> => {
-    const signal = ctx.getSignal();
+    const signal = ctx.streams().getSearchSignal();
+    if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId)
+      return;
     if (params.results.length === 0) {
       if (params.searchId === ctx.runtime.latestSearchId) {
         ctx.setState({
@@ -172,12 +174,18 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
 
     try {
       const [relatedContent, notePresence] = await Promise.all([
-        ctx.deps.bgModules.search.enrichSearchResultsRelatedContent({
-          results: params.results,
-        }),
-        ctx.deps.bgModules.search.loadSearchResultNotePresence({
-          results: params.results,
-        }),
+        ctx.deps.bgModules.search.enrichSearchResultsRelatedContent(
+          {
+            results: params.results,
+          },
+          { signal },
+        ),
+        ctx.deps.bgModules.search.loadSearchResultNotePresence(
+          {
+            results: params.results,
+          },
+          { signal },
+        ),
       ]);
       if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId) {
         return;
@@ -212,6 +220,8 @@ export function createSearchRelatedContent(ctx: SearchRelatedContentContext) {
       });
       ctx.streams().settleAnnotationHydration("success", params.searchId);
     } catch (error) {
+      if (signal.aborted || params.searchId !== ctx.runtime.latestSearchId)
+        return;
       ctx.deps.services.logger.error(
         "Failed to hydrate search result related content",
         { error },

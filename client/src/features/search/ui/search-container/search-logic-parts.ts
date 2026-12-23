@@ -89,10 +89,12 @@ export function createSearchLogicParts({
   });
   const results = createSearchResultProcessing({
     ...core,
+    getSignal: streams.getSearchSignal,
     runtime: runtime,
     related: () => related,
   });
   const scoped = createSearchScopedContentSet({
+    startSearch: streams.startSearch,
     ...core,
     runtime: runtime,
     results: () => results,

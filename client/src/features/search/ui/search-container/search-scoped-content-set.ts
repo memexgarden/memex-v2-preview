@@ -14,6 +14,7 @@ export interface SearchScopedContentSetContext extends Pick<
   SearchLogicCore,
   "deps" | "getInputs" | "getState" | "setState"
 > {
+  readonly startSearch: () => number;
   readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
   readonly results: () => Pick<
     SearchResultProcessing,
@@ -148,6 +149,7 @@ export function createSearchScopedContentSet(
         return;
       }
 
+      ctx.startSearch();
       ctx.setState({
         filteredResults: [],
         snippets: {},
@@ -190,7 +192,7 @@ export function createSearchScopedContentSet(
     }
 
     await loadScopedContentEntitySetFromCache({
-      searchId: ++ctx.runtime.latestSearchId,
+      searchId: ctx.startSearch(),
       offset: 0,
       mode: "replace",
     });

@@ -41,10 +41,7 @@ export interface SearchQuerySubmissionContext extends Pick<
   | "searchPerformance"
   | "setState"
 > {
-  readonly runtime: Pick<
-    SearchLogicRuntime,
-    "activeSearchStreams" | "latestSearchId"
-  >;
+  readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
   readonly source: () => Pick<
     SearchSourceParams,
     "getActivePageScopeContentEntityId" | "getAllContentSearchSourceParams"
@@ -73,7 +70,7 @@ export interface SearchQuerySubmissionContext extends Pick<
   >;
   readonly streams: () => Pick<
     SearchEventStreams,
-    "abortActiveSearchStreams" | "resetAnnotationHydrationTracking"
+    "startSearch" | "resetAnnotationHydrationTracking"
   >;
   readonly topBar: () => Pick<SearchTopBar, "shouldEnableRerankForSearchDepth">;
   readonly startStreamedSearch: (
@@ -283,13 +280,10 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     if (signal.aborted) {
       return;
     }
-    const searchId = ++ctx.runtime.latestSearchId;
+    const searchId = ctx.streams().startSearch();
     const performanceRequestId = ctx.searchPerformance.startSearch(
       options.performance ?? "submit",
     );
-    if (ctx.runtime.activeSearchStreams.size > 0) {
-      await ctx.streams().abortActiveSearchStreams();
-    }
     if (signal.aborted || searchId !== ctx.runtime.latestSearchId) {
       return;
     }
@@ -355,13 +349,13 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
         },
       );
     } catch (e) {
-      if (searchId === ctx.runtime.latestSearchId) {
-        ctx.searchPerformance.markError(performanceRequestId);
-        ctx.setState({
-          loadState: "error",
-          errorMessage: normalizeErrorMessage(e, "Search failed"),
-        });
-      }
+      if (ctx.getSignal().aborted || searchId !== ctx.runtime.latestSearchId)
+        return;
+      ctx.searchPerformance.markError(performanceRequestId);
+      ctx.setState({
+        loadState: "error",
+        errorMessage: normalizeErrorMessage(e, "Search failed"),
+      });
       throw e;
     }
   };

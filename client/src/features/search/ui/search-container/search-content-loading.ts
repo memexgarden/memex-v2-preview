@@ -32,14 +32,11 @@ export interface SearchContentLoadingContext extends Pick<
 > {
   readonly runtime: Pick<
     SearchLogicRuntime,
-    | "activeSearchStreams"
-    | "latestSearchId"
-    | "libraryBrowseCursor"
-    | "pendingEntityEvents"
+    "latestSearchId" | "libraryBrowseCursor" | "pendingEntityEvents"
   >;
   readonly streams: () => Pick<
     SearchEventStreams,
-    "abortActiveSearchStreams" | "resetAnnotationHydrationTracking"
+    "startSearch" | "resetAnnotationHydrationTracking"
   >;
   readonly topBar: () => Pick<SearchTopBar, "shouldEnableRerankForSearchDepth">;
   readonly source: () => Pick<
@@ -82,7 +79,7 @@ export function createSearchContentLoading(ctx: SearchContentLoadingContext) {
     if (signal.aborted) {
       return;
     }
-    const searchId = ++ctx.runtime.latestSearchId;
+    const searchId = ctx.streams().startSearch();
     const performanceRequestId = ctx.searchPerformance.startSearch(
       options.performance ??
         (options.reuseSearchSession === true ? "filter-change" : "submit"),
@@ -90,9 +87,6 @@ export function createSearchContentLoading(ctx: SearchContentLoadingContext) {
     const pendingEntityEvents = [...(ctx.runtime.pendingEntityEvents ?? [])];
     ctx.runtime.pendingEntityEvents = pendingEntityEvents;
     try {
-      if (ctx.runtime.activeSearchStreams.size > 0) {
-        await ctx.streams().abortActiveSearchStreams();
-      }
       if (signal.aborted || searchId !== ctx.runtime.latestSearchId) {
         return;
       }
@@ -181,7 +175,7 @@ export function createSearchContentLoading(ctx: SearchContentLoadingContext) {
             offset: 0,
             mode: "replace",
           });
-          if (!signal.aborted) {
+          if (!signal.aborted && searchId === ctx.runtime.latestSearchId) {
             ctx.postInitial().markInitialSearchSettled();
           }
           return;
@@ -246,7 +240,7 @@ export function createSearchContentLoading(ctx: SearchContentLoadingContext) {
           offset: 0,
           mode: "replace",
         });
-        if (!signal.aborted) {
+        if (!signal.aborted && searchId === ctx.runtime.latestSearchId) {
           ctx.postInitial().markInitialSearchSettled();
         }
         return;
@@ -295,16 +289,12 @@ export function createSearchContentLoading(ctx: SearchContentLoadingContext) {
         },
       );
     } catch (e) {
-      if (signal.aborted) {
-        return;
-      }
-      if (searchId === ctx.runtime.latestSearchId) {
-        ctx.searchPerformance.markError(performanceRequestId);
-        ctx.setState({
-          loadState: "error",
-          errorMessage: normalizeErrorMessage(e, "Search failed"),
-        });
-      }
+      if (signal.aborted || searchId !== ctx.runtime.latestSearchId) return;
+      ctx.searchPerformance.markError(performanceRequestId);
+      ctx.setState({
+        loadState: "error",
+        errorMessage: normalizeErrorMessage(e, "Search failed"),
+      });
       ctx.postInitial().markInitialSearchSettled();
       throw e;
     } finally {
@@ -434,10 +424,10 @@ export function createSearchContentLoading(ctx: SearchContentLoadingContext) {
         },
       );
     } catch (e) {
-      if (searchId === ctx.runtime.latestSearchId) {
-        ctx.searchPerformance.markError(performanceRequestId);
-        ctx.setState({ loadMoreState: "error" });
-      }
+      if (ctx.getSignal().aborted || searchId !== ctx.runtime.latestSearchId)
+        return;
+      ctx.searchPerformance.markError(performanceRequestId);
+      ctx.setState({ loadMoreState: "error" });
       throw e;
     }
   };
