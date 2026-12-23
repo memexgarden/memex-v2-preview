@@ -74,7 +74,7 @@ export function createSearchLogicParts({
   const view = createSearchViewSettings({
     ...core,
     runtime: runtime,
-    handleSelectSummary: (...args) => keyboard.handleSelectSummary(...args),
+    handleSelectSummary: (entity) => keyboard.selectSummaryFromCard(entity),
     handleSelect: (...args) => keyboard.handleSelect(...args),
     applySearchFilterUpdates: (...args) =>
       filterUpdates.applySearchFilterUpdates(...args),

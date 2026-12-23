@@ -228,6 +228,10 @@ async function setupTest(options?: { initialUser?: UserDoc }) {
       skipStoredThemePreferenceRead: true,
     },
   });
+  const shownErrors: unknown[] = [];
+  globalLogic.events.listen((event) => {
+    if (event.type === "showError") shownErrors.push(event);
+  });
   if (options?.initialUser) {
     globalLogic.acceptAuthenticatedUser(options.initialUser);
   }
@@ -278,12 +282,15 @@ async function setupTest(options?: { initialUser?: UserDoc }) {
 
   const expectNoErrors = () => {
     expect(capturedErrors).toEqual([]);
+    expect(shownErrors).toEqual([]);
     expect(logger.entries).toEqual([]);
   };
 
   return {
     logic,
     globalLogic,
+    reads,
+    shownErrors,
     logger,
     onSelect,
     capturedErrors,
@@ -292,6 +299,44 @@ async function setupTest(options?: { initialUser?: UserDoc }) {
     expectNoErrors,
   };
 }
+
+describe("SearchLogic.selectResultEntity", () => {
+  it("shows one error when a result card cannot load its summary", async () => {
+    const { logic, reads, onSelect, capturedErrors, shownErrors } =
+      await setupTest();
+    logic.setSelectedReferenceMode("summary");
+    const error = new Error("Summary chunk read failed");
+
+    // The result card does not await its selection callback.
+    void logic.selectResultEntity(fixtureA.entity);
+    reads[0].reject(error);
+    await vi.waitFor(() =>
+      expect(summaryState(logic)).toEqual(state("error", error.message)),
+    );
+
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(capturedErrors).toEqual([
+      expect.objectContaining({ type: "captureError", error }),
+    ]);
+    expect(shownErrors).toEqual([
+      { type: "showError", errorCategory: "red", message: error.message },
+    ]);
+  });
+
+  it("ignores a failed card read after selecting another summary", async () => {
+    const { logic, reads, expectSelected, expectNoErrors } = await setupTest();
+    logic.setSelectedReferenceMode("summary");
+    const first = logic.selectResultEntity(fixtureA.entity);
+    const second = logic.selectResultEntity(fixtureB.entity);
+    expect(reads[0].signal?.aborted).toBe(true);
+    reads[1].resolve(fixtureB.chunkContext);
+    await Promise.all([first, second]);
+    await settleRead(reads[0], "reject", "Stale summary chunk read failed");
+
+    expectSelected(fixtureB.selected);
+    expectNoErrors();
+  });
+});
 
 describe("SearchLogic.handleSelectSummary", () => {
   it.each([
@@ -530,8 +575,14 @@ describe("SearchLogic.handleSelectSummary", () => {
       expectedError: "Search failed",
     },
   ])("$label", async ({ readError, expectedError }) => {
-    const { logic, logger, onSelect, capturedErrors, startSelection } =
-      await setupTest();
+    const {
+      logic,
+      logger,
+      onSelect,
+      capturedErrors,
+      shownErrors,
+      startSelection,
+    } = await setupTest();
 
     const selection = startSelection(fixtureA.entity);
     selection.read.reject(readError);
@@ -539,6 +590,7 @@ describe("SearchLogic.handleSelectSummary", () => {
 
     expect(summaryState(logic)).toEqual(state("error", expectedError));
     expect(onSelect).not.toHaveBeenCalled();
+    expect(shownErrors).toEqual([]);
     expect(capturedErrors).toEqual([
       {
         type: "captureError",

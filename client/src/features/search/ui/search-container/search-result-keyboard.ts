@@ -68,7 +68,10 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     ctx.mutations().openResult(entity);
   };
 
-  const handleSelectSummary = async (entity: SearchResultEntity) => {
+  const selectSummary = async (
+    entity: SearchResultEntity,
+    onFailure: "show" | "throw",
+  ) => {
     const requestSignal = ctx.runtime.summaryRequest.start();
     if (requestSignal.aborted) {
       return;
@@ -118,9 +121,10 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
 
     const error =
       outcome.kind === "error" ? outcome.error : new Error(outcome.message);
+    const message = normalizeErrorMessage(error, "Search failed");
     ctx.setState({
       selectSummaryState: "error",
-      selectSummaryError: normalizeErrorMessage(error, "Search failed"),
+      selectSummaryError: message,
     });
     ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
@@ -130,7 +134,14 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
         errorClass: "yellow",
       },
     });
-    throw error;
+    if (onFailure === "throw") {
+      throw error;
+    }
+    ctx.getInputs().events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message,
+    });
   };
 
   const handleYoutubeSegmentSelect = (entityId: string, offset: number) => {
@@ -245,7 +256,10 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     getEntityUrl,
     getResultLinkUrl,
     handleSelect,
-    handleSelectSummary,
+    handleSelectSummary: (entity: SearchResultEntity) =>
+      selectSummary(entity, "throw"),
+    selectSummaryFromCard: (entity: SearchResultEntity) =>
+      selectSummary(entity, "show"),
     handleYoutubeSegmentSelect,
     handleKeyboardEvent,
     handleComposerInputKeyboardEvent,
