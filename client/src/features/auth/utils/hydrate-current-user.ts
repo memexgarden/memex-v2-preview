@@ -230,11 +230,7 @@ function runHydration(
 }
 
 async function clearDeletedAccountSessionIfNeeded(
-  {
-    auth,
-    authSession,
-    currentUser,
-  }: Pick<AuthOperationContext, "auth" | "authSession" | "currentUser">,
+  { auth, currentUser }: Pick<AuthOperationContext, "auth" | "currentUser">,
   error: unknown,
   deletedUser: AuthUser,
 ): Promise<boolean> {
@@ -243,8 +239,9 @@ async function clearDeletedAccountSessionIfNeeded(
   }
   await currentUser.clear();
   // The sign-out would end the session of an account that signed in meanwhile.
-  const sessionUserId = authSession.authUser?.uid;
-  if (sessionUserId && sessionUserId !== deletedUser.uid) return false;
+  // The service also knows a session from another tab or after cleanup.
+  const sessionUser = await auth.getCurrentUser();
+  if (sessionUser && sessionUser.uid !== deletedUser.uid) return false;
   await auth.signOut();
   return true;
 }

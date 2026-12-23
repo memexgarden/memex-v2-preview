@@ -35,7 +35,6 @@ async function setup(options: AuthBackgroundTestOptions = {}) {
   logic.events.listen((event) => void events.push(event));
   const first = authUser(app.first.user.id);
   const second = authUser(app.second.user.id);
-  /** Changes the session of the service and of the database client. */
   const signIn = async (user: AuthUser) => {
     await app.switchTo(user.uid === second.uid ? app.second : app.first);
     outside.server.authUser = user;
@@ -233,6 +232,22 @@ describe("AuthBackgroundLogic load of a deleted account", () => {
     await user;
     expect(t.outside.trace).toContain("auth.signOut");
     expect(t.outside.server.authUser).toBeNull();
+  });
+
+  it("keeps an account that signs in elsewhere after cleanup", async () => {
+    const t = await setup({ isWebApp: true });
+    await t.signIn(t.first);
+    await t.logic.initialize();
+    await deleteFirstAccount(t);
+    const removal = t.holdProfileRemoval();
+    const old = Promise.allSettled([t.logic.getCurrentUser()]);
+    await removal.reached;
+    await t.logic.cleanup();
+    await t.signIn(t.second);
+    removal.release();
+    await old;
+    expect(t.outside.trace).not.toContain("auth.signOut");
+    expect(t.outside.server.authUser?.uid).toBe(t.second.uid);
   });
 
   it("does not sign out the account that signs in before the sign-out", async () => {
