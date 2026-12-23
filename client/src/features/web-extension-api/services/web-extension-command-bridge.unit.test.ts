@@ -11,6 +11,11 @@ import {
   MEMEX_EXTENSION_COMMANDS,
   type MemexExtensionCommand,
 } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
+import { forceKindleImportSync } from "@/features/kindle-import/ui/start-login-flow";
+import { KindleImportBridgeService } from "@/features/kindle-import/services/kindle-import-bridge-service";
+import { startSubstackImportFlow } from "@/features/substack-import/ui/start-import-flow";
+import { SubstackImportBridgeService } from "@/features/substack-import/services/substack-import-bridge-service";
+import { getImportBridgeDeps } from "@/features/core/live/services/content-script/import-bridge-deps";
 import { WebExtensionService } from "./web-extension-service";
 
 const COMMAND: MemexExtensionCommand = {
@@ -56,10 +61,10 @@ function startExtension(): void {
     window.removeEventListener(MEMEX_EXTENSION_COMMAND_REQUEST_EVENT, pickUp);
 }
 
-function reply(id: string): void {
+function reply(id: string, response: object = { status: "success" }): void {
   const element = document.createElement("meta");
   element.id = `${MEMEX_EXTENSION_COMMAND_RESPONSE_ELEMENT_PREFIX}${id}`;
-  element.textContent = JSON.stringify({ status: "success" });
+  element.textContent = JSON.stringify(response);
   document.documentElement.appendChild(element);
   window.dispatchEvent(new Event(MEMEX_EXTENSION_COMMAND_RESPONSE_EVENT));
 }
@@ -174,3 +179,42 @@ it("keeps another command waiting when one owner closes", async () => {
   expect(accepted).toHaveBeenCalledExactlyOnceWith({ status: "success" });
   expect(listeners.size).toBe(0);
 });
+
+it.each(["kindle", "substack"])(
+  "gives the %s import the reply of the extension",
+  async (source) => {
+    announceBridge();
+    startExtension();
+    const bridgeDeps = getImportBridgeDeps(
+      new WebExtensionService({ runtime: undefined, windowObject: window }),
+    );
+    const reports = vi.fn();
+    const bgModules = {
+      errorHandling: { events: { emitDetached: reports } },
+    } as never;
+    const start = () =>
+      source === "kindle"
+        ? forceKindleImportSync({
+            bgModules,
+            bridgeService: new KindleImportBridgeService(bridgeDeps),
+          })
+        : startSubstackImportFlow({
+            bgModules,
+            bridgeService: new SubstackImportBridgeService(bridgeDeps),
+            input: { url: "https://example.substack.com/" } as never,
+          });
+
+    const accepted = start();
+    await settle();
+    reply(pickedUp[0].id);
+    await expect(accepted).resolves.toBeUndefined();
+    expect(reports).not.toHaveBeenCalled();
+
+    const refused = expect(start()).rejects.toThrow("No tab");
+    await settle();
+    reply(pickedUp[1].id, { status: "error", message: "No tab" });
+    await refused;
+    expect(reports).toHaveBeenCalledOnce();
+    expect(listeners.size).toBe(0);
+  },
+);
