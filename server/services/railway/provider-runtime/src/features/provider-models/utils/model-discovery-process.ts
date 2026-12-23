@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type {
   ProcessExecutor,
   ProcessLaunchSpec,
+  RuntimeOutputLine,
   RuntimeProcessHandle,
 } from "../../provider-execution/types";
 
@@ -53,10 +54,32 @@ export function fetchModelCatalog(params: {
   );
 }
 
+/** Returns the first result of `accept`, or undefined when the output ends without one. */
+export function readProcessOutput<T>(
+  handle: RuntimeProcessHandle,
+  accept: (output: RuntimeOutputLine) => T | undefined,
+): Effect.Effect<T | undefined, unknown> {
+  return Effect.gen(function* () {
+    const lines = handle.output[Symbol.asyncIterator]();
+    while (true) {
+      const next = yield* Effect.tryPromise({
+        try: () => lines.next(),
+        catch: (error) => error,
+      });
+      if (next.done) return undefined;
+      const result = yield* Effect.try({
+        try: () => accept(next.value),
+        catch: (error) => error,
+      });
+      if (result !== undefined) return result;
+    }
+  });
+}
+
 export function discoverWithProcess<T>(params: {
   processes: ProcessExecutor;
   spec: ProcessLaunchSpec;
-  read: (handle: RuntimeProcessHandle, signal: AbortSignal) => Promise<T>;
+  read: (handle: RuntimeProcessHandle) => Effect.Effect<T, unknown>;
 }): Effect.Effect<T, unknown> {
   return Effect.acquireUseRelease(
     Effect.tryPromise({
@@ -64,10 +87,7 @@ export function discoverWithProcess<T>(params: {
       catch: (error) => error,
     }),
     (handle) =>
-      Effect.tryPromise({
-        try: (signal) => params.read(handle, signal),
-        catch: (error) => error,
-      }).pipe(
+      params.read(handle).pipe(
         Effect.timeoutOrElse({
           duration: DISCOVERY_TIMEOUT_MS,
           orElse: () =>

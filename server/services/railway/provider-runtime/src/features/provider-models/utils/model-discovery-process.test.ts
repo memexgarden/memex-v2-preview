@@ -1,4 +1,5 @@
 import { getEventListeners } from "node:events";
+import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { RuntimeProcessExit } from "../../provider-execution/types";
@@ -24,7 +25,7 @@ it("waits for exit after a read failure and preserves the read error", async () 
       },
     },
     spec: { command: "codex", args: [], cwd: process.cwd(), env: {} },
-    read: () => Promise.reject(failure),
+    read: () => Effect.fail(failure),
   });
   const result = runRuntimeEffect(work, { signal: controller.signal }).finally(
     settled,

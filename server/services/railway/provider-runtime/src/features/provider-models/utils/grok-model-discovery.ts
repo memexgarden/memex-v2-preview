@@ -6,6 +6,7 @@ import type {
 import {
   asString,
   discoverWithProcess,
+  readProcessOutput,
   stripAnsi,
 } from "./model-discovery-process";
 import { asRecord } from "./provider-model-catalog-helpers";
@@ -48,20 +49,26 @@ export function listGrokModels(params: {
   });
 }
 
-async function collectProcessOutput(
+function collectProcessOutput(
   handle: RuntimeProcessHandle,
-  signal: AbortSignal,
-): Promise<string> {
-  const lines: string[] = [];
-  for await (const output of handle.output) {
-    signal.throwIfAborted();
-    lines.push(stripAnsi(output.line));
-  }
-  const exit = await handle.wait();
-  if (exit.code !== 0) {
-    throw new Error(lines.join("\n") || "Provider command failed");
-  }
-  return lines.join("\n");
+): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const lines: string[] = [];
+    yield* readProcessOutput(handle, (output) => {
+      lines.push(stripAnsi(output.line));
+      return undefined;
+    });
+    const exit = yield* Effect.tryPromise({
+      try: () => handle.wait(),
+      catch: (error) => error,
+    });
+    if (exit.code !== 0) {
+      return yield* Effect.fail(
+        new Error(lines.join("\n") || "Provider command failed"),
+      );
+    }
+    return lines.join("\n");
+  });
 }
 
 function parseGrokModels(output: string): AiRuntimeModel[] {

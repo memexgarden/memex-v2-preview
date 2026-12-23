@@ -7,6 +7,7 @@ import {
   asString,
   fetchModelCatalog,
   discoverWithProcess,
+  readProcessOutput,
   stripAnsi,
 } from "./model-discovery-process";
 import { asRecord, type JsonRecord } from "./provider-model-catalog-helpers";
@@ -80,99 +81,109 @@ export function listCodexModels(params: {
   });
 }
 
-async function readCodexModels(
+function readCodexModels(
   handle: RuntimeProcessHandle,
-  signal: AbortSignal,
-): Promise<AiRuntimeModel[]> {
-  let stderr = "";
-  const models: AiRuntimeModel[] = [];
-  const cursors = new Set<string>();
-  for await (const output of handle.output) {
-    signal.throwIfAborted();
-    if (output.channel === "stderr") {
-      stderr = `${stderr}\n${stripAnsi(output.line)}`.trim();
-      continue;
-    }
+): Effect.Effect<AiRuntimeModel[], unknown> {
+  return Effect.gen(function* () {
+    let stderr = "";
+    const models: AiRuntimeModel[] = [];
+    const cursors = new Set<string>();
+    const catalog = yield* readProcessOutput(
+      handle,
+      (output): AiRuntimeModel[] | undefined => {
+        if (output.channel === "stderr") {
+          stderr = `${stderr}\n${stripAnsi(output.line)}`.trim();
+          return undefined;
+        }
 
-    let frame: JsonRecord;
-    try {
-      frame = asRecord(JSON.parse(output.line));
-    } catch {
-      continue;
-    }
+        let frame: JsonRecord;
+        try {
+          frame = asRecord(JSON.parse(output.line));
+        } catch {
+          return undefined;
+        }
 
-    if (frame.id === "initialize-model-catalog") {
-      handle.write({ jsonrpc: "2.0", method: "initialized" });
-      handle.write({
-        jsonrpc: "2.0",
-        id: "list-models",
-        method: "model/list",
-        params: { limit: 100, includeHidden: false },
-      });
-      continue;
-    }
+        if (frame.id === "initialize-model-catalog") {
+          handle.write({ jsonrpc: "2.0", method: "initialized" });
+          handle.write({
+            jsonrpc: "2.0",
+            id: "list-models",
+            method: "model/list",
+            params: { limit: 100, includeHidden: false },
+          });
+          return undefined;
+        }
 
-    if (frame.id !== "list-models") continue;
-    const error = asRecord(frame.error);
-    const errorMessage = asString(error.message);
-    if (errorMessage) throw new Error(errorMessage);
+        if (frame.id !== "list-models") return undefined;
+        const error = asRecord(frame.error);
+        const errorMessage = asString(error.message);
+        if (errorMessage) throw new Error(errorMessage);
 
-    const data = asRecord(frame.result).data;
-    if (!Array.isArray(data))
-      throw new Error("Codex returned an invalid model catalog");
-    models.push(
-      ...data.flatMap((entry): AiRuntimeModel[] => {
-        const model = asRecord(entry);
-        const id = asString(model.model) ?? asString(model.id);
-        if (!id || model.hidden === true) return [];
-        const reasoningEfforts = Array.isArray(model.supportedReasoningEfforts)
-          ? model.supportedReasoningEfforts
-          : [];
-        const efforts = reasoningEfforts.flatMap((value) => {
-          const effort =
-            typeof value === "string"
-              ? value
-              : asString(asRecord(value).reasoningEffort);
-          return effort ? [effort] : [];
+        const data = asRecord(frame.result).data;
+        if (!Array.isArray(data))
+          throw new Error("Codex returned an invalid model catalog");
+        models.push(
+          ...data.flatMap((entry): AiRuntimeModel[] => {
+            const model = asRecord(entry);
+            const id = asString(model.model) ?? asString(model.id);
+            if (!id || model.hidden === true) return [];
+            const reasoningEfforts = Array.isArray(
+              model.supportedReasoningEfforts,
+            )
+              ? model.supportedReasoningEfforts
+              : [];
+            const efforts = reasoningEfforts.flatMap((value) => {
+              const effort =
+                typeof value === "string"
+                  ? value
+                  : asString(asRecord(value).reasoningEffort);
+              return effort ? [effort] : [];
+            });
+            const fastServiceTier = Array.isArray(model.serviceTiers)
+              ? model.serviceTiers
+                  .map(asRecord)
+                  .find((tier) => asString(tier.name)?.toLowerCase() === "fast")
+                  ?.id
+              : undefined;
+            return [
+              {
+                id,
+                name: asString(model.displayName) ?? asString(model.name) ?? id,
+                provider: "codex",
+                isDefault: model.isDefault === true,
+                supportsThinking: reasoningEfforts.length > 0,
+                metadata: {
+                  supportedReasoningEfforts: efforts,
+                  supportsNoThinking:
+                    reasoningEfforts.length === 0 || efforts.includes("none"),
+                  // Codex lists a model's speeds as service tiers.
+                  supportsFastMode: typeof fastServiceTier === "string",
+                  ...(typeof fastServiceTier === "string"
+                    ? { fastServiceTier }
+                    : {}),
+                },
+              },
+            ];
+          }),
+        );
+        const cursor = asString(asRecord(frame.result).nextCursor);
+        if (!cursor) return models;
+        if (cursors.has(cursor))
+          throw new Error("Codex model catalog repeated a pagination cursor");
+        cursors.add(cursor);
+        handle.write({
+          jsonrpc: "2.0",
+          id: "list-models",
+          method: "model/list",
+          params: { limit: 100, includeHidden: false, cursor },
         });
-        const fastServiceTier = Array.isArray(model.serviceTiers)
-          ? model.serviceTiers
-              .map(asRecord)
-              .find((tier) => asString(tier.name)?.toLowerCase() === "fast")?.id
-          : undefined;
-        return [
-          {
-            id,
-            name: asString(model.displayName) ?? asString(model.name) ?? id,
-            provider: "codex",
-            isDefault: model.isDefault === true,
-            supportsThinking: reasoningEfforts.length > 0,
-            metadata: {
-              supportedReasoningEfforts: efforts,
-              supportsNoThinking:
-                reasoningEfforts.length === 0 || efforts.includes("none"),
-              // Codex lists a model's speeds as service tiers.
-              supportsFastMode: typeof fastServiceTier === "string",
-              ...(typeof fastServiceTier === "string"
-                ? { fastServiceTier }
-                : {}),
-            },
-          },
-        ];
-      }),
+        return undefined;
+      },
     );
-    const cursor = asString(asRecord(frame.result).nextCursor);
-    if (!cursor) return models;
-    if (cursors.has(cursor))
-      throw new Error("Codex model catalog repeated a pagination cursor");
-    cursors.add(cursor);
-    handle.write({
-      jsonrpc: "2.0",
-      id: "list-models",
-      method: "model/list",
-      params: { limit: 100, includeHidden: false, cursor },
-    });
-  }
 
-  throw new Error(stderr || "Codex model discovery ended without a response");
+    if (catalog) return catalog;
+    return yield* Effect.fail(
+      new Error(stderr || "Codex model discovery ended without a response"),
+    );
+  });
 }

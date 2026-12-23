@@ -5,6 +5,7 @@ import {
   asString,
   fetchModelCatalog,
   discoverWithProcess,
+  readProcessOutput,
   stripAnsi,
 } from "./model-discovery-process";
 import {
@@ -92,81 +93,87 @@ export function listClaudeSubscriptionModels(params: {
   });
 }
 
-async function readClaudeSubscriptionModels(
+function readClaudeSubscriptionModels(
   handle: RuntimeProcessHandle,
-  signal: AbortSignal,
-): Promise<AiRuntimeModel[]> {
-  let stderr = "";
-  for await (const output of handle.output) {
-    signal.throwIfAborted();
-    if (output.channel === "stderr") {
-      stderr = `${stderr}\n${stripAnsi(output.line)}`.trim();
-      continue;
-    }
+): Effect.Effect<AiRuntimeModel[], unknown> {
+  return Effect.gen(function* () {
+    let stderr = "";
+    const catalog = yield* readProcessOutput(
+      handle,
+      (output): AiRuntimeModel[] | undefined => {
+        if (output.channel === "stderr") {
+          stderr = `${stderr}\n${stripAnsi(output.line)}`.trim();
+          return undefined;
+        }
 
-    let frame: JsonRecord;
-    try {
-      frame = asRecord(JSON.parse(output.line));
-    } catch {
-      continue;
-    }
-    if (frame.type !== "control_response") continue;
+        let frame: JsonRecord;
+        try {
+          frame = asRecord(JSON.parse(output.line));
+        } catch {
+          return undefined;
+        }
+        if (frame.type !== "control_response") return undefined;
 
-    const response = asRecord(frame.response);
-    if (response.request_id !== "list-models") continue;
-    if (response.subtype === "error") {
-      const error = asRecord(response.error);
-      throw new Error(
-        asString(error.message) ??
-          asString(response.error) ??
-          "Claude model discovery failed",
-      );
-    }
+        const response = asRecord(frame.response);
+        if (response.request_id !== "list-models") return undefined;
+        if (response.subtype === "error") {
+          const error = asRecord(response.error);
+          throw new Error(
+            asString(error.message) ??
+              asString(response.error) ??
+              "Claude model discovery failed",
+          );
+        }
 
-    const initialize = asRecord(response.response);
-    const models = initialize.models;
-    if (!Array.isArray(models))
-      throw new Error("Claude returned an invalid model catalog");
-    const fastModeDisabledReason = asString(
-      initialize.fast_mode_disabled_reason,
+        const initialize = asRecord(response.response);
+        const models = initialize.models;
+        if (!Array.isArray(models))
+          throw new Error("Claude returned an invalid model catalog");
+        const fastModeDisabledReason = asString(
+          initialize.fast_mode_disabled_reason,
+        );
+        const accountFastModeBlocker =
+          fastModeDisabledReason &&
+          CLAUDE_ACCOUNT_FAST_MODE_BLOCKERS.has(fastModeDisabledReason)
+            ? fastModeDisabledReason
+            : undefined;
+        return models.flatMap((entry): AiRuntimeModel[] => {
+          const model = asRecord(entry);
+          const value = asString(model.value);
+          if (!value) return [];
+          const isDefault = value === "default";
+          const resolvedModel = asString(model.resolvedModel);
+          return [
+            {
+              id: isDefault ? AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID : value,
+              name: isDefault
+                ? `Claude account default${resolvedModel ? ` (${resolvedModel})` : ""}`
+                : (asString(model.displayName) ?? resolvedModel ?? value),
+              provider: "claude",
+              isDefault,
+              usesProviderAccountDefault: isDefault,
+              supportsThinking:
+                model.supportsEffort === true ||
+                model.supportsAdaptiveThinking === true,
+              metadata: {
+                ...(resolvedModel ? { canonicalModelId: resolvedModel } : {}),
+                supportsFastMode:
+                  model.supportsFastMode === true && !accountFastModeBlocker,
+                ...(model.supportsFastMode === true && accountFastModeBlocker
+                  ? {
+                      fastModeUnavailableReason: accountFastModeBlocker,
+                    }
+                  : {}),
+              },
+            },
+          ];
+        });
+      },
     );
-    const accountFastModeBlocker =
-      fastModeDisabledReason &&
-      CLAUDE_ACCOUNT_FAST_MODE_BLOCKERS.has(fastModeDisabledReason)
-        ? fastModeDisabledReason
-        : undefined;
-    return models.flatMap((entry): AiRuntimeModel[] => {
-      const model = asRecord(entry);
-      const value = asString(model.value);
-      if (!value) return [];
-      const isDefault = value === "default";
-      const resolvedModel = asString(model.resolvedModel);
-      return [
-        {
-          id: isDefault ? AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID : value,
-          name: isDefault
-            ? `Claude account default${resolvedModel ? ` (${resolvedModel})` : ""}`
-            : (asString(model.displayName) ?? resolvedModel ?? value),
-          provider: "claude",
-          isDefault,
-          usesProviderAccountDefault: isDefault,
-          supportsThinking:
-            model.supportsEffort === true ||
-            model.supportsAdaptiveThinking === true,
-          metadata: {
-            ...(resolvedModel ? { canonicalModelId: resolvedModel } : {}),
-            supportsFastMode:
-              model.supportsFastMode === true && !accountFastModeBlocker,
-            ...(model.supportsFastMode === true && accountFastModeBlocker
-              ? {
-                  fastModeUnavailableReason: accountFastModeBlocker,
-                }
-              : {}),
-          },
-        },
-      ];
-    });
-  }
 
-  throw new Error(stderr || "Claude model discovery ended without a response");
+    if (catalog) return catalog;
+    return yield* Effect.fail(
+      new Error(stderr || "Claude model discovery ended without a response"),
+    );
+  });
 }
