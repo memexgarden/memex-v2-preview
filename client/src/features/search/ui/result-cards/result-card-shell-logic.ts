@@ -21,8 +21,6 @@ export class ResultCardShellLogic extends Logic<
   /** Ties the card's detached `MenuTrigger` to its action menu root. */
   readonly actionMenuHandle = MenuCreateHandle();
 
-  private mobileActionSheetOpenedAt = 0;
-
   setResultCardHovered = (isResultCardHovered: boolean): void => {
     this.plugins.hoverControls.setHovered(isResultCardHovered);
     if (isResultCardHovered) {
@@ -37,7 +35,6 @@ export class ResultCardShellLogic extends Logic<
     getSignal: () => this.signal,
     getInputs: () => this.currentInputs,
     executeTask: (name, task) => this.executeTask(name, task),
-    getMobileActionSheetOpenedAt: () => this.mobileActionSheetOpenedAt,
     setResultCardHovered: this.setResultCardHovered,
   });
 
@@ -48,6 +45,8 @@ export class ResultCardShellLogic extends Logic<
   setTextContentElement = this.parts.elements.setTextContentElement;
   setTextBodyElement = this.parts.elements.setTextBodyElement;
   suppressUnderlyingClick = this.parts.suppression.suppressUnderlyingClick;
+  disarmUnderlyingClickSuppression =
+    this.parts.suppression.disarmUnderlyingClickSuppression;
   closeActionMenu = this.parts.overlays.closeActionMenu;
   openTemplateEditor = this.parts.overlays.openTemplateEditor;
   closeTemplateEditor = this.parts.overlays.closeTemplateEditor;
@@ -57,10 +56,6 @@ export class ResultCardShellLogic extends Logic<
   openActionMenu = this.parts.overlays.openActionMenu;
   closeMobileActionSheet = this.parts.overlays.closeMobileActionSheet;
   openMobileActionSheet = this.parts.overlays.openMobileActionSheet;
-  handleMobileSheetBackdropPress =
-    this.parts.overlays.handleMobileSheetBackdropPress;
-  handleMobileSheetBackdropPointerDown =
-    this.parts.overlays.handleMobileSheetBackdropPointerDown;
   handleMobileSheetTouchStart = this.parts.overlays.handleMobileSheetTouchStart;
   handleMobileSheetTouchMove = this.parts.overlays.handleMobileSheetTouchMove;
   handleMobileSheetTouchEnd = this.parts.overlays.handleMobileSheetTouchEnd;
@@ -200,17 +195,7 @@ export class ResultCardShellLogic extends Logic<
       return;
     }
 
-    const nextState = { ...previousState, ...nextUpdates };
     this.setState(nextUpdates);
-
-    if (
-      previousState.isMobileActionSheetOpen !==
-      nextState.isMobileActionSheetOpen
-    ) {
-      this.mobileActionSheetOpenedAt = nextState.isMobileActionSheetOpen
-        ? Date.now()
-        : 0;
-    }
   }
 
   private clearTransientTimeouts() {

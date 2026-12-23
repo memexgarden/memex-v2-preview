@@ -1,6 +1,5 @@
 import type {
   CardMouseEvent as MouseEvent,
-  CardPointerEvent as PointerEvent,
   CardTouchEvent as TouchEvent,
 } from "./shell-event-types";
 import {
@@ -13,15 +12,9 @@ import type { ResultCardElements } from "./result-card-elements";
 import type { ResultCardPreloads } from "./result-card-preloads";
 import type { ResultCardClickSuppression } from "./result-card-click-suppression";
 
-const MOBILE_ACTION_SHEET_DISMISS_ARM_DELAY_MS = 180;
-
 export interface ResultCardOverlaysContext extends Pick<
   ResultCardCore,
-  | "commitState"
-  | "getInputs"
-  | "getMobileActionSheetOpenedAt"
-  | "getState"
-  | "setState"
+  "commitState" | "getInputs" | "getState" | "setState"
 > {
   readonly elements: Pick<ResultCardElements, "actionMenuTriggerRef">;
   readonly preloads: Pick<ResultCardPreloads, "reportInteractivePreloadError">;
@@ -125,36 +118,18 @@ export function createResultCardOverlays(ctx: ResultCardOverlaysContext) {
     });
   };
 
-  const handleMobileSheetBackdropPress = (
-    event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>,
-  ) => {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
-
+  /**
+   * The sheet is a React child of the card, so a press beside its panel also
+   * reaches the card. That press closes the sheet, which can be gone before
+   * the finger lifts, so its click must not act on the card.
+   */
+  const handleMobileSheetBackdropPointerDown = (target: Element | null) => {
     if (
-      Date.now() - ctx.getMobileActionSheetOpenedAt() <
-      MOBILE_ACTION_SHEET_DISMISS_ARM_DELAY_MS
+      ctx.getState().isMobileActionSheetOpen &&
+      target?.closest('[data-memex-overlay="true"]') == null
     ) {
-      return;
+      ctx.suppression.armUnderlyingClickSuppression();
     }
-
-    ctx.suppression.armUnderlyingClickSuppression();
-    closeMobileActionSheet();
-  };
-
-  const handleMobileSheetBackdropPointerDown = (
-    event: PointerEvent<HTMLDivElement>,
-  ) => {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-
-    event.preventDefault();
-    event.stopPropagation();
   };
 
   const handleMobileSheetTouchStart = (event: TouchEvent<HTMLDivElement>) => {
@@ -191,7 +166,6 @@ export function createResultCardOverlays(ctx: ResultCardOverlaysContext) {
     openActionMenu,
     closeMobileActionSheet,
     openMobileActionSheet,
-    handleMobileSheetBackdropPress,
     handleMobileSheetBackdropPointerDown,
     handleMobileSheetTouchStart,
     handleMobileSheetTouchMove,
