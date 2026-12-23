@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Notice } from "obsidian";
 import { describe, expect, it, vi } from "vitest";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { ObsidianSidebarBridgeService } from "@/features/obsidian/services/obsidian-sidebar-bridge-service";
@@ -355,6 +356,41 @@ describe("ObsidianSidebarSurfaceLogic", () => {
     await logic.cleanup();
     await runtime.dispose();
   });
+
+  it.each([
+    { hasAuthSession: false, reports: 0 },
+    { hasAuthSession: true, reports: 1 },
+  ])(
+    "reports a failed session read $reports times when hasAuthSession is $hasAuthSession",
+    async ({ hasAuthSession, reports }) => {
+      const { runtime, setGlobalState } = createFakeRuntime({
+        refreshIdToken: async () => {
+          throw new Error("No user logged in");
+        },
+      });
+      setGlobalState({ hasAuthSession });
+      const report = vi
+        .spyOn(runtime, "reportSidebarError")
+        .mockImplementation((_error, context) => new Notice(context));
+      const logic = new ObsidianSidebarSurfaceLogic({
+        runtime,
+        initialInputs: { startLoginFlow: vi.fn(), openExternalUrl: vi.fn() },
+      });
+      await logic.initialize();
+      const { posted, dispatchReady } = attachIframe(logic);
+      dispatchReady();
+      await vi.waitFor(() =>
+        expect(posted.map(({ message }) => message.type)).toEqual([
+          "memex:host:init",
+          "memex:host:auth-session",
+        ]),
+      );
+      expect(posted[1].message).toMatchObject({ session: null });
+      expect(report).toHaveBeenCalledTimes(reports);
+      await logic.cleanup();
+      await runtime.dispose();
+    },
+  );
 
   it("drops a pending session when the iframe reloads", async () => {
     const gate = createDeferred<AuthSessionPayload | null>();

@@ -316,7 +316,11 @@ export class ObsidianRuntime {
         catch: (error) => error,
       }).pipe(
         Effect.catch((error) => {
-          if (!signal?.aborted)
+          // The read also rejects for a signed-out person, which is no failure.
+          if (
+            !signal?.aborted &&
+            context.globalLogic.state.hasAuthSession === true
+          )
             this.reportSidebarError(
               error,
               "Memex could not refresh the sidebar session.",
