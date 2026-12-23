@@ -9,7 +9,7 @@ import type { BillingCatalogConfig } from "../../entitlements/types";
 export function createCheckoutWorkflow(deps: {
   storage: BackendLogicProps<"entitlements", "stripe">["storage"];
   services: BackendLogicProps<"entitlements", "stripe">["services"];
-  users: Pick<UsersAccountLogic, "getUser" | "getEntitlement">;
+  users: Pick<UsersAccountLogic, "getUserEffect" | "getEntitlement">;
   catalog: BillingCatalogConfig;
   webAppOrigin: string;
 }): EntitlementsFunctionWorkflowDeps["checkoutWorkflow"] {

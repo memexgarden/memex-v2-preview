@@ -4,7 +4,7 @@
 
 1. Write the brief from the template below. The subagent knows only the brief.
 2. Paste the gate of each work type that the task touches from
-   [the core guide](../../../.agents/core/AGENTS.md), word for word. Never paraphrase or shorten a gate.
+   [its guide](../../../.agents/memex/AGENTS.md#guides-by-type-of-work), word for word. Never paraphrase or shorten a gate.
 3. Never weaken a rule. Do not add "or similar", "or exactly their classes",
    "where possible", "if practical" or any other way out.
 4. Tell the subagent to open the root `AGENTS.md` and the leaf document of its
@@ -29,7 +29,7 @@ Acceptance criteria:
 Scope: <files or folders>. Out of scope: <what not to touch>.
 Known facts and ruled-out approaches: <facts, with paths>
 
-Gate (verbatim from .agents/core/AGENTS.md; binding as written):
+Gate (verbatim from the guide of the work type; binding as written):
 <paste the gate of each work type>
 
 If a gate rule blocks the task, stop and report the conflict. Do not work

@@ -11,6 +11,8 @@
       "scripts/deploy/",
       "scripts/dev/local-web-origin.mjs",
       "scripts/edge-functions/",
+      "testing/e2e/pglite/database-services.sql",
+      "testing/e2e/pglite/database.ts",
       "testing/e2e/scripts/"
     ],
     "browser": [

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   MemexExtensionCommand,
   MemexExtensionCommandResponse,
@@ -93,6 +94,14 @@ export interface ContentChangesRealtimeServiceInterface {
   start(params: {
     userId: string;
     onUpdate(update: ContentChangesRealtimeUpdate): void;
+    runSubscriptionTask(
+      work: Effect.Effect<void, unknown>,
+      onFailure: (error: unknown) => void,
+    ): () => void;
+    onLeave(
+      work: Effect.Effect<void, unknown>,
+      onFailure: (error: unknown) => void,
+    ): void;
   }): void;
   stop(): void;
 }

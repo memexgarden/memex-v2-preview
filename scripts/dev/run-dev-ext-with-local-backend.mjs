@@ -6,6 +6,7 @@ import process from "node:process";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { localDevelopmentEnvironment } from "../../server/launcher/config.mjs";
+import { createDevProcessLifecycle } from "./dev-process-lifecycle.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../..");
@@ -140,7 +141,13 @@ async function waitForLocalBackendServices(localEnvironment) {
   throw new Error("local Memex backend services did not become ready");
 }
 
-function spawnManagedProcess(command, args, label, env = process.env) {
+function spawnManagedProcess(
+  lifecycle,
+  command,
+  args,
+  label,
+  env = process.env,
+) {
   const child = spawn(command, args, {
     cwd: repoRoot,
     stdio: "inherit",
@@ -148,6 +155,7 @@ function spawnManagedProcess(command, args, label, env = process.env) {
     detached: true,
     env,
   });
+  lifecycle.trackChild(child);
 
   child.on("exit", (code, signal) => {
     if (signal || code === 0) {
@@ -160,34 +168,14 @@ function spawnManagedProcess(command, args, label, env = process.env) {
   return child;
 }
 
-function terminateManagedProcess(child, signal) {
-  if (!child.pid || child.killed) {
-    return;
-  }
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    try {
-      child.kill(signal);
-    } catch {
-      // ignore
-    }
-  }
-}
-
-function terminateManagedProcesses(children, signal) {
-  for (const child of children) {
-    terminateManagedProcess(child, signal);
-  }
-}
-
-async function cleanupManagedProcesses(children) {
-  terminateManagedProcesses(children, "SIGTERM");
+async function cleanupManagedProcesses(lifecycle) {
+  lifecycle.terminateAll("SIGTERM");
   await setTimeout(1000);
-  terminateManagedProcesses(children, "SIGKILL");
+  lifecycle.terminateAll("SIGKILL");
+  lifecycle.disarm();
 }
 
-async function ensureLocalBackendProcesses(managedChildren) {
+async function ensureLocalBackendProcesses(lifecycle) {
   await runCommandToCompletion(
     "pnpm",
     ["--filter", "server", "run", "serve"],
@@ -200,65 +188,67 @@ async function ensureLocalBackendProcesses(managedChildren) {
     process.env.MEMEX_LAUNCHER_ISOLATED_ENV === "true" ||
     !hasProcess(processCommands, "scripts/dev/watch-prepare-functions.mjs")
   ) {
-    managedChildren.push(
-      spawnManagedProcess(
-        "pnpm",
-        ["--filter", "server", "run", "dev:watch"],
-        "local backend watchers",
-      ),
+    spawnManagedProcess(
+      lifecycle,
+      "pnpm",
+      ["--filter", "server", "run", "dev:watch"],
+      "local backend watchers",
     );
   }
   await waitForLocalBackendServices(localEnvironment);
 }
 
 async function main() {
-  const managedChildren = [];
   let isCleaningUp = false;
 
-  const cleanup = () => {
+  function cleanup() {
     if (isCleaningUp) {
       return;
     }
     isCleaningUp = true;
-    terminateManagedProcesses(managedChildren, "SIGTERM");
+    lifecycle.terminateAll("SIGTERM");
     globalThis
       .setTimeout(() => {
-        terminateManagedProcesses(managedChildren, "SIGKILL");
+        lifecycle.terminateAll("SIGKILL");
+        lifecycle.disarm();
         process.exit(0);
       }, 1000)
       .unref();
-  };
+  }
+
+  const lifecycle = createDevProcessLifecycle({
+    label: "dev:ext:local-backend",
+    onCleanup: cleanup,
+  });
 
   process.on("SIGINT", cleanup);
   process.on("SIGTERM", cleanup);
   process.on("SIGHUP", cleanup);
 
   process.on("exit", () => {
-    for (const child of managedChildren) {
-      terminateManagedProcess(child, "SIGTERM");
-    }
+    lifecycle.terminateAll("SIGTERM");
   });
 
   try {
     const publicOrigin = getAppPublicOrigin();
 
     if (isLocalPublicOrigin(publicOrigin)) {
-      await ensureLocalBackendProcesses(managedChildren);
+      await ensureLocalBackendProcesses(lifecycle);
       if (isCleaningUp) return;
       if (!(await isPortListening(gatewayPort))) {
-        managedChildren.push(
-          spawnManagedProcess(
-            process.execPath,
-            ["scripts/dev/run-dev-viewer-proxy.mjs"],
-            "local Memex gateway",
-          ),
+        spawnManagedProcess(
+          lifecycle,
+          process.execPath,
+          ["scripts/dev/run-dev-viewer-proxy.mjs"],
+          "local Memex gateway",
         );
         await waitForPort(gatewayPort, "127.0.0.1", "local Memex gateway");
       }
     }
 
     if (isCleaningUp) return;
-    const extensionDev = spawnManagedProcess(
+    spawnManagedProcess(
+      lifecycle,
       "pnpm",
       ["--filter", "client", "run", "dev:with-options"],
       "app dev",
@@ -267,9 +257,8 @@ async function main() {
         VITE_MEMEX_PUBLIC_ORIGIN: publicOrigin,
       },
     );
-    managedChildren.push(extensionDev);
   } catch (error) {
-    await cleanupManagedProcesses(managedChildren);
+    await cleanupManagedProcesses(lifecycle);
     process.stderr.write(
       `[dev] ${error instanceof Error ? error.message : String(error)}\n`,
     );

@@ -1,3 +1,5 @@
+import { Cause, Effect, Exit, Fiber, Result } from "effect";
+import { tryAsync } from "@/features/global-ui-state/ui/content-script-save-helpers";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import {
@@ -65,7 +67,28 @@ export async function main(options: ContentScriptMainOptions) {
   ) {
     return;
   }
-  const startup = runContentScriptMain(options);
+  if (typeof global["__memex_cleanup"] === "function") {
+    try {
+      global["__memex_cleanup"]();
+    } catch (error) {
+      logger.error("Failed to run previous memex cleanup", { error });
+    }
+    delete global["__memex_content_script_running"];
+  }
+
+  const controller = new AbortController();
+  const cancelStartup = () => {
+    if (global["__memex_cleanup"] === cancelStartup) controller.abort();
+  };
+  global["__memex_cleanup"] = cancelStartup;
+  const startup = Effect.runPromiseExit(
+    Effect.gen(() => runContentScriptMain(options, controller)),
+    { signal: controller.signal },
+  ).then((exit) => {
+    if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+      throw Cause.squash(exit.cause);
+    }
+  });
   global["__memex_content_script_main_in_flight"] = startup;
   try {
     await startup;
@@ -83,27 +106,24 @@ export async function main(options: ContentScriptMainOptions) {
     }
     throw error;
   } finally {
+    if (global["__memex_cleanup"] === cancelStartup)
+      delete global["__memex_cleanup"];
     delete global["__memex_content_script_main_in_flight"];
   }
 }
 
-async function runContentScriptMain(options: ContentScriptMainOptions) {
-  await initializeExtensionBackendProfile();
+function* runContentScriptMain(
+  options: ContentScriptMainOptions,
+  controller: AbortController,
+) {
+  const { signal } = controller;
+  yield* tryAsync(() => initializeExtensionBackendProfile());
   const runtimeConfig = createAppRuntimeConfig();
   // oxlint-disable-next-line typescript/no-explicit-any
   const global = globalThis as any;
   delete global["__memex_content_script_startup_error"];
   if (global["__memex_content_script_running"]) {
     return;
-  }
-
-  if (typeof global["__memex_cleanup"] === "function") {
-    try {
-      global["__memex_cleanup"]();
-    } catch (error) {
-      logger.error("Failed to run previous memex cleanup", { error });
-    }
-    delete global["__memex_content_script_running"];
   }
 
   const shouldRunOnUrl = (url: string): boolean =>
@@ -191,7 +211,6 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   let currentUi: MountedInPageUi | null = null;
   let currentUiVersion: string | null = null;
   let lastFailedUiVersion: string | null = null;
-  let isDisposed = false;
   let reloadChain = Promise.resolve();
   let previousObservedUrl = window.location.href;
   const originalPushState = window.history.pushState.bind(window.history);
@@ -200,10 +219,10 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   const cleanups: (() => void | Promise<void>)[] = [];
   let reportStartupError: ((error: unknown) => void) | undefined;
   const unmountContentScript = (startupError?: unknown) => {
-    if (isDisposed) {
+    if (signal.aborted) {
       return;
     }
-    isDisposed = true;
+    controller.abort();
     if (startupError !== undefined) {
       reportStartupError?.(startupError);
     }
@@ -373,20 +392,19 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     runtimeConfig,
   });
   cleanups.push(() => services.siteLogics.cleanup());
-  await services.siteLogics.initialize();
-  await services.icons.initialize();
-  if (isDisposed) return;
+  yield* tryAsync(() => services.siteLogics.initialize());
+  yield* tryAsync(() => services.icons.initialize());
   const isTutorialPage = isMemexTutorialPage(window.location.href);
 
   if (isTutorialPage) {
-    await startTutorialSession({ bgModules, logger });
+    yield* tryAsync(() => startTutorialSession({ bgModules, logger }));
   }
 
-  const initialThemePreference = await loadStoredThemePreference({
-    settings: bgModules.settings,
+  const initialThemePreference = yield* loadStoredThemePreference({
+    settings: bgModules({ signal }).settings,
     logger,
   });
-  if (isDisposed) return;
+  if (signal.aborted) return;
   const initialTheme = resolveUIThemePreference(initialThemePreference);
 
   globalLogic = new ContentScriptGlobalUILogic({
@@ -399,11 +417,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
       initialTheme,
       initialThemePreference,
       isTutorialDomain: isTutorialPage,
-      unmountContentScript: () => {
-        if (typeof global["__memex_cleanup"] === "function") {
-          global["__memex_cleanup"]();
-        }
-      },
+      unmountContentScript,
     },
   });
   cleanups.push(() => globalLogic.cleanup());
@@ -413,18 +427,18 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     globalLogic,
     services,
     logger,
-    isDisposed: () => isDisposed,
+    isDisposed: () => signal.aborted,
     addCleanup: (cleanup: () => void | Promise<void>) => {
       cleanups.push(cleanup);
     },
   };
-  await setupTwitterInteractions(socialInteractions);
-  if (isDisposed) return;
+  yield* tryAsync(() => setupTwitterInteractions(socialInteractions));
+  if (signal.aborted) return;
   services.tiktok?.attachEvents(globalLogic.events);
   services.facebook.attachEvents(globalLogic.events);
   services.youtubeShorts.attachEvents(globalLogic.events);
-  await setupInstagramInteractions(socialInteractions);
-  if (isDisposed) return;
+  yield* tryAsync(() => setupInstagramInteractions(socialInteractions));
+  if (signal.aborted) return;
   services.xVideoSummary?.attachEvents(globalLogic.events, {
     getUserId: () => globalLogic.state.user?.id,
     getHighlightColor: () =>
@@ -436,9 +450,9 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
   services.linkedin?.attachEvents(globalLogic.events);
 
   globalLogic.setDocumentTitle(document.title);
-  const globalInitialization = globalLogic.initialize().then(
-    () => ({ status: "success" as const }),
-    (error: unknown) => ({ status: "error" as const, error }),
+  const globalInitialization = yield* Effect.forkChild(
+    tryAsync(() => globalLogic.initialize()),
+    { startImmediately: true },
   );
 
   const inPageUiMount = createMount({
@@ -478,10 +492,10 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     if (previousUi) {
       await previousUi.dispose();
     }
-    if (isDisposed) return;
+    if (signal.aborted) return;
 
     const nextUi = await options.mountUi(mountContext);
-    if (isDisposed) {
+    if (signal.aborted) {
       await nextUi.dispose();
       return;
     }
@@ -500,7 +514,7 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
     };
 
     reloadChain = reloadChain.then(async () => {
-      if (isDisposed) {
+      if (signal.aborted) {
         return;
       }
 
@@ -534,45 +548,42 @@ async function runContentScriptMain(options: ContentScriptMainOptions) {
 
   globalLogic.attachShadowRoot(inPageUiMount.shadow);
 
-  try {
-    await mountUi();
-  } catch (error) {
+  const mounted = yield* Effect.result(tryAsync(mountUi));
+  if (Result.isFailure(mounted)) {
     if (!options.tolerateInitialUiMountFailure) {
-      throw error;
+      return yield* Effect.fail(mounted.failure);
     }
-
-    emitUiReloadError(error);
+    emitUiReloadError(mounted.failure);
   }
 
-  if (isDisposed) return;
+  if (signal.aborted) return;
   void checkAndShowPermissionRequest(
     globalLogic,
     services.localStorage,
-    () => isDisposed,
+    () => signal.aborted,
   ).catch((error) => {
     logger.error("Failed to load permission request state", { error });
   });
 
-  const globalInitializationResult = await globalInitialization;
-  if (isDisposed) return;
-  if (globalInitializationResult.status === "error") {
-    throw globalInitializationResult.error;
-  }
+  yield* Fiber.join(globalInitialization);
+  if (signal.aborted) return;
   cleanups.push(() => siteTools.unmount());
   siteTools.mount();
 
   if (isReadAmazonPage()) {
-    await setupKindleImportInContentScript({
-      globalLogic,
-      runtimeConfig,
-      webExtension: services.webExtension,
-      kindleImport: bgModules.kindleImport,
-      isDisposed: () => isDisposed,
-      addCleanup: (cleanup) => {
-        cleanups.push(cleanup);
-      },
-    });
-    if (isDisposed) return;
+    yield* tryAsync(() =>
+      setupKindleImportInContentScript({
+        globalLogic,
+        runtimeConfig,
+        webExtension: services.webExtension,
+        kindleImport: bgModules.kindleImport,
+        isDisposed: () => signal.aborted,
+        addCleanup: (cleanup) => {
+          cleanups.push(cleanup);
+        },
+      }),
+    );
+    if (signal.aborted) return;
   }
 
   if (options.setupHotReload != null) {

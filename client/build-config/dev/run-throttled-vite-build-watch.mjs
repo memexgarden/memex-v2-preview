@@ -31,6 +31,7 @@ import {
   isExtensionDevBuildTarget,
   resetExtensionDevTargetOutDir,
 } from "../../touchpoints/extension/scripts/extension-dev-build-output.mjs";
+import { createDevProcessLifecycle } from "../../../scripts/dev/dev-process-lifecycle.mjs";
 
 const __dirname = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const rootDir = resolve(__dirname, "..");
@@ -523,6 +524,10 @@ let isCleaningUp = false;
 let nextBuildRequestId = 0;
 let pendingBuildRequest = null;
 const watchers = [];
+const lifecycle = createDevProcessLifecycle({
+  label: `vite:${target}`,
+  onCleanup: cleanup,
+});
 
 function clearQueuedBuildTimer() {
   if (buildTimer) {
@@ -557,6 +562,7 @@ async function runBuild(request) {
     ["build", "--mode", mode, ...getViteConfigArgs(target), ...viteArgs],
     {
       cwd: __dirname,
+      detached: true,
       env: {
         ...process.env,
         BUILD_TARGET: target,
@@ -568,6 +574,7 @@ async function runBuild(request) {
       stdio: "inherit",
     },
   );
+  lifecycle.trackChild(currentBuild);
 
   currentBuild.on("exit", async (code, signal) => {
     currentBuild = null;
@@ -699,9 +706,21 @@ function cleanup() {
   for (const watcher of watchers) {
     watcher.close();
   }
-  if (currentBuild?.pid) {
-    currentBuild.kill("SIGTERM");
+  const activeBuild = currentBuild;
+  if (
+    activeBuild?.pid &&
+    activeBuild.exitCode === null &&
+    activeBuild.signalCode === null
+  ) {
+    lifecycle.terminateAll("SIGTERM");
+    setTimeout(() => {
+      lifecycle.terminateAll("SIGKILL");
+      lifecycle.disarm();
+      process.exit(0);
+    }, 1000).unref();
+    return;
   }
+  lifecycle.disarm();
   process.exit(0);
 }
 

@@ -35,6 +35,7 @@ import type {
 import { requireUserId } from "@app/common/features/core/database/database-helpers";
 import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import { getTwitterHandleFromPublicProfileMetadata } from "@app/common/features/core/utils/settings/public-profile-metadata";
+import { createUserProfileReads } from "./user-profile-reads-storage";
 import { loadCurrentUserBootBundle } from "./current-user-boot-storage";
 import {
   readCurrentUserMemexHandle,
@@ -69,9 +70,11 @@ type RpcClient<Data> = {
 };
 
 export class UsersStorage {
-  private readonly userByIdCache = new Map<string, Promise<UserDoc | null>>();
+  private readonly profiles;
 
-  constructor(private readonly deps: CommonStorageModuleDeps) {}
+  constructor(private readonly deps: CommonStorageModuleDeps) {
+    this.profiles = createUserProfileReads(deps.storage);
+  }
 
   getCurrentUserBootBundle() {
     return loadCurrentUserBootBundle({
@@ -82,12 +85,7 @@ export class UsersStorage {
   }
 
   clearUserCache(userId?: string): void {
-    if (userId) {
-      this.userByIdCache.delete(userId);
-      return;
-    }
-
-    this.userByIdCache.clear();
+    this.profiles.clear(userId);
   }
 
   private canUseRpc(): boolean {
@@ -407,46 +405,12 @@ export class UsersStorage {
     return mapRowsToUserDoc(data, publicProfile);
   }
 
-  async getUser(userId: string): Promise<UserDoc | null> {
-    const cachedUser = this.userByIdCache.get(userId);
-    if (cachedUser) {
-      return cachedUser;
-    }
-
-    const userPromise = this.getUserUncached(userId)
-      .then((user) => {
-        if (!user) {
-          this.clearUserCache(userId);
-        }
-        return user;
-      })
-      .catch((error) => {
-        this.clearUserCache(userId);
-        throw error;
-      });
-    this.userByIdCache.set(userId, userPromise);
-    return userPromise;
+  getUserEffect(userId: string) {
+    return this.profiles.readEffect(userId);
   }
 
-  private async getUserUncached(userId: string): Promise<UserDoc | null> {
-    const { data, error } = await this.deps.storage
-      .from("user_profiles")
-      .select("*")
-      .eq("id", userId)
-      .maybeSingle();
-    if (error) {
-      console.error(
-        "Failed to get user from database:",
-        JSON.stringify(error, null, 2),
-      );
-      throw new Error(
-        `Failed to get user: ${error.message || error.code || JSON.stringify(error)}`,
-      );
-    }
-    if (!data) {
-      return null;
-    }
-    return mapRowsToUserDoc(data);
+  getUser(userId: string): Promise<UserDoc | null> {
+    return this.profiles.read(userId);
   }
 
   async getPublicUserProfilesByIds(

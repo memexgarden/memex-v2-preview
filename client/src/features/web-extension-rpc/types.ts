@@ -11,10 +11,23 @@ export interface RpcContext {
  */
 export interface RemoteCall<T> extends Promise<T>, AsyncIterable<T> {}
 
+/**
+ * Use client({ signal, extraRetries }).module.read(...args) or
+ * module({ signal }).read(...args) for any number of business arguments.
+ * Omit optional arguments as usual. An omitted signal keeps the client
+ * default. An explicit undefined clears it. Direct calls still observe the
+ * transport's default context. Only reads should use a caller signal.
+ *
+ * Legacy trailing options accept timeoutMs, tabId or extraRetries, or a real
+ * signal after at least one business argument. A lone { signal } is ambiguous.
+ * Use the client form for that case. Ordinary signal fields (including
+ * undefined) stay in the data. An AbortSignal in data rejects the call.
+ */
 export interface RpcCallOptions {
   /** Set to 0 to wait without an RPC timeout. */
   timeoutMs?: number;
   tabId?: number;
+  /** Retries after non-delivery. Zero sends once. The extension defaults to three. */
   extraRetries?: number;
   /** Local-only cancellation signal; never sent across message boundaries. */
   signal?: AbortSignal;
@@ -66,3 +79,8 @@ export type RpcEvent = {
   event: string;
   args: unknown[];
 };
+
+export interface RpcCancel {
+  type: "RPC_CANCEL";
+  id: string;
+}
