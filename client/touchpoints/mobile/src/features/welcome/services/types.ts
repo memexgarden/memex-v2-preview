@@ -135,7 +135,7 @@ export interface NativeSharedFileServiceInterface {
   readAsDataUrl(
     path: string,
     options?: { timeoutMs?: number },
-  ): Promise<string>;
+  ): Promise<string> & { abort?(): void };
 }
 
 export interface NativeAppLinkServiceInterface {
