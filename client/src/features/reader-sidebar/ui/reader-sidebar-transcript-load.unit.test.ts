@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   REEL_URL,
   TWEET_ENTITY_ID,
@@ -327,6 +327,33 @@ describe("ReaderSidebarLogic post video transcript", () => {
     expect(sidebar.logic.state.error).toBe("The video could not be downloaded");
     expect(sidebar.logic.state.transcription).toBeNull();
   });
+
+  it.each([
+    { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+    { type: "social-video-transcript", sourceUrl: REEL_URL },
+  ] as const)(
+    "shows and reports a failed search for the video of a $type",
+    async (readerContent) => {
+      const sidebar = createReaderSidebar({ readerContent });
+      const search = vi
+        .spyOn(document, "querySelectorAll")
+        .mockImplementation(() => {
+          throw new Error("The page could not be read");
+        });
+      onTestFinished(() => search.mockRestore());
+
+      await sidebar.logic.initialize();
+
+      expect(sidebar.logic.state.showTranscript).toBe("error");
+      expect(sidebar.logic.state.error).toBe("The page could not be read");
+      expect(sidebar.capturedErrors).toMatchObject([
+        {
+          type: "captureError",
+          options: { context: "reader-sidebar:find-post-video" },
+        },
+      ]);
+    },
+  );
 
   it("shows a failed post save in the panel and reports it", async () => {
     const sidebar = createReaderSidebar({

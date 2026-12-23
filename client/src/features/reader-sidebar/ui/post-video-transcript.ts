@@ -129,6 +129,30 @@ export function showPostVideoTranscriptEffect(
   });
 }
 
+/** Reads the page of another site, so a failed search is reported and shown. */
+function selectPageVideoEffect(
+  deps: PostVideoContentTranscriptDeps,
+  findVideo: () => HTMLVideoElement | null,
+): Effect.Effect<void, unknown> {
+  return Effect.try({
+    try: () => deps.setActivePageVideoElement(findVideo()),
+    catch: (error) => error,
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        deps.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "reader-sidebar:find-post-video",
+            errorClass: "red",
+          },
+        });
+      }),
+    ),
+  );
+}
+
 function loadTwitterVideoTranscriptEffect(
   deps: PostVideoContentTranscriptDeps,
   content: Extract<ReaderSidebarContent, { type: "twitter-video-transcript" }>,
@@ -138,16 +162,9 @@ function loadTwitterVideoTranscriptEffect(
     return Effect.fail(new Error("Could not identify this post"));
   }
   return Effect.gen(function* () {
-    yield* Effect.try({
-      try: () =>
-        deps.setActivePageVideoElement(
-          findCurrentTweetVideoElement({
-            document,
-            pageUrl: content.sourceUrl,
-          }),
-        ),
-      catch: (error) => error,
-    });
+    yield* selectPageVideoEffect(deps, () =>
+      findCurrentTweetVideoElement({ document, pageUrl: content.sourceUrl }),
+    );
 
     const currentEntity = resolveCurrentContentEntity(deps.globalLogic.state);
     if (
@@ -180,16 +197,12 @@ function loadSocialVideoTranscriptEffect(
   content: Extract<ReaderSidebarContent, { type: "social-video-transcript" }>,
 ): Effect.Effect<TranscriptSegment[], unknown> {
   return Effect.gen(function* () {
-    yield* Effect.try({
-      try: () =>
-        deps.setActivePageVideoElement(
-          findCurrentSocialPostVideoElement({
-            document,
-            pageUrl: content.sourceUrl,
-          }),
-        ),
-      catch: (error) => error,
-    });
+    yield* selectPageVideoEffect(deps, () =>
+      findCurrentSocialPostVideoElement({
+        document,
+        pageUrl: content.sourceUrl,
+      }),
+    );
 
     const currentEntity = resolveCurrentContentEntity(deps.globalLogic.state);
     if (
