@@ -24,6 +24,7 @@ import type { SubscriptionCredentialOwner } from "../../subscription-auth/types"
 import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { AiRuntimeConnectionCredential } from "../../provider-state/types";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { ExecutionCoordinator } from "./execution-coordinator";
 import {
   answer,
@@ -245,10 +246,11 @@ async function runScenario<
     credential: "test-key",
     credentialVersion: 1,
   } as AiRuntimeConnectionCredential;
-  const running = coordinator["run"](
-    { execution, session, authority: new AbortController() },
-    async () => undefined,
-    () => undefined,
+  const running = runRuntimeEffect(
+    coordinator["runEffect"](
+      { execution, session, authority: new AbortController() },
+      async () => undefined,
+    ),
   );
   await processStarted;
   await params.whileRunning?.({ coordinator, process, execution, live });
@@ -336,7 +338,9 @@ describe("ExecutionCoordinator", () => {
       turns: [() => undefined],
       whileRunning: async ({ coordinator, process, execution }) => {
         await expect.poll(() => process.turnStarts().length).toBe(1);
-        await coordinator.cancel(execution.userId, execution.id);
+        await runRuntimeEffect(
+          coordinator.cancel(execution.userId, execution.id),
+        );
       },
     });
     expect(statuses.at(-1)?.status).toBe("cancelled");
@@ -348,7 +352,9 @@ describe("ExecutionCoordinator", () => {
       turns: [() => undefined],
       whileRunning: async ({ coordinator, process, execution }) => {
         await expect.poll(() => process.turnStarts().length).toBe(1);
-        await coordinator.cancel(execution.userId, execution.id);
+        await runRuntimeEffect(
+          coordinator.cancel(execution.userId, execution.id),
+        );
         process.releaseTurnResponse();
       },
     });

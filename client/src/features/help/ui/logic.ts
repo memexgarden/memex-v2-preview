@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { UserDoc } from "@app/common/features/users/types";
@@ -10,21 +11,23 @@ export interface HelpPageLogicState {
   user: UserDoc | null;
 }
 
-export interface HelpPageLogicDependencies extends OptionsContextType {}
+type Modules = OptionsContextType["bgModules"];
+export interface HelpPageLogicDependencies extends Partial<
+  Pick<OptionsContextType, "services" | "globalLogic" | "storage">
+> {
+  bgModules: {
+    auth: Pick<Modules["auth"], "getCurrentUser">;
+    errorHandling: {
+      events: Pick<Modules["errorHandling"]["events"], "emitDetached">;
+    };
+  };
+}
 
 export class HelpPageLogic extends Logic<
-  Pick<
-    HelpPageLogicDependencies,
-    "services" | "globalLogic" | "bgModules" | "storage"
-  >,
+  HelpPageLogicDependencies,
   HelpPageLogicState
 > {
-  constructor(
-    deps: Pick<
-      HelpPageLogicDependencies,
-      "services" | "globalLogic" | "bgModules" | "storage"
-    >,
-  ) {
+  constructor(deps: HelpPageLogicDependencies) {
     super({
       deps,
       initialState: {
@@ -36,24 +39,25 @@ export class HelpPageLogic extends Logic<
     });
   }
 
-  protected async onInitialize() {
-    await this.executeTask("load", async () => {
-      try {
-        const user = await this.deps.bgModules.auth.getCurrentUser();
-        if (this.signal.aborted) return;
-        this.setState({ user });
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "help-page:load-user",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      }
-    });
+  protected onInitialize() {
+    const { auth, errorHandling } = this.deps.bgModules;
+    return this.executeTask("load", () =>
+      Effect.tryPromise({
+        try: () => auth.getCurrentUser(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map((user) => this.setState({ user })),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: { context: "help-page:load-user", errorClass: "yellow" },
+            }),
+          ),
+        ),
+      ),
+    );
   }
 
   setIframeLoaded = () => {

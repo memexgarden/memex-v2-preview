@@ -15,7 +15,8 @@
         "@openai/codex": "0.178.0",
         "@qwen-code/qwen-code": "0.21.4",
         "@supabase/supabase-js": "2.93.2",
-        "@xai-official/grok": "1.0.115"
+        "@xai-official/grok": "1.0.115",
+        "effect": "4.2.1"
     },
     "devDependencies": {
         "@types/node": "24.13.1",

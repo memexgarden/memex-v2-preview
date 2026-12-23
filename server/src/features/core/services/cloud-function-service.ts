@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../database/database";
 import type {
   CloudFunctionServiceInterface,
@@ -14,19 +15,24 @@ export class CloudFunctionService implements CloudFunctionServiceInterface {
     },
   ) {}
 
-  async invoke(
+  invoke(
     functionName: string,
     body: unknown,
     options?: { headers?: Record<string, string> },
-  ): Promise<unknown> {
-    const { data, error } = await this.deps.db.functions.invoke(functionName, {
-      body: body as object,
-      headers: options?.headers,
-    });
-    if (error) {
-      throw error;
-    }
-    return data ?? null;
+  ): Effect.Effect<unknown, unknown> {
+    return Effect.tryPromise({
+      try: (signal) =>
+        this.deps.db.functions.invoke(functionName, {
+          body: body as object,
+          headers: options?.headers,
+          signal,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatMap(({ data, error }) =>
+        error ? Effect.fail(error) : Effect.succeed(data ?? null),
+      ),
+    );
   }
 
   async callInternal<Output = unknown>(
