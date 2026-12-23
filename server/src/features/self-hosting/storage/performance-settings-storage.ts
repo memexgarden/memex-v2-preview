@@ -6,7 +6,9 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
+import type { Stats } from "node:fs";
 import path from "node:path";
+import { Effect, Semaphore } from "effect";
 import { z } from "zod";
 import {
   memexPerformanceSettingsDocumentSchema,
@@ -47,16 +49,52 @@ function isEnoent(error: unknown): boolean {
   );
 }
 
-async function writeJsonAtomically(
+function readText(filePath: string): Effect.Effect<string, unknown> {
+  return Effect.tryPromise({
+    try: (signal) => readFile(filePath, { encoding: "utf8", signal }),
+    catch: (error) => error,
+  });
+}
+
+function parseJson<T>(
+  raw: string,
+  parse: (value: unknown) => T,
+): Effect.Effect<T, unknown> {
+  return Effect.try({
+    try: () => parse(JSON.parse(raw)),
+    catch: (error) => error,
+  });
+}
+
+function readStat(filePath: string): Effect.Effect<Stats | null> {
+  return Effect.tryPromise({
+    try: () => stat(filePath),
+    catch: (error) => error,
+  }).pipe(Effect.catch(() => Effect.succeed(null)));
+}
+
+function writeJsonAtomically(
   filePath: string,
   payload: unknown,
-): Promise<void> {
-  await mkdir(path.dirname(filePath), { recursive: true });
-  const temporaryPath = `${filePath}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(payload, null, 2)}\n`, {
-    mode: 0o600,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    yield* Effect.tryPromise({
+      try: () => mkdir(path.dirname(filePath), { recursive: true }),
+      catch: (error) => error,
+    });
+    const temporaryPath = `${filePath}.tmp`;
+    yield* Effect.tryPromise({
+      try: () =>
+        writeFile(temporaryPath, `${JSON.stringify(payload, null, 2)}\n`, {
+          mode: 0o600,
+        }),
+      catch: (error) => error,
+    });
+    yield* Effect.tryPromise({
+      try: () => rename(temporaryPath, filePath),
+      catch: (error) => error,
+    });
   });
-  await rename(temporaryPath, filePath);
 }
 
 function extractRequestIdFromFilename(filename: string): string {
@@ -67,7 +105,7 @@ function extractRequestIdFromFilename(filename: string): string {
 }
 
 export class PerformanceSettingsStorage {
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly writes = Semaphore.makeUnsafe(1);
 
   constructor(
     private readonly deps: {
@@ -76,171 +114,172 @@ export class PerformanceSettingsStorage {
     },
   ) {}
 
-  async readCurrentSettings(): Promise<MemexPerformanceSettingsDocument | null> {
-    try {
-      const raw = await readFile(this.deps.settingsFilePath, "utf8");
-      return memexPerformanceSettingsDocumentSchema.parse(JSON.parse(raw));
-    } catch (error) {
-      if (isEnoent(error)) return null;
-      throw error;
-    }
-  }
-
-  async listOperationEntries(): Promise<string[]> {
-    try {
-      return await readdir(this.deps.operationsDirectory);
-    } catch (error) {
-      if (isEnoent(error)) return [];
-      throw error;
-    }
-  }
-
-  async findPendingFilenames(): Promise<string[]> {
-    const entries = await this.listOperationEntries();
-    return entries
-      .filter(
-        (entry) =>
-          entry.startsWith(PERFORMANCE_REQUEST_PREFIX) &&
-          entry.endsWith(".json"),
-      )
-      .sort();
-  }
-
-  async readPendingRequest(): Promise<MemexPerformancePendingRequest | null> {
-    const pendingFiles = await this.findPendingFilenames();
-    if (pendingFiles.length === 0) return null;
-
-    const filename = pendingFiles[pendingFiles.length - 1];
-    if (!filename) return null;
-
-    const filePath = path.join(this.deps.operationsDirectory, filename);
-    try {
-      const raw = await readFile(filePath, "utf8");
-      const parsed = performanceOperationRequestSchema.parse(JSON.parse(raw));
-      return {
-        requestId: parsed.requestId,
-        requestedAt: parsed.requestedAt,
-        changedSettingIds: parsed.changedSettingIds,
-        restartServices: parsed.restartServices,
-      };
-    } catch (error) {
-      if (isEnoent(error)) return null;
-      const fileStat = await stat(filePath).catch(() => null);
-      return {
-        requestId: extractRequestIdFromFilename(filename),
-        requestedAt: (fileStat?.mtime ?? new Date()).toISOString(),
-        changedSettingIds: [],
-        restartServices: [],
-      };
-    }
-  }
-
-  async readLastResult(): Promise<MemexPerformanceOperationResult | null> {
-    const entries = await this.listOperationEntries();
-    const finishedFiles = entries.filter(
-      (entry) =>
-        entry.startsWith(PERFORMANCE_REQUEST_PREFIX) &&
-        (entry.endsWith(".complete") || entry.endsWith(".failed")),
-    );
-    if (finishedFiles.length === 0) return null;
-
-    const candidates = await Promise.all(
-      finishedFiles.map(async (filename) => {
-        const filePath = path.join(this.deps.operationsDirectory, filename);
-        const fileStat = await stat(filePath).catch(() => null);
-        if (!fileStat) return null;
-
-        const status: "complete" | "failed" = filename.endsWith(".complete")
-          ? "complete"
-          : "failed";
-
-        let requestId = extractRequestIdFromFilename(filename);
-        try {
-          const raw = await readFile(filePath, "utf8");
-          const parsed = performanceOperationRequestSchema.safeParse(
-            JSON.parse(raw),
-          );
-          if (parsed.success) {
-            requestId = parsed.data.requestId;
-          }
-        } catch {
-          // Fall back to filename-derived requestId.
-        }
-
-        let finishedAt = fileStat.mtime.toISOString();
-        let errorMessage: string | undefined;
-
-        if (status === "failed") {
-          const errorFilename = `${filename.slice(0, -".failed".length)}.error`;
-          const errorPath = path.join(
-            this.deps.operationsDirectory,
-            errorFilename,
-          );
-          try {
-            const rawError = await readFile(errorPath, "utf8");
-            const parsedError = operationErrorSchema.safeParse(
-              JSON.parse(rawError),
-            );
-            if (parsedError.success) {
-              if (parsedError.data.failedAt) {
-                finishedAt = parsedError.data.failedAt;
-              }
-              if (parsedError.data.error) {
-                errorMessage = parsedError.data.error;
-              }
-            }
-          } catch {
-            // Companion .error file is optional if the runner failed before writing it.
-          }
-        }
-
-        const parsedFinishedMs = Date.parse(finishedAt);
-        const sortMs = Number.isFinite(parsedFinishedMs)
-          ? parsedFinishedMs
-          : fileStat.mtimeMs;
-
-        const result: MemexPerformanceOperationResult =
-          status === "failed" && errorMessage
-            ? {
-                requestId,
-                status,
-                finishedAt,
-                error: errorMessage,
-              }
-            : {
-                requestId,
-                status,
-                finishedAt,
-              };
-
-        return { sortMs, filename, result };
-      }),
-    );
-
-    const validCandidates = candidates.filter(
-      (candidate): candidate is NonNullable<typeof candidate> =>
-        candidate !== null,
-    );
-    if (validCandidates.length === 0) return null;
-
-    validCandidates.sort((left, right) => {
-      if (right.sortMs !== left.sortMs) return right.sortMs - left.sortMs;
-      return right.filename.localeCompare(left.filename);
+  readCurrentSettings(): Effect.Effect<
+    MemexPerformanceSettingsDocument | null,
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      const raw = yield* readText(this.deps.settingsFilePath).pipe(
+        Effect.catch((error) =>
+          isEnoent(error) ? Effect.succeed(null) : Effect.fail(error),
+        ),
+      );
+      if (raw === null) return null;
+      return yield* parseJson(raw, (value) =>
+        memexPerformanceSettingsDocumentSchema.parse(value),
+      );
     });
-
-    return validCandidates[0]?.result ?? null;
   }
 
-  async enqueueWrite<T>(task: () => Promise<T>): Promise<T> {
-    const resultPromise = this.writeQueue.catch(() => undefined).then(task);
-    this.writeQueue = resultPromise.then(
-      () => undefined,
-      () => undefined,
+  listOperationEntries(): Effect.Effect<string[], unknown> {
+    return Effect.tryPromise({
+      try: () => readdir(this.deps.operationsDirectory),
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) =>
+        isEnoent(error) ? Effect.succeed<string[]>([]) : Effect.fail(error),
+      ),
     );
-    return resultPromise;
   }
 
-  async writeSettingsAndOperation(params: {
+  findPendingFilenames(): Effect.Effect<string[], unknown> {
+    return Effect.map(this.listOperationEntries(), (entries) =>
+      entries
+        .filter(
+          (entry) =>
+            entry.startsWith(PERFORMANCE_REQUEST_PREFIX) &&
+            entry.endsWith(".json"),
+        )
+        .sort(),
+    );
+  }
+
+  readPendingRequest(): Effect.Effect<
+    MemexPerformancePendingRequest | null,
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      const filename = (yield* this.findPendingFilenames()).at(-1);
+      if (!filename) return null;
+
+      const filePath = path.join(this.deps.operationsDirectory, filename);
+      return yield* readText(filePath).pipe(
+        Effect.flatMap((raw) =>
+          parseJson(raw, (value) =>
+            performanceOperationRequestSchema.parse(value),
+          ),
+        ),
+        Effect.map((parsed): MemexPerformancePendingRequest => ({
+          requestId: parsed.requestId,
+          requestedAt: parsed.requestedAt,
+          changedSettingIds: parsed.changedSettingIds,
+          restartServices: parsed.restartServices,
+        })),
+        Effect.catch((error) =>
+          isEnoent(error)
+            ? Effect.succeed(null)
+            : Effect.map(readStat(filePath), (fileStat) => ({
+                requestId: extractRequestIdFromFilename(filename),
+                requestedAt: (fileStat?.mtime ?? new Date()).toISOString(),
+                changedSettingIds: [],
+                restartServices: [],
+              })),
+        ),
+      );
+    });
+  }
+
+  readLastResult(): Effect.Effect<
+    MemexPerformanceOperationResult | null,
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      const entries = yield* this.listOperationEntries();
+      const candidates = yield* Effect.all(
+        entries
+          .filter(
+            (entry) =>
+              entry.startsWith(PERFORMANCE_REQUEST_PREFIX) &&
+              (entry.endsWith(".complete") || entry.endsWith(".failed")),
+          )
+          .map((filename) => this.readFinishedOperation(filename)),
+        { concurrency: "unbounded" },
+      );
+      const [latest] = candidates
+        .filter((candidate) => candidate !== null)
+        .sort((left, right) =>
+          right.sortMs !== left.sortMs
+            ? right.sortMs - left.sortMs
+            : right.filename.localeCompare(left.filename),
+        );
+      return latest?.result ?? null;
+    });
+  }
+
+  private readFinishedOperation(filename: string): Effect.Effect<{
+    sortMs: number;
+    filename: string;
+    result: MemexPerformanceOperationResult;
+  } | null> {
+    return Effect.gen({ self: this }, function* () {
+      const filePath = path.join(this.deps.operationsDirectory, filename);
+      const fileStat = yield* readStat(filePath);
+      if (!fileStat) return null;
+
+      const status: "complete" | "failed" = filename.endsWith(".complete")
+        ? "complete"
+        : "failed";
+      // An unreadable request still has its ID in the filename.
+      const request = yield* this.readOptionalJson(
+        filePath,
+        performanceOperationRequestSchema,
+      );
+      const requestId =
+        request?.requestId ?? extractRequestIdFromFilename(filename);
+      // Companion .error file is optional if the runner failed before writing it.
+      const failure =
+        status === "failed"
+          ? yield* this.readOptionalJson(
+              path.join(
+                this.deps.operationsDirectory,
+                `${filename.slice(0, -".failed".length)}.error`,
+              ),
+              operationErrorSchema,
+            )
+          : null;
+      const finishedAt = failure?.failedAt ?? fileStat.mtime.toISOString();
+      const parsedFinishedMs = Date.parse(finishedAt);
+      return {
+        sortMs: Number.isFinite(parsedFinishedMs)
+          ? parsedFinishedMs
+          : fileStat.mtimeMs,
+        filename,
+        result: {
+          requestId,
+          status,
+          finishedAt,
+          ...(failure?.error ? { error: failure.error } : {}),
+        },
+      };
+    });
+  }
+
+  private readOptionalJson<T>(
+    filePath: string,
+    schema: z.ZodType<T>,
+  ): Effect.Effect<T | null> {
+    return readText(filePath).pipe(
+      Effect.flatMap((raw) => parseJson(raw, (value) => schema.parse(value))),
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  }
+
+  /** Runs one settings change at a time. */
+  enqueueWrite<A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> {
+    return this.writes.withPermit(work);
+  }
+
+  writeSettingsAndOperation(params: {
     settings: MemexPerformanceSettingsDocument;
     operation: {
       requestId: string;
@@ -250,22 +289,24 @@ export class PerformanceSettingsStorage {
       changedSettingIds: string[];
       restartServices: string[];
     };
-  }): Promise<void> {
-    await writeJsonAtomically(this.deps.settingsFilePath, params.settings);
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* writeJsonAtomically(this.deps.settingsFilePath, params.settings);
 
-    const operationPayload: PerformanceOperationRequestDocument = {
-      requestId: params.operation.requestId,
-      operation: "performance",
-      instanceId: params.operation.instanceId,
-      requestedAt: params.operation.requestedAt,
-      values: params.operation.values,
-      changedSettingIds: params.operation.changedSettingIds,
-      restartServices: params.operation.restartServices,
-    };
-    const operationPath = path.join(
-      this.deps.operationsDirectory,
-      `${PERFORMANCE_REQUEST_PREFIX}${params.operation.requestId}.json`,
-    );
-    await writeJsonAtomically(operationPath, operationPayload);
+      const operationPayload: PerformanceOperationRequestDocument = {
+        requestId: params.operation.requestId,
+        operation: "performance",
+        instanceId: params.operation.instanceId,
+        requestedAt: params.operation.requestedAt,
+        values: params.operation.values,
+        changedSettingIds: params.operation.changedSettingIds,
+        restartServices: params.operation.restartServices,
+      };
+      const operationPath = path.join(
+        this.deps.operationsDirectory,
+        `${PERFORMANCE_REQUEST_PREFIX}${params.operation.requestId}.json`,
+      );
+      yield* writeJsonAtomically(operationPath, operationPayload);
+    });
   }
 }
