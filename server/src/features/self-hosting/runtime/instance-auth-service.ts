@@ -225,14 +225,14 @@ export function createInstanceAuthAdminService(
       return providerVerificationStartSchema.parse(await response.json());
     },
 
-    async providerVerificationStatus(id: string) {
+    async providerVerificationStatus(id: string, signal: AbortSignal) {
       const url = authUrl("/admin/setup-provider-verification");
       url.searchParams.set("id", id);
       const response = await fetch(url, {
         headers: serviceHeaders,
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.timeout(10_000),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       });
       if (!response.ok) {
         throw await authFailure(response, "Provider verification");
