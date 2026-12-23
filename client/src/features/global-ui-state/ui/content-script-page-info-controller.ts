@@ -41,6 +41,16 @@ type ContentScriptPageInfoControllerDeps = Pick<
 >;
 
 /**
+ * Runs a read that can take longer than the page load, until the page changes
+ * or the content script stops.
+ */
+function runForPage(read: Effect.Effect<void, unknown>, signal: AbortSignal) {
+  void Effect.runPromise(read, { signal }).catch((error) => {
+    if (!signal.aborted) throw error;
+  });
+}
+
+/**
  * Loads the page info of the current page: a viewer route entity, or a
  * provisional unsaved entity that the saved page status replaces.
  */
@@ -223,9 +233,7 @@ export class ContentScriptPageInfoController {
           ),
           { startImmediately: true },
         );
-        yield* tryAsync(() =>
-          this.deps.services.globalUIBrowser.waitForPageLoad(),
-        );
+        yield* this.deps.services.globalUIBrowser.waitForPageLoad();
         if (signal.aborted || !isCurrent()) return;
         let provisionalContentEntity: CachedContentEntity;
         if (isSharedContentType(contentType)) {
@@ -286,7 +294,6 @@ export class ContentScriptPageInfoController {
         });
 
         const metadataDeps = {
-          signal,
           services: this.deps.services,
           getState: () => this.state,
           setState: (
@@ -294,17 +301,23 @@ export class ContentScriptPageInfoController {
           ) => this.deps.setState(updates),
         };
         if (contentType === "youtube" || contentType === "youtubeShorts") {
-          void hydrateUnsavedYoutubeMetadata(metadataDeps, {
-            contentId: provisionalContentEntity.id,
-            externalId,
-            url,
-            previousTitle: _previousTitle,
-          });
+          runForPage(
+            hydrateUnsavedYoutubeMetadata(metadataDeps, {
+              contentId: provisionalContentEntity.id,
+              externalId,
+              url,
+              previousTitle: _previousTitle,
+            }),
+            signal,
+          );
         } else if (contentType === "twitter") {
-          void hydrateUnsavedTwitterMetadata(metadataDeps, {
-            contentId: provisionalContentEntity.id,
-            externalId,
-          });
+          runForPage(
+            hydrateUnsavedTwitterMetadata(metadataDeps, {
+              contentId: provisionalContentEntity.id,
+              externalId,
+            }),
+            signal,
+          );
         }
 
         const contentInfoResult = yield* Fiber.join(contentInfoFiber);
