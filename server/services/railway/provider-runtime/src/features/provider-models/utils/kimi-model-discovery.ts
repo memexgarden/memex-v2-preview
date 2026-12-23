@@ -1,62 +1,57 @@
+import type { Effect } from "effect";
 import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
-import {
-  asString,
-  stopProcess,
-  withProcessTimeout,
-} from "./model-discovery-process";
+import { asString, discoverWithProcess } from "./model-discovery-process";
 import { asRecord, type JsonRecord } from "./provider-model-catalog-helpers";
 import type {
   ProcessExecutor,
   RuntimeProcessHandle,
 } from "../../provider-execution/types";
 
-export async function listKimiSubscriptionModels(params: {
+export function listKimiSubscriptionModels(params: {
   processes: ProcessExecutor;
   command: string;
   nativeHome: string;
   signal?: AbortSignal;
-}): Promise<AiRuntimeModel[]> {
-  const handle = await params.processes.start({
-    command: params.command,
-    signal: params.signal,
-    args: ["acp"],
-    cwd: params.nativeHome,
-    env: {
-      KIMI_CODE_HOME: params.nativeHome,
-      KIMI_DISABLE_TELEMETRY: "1",
-      KIMI_CODE_NO_AUTO_UPDATE: "1",
-    },
-    initialMessages: [
-      {
-        jsonrpc: "2.0",
-        id: "initialize-models",
-        method: "initialize",
-        params: {
-          protocolVersion: 1,
-          clientCapabilities: {},
-          clientInfo: {
-            name: "memex-provider-runtime",
-            version: "0.0.1",
+}): Effect.Effect<AiRuntimeModel[], unknown> {
+  return discoverWithProcess({
+    processes: params.processes,
+    spec: {
+      command: params.command,
+      signal: params.signal,
+      args: ["acp"],
+      cwd: params.nativeHome,
+      env: {
+        KIMI_CODE_HOME: params.nativeHome,
+        KIMI_DISABLE_TELEMETRY: "1",
+        KIMI_CODE_NO_AUTO_UPDATE: "1",
+      },
+      initialMessages: [
+        {
+          jsonrpc: "2.0",
+          id: "initialize-models",
+          method: "initialize",
+          params: {
+            protocolVersion: 1,
+            clientCapabilities: {},
+            clientInfo: {
+              name: "memex-provider-runtime",
+              version: "0.0.1",
+            },
           },
         },
-      },
-    ],
+      ],
+    },
+    read: (handle, signal) => readKimiModels(handle, params.nativeHome, signal),
   });
-  try {
-    return await withProcessTimeout(
-      handle,
-      readKimiModels(handle, params.nativeHome),
-    );
-  } finally {
-    await stopProcess(handle);
-  }
 }
 
 async function readKimiModels(
   handle: RuntimeProcessHandle,
   nativeHome: string,
+  signal: AbortSignal,
 ): Promise<AiRuntimeModel[]> {
   for await (const output of handle.output) {
+    signal.throwIfAborted();
     if (output.channel === "stderr") continue;
     let frame: JsonRecord;
     try {

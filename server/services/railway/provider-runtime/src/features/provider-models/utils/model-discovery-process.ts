@@ -1,4 +1,9 @@
-import type { RuntimeProcessHandle } from "../../provider-execution/types";
+import { Effect } from "effect";
+import type {
+  ProcessExecutor,
+  ProcessLaunchSpec,
+  RuntimeProcessHandle,
+} from "../../provider-execution/types";
 
 export function asString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -13,32 +18,70 @@ export function stripAnsi(value: string): string {
   return value.replace(ANSI_ESCAPE_SEQUENCE, "");
 }
 
-export function modelCatalogSignal(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(20_000);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+const DISCOVERY_TIMEOUT_MS = 20_000;
+
+export function fetchModelCatalog(params: {
+  url: string;
+  headers: Record<string, string>;
+  signal?: AbortSignal;
+  rejection: (response: Response) => string;
+}): Effect.Effect<unknown, unknown> {
+  return Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetch(params.url, {
+        headers: params.headers,
+        signal: params.signal
+          ? AbortSignal.any([params.signal, signal])
+          : signal,
+      });
+      signal.throwIfAborted();
+      if (!response.ok) throw new Error(params.rejection(response));
+      return response.json();
+    },
+    catch: (error) => error,
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: DISCOVERY_TIMEOUT_MS,
+      orElse: () =>
+        Effect.fail(
+          new DOMException(
+            "The operation was aborted due to timeout",
+            "TimeoutError",
+          ),
+        ),
+    }),
+  );
 }
 
-export async function withProcessTimeout<T>(
-  handle: RuntimeProcessHandle,
-  operation: Promise<T>,
-): Promise<T> {
-  let timeout: NodeJS.Timeout | undefined;
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<T>((_resolve, reject) => {
-        timeout = setTimeout(() => {
-          handle.cancel();
-          reject(new Error("Provider model discovery timed out"));
-        }, 20_000);
+export function discoverWithProcess<T>(params: {
+  processes: ProcessExecutor;
+  spec: ProcessLaunchSpec;
+  read: (handle: RuntimeProcessHandle, signal: AbortSignal) => Promise<T>;
+}): Effect.Effect<T, unknown> {
+  return Effect.acquireUseRelease(
+    Effect.tryPromise({
+      try: () => params.processes.start(params.spec),
+      catch: (error) => error,
+    }),
+    (handle) =>
+      Effect.tryPromise({
+        try: (signal) => params.read(handle, signal),
+        catch: (error) => error,
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: DISCOVERY_TIMEOUT_MS,
+          orElse: () =>
+            Effect.fail(new Error("Provider model discovery timed out")),
+        }),
+      ),
+    (handle) =>
+      Effect.promise(() => {
+        handle.cancel();
+        // A failed exit must not replace the discovery result.
+        return handle.wait().then(
+          () => undefined,
+          () => undefined,
+        );
       }),
-    ]);
-  } finally {
-    if (timeout) clearTimeout(timeout);
-  }
-}
-
-export async function stopProcess(handle: RuntimeProcessHandle): Promise<void> {
-  handle.cancel();
-  await handle.wait().catch(() => undefined);
+  );
 }

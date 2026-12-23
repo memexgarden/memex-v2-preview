@@ -1,13 +1,13 @@
+import { Effect } from "effect";
 import type {
   AiRuntimeConnection,
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
 import {
   asString,
-  modelCatalogSignal,
-  stopProcess,
+  fetchModelCatalog,
+  discoverWithProcess,
   stripAnsi,
-  withProcessTimeout,
 } from "./model-discovery-process";
 import { asRecord, type JsonRecord } from "./provider-model-catalog-helpers";
 import type {
@@ -15,75 +15,80 @@ import type {
   RuntimeProcessHandle,
 } from "../../provider-execution/types";
 
-export async function listCodexModels(params: {
+export function listCodexModels(params: {
   processes: ProcessExecutor;
   command: string;
   connection: AiRuntimeConnection;
   credential: string;
   nativeHome: string;
   signal?: AbortSignal;
-}): Promise<AiRuntimeModel[]> {
-  let apiModels: Set<string> | undefined;
-  if (params.connection.authMode === "api_key") {
-    const response = await fetch("https://api.openai.com/v1/models", {
-      headers: { Authorization: `Bearer ${params.credential}` },
-      signal: modelCatalogSignal(params.signal),
-    });
-    if (!response.ok)
-      throw new Error(`OpenAI model catalog returned HTTP ${response.status}`);
-    const choices = asRecord(await response.json()).data;
-    if (!Array.isArray(choices))
-      throw new Error("OpenAI returned an invalid account model catalog");
-    apiModels = new Set(
-      choices.flatMap((entry) => {
-        const id = asString(asRecord(entry).id);
-        return id ? [id] : [];
-      }),
-    );
-  }
-  const handle = await params.processes.start({
-    command: params.command,
-    signal: params.signal,
-    args: ["app-server"],
-    cwd: params.nativeHome,
-    env: { CODEX_HOME: params.nativeHome },
-    secretEnv:
-      params.connection.authMode === "api_key"
-        ? { OPENAI_API_KEY: params.credential }
-        : undefined,
-    initialMessages: [
-      {
-        jsonrpc: "2.0",
-        id: "initialize-model-catalog",
-        method: "initialize",
-        params: {
-          clientInfo: {
-            name: "memex-provider-runtime",
-            version: "0.0.1",
+}): Effect.Effect<AiRuntimeModel[], unknown> {
+  return Effect.gen(function* () {
+    let apiModels: Set<string> | undefined;
+    if (params.connection.authMode === "api_key") {
+      const body = yield* fetchModelCatalog({
+        url: "https://api.openai.com/v1/models",
+        headers: { Authorization: `Bearer ${params.credential}` },
+        signal: params.signal,
+        rejection: (response) =>
+          `OpenAI model catalog returned HTTP ${response.status}`,
+      });
+      const choices = asRecord(body).data;
+      if (!Array.isArray(choices))
+        return yield* Effect.fail(
+          new Error("OpenAI returned an invalid account model catalog"),
+        );
+      apiModels = new Set(
+        choices.flatMap((entry) => {
+          const id = asString(asRecord(entry).id);
+          return id ? [id] : [];
+        }),
+      );
+    }
+    const models = yield* discoverWithProcess({
+      processes: params.processes,
+      spec: {
+        command: params.command,
+        signal: params.signal,
+        args: ["app-server"],
+        cwd: params.nativeHome,
+        env: { CODEX_HOME: params.nativeHome },
+        secretEnv:
+          params.connection.authMode === "api_key"
+            ? { OPENAI_API_KEY: params.credential }
+            : undefined,
+        initialMessages: [
+          {
+            jsonrpc: "2.0",
+            id: "initialize-model-catalog",
+            method: "initialize",
+            params: {
+              clientInfo: {
+                name: "memex-provider-runtime",
+                version: "0.0.1",
+              },
+            },
           },
-        },
+        ],
       },
-    ],
-  });
-
-  try {
-    const models = await withProcessTimeout(handle, readCodexModels(handle));
+      read: readCodexModels,
+    });
     // Subscription availability comes from the authenticated native client.
     return apiModels
       ? models.filter((model) => apiModels.has(model.id))
       : models;
-  } finally {
-    await stopProcess(handle);
-  }
+  });
 }
 
 async function readCodexModels(
   handle: RuntimeProcessHandle,
+  signal: AbortSignal,
 ): Promise<AiRuntimeModel[]> {
   let stderr = "";
   const models: AiRuntimeModel[] = [];
   const cursors = new Set<string>();
   for await (const output of handle.output) {
+    signal.throwIfAborted();
     if (output.channel === "stderr") {
       stderr = `${stderr}\n${stripAnsi(output.line)}`.trim();
       continue;
