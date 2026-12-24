@@ -159,13 +159,15 @@ async function connectClaude() {
     [userId, email],
   );
   const first = credential(Date.now() + 1_000);
-  const { id } = await storage.createConnection({
-    userId,
-    provider: "claude",
-    authMode: "subscription",
-    credential: first.bundle,
-    capabilities: {} as CreateConnectionParams["capabilities"],
-  });
+  const { id } = await runRuntimeEffect(
+    storage.createConnection({
+      userId,
+      provider: "claude",
+      authMode: "subscription",
+      credential: first.bundle,
+      capabilities: {} as CreateConnectionParams["capabilities"],
+    }),
+  );
   const readRow = async () => {
     const [row] = await query<{
       credential_ciphertext: string;
@@ -352,11 +354,13 @@ it("does not recover a token over a newer sign-in", async () => {
     "fetch failed",
   );
   const signIn = credential(Date.now() + 1_000);
-  await storage.saveSubscriptionCredential({
-    ...owner,
-    leaseToken: randomUUID(),
-    credential: signIn.bundle,
-  });
+  await runRuntimeEffect(
+    storage.saveSubscriptionCredential({
+      ...owner,
+      leaseToken: randomUUID(),
+      credential: signIn.bundle,
+    }),
+  );
 
   onSave = (send) => send();
   const next = startRuntime();

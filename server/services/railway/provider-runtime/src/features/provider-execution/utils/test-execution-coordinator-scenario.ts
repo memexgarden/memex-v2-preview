@@ -284,25 +284,20 @@ export function setupCoordinator(
         log.push(describeCall(name, params));
       };
       if (realStorage)
-        return (...args: never[]) => {
+        return (...args: never[]) =>
+          Effect.suspend(() => {
+            record(args);
+            return Reflect.apply(
+              Reflect.get(realStorage, name),
+              realStorage,
+              args,
+            ) as Effect.Effect<unknown, unknown>;
+          });
+      return (...args: never[]) =>
+        attempt(() => {
           record(args);
-          return Reflect.apply(
-            Reflect.get(realStorage, name),
-            realStorage,
-            args,
-          );
-        };
-      const call = async (...args: never[]) => {
-        record(args);
-        return answers[name]?.(...args);
-      };
-      return name === "getExecution" || name === "listEvents"
-        ? (...args: never[]) =>
-            Effect.tryPromise({
-              try: () => call(...args),
-              catch: (error) => error,
-            })
-        : call;
+          return answers[name]?.(...args);
+        });
     },
   });
   const events = new DurableEventPublisher(storage);

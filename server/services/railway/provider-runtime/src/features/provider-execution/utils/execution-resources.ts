@@ -4,9 +4,9 @@ import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
 import type {
   AiRuntimeConnectionCredential,
   AiRuntimeEncryptedConnectionCredential,
+  AiRuntimeStorageInterface,
   NativeStateHomeLease,
   NativeStateHomeManagerInterface,
-  SessionLeaseParams,
 } from "../../provider-state/types";
 import { attempt, cleanUp } from "../../core/utils/attempt";
 import { restoreNativeHomeBundle } from "../../core/utils/native-home-bundle";
@@ -49,11 +49,7 @@ export function createExecutionResources(): ExecutionResources {
 }
 
 export interface ProviderPreparationDeps {
-  storage: {
-    decryptConnectionCredential(
-      stored: AiRuntimeEncryptedConnectionCredential,
-    ): AiRuntimeConnectionCredential;
-  };
+  storage: Pick<AiRuntimeStorageInterface, "decryptConnectionCredential">;
   credentials: Pick<SubscriptionCredentialOwner, "acquire">;
   stateHomes: Pick<NativeStateHomeManagerInterface, "acquire">;
   workspaces: Pick<ExecutionWorkspaceManager, "acquire">;
@@ -197,10 +193,10 @@ export function prepareProvider(
  * failed step is reported, and the later steps still run.
  */
 export function releaseExecutionResources(
-  storage: {
-    releaseSessionLease(params: SessionLeaseParams): Promise<unknown>;
-    revokeMcpTokens(executionId: string): Promise<void>;
-  },
+  storage: Pick<
+    AiRuntimeStorageInterface,
+    "releaseSessionLease" | "revokeMcpTokens"
+  >,
   params: {
     executionId: string;
     sessionId: string;
@@ -221,7 +217,7 @@ export function releaseExecutionResources(
     if (resources.sessionLeased) {
       yield* step(
         "session lease",
-        saveOutcome(() =>
+        saveOutcome(
           storage.releaseSessionLease({
             sessionId: params.sessionId,
             executionId,
@@ -233,9 +229,8 @@ export function releaseExecutionResources(
     if (workspace) yield* step("workspace", workspace.dispose);
     if (nativeHome) yield* step("native home", nativeHome.dispose);
     const revokeTokens = resources.mcpTokenIssued
-      ? Effect.tryPromise({
-          try: () => storage.revokeMcpTokens(executionId),
-          catch: (error) => {
+      ? storage.revokeMcpTokens(executionId).pipe(
+          Effect.mapError((error) => {
             // Report even if closing the lease also fails.
             console.error("Provider MCP token revocation failed", {
               executionId,
@@ -244,8 +239,8 @@ export function releaseExecutionResources(
             return new Error("Provider MCP token revocation failed", {
               cause: error,
             });
-          },
-        })
+          }),
+        )
       : Effect.void;
     const revoked = yield* Effect.exit(revokeTokens);
     yield* attempt(() => resources.subscriptionLease?.close()).pipe(

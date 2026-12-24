@@ -6,15 +6,7 @@ import type {
   AiRuntimeConnection,
 } from "../../core/types";
 import { attempt } from "../../core/utils/attempt";
-import type {
-  ConversationRestartTarget,
-  ConversationTurn,
-  ConversationTurnsParams,
-  CreateExecutionParams,
-  ResolveConversationRestartParams,
-  RestartConversationParams,
-  SessionRequestParams,
-} from "../../provider-state/types";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import {
   assertRestartRequestMatches,
   validateRestartCheckpoint,
@@ -42,28 +34,18 @@ interface AdmittedRun {
   releaseCapacity: () => void;
 }
 
-interface HistoryStorage {
-  listConversationTurns(
-    params: ConversationTurnsParams,
-  ): Promise<ConversationTurn[]>;
-}
-
 /**
  * Replaces a chat from one of its messages. Returns only the execution when an
  * earlier request with the same ID already did this.
  */
 export function admitConversationRestart(
   deps: AdmissionControl & {
-    storage: HistoryStorage & {
-      resolveConversationRestart(
-        params: ResolveConversationRestartParams,
-      ): Promise<ConversationRestartTarget>;
-      restartConversation(params: RestartConversationParams): Promise<{
-        created: boolean;
-        session: AiExecutionSessionBinding;
-        execution: AiExecution;
-      }>;
-    };
+    storage: Pick<
+      AiRuntimeStorageInterface,
+      | "listConversationTurns"
+      | "resolveConversationRestart"
+      | "restartConversation"
+    >;
     stateHomes: Parameters<typeof validateRestartCheckpoint>[0]["stateHomes"];
   },
   params: AdmissionParams & {
@@ -86,15 +68,13 @@ export function admitConversationRestart(
         ),
       );
     }
-    const target = yield* attempt(() =>
-      deps.storage.resolveConversationRestart({
-        userId,
-        connectionId: connection.id,
-        threadId,
-        messageId: restart.messageId,
-        expectedRevision: restart.expectedRevision,
-      }),
-    );
+    const target = yield* deps.storage.resolveConversationRestart({
+      userId,
+      connectionId: connection.id,
+      threadId,
+      messageId: restart.messageId,
+      expectedRevision: restart.expectedRevision,
+    });
     yield* validateRestartCheckpoint({
       target,
       connection,
@@ -103,13 +83,11 @@ export function admitConversationRestart(
     // Without a checkpoint of the earlier turns, as after a move to
     // another provider, the new session gets them as text.
     if (!target.checkpoint) {
-      const conversationHistory = yield* attempt(() =>
-        deps.storage.listConversationTurns({
-          userId,
-          memexThreadId: threadId,
-          beforeMessageId: restart.messageId,
-        }),
-      );
+      const conversationHistory = yield* deps.storage.listConversationTurns({
+        userId,
+        memexThreadId: threadId,
+        beforeMessageId: restart.messageId,
+      });
       if (conversationHistory.length) {
         request.conversationHistory = conversationHistory;
       }
@@ -122,14 +100,12 @@ export function admitConversationRestart(
       try: () => deps.acquireCapacity(),
       catch: (error) => error,
     });
-    const restarted = yield* attempt(() =>
-      deps.storage.restartConversation({
-        userId,
-        connection,
-        request,
-        currentSessionId: target.currentSessionId,
-      }),
-    );
+    const restarted = yield* deps.storage.restartConversation({
+      userId,
+      connection,
+      request,
+      currentSessionId: target.currentSessionId,
+    });
     if (!restarted.created) {
       yield* attempt(() =>
         assertRestartRequestMatches(restarted.execution, request),
@@ -148,16 +124,13 @@ export function admitConversationRestart(
 /** Saves a new execution in the session that its request belongs to. */
 export function admitExecution(
   deps: AdmissionControl & {
-    storage: HistoryStorage & {
-      getThreadSessionConnectionId(
-        userId: string,
-        memexThreadId: string,
-      ): Promise<string | undefined>;
-      resolveSession(
-        params: SessionRequestParams,
-      ): Promise<AiExecutionSessionBinding>;
-      createExecution(params: CreateExecutionParams): Promise<AiExecution>;
-    };
+    storage: Pick<
+      AiRuntimeStorageInterface,
+      | "createExecution"
+      | "getThreadSessionConnectionId"
+      | "listConversationTurns"
+      | "resolveSession"
+    >;
     getSessionRun(sessionId: string): Promise<void> | undefined;
   },
   params: AdmissionParams,
@@ -179,9 +152,8 @@ export function admitExecution(
     ) {
       // A chat that moves to another provider replaces its session
       // there, so the old provider's runs stop first.
-      const threadConnectionId = yield* attempt(() =>
-        deps.storage.getThreadSessionConnectionId(userId, threadId),
-      );
+      const threadConnectionId =
+        yield* deps.storage.getThreadSessionConnectionId(userId, threadId);
       if (threadConnectionId && threadConnectionId !== connection.id) {
         yield* deps.cancelActiveExecutions(userId, threadId);
       }
@@ -190,25 +162,21 @@ export function admitExecution(
       try: () => deps.acquireCapacity(),
       catch: (error) => error,
     });
-    let session = yield* attempt(() =>
-      deps.storage.resolveSession({
-        userId,
-        connection,
-        request,
-      }),
-    );
+    let session = yield* deps.storage.resolveSession({
+      userId,
+      connection,
+      request,
+    });
     const previousRun = deps.getSessionRun(session.id);
     if (previousRun) {
       // The native state and stable workspace must finish saving and
       // cleaning up before another execution reuses this binding.
       yield* attempt(() => previousRun);
-      session = yield* attempt(() =>
-        deps.storage.resolveSession({
-          userId,
-          connection,
-          request,
-        }),
-      );
+      session = yield* deps.storage.resolveSession({
+        userId,
+        connection,
+        request,
+      });
     }
     if (deps.isStopping()) {
       return yield* Effect.fail(new Error("Provider runtime is shutting down"));
@@ -221,30 +189,26 @@ export function admitExecution(
       !session.nativeSessionId &&
       request.metadata?.restartProviderSession !== true
     ) {
-      const conversationHistory = yield* attempt(() =>
-        deps.storage.listConversationTurns({
-          userId,
-          memexThreadId: threadId,
-        }),
-      );
+      const conversationHistory = yield* deps.storage.listConversationTurns({
+        userId,
+        memexThreadId: threadId,
+      });
       if (conversationHistory.length) {
         request.conversationHistory = conversationHistory;
       }
     }
-    const execution = yield* attempt(() =>
-      deps.storage.createExecution({
-        request: {
-          ...request,
-          sessionBindingId: session.id,
-          metadata: {
-            ...request.metadata,
-            conversationRevision: session.conversationRevision ?? 0,
-          },
+    const execution = yield* deps.storage.createExecution({
+      request: {
+        ...request,
+        sessionBindingId: session.id,
+        metadata: {
+          ...request.metadata,
+          conversationRevision: session.conversationRevision ?? 0,
         },
-        connection,
-        session,
-      }),
-    );
+      },
+      connection,
+      session,
+    });
     return { execution, session, previousRun, releaseCapacity };
   });
 }

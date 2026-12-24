@@ -3,10 +3,7 @@ import { combineSignals } from "@app/common/features/core/utils/combine-signals"
 import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "../../core/utils/common-runtime-values";
-import type {
-  AiRuntimeEncryptedConnectionCredential,
-  StartExecutionAttemptParams,
-} from "../../provider-state/types";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import { ExecutionAnswerStream } from "./execution-answer-stream";
 import {
   publishFinalAnswer,
@@ -47,11 +44,8 @@ export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
   storage: ProviderLaunchDeps["storage"] &
     Parameters<typeof saveExecutionCheckpoint>[0] &
     Parameters<typeof saveCompletedChat>[0] &
-    Parameters<typeof releaseExecutionResources>[0] & {
-      startExecutionAttempt(
-        params: StartExecutionAttemptParams,
-      ): Promise<AiRuntimeEncryptedConnectionCredential>;
-    };
+    Parameters<typeof releaseExecutionResources>[0] &
+    Pick<AiRuntimeStorageInterface, "startExecutionAttempt">;
   events: ExecutionEventSink;
   chatIndexing: ChatIndexingServiceInterface;
 }
@@ -143,20 +137,16 @@ export function runExecutionAttempt(
         Effect.gen(function* () {
           if (!chatSaved && !retrying) {
             yield* persistInitialChat;
-            yield* Effect.tryPromise({
-              try: () =>
-                deps.storage.persistChatExecution({
-                  execution: chatExecution,
-                  session,
-                  assistantText,
-                  reasoningText: answer?.reasoningText ?? "",
-                  result: undefined,
-                  committedStateGeneration: session.stateGeneration,
-                  nativeSessionId: turn.nativeSessionId,
-                  persistencePhase: "final",
-                  sourceEffects: getStateChanges(),
-                }),
-              catch: (error) => error,
+            yield* deps.storage.persistChatExecution({
+              execution: chatExecution,
+              session,
+              assistantText,
+              reasoningText: answer?.reasoningText ?? "",
+              result: undefined,
+              committedStateGeneration: session.stateGeneration,
+              nativeSessionId: turn.nativeSessionId,
+              persistencePhase: "final",
+              sourceEffects: getStateChanges(),
             });
             startChatIndexing(deps.chatIndexing, execution, session);
           }
@@ -181,21 +171,19 @@ export function runExecutionAttempt(
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
         });
-        const stored = yield* Effect.tryPromise({
-          try: () =>
-            deps.storage.startExecutionAttempt({
-              userId: execution.userId,
-              connectionId: execution.connectionId,
-              sessionId: session.id,
-              executionId: execution.id,
-              expectedGeneration: session.stateGeneration,
-              leaseToken: resources.leaseToken,
-            }),
-          catch: (error) => error,
-        }).pipe(
-          // The database refuses to start a run that is already cancelled.
-          Effect.tapError(() => Effect.ignore(control.findStop())),
-        );
+        const stored = yield* deps.storage
+          .startExecutionAttempt({
+            userId: execution.userId,
+            connectionId: execution.connectionId,
+            sessionId: session.id,
+            executionId: execution.id,
+            expectedGeneration: session.stateGeneration,
+            leaseToken: resources.leaseToken,
+          })
+          .pipe(
+            // The database refuses to start a run that is already cancelled.
+            Effect.tapError(() => Effect.ignore(control.findStop())),
+          );
         resources.sessionLeased = true;
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
@@ -339,15 +327,11 @@ export function runExecutionAttempt(
           try: () => events.flush(),
           catch: (error) => error,
         });
-        yield* Effect.tryPromise({
-          try: () =>
-            deps.storage.updateExecution({
-              userId: execution.userId,
-              executionId: execution.id,
-              status: "completed",
-              result,
-            }),
-          catch: (error) => error,
+        yield* deps.storage.updateExecution({
+          userId: execution.userId,
+          executionId: execution.id,
+          status: "completed",
+          result,
         });
         latency.record("completed");
       });

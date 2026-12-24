@@ -52,11 +52,13 @@ it("reads the next page of events after the last sequence, also with gaps", asyn
 it("reports a refresh claim that another replica holds", async () => {
   const { storage } = setup({ data: [{ claimed: false }] });
   await expect(
-    storage.claimSubscriptionRefresh({
-      userId: "user-1",
-      connectionId: "connection-1",
-      claimToken: "claim-1",
-    }),
+    runRuntimeEffect(
+      storage.claimSubscriptionRefresh({
+        userId: "user-1",
+        connectionId: "connection-1",
+        claimToken: "claim-1",
+      }),
+    ),
   ).resolves.toMatchObject({ claimed: false });
 });
 
@@ -74,12 +76,14 @@ it("does not reuse an API key connection for a ChatGPT login", async () => {
     },
     { data: connectionRow({ id: "connection-2" }) },
   );
-  const connection = await storage.connectCodexSubscription({
-    userId: "user-1",
-    displayName: "ChatGPT",
-    credential: JSON.stringify({ tokens: { id_token: token } }),
-    capabilities: { provider: "codex" } as never,
-  });
+  const connection = await runRuntimeEffect(
+    storage.connectCodexSubscription({
+      userId: "user-1",
+      displayName: "ChatGPT",
+      credential: JSON.stringify({ tokens: { id_token: token } }),
+      capabilities: { provider: "codex" } as never,
+    }),
+  );
   expect(connection.id).toBe("connection-2");
   expect(requests).toHaveLength(2);
 });
@@ -105,31 +109,33 @@ async function saveAnswer(params: {
     { table: "content_entities", data: [{ metadata: {} }] },
     { table: "rpc/persist_ai_runtime_chat_state", data: true },
   );
-  await storage.persistChatExecution({
-    execution: {
-      id: request.executionId,
-      userId: request.userId,
-      provider: "codex",
-      taskKind: "chat",
-      request,
-      createdAt: "2026-12-08T09:00:00.000Z",
-    } as AiExecution,
-    session: {
-      id: "session-1",
-      memexThreadId: threadId,
-    } as AiExecutionSessionBinding,
-    assistantText: "Accepted.",
-    result: {
-      version: 1,
-      executionId: request.executionId,
-      status: "completed",
-      output: { type: "text", text: "Accepted." },
-      citations: [],
-      artifacts: [],
-    } as unknown as AiExecutionResult,
-    committedStateGeneration: 3,
-    persistencePhase: "final",
-  });
+  await runRuntimeEffect(
+    storage.persistChatExecution({
+      execution: {
+        id: request.executionId,
+        userId: request.userId,
+        provider: "codex",
+        taskKind: "chat",
+        request,
+        createdAt: "2026-12-08T09:00:00.000Z",
+      } as AiExecution,
+      session: {
+        id: "session-1",
+        memexThreadId: threadId,
+      } as AiExecutionSessionBinding,
+      assistantText: "Accepted.",
+      result: {
+        version: 1,
+        executionId: request.executionId,
+        status: "completed",
+        output: { type: "text", text: "Accepted." },
+        citations: [],
+        artifacts: [],
+      } as unknown as AiExecutionResult,
+      committedStateGeneration: 3,
+      persistencePhase: "final",
+    }),
+  );
   const body = (name: string) =>
     bodies[requests.findIndex((entry) => entry.includes(name))];
   return { body, requests };

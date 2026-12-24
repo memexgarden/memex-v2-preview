@@ -28,6 +28,7 @@ import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types"
 import { resolveCatalogModel } from "@app/common/features/core/utils/ai/ai-runtime-model-catalog";
 
 import { AiConnectionUnavailableError } from "../utils/ai-connection-unavailable-error";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 interface TaskSelectionParams {
   userId: string;
   taskKind: AiExecutionRequest["taskKind"];
@@ -66,7 +67,9 @@ export class TaskSelectionLogic extends Logic<
   }
 
   async resolve(params: TaskSelectionParams): Promise<AiRuntimeTaskSelection> {
-    const context = await this.deps.storage.getTaskSelectionContext(params);
+    const context = await runRuntimeEffect(
+      this.deps.storage.getTaskSelectionContext(params),
+    );
     return this.resolveLoaded(params, context);
   }
 
@@ -263,13 +266,15 @@ export class TaskSelectionLogic extends Logic<
           taskPreference?.betaEnabled !== true ||
           savedTaskModel !== (taskPreference?.modelId ?? null))
       ) {
-        await this.deps.storage.putTaskPreference({
-          userId: params.userId,
-          taskKind: params.taskKind,
-          connectionId: null,
-          modelId: savedTaskModel,
-          betaEnabled: true,
-        });
+        await runRuntimeEffect(
+          this.deps.storage.putTaskPreference({
+            userId: params.userId,
+            taskKind: params.taskKind,
+            connectionId: null,
+            modelId: savedTaskModel,
+            betaEnabled: true,
+          }),
+        );
       }
     };
     if (provider && eligible.length === 0) {

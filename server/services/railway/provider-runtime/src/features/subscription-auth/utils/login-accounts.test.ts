@@ -6,6 +6,7 @@ import {
   getLoginSubjects,
   saveLoginContact,
 } from "./login-accounts";
+import { Effect } from "effect";
 
 type Deps = Parameters<typeof connectChatgptLogin>[0] &
   Parameters<typeof connectSubscriptionLogin>[0] & {
@@ -28,15 +29,17 @@ function setup(
     onConnected: (connected: Connection) =>
       calls.push(["connected", connected.id]),
     storage: {
-      listConnections: async () => options.existing ?? [],
-      createConnection: async (params: unknown) => {
-        calls.push(["create", params]);
-        return connection;
-      },
-      connectCodexSubscription: async (params: unknown) => {
-        calls.push(["connectCodex", params]);
-        return connection;
-      },
+      listConnections: () => Effect.succeed(options.existing ?? []),
+      createConnection: (params: unknown) =>
+        Effect.sync(() => {
+          calls.push(["create", params]);
+          return connection;
+        }),
+      connectCodexSubscription: (params: unknown) =>
+        Effect.sync(() => {
+          calls.push(["connectCodex", params]);
+          return connection;
+        }),
     },
     authAdmin: {
       updateUserById: async (userId: string, params: unknown) => {

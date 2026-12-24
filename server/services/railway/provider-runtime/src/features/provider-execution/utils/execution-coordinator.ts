@@ -115,9 +115,8 @@ export class ExecutionCoordinator {
   ): Promise<AiExecution> {
     return this.createForTask(userId, request.taskKind, async () => ({
       request,
-      connection: await this.storage.getConnection(
-        userId,
-        request.connectionId,
+      connection: await runRuntimeEffect(
+        this.storage.getConnection(userId, request.connectionId),
       ),
     }));
   }
@@ -152,10 +151,12 @@ export class ExecutionCoordinator {
       typeof threadId === "string" ? threadId : undefined,
       async () => {
         if (request.conversationRestart) {
-          const existing = await this.storage.getExecutionIfExists(
-            userId,
-            request.executionId,
-            connection.capabilities,
+          const existing = await runRuntimeEffect(
+            this.storage.getExecutionIfExists(
+              userId,
+              request.executionId,
+              connection.capabilities,
+            ),
           );
           if (existing) {
             assertRestartRequestMatches(existing, request);
@@ -395,17 +396,21 @@ export class ExecutionCoordinator {
     if (!active || active.execution.userId !== userId) {
       throw new Error("Active execution not found");
     }
-    await this.storage.decideApproval({
-      executionId,
-      userId,
-      decision,
-    });
-    await this.storage.updateExecution({
-      userId,
-      executionId,
-      status: "running",
-      expectedStatuses: ["waiting_for_approval", "running"],
-    });
+    await runRuntimeEffect(
+      this.storage.decideApproval({
+        executionId,
+        userId,
+        decision,
+      }),
+    );
+    await runRuntimeEffect(
+      this.storage.updateExecution({
+        userId,
+        executionId,
+        status: "running",
+        expectedStatuses: ["waiting_for_approval", "running"],
+      }),
+    );
     await this.events.append({
       execution: active.execution,
       payload: { type: "approval_decided", decision },
@@ -441,19 +446,17 @@ export class ExecutionCoordinator {
       }
       // The run can start here during the read above.
       if (yield* attempt(isOwn)) return this.stop(executionId);
-      yield* attempt(() =>
-        this.storage.updateExecution({
-          userId,
-          executionId,
-          status: "cancelled",
-          error: {
-            code: "cancelled",
-            message: "Execution cancelled",
-            retryable: false,
-          },
-          expectedStatuses: STOPPABLE_STATUSES,
-        }),
-      );
+      yield* this.storage.updateExecution({
+        userId,
+        executionId,
+        status: "cancelled",
+        error: {
+          code: "cancelled",
+          message: "Execution cancelled",
+          retryable: false,
+        },
+        expectedStatuses: STOPPABLE_STATUSES,
+      });
     });
   }
 

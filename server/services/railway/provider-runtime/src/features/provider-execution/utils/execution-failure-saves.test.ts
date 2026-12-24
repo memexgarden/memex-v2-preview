@@ -280,15 +280,16 @@ describe("A run that restores an earlier state", () => {
       ),
     });
     const { storage, userId, request } = scenario;
-    const connection = await storage.getConnection(
-      userId,
-      request.connectionId,
+    const connection = await runRuntimeEffect(
+      storage.getConnection(userId, request.connectionId),
     );
-    const session = await storage.createSession({
-      userId,
-      connection,
-      request,
-    });
+    const session = await runRuntimeEffect(
+      storage.createSession({
+        userId,
+        connection,
+        request,
+      }),
+    );
     await database.query(
       "update public.ai_runtime_sessions set state_bundle_path = 'saved/1', state_generation = 1 where id = $1",
       [session.id],
@@ -341,16 +342,19 @@ describe("Stop from another replica", () => {
   it("ends a run whose replica is gone", async () => {
     const { request, storage, userId, storedExecution } =
       await createStoredRequest(database);
-    const connection = await storage.getConnection(
-      userId,
-      request.connectionId,
+    const connection = await runRuntimeEffect(
+      storage.getConnection(userId, request.connectionId),
     );
-    const session = await storage.createSession({
-      userId,
-      connection,
-      request,
-    });
-    await storage.createExecution({ request, connection, session });
+    const session = await runRuntimeEffect(
+      storage.createSession({
+        userId,
+        connection,
+        request,
+      }),
+    );
+    await runRuntimeEffect(
+      storage.createExecution({ request, connection, session }),
+    );
     const { coordinator } = setupCoordinator({ request, realStorage: storage });
     await runRuntimeEffect(coordinator.cancel(userId, request.executionId));
     expect(await storedExecution()).toMatchObject({

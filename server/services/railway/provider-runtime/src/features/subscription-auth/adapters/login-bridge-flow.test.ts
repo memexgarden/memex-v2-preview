@@ -26,6 +26,7 @@ import { ClaudeIdentityService } from "../services/claude-identity-service";
 import { GrokIdentityService } from "../services/grok-identity-service";
 import { SubscriptionAuthCoordinator } from "../utils/subscription-auth-coordinator";
 import { createLoginBridges } from "./login-bridges";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 type BridgeParams = Parameters<typeof createLoginBridges>[0];
 type LoginName = "chatgpt" | "claude" | "grok";
@@ -388,14 +389,16 @@ it("keeps a renewed ChatGPT token when the contact is saved again", async () => 
     "auth is down",
   );
   const [{ id: connectionId }] = await login.connections();
-  await storage.saveSubscriptionCredential({
-    userId: login.userId,
-    connectionId,
-    leaseToken: randomUUID(),
-    credential: bundle(
-      credentialFile("chatgpt", login.subject, "renewed-token"),
-    ),
-  });
+  await runRuntimeEffect(
+    storage.saveSubscriptionCredential({
+      userId: login.userId,
+      connectionId,
+      leaseToken: randomUUID(),
+      credential: bundle(
+        credentialFile("chatgpt", login.subject, "renewed-token"),
+      ),
+    }),
+  );
 
   await login.bridge.claimForUser(login.userId);
 
@@ -419,7 +422,7 @@ it("keeps a Claude account disconnected when the contact is saved again", async 
     "auth is down",
   );
   const [{ id }] = await login.connections();
-  await storage.revokeConnection(login.userId, id);
+  await runRuntimeEffect(storage.revokeConnection(login.userId, id));
 
   await login.bridge.claimForUser(login.userId);
 

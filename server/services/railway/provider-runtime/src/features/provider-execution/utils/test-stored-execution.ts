@@ -9,6 +9,7 @@ import {
   CODEX_CAPABILITIES,
   toolFreeRequest,
 } from "./test-execution-coordinator-scenario";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 type IsolatedDatabase = Awaited<ReturnType<typeof openIsolatedDatabase>>;
 
@@ -30,15 +31,17 @@ export async function createStoredRequest(
   });
   const userId = await database.createUser();
   const connect = async () => {
-    const connection = await storage.createConnection({
-      userId,
-      provider: "codex",
-      authMode: "api_key",
-      displayName: "Codex",
-      credential: "test-key",
-      capabilities: CODEX_CAPABILITIES,
-      ...options.connection,
-    });
+    const connection = await runRuntimeEffect(
+      storage.createConnection({
+        userId,
+        provider: "codex",
+        authMode: "api_key",
+        displayName: "Codex",
+        credential: "test-key",
+        capabilities: CODEX_CAPABILITIES,
+        ...options.connection,
+      }),
+    );
     return connection.id;
   };
   const threadId = randomUUID();

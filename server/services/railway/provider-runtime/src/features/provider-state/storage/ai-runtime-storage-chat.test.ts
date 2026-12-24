@@ -12,6 +12,7 @@ import {
   testEncryption,
 } from "../utils/test-recorded-database";
 import { AiRuntimeStorage } from "./ai-runtime-storage";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 // A real chat request about one page, and an answer that cites the page.
 const capture = JSON.parse(
@@ -130,13 +131,15 @@ describe("AiRuntimeStorage chat persistence", () => {
       { data: [] },
       { data: true },
     );
-    await storage.persistChatExecution({
-      execution,
-      session,
-      assistantText: "",
-      committedStateGeneration: 2,
-      persistencePhase: "initial",
-    });
+    await runRuntimeEffect(
+      storage.persistChatExecution({
+        execution,
+        session,
+        assistantText: "",
+        committedStateGeneration: 2,
+        persistencePhase: "initial",
+      }),
+    );
     expect(requests).toMatchInlineSnapshot(`
       [
         "GET ai_runtime_sessions?select=id&id=eq.session-1&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&memex_thread_id=eq.20581c5e-2325-4273-9cc1-b65736f03ba7&status=neq.closed",
@@ -252,17 +255,21 @@ describe("AiRuntimeStorage chat persistence", () => {
       { ...thread, table: "content_entities" },
       { data: true },
     );
-    await storage.persistChatExecution({
-      execution,
-      session,
-      assistantText: "Accepted.",
-      reasoningText: "Checked the page.",
-      result,
-      committedStateGeneration: 3,
-      nativeSessionId: "native-1",
-      persistencePhase: "final",
-      sourceEffects: { contentEntityIds: [rootId, "selector-1", "selector-2"] },
-    });
+    await runRuntimeEffect(
+      storage.persistChatExecution({
+        execution,
+        session,
+        assistantText: "Accepted.",
+        reasoningText: "Checked the page.",
+        result,
+        committedStateGeneration: 3,
+        nativeSessionId: "native-1",
+        persistencePhase: "final",
+        sourceEffects: {
+          contentEntityIds: [rootId, "selector-1", "selector-2"],
+        },
+      }),
+    );
     expect(
       requests
         .filter((entry) => !isReferenceRead(entry))
@@ -395,13 +402,15 @@ describe("AiRuntimeStorage chat persistence", () => {
         { ...thread, table: "content_entities" },
         { data: true },
       );
-      await storage.persistChatExecution({
-        execution,
-        session,
-        assistantText: "",
-        committedStateGeneration: 3,
-        persistencePhase: "final",
-      });
+      await runRuntimeEffect(
+        storage.persistChatExecution({
+          execution,
+          session,
+          assistantText: "",
+          committedStateGeneration: 3,
+          persistencePhase: "final",
+        }),
+      );
       return bodies.filter(Array.isArray).flat();
     };
     await expect(links([{ shared_resource_id: "share-1" }])).resolves.toEqual([
@@ -422,7 +431,9 @@ describe("AiRuntimeStorage chat persistence", () => {
       persistencePhase: "final" as const,
     };
     const closed = setup({ data: [] });
-    await closed.storage.persistChatExecution({ ...params, execution });
+    await runRuntimeEffect(
+      closed.storage.persistChatExecution({ ...params, execution }),
+    );
     expect(closed.requests).toMatchInlineSnapshot(`
       [
         "GET ai_runtime_sessions?select=id&id=eq.session-1&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&memex_thread_id=eq.20581c5e-2325-4273-9cc1-b65736f03ba7&status=neq.closed",
@@ -430,20 +441,24 @@ describe("AiRuntimeStorage chat persistence", () => {
     `);
 
     const { storage, requests } = setup();
-    await storage.persistChatExecution({
-      ...params,
-      execution: { ...execution, taskKind: "auto_tagging" },
-    });
-    await storage.persistChatExecution({
-      ...params,
-      execution: {
-        ...execution,
-        request: {
-          ...request,
-          metadata: { ...request.metadata, persistenceOwner: "agent_runner" },
+    await runRuntimeEffect(
+      storage.persistChatExecution({
+        ...params,
+        execution: { ...execution, taskKind: "auto_tagging" },
+      }),
+    );
+    await runRuntimeEffect(
+      storage.persistChatExecution({
+        ...params,
+        execution: {
+          ...execution,
+          request: {
+            ...request,
+            metadata: { ...request.metadata, persistenceOwner: "agent_runner" },
+          },
         },
-      },
-    });
+      }),
+    );
     expect(requests).toEqual([]);
   });
 
@@ -456,7 +471,7 @@ describe("AiRuntimeStorage chat persistence", () => {
       persistencePhase: "final" as const,
     };
     const unsaved = setup(openSession, { data: [] }, { data: false });
-    await unsaved.storage.persistChatExecution(params);
+    await runRuntimeEffect(unsaved.storage.persistChatExecution(params));
     expect(unsaved.requests).toHaveLength(3);
 
     const foreign = setup(
@@ -465,7 +480,9 @@ describe("AiRuntimeStorage chat persistence", () => {
       { data: true },
       { data: [] },
     );
-    await expect(foreign.storage.persistChatExecution(params)).rejects.toThrow(
+    await expect(
+      runRuntimeEffect(foreign.storage.persistChatExecution(params)),
+    ).rejects.toThrow(
       "Provider chat thread is not owned by the execution user",
     );
   });
@@ -499,34 +516,38 @@ describe("AiRuntimeStorage conversation turns", () => {
   it("lists the visible turns up to a message", async () => {
     const { storage, requests } = setup({ data: rows });
     await expect(
-      storage.listConversationTurns({
-        ...params,
-        beforeMessageId: "message-4",
-      }),
+      runRuntimeEffect(
+        storage.listConversationTurns({
+          ...params,
+          beforeMessageId: "message-4",
+        }),
+      ),
     ).resolves.toEqual([
       { role: "user", text: "First question" },
       { role: "assistant", text: "Model text" },
     ]);
     expect(requests).toMatchInlineSnapshot(`
       [
-        "GET chat_thread_messages?select=id,role,content,visibility&thread_id=eq.thread-1&user_id=eq.user-1&role=in.(user,assistant)&is_draft=eq.false&order=created_at.asc,sequence.asc&offset=0&limit=500",
+        "GET chat_thread_messages?select=id,role,content,visibility&thread_id=eq.thread-1&user_id=eq.user-1&role=in.(user,assistant)&is_draft=eq.false&order=created_at.asc,sequence.asc&offset=0&limit=500 (has signal)",
       ]
     `);
   });
 
   it("reads all pages, and fails for a message that is not saved", async () => {
     const { storage, requests } = setup({ data: rows }, { data: [] });
-    await expect(storage.listConversationTurns(params)).resolves.toHaveLength(
-      3,
-    );
+    await expect(
+      runRuntimeEffect(storage.listConversationTurns(params)),
+    ).resolves.toHaveLength(3);
     expect(requests[1]).toContain("offset=4");
 
     const missing = setup({ data: [] });
     await expect(
-      missing.storage.listConversationTurns({
-        ...params,
-        beforeMessageId: "message-9",
-      }),
+      runRuntimeEffect(
+        missing.storage.listConversationTurns({
+          ...params,
+          beforeMessageId: "message-9",
+        }),
+      ),
     ).rejects.toThrow("Conversation restart target is not a saved message");
   });
 });

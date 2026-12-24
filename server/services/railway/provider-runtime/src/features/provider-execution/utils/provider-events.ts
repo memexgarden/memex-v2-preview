@@ -6,7 +6,7 @@ import type {
   AiRuntimeSourcePacket,
 } from "../../core/types";
 import { canonicalizeAiRuntimeReferenceHandlesInValue } from "../../core/utils/common-runtime-values";
-import type { UpdateExecutionParams } from "../../provider-state/types";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { ExecutionAnswerStream } from "./execution-answer-stream";
 import { mergeExecutionStateChanges } from "./execution-coordinator-helpers";
 import type { ExecutionEventWriter } from "./execution-event-writer";
@@ -43,7 +43,7 @@ export interface ProviderEventContext {
   sources: ProviderExecutionSourceRegistry;
   preparedSourceEffects: AiExecutionStateChanges;
   takeTransportFailure(): string | undefined;
-  storage: { updateExecution(params: UpdateExecutionParams): Promise<unknown> };
+  storage: Pick<AiRuntimeStorageInterface, "updateExecution">;
 }
 
 type ToolCallCompleted = Extract<
@@ -128,14 +128,10 @@ function saveWaitingForApproval(
 ): Effect.Effect<void, unknown> {
   const { execution, events, storage } = context;
   return Effect.gen(function* () {
-    yield* Effect.tryPromise({
-      try: () =>
-        storage.updateExecution({
-          userId: execution.userId,
-          executionId: execution.id,
-          status: "waiting_for_approval",
-        }),
-      catch: (error) => error,
+    yield* storage.updateExecution({
+      userId: execution.userId,
+      executionId: execution.id,
+      status: "waiting_for_approval",
     });
     yield* Effect.tryPromise({
       try: () =>

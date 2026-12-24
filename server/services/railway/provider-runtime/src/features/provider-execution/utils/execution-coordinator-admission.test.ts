@@ -172,8 +172,8 @@ describe("ExecutionCoordinator admission", () => {
       [
         "storage.resolveSession",
         "storage.createExecution",
-        "storage.resolveSession",
         "process.start",
+        "storage.resolveSession",
         "home.dispose",
         "storage.resolveSession",
         "storage.createExecution",

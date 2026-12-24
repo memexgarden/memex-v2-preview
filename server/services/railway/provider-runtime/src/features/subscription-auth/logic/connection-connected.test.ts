@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AiRuntimeConnection } from "../../core/types";
 import { ConnectionValidationLogic } from "./connection-validation-logic";
 import { ProviderConnectionsLogic } from "./provider-connections-logic";
+import { Effect } from "effect";
 
 const connected = {
   id: "connection-1",
@@ -19,12 +20,13 @@ describe("a connection that becomes connected", () => {
     const onConnected = vi.fn();
     const logic = new ConnectionValidationLogic({
       storage: {
-        getConnectionCredential: async () => ({
-          connection: { ...connected, status },
-          credential: "key",
-          credentialIv: "iv",
-        }),
-        setConnectionValidation: async () => connected,
+        getConnectionCredential: () =>
+          Effect.succeed({
+            connection: { ...connected, status },
+            credential: "key",
+            credentialIv: "iv",
+          }),
+        setConnectionValidation: () => Effect.succeed(connected),
       },
       validateApiKey: async () => "key",
       onConnected,
@@ -41,12 +43,13 @@ describe("a connection that becomes connected", () => {
     const onConnected = vi.fn();
     const logic = new ConnectionValidationLogic({
       storage: {
-        getConnectionCredential: async () => ({
-          connection: { ...connected, status: "error" },
-          credential: "key",
-          credentialIv: "iv",
-        }),
-        setConnectionValidation: async () => connected,
+        getConnectionCredential: () =>
+          Effect.succeed({
+            connection: { ...connected, status: "error" },
+            credential: "key",
+            credentialIv: "iv",
+          }),
+        setConnectionValidation: () => Effect.succeed(connected),
       },
       validateApiKey: () =>
         Promise.reject(new Error("claude rejected the supplied API key")),
@@ -62,7 +65,7 @@ describe("a connection that becomes connected", () => {
   it("is reported when the user adds an API key", async () => {
     const onConnected = vi.fn();
     const logic = new ProviderConnectionsLogic({
-      storage: { createConnection: async () => connected },
+      storage: { createConnection: () => Effect.succeed(connected) },
       validateApiKey: async () => "key",
       capabilities: () => ({}),
       initializeModels: () => undefined,

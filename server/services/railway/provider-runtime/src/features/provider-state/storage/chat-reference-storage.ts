@@ -1,52 +1,58 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import { filterAuthorizedChatRootIds } from "../utils/reference-authorization";
 import type { ChatRelationshipsParams, ChatSelectorCandidates } from "../types";
 
-export async function finalizeProviderChatRelationships(
+export function finalizeProviderChatRelationships(
   db: SupabaseClient,
   params: ChatRelationshipsParams,
-): Promise<void> {
-  const { data: thread, error: threadError } = await db
-    .from("content_entities")
-    .select("id")
-    .eq("id", params.threadId)
-    .eq("user_id", params.userId)
-    .eq("type", "chatThread")
-    .maybeSingle();
-  if (threadError) throw new Error(threadError.message);
-  if (!thread) {
-    throw new Error("Provider chat thread is not owned by the execution user");
-  }
-  const rootIds = await getAuthorizedProviderChatRootIds(db, params);
-  // Page history uses these links and must not wait for search indexing.
-  if (rootIds.length > 0) {
-    const { error } = await db.from("content_entities_relationships").upsert(
-      rootIds.map((rootId) => ({
-        source_id: params.threadId,
-        target_id: rootId,
-        relationship_type: "reference" as const,
-      })),
-      { onConflict: "source_id,target_id,relationship_type" },
-    );
-    if (error) throw new Error(error.message);
-  }
-  // A passage the user asked about stays the chat's reference: link the
-  // user's own selectors among the run's content.
-  const selectorIds = await getOwnedProviderChatSelectorIds(db, {
-    userId: params.userId,
-    candidateIds: params.candidateRootIds,
+): Effect.Effect<void, unknown> {
+  return attempt(async () => {
+    const { data: thread, error: threadError } = await db
+      .from("content_entities")
+      .select("id")
+      .eq("id", params.threadId)
+      .eq("user_id", params.userId)
+      .eq("type", "chatThread")
+      .maybeSingle();
+    if (threadError) throw new Error(threadError.message);
+    if (!thread) {
+      throw new Error(
+        "Provider chat thread is not owned by the execution user",
+      );
+    }
+    const rootIds = await getAuthorizedProviderChatRootIds(db, params);
+    // Page history uses these links and must not wait for search indexing.
+    if (rootIds.length > 0) {
+      const { error } = await db.from("content_entities_relationships").upsert(
+        rootIds.map((rootId) => ({
+          source_id: params.threadId,
+          target_id: rootId,
+          relationship_type: "reference" as const,
+        })),
+        { onConflict: "source_id,target_id,relationship_type" },
+      );
+      if (error) throw new Error(error.message);
+    }
+    // A passage the user asked about stays the chat's reference: link the
+    // user's own selectors among the run's content.
+    const selectorIds = await getOwnedProviderChatSelectorIds(db, {
+      userId: params.userId,
+      candidateIds: params.candidateRootIds,
+    });
+    if (selectorIds.length > 0) {
+      const { error } = await db.from("content_entities_relationships").upsert(
+        selectorIds.map((selectorId) => ({
+          source_id: params.threadId,
+          target_id: selectorId,
+          relationship_type: "selector" as const,
+        })),
+        { onConflict: "source_id,target_id,relationship_type" },
+      );
+      if (error) throw new Error(error.message);
+    }
   });
-  if (selectorIds.length > 0) {
-    const { error } = await db.from("content_entities_relationships").upsert(
-      selectorIds.map((selectorId) => ({
-        source_id: params.threadId,
-        target_id: selectorId,
-        relationship_type: "selector" as const,
-      })),
-      { onConflict: "source_id,target_id,relationship_type" },
-    );
-    if (error) throw new Error(error.message);
-  }
 }
 
 async function getOwnedProviderChatSelectorIds(

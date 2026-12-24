@@ -59,18 +59,26 @@ async function createStreamHarness(send = database.answer) {
     database,
     { send },
   );
-  const connection = await storage.getConnection(userId, request.connectionId);
-  const session = await storage.createSession({ userId, connection, request });
-  const execution = await storage.createExecution({
-    request,
-    connection,
-    session,
-  });
-  await storage.updateExecution({
-    userId,
-    executionId: execution.id,
-    status: "running",
-  });
+  const connection = await runRuntimeEffect(
+    storage.getConnection(userId, request.connectionId),
+  );
+  const session = await runRuntimeEffect(
+    storage.createSession({ userId, connection, request }),
+  );
+  const execution = await runRuntimeEffect(
+    storage.createExecution({
+      request,
+      connection,
+      session,
+    }),
+  );
+  await runRuntimeEffect(
+    storage.updateExecution({
+      userId,
+      executionId: execution.id,
+      status: "running",
+    }),
+  );
   const eventPublisher = new DurableEventPublisher(storage);
   let activeSubscriptions = 0;
   const originalSubscribe = eventPublisher.subscribe.bind(eventPublisher);

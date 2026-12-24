@@ -7,10 +7,8 @@ import type {
 } from "../../core/types";
 import { attempt } from "../../core/utils/attempt";
 import type {
-  CommitCheckpointParams,
+  AiRuntimeStorageInterface,
   NativeStateCheckpoint,
-  PersistChatExecutionParams,
-  UpdateExecutionParams,
 } from "../../provider-state/types";
 import type { ExecutionAnswerStream } from "./execution-answer-stream";
 import { validateFinalAnswer } from "./execution-citations";
@@ -63,10 +61,10 @@ export function publishFinalAnswer(params: {
 
 /** Saves the native state of the provider, and gives the session back. */
 export function saveExecutionCheckpoint(
-  storage: {
-    updateExecution(params: UpdateExecutionParams): Promise<unknown>;
-    commitCheckpoint(params: CommitCheckpointParams): Promise<unknown>;
-  },
+  storage: Pick<
+    AiRuntimeStorageInterface,
+    "commitCheckpoint" | "updateExecution"
+  >,
   params: {
     execution: AiExecution;
     session: AiExecutionSessionBinding;
@@ -95,13 +93,11 @@ export function saveExecutionCheckpoint(
 
     const checkpointStartedAt = performance.now();
     yield* attempt(() => signal.throwIfAborted());
-    yield* attempt(() =>
-      storage.updateExecution({
-        userId: execution.userId,
-        executionId: execution.id,
-        status: "checkpointing",
-      }),
-    );
+    yield* storage.updateExecution({
+      userId: execution.userId,
+      executionId: execution.id,
+      status: "checkpointing",
+    });
     yield* attempt(() => resources.subscriptionLease?.flush());
     if (params.authenticationRetry)
       yield* attempt(() => resources.subscriptionLease?.confirmValidation());
@@ -123,8 +119,8 @@ export function saveExecutionCheckpoint(
       provider.workspace.path,
     );
     yield* attempt(() => signal.throwIfAborted());
-    yield* attempt(() =>
-      storage.commitCheckpoint({
+    yield* storage
+      .commitCheckpoint({
         sessionId: session.id,
         executionId: execution.id,
         expectedGeneration: session.stateGeneration,
@@ -133,15 +129,15 @@ export function saveExecutionCheckpoint(
         stateBundlePath: checkpoint.objectPath,
         stateBundleChecksum: checkpoint.checksum,
         lastSequence: events.lastSequence,
-      }),
-    ).pipe(
-      Effect.tap(() => {
-        // The database gives the session back together with the checkpoint.
-        resources.sessionLeased = false;
-        return Effect.void;
-      }),
-      Effect.uninterruptible,
-    );
+      })
+      .pipe(
+        Effect.tap(() => {
+          // The database gives the session back together with the checkpoint.
+          resources.sessionLeased = false;
+          return Effect.void;
+        }),
+        Effect.uninterruptible,
+      );
     yield* attempt(() =>
       events.append({
         type: "checkpoint_created",
@@ -160,9 +156,7 @@ export function saveExecutionCheckpoint(
 
 /** Saves the answer in the chat, and returns the result of the execution. */
 export function saveCompletedChat(
-  storage: {
-    persistChatExecution(params: PersistChatExecutionParams): Promise<void>;
-  },
+  storage: Pick<AiRuntimeStorageInterface, "persistChatExecution">,
   params: {
     execution: AiExecution;
     session: AiExecutionSessionBinding;
@@ -188,19 +182,17 @@ export function saveCompletedChat(
       committedStateGeneration: checkpoint.generation,
     };
     const startedAt = performance.now();
-    yield* attempt(() =>
-      storage.persistChatExecution({
-        execution,
-        session: params.session,
-        assistantText: finalAnswer.text,
-        reasoningText: params.reasoningText,
-        result,
-        committedStateGeneration: checkpoint.generation,
-        nativeSessionId,
-        persistencePhase: "final",
-        sourceEffects: params.getStateChanges(),
-      }),
-    );
+    yield* storage.persistChatExecution({
+      execution,
+      session: params.session,
+      assistantText: finalAnswer.text,
+      reasoningText: params.reasoningText,
+      result,
+      committedStateGeneration: checkpoint.generation,
+      nativeSessionId,
+      persistencePhase: "final",
+      sourceEffects: params.getStateChanges(),
+    });
     params.latency.record("rewrite_saved", performance.now() - startedAt);
     return result;
   });

@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { AiExecution, AiExecutionRequest } from "../../core/types";
-import { attempt } from "../../core/utils/attempt";
-import type { IssueMcpTokenParams } from "../../provider-state/types";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { ExecutionResources } from "./execution-resources";
 import { ExecutionMcpProxy } from "./mcp-proxy";
 import type {
@@ -15,7 +14,7 @@ import type {
  */
 export function startMemexGateway(
   deps: {
-    storage: { issueMcpToken(params: IssueMcpTokenParams): Promise<string> };
+    storage: Pick<AiRuntimeStorageInterface, "issueMcpToken">;
     memexMcpUrl: string;
   },
   params: {
@@ -28,12 +27,10 @@ export function startMemexGateway(
   const { execution, resources } = params;
   const grantedScopes = ["api:read", "api:write"];
   return Effect.gen(function* () {
-    const token = yield* attempt(() =>
-      deps.storage.issueMcpToken({
-        execution,
-        scopes: grantedScopes,
-      }),
-    );
+    const token = yield* deps.storage.issueMcpToken({
+      execution,
+      scopes: grantedScopes,
+    });
     resources.mcpTokenIssued = true;
     const mcpProxy = yield* ExecutionMcpProxy.start({
       executionId: execution.id,

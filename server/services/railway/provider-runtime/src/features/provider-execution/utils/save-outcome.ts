@@ -1,5 +1,4 @@
 import { Effect, Schedule } from "effect";
-import { attempt } from "../../core/utils/attempt";
 
 /**
  * Saves how a run ended. A short database fault must not leave the run
@@ -7,9 +6,9 @@ import { attempt } from "../../core/utils/attempt";
  * a write that can run again.
  */
 export function saveOutcome<Result>(
-  save: () => Promise<Result>,
+  save: Effect.Effect<Result, unknown>,
 ): Effect.Effect<Result, unknown> {
-  return attempt(save).pipe(
+  return save.pipe(
     Effect.retry({ times: 2, schedule: Schedule.exponential("200 millis") }),
   );
 }

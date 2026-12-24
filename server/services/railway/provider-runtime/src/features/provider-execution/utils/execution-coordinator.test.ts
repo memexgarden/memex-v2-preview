@@ -11,6 +11,7 @@ import type {
   AiExecutionRequest,
   AiExecutionSessionBinding,
 } from "../../core/types";
+import { attempt } from "../../core/utils/attempt";
 import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
 import { ClaudeCodeAdapter } from "../../provider-adapters/adapters/claude-code-adapter";
@@ -120,35 +121,36 @@ async function runScenario<
       get: (target, name) =>
         name === "decryptConnectionCredential"
           ? target[name]
-          : async (arg: Record<string, unknown>) => {
-              if (name === "updateExecution") {
-                statuses.push({
-                  status: String(arg.status),
-                  error: arg.error as { code: string } | undefined,
-                });
-              }
-              // The connection stays authorized for the whole run.
-              if (name === "getAuthorizedConnectionOwners") {
-                return new Map([[request.connectionId, request.userId]]);
-              }
-              if (name === "listCancelledExecutions") return [];
-              if (name === "issueMcpToken") return "test-token";
-              if (name === "appendEvent") {
-                const payload = arg.payload as AiExecutionEventPayload;
-                const execution = arg.execution as AiExecution;
-                persisted.push(payload);
-                return {
-                  version: 1,
-                  id: `event-${persisted.length}`,
-                  executionId: execution.id,
-                  sequence: persisted.length,
-                  occurredAt: new Date().toISOString(),
-                  provider: execution.provider,
-                  ...payload,
-                } satisfies AiExecutionEvent;
-              }
-              return undefined;
-            },
+          : (arg: Record<string, unknown>) =>
+              attempt(() => {
+                if (name === "updateExecution") {
+                  statuses.push({
+                    status: String(arg.status),
+                    error: arg.error as { code: string } | undefined,
+                  });
+                }
+                // The connection stays authorized for the whole run.
+                if (name === "getAuthorizedConnectionOwners") {
+                  return new Map([[request.connectionId, request.userId]]);
+                }
+                if (name === "listCancelledExecutions") return [];
+                if (name === "issueMcpToken") return "test-token";
+                if (name === "appendEvent") {
+                  const payload = arg.payload as AiExecutionEventPayload;
+                  const execution = arg.execution as AiExecution;
+                  persisted.push(payload);
+                  return {
+                    version: 1,
+                    id: `event-${persisted.length}`,
+                    executionId: execution.id,
+                    sequence: persisted.length,
+                    occurredAt: new Date().toISOString(),
+                    provider: execution.provider,
+                    ...payload,
+                  } satisfies AiExecutionEvent;
+                }
+                return undefined;
+              }),
     },
   ) as AiRuntimeStorage;
   const events = new DurableEventPublisher(storage);

@@ -8,6 +8,7 @@ import {
   testEncryption,
 } from "../utils/test-recorded-database";
 import { AiRuntimeStorage } from "./ai-runtime-storage";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 const connection = {
   id: "connection-1",
@@ -56,14 +57,16 @@ describe("AiRuntimeStorage sessions", () => {
       { data: [] },
       { data: sessionRow() },
     );
-    const session = await storage.resolveSession({
-      userId: "user-1",
-      connection,
-      request: chatRequest(),
-    });
+    const session = await runRuntimeEffect(
+      storage.resolveSession({
+        userId: "user-1",
+        connection,
+        request: chatRequest(),
+      }),
+    );
     expect(requests).toMatchInlineSnapshot(`
       [
-        "GET ai_runtime_sessions?select=*&user_id=eq.user-1&memex_thread_id=eq.thread-1",
+        "GET ai_runtime_sessions?select=*&user_id=eq.user-1&memex_thread_id=eq.thread-1 (has signal)",
         "POST ai_runtime_sessions?select=* (one row; return=representation)",
       ]
     `);
@@ -115,11 +118,13 @@ describe("AiRuntimeStorage sessions", () => {
 
   it("keeps the session of a chat that stays on its connection", async () => {
     const { storage, requests } = setup({ data: [sessionRow()] });
-    const session = await storage.resolveSession({
-      userId: "user-1",
-      connection,
-      request: chatRequest(),
-    });
+    const session = await runRuntimeEffect(
+      storage.resolveSession({
+        userId: "user-1",
+        connection,
+        request: chatRequest(),
+      }),
+    );
     expect(session.id).toBe("session-1");
     expect(requests).toHaveLength(1);
   });
@@ -130,17 +135,19 @@ describe("AiRuntimeStorage sessions", () => {
       { data: "session-2" },
       { data: sessionRow({ id: "session-2" }) },
     );
-    const session = await storage.resolveSession({
-      userId: "user-1",
-      connection,
-      request: chatRequest(),
-    });
+    const session = await runRuntimeEffect(
+      storage.resolveSession({
+        userId: "user-1",
+        connection,
+        request: chatRequest(),
+      }),
+    );
     expect(session.id).toBe("session-2");
     expect(requests).toMatchInlineSnapshot(`
       [
-        "GET ai_runtime_sessions?select=*&user_id=eq.user-1&memex_thread_id=eq.thread-1",
+        "GET ai_runtime_sessions?select=*&user_id=eq.user-1&memex_thread_id=eq.thread-1 (has signal)",
         "POST rpc/restart_ai_runtime_session",
-        "GET ai_runtime_sessions?select=*&id=eq.session-2&user_id=eq.user-1 (one row)",
+        "GET ai_runtime_sessions?select=*&id=eq.session-2&user_id=eq.user-1 (one row; has signal)",
       ]
     `);
     expect(bodies[1]).toMatchInlineSnapshot(`
@@ -168,17 +175,19 @@ describe("AiRuntimeStorage sessions", () => {
       { data: "session-2" },
       { data: sessionRow({ id: "session-2" }) },
     );
-    await storage.resolveSession({
-      userId: "user-1",
-      connection,
-      request: chatRequest({
-        metadata: {
-          memexThreadId: "thread-1",
-          restartProviderSession: true,
-          restartFromExecutionId: "execution-0",
-        },
+    await runRuntimeEffect(
+      storage.resolveSession({
+        userId: "user-1",
+        connection,
+        request: chatRequest({
+          metadata: {
+            memexThreadId: "thread-1",
+            restartProviderSession: true,
+            restartFromExecutionId: "execution-0",
+          },
+        }),
       }),
-    });
+    );
     expect(bodies[0]).toMatchObject({
       p_restart_from_execution_id: "execution-0",
     });
@@ -187,7 +196,9 @@ describe("AiRuntimeStorage sessions", () => {
   it("refuses a restart without a thread or with an explicit session", async () => {
     const { storage } = setup();
     const resolve = (request: AiExecutionRequest) =>
-      storage.resolveSession({ userId: "user-1", connection, request });
+      runRuntimeEffect(
+        storage.resolveSession({ userId: "user-1", connection, request }),
+      );
     await expect(
       resolve(chatRequest({ metadata: { restartProviderSession: true } })),
     ).rejects.toThrow("Provider session restart requires a Memex thread ID");
@@ -209,11 +220,13 @@ describe("AiRuntimeStorage sessions", () => {
       { data: sessionRow({ connection_id: "connection-2" }) },
     );
     const resolve = () =>
-      storage.resolveSession({
-        userId: "user-1",
-        connection,
-        request: chatRequest({ sessionBindingId: "session-1" }),
-      });
+      runRuntimeEffect(
+        storage.resolveSession({
+          userId: "user-1",
+          connection,
+          request: chatRequest({ sessionBindingId: "session-1" }),
+        }),
+      );
     expect((await resolve()).id).toBe("session-1");
     await expect(resolve()).rejects.toThrow(
       "Session is pinned to a different connection",
@@ -226,33 +239,41 @@ describe("AiRuntimeStorage sessions", () => {
       { data: [] },
     );
     await expect(
-      storage.getThreadSessionConnectionId("user-1", "thread-1"),
+      runRuntimeEffect(
+        storage.getThreadSessionConnectionId("user-1", "thread-1"),
+      ),
     ).resolves.toBe("connection-1");
     await expect(
-      storage.getThreadSessionConnectionId("user-1", "thread-2"),
+      runRuntimeEffect(
+        storage.getThreadSessionConnectionId("user-1", "thread-2"),
+      ),
     ).resolves.toBeUndefined();
     expect(requests[0]).toMatchInlineSnapshot(
-      `"GET ai_runtime_sessions?select=connection_id&user_id=eq.user-1&memex_thread_id=eq.thread-1"`,
+      `"GET ai_runtime_sessions?select=connection_id&user_id=eq.user-1&memex_thread_id=eq.thread-1 (has signal)"`,
     );
   });
 
   it("commits a checkpoint and releases only its own lease", async () => {
     const { storage, requests, bodies } = setup({ data: null }, { data: null });
-    await storage.commitCheckpoint({
-      sessionId: "session-1",
-      executionId: "execution-1",
-      expectedGeneration: 2,
-      leaseToken: "lease-1",
-      nativeSessionId: "native-1",
-      stateBundlePath: "bundles/3",
-      stateBundleChecksum: "checksum-3",
-      lastSequence: 9,
-    });
-    await storage.releaseSessionLease({
-      sessionId: "session-1",
-      executionId: "execution-1",
-      leaseToken: "lease-1",
-    });
+    await runRuntimeEffect(
+      storage.commitCheckpoint({
+        sessionId: "session-1",
+        executionId: "execution-1",
+        expectedGeneration: 2,
+        leaseToken: "lease-1",
+        nativeSessionId: "native-1",
+        stateBundlePath: "bundles/3",
+        stateBundleChecksum: "checksum-3",
+        lastSequence: 9,
+      }),
+    );
+    await runRuntimeEffect(
+      storage.releaseSessionLease({
+        sessionId: "session-1",
+        executionId: "execution-1",
+        leaseToken: "lease-1",
+      }),
+    );
     expect(requests).toMatchInlineSnapshot(`
       [
         "POST rpc/commit_ai_runtime_session_checkpoint",
@@ -278,34 +299,6 @@ describe("AiRuntimeStorage sessions", () => {
           "lease_token": null,
           "status": "ready",
         },
-      ]
-    `);
-  });
-
-  it("lists the recent checkpoints of a connection", async () => {
-    const { storage, requests } = setup({
-      data: [sessionRow(), sessionRow({ state_bundle_path: "" })],
-    });
-    const checkpoints = await storage.getRecentConnectionCheckpoints({
-      userId: "user-1",
-      connectionId: "connection-1",
-      updatedAfter: "2026-12-01T00:00:00.000Z",
-    });
-    expect(checkpoints).toMatchInlineSnapshot(`
-      [
-        {
-          "checkpoint": {
-            "checksum": "checksum-2",
-            "generation": 2,
-            "objectPath": "bundles/2",
-          },
-          "sessionId": "session-1",
-        },
-      ]
-    `);
-    expect(requests).toMatchInlineSnapshot(`
-      [
-        "GET ai_runtime_sessions?select=id,state_bundle_path,state_bundle_checksum,state_generation&user_id=eq.user-1&connection_id=eq.connection-1&status=eq.ready&state_bundle_path=not.is.null&updated_at=gt.2026-12-01T00:00:00.000Z&order=updated_at.desc&limit=5",
       ]
     `);
   });
@@ -339,10 +332,12 @@ describe("AiRuntimeStorage conversation restart", () => {
       threadId: "thread-1",
       messageId: "message-1",
     };
-    const target = await storage.resolveConversationRestart({
-      ...params,
-      expectedRevision: 1,
-    });
+    const target = await runRuntimeEffect(
+      storage.resolveConversationRestart({
+        ...params,
+        expectedRevision: 1,
+      }),
+    );
     expect(target).toMatchInlineSnapshot(`
       {
         "checkpoint": {
@@ -371,7 +366,9 @@ describe("AiRuntimeStorage conversation restart", () => {
         "p_user_id": "user-1",
       }
     `);
-    await expect(storage.resolveConversationRestart(params)).resolves.toEqual({
+    await expect(
+      runRuntimeEffect(storage.resolveConversationRestart(params)),
+    ).resolves.toEqual({
       currentSessionId: undefined,
       conversationRevision: 0,
     });
@@ -385,12 +382,14 @@ describe("AiRuntimeStorage conversation restart", () => {
         created: true,
       },
     });
-    const restarted = await storage.restartConversation({
-      userId: "user-1",
-      connection,
-      request: chatRequest(),
-      currentSessionId: "session-1",
-    });
+    const restarted = await runRuntimeEffect(
+      storage.restartConversation({
+        userId: "user-1",
+        connection,
+        request: chatRequest(),
+        currentSessionId: "session-1",
+      }),
+    );
     expect(restarted.session.providerAccountId).toBe("account-1");
     expect(restarted.execution.id).toBe("execution-1");
     expect(restarted.created).toBe(true);
@@ -435,10 +434,12 @@ describe("AiRuntimeStorage task preferences", () => {
         preferences: [preference],
       },
     });
-    const context = await storage.getTaskSelectionContext({
-      userId: "user-1",
-      taskKind: "auto_tagging",
-    });
+    const context = await runRuntimeEffect(
+      storage.getTaskSelectionContext({
+        userId: "user-1",
+        taskKind: "auto_tagging",
+      }),
+    );
     expect(context.connections.map(({ id }) => id)).toEqual(["connection-1"]);
     expect(context.legacyConnections).toEqual([
       { id: "connection-0", provider: "claude" },
@@ -456,7 +457,7 @@ describe("AiRuntimeStorage task preferences", () => {
     `);
     expect(requests).toMatchInlineSnapshot(`
       [
-        "GET user_profiles?select=connections:ai_runtime_connections!ai_runtime_connections_user_id_fkey(id,user_id,provider,auth_mode,display_name,provider_account_id,status,capabilities,created_at,updated_at,validated_at,last_error,runtime_metadata),legacyConnections:ai_runtime_connections!ai_runtime_connections_user_id_fkey(id,provider),preferences:ai_runtime_task_preferences!ai_runtime_task_preferences_user_id_fkey(*)&id=eq.user-1&connections.status=neq.revoked&connections.order=updated_at.desc&preferences.task_kind=in.(auto_tagging,chat) (one row)",
+        "GET user_profiles?select=connections:ai_runtime_connections!ai_runtime_connections_user_id_fkey(id,user_id,provider,auth_mode,display_name,provider_account_id,status,capabilities,created_at,updated_at,validated_at,last_error,runtime_metadata),legacyConnections:ai_runtime_connections!ai_runtime_connections_user_id_fkey(id,provider),preferences:ai_runtime_task_preferences!ai_runtime_task_preferences_user_id_fkey(*)&id=eq.user-1&connections.status=neq.revoked&connections.order=updated_at.desc&preferences.task_kind=in.(auto_tagging,chat) (one row; has signal)",
       ]
     `);
   });
@@ -467,16 +468,18 @@ describe("AiRuntimeStorage task preferences", () => {
       { data: [preference] },
       { data: { ...preference, model_id: " " } },
     );
-    const saved = await storage.putTaskPreference({
-      userId: "user-1",
-      taskKind: "chat",
-      connectionId: "connection-1",
-      betaEnabled: true,
-    });
+    const saved = await runRuntimeEffect(
+      storage.putTaskPreference({
+        userId: "user-1",
+        taskKind: "chat",
+        connectionId: "connection-1",
+        betaEnabled: true,
+      }),
+    );
     expect(saved.modelId).toBeNull();
     expect(requests.slice(1)).toMatchInlineSnapshot(`
       [
-        "GET ai_runtime_task_preferences?select=*&user_id=eq.user-1&task_kind=eq.chat",
+        "GET ai_runtime_task_preferences?select=*&user_id=eq.user-1&task_kind=eq.chat (has signal)",
         "POST ai_runtime_task_preferences?on_conflict=user_id,task_kind&select=* (one row; resolution=merge-duplicates, return=representation)",
       ]
     `);
@@ -491,13 +494,12 @@ describe("AiRuntimeStorage task preferences", () => {
     `);
   });
 
-  it("returns null without a preference and deletes one", async () => {
-    const { storage, requests } = setup({ data: [] }, { data: null });
-    const params = { userId: "user-1", taskKind: "chat" as const };
-    await expect(storage.getTaskPreference(params)).resolves.toBeNull();
-    await storage.deleteTaskPreference(params);
-    expect(requests[1]).toMatchInlineSnapshot(
-      `"DELETE ai_runtime_task_preferences?user_id=eq.user-1&task_kind=eq.chat"`,
-    );
+  it("returns null without a preference", async () => {
+    const { storage } = setup({ data: [] });
+    await expect(
+      runRuntimeEffect(
+        storage.getTaskPreference({ userId: "user-1", taskKind: "chat" }),
+      ),
+    ).resolves.toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { AiExecution } from "../../core/types";
 import { attempt } from "../../core/utils/attempt";
 import { AiRuntimeCitationValidationError } from "../../core/utils/common-runtime-values";
-import type { UpdateExecutionParams } from "../../provider-state/types";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { ExecutionEventWriter } from "./execution-event-writer";
 import {
   resolveExecutionFailure,
@@ -96,7 +96,7 @@ export function getRetryError(
  * step runs, also when an earlier one fails. Then the first failure is raised.
  */
 export function reportAttemptFailure(
-  storage: { updateExecution(params: UpdateExecutionParams): Promise<unknown> },
+  storage: Pick<AiRuntimeStorageInterface, "updateExecution">,
   params: {
     execution: AiExecution;
     failure: AttemptFailure;
@@ -124,7 +124,7 @@ export function reportAttemptFailure(
       });
     }
     const steps: Effect.Effect<unknown, unknown>[] = [
-      saveOutcome(() =>
+      saveOutcome(
         storage.updateExecution({
           userId: execution.userId,
           executionId: execution.id,

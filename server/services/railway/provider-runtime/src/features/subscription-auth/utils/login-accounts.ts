@@ -4,10 +4,7 @@ import type {
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
 } from "../../core/types";
-import type {
-  ConnectCodexSubscriptionParams,
-  CreateConnectionParams,
-} from "../../provider-state/types";
+import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import { attempt } from "../../core/utils/attempt";
 
 type AuthAdmin = SupabaseClient["auth"]["admin"];
@@ -61,21 +58,17 @@ export function saveLoginContact(
 /** Connects the ChatGPT account that the user signed in with. */
 export function connectChatgptLogin(
   deps: LoginAccountDeps & {
-    storage: {
-      connectCodexSubscription(
-        params: ConnectCodexSubscriptionParams,
-      ): Promise<AiRuntimeConnection>;
-    };
+    storage: Pick<AiRuntimeStorageInterface, "connectCodexSubscription">;
   },
   login: { userId: string; credential: string },
 ): Effect.Effect<void, unknown> {
-  return attempt(() =>
-    deps.storage.connectCodexSubscription({
+  return deps.storage
+    .connectCodexSubscription({
       ...login,
       displayName: "ChatGPT",
       capabilities: deps.capabilities("codex"),
-    }),
-  ).pipe(Effect.map((connection) => deps.onConnected(connection)));
+    })
+    .pipe(Effect.map((connection) => deps.onConnected(connection)));
 }
 
 /**
@@ -84,12 +77,10 @@ export function connectChatgptLogin(
  */
 export function connectSubscriptionLogin(
   deps: LoginAccountDeps & {
-    storage: {
-      listConnections(userId: string): Promise<AiRuntimeConnection[]>;
-      createConnection(
-        params: CreateConnectionParams,
-      ): Promise<AiRuntimeConnection>;
-    };
+    storage: Pick<
+      AiRuntimeStorageInterface,
+      "createConnection" | "listConnections"
+    >;
   },
   login: {
     userId: string;
@@ -100,7 +91,7 @@ export function connectSubscriptionLogin(
 ): Effect.Effect<void, unknown> {
   const { userId, provider } = login;
   return Effect.gen(function* () {
-    const existing = yield* attempt(() => deps.storage.listConnections(userId));
+    const existing = yield* deps.storage.listConnections(userId);
     if (
       existing.some(
         (entry) =>
@@ -110,13 +101,11 @@ export function connectSubscriptionLogin(
       )
     )
       return;
-    const connection = yield* attempt(() =>
-      deps.storage.createConnection({
-        ...login,
-        authMode: "subscription",
-        capabilities: deps.capabilities(provider),
-      }),
-    );
+    const connection = yield* deps.storage.createConnection({
+      ...login,
+      authMode: "subscription",
+      capabilities: deps.capabilities(provider),
+    });
     deps.onConnected(connection);
   });
 }

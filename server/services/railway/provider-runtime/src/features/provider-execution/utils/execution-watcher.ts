@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { attempt } from "../../core/utils/attempt";
 import {
   forkInRuntimeScope,
   sleepUnrefEffect,
@@ -82,9 +81,7 @@ export class ExecutionWatcher {
       ...new Set(admitted.map(({ execution }) => execution.connectionId)),
     ];
     if (!ids.length) return Effect.void;
-    return attempt(() =>
-      this.deps.storage.getAuthorizedConnectionOwners(ids),
-    ).pipe(
+    return this.deps.storage.getAuthorizedConnectionOwners(ids).pipe(
       Effect.mapError((error) => {
         console.error("Provider connection authorization check failed", {
           connectionCount: ids.length,
@@ -104,10 +101,8 @@ export class ExecutionWatcher {
 
   /** Stops the runs that another replica saved as cancelled. */
   findStops(admitted: AdmittedExecution[]): Effect.Effect<void, unknown> {
-    return attempt(() =>
-      this.deps.storage.listCancelledExecutions(
-        admitted.map(({ execution }) => execution.id),
-      ),
-    ).pipe(Effect.map((ids) => ids.forEach(this.deps.stop)));
+    return this.deps.storage
+      .listCancelledExecutions(admitted.map(({ execution }) => execution.id))
+      .pipe(Effect.map((ids) => ids.forEach(this.deps.stop)));
   }
 }

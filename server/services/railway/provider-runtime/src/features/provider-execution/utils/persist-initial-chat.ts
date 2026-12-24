@@ -28,17 +28,13 @@ export function persistInitialChatOnce(
         catch: (error) => error,
       });
     }
-    yield* Effect.tryPromise({
-      try: () =>
-        deps.storage.persistChatExecution({
-          execution,
-          session,
-          assistantText: "",
-          committedStateGeneration: session.stateGeneration,
-          nativeSessionId: session.nativeSessionId,
-          persistencePhase: "initial",
-        }),
-      catch: (error) => error,
+    yield* deps.storage.persistChatExecution({
+      execution,
+      session,
+      assistantText: "",
+      committedStateGeneration: session.stateGeneration,
+      nativeSessionId: session.nativeSessionId,
+      persistencePhase: "initial",
     });
     startChatIndexing(deps.chatIndexing, execution, session);
   });
@@ -51,18 +47,14 @@ export function failUnsavedExecution(
   execution: AiExecution,
   error: unknown,
 ): Effect.Effect<void, unknown> {
-  return Effect.tryPromise({
-    try: () =>
-      storage.updateExecution({
-        userId: execution.userId,
-        executionId: execution.id,
-        status: "failed",
-        error: {
-          code: "internal_error",
-          message: error instanceof Error ? error.message : String(error),
-          retryable: false,
-        },
-      }),
-    catch: (updateError) => updateError,
+  return storage.updateExecution({
+    userId: execution.userId,
+    executionId: execution.id,
+    status: "failed",
+    error: {
+      code: "internal_error",
+      message: error instanceof Error ? error.message : String(error),
+      retryable: false,
+    },
   });
 }

@@ -107,12 +107,14 @@ async function setup() {
       "provider" | "authMode" | "credential"
     >,
   ) => {
-    const created = await storage.createConnection({
-      userId,
-      displayName: "Test account",
-      capabilities: {} as CreateConnectionParams["capabilities"],
-      ...account,
-    });
+    const created = await runRuntimeEffect(
+      storage.createConnection({
+        userId,
+        displayName: "Test account",
+        capabilities: {} as CreateConnectionParams["capabilities"],
+        ...account,
+      }),
+    );
     return { userId, connectionId: created.id };
   };
   const shutDown = () => {

@@ -5,7 +5,6 @@ import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { SubscriptionCredentialOwner } from "../types";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
-import { attempt } from "../../core/utils/attempt";
 
 const PAGE_SIZE = 100;
 // Refresh when no credential was committed for this long, so a daily sweep
@@ -116,8 +115,9 @@ export class SubscriptionKeepAliveLogic extends Logic<
       const counts = { refreshed: 0, fresh: 0, failed: 0 };
       let afterId: string | undefined;
       while (!this.abort.signal.aborted) {
-        const connections = yield* attempt(() =>
-          this.deps.storage.listConnectedConnections(afterId, PAGE_SIZE),
+        const connections = yield* this.deps.storage.listConnectedConnections(
+          afterId,
+          PAGE_SIZE,
         );
         // One connection at a time keeps CPU, Codex processes and provider
         // rate limits flat however many accounts there are.

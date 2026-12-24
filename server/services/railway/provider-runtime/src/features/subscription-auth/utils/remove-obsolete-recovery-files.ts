@@ -69,25 +69,24 @@ function removeIfObsolete(
   return Effect.gen(function* () {
     // The list has no revoked connections. Only a successful answer without
     // the connection proves that it is gone. A failed read keeps the file.
-    const connections = yield* attempt(() => storage.listConnections(userId));
+    const connections = yield* storage.listConnections(userId);
     // The database refuses a claim and each save for a gone connection, so a
     // refresh that another process still runs cannot use its file either.
     if (!connections.some(({ id }) => id === connectionId))
       return yield* remove;
 
     const claimToken = randomUUID();
-    const { claimed } = yield* attempt(() =>
-      storage.claimSubscriptionRefresh({
-        userId,
-        connectionId,
-        claimToken,
-        leaseSeconds: REFRESH_CLAIM_LEASE_SECONDS,
-      }),
-    );
+    const { claimed } = yield* storage.claimSubscriptionRefresh({
+      userId,
+      connectionId,
+      claimToken,
+      leaseSeconds: REFRESH_CLAIM_LEASE_SECONDS,
+    });
     if (!claimed) return;
     yield* Effect.gen(function* () {
-      const stored = yield* attempt(() =>
-        storage.getConnectionCredential(userId, connectionId),
+      const stored = yield* storage.getConnectionCredential(
+        userId,
+        connectionId,
       );
       if (
         stored.connection.status !== "connected" ||

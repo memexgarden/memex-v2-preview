@@ -6,6 +6,7 @@ import {
   parseProviderRuntimeModelSelectionValue,
 } from "@app/common/features/ai-runtime/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 interface TaskPreferenceDeps {
   storage: Pick<
@@ -23,7 +24,7 @@ export class TaskPreferenceLogic extends Logic<
   }
 
   get(params: { userId: string; taskKind: AiRuntimeTaskKind }) {
-    return this.deps.storage.getTaskPreference(params);
+    return runRuntimeEffect(this.deps.storage.getTaskPreference(params));
   }
 
   async put(params: {
@@ -37,7 +38,9 @@ export class TaskPreferenceLogic extends Logic<
   }) {
     const { userId, taskKind, body } = params;
     const legacyConnection = body.connectionId
-      ? await this.deps.storage.getConnection(userId, body.connectionId)
+      ? await runRuntimeEffect(
+          this.deps.storage.getConnection(userId, body.connectionId),
+        )
       : null;
     const parsedModel =
       typeof body.modelId === "string"
@@ -58,17 +61,19 @@ export class TaskPreferenceLogic extends Logic<
                     AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
                 )
               : body.modelId;
-    return this.deps.storage.putTaskPreference({
-      userId: userId,
-      taskKind,
-      connectionId: null,
-      modelId:
-        modelId === undefined
-          ? undefined
-          : typeof modelId === "string" && modelId.trim()
-            ? modelId.trim()
-            : null,
-      betaEnabled: body.betaEnabled === true,
-    });
+    return runRuntimeEffect(
+      this.deps.storage.putTaskPreference({
+        userId: userId,
+        taskKind,
+        connectionId: null,
+        modelId:
+          modelId === undefined
+            ? undefined
+            : typeof modelId === "string" && modelId.trim()
+              ? modelId.trim()
+              : null,
+        betaEnabled: body.betaEnabled === true,
+      }),
+    );
   }
 }

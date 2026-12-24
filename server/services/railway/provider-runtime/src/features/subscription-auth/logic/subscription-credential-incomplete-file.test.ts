@@ -19,6 +19,7 @@ import type { CreateConnectionParams } from "../../provider-state/types";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { SubscriptionCredentialLogic } from "./subscription-credential-logic";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 const encryption = new RuntimeEncryption("incomplete-file-test");
 const expiresAt = Date.now() + 10 * 60 * 60_000;
@@ -46,13 +47,15 @@ async function acquire(
 ) {
   const storage = new AiRuntimeStorage({ db: database.db, encryption });
   const userId = await database.createUser();
-  const { id: connectionId } = await storage.createConnection({
-    userId,
-    provider,
-    authMode: "subscription",
-    credential,
-    capabilities: {} as CreateConnectionParams["capabilities"],
-  });
+  const { id: connectionId } = await runRuntimeEffect(
+    storage.createConnection({
+      userId,
+      provider,
+      authMode: "subscription",
+      credential,
+      capabilities: {} as CreateConnectionParams["capabilities"],
+    }),
+  );
   const lease = await new SubscriptionCredentialLogic({
     storage,
     files: new SubscriptionCredentialFiles(root, encryption),
