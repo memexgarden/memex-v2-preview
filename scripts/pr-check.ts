@@ -16,6 +16,9 @@
 //   rendering benchmark when a rendering input changed (hosted CI: "Rendering
 //   benchmark"), the customization checks of an instance, and the import check
 //   of the mobile share receptor.
+// - The builds of the extension, the mobile JavaScript, the Obsidian plugin,
+//   the provider runtime, the SDK and the agent plugins, each when its inputs
+//   changed. Hosted CI: "Distribution builds".
 //
 // It prints each check that it leaves to a maintainer. The native mobile
 // review needs a Mac with Xcode, a simulator and provider keys, so only
@@ -38,6 +41,7 @@ import {
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadProjectCiInputs } from "./ci-inputs.ts";
+import { selectDistributions } from "./ci/build-distributions.mjs";
 import { mobileReviewInputs } from "./dev/local-mobile-review-plan.mjs";
 import {
   needsAppTests,
@@ -275,6 +279,22 @@ export async function planChecks({
       "scripts/checks/check-share-receptor-paths.mjs",
     ],
   });
+  const { names } = await selectDistributions({ root, base });
+  job(
+    names.length > 0,
+    "Distribution builds",
+    [
+      [
+        "pnpm",
+        "exec",
+        "node",
+        "scripts/ci/build-distributions.mjs",
+        "--targets",
+        names.join(","),
+      ],
+    ],
+    "distribution",
+  );
   const mobile = mobileReviewInputs(root, base);
   steps.push(
     mobile.length === 0

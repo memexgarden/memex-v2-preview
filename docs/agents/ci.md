@@ -75,16 +75,31 @@ extension locations.
   they differ.
 - **Script tests** runs `test:scripts`, the tests of the files in `scripts/`.
 - **Build the test backend** builds the backend and the web app one time, and
-  saves the build under a key of the hashes of both parts. The next two jobs use
-  that build. The job does not run when a build with that key exists. On the
+  saves the build under a key of the hashes of both parts. Tests 4 and the
+  browser tests use that build. Tests 1 to 3 do not wait for it. The job does not run when a build with that key exists. One exception is a push to `main` without a cache of the
+  backend programs. The job then saves only those. On the
   first attempt of a run, the job first restores the newest build of the same
   runtime part, or else of the same platform, and builds only the parts whose
   hashes differ (`staleParts` in `testing/e2e/scripts/namespace-build.mjs`).
   With `--no-old-parts`, the build deletes the older folders of each part, so a
-  restored cache does not grow. When the build job failed, its re-run builds from clean. Before the save, the
+  restored cache does not grow. A push to `main` saves its build also when the
+  tests do not run again, because a pull request can restore only its own
+  caches and those of `main`. The same job saves the native programs of the
+  backend when `main` has no cache of them, and the React Compiler results of
+  the web build. A pull request restores those results, so its web build
+  compiles only the changed files. When the build job failed, its re-run builds from clean. Before the save, the
   job fails when the hashes in the build are not the ones in the key. The steps
   are in the local action `.github/actions/test-build`, and a change to it runs
   the test jobs again.
+- **Distribution builds** builds the extension, the mobile JavaScript bundles,
+  the Obsidian plugin, the provider runtime, the SDK and the agent plugins. It
+  builds only those whose inputs differ from the base branch, two at a time,
+  without credentials. `scripts/ci/build-distributions.mjs` holds the inputs
+  and commands. To make the same selection locally, run
+  `node scripts/ci/build-distributions.mjs --base "$(git merge-base origin/main HEAD)"`.
+  The job does not run when nothing changed or when the same inputs passed
+  before. The test build covers the web app and the backend, and the release
+  workflows build the native iOS and Android apps.
 - **Tests 1 to 4** run `test:app`. Vitest splits the client files across the
   first three runners. Each runner runs one file at a time. The first also
   runs the mobile, provider and server tests that need no backend. The
@@ -139,6 +154,7 @@ The command runs on macOS and Linux, also for a change of the mobile app. The
 fast checks have the types and lint of the app, and `test:app` has its unit
 tests. From `ci:local:project` it runs the rendering benchmark, the
 customization checks of an instance and the import check of the share receptor.
+After those it builds the affected distributions, as the hosted job does.
 It does not run the [local mobile review](release-pipeline-mobile.md#local-mobile-review),
 which needs a Mac with Xcode, a simulator and provider keys. When the branch
 changes an input of that review, the output says that a maintainer still runs
@@ -312,7 +328,11 @@ review is such a job, and [its document](agent-review.md) has the details.
 - Memex splits the client tests across three runners. A fourth runner uses
   the backend from the build job for tests that need a running server.
 - The build job restores an older build and builds only the stale parts, and
-  checks the result against the key before the save.
+  checks the result against the key before the save. On `main` it also saves
+  the build and the native programs for pull requests.
+- "Distribution builds" builds each changed distribution before the merge.
+- The marker lookups of the plan job are in the local action
+  `.github/actions/find-markers`.
 - `check:secrets` runs the template's secret check on the commits of the
   branch through `scripts/checks/check-secrets.ts`. That script finds the base
   as the format check does, also from `master`, and fails without one. The

@@ -1,137 +1,25 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   GITLEAKS_SHA256,
   GITLEAKS_VERSION,
   gitleaksAsset,
 } from "./pr-check.ts";
+import {
+  check,
+  commit,
+  executable,
+  fixture,
+  type Fixture,
+  git,
+  read,
+  RECEPTOR_CHECK,
+  SCENARIO,
+  SCRIPT,
+} from "./pr-check-fixture.ts";
 import { localCiCommands } from "./pr-ready-checks.ts";
-
-// Each case runs `pnpm run pr:check` as a contributor does, in a clone of a
-// fork with an `upstream` remote. Fake `pnpm`, `gitleaks` and `curl` write
-// their arguments to a log.
-// Only the fast checks read a scenario of the full browser suite.
-const SCENARIO = "testing/e2e/scenarios/a.e2e.ts";
-const RECEPTOR_CHECK =
-  "pnpm exec node scripts/checks/check-share-receptor-paths.mjs";
-const SCRIPT = fileURLToPath(new URL("./pr-check.ts", import.meta.url));
-const read = (file: string) =>
-  readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
-
-function git(repo: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
-}
-
-function commit(repo: string, files: Record<string, string>, message: string) {
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
-    writeFileSync(path.join(repo, file), text);
-  }
-  git(repo, "add", "--all");
-  git(repo, "commit", "--quiet", "-m", message);
-  return git(repo, "rev-parse", "HEAD");
-}
-
-function executable(file: string, text: string) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, `#!/bin/sh\n${text}\n`);
-  chmodSync(file, 0o755);
-}
-
-interface Fixture {
-  dir: string;
-  work: string;
-  log: string;
-  /** The newer `main` of upstream, which the fork does not have. */
-  upstreamMain: string;
-  forkMain: string;
-}
-
-function fixture(
-  context: TestContext,
-  {
-    branch = "main",
-    files = {},
-  }: { branch?: string; files?: Record<string, string> } = {},
-): Fixture {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pr-check-")));
-  context.after(() => rmSync(dir, { recursive: true, force: true }));
-  const source = path.join(dir, "source");
-  mkdirSync(source);
-  git(source, "init", "--quiet", "--initial-branch", branch);
-  git(source, "config", "user.email", "test@example.test");
-  git(source, "config", "user.name", "Test");
-  const forkMain = commit(
-    source,
-    {
-      ".gitignore": "node_modules\n.cache\n",
-      "package.json": JSON.stringify({
-        scripts: { "ci:local:project": "true" },
-      }),
-      "docs/guide.md": "Guide\n",
-      ...files,
-    },
-    "base",
-  );
-  git(dir, "clone", "--quiet", "--bare", source, "upstream.git");
-  git(dir, "clone", "--quiet", "--bare", source, "fork.git");
-  const upstreamMain = commit(source, { "docs/news.md": "News\n" }, "newer");
-  git(source, "push", "--quiet", path.join(dir, "upstream.git"), branch);
-  const work = path.join(dir, "work");
-  git(dir, "clone", "--quiet", path.join(dir, "fork.git"), work);
-  git(work, "config", "user.email", "test@example.test");
-  git(work, "config", "user.name", "Test");
-  git(work, "remote", "add", "upstream", path.join(dir, "upstream.git"));
-  git(work, "fetch", "--quiet", "upstream");
-  git(work, "switch", "--quiet", "-c", "feature", `upstream/${branch}`);
-  mkdirSync(path.join(work, "node_modules"));
-  const log = path.join(dir, "log");
-  writeFileSync(log, "");
-  executable(
-    path.join(dir, "bin/pnpm"),
-    `echo "pnpm $* base=$MEMEX_PUBLISH_BASE" >> "${log}"\n[ "$*" = "$PNPM_FAIL" ] && exit 3\nexit 0`,
-  );
-  executable(
-    path.join(dir, "bin/curl"),
-    `echo "curl $*" >> "${log}"\nwhile [ "$1" != "--output" ]; do shift; done\necho broken > "$2"`,
-  );
-  executable(
-    path.join(work, `.cache/tools/gitleaks-${GITLEAKS_VERSION}/gitleaks`),
-    `[ "$1" = version ] && echo ${GITLEAKS_VERSION} && exit 0\necho "gitleaks $*" >> "${log}"`,
-  );
-  return { dir, work, log, upstreamMain, forkMain };
-}
-
-function check(fixture: Fixture, env: Record<string, string> = {}) {
-  const result = spawnSync(process.execPath, [SCRIPT], {
-    cwd: fixture.work,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: `${path.join(fixture.dir, "bin")}:${process.env.PATH}`,
-      ...env,
-    },
-  });
-  return {
-    status: result.status,
-    output: result.stdout + result.stderr,
-    log: readFileSync(fixture.log, "utf8").trim().split("\n").filter(Boolean),
-  };
-}
 
 test("a fork compares with the newer main of upstream, not its own main", (context) => {
   const setup = fixture(context);
@@ -159,6 +47,7 @@ test("each job that does not run says why", (context) => {
     "- Browser tests: not needed, no browser test input changed",
     "- Live start: not needed, no live start input changed",
     "- Rendering benchmark: not needed, no rendering input changed",
+    "- Distribution builds: not needed, no distribution input changed",
     "- Native mobile review: not needed, no mobile app input changed",
   ]) {
     assert.ok(output.includes(line), `${line}\n${output}`);
@@ -255,6 +144,7 @@ test("a change of the toolchain runs each job, also the hosted-only ones", (cont
     `pnpm run test:live-start ${base}`,
     `pnpm exec node scripts/dev/publication-performance.mjs ${base}`,
     `${RECEPTOR_CHECK} ${base}`,
+    `pnpm exec node scripts/ci/build-distributions.mjs --targets extension,mobile,obsidian,provider-runtime,sdk,agent-plugins ${base}`,
   ]);
 });
 
@@ -276,79 +166,17 @@ test("the selection is the one of local shipping, without the maintainer's proje
     }).map((args) => `pnpm ${args.join(" ")}`);
     // It ends in the native mobile review, which only a maintainer runs.
     assert.equal(shipping.pop(), "pnpm run ci:local:project");
+    // `pr:ship` leaves the distribution builds to hosted CI.
     const ran = result.log
-      .filter((line) => line.startsWith("pnpm ") && !line.includes("install"))
+      .filter(
+        (line) =>
+          line.startsWith("pnpm ") &&
+          !line.includes("install") &&
+          !line.includes("build-distributions"),
+      )
       .map((line) => line.replace(/ base=\w+$/, ""));
     assert.deepEqual(ran, [...shipping, RECEPTOR_CHECK], Object.keys(files)[0]);
   }
-});
-
-// One changed file for each reason that makes the maintainer's review build an
-// app. The app imports `shared.ts` and does not import `unused.ts`.
-const MOBILE_FILES = {
-  "client/touchpoints/mobile/app/index.ts": "export {};\n",
-  "client/touchpoints/mobile/index.js": "export {};\n",
-  "client/touchpoints/mobile/src/app.ts":
-    'import "@app/common/features/core/shared";\n',
-  "client/touchpoints/mobile/src/app.test.ts": "export {};\n",
-  "common/src/features/core/shared.ts": "export {};\n",
-  "common/src/features/core/unused.ts": "export {};\n",
-  "client/src/features/mobile-saved-page/ui/index.tsx": "export {};\n",
-  "pnpm-lock.yaml": "lockfileVersion: 9\n",
-};
-const mobileChange = (context: TestContext, file: string) => {
-  const setup = fixture(context, { files: MOBILE_FILES });
-  commit(setup.work, { [file]: "export const changed = true;\n" }, "change");
-  return setup;
-};
-
-test("a mobile change runs its portable checks and names the native review for a maintainer", (context) => {
-  for (const file of [
-    "client/touchpoints/mobile/src/app.ts",
-    "common/src/features/core/shared.ts",
-    "client/src/features/mobile-saved-page/ui/index.tsx",
-    "pnpm-lock.yaml",
-  ]) {
-    const result = check(mobileChange(context, file));
-    assert.equal(result.status, 0, result.output);
-    const [before, after] = result.output.split("All applicable checks passed");
-    for (const part of [before!, after!]) {
-      assert.ok(
-        part.includes(
-          `- Native mobile review: not run here, it needs a Mac with Xcode, an iPhone simulator and provider keys. 1 changed file(s) can affect the mobile app, such as ${file}. A maintainer runs \`pnpm run ci:local:project\``,
-        ),
-        `${file}\n${result.output}`,
-      );
-      assert.match(part, /- Agent review: not run here, it needs AI accounts/);
-    }
-    const ran = result.log.map((line) => line.replace(/ base=\w+$/, ""));
-    assert.match(ran[0]!, /^pnpm run ci:checks/);
-    assert.ok(ran.includes(RECEPTOR_CHECK), ran.join("\n"));
-    assert.ok(!ran.some((line) => /ci:local:project|mobile-review/.test(line)));
-    // `test:app` has the unit tests of the mobile app. A `.tsx` file of the web
-    // client is no input of it.
-    assert.equal(ran.includes("pnpm run test:app"), !file.endsWith(".tsx"));
-  }
-});
-
-test("a file outside the mobile app needs no native review", (context) => {
-  for (const file of [
-    "common/src/features/core/unused.ts",
-    "client/touchpoints/mobile/src/app.test.ts",
-  ]) {
-    const { output } = check(mobileChange(context, file));
-    assert.match(output, /- Native mobile review: not needed, /, file);
-  }
-});
-
-test("a failed share receptor check fails the command", (context) => {
-  const setup = mobileChange(context, "client/touchpoints/mobile/src/app.ts");
-  const result = check(setup, {
-    PNPM_FAIL: RECEPTOR_CHECK.replace("pnpm ", ""),
-  });
-  assert.equal(result.status, 1, result.output);
-  assert.match(result.output, /Share receptor imports failed: /);
-  assert.doesNotMatch(result.output, /All applicable checks passed/);
 });
 
 test("an instance also runs its customization checks", (context) => {
@@ -519,10 +347,21 @@ test("each command of the hosted CI jobs runs in the contributor check", (contex
       /^\s+run: (pnpm (?:run|exec) [^\n]+)$/gm,
     ),
   ].map((match) => match[1]!.replace(/ --shard=.*$/, ""));
-  assert.equal(hosted.length, 7);
+  assert.equal(hosted.length, 8);
   for (const command of hosted) {
     assert.ok(ran.includes(command), `${command}\n${ran.join("\n")}`);
   }
+  // The pattern above finds only `run: pnpm` lines, and this job runs `node`.
+  assert.match(
+    read("../.github/actions/distribution-builds/action.yml"),
+    /run: node scripts\/ci\/build-distributions\.mjs --targets /,
+  );
+  assert.ok(
+    ran.some((line) =>
+      line.includes("scripts/ci/build-distributions.mjs --targets"),
+    ),
+    ran.join("\n"),
+  );
   // `check.mjs --hosted` compares with the same baseline as the local command.
   assert.match(
     benchmark,

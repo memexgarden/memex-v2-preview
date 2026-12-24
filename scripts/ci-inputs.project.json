@@ -20,9 +20,11 @@
       "config/",
       "patches/",
       "scripts/build-tools/",
+      "scripts/checks/react-compiler-config.mjs",
       "scripts/checks/run-shared-check.mjs",
       "scripts/ci/",
       "scripts/deploy/",
+      "scripts/dev/local-web-origin.mjs",
       "scripts/edge-functions/",
       "testing/e2e/"
     ],
@@ -32,9 +34,11 @@
       "config/",
       "patches/",
       "scripts/build-tools/",
+      "scripts/checks/react-compiler-config.mjs",
       "scripts/checks/run-shared-check.mjs",
       "scripts/ci/",
       "scripts/deploy/",
+      "scripts/dev/local-web-origin.mjs",
       "scripts/edge-functions/",
       "testing/e2e/scripts/"
     ]
