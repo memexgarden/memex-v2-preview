@@ -9,14 +9,20 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function setup() {
+function setup(
+  getPostDataByPermalink: () => Promise<unknown> = async () => ({
+    title: "A post",
+  }),
+) {
   const createPageFromData = vi.fn().mockResolvedValue(undefined);
+  const captureError = vi.fn();
   const logic = new RedditContentScriptLogic({
     document,
-    bgModules: { pageInteractions: { createPageFromData } },
-    redditHttp: {
-      getPostDataByPermalink: async () => ({ title: "A post" }),
+    bgModules: {
+      errorHandling: { events: { emitDetached: captureError } },
+      pageInteractions: { createPageFromData },
     },
+    redditHttp: { getPostDataByPermalink },
   } as unknown as ConstructorParameters<typeof RedditContentScriptLogic>[0]);
   document.body.innerHTML = `
     <article data-testid="reddit-post">
@@ -31,7 +37,7 @@ function setup() {
     document.querySelector<HTMLElement>("button span")!.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
-  return { logic, createPageFromData, clickBookmark };
+  return { logic, createPageFromData, captureError, clickBookmark };
 }
 
 it("saves a bookmarked post one time for each click while it runs", async () => {
@@ -62,4 +68,34 @@ it("keeps a save that started before the stop", async () => {
   await logic.cleanup();
   await clicked;
   expect(createPageFromData).toHaveBeenCalledTimes(1);
+});
+
+it("reports a post that Reddit does not return", async () => {
+  const error = new Error("Failed to fetch reddit post data: Forbidden");
+  const { logic, createPageFromData, captureError, clickBookmark } = setup(
+    async () => {
+      throw error;
+    },
+  );
+  await logic.initialize();
+  await clickBookmark();
+  expect(createPageFromData).not.toHaveBeenCalled();
+  expect(captureError).toHaveBeenCalledExactlyOnceWith({
+    type: "captureError",
+    error,
+    options: { context: "cs-reddit-post-save", errorClass: "red" },
+  });
+  await logic.cleanup();
+});
+
+it("reports a save that fails after the stop", async () => {
+  const { logic, createPageFromData, captureError, clickBookmark } = setup();
+  const save = Promise.withResolvers<void>();
+  createPageFromData.mockReturnValue(save.promise);
+  await logic.initialize();
+  await clickBookmark();
+  await logic.cleanup();
+  save.reject(new Error("Save failed"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(captureError).toHaveBeenCalledTimes(1);
 });
