@@ -19,11 +19,12 @@ afterEach(async () => {
 
 const openStore = (fetch: typeof globalThis.fetch) =>
   new ObjectStorageNativeStateCheckpointStore(
-    new ObjectStorageService({
-      fetch,
-      publicOrigin: "http://storage.test",
-      serviceKey: "key",
-    }),
+    (signal) =>
+      new ObjectStorageService({
+        fetch: (input, init) => fetch(input, { ...init, signal }),
+        publicOrigin: "http://storage.test",
+        serviceKey: "key",
+      }),
     new RuntimeEncryption("checkpoint-store-test"),
   );
 

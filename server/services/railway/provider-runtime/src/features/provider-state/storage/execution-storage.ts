@@ -160,18 +160,21 @@ export function listCancelledExecutions(
   db: SupabaseClient,
   executionIds: string[],
 ): Effect.Effect<string[], unknown> {
-  return attempt(async (signal) => {
+  return Effect.gen(function* () {
     const cancelled: string[] = [];
-    const limit = AbortSignal.any([signal, AbortSignal.timeout(3_000)]);
+    const timeout = AbortSignal.timeout(3_000);
     // Bound each PostgREST URL even at maximum execution capacity.
     for (let i = 0; i < executionIds.length; i += 100) {
-      const { data, error } = await db
-        .from("ai_runtime_executions")
-        .select("id")
-        .in("id", executionIds.slice(i, i + 100))
-        .eq("status", "cancelled")
-        .abortSignal(limit);
-      cancelled.push(...requiredData(data, error).map(({ id }) => id));
+      const rows = yield* attempt(async (signal) => {
+        const { data, error } = await db
+          .from("ai_runtime_executions")
+          .select("id")
+          .in("id", executionIds.slice(i, i + 100))
+          .eq("status", "cancelled")
+          .abortSignal(AbortSignal.any([signal, timeout]));
+        return requiredData(data, error);
+      });
+      cancelled.push(...rows.map(({ id }) => id));
     }
     return cancelled;
   });

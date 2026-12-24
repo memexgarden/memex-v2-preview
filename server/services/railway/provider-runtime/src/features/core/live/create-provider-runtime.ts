@@ -121,11 +121,13 @@ export function createProviderRuntime(
     new RailwayProviderProcessRunner(processes),
     new NativeStateHomeManager(
       new ObjectStorageNativeStateCheckpointStore(
-        new ObjectStorageService({
-          fetch: globalThis.fetch,
-          publicOrigin: env.apiUrl,
-          serviceKey: env.storageKey,
-        }),
+        (signal) =>
+          new ObjectStorageService({
+            fetch: (input, init) =>
+              globalThis.fetch(input, { ...init, signal }),
+            publicOrigin: env.apiUrl,
+            serviceKey: env.storageKey,
+          }),
         encryption,
       ),
     ),

@@ -10,7 +10,10 @@ export function attempt<Result>(
   });
 }
 
-/** Fails with the reason of the signal as soon as it aborts. */
+/**
+ * An interruption would lose the reason of the abort. The report of a run needs
+ * it, to tell a Stop from a disconnected provider or a shutdown.
+ */
 export function untilAborted<Result>(
   signal: AbortSignal,
   work: Effect.Effect<Result, unknown>,

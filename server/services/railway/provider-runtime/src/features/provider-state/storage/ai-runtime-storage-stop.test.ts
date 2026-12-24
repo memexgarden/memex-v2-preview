@@ -57,6 +57,31 @@ it("ends a read when its caller stops", async () => {
   read.release();
 });
 
+it("does not write a model catalog after its caller stops during the read", async () => {
+  const { storage, userId, request, holdNext } = await setup();
+  const caller = new AbortController();
+  const read = holdNext();
+  const result = runRuntimeEffect(
+    storage.replaceConnectionModelCatalog({
+      userId,
+      connectionId: request.connectionId,
+      catalog: { models: [] },
+    }),
+    { signal: caller.signal },
+  );
+  await read.reached;
+  const write = holdNext();
+  caller.abort();
+  read.release();
+  await expect(result).rejects.toThrow();
+
+  const sent = await Promise.race([
+    write.reached.then(({ method }) => method),
+    new Promise((resolve) => setTimeout(resolve, 500, "nothing")),
+  ]);
+  expect(sent).toBe("nothing");
+});
+
 it("stores a status that was sent before its caller stops", async () => {
   const { storage, userId, execution, holdNext, storedExecution } =
     await setup();

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
 import type { RuntimeEncryption } from "../../core/utils/encryption";
 import {
@@ -117,20 +117,21 @@ export function getAuthorizedConnectionOwners(
   db: SupabaseClient,
   connectionIds: string[],
 ): Effect.Effect<Map<string, string>, unknown> {
-  return attempt(async (signal) => {
+  return Effect.gen(function* () {
     const owners = new Map<string, string>();
-    const limit = AbortSignal.any([signal, AbortSignal.timeout(3_000)]);
+    const timeout = AbortSignal.timeout(3_000);
     // Bound each PostgREST URL even at maximum execution capacity.
     for (let i = 0; i < connectionIds.length; i += 100) {
-      const { data, error } = await db
-        .from("ai_runtime_connections")
-        .select("id,user_id")
-        .in("id", connectionIds.slice(i, i + 100))
-        .eq("status", "connected")
-        .abortSignal(limit);
-      for (const row of requiredData(data, error)) {
-        owners.set(row.id, row.user_id);
-      }
+      const rows = yield* attempt(async (signal) => {
+        const { data, error } = await db
+          .from("ai_runtime_connections")
+          .select("id,user_id")
+          .in("id", connectionIds.slice(i, i + 100))
+          .eq("status", "connected")
+          .abortSignal(AbortSignal.any([signal, timeout]));
+        return requiredData(data, error);
+      });
+      for (const row of rows) owners.set(row.id, row.user_id);
     }
     return owners;
   });
@@ -160,15 +161,18 @@ export function replaceConnectionModelCatalog(
   db: SupabaseClient,
   params: ReplaceModelCatalogParams,
 ): Effect.Effect<boolean, unknown> {
-  return attempt(async () => {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const { data, error } = await db
-        .from("ai_runtime_connections")
-        .select("runtime_metadata, updated_at, status")
-        .eq("id", params.connectionId)
-        .eq("user_id", params.userId)
-        .single();
-      const row = requiredData(data, error);
+  return Effect.gen(function* () {
+    for (let round = 0; round < 3; round += 1) {
+      const row = yield* attempt(async (signal) => {
+        const { data, error } = await db
+          .from("ai_runtime_connections")
+          .select("runtime_metadata, updated_at, status")
+          .eq("id", params.connectionId)
+          .eq("user_id", params.userId)
+          .abortSignal(signal)
+          .single();
+        return requiredData(data, error);
+      });
       const metadata = (row.runtime_metadata ??
         {}) as ReplaceModelCatalogParams["catalog"];
       const existing = metadata.modelCatalog;
@@ -181,25 +185,30 @@ export function replaceConnectionModelCatalog(
         lastAttemptAt !== params.expectedLastAttemptAt
       )
         return false;
-      const updated = await db
-        .from("ai_runtime_connections")
-        .update({
-          runtime_metadata: {
-            ...metadata,
-            modelCatalog: params.catalog,
-          },
-        })
-        .eq("id", params.connectionId)
-        .eq("user_id", params.userId)
-        .eq("status", "connected")
-        .eq("updated_at", row.updated_at)
-        .select("id")
-        .maybeSingle();
-      if (updated.error) throw new Error(updated.error.message);
-      if (updated.data) return true;
+      const updated = yield* attempt(async () => {
+        const { data, error } = await db
+          .from("ai_runtime_connections")
+          .update({
+            runtime_metadata: {
+              ...metadata,
+              modelCatalog: params.catalog,
+            },
+          })
+          .eq("id", params.connectionId)
+          .eq("user_id", params.userId)
+          .eq("status", "connected")
+          .eq("updated_at", row.updated_at)
+          .select("id")
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        return data;
+      });
+      if (updated) return true;
     }
-    throw new Error(
-      "Model catalog update conflicted with another connection update",
+    return yield* Effect.fail(
+      new Error(
+        "Model catalog update conflicted with another connection update",
+      ),
     );
   });
 }

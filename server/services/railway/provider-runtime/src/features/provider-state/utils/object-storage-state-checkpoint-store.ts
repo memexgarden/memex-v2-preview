@@ -38,9 +38,14 @@ const withDeadline = <Result>(transfer: Effect.Effect<Result, unknown>) =>
     }),
   );
 
+/** The requests of the object storage end when the signal aborts. */
+type OpenObjectStorage = (
+  signal?: AbortSignal,
+) => Pick<ObjectStorageServiceInterface, "download" | "upload">;
+
 export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheckpointStore {
   constructor(
-    private readonly objectStorage: ObjectStorageServiceInterface,
+    private readonly openObjectStorage: OpenObjectStorage,
     private readonly encryption: RuntimeEncryption,
     private readonly bucket = "ai-runtime-state",
   ) {}
@@ -53,11 +58,12 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
     return Effect.gen({ self: this }, function* () {
       const body = yield* withDeadline(
         attempt(async (signal) => {
-          const { data, error } = await this.objectStorage.download({
-            bucket: this.bucket,
-            path: checkpoint.objectPath,
-            signal,
-          });
+          const { data, error } = await this.openObjectStorage(signal).download(
+            {
+              bucket: this.bucket,
+              path: checkpoint.objectPath,
+            },
+          );
           if (error || !data) {
             throw new Error(
               error?.message ?? "State bundle could not be downloaded",
@@ -66,7 +72,7 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
           return data.text();
         }),
       );
-      const bundle = yield* attempt(() => this.openBundle(body, checkpoint));
+      const bundle = yield* this.openBundle(body, checkpoint);
       yield* this.writeFiles(bundle, destination);
     });
   }
@@ -96,27 +102,37 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
     }).pipe(Effect.uninterruptible);
   }
 
-  private async openBundle(
+  private openBundle(
     body: string,
     checkpoint: NativeStateCheckpoint,
-  ): Promise<StateBundle> {
-    const encrypted = JSON.parse(body) as EncryptedStateBundle;
-    const decrypted = this.encryption.decrypt(encrypted);
-    if (encrypted.compression && encrypted.compression !== "gzip") {
-      throw new Error("State bundle uses unsupported compression");
-    }
-    const cleartext =
-      encrypted.compression === "gzip"
-        ? await gunzipAsync(decrypted)
+  ): Effect.Effect<StateBundle, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { compression, decrypted } = yield* attempt(() => {
+        const encrypted = JSON.parse(body) as EncryptedStateBundle;
+        return {
+          compression: encrypted.compression,
+          decrypted: this.encryption.decrypt(encrypted),
+        };
+      });
+      if (compression && compression !== "gzip") {
+        return yield* Effect.fail(
+          new Error("State bundle uses unsupported compression"),
+        );
+      }
+      const cleartext = compression
+        ? yield* attempt(() => gunzipAsync(decrypted))
         : decrypted;
-    if (
-      checkpoint.checksum &&
-      createHash("sha256").update(cleartext).digest("hex") !==
-        checkpoint.checksum
-    ) {
-      throw new Error("State bundle checksum mismatch");
-    }
-    return JSON.parse(cleartext.toString("utf8")) as StateBundle;
+      if (
+        checkpoint.checksum &&
+        createHash("sha256").update(cleartext).digest("hex") !==
+          checkpoint.checksum
+      ) {
+        return yield* Effect.fail(new Error("State bundle checksum mismatch"));
+      }
+      return yield* attempt(
+        () => JSON.parse(cleartext.toString("utf8")) as StateBundle,
+      );
+    });
   }
 
   capture(params: {
@@ -128,9 +144,7 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
     return Effect.gen({ self: this }, function* () {
       const bundle: StateBundle = {
         version: 1,
-        files: yield* attempt(() =>
-          this.readFiles(params.source, params.excludeRootFiles),
-        ),
+        files: yield* readStateFiles(params.source, params.excludeRootFiles),
       };
       const cleartext = Buffer.from(JSON.stringify(bundle));
       const encrypted: EncryptedStateBundle = {
@@ -150,7 +164,7 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
       // A late upload is harmless: its path is new, and no session names it.
       const { error } = yield* withDeadline(
         attempt(() =>
-          this.objectStorage.upload({
+          this.openObjectStorage().upload({
             bucket: this.bucket,
             path: objectPath,
             body,
@@ -173,31 +187,39 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
       };
     });
   }
+}
 
-  private async readFiles(
-    root: string,
-    excludeRootFiles: readonly string[] = [],
-  ): Promise<StateBundle["files"]> {
-    const files: StateBundle["files"] = [];
-    const visit = async (directory: string): Promise<void> => {
-      for (const entry of await readdir(directory, {
-        withFileTypes: true,
-      })) {
+/** An interruption ends the read before the next file. */
+function readStateFiles(
+  root: string,
+  excludeRootFiles: readonly string[] = [],
+): Effect.Effect<StateBundle["files"], unknown> {
+  const visit = (
+    directory: string,
+  ): Effect.Effect<StateBundle["files"], unknown> =>
+    Effect.gen(function* () {
+      const files: StateBundle["files"] = [];
+      const entries = yield* attempt(() =>
+        readdir(directory, { withFileTypes: true }),
+      );
+      for (const entry of entries) {
         const path = join(directory, entry.name);
         const relativePath = relative(root, path);
         const rootEntry = relativePath.split(/[\\/]/, 1)[0];
         if (TRANSIENT_ROOT_ENTRIES.has(rootEntry)) continue;
         if (excludeRootFiles.includes(relativePath)) continue;
-        if (entry.isDirectory()) await visit(path);
+        if (entry.isDirectory()) files.push(...(yield* visit(path)));
         else if (entry.isFile()) {
+          const content = yield* attempt((signal) =>
+            readFile(path, { signal }),
+          );
           files.push({
             path: relativePath,
-            content: (await readFile(path)).toString("base64"),
+            content: content.toString("base64"),
           });
         }
       }
-    };
-    await visit(root);
-    return files;
-  }
+      return files;
+    });
+  return visit(root);
 }

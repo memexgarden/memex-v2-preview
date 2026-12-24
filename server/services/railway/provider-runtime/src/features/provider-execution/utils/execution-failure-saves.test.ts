@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,6 +49,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  chmodSync(root, 0o700);
   await rm(root, { recursive: true, force: true });
 });
 
@@ -135,6 +137,38 @@ async function setupSubscription(options: Options) {
   return scenario;
 }
 
+/** The real homes, with their saved state in an object storage. */
+const openHomes = (fetch: typeof globalThis.fetch) =>
+  new NativeStateHomeManager(
+    new ObjectStorageNativeStateCheckpointStore(
+      (signal) =>
+        new ObjectStorageService({
+          publicOrigin: "http://storage.test",
+          serviceKey: "key",
+          fetch: (input, init) => fetch(input, { ...init, signal }),
+        }),
+      encryption,
+    ),
+  );
+
+/** The session of the next run gets a state that the run has to restore. */
+async function saveSessionState({
+  storage,
+  userId,
+  request,
+}: Awaited<ReturnType<typeof setup>>) {
+  const connection = await runRuntimeEffect(
+    storage.getConnection(userId, request.connectionId),
+  );
+  const session = await runRuntimeEffect(
+    storage.createSession({ userId, connection, request }),
+  );
+  await database.query(
+    "update public.ai_runtime_sessions set state_bundle_path = 'saved/1', state_generation = 1 where id = $1",
+    [session.id],
+  );
+}
+
 describe("The end of a provider run whose clean-up fails", () => {
   const isRelease = (body: Record<string, unknown>) =>
     body.lease_token === null;
@@ -177,10 +211,14 @@ describe("The end of a provider run whose clean-up fails", () => {
 
   it("removes the home of a credential whose run cannot start", async () => {
     const scenario = await setupSubscription({
-      stateHomes: {
-        acquire: () => Effect.fail(new Error("The saved state is broken")),
-      },
+      stateHomes: openHomes(async () =>
+        Response.json(
+          { message: "The saved state is broken" },
+          { status: 500 },
+        ),
+      ),
     });
+    await saveSessionState(scenario);
     await scenario.run();
     expect((await scenario.storedExecution()).status).toBe("failed");
     const entries = await readdir(root, { recursive: true });
@@ -188,22 +226,20 @@ describe("The end of a provider run whose clean-up fails", () => {
   });
 
   it("reports files that stay on the disk", async () => {
-    const kept = Effect.succeed({
-      path: root,
-      dispose: Effect.fail(
-        Object.assign(new Error("a private path"), { code: "EACCES" }),
-      ),
-    } as never);
+    vi.stubEnv("TMPDIR", root);
     const scenario = await setup({
-      turns: [crash],
-      stateHomes: {
-        acquire: () => kept,
-      },
-      workspaces: {
-        acquire: () => kept,
-      } as unknown as ExecutionWorkspaceManager,
+      turns: [
+        (process) => {
+          // Nothing in this folder can be removed any more.
+          chmodSync(root, 0o500);
+          process.end(1);
+        },
+      ],
+      stateHomes: openHomes(fetch),
+      workspaces: new ExecutionWorkspaceManager(root),
     });
     const { id: executionId } = await scenario.run();
+    expect(await readdir(root)).toHaveLength(2);
     for (const resource of ["workspace", "native home"]) {
       expect(console.error).toHaveBeenCalledWith(
         "Provider run clean-up failed",
@@ -265,36 +301,17 @@ describe("A run that restores an earlier state", () => {
   /** A stored session whose state is in an object storage that never answers. */
   async function restoreFromSilentStorage() {
     const requests: AbortSignal[] = [];
-    const objectStorage = new ObjectStorageService({
-      publicOrigin: "http://storage.test",
-      serviceKey: "key",
-      fetch: (_url, init) =>
-        new Promise((_resolve, reject) => {
-          const signal = init?.signal ?? new AbortController().signal;
-          requests.push(signal);
-          signal.addEventListener("abort", () => reject(signal.reason));
-        }),
-    });
     const scenario = await setup({
-      stateHomes: new NativeStateHomeManager(
-        new ObjectStorageNativeStateCheckpointStore(objectStorage, encryption),
+      stateHomes: openHomes(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            const signal = init?.signal ?? new AbortController().signal;
+            requests.push(signal);
+            signal.addEventListener("abort", () => reject(signal.reason));
+          }),
       ),
     });
-    const { storage, userId, request } = scenario;
-    const connection = await runRuntimeEffect(
-      storage.getConnection(userId, request.connectionId),
-    );
-    const session = await runRuntimeEffect(
-      storage.createSession({
-        userId,
-        connection,
-        request,
-      }),
-    );
-    await database.query(
-      "update public.ai_runtime_sessions set state_bundle_path = 'saved/1', state_generation = 1 where id = $1",
-      [session.id],
-    );
+    await saveSessionState(scenario);
     await scenario.create();
     await expect.poll(() => requests.length).toBe(1);
     return { ...scenario, requests };

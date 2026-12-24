@@ -349,9 +349,9 @@ describe("AiRuntimeStorage model catalog", () => {
     ).resolves.toBe(true);
     expect(requests).toMatchInlineSnapshot(`
       [
-        "GET ai_runtime_connections?select=runtime_metadata,updated_at,status&id=eq.connection-1&user_id=eq.user-1 (one row)",
+        "GET ai_runtime_connections?select=runtime_metadata,updated_at,status&id=eq.connection-1&user_id=eq.user-1 (one row; has signal)",
         "PATCH ai_runtime_connections?id=eq.connection-1&user_id=eq.user-1&status=eq.connected&updated_at=eq.2026-12-02T00:00:00.000Z&select=id (one row; return=representation)",
-        "GET ai_runtime_connections?select=runtime_metadata,updated_at,status&id=eq.connection-1&user_id=eq.user-1 (one row)",
+        "GET ai_runtime_connections?select=runtime_metadata,updated_at,status&id=eq.connection-1&user_id=eq.user-1 (one row; has signal)",
         "PATCH ai_runtime_connections?id=eq.connection-1&user_id=eq.user-1&status=eq.connected&updated_at=eq.2026-12-03T00:00:00.000Z&select=id (one row; return=representation)",
       ]
     `);
