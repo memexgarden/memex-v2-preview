@@ -27,6 +27,8 @@ import {
   manageOpenRouterKey,
   manageOpenRouterKeyOptions,
 } from "../../ai-chat/handlers/manage-openrouter-key";
+import { AIModelCatalogLogic } from "../../ai-model-catalog/logic/ai-model-catalog-logic";
+import { AIModelCatalogStorage } from "../../ai-model-catalog/storage/ai-model-catalog-storage";
 import { AiBillingLogic } from "../logic/ai-billing-logic";
 import {
   createCredentials,
@@ -79,18 +81,32 @@ async function startRuntime(failure?: string) {
 
 async function openCaller(failure?: string) {
   const serviceUrl = await startRuntime(failure);
-  const catalogRequests: unknown[] = [];
+  const catalogRefreshes: { userId: string }[] = [];
+  const backgroundTasks: Promise<unknown>[] = [];
+  const catalogs = new AIModelCatalogStorage({ db: backend.serviceClient });
   const caller = createCaller({
     backend,
     userId: user.id,
     buildDeps: (db) => ({
-      aiModelCatalogWorkflow: {
-        requestRefresh: (input: unknown) =>
-          Effect.sync(() => {
-            catalogRequests.push(input);
-            return { refreshed: true };
-          }),
+      backgroundTaskTracker: {
+        track: ({ promise }: { promise: Promise<unknown> }) =>
+          backgroundTasks.push(promise),
       },
+      aiModelCatalogWorkflow: new AIModelCatalogLogic({
+        storage: {
+          aiModelCatalog: catalogs,
+          openRouterCredentials: createCredentials(db),
+        },
+        services: {
+          openRouter: { hasApiKey: () => false },
+          modelCatalogWorker: {
+            refresh: (params: { userId: string }) =>
+              Effect.sync(() => {
+                catalogRefreshes.push(params);
+              }),
+          },
+        },
+      } as never),
       modelBillingWorkflow: new AiBillingLogic({
         storage: {
           user: new UsersStorage({ storage: db }),
@@ -105,7 +121,18 @@ async function openCaller(failure?: string) {
       }),
     }),
   });
-  return { ...caller, catalogRequests };
+  return {
+    ...caller,
+    backgroundTasks,
+    /** The worker loads the catalogs only when the database has none. */
+    expectCatalogsFilled: async () => {
+      expect(backgroundTasks).toHaveLength(1);
+      await Promise.all(backgroundTasks);
+      expect(catalogRefreshes).toEqual(
+        (await catalogs.hasModelCatalogs()) ? [] : [{ userId: user.id }],
+      );
+    },
+  };
 }
 
 async function readKeys() {
@@ -120,7 +147,7 @@ async function readKeys() {
 const save = { action: "save", openRouterApiKey: ` ${KEY} ` } as const;
 
 it("saves and removes the key and answers with the settings that show it", async () => {
-  const { call, catalogRequests } = await openCaller();
+  const { call, backgroundTasks, expectCatalogsFilled } = await openCaller();
 
   const saved = await call(
     manageOpenRouterKey,
@@ -134,7 +161,7 @@ it("saves and removes the key and answers with the settings that show it", async
   });
   expect(JSON.stringify(saved)).not.toContain(KEY);
   expect(await readKeys()).toEqual(["valid"]);
-  expect(catalogRequests).toEqual([{ userId: user.id, onlyIfMissing: true }]);
+  await expectCatalogsFilled();
 
   const removed = await call(
     manageOpenRouterKey,
@@ -145,18 +172,18 @@ it("saves and removes the key and answers with the settings that show it", async
     settings: { aiChat: { config: { openRouterApiKeyStatus: null } } },
   });
   expect(await readKeys()).toEqual([]);
-  expect(catalogRequests).toHaveLength(1);
+  expect(backgroundTasks).toHaveLength(1);
 });
 
 it("answers each credential request with the stored status", async () => {
-  const { call, catalogRequests } = await openCaller();
+  const { call, backgroundTasks } = await openCaller();
   const status = () => call(getOpenRouterCredentialStatus, {}, options);
 
   expect(await status()).toMatchObject({ credential: { valid: false } });
   const saved = await call(setOpenRouterCredential, { apiKey: KEY }, options);
   expect(saved).toMatchObject({ credential: { valid: true } });
   expect(await status()).toEqual(saved);
-  expect(catalogRequests).toHaveLength(1);
+  expect(backgroundTasks).toHaveLength(1);
   expect(await call(deleteOpenRouterCredential, {}, options)).toMatchObject({
     credential: { valid: false },
   });
@@ -191,7 +218,7 @@ it.each([
     },
   },
 ])("answers $name with 400 and stores nothing", async ({ input, body }) => {
-  const { call, catalogRequests } = await openCaller(REJECTED);
+  const { call, backgroundTasks } = await openCaller(REJECTED);
   const response = (await call(
     manageOpenRouterKey,
     input,
@@ -201,7 +228,7 @@ it.each([
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual(body);
   expect(await readKeys()).toEqual([]);
-  expect(catalogRequests).toEqual([]);
+  expect(backgroundTasks).toEqual([]);
 });
 
 it("reports a provider runtime that fails, and does not call the key invalid", async () => {
