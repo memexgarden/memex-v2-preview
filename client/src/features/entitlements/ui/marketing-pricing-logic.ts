@@ -3,7 +3,7 @@ import { combineSignals } from "@app/common/features/core/utils/combine-signals"
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { PricingTableProps } from "./pricing-table";
+import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import {
   resolveWebsiteStartFreePath,
@@ -23,7 +23,7 @@ declare global {
 interface Props {
   preloadSupportChat?: boolean;
   onCompletePricing?: () => Promise<void>;
-  getAuthenticatedEntitlements?: PricingTableProps["getEntitlements"];
+  getAuthenticatedEntitlements?: () => Promise<UsageEntitlement | null>;
 }
 
 type PricingAuth = Pick<AuthBackgroundRemoteInterface, "getCurrentAuthUser">;
@@ -218,6 +218,7 @@ export class MarketingPricingLogic extends Logic<
       return null;
     }
 
+    const signal = this.signal;
     let result: EntitlementsResult = null;
     let failure: { error: unknown } | undefined;
     await this.executeTask("getEntitlements", () =>
@@ -226,7 +227,7 @@ export class MarketingPricingLogic extends Logic<
           try: () => this.deps.auth.getCurrentAuthUser(),
           catch: (error) => error,
         });
-        if (user == null) return;
+        if (signal.aborted || user == null) return;
         result = yield* Effect.tryPromise({
           try: async () =>
             (await this.currentInputs.getAuthenticatedEntitlements?.()) ?? null,
