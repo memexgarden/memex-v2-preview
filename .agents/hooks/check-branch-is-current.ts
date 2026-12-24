@@ -1,17 +1,18 @@
 // Tells the agent and the person, at the start of a session, when the branch
-// is behind `main` on its remote. Claude Code and Codex run it when a session
-// starts:
+// is behind `main` on its remote, and if it conflicts with it. Claude Code and
+// Codex run it when a session starts:
 //
 //   pnpm exec node .agents/hooks/check-branch-is-current.ts
 //
-// A branch that starts from an old `main` does not have the fixes that `main`
-// got after that, and its pull request can conflict with them or undo them.
+// A new branch must start from the latest `main`. A branch with work on it keeps
+// its base until it conflicts, because a merge of `main` voids its review and
+// its checks. CI and the merge queue test it merged with `main`.
 // The remote is the one that the branch tracks, else `origin`. A template
 // branch in a project's repository tracks the template's remote, and must not
 // compare with the project's `main`. The hook fetches `main` from the remote
 // first. When the fetch fails, as it does with no network or with no such
 // remote, the hook says nothing.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 // A slow network must not hold up the start of the session.
@@ -84,13 +85,29 @@ const behind = Number(
       }),
 );
 
+// Exit 0 means no conflict and 1 a conflict. An old Git has no
+// `--write-tree` and gives another code, and then the message names neither.
+function mergeAdvice(main: string): string {
+  const { status } = spawnSync(
+    "git",
+    ["-C", directory, "merge-tree", "--write-tree", "HEAD", `${remote}/main`],
+    { stdio: "ignore" },
+  );
+  if (status === 1) {
+    return ` and conflicts with it. Merge ${main} into it before you ship it.`;
+  }
+  return status === 0
+    ? `, with no conflict. Do not merge ${main} into it only to catch up, because that voids its review and its checks.`
+    : ".";
+}
+
 if (behind > 0) {
   const commits = behind === 1 ? "1 commit" : `${behind} commits`;
   const main = `\`${remote}/main\``;
   const message =
     branch === "main"
       ? `The local \`main\` is ${commits} behind ${main}. Run \`git pull --ff-only\` before you start the task, and start each new branch from ${main}.`
-      : `The branch ${branch ? `\`${branch}\`` : "of this checkout"} is ${commits} behind ${main}. Merge ${main} into it before you open a pull request, and start each new branch from ${main}.`;
+      : `The branch ${branch ? `\`${branch}\`` : "of this checkout"} is ${commits} behind ${main}${mergeAdvice(main)} Start each new branch from ${main}.`;
   console.log(
     JSON.stringify({
       systemMessage: message,

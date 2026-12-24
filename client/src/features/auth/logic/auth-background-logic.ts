@@ -1,3 +1,4 @@
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { Effect } from "effect";
 import type {
   OAuthProviderId,
@@ -69,7 +70,7 @@ import { CurrentUserPlugin } from "./current-user-plugin";
 import {
   getCachedCurrentUser,
   getCurrentUser,
-  getCurrentUserMemexHandle,
+  readCurrentUserMemexHandle,
   hydrateCurrentUserProfile,
   refreshCurrentUser,
 } from "../utils/get-current-user";
@@ -338,8 +339,10 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
     return hydrateCurrentUserBootBundle(this.operationContext());
   }
-  async getCurrentUserMemexHandle() {
-    return getCurrentUserMemexHandle(this.operationContext());
+  getCurrentUserMemexHandle() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(readCurrentUserMemexHandle(this.operationContext()), signal),
+    );
   }
   /**
    * The profile stored at the last sign-in on this device, read without a
