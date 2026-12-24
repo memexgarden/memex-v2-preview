@@ -178,132 +178,177 @@ export class EditorVoiceInputPlugin
       samples: [],
       durationMs: 0,
     });
-    let processingPlaceholderId: string | null = null;
-    try {
-      const cleanup = action !== "stop";
-      const userActionId = generateUUID();
-      const selectedText =
-        action === "rewrite" ? this.selectedTextAtRecordingStart : undefined;
-      if (this.viewInputs.onTranscription == null) {
-        processingPlaceholderId = `voice-processing-${userActionId}`;
-        const didInsertPlaceholder =
-          this.viewInputs.editorRef?.current?.insertVoiceProcessingPlaceholder({
-            id: processingPlaceholderId,
-            label: action === "rewrite" ? "Rewriting…" : "Transcribing…",
-          }) === true;
-        if (!didInsertPlaceholder) {
-          throw new Error("Unable to place the voice processing indicator.");
-        }
+    const outcome = await runTask({
+      name: "processRecording",
+      deps: this.deps,
+      task: () => this.processRecording(action, resources),
+    });
+    if (outcome.kind === "defect") throw outcome.error;
+  };
+  /**
+   * Rule W: the accepted voice command finishes and reports its failure, also
+   * after the editor closes.
+   */
+  private processRecording(
+    action: EditorVoiceInputAction,
+    resources: VoiceCaptureServiceInterface,
+  ): Effect.Effect<void> {
+    const userActionId = generateUUID();
+    const placeholder: { id: string | null } = { id: null };
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        yield* Effect.try({
+          try: () => this.showProcessing(action, userActionId, placeholder),
+          catch: (error) => error,
+        });
+        const text = yield* this.transcribe(action, userActionId, resources);
+        yield* Effect.try({
+          try: () =>
+            this.deliverText({ action, userActionId, text, placeholder }),
+          catch: (error) => error,
+        });
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => this.showProcessingFailure(error)),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (placeholder.id != null) {
+              this.viewInputs.editorRef?.current?.removeVoiceProcessingPlaceholder(
+                placeholder.id,
+              );
+            }
+            this.releaseRecordingResources();
+            this.selectedTextAtRecordingStart = undefined;
+            this.setState({
+              processingStage: null,
+              isExpanded: this.state.error != null,
+              isDisabled: this.viewInputs.disabled === true,
+            });
+          }),
+        ),
+      ),
+    );
+  }
+  private showProcessing(
+    action: EditorVoiceInputAction,
+    userActionId: string,
+    placeholder: { id: string | null },
+  ): void {
+    if (this.viewInputs.onTranscription == null) {
+      placeholder.id = `voice-processing-${userActionId}`;
+      const didInsertPlaceholder =
+        this.viewInputs.editorRef?.current?.insertVoiceProcessingPlaceholder({
+          id: placeholder.id,
+          label: action === "rewrite" ? "Rewriting…" : "Transcribing…",
+        }) === true;
+      if (!didInsertPlaceholder) {
+        throw new Error("Unable to place the voice processing indicator.");
       }
-      this.setState({
-        processingStage: cleanup ? "transcribing-and-cleaning" : "transcribing",
-        isExpanded: true,
-        isDisabled: true,
-      });
-      // The accepted voice command must finish even if the editor closes.
-      const { browserFile, mediaTranscription, modelSelection } =
-        this.viewInputs;
-      const result = await Effect.runPromise(
-        Effect.gen(function* () {
-          const audio = yield* Effect.tryPromise({
-            try: () => resources.stop(),
-            catch: (error) => error,
-          });
-          const audioBase64 = yield* blobToBase64({ blob: audio, browserFile });
-          return yield* Effect.tryPromise({
-            try: () =>
-              mediaTranscription.processVoiceInput({
-                userActionId,
-                modelSelection,
-                audioBase64,
-                mimeType: audio.type || "audio/webm",
-                cleanup,
-                selectedText,
-              }),
-            catch: (error) => error,
-          });
-        }),
+    }
+    this.setState({
+      processingStage:
+        action === "stop" ? "transcribing" : "transcribing-and-cleaning",
+      isExpanded: true,
+      isDisabled: true,
+    });
+  }
+  private transcribe(
+    action: EditorVoiceInputAction,
+    userActionId: string,
+    resources: VoiceCaptureServiceInterface,
+  ): Effect.Effect<string, unknown> {
+    const { browserFile, mediaTranscription, modelSelection } = this.viewInputs;
+    const selectedText =
+      action === "rewrite" ? this.selectedTextAtRecordingStart : undefined;
+    return Effect.gen({ self: this }, function* () {
+      const audio = yield* Effect.tryPromise({
+        try: () => resources.stop(),
+        catch: (error) => error,
+      }).pipe(
+        // The recording is complete, so another editor can use the microphone
+        // while the server still works.
+        Effect.ensuring(Effect.sync(() => this.releaseRecordingResources())),
       );
-      if (this.viewInputs.onTranscription != null) {
-        this.viewInputs.onTranscription(
-          {
+      const audioBase64 = yield* blobToBase64({ blob: audio, browserFile });
+      const { text } = yield* Effect.tryPromise({
+        try: () =>
+          mediaTranscription.processVoiceInput({
             userActionId,
-            text: result.text,
-          },
-          action,
-        );
-      } else {
-        if (processingPlaceholderId == null) {
-          throw new Error("Voice processing indicator is unavailable.");
-        }
-        const markdownContent =
-          action === "rewrite"
-            ? convertMarkdownToEditorContent(result.text)
-            : null;
-        const processedContent: Content =
-          markdownContent?.length === 1 &&
-          markdownContent[0].type === "paragraph"
-            ? (markdownContent[0].content ?? [])
-            : (markdownContent ?? {
-                type: "text",
-                text: result.text,
-              });
-        const didReplacePlaceholder =
-          this.viewInputs.editorRef?.current?.replaceVoiceProcessingPlaceholder(
-            processingPlaceholderId,
-            processedContent,
-          ) === true;
-        if (!didReplacePlaceholder) {
-          throw new Error("Unable to insert the processed voice text.");
-        }
-        processingPlaceholderId = null;
-      }
-      if (action === "send") {
-        requestAnimationFrame(() => {
-          this.viewInputs.onSend?.(userActionId);
-        });
-      }
-    } catch (processingError) {
-      const wasConnectionError =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the recording of the user is processed to the end after cleanup, so its failure is still shown.
-        this.deps.globalReader.handleAIProviderConnectionRequiredError(
-          processingError,
-        );
-      if (!wasConnectionError) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the recording of the user is processed to the end after cleanup, so its failure is still reported.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error: processingError,
-          options: {
-            context: "voice-input:process-recording",
-            errorClass: "red",
-          },
-        });
-      }
-      this.setState({
-        error: wasConnectionError
-          ? null
-          : processingError instanceof Error
-            ? processingError.message
-            : "Voice processing failed.",
-        isExpanded: !wasConnectionError,
+            modelSelection,
+            audioBase64,
+            mimeType: audio.type || "audio/webm",
+            cleanup: action !== "stop",
+            selectedText,
+          }),
+        catch: (error) => error,
       });
-    } finally {
-      if (processingPlaceholderId != null) {
-        this.viewInputs.editorRef?.current?.removeVoiceProcessingPlaceholder(
-          processingPlaceholderId,
-        );
+      return text;
+    });
+  }
+  private deliverText({
+    action,
+    userActionId,
+    text,
+    placeholder,
+  }: {
+    action: EditorVoiceInputAction;
+    userActionId: string;
+    text: string;
+    placeholder: { id: string | null };
+  }): void {
+    if (this.viewInputs.onTranscription != null) {
+      this.viewInputs.onTranscription({ userActionId, text }, action);
+    } else {
+      if (placeholder.id == null) {
+        throw new Error("Voice processing indicator is unavailable.");
       }
-      this.releaseRecordingResources();
-      this.selectedTextAtRecordingStart = undefined;
-      const error = this.state.error;
-      this.setState({
-        processingStage: null,
-        isExpanded: error != null,
-        isDisabled: this.viewInputs.disabled === true,
+      const markdownContent =
+        action === "rewrite" ? convertMarkdownToEditorContent(text) : null;
+      const processedContent: Content =
+        markdownContent?.length === 1 && markdownContent[0].type === "paragraph"
+          ? (markdownContent[0].content ?? [])
+          : (markdownContent ?? { type: "text", text });
+      const didReplacePlaceholder =
+        this.viewInputs.editorRef?.current?.replaceVoiceProcessingPlaceholder(
+          placeholder.id,
+          processedContent,
+        ) === true;
+      if (!didReplacePlaceholder) {
+        throw new Error("Unable to insert the processed voice text.");
+      }
+      placeholder.id = null;
+    }
+    if (action === "send") {
+      requestAnimationFrame(() => {
+        this.viewInputs.onSend?.(userActionId);
       });
     }
-  };
+  }
+  private showProcessingFailure(processingError: unknown): void {
+    const wasConnectionError =
+      this.deps.globalReader.handleAIProviderConnectionRequiredError(
+        processingError,
+      );
+    if (!wasConnectionError) {
+      this.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error: processingError,
+        options: {
+          context: "voice-input:process-recording",
+          errorClass: "red",
+        },
+      });
+    }
+    this.setState({
+      error: wasConnectionError
+        ? null
+        : processingError instanceof Error
+          ? processingError.message
+          : "Voice processing failed.",
+      isExpanded: !wasConnectionError,
+    });
+  }
   cancelRecording = async (): Promise<void> => {
     this.releaseRecordingResources();
     this.selectedTextAtRecordingStart = undefined;
