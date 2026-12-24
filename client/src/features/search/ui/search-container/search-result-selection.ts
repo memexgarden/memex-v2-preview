@@ -1,9 +1,7 @@
-import { Effect } from "effect";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultEntity } from "../../types";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
-import { searchWrite } from "./search-write";
 import type { SearchResultDeletion } from "./search-result-deletion";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
@@ -40,24 +38,6 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
     };
   };
 
-  const saveSelectedContentIds = (ids: string[]): void => {
-    // A failed delete also restores the selection after the search closes, so
-    // this save does not stop with the page signal.
-    void Effect.runPromise(
-      searchWrite({
-        deps: ctx.deps,
-        context: "search:save-selection-failed",
-        message: "Could not save your selection.",
-        errorCategory: "yellow",
-        write: Effect.tryPromise({
-          try: () =>
-            ctx.deps.bgModules.searchPersistence.setSelectedContentIds(ids),
-          catch: (error) => error,
-        }),
-      }),
-    );
-  };
-
   const resetSelectionState = (options?: { persist?: boolean }) => {
     const inputs = ctx.getInputs();
     if (inputs.selectionController != null) {
@@ -72,7 +52,7 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
     });
 
     if (options?.persist !== false) {
-      saveSelectedContentIds([]);
+      void ctx.deps.bgModules.searchPersistence.setSelectedContentIds([]);
     }
   };
 
@@ -196,7 +176,9 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       selectedContentIds: nextSelectedContentIds,
       lastClickedIndex: options?.index ?? ctx.getState().lastClickedIndex,
     });
-    saveSelectedContentIds(nextSelectedContentIds);
+    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
+      nextSelectedContentIds,
+    );
   };
 
   const selectRange = (index: number) => {
@@ -233,7 +215,9 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       selectedContentIds: nextSelectedContentIds,
       lastClickedIndex: index,
     });
-    saveSelectedContentIds(nextSelectedContentIds);
+    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
+      nextSelectedContentIds,
+    );
   };
 
   const getLastSelectedResultIndex = (
@@ -410,7 +394,9 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       return;
     }
 
-    saveSelectedContentIds(ctx.getState().selectedContentIds);
+    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
+      ctx.getState().selectedContentIds,
+    );
   };
 
   const selectRangeBetween = (startIndex: number, endIndex: number) => {
@@ -447,12 +433,13 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       selectedContentIds: nextSelectedContentIds,
       lastClickedIndex: endIndex,
     });
-    saveSelectedContentIds(nextSelectedContentIds);
+    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
+      nextSelectedContentIds,
+    );
   };
 
   return {
     getSelectionState,
-    saveSelectedContentIds,
     resetSelectionState,
     setSelectionViewActive,
     toggleSelectionView,

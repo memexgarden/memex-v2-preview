@@ -120,9 +120,9 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
     }
 
     ctx.setState({ gridMaxColumnCount: nextGridMaxColumnCount });
-    void ctx.deps.bgModules.searchPersistence
-      .setGridMaxColumnCount(nextGridMaxColumnCount)
-      .catch(ctx.persist().reportDashboardPreferenceSaveFailure);
+    void ctx.deps.bgModules.searchPersistence.setGridMaxColumnCount(
+      nextGridMaxColumnCount,
+    );
     // The limit applies on every surface, so each surface keeps the
     // dashboard's copy for its first render in step.
     ctx.persist().persistDashboardGridMaxColumnCount(nextGridMaxColumnCount);

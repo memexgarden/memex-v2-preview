@@ -17,6 +17,7 @@ import { getSearchResultContentEntityId } from "../../utils/search-result-entiti
 import type { SearchResultEntity } from "../../types";
 import type { SearchLogicDependencies } from "./search-logic-types";
 import { Effect, Result } from "effect";
+import { runSearch } from "./run-search";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import type { SearchResultDeletion } from "./search-result-deletion";
 import type {
@@ -137,42 +138,46 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
     });
   };
 
-  const saveAnnotationToLibrary = async (
-    entityId: string,
-  ): Promise<ContentEntity | undefined> => {
+  /** The save finishes after a close; the background reports its failure. */
+  const saveToLibrary = (
+    contentId: string,
+  ): Effect.Effect<ContentEntity, unknown> => {
     const { globalLogic, bgModules } = ctx.deps;
     const userId = globalLogic.state.user?.id;
-    const result = ctx.getState().filteredResults.find((candidate) => {
-      const candidateContentId = getSearchResultContentEntityId(candidate);
-      return candidate.id === entityId || candidateContentId === entityId;
-    });
-    const contentId = result
-      ? getSearchResultContentEntityId(result)
-      : entityId;
-    // The save finishes also when the search closes, so its message goes to the
-    // global events. The background module reports the error itself.
-    return bgModules.pageInteractions
-      .saveContentEntityToUserLibrary({ contentId })
-      .then(
-        (savedEntity) => {
-          if (globalLogic.state.user?.id !== userId) return savedEntity;
+    return Effect.tryPromise({
+      try: () =>
+        bgModules.pageInteractions.saveContentEntityToUserLibrary({
+          contentId,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tap((savedEntity) =>
+        Effect.sync(() => {
+          if (globalLogic.state.user?.id !== userId) return;
           globalLogic.addContentEntitiesToCache([savedEntity]);
           ctx.setState({
             filteredResults: ctx
               .merges()
               .mergeUpdatedEntityIntoResults(savedEntity),
           });
-          return savedEntity;
-        },
-        () => {
-          globalLogic.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: "Could not save the note to your library.",
-          });
-          return undefined;
-        },
-      );
+        }),
+      ),
+      Effect.uninterruptible,
+    );
+  };
+
+  const saveAnnotationToLibrary = (
+    entityId: string,
+  ): Promise<ContentEntity | undefined> => {
+    const result = ctx.getState().filteredResults.find((candidate) => {
+      const candidateContentId = getSearchResultContentEntityId(candidate);
+      return candidate.id === entityId || candidateContentId === entityId;
+    });
+    return runSearch(
+      saveToLibrary(result ? getSearchResultContentEntityId(result) : entityId),
+      ctx.getSignal(),
+      undefined,
+    );
   };
 
   const saveUnsavedResult = async (

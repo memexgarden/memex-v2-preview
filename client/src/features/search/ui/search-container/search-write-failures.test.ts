@@ -5,10 +5,10 @@ import {
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import videoFixture from "@/features/testing/fixtures/content-types/youtube-video-mzhIr7BfpI0.json";
 import { NamedEntityAssociationsPanelLogic } from "@/features/notes-list/ui/named-entity-associations-panel-logic";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupSearchApp } from "./test-search-app";
 import { fixtureResults, ids } from "./test-search-logic";
 
-/** The channel of a captured video. */
 const fixtureChannel = videoFixture.videoInfo.channel_title;
 
 const failure = () => new Error("Server unavailable");
@@ -38,12 +38,12 @@ async function startWithResults() {
 
 type App = Awaited<ReturnType<typeof startWithResults>>;
 
-/** Lets each browser storage write of this key fail. */
-function failStorageWrites({ webExtAPIs }: App, key: string) {
+/** Lets each browser storage write of these keys fail. */
+function failStorageWrites({ webExtAPIs }: App, ...keys: string[]) {
   const { local } = webExtAPIs.storage;
   const set = local.set.bind(local);
   vi.spyOn(local, "set").mockImplementation(async (items: object) => {
-    if (key in items) throw new Error("Storage is full");
+    if (keys.some((key) => key in items)) throw new Error("Storage is full");
     await set(items as never);
   });
 }
@@ -152,48 +152,43 @@ it("reports a delete that fails after the search closes one time", async () => {
   expect(shownErrors).toHaveLength(1);
 }, 30_000);
 
-it("shows that a note could not be saved to the library", async () => {
-  const { logic, cloud, shownErrors } = await startWithResults();
-  const saves = holdCloudCalls(cloud, "save-user-library-entry");
+it("does not give a result saved to the library to the next account", async () => {
+  const app = await startWithResults();
+  const { logic, globalLogic } = app;
+  const { page } = await seedOwnNote(app);
+  app.cloud.setMockResponse("save-user-library-entry", { libraryId: page });
+  const lastRead = app.holdNext("get_accessible_content_entity_tags");
 
-  const finished = logic.saveAnnotationToLibrary(ids[0]);
-  const { reply } = await saves.next();
-  await logic.cleanup();
-  reply.reject(failure());
+  const finished = logic.saveAnnotationToLibrary(page);
+  await lastRead.reached;
+  await app.switchTo(app.second);
+  globalLogic.acceptAuthenticatedUser(app.secondUser);
+  lastRead.release();
 
-  await expect(finished).resolves.toBeUndefined();
-  expect(shownErrors).toEqual([
-    {
-      type: "showError",
-      errorCategory: "red",
-      message: "Could not save the note to your library.",
-    },
-  ]);
+  await expect(finished).resolves.toMatchObject({ id: page });
+  expect(globalLogic.state.contentEntities).not.toHaveProperty(page);
 }, 30_000);
 
-it("reports a selection that could not be saved", async () => {
+it("reports a selection and a column limit that could not be saved", async () => {
   const app = await startWithResults();
-  failStorageWrites(app, "selected-search-content-ids");
+  const captured = vi.spyOn(app.services.errorHandling, "captureError");
+  const reports = () =>
+    captured.mock.calls.map(([, options]) => options.context);
+  const selection = createAppUICapabilities().search.createSelectionController(
+    app.bgModules.searchPersistence,
+  );
+  failStorageWrites(
+    app,
+    "selected-search-content-ids",
+    "search-grid-max-column-count",
+  );
 
-  app.logic.toggleSelection(ids[0]);
+  selection.toggleSelection(ids[0]);
+  await expect.poll(reports).toEqual(["search:save-selection-failed"]);
 
-  await expect
-    .poll(() => app.reportsOf("save-selection"))
-    .toEqual(["search:save-selection-failed"]);
-  expect(app.shownErrors).toHaveLength(1);
-}, 30_000);
-
-it("reports a column limit that could not be saved", async () => {
-  const app = await startWithResults();
-  app.logic.setViewMode("grid");
-  failStorageWrites(app, "search-grid-max-column-count");
-
+  captured.mockClear();
   app.logic.setGridMaxColumnCount(2);
-
-  await expect
-    .poll(() => app.reportsOf("dashboard-preferences"))
-    .toEqual(["search-dashboard-preferences-save-failed"]);
-  expect(app.shownErrors).toHaveLength(1);
+  await expect.poll(reports).toEqual(["search:save-grid-column-count-failed"]);
 }, 30_000);
 
 /** Sends feedback from the entity panel and holds the write. */

@@ -13,10 +13,7 @@ export interface SearchResultDeletionContext extends Pick<
   "deps" | "getInputs" | "getSignal" | "getState" | "plugins" | "setState"
 > {
   readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
-  readonly selection: () => Pick<
-    SearchResultSelection,
-    "getSelectionState" | "saveSelectedContentIds"
-  >;
+  readonly selection: () => Pick<SearchResultSelection, "getSelectionState">;
 }
 
 /** Deletes results at once in the list and the cache, and puts back those that the server did not delete. */
@@ -72,7 +69,9 @@ export function createSearchResultDeletion(ctx: SearchResultDeletionContext) {
           nextSelectedContentIds.length > 0 &&
           ctx.getState().isSelectionViewActive,
       });
-      ctx.selection().saveSelectedContentIds(nextSelectedContentIds);
+      void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
+        nextSelectedContentIds,
+      );
     }
 
     const currentEntityId = ctx.deps.globalLogic.state.currentContentEntity;
@@ -115,7 +114,9 @@ export function createSearchResultDeletion(ctx: SearchResultDeletionContext) {
       return;
     }
     ctx.setState({ selectedContentIds, isSelectionViewActive });
-    ctx.selection().saveSelectedContentIds(selectedContentIds);
+    void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
+      selectedContentIds,
+    );
   };
 
   /** Records the shown items, so that a failed delete can put them back. */

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type { SearchStorageInterface } from "../storage/search-storage";
@@ -10,6 +12,7 @@ export interface SearchPersistenceBackgroundState {}
 
 type SearchPersistenceBackgroundDeps = {
   storage: SearchStorageInterface;
+  errorHandling: ErrorHandlingServiceInterface;
 };
 
 export class SearchPersistenceBackgroundLogic extends LogicWithRPC<
@@ -41,7 +44,9 @@ export class SearchPersistenceBackgroundLogic extends LogicWithRPC<
   }
 
   setGridMaxColumnCount(columnCount: number): Promise<void> {
-    return this.deps.storage.setGridMaxColumnCount(columnCount);
+    return this.save("search:save-grid-column-count-failed", () =>
+      this.deps.storage.setGridMaxColumnCount(columnCount),
+    );
   }
 
   getSelectedContentIds(): Promise<unknown> {
@@ -49,7 +54,25 @@ export class SearchPersistenceBackgroundLogic extends LogicWithRPC<
   }
 
   setSelectedContentIds(contentIds: string[]): Promise<void> {
-    return this.deps.storage.setSelectedContentIds(contentIds);
+    return this.save("search:save-selection-failed", () =>
+      this.deps.storage.setSelectedContentIds(contentIds),
+    );
+  }
+
+  /** Reports a failed save here, because the callers do not wait for it. */
+  private save(context: string, write: () => Promise<void>): Promise<void> {
+    return Effect.runPromise(
+      Effect.tryPromise({ try: write, catch: (error) => error }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.deps.errorHandling.captureError(error, {
+              errorClass: "yellow",
+              context,
+            }),
+          ),
+        ),
+      ),
+    );
   }
 
   async getPendingMobileSharePayload(): Promise<string | null> {

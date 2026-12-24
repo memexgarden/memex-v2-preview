@@ -341,6 +341,7 @@ export function setupCoreBackgroundModules(
       },
     ).module,
     searchPersistence: new SearchPersistenceBackgroundLogic({
+      errorHandling,
       storage: new SearchStorage({
         storage: deps.webExtAPIs.storage.local,
         browserLocalStorage:

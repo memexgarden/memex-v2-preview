@@ -26,6 +26,7 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import { collectStreamedSearch } from "../utils/collect-streamed-search";
 import { loadSearchResultsRelatedContent } from "../utils/load-search-results-related-content";
+import { submitNamedEntityFeedback } from "../utils/named-entity-feedback";
 import {
   buildSearchFunctionInput,
   toSearchContentOutput,
@@ -369,24 +370,10 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  async submitNamedEntityFeedback(
+  submitNamedEntityFeedback(
     params: Input<"submitNamedEntityFeedback">,
   ): Promise<void> {
-    const { auth, errorHandling } = this.deps.services;
-    try {
-      const user = await auth.getCurrentUser();
-      if (!user) throw new Error("User not authenticated");
-      await this.deps.storage.pageInteractions.submitNamedEntityFeedback({
-        user_id: user.uid,
-        ...params,
-      });
-    } catch (error) {
-      errorHandling.captureError(error, {
-        errorClass: "yellow",
-        context: "search:submit-named-entity-feedback-failed",
-      });
-      throw error;
-    }
+    return Effect.runPromise(submitNamedEntityFeedback(params, this.deps));
   }
 
   async loadSearchRelatedAnnotationsForResults(params: {
