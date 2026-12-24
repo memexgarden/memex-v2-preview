@@ -208,24 +208,6 @@ test("a large library gets its first page before the full list", async () => {
   expect(ids(beyond)).toEqual(["doc-1101", "doc-1102"]);
 });
 
-test("a runtime without waitUntil still builds the full list", async () => {
-  const world = createSearchWorld({ documents: testDocuments(1_200) });
-
-  const first = await search(
-    world,
-    { query: "bread" },
-    { onSearchSessionBuild: undefined },
-  );
-  const later = await search(world, {
-    query: "bread",
-    offset: 600,
-    searchSessionId: first.meta.searchSessionId,
-  });
-
-  expect(ids(later)).toEqual(["doc-601", "doc-602"]);
-  expect(later.meta.searchSessionReused).toBe(true);
-});
-
 test("a failed list build reports the error and the page stays", async () => {
   const documents = testDocuments(600);
   const base = createSearchWorld({ documents });

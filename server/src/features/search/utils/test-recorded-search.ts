@@ -13,7 +13,9 @@ import { persistSelectorChunks } from "../indexing/shared/selector-chunks";
 import { PostgrestSearchService } from "../services/postgrest-search-service";
 import { SearchContentApiLogic } from "../logic/search-content-api-logic";
 import { StreamSearchLogic } from "../logic/stream-search-logic";
+import type { SearchFlowInput } from "../logic/types";
 import type { OpenRouterServiceInterface } from "../../open-router/types";
+import { runSearchFlow } from "./search-workflow";
 
 export const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
 const query = "Claude";
@@ -167,6 +169,12 @@ export async function createRecordedSearch(
         request,
       );
     },
+    /** A search whose caller does not run the build of the full list. */
+    searchPage: (input: SearchFlowInput) =>
+      runSearchFlow(
+        { query, limit: 1, enableRerank: false, ...input },
+        depsOf(),
+      ),
     search: (signal?: AbortSignal) => {
       const request = depsOf(signal);
       return new SearchContentApiLogic({

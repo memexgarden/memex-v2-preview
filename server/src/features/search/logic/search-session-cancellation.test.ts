@@ -12,7 +12,7 @@ const pageRead = "get_content_entities";
 const scopeRead = "qdrant_search_content_scope_v1";
 // OpenRouter reranks the results of this profile.
 const reranked = { enableRerank: true, rerankProfile: "source-discovery" };
-const savedThisYear = { timeRange: { start: "2026-01-01T00:00:00.000Z" } };
+const savedThisYear = { timeRange: { start: Date.parse("2026-01-01") } };
 
 /** Holds the first rerank call. The later calls keep the order they get. */
 function holdRerank() {
@@ -160,5 +160,26 @@ test("a reader gets its page when another query stops the ranked list", async ()
   const [page] = parseEvents(await second.text());
   expect(world.library).toContain(page.results[0].id);
   expect(world.held.every((signal) => signal?.aborted)).toBe(true);
+  expect(world.reported).toEqual([]);
+});
+
+test("a runtime without waitUntil still builds the full ranked list", async () => {
+  const world = await setup();
+  await world.openSession();
+  const input = { ...savedThisYear, query: "Claude Code" };
+
+  const first = await world.searchPage(input);
+  const { searchSessionId } = first.meta;
+  const later = await world.searchPage({
+    ...input,
+    offset: 1,
+    searchSessionId,
+  });
+
+  expect(world.library).toContain(later.results[0].id);
+  expect(later.meta).toMatchObject({
+    searchSessionId,
+    searchSessionReused: true,
+  });
   expect(world.reported).toEqual([]);
 });
