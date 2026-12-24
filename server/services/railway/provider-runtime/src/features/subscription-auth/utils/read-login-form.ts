@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { IncomingMessage } from "node:http";
-import { attempt } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
 
 /** Reads the short form body of a login request. */
 export function readLoginForm(

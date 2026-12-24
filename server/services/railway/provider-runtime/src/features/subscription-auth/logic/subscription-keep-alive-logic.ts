@@ -5,7 +5,7 @@ import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { SubscriptionCredentialOwner } from "../types";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
-import { attempt } from "../utils/subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
 
 const PAGE_SIZE = 100;
 // Refresh when no credential was committed for this long, so a daily sweep

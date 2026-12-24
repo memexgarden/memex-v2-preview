@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
 
 const ACCOUNT_REQUEST_LIMIT_MS = 10_000;
 

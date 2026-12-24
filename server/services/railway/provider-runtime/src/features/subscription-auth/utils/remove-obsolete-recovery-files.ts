@@ -13,7 +13,7 @@ import {
   failureCategory,
   recoveryFileVersion,
 } from "./save-refreshed-credential";
-import { attempt } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
 
 interface RecoveryCleanupParams {
   storage: Pick<

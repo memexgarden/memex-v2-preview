@@ -16,6 +16,7 @@ import {
   captureMuseCredential,
   restoreNativeHomeBundle,
 } from "../../core/utils/native-home-bundle";
+import { attempt } from "../../core/utils/attempt";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
 import type {
@@ -27,10 +28,7 @@ import type {
 import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
 import { failureCategory } from "../utils/save-refreshed-credential";
 import { removeObsoleteRecoveryFiles } from "../utils/remove-obsolete-recovery-files";
-import {
-  attempt,
-  joinWithSignal,
-} from "../utils/subscription-credential-helpers";
+import { joinWithSignal } from "../utils/subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
 
 const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;

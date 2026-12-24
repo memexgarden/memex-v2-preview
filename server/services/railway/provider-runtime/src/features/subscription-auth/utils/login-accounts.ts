@@ -8,7 +8,7 @@ import type {
   ConnectCodexSubscriptionParams,
   CreateConnectionParams,
 } from "../../provider-state/types";
-import { attempt } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
 
 type AuthAdmin = SupabaseClient["auth"]["admin"];
 

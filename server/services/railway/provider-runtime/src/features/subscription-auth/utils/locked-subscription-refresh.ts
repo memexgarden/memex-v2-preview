@@ -15,7 +15,8 @@ import {
   readUnsavedCredential,
   saveRefreshedCredential,
 } from "./save-refreshed-credential";
-import { attempt, sleepWithSignal } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
+import { sleepWithSignal } from "./subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "./subscription-refresh-policy";
 
 export const REFRESH_CLAIM_LEASE_SECONDS = 60;

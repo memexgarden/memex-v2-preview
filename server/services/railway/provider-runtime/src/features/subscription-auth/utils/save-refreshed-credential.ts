@@ -5,7 +5,7 @@ import type {
   AiRuntimeStorageInterface,
   SubscriptionCredentialFilesInterface,
 } from "../../provider-state/types";
-import { attempt } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
 
 const SAVE_ATTEMPT_LIMIT_MS = 10_000;
 const FIRST_SAVE_PAUSE_MS = 250;
