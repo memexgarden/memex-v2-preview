@@ -53,6 +53,8 @@ function submitSave<Input extends SaveContentFunctionInput>(
   options: {
     expectedUserId?: string;
     retryPayload?: SaveContentItemInput;
+    /** Queues a failed save for `expectedUserId` also after an account change. */
+    keepFailedSave?: boolean;
   } = {},
 ) {
   return Effect.gen(function* () {
@@ -79,7 +81,11 @@ function submitSave<Input extends SaveContentFunctionInput>(
       }),
     );
     if (Result.isFailure(reply)) {
-      if (options.expectedUserId !== undefined && !options.retryPayload) {
+      if (
+        options.expectedUserId !== undefined &&
+        !options.retryPayload &&
+        !options.keepFailedSave
+      ) {
         yield* Effect.tryPromise({
           try: () => requireCurrentUserId(deps, userId),
           catch: (error) => error,
@@ -176,7 +182,7 @@ export function saveContentReceiptEffect(
   return Effect.gen(function* () {
     const { result } = yield* submitSave(ctx, input, {
       expectedUserId,
-      retryPayload: input,
+      keepFailedSave: true,
     });
     yield* tryAsync(() => requireCurrentUserId(ctx.deps, expectedUserId));
     return result;
