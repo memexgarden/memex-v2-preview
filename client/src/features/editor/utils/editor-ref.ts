@@ -7,7 +7,7 @@ import type { EditorContext } from "./live-editor";
 export const createEditorRef = (
   context: Pick<
     EditorContext,
-    "deps" | "getEditor" | "getInputs" | "getSignal" | "toRuntimeContent"
+    "getEditor" | "getInputs" | "getSignal" | "toRuntimeContent"
   >,
   actions: Pick<
     EditorActions,

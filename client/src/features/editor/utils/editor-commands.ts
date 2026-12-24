@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
@@ -13,31 +13,25 @@ const EDITOR_POLL_MS = 25;
 
 /** Waits for the editor, and ends without an error when the Logic closes. */
 export async function waitUntilEditorReady(
-  context: Pick<
-    EditorContext,
-    "deps" | "getEditor" | "getInputs" | "getSignal"
-  >,
+  context: Pick<EditorContext, "getEditor" | "getInputs" | "getSignal">,
   timeoutMs: number,
 ): Promise<void> {
-  const outcome = await runTask({
-    name: "waitUntilEditorReady",
-    deps: context.deps,
-    signal: context.getSignal(),
-    task: () =>
-      Effect.gen(function* () {
-        const startedAt = Date.now();
-        while (context.getEditor() == null) {
-          if (Date.now() - startedAt >= timeoutMs) {
-            return yield* Effect.fail(
-              new Error(`Editor ${context.getInputs().editorId} is not ready`),
-            );
-          }
-          yield* Effect.sleep(EDITOR_POLL_MS);
-        }
-      }),
+  const signal = context.getSignal();
+  const wait = Effect.gen(function* () {
+    const startedAt = Date.now();
+    while (context.getEditor() == null) {
+      if (Date.now() - startedAt >= timeoutMs) {
+        return yield* Effect.fail(
+          new Error(`Editor ${context.getInputs().editorId} is not ready`),
+        );
+      }
+      yield* Effect.sleep(EDITOR_POLL_MS);
+    }
   });
-  if (outcome.kind === "error" || outcome.kind === "defect") {
-    throw outcome.error;
+  try {
+    await runBoundaryEffect(wait, { signal });
+  } catch (error) {
+    if (!signal.aborted) throw error;
   }
 }
 
