@@ -17,7 +17,7 @@ export type ProxyTarget = {
   followRedirects?: boolean;
   preserveAuthGatewayHeaders?: boolean;
   storageGatewaySecret?: string;
-  responseHeaders?: Record<string, string>;
+  responseHeaders?: (statusCode: number) => Record<string, string>;
   storedAsset?: boolean;
   /**
    * What a client that leaves stops at the upstream: a whole read, or only the
@@ -197,12 +197,13 @@ export function proxyHttpRequest(params: {
           resume(Effect.succeed(location));
           return;
         }
-        response.writeHead(upstreamResponse.statusCode ?? 502, {
+        const statusCode = upstreamResponse.statusCode ?? 502;
+        response.writeHead(statusCode, {
           ...(target.storedAsset &&
           (request.method === "GET" || request.method === "HEAD")
             ? withStoredAssetHeaders(upstreamResponse.headers)
             : upstreamResponse.headers),
-          ...target.responseHeaders,
+          ...target.responseHeaders?.(statusCode),
         });
         if (request.method === "HEAD") {
           upstreamResponse.resume();
