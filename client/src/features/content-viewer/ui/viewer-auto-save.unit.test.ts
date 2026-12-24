@@ -54,6 +54,23 @@ it("keeps a document that was saved for the previous account out of the next one
   expect(page.calls.expectedUserIds).toEqual(["me", "other"]);
 });
 
+it("saves a chat link that is opened by its URL for the account that opened it", async () => {
+  const page = createTestContentViewerInputs({
+    url: "https://chatgpt.com/share/one",
+  });
+  // A route load needs a storage, but only a PDF reads it.
+  Object.assign(page.initialInputs.context, { storage: {} });
+  page.answers.save = async () =>
+    createTestEntity("saved-chat", { type: "chatgpt" });
+  const { logic } = await setupLogicTest(
+    {},
+    () => new ContentViewerPageLogic({ initialInputs: page.initialInputs }),
+  );
+  await vi.waitFor(() => expect(logic.state.loadState).toBe("success"));
+  expect(page.calls.expectedUserIds).toEqual(["me"]);
+  expect(page.calls.cached).toEqual(["saved-chat"]);
+});
+
 it("shows the saved document when the user loads during the save", async () => {
   const page = await setupSavingPage(null);
   page.signIn("me");

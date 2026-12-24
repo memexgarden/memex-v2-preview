@@ -367,6 +367,7 @@ export async function resolveWebViewerDocument(
         url: sourceUrl,
         title: sourceUrl,
       },
+      ...(params.userId != null && { expectedUserId: params.userId }),
     });
     ensureWebViewerEntity(entity);
     const savedSourceUrl = entity.url?.trim() || sourceUrl;
