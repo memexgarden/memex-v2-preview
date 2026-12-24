@@ -9,7 +9,6 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
-import { cacheRead } from "@/features/core/utils/cache-read";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/types";
 import type { AnnotationExportFormat } from "@/features/core/utils/annotation-export";
 import type {
@@ -218,9 +217,7 @@ export class NotesListLogic extends Logic<
   }
 
   /** Restores the unsaved notes first, then reads the notes or their sources. */
-  private restoreAndLoadNotes(
-    accessChanged: boolean,
-  ): Effect.Effect<void, unknown> {
+  private restoreAndLoadNotes(accessChanged: boolean): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const signal = this.requests.reload.start();
       this.requests.notes.cancel();
@@ -266,12 +263,10 @@ export class NotesListLogic extends Logic<
       )
         return;
       if (canRestoreFromCache) {
-        yield* cacheRead(() =>
-          this.refreshSharedNoteSourcesForCurrentContent(),
-        );
+        yield* refreshNotesListSharedSources(this.operations);
         return;
       }
-      yield* cacheRead(() => this.loadNotes({ force: true }));
+      yield* loadNotesListNotes(this.operations, { force: true });
     });
   }
 
@@ -323,10 +318,10 @@ export class NotesListLogic extends Logic<
   };
 
   private loadNotes = (options?: { force?: boolean }) =>
-    loadNotesListNotes(this.operations, options);
+    Effect.runPromise(loadNotesListNotes(this.operations, options));
 
   refreshSharedNoteSourcesForCurrentContent = () =>
-    refreshNotesListSharedSources(this.operations);
+    Effect.runPromise(refreshNotesListSharedSources(this.operations));
 
   private hasCachedMyNotesForCurrentContent = (): boolean => {
     const contentId = this.getResolvedContentEntityId();
@@ -468,7 +463,9 @@ export class NotesListLogic extends Logic<
   };
 
   selectSharedNoteSource = (sharedResourceId: string) =>
-    selectNotesListSharedSource(this.operations, sharedResourceId);
+    Effect.runPromise(
+      selectNotesListSharedSource(this.operations, sharedResourceId),
+    );
 
   loadCollaborativeAuthorProfiles = (notes: AnnotationEntity[]) =>
     loadNotesListAuthorProfiles(this.operations, notes);

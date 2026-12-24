@@ -1,5 +1,4 @@
-import { runTask } from "@app/common/features/core/logic/logic-task";
-import { cacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead, waitForAbort } from "@/features/core/utils/cache-read";
 import { Effect } from "effect";
 import { notesAccess } from "../utils/notes-list-state";
 import type {
@@ -181,7 +180,13 @@ function applySharedNoteSourcesFromReferences(
   });
 }
 
-function runNotesRead<A>({
+const UNEXPECTED_READ_ERROR = "An unexpected error occurred";
+
+/**
+ * Shows the answer or the failure of a read, and reports the failure. Both are
+ * dropped when the request, the session or the shared page changed.
+ */
+function readNotes<A>({
   core,
   signal,
   name,
@@ -195,34 +200,36 @@ function runNotesRead<A>({
   read: () => Promise<A>;
   success: (value: A) => void;
   failure: (message: string, error: unknown) => void;
-}): Promise<void> {
-  const { deps } = core;
-  const { user, hasAuthSession } = deps.globalLogic.state;
-  const token = core.getPublicTokenForNotesLoad();
-  const current = () =>
-    !signal.aborted &&
-    user?.id === deps.globalLogic.state.user?.id &&
-    hasAuthSession === deps.globalLogic.state.hasAuthSession &&
-    token === core.getPublicTokenForNotesLoad();
-  return runTask({
-    name,
-    signal,
-    deps,
-    task: () =>
-      Effect.map(cacheRead(read), (value) => {
+}): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const { deps } = core;
+    const { user, hasAuthSession } = deps.globalLogic.state;
+    const token = core.getPublicTokenForNotesLoad();
+    const current = () =>
+      !signal.aborted &&
+      user?.id === deps.globalLogic.state.user?.id &&
+      hasAuthSession === deps.globalLogic.state.hasAuthSession &&
+      token === core.getPublicTokenForNotesLoad();
+    const fail = (error: unknown, message: string) =>
+      Effect.sync(() => {
+        if (!current()) return;
+        deps.bgModules.errorHandling?.events.emitDetached({
+          type: "captureError",
+          error,
+          options: { context: name, errorClass: "red" },
+        });
+        failure(message, error);
+      });
+    return cacheRead(read).pipe(
+      Effect.map((value) => {
         if (current()) success(value);
       }),
-  }).then((outcome) => {
-    if (!current() || (outcome.kind !== "error" && outcome.kind !== "defect"))
-      return;
-    const { error, message } = outcome;
-
-    deps.bgModules.errorHandling?.events.emitDetached({
-      type: "captureError",
-      error,
-      options: { context: name, errorClass: "red" },
-    });
-    failure(message, error);
+      Effect.catch((error) =>
+        fail(error, error instanceof Error ? error.message : String(error)),
+      ),
+      Effect.catchDefect((error) => fail(error, UNEXPECTED_READ_ERROR)),
+      Effect.raceFirst(waitForAbort(signal)),
+    );
   });
 }
 
@@ -233,108 +240,111 @@ export const restoreUnsavedNotes = (
     "deps" | "getPublicTokenForNotesLoad" | "setState"
   >,
   signal: AbortSignal,
-): Effect.Effect<void, unknown> =>
-  cacheRead(() =>
-    runNotesRead({
-      core,
-      signal,
-      name: "Error restoring unsaved notes",
-      read: () =>
-        core.deps.globalLogic.loadUnsavedAnnotationSavesFromLocalStorage(),
-      success: () => core.setState({ restoreUnsavedNotesState: "success" }),
-      failure: (message) =>
-        core.setState({
-          restoreUnsavedNotesState: "error",
-          restoreUnsavedNotesError: message,
-        }),
-    }),
-  );
+): Effect.Effect<void> =>
+  readNotes({
+    core,
+    signal,
+    name: "Error restoring unsaved notes",
+    read: () =>
+      core.deps.globalLogic.loadUnsavedAnnotationSavesFromLocalStorage(),
+    success: () => core.setState({ restoreUnsavedNotesState: "success" }),
+    failure: (message) =>
+      core.setState({
+        restoreUnsavedNotesState: "error",
+        restoreUnsavedNotesError: message,
+      }),
+  });
 
 export function loadNotesListNotes(
   core: Pick<NotesListOperationCore, LoadMember>,
   options?: { force?: boolean },
-): Promise<void> {
-  const signal = core.requests.notes.start();
-  core.setState({ notesLoadState: "running", notesLoadError: null });
-  return runNotesRead({
-    core,
-    signal,
-    name: "Error loading notes",
-    read: () =>
-      core.deps.globalLogic.loadNotesForContentId(
-        core.getResolvedContentEntityId(),
-        core.getInputs().forceLoadRequestKey != null || options?.force === true,
-        core.getPublicTokenForNotesLoad(),
-        getSharedResourceIdForNotesLoad(core),
-        core.getInputs().sourceContext?.publicNoteId,
-      ),
-    success: (references) => {
-      applySharedNoteSourcesFromReferences(core, references);
-      core.setState({
-        notesLoadState: "success",
-        loadedAccess: notesAccess(core.getInputs()),
-      });
-    },
-    failure: (message, error) => {
-      core.deps.services.logger.error("Error loading notes", { error });
-      // The read cleared the notes of another access, so submitted notes show.
-      core.setState({
-        notesLoadState: "error",
-        notesLoadError: message,
-        loadedAccess: notesAccess(core.getInputs()),
-      });
-    },
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const signal = core.requests.notes.start();
+    core.setState({ notesLoadState: "running", notesLoadError: null });
+    yield* readNotes({
+      core,
+      signal,
+      name: "Error loading notes",
+      read: () =>
+        core.deps.globalLogic.loadNotesForContentId(
+          core.getResolvedContentEntityId(),
+          core.getInputs().forceLoadRequestKey != null ||
+            options?.force === true,
+          core.getPublicTokenForNotesLoad(),
+          getSharedResourceIdForNotesLoad(core),
+          core.getInputs().sourceContext?.publicNoteId,
+        ),
+      success: (references) => {
+        applySharedNoteSourcesFromReferences(core, references);
+        core.setState({
+          notesLoadState: "success",
+          loadedAccess: notesAccess(core.getInputs()),
+        });
+      },
+      failure: (message, error) => {
+        core.deps.services.logger.error("Error loading notes", { error });
+        // The read cleared the notes of another access, so submitted notes show.
+        core.setState({
+          notesLoadState: "error",
+          notesLoadError: message,
+          loadedAccess: notesAccess(core.getInputs()),
+        });
+      },
+    });
   });
 }
 
 /** Loads the shared sources of the content for the signed-in user. */
-export async function refreshNotesListSharedSources(
+export function refreshNotesListSharedSources(
   core: Pick<NotesListOperationCore, LoadMember | "resolveContentEntity">,
-): Promise<void> {
-  const currentUserId = core.deps.globalLogic.state.user?.id;
-  if (!currentUserId || core.isCurrentContentEntityAnnotation()) {
-    return;
-  }
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const currentUserId = core.deps.globalLogic.state.user?.id;
+    if (!currentUserId || core.isCurrentContentEntityAnnotation()) {
+      return;
+    }
 
-  const contentId = core.getResolvedContentEntityId();
-  const contentEntity = core.resolveContentEntity(contentId);
-  const externalId =
-    contentEntity != null &&
-    "external_id" in contentEntity &&
-    typeof contentEntity.external_id === "string"
-      ? contentEntity.external_id.trim() || undefined
-      : undefined;
+    const contentId = core.getResolvedContentEntityId();
+    const contentEntity = core.resolveContentEntity(contentId);
+    const externalId =
+      contentEntity != null &&
+      "external_id" in contentEntity &&
+      typeof contentEntity.external_id === "string"
+        ? contentEntity.external_id.trim() || undefined
+        : undefined;
 
-  const selection = core.getState().selectedSource;
-  const signal = core.requests.sharedSources.start();
-  core.setState({
-    sharedNoteSourcesLoadState: "running",
-    sharedNoteSourcesLoadError: null,
-  });
-  return runNotesRead({
-    core,
-    signal,
-    name: "Error loading shared note sources",
-    read: () =>
-      core.deps.bgModules.search.listSharedNoteSourcesForContent({
-        contentId,
-        ...(externalId ? { externalId } : {}),
-      }),
-    success: ({ sources }) =>
-      applySharedNoteSources(core, sources, {
-        mergeExisting: true,
-        allowEmpty: true,
-        preserveSelection: selection !== core.getState().selectedSource,
-      }),
-    failure: (message, error) => {
-      core.deps.services.logger.error("Error loading shared note sources", {
-        error,
-      });
-      core.setState({
-        sharedNoteSourcesLoadState: "error",
-        sharedNoteSourcesLoadError: message,
-      });
-    },
+    const selection = core.getState().selectedSource;
+    const signal = core.requests.sharedSources.start();
+    core.setState({
+      sharedNoteSourcesLoadState: "running",
+      sharedNoteSourcesLoadError: null,
+    });
+    yield* readNotes({
+      core,
+      signal,
+      name: "Error loading shared note sources",
+      read: () =>
+        core.deps.bgModules.search.listSharedNoteSourcesForContent({
+          contentId,
+          ...(externalId ? { externalId } : {}),
+        }),
+      success: ({ sources }) =>
+        applySharedNoteSources(core, sources, {
+          mergeExisting: true,
+          allowEmpty: true,
+          preserveSelection: selection !== core.getState().selectedSource,
+        }),
+      failure: (message, error) => {
+        core.deps.services.logger.error("Error loading shared note sources", {
+          error,
+        });
+        core.setState({
+          sharedNoteSourcesLoadState: "error",
+          sharedNoteSourcesLoadError: message,
+        });
+      },
+    });
   });
 }
 
@@ -354,59 +364,66 @@ export function beginNotesListSourceSelection(
 }
 
 /** Selects a shared source and loads its notes when no cache has them. */
-export async function selectNotesListSharedSource(
+export function selectNotesListSharedSource(
   core: Pick<NotesListOperationCore, LoadMember>,
   sharedResourceId: string,
-): Promise<void> {
-  const selectedSource = { type: "sharedResource", sharedResourceId } as const;
-  beginNotesListSourceSelection(core, selectedSource);
-  const signal = core.requests.selectedSource.start();
-  core.setState({
-    selectedSource,
-    isSourceDropdownOpen: false,
-    selectedSharedSourceNotesLoadState: "pristine",
-    selectedSharedSourceNotesLoadError: null,
-  });
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const selectedSource = {
+      type: "sharedResource",
+      sharedResourceId,
+    } as const;
+    beginNotesListSourceSelection(core, selectedSource);
+    const signal = core.requests.selectedSource.start();
+    core.setState({
+      selectedSource,
+      isSourceDropdownOpen: false,
+      selectedSharedSourceNotesLoadState: "pristine",
+      selectedSharedSourceNotesLoadError: null,
+    });
 
-  if (
-    core.getState().loadedAccess &&
-    core.hasCachedSelectedSharedNotes(sharedResourceId)
-  ) {
-    core.setState({ selectedSharedSourceNotesLoadState: "success" });
-    return;
-  }
+    if (
+      core.getState().loadedAccess &&
+      core.hasCachedSelectedSharedNotes(sharedResourceId)
+    ) {
+      core.setState({ selectedSharedSourceNotesLoadState: "success" });
+      return;
+    }
 
-  core.setState({
-    selectedSharedSourceNotesLoadState: "running",
-    selectedSharedSourceNotesLoadError: null,
-  });
-  return runNotesRead({
-    core,
-    signal,
-    name: "Error loading shared notes",
-    read: () =>
-      core.deps.globalLogic.loadNotesForContentId(
-        core.getResolvedContentEntityId(),
-        true,
-        core.getPublicTokenForNotesLoad(),
-        sharedResourceId,
-        core.getInputs().sourceContext?.publicNoteId,
-      ),
-    success: (references) => {
-      applySharedNoteSourcesFromReferences(core, references);
-      core.setState({
-        selectedSharedSourceNotesLoadState: "success",
-        loadedAccess: notesAccess(core.getInputs()),
-      });
-    },
-    failure: (message, error) => {
-      core.deps.services.logger.error("Error loading shared notes", { error });
-      core.setState({
-        selectedSharedSourceNotesLoadState: "error",
-        selectedSharedSourceNotesLoadError: message,
-        loadedAccess: notesAccess(core.getInputs()),
-      });
-    },
+    core.setState({
+      selectedSharedSourceNotesLoadState: "running",
+      selectedSharedSourceNotesLoadError: null,
+    });
+    yield* readNotes({
+      core,
+      signal,
+      name: "Error loading shared notes",
+      read: () =>
+        core.deps.globalLogic.loadNotesForContentId(
+          core.getResolvedContentEntityId(),
+          true,
+          core.getPublicTokenForNotesLoad(),
+          sharedResourceId,
+          core.getInputs().sourceContext?.publicNoteId,
+        ),
+      success: (references) => {
+        applySharedNoteSourcesFromReferences(core, references);
+        core.setState({
+          selectedSharedSourceNotesLoadState: "success",
+          loadedAccess: notesAccess(core.getInputs()),
+        });
+      },
+      failure: (message, error) => {
+        core.deps.services.logger.error("Error loading shared notes", {
+          error,
+        });
+        core.setState({
+          selectedSharedSourceNotesLoadState: "error",
+          selectedSharedSourceNotesLoadError: message,
+          loadedAccess: notesAccess(core.getInputs()),
+        });
+      },
+    });
   });
 }
 
