@@ -6,7 +6,6 @@ import { SharingLogic } from "./sharing-logic";
 
 type Answers = Record<string, unknown>;
 
-/** The Storage methods that return an Effect. All others return a Promise. */
 const EFFECT_READS = new Set<string>([
   "getSharedResourceById",
   "getSharedResourceByPublicTokenHash",
