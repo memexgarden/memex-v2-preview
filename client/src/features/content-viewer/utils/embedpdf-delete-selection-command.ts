@@ -1,3 +1,5 @@
+import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   AnnotationCapability,
   PluginRegistry,
@@ -23,11 +25,15 @@ import {
   isCurrentUserNote,
   removeEmbedPdfSelectorReferencesFromNote,
 } from "./embedpdf-selector-notes";
+import { trackViewerAccount } from "./track-viewer-account";
 import {
   getSelectedPendingEmbedPdfAnnotation,
   getSelectedPendingEmbedPdfImageAnnotation,
   hasSelectedEmbedPdfAnnotations,
 } from "./embedpdf-selected-annotation";
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 /** Removes the selected highlights from the user's own notes. */
 export function createEmbedPdfDeleteSelectionCommand(params: {
@@ -91,49 +97,59 @@ export function createEmbedPdfDeleteSelectionCommand(params: {
             }),
         ),
       );
-      void (async () => {
-        try {
+      const isSameAccount = trackViewerAccount(params.context.globalLogic);
+      void runBoundaryEffect(
+        Effect.gen(function* () {
           if (
             isSharedWithOtherNotes &&
-            !(await params.confirmAction(
-              "This highlight is also used in other notes. It will be kept and removed from your own notes.",
+            !(yield* attempt(() =>
+              params.confirmAction(
+                "This highlight is also used in other notes. It will be kept and removed from your own notes.",
+              ),
             ))
-          )
+          ) {
             return;
+          }
+          // The confirmation can stay open while another account signs in.
+          if (!isSameAccount()) return;
           const contentEntities =
             params.context.globalLogic.state.contentEntities;
-          await Promise.all(
-            [...currentUserNotes.values()].map(({ note, selectorIds }) => {
-              if (
-                doesEmbedPdfNoteOnlyContainSelectedSelectorReferences({
-                  note: note.content,
-                  selectorIds,
-                })
-              ) {
-                return params.context.globalLogic.deleteAnnotation(note.id);
-              }
+          yield* Effect.forEach(
+            currentUserNotes.values(),
+            ({ note, selectorIds }) =>
+              attempt(async () => {
+                if (
+                  doesEmbedPdfNoteOnlyContainSelectedSelectorReferences({
+                    note: note.content,
+                    selectorIds,
+                  })
+                ) {
+                  return params.context.globalLogic.deleteAnnotation(note.id);
+                }
 
-              const targetSelector = [...selectorIds]
-                .map((selectorId) => contentEntities[selectorId])
-                .find((entity) => entity?.type === "selector");
-              if (!targetSelector) {
-                throw new Error("Selected PDF highlight could not be resolved");
-              }
+                const targetSelector = [...selectorIds]
+                  .map((selectorId) => contentEntities[selectorId])
+                  .find((entity) => entity?.type === "selector");
+                if (!targetSelector) {
+                  throw new Error(
+                    "Selected PDF highlight could not be resolved",
+                  );
+                }
 
-              return params.context.globalLogic.saveNoteToPage(
-                removeEmbedPdfSelectorReferencesFromNote({
-                  note: note.content,
-                  selectorIds,
-                }),
-                targetSelector.target_id,
-                note.id,
-                true,
-                {
-                  excludedReferenceIds: [...selectorIds],
-                },
-              );
-            }),
+                return params.context.globalLogic.saveNoteToPage(
+                  removeEmbedPdfSelectorReferencesFromNote({
+                    note: note.content,
+                    selectorIds,
+                  }),
+                  targetSelector.target_id,
+                  note.id,
+                  true,
+                  { excludedReferenceIds: [...selectorIds] },
+                );
+              }),
+            { concurrency: "unbounded", discard: true },
           );
+          if (!isSameAccount()) return;
 
           for (const selectorId of selectedSelectorIds) {
             if (
@@ -148,16 +164,21 @@ export function createEmbedPdfDeleteSelectionCommand(params: {
               });
             }
           }
-        } catch (error) {
-          params.context.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message:
-              "Failed to remove PDF highlight from your notes: " +
-              (error as Error).message,
-          });
-        }
-      })();
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() => {
+              if (!isSameAccount()) return;
+              params.context.events.emitDetached({
+                type: "showError",
+                errorCategory: "red",
+                message:
+                  "Failed to remove PDF highlight from your notes: " +
+                  (Cause.squash(cause) as Error).message,
+              });
+            }),
+          ),
+        ),
+      );
     },
     visible: ({ documentId }) => {
       const annotation = getEmbedPdfCapability<AnnotationCapability>(

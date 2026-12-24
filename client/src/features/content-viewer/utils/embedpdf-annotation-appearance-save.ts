@@ -169,10 +169,7 @@ function findSelectorOfAppearanceChange(
         getReferenceableEmbedPdfSelectorById({
           selectorId,
           contentEntities: context.globalLogic.state.contentEntities,
-        }) ??
-        (yield* attempt(() =>
-          fetchSavedEmbedPdfSelectorById({ selectorId, context }),
-        ));
+        }) ?? (yield* fetchSavedEmbedPdfSelectorById({ selectorId, context }));
       if (selector) {
         break;
       }
