@@ -109,7 +109,7 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
       }),
     );
 
-  const executePendingDeletes = async () => {
+  const executePendingDeletes = (): void => {
     const { pendingDeletes } = ctx.getState();
     clearUndoTimers();
     if (pendingDeletes.length === 0) {
@@ -126,7 +126,7 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     const signal = ctx.getSignal();
     // Rule W: the started deletes and their report finish also after the
     // tooltip closes.
-    await ctx.executeTask("deletePendingHighlights", () =>
+    void ctx.executeTask("deletePendingHighlights", () =>
       Effect.uninterruptible(
         Effect.gen(function* () {
           const failures: unknown[] = [];

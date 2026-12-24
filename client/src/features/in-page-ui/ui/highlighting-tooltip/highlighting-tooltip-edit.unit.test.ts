@@ -241,6 +241,29 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     await tooltip.logic.cleanup();
   });
 
+  it("ends a highlight click that waits for a frame when the tooltip closes", async () => {
+    const tooltip = createTooltip();
+    await tooltip.logic.initialize();
+    const { range } = selectText("Highlighted words");
+    document.getSelection()!.removeAllRanges();
+    tooltip.highlightAnchoring.selectHighlight.mockReturnValue(range);
+    // A hidden page gives no frame.
+    const request = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockReturnValue(7);
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+
+    const click = tooltip.logic.handleHighlightClick({
+      contentId: "selector-9",
+    });
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    await tooltip.logic.cleanup();
+    await click;
+
+    expect(cancel).toHaveBeenCalledWith(7);
+    expect(tooltip.logic.state.isOpen).toBe(false);
+  });
+
   it("does not delete a highlight of another user and reports a failed delete", async () => {
     const tooltip = createTooltip();
     await tooltip.logic.initialize();
