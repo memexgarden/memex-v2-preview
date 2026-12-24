@@ -52,9 +52,6 @@ const getErrorMessage = (error: unknown): string =>
 
 const methodNotFound = new Error("Method not found");
 
-const fromPromise = <A>(work: () => Promise<A>) =>
-  Effect.tryPromise({ try: work, catch: (error) => error });
-
 const asRecord = (value: unknown): Record<string, unknown> => {
   if (value == null) {
     return {};
@@ -106,22 +103,23 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       params: rawParams,
     }: JsonRpcRequest): Effect.Effect<unknown, unknown> => {
       if (method === "tools/list") {
-        return fromPromise(() =>
-          runPageTool({
-            signal: mounted.signal,
-            load: loadToolDefinitions,
-            execute: (tools) => Effect.succeed({ tools }),
-          }),
-        );
+        return runPageTool({
+          signal: mounted.signal,
+          load: loadToolDefinitions,
+          execute: (tools) => Effect.succeed({ tools }),
+        });
       }
       if (method !== "tools/call") return Effect.fail(methodNotFound);
-      return fromPromise(async () => {
-        const params = asRecord(rawParams);
-        if (typeof params.name !== "string") {
-          throw new Error("tools/call requires a tool name");
-        }
-        return callTool(params.name, asRecord(params.arguments));
-      });
+      return Effect.try({
+        try: () => {
+          const { name, arguments: args } = asRecord(rawParams);
+          if (typeof name !== "string") {
+            throw new Error("tools/call requires a tool name");
+          }
+          return { name, args: asRecord(args) };
+        },
+        catch: (error) => error,
+      }).pipe(Effect.flatMap(({ name, args }) => callTool(name, args)));
     };
 
     const request = (rpcRequest: JsonRpcRequest): Promise<JsonRpcResponse> => {
@@ -136,6 +134,8 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       }
       return runBoundaryEffect(
         runMethod(rpcRequest).pipe(
+          // The page agent gets an answer also when a tool throws.
+          Effect.catchDefect(Effect.fail),
           Effect.match({
             onSuccess: (result): JsonRpcResponse => ({
               jsonrpc: "2.0",
@@ -179,7 +179,7 @@ export class InPageMcpService implements InPageMcpServiceInterface {
     if (this.api !== api) return [];
     return toolDefinitions.map((tool) => ({
       ...tool,
-      execute: (input) => callTool(tool.name, input),
+      execute: (input) => runBoundaryEffect(callTool(tool.name, input)),
     }));
   }
 
