@@ -220,15 +220,12 @@ function sendSelector(
   const { context, resolvedDocument } = params;
   const { pageInteractions } = context.bgModules;
   return Effect.gen(function* () {
-    const unsavedPdfReference = yield* attempt(() =>
-      buildPdfUnsavedReference({
-        entity: resolvedDocument.entity,
-        document: resolvedDocument.document,
-        sourceUrl: resolvedDocument.sourceUrl,
-        uploadPdfSourceForIngestion:
-          pageInteractions.uploadPdfSourceForIngestion,
-      }),
-    );
+    const unsavedPdfReference = yield* buildPdfUnsavedReference({
+      entity: resolvedDocument.entity,
+      document: resolvedDocument.document,
+      sourceUrl: resolvedDocument.sourceUrl,
+      uploadPdfSourceForIngestion: pageInteractions.uploadPdfSourceForIngestion,
+    });
     if (snapshot && imageEntity) {
       // Wait for the local outbox commit. The background module sends
       // the image independently of the selector save.

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
 import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
@@ -33,9 +35,10 @@ export interface Props extends ExtUIProps {
 }
 
 type PdfUnsavedReferenceProvider =
-  | SaveContentUnsavedReference
-  | (() => Promise<SaveContentUnsavedReference | undefined>)
-  | undefined;
+  Effect.Effect<SaveContentUnsavedReference | undefined, unknown> | undefined;
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
   Dependencies,
@@ -73,48 +76,54 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     await super.onCleanup();
   }
 
-  private async getCurrentPdfUnsavedReference(
+  private getCurrentPdfUnsavedReference(
     targetContentId: string,
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    const reference =
-      typeof this.currentPdfUnsavedReferenceProvider === "function"
-        ? await this.currentPdfUnsavedReferenceProvider()
-        : this.currentPdfUnsavedReferenceProvider;
-
-    return reference?.clientReferenceId === targetContentId
-      ? reference
-      : undefined;
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    return Effect.suspend(
+      () =>
+        this.currentPdfUnsavedReferenceProvider ?? Effect.succeed(undefined),
+    ).pipe(
+      Effect.map((reference) =>
+        reference?.clientReferenceId === targetContentId
+          ? reference
+          : undefined,
+      ),
+    );
   }
 
-  private async saveUnsavedPdfCurrentPage(params: {
-    currentContentEntity: CachedContentEntity;
+  private sendUnsavedPdf(params: {
+    contentId: string;
     sourceUrl: string;
-  }): Promise<ContentEntity> {
-    const unsavedReference = await this.getCurrentPdfUnsavedReference(
-      params.currentContentEntity.id,
-    );
+  }): Effect.Effect<ContentEntity, unknown> {
+    const { contentId, sourceUrl } = params;
+    const { pageInteractions } = this.deps.bgModules;
+    return Effect.gen({ self: this }, function* () {
+      const unsavedReference =
+        yield* this.getCurrentPdfUnsavedReference(contentId);
+      if (!unsavedReference) {
+        return yield* attempt(() =>
+          savePdfUrlToLibrary({
+            url: sourceUrl,
+            pageInteractions,
+          }),
+        );
+      }
 
-    if (unsavedReference) {
       const pdfEntity = unsavedReference.entity as Partial<PdfContentEntity>;
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this PDF page, and the save must complete also after the page closes.
-      return this.deps.bgModules.pageInteractions.saveContentEntity({
-        data: {
-          ...pdfEntity,
-          type: "pdf",
-          url: pdfEntity.url ?? params.sourceUrl,
-          source_urls:
-            pdfEntity.source_urls ??
-            (params.sourceUrl ? [params.sourceUrl] : undefined),
-        },
-        ...(unsavedReference.pdfSource
-          ? { pdfSource: unsavedReference.pdfSource }
-          : {}),
-      });
-    }
-
-    return savePdfUrlToLibrary({
-      url: params.sourceUrl,
-      pageInteractions: this.deps.bgModules.pageInteractions,
+      return yield* attempt(() =>
+        pageInteractions.saveContentEntity({
+          data: {
+            ...pdfEntity,
+            type: "pdf",
+            url: pdfEntity.url ?? sourceUrl,
+            source_urls:
+              pdfEntity.source_urls ?? (sourceUrl ? [sourceUrl] : undefined),
+          },
+          ...(unsavedReference.pdfSourceStorage
+            ? { pdfSourceStorage: unsavedReference.pdfSourceStorage }
+            : {}),
+        }),
+      );
     });
   }
 
@@ -141,61 +150,65 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     });
   }
 
-  saveCurrentPage = async () => {
-    const currentContentEntity = resolveCurrentContentEntity(this.state);
-    if (!currentContentEntity) {
-      return;
-    }
+  /**
+   * Rejects when the save fails: the task of the caller records the failure.
+   * The user saves this page, so the save also completes after it closes.
+   */
+  saveCurrentPage = (): Promise<void> =>
+    runBoundaryEffect(Effect.uninterruptible(this.saveCurrentPdf()));
 
-    if (
-      currentContentEntity.type !== "pdf" ||
-      currentContentEntity.unsaved !== true
-    ) {
-      return;
-    }
+  private saveCurrentPdf(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const currentContentEntity = resolveCurrentContentEntity(this.state);
+      if (
+        currentContentEntity?.type !== "pdf" ||
+        currentContentEntity.unsaved !== true
+      ) {
+        return;
+      }
 
-    const sourceUrl = currentContentEntity.url?.trim();
-    if (!sourceUrl) {
-      throw new Error("PDF URL is required to save this document");
-    }
+      const sourceUrl = currentContentEntity.url?.trim();
+      if (!sourceUrl) {
+        return yield* Effect.fail(
+          new Error("PDF URL is required to save this document"),
+        );
+      }
 
-    this.setState({
-      contentEntities: {
-        ...this.state.contentEntities,
-        [currentContentEntity.id]: {
-          ...currentContentEntity,
-          unsaved: false,
-        },
-      },
-    });
-
-    try {
-      const savedEntity = await this.withTabBlocking(() =>
-        this.saveUnsavedPdfCurrentPage({
-          currentContentEntity,
-          sourceUrl,
-        }),
-      );
-
-      this.applySavedPdfCurrentPageEntity({
-        previousEntity: currentContentEntity,
-        savedEntity,
-      });
-    } catch (error) {
-      if (this.state.currentContentEntity === currentContentEntity.id) {
+      const showUnsaved = (unsaved: boolean) =>
         this.setState({
           contentEntities: {
             ...this.state.contentEntities,
-            [currentContentEntity.id]: {
-              ...currentContentEntity,
-              unsaved: true,
-            },
+            [currentContentEntity.id]: { ...currentContentEntity, unsaved },
           },
         });
-      }
-      throw error;
-    }
-  };
+
+      showUnsaved(false);
+      yield* this.withTabBlockingEffect(
+        this.sendUnsavedPdf({
+          contentId: currentContentEntity.id,
+          sourceUrl,
+        }),
+      ).pipe(
+        Effect.flatMap((savedEntity) =>
+          Effect.try({
+            try: () =>
+              this.applySavedPdfCurrentPageEntity({
+                previousEntity: currentContentEntity,
+                savedEntity,
+              }),
+            catch: (error) => error,
+          }),
+        ),
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (this.state.currentContentEntity === currentContentEntity.id) {
+              showUnsaved(true);
+            }
+          }),
+        ),
+      );
+    });
+  }
 
   setCurrentPdfUnsavedReference(reference: PdfUnsavedReferenceProvider): void {
     this.currentPdfUnsavedReferenceProvider = reference;
@@ -216,7 +229,9 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
 
     if (currentContentEntity.type === "pdf") {
       return (
-        (await this.getCurrentPdfUnsavedReference(targetContentId)) ??
+        (await runBoundaryEffect(
+          this.getCurrentPdfUnsavedReference(targetContentId),
+        )) ??
         super.buildSourceContentUnsavedReferenceForNoteSave(targetContentId)
       );
     }

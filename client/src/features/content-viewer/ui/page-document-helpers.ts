@@ -178,7 +178,7 @@ export function setCurrentPdfUnsavedReferenceForViewer(params: {
     return;
   }
 
-  globalLogic.setCurrentPdfUnsavedReference(() =>
+  globalLogic.setCurrentPdfUnsavedReference(
     buildPdfUnsavedReference({
       entity,
       document: resolvedDocument.document as PdfViewerDocument,
