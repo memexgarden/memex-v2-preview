@@ -199,7 +199,10 @@ it("shows a search that the current chat refuses one time", async () => {
   );
 }, 30_000);
 
-/** Selects the results, which the first user has saved, and adds a tag to them. */
+/**
+ * The answer to the first tag save waits for `release`, so a test can close the
+ * page or change the account before the other saves start.
+ */
 async function startTagging(app: App) {
   const { logic, sql, firstUser, holdNext } = app;
   for (const { id, external_id } of fixtureResults) {
@@ -254,7 +257,10 @@ it("does not tag the rest of a selection for the next account", async () => {
   expect(await tagging.taggedIds()).toHaveLength(1);
 }, 30_000);
 
-/** Selects a saved page that the search does not show and opens the selection. */
+/**
+ * The page has no copy of the selected item, so the selection must read it. The
+ * read waits until the test releases or fails it.
+ */
 async function openSelection(app: App) {
   const { logic, holdNext } = app;
   const { page } = await seedOwnNote(app);
