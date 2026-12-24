@@ -64,6 +64,7 @@ async function setup() {
   const reports = () => app.reportsOf("update-shared-link");
   return {
     ...app,
+    lists,
     modal,
     updates,
     saveTitle,
@@ -196,6 +197,34 @@ it.each([
 
     expect(await title).toBe(false);
     await expect.poll(reports).toEqual(["search:update-shared-link-failed"]);
+    expect(shownErrors).toEqual([failureMessage]);
+  },
+  30_000,
+);
+
+it.each([
+  ["runs", 0],
+  ["waits", 1],
+])(
+  "shows a failure when the user reopens the share window while the save %s",
+  async (_, failed) => {
+    const app = await setup();
+    const { logic, modal, lists, updates, shownErrors } = app;
+    const saves = [app.saveTitle(), app.saveDescription()];
+    await updates.next(0);
+    await modal.cleanup();
+    logic.closeShareModal();
+    logic.openShareModal();
+    (await lists.next(1)).reply.resolve({ links: [link, otherLink] });
+    await expect.poll(() => logic.state.sharedLinksLoadState).toBe("success");
+
+    if (failed === 1) await app.answer(0);
+    await app.refuse(failed);
+
+    expect(await Promise.all(saves)).toEqual([failed === 1, false]);
+    await expect
+      .poll(app.reports)
+      .toEqual(["search:update-shared-link-failed"]);
     expect(shownErrors).toEqual([failureMessage]);
   },
   30_000,

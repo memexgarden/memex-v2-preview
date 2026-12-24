@@ -1,6 +1,6 @@
 import type { ComponentProps, FC } from "react";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
-import { Alert } from "@/features/core/ui/coss/alert";
+import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { Input } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -74,7 +74,7 @@ export const SearchShareLinkRow: FC<{
     </div>
     {saveError ? (
       <Alert variant="error" role="alert">
-        {saveError}
+        <AlertDescription>{saveError}</AlertDescription>
       </Alert>
     ) : null}
     <div

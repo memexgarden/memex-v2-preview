@@ -324,22 +324,25 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
   ): Promise<void> =>
     runSearch(revokeSharedSearchLink(link), ctx.getSignal(), undefined);
 
-  /** A failure also goes to the open window, which shows it at the link. */
+  /** A failure also goes to the window of the save, which shows it at the link. */
   const updateExistingSharedSearchLink = ({
     link,
     title,
     description,
+    isShownInline,
   }: {
     link: SharedSearchLinkListItem;
     title?: string;
     description?: string;
+    isShownInline: () => boolean;
   }): Effect.Effect<void, unknown> =>
-    Effect.suspend(() =>
-      searchWrite({
+    Effect.suspend(() => {
+      const isModalShown = watchShareModal();
+      return searchWrite({
         deps: ctx.deps,
         context: "search:update-shared-link-failed",
         message: "Could not save the text of the shared link.",
-        isShownInline: watchShareModal(),
+        isShownInline: () => isModalShown() && isShownInline(),
         write: Effect.tryPromise({
           try: () =>
             ctx.deps.bgModules.search.updateSharedSearchLinkMetadata({
@@ -349,8 +352,8 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
             }),
           catch: (error) => error,
         }),
-      }),
-    ).pipe(
+      });
+    }).pipe(
       Effect.flatMap(Effect.fromResult),
       Effect.map(() =>
         ctx.setState({

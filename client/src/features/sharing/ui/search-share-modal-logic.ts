@@ -127,6 +127,7 @@ export class SearchShareModalLogic extends Logic<
     const { link, change, onSaved } = options;
     const { saves } = this.plugins;
     const id = link.sharedResourceId;
+    const signal = this.signal;
     if (!saves.state.pendingByKey[id]) this.savedTexts.delete(id);
     return saves.save(id, () => {
       const text = {
@@ -135,12 +136,15 @@ export class SearchShareModalLogic extends Logic<
         ...this.savedTexts.get(id),
         ...change,
       };
-      return this.currentInputs.onUpdateExistingLink({ link, ...text }).pipe(
-        Effect.map(() => {
-          this.savedTexts.set(id, text);
-          onSaved();
-        }),
-      );
+      const isShownInline = () => !signal.aborted;
+      return this.currentInputs
+        .onUpdateExistingLink({ link, ...text, isShownInline })
+        .pipe(
+          Effect.map(() => {
+            this.savedTexts.set(id, text);
+            onSaved();
+          }),
+        );
     });
   }
 

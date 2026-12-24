@@ -44,6 +44,8 @@ export interface SearchShareModalProps {
     link: SharedSearchLinkListItem;
     title?: string;
     description?: string;
+    /** If the window that started the save still shows its failure. */
+    isShownInline: () => boolean;
   }) => Effect.Effect<void, unknown>;
 }
 

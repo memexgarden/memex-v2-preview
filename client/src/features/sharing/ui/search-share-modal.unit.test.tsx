@@ -62,8 +62,8 @@ async function renderModal(options: {
         onDeleteExistingLink={(link) =>
           calls.push(["delete", link.sharedResourceId])
         }
-        onUpdateExistingLink={({ link, ...changes }) => {
-          calls.push(["update", link.sharedResourceId, changes]);
+        onUpdateExistingLink={({ link, title, description }) => {
+          calls.push(["update", link.sharedResourceId, { title, description }]);
           return Effect.tryPromise({
             try: async () => options.onUpdate?.(),
             catch: (error) => error,
