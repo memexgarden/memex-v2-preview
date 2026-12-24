@@ -9,6 +9,7 @@ import {
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import type { RenderCapability } from "@embedpdf/react-pdf-viewer";
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   PdfDocumentRendererProps,
   PdfRendererContext,
@@ -306,7 +307,7 @@ export function saveEmbedPdfPaintedAnnotationSelector(
   }
   const userId = globalLogic.state.user?.id;
 
-  return Effect.runPromise(
+  return runBoundaryEffect(
     submitSelectorWrite({
       globalLogic,
       selectorId: getPdfAnnotationSelectorIdForPersistence(annotation),

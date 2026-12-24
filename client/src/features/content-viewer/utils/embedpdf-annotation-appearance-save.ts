@@ -1,5 +1,6 @@
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { AnnotationCapability } from "@embedpdf/react-pdf-viewer";
 import type {
@@ -297,7 +298,7 @@ export function persistSelectedEmbedPdfAnnotationAppearance(
     optimistic: params.annotationScope?.getAnnotationById(annotation.id)
       ?.object,
   }));
-  return Effect.runPromise(
+  return runBoundaryEffect(
     Effect.gen(function* () {
       const failures: unknown[] = [];
       for (const { annotation, optimistic } of changes) {

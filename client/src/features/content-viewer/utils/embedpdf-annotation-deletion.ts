@@ -5,6 +5,7 @@ import {
 } from "@app/common/features/page-interactions/types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   PdfRendererContext,
   PdfRendererRef,
@@ -134,7 +135,7 @@ export function deleteSelectorOfDeletedEmbedPdfAnnotation(params: {
     type: "rerenderHighlights",
   });
   const userId = context.globalLogic.state.user?.id;
-  void Effect.runPromise(
+  void runBoundaryEffect(
     submitSelectorWrite({
       globalLogic: context.globalLogic,
       selectorId,
