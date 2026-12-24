@@ -208,15 +208,9 @@ Description: [Brief comma-separated keywords or short phrases]`;
       const timeoutMs = storage ? 300 : 2_000;
 
       for (const sourceUrl of candidateUrls) {
-        const result = yield* Effect.tryPromise({
-          try: (signal) =>
-            this.deps.services.images.tryFetchTransformedImageAsset({
-              sourceUrl,
-              timeoutMs,
-              signal,
-            }),
-          catch: (error) => error,
-        }).pipe(Effect.catch(() => Effect.succeed(null)));
+        const result = yield* this.deps.services.images
+          .tryFetchTransformedImageAsset({ sourceUrl, timeoutMs })
+          .pipe(Effect.catch(() => Effect.succeed(null)));
         if (!result) continue;
         if (!result.ok) {
           lastFailedStatus = result.status;
@@ -262,13 +256,8 @@ Description: [Brief comma-separated keywords or short phrases]`;
   analyzeRemoteImageForIndexing(params: {
     sourceUrl: string;
   }): Effect.Effect<string | undefined, unknown> {
-    return Effect.tryPromise({
-      try: (signal) =>
-        this.deps.services.images.fetchRemoteImageForAnalysis(
-          params.sourceUrl,
-          signal,
-        ),
-      catch: (error) => error,
-    }).pipe(Effect.flatMap((image) => this.describeImage(image)));
+    return this.deps.services.images
+      .fetchRemoteImageForAnalysis(params.sourceUrl)
+      .pipe(Effect.flatMap((image) => this.describeImage(image)));
   }
 }

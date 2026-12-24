@@ -107,19 +107,19 @@ export class UploadImageLogic extends Logic<
   ): Effect.Effect<void, unknown> {
     const { images, services } = this.deps;
     return Effect.gen(function* () {
-      const transformed = yield* Effect.tryPromise({
-        try: (signal) =>
-          services.images.tryFetchTransformedImageAsset({
-            sourceUrl: images.getTransformedImageUrl(storagePath, {
-              width: MAX_IMAGE_DIMENSION,
-              height: MAX_IMAGE_DIMENSION,
-              resize: "contain",
-              quality: UPLOAD_IMAGE_QUALITY_PERCENT,
-            }),
-            timeoutMs: 15_000,
-            signal,
+      const sourceUrl = yield* Effect.try({
+        try: () =>
+          images.getTransformedImageUrl(storagePath, {
+            width: MAX_IMAGE_DIMENSION,
+            height: MAX_IMAGE_DIMENSION,
+            resize: "contain",
+            quality: UPLOAD_IMAGE_QUALITY_PERCENT,
           }),
         catch: (error) => error,
+      });
+      const transformed = yield* services.images.tryFetchTransformedImageAsset({
+        sourceUrl,
+        timeoutMs: 15_000,
       });
       if (!transformed.ok) {
         return yield* Effect.fail(

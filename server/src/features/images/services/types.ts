@@ -32,12 +32,10 @@ export interface ImagesServiceInterface {
   tryFetchTransformedImageAsset(params: {
     sourceUrl: string;
     timeoutMs: number;
-    signal?: AbortSignal;
-  }): Promise<ImagesFetchAttempt>;
+  }): Effect.Effect<ImagesFetchAttempt, unknown>;
   fetchRemoteImageForAnalysis(
     sourceUrl: string,
-    signal?: AbortSignal,
-  ): Promise<ImagesFetchedBase64Asset>;
+  ): Effect.Effect<ImagesFetchedBase64Asset, unknown>;
 }
 
 export type ImageRenderSourceFetchResult = {

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import { isSvgDocument } from "../utils/raster-image";
@@ -30,7 +31,10 @@ export class ImagesService implements ImagesServiceInterface {
   constructor(
     private readonly deps: {
       fetch: typeof globalThis.fetch;
-      outbound: Pick<SafeOutboundRequestServiceInterface, "fetchResponse">;
+      outbound: Pick<
+        SafeOutboundRequestServiceInterface,
+        "fetchResponse" | "fetchBytesEffect"
+      >;
     },
   ) {}
 
@@ -91,50 +95,61 @@ export class ImagesService implements ImagesServiceInterface {
     };
   }
 
-  async tryFetchTransformedImageAsset(params: {
+  tryFetchTransformedImageAsset(params: {
     sourceUrl: string;
     timeoutMs: number;
-    signal?: AbortSignal;
-  }): Promise<ImagesFetchAttempt> {
-    const deadline = AbortSignal.timeout(params.timeoutMs);
-    const response = await this.deps.fetch(params.sourceUrl, {
-      headers: { Accept: IMAGE_ACCEPT_HEADER },
-      signal: params.signal
-        ? AbortSignal.any([deadline, params.signal])
-        : deadline,
-    });
-    if (!response.ok) {
-      return { ok: false, status: response.status };
-    }
+  }): Effect.Effect<ImagesFetchAttempt, unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const response = await this.deps.fetch(params.sourceUrl, {
+          headers: { Accept: IMAGE_ACCEPT_HEADER },
+          signal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(params.timeoutMs),
+          ]),
+        });
+        if (!response.ok) {
+          return { ok: false, status: response.status };
+        }
 
-    return {
-      ok: true,
-      bytesBase64: arrayBufferToBase64(await response.arrayBuffer()),
-      mimeType: normalizeMimeType(
-        response.headers.get("content-type"),
-        "image/webp",
-      ),
-    };
+        return {
+          ok: true,
+          bytesBase64: arrayBufferToBase64(await response.arrayBuffer()),
+          mimeType: normalizeMimeType(
+            response.headers.get("content-type"),
+            "image/webp",
+          ),
+        };
+      },
+      catch: (error) => error,
+    });
   }
 
-  async fetchRemoteImageForAnalysis(
+  fetchRemoteImageForAnalysis(
     sourceUrl: string,
-    signal?: AbortSignal,
-  ): Promise<ImagesFetchedBase64Asset> {
-    const response = await this.fetchPublicImageResponse(sourceUrl, {
-      maxResponseBytes: REMOTE_IMAGE_MAX_BYTES,
-      signal,
-    });
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch remote asset for analysis (status ${response.status})`,
+  ): Effect.Effect<ImagesFetchedBase64Asset, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { status, bytes } = yield* this.deps.outbound.fetchBytesEffect(
+        sourceUrl,
+        {
+          allowedProtocols: ["http:", "https:"],
+          headers: { Accept: IMAGE_ACCEPT_HEADER },
+          maxResponseBytes: REMOTE_IMAGE_MAX_BYTES,
+          timeoutMs: REMOTE_IMAGE_TIMEOUT_MS,
+        },
       );
-    }
-
-    const bytes = await response.arrayBuffer();
-    return {
-      mimeType: requireRasterImage(new Uint8Array(bytes)),
-      bytesBase64: arrayBufferToBase64(bytes),
-    };
+      if (status < 200 || status >= 300) {
+        return yield* Effect.fail(
+          new Error(
+            `Failed to fetch remote asset for analysis (status ${status})`,
+          ),
+        );
+      }
+      const mimeType = yield* Effect.try({
+        try: () => requireRasterImage(bytes),
+        catch: (error) => error,
+      });
+      return { mimeType, bytesBase64: arrayBufferToBase64(bytes) };
+    });
   }
 }
