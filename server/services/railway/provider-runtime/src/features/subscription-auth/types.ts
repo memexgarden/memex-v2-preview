@@ -74,7 +74,7 @@ export interface SubscriptionCredentialOwner {
     signal?: AbortSignal;
   }): Promise<RefreshSubscriptionConnectionResult>;
   /** Reports its failures. The next call tries them again. */
-  removeObsoleteRecoveryFiles(signal: AbortSignal): Promise<void>;
+  removeObsoleteRecoveryFiles(signal: AbortSignal): Effect.Effect<void>;
   shutdown(): void;
 }
 

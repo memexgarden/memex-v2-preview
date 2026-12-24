@@ -1,8 +1,9 @@
+import { createClient } from "@supabase/supabase-js";
 import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   afterAll,
   afterEach,
@@ -14,6 +15,7 @@ import {
 } from "vitest";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { readSubscriptionRefreshToken } from "../../core/utils/native-home-bundle";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { CreateConnectionParams } from "../../provider-state/types";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
@@ -89,14 +91,18 @@ async function connectClaude() {
   return { userId, connectionId: id };
 }
 
-/** Leaves the file of a renewed credential that the database did not store. */
-async function loseSave(owner: Account, version = 0) {
-  const renewed = credential(Date.now() + 10 * HOUR);
-  const path = files.directory(
+/** The place of the credential that replaces version 0. */
+const recoveryPath = (owner: Account) =>
+  files.directory(
     owner.userId,
     owner.connectionId,
-    `00000000-0000-0000-0000-${String(version).padStart(12, "0")}`,
+    "00000000-0000-0000-0000-000000000000",
   );
+
+/** Leaves the file of a renewed credential that the database did not store. */
+async function loseSave(owner: Account) {
+  const renewed = credential(Date.now() + 10 * HOUR);
+  const path = recoveryPath(owner);
   await files.prepare(path);
   await files.persist(path, renewed.bundle);
   return renewed;
@@ -111,13 +117,13 @@ function createRuntime(connections = storage) {
     files,
     refresher: { refresh },
   });
-  return { credentials, refresh };
+  return { credentials, refresh, connections };
 }
 
 /** The first sweep of a runtime process, up to its end. */
 async function runFirstSweep(runtime = createRuntime()) {
   const keepAlive = new SubscriptionKeepAliveLogic({
-    storage,
+    storage: runtime.connections,
     credentials: runtime.credentials,
   });
   stopRuntime = () => keepAlive.stop();
@@ -128,8 +134,10 @@ async function runFirstSweep(runtime = createRuntime()) {
 
 /** The part of a sweep that comes before the refreshes. */
 const cleanUp = () =>
-  createRuntime().credentials.removeObsoleteRecoveryFiles(
-    new AbortController().signal,
+  runRuntimeEffect(
+    createRuntime().credentials.removeObsoleteRecoveryFiles(
+      new AbortController().signal,
+    ),
   );
 
 /** The recovery files and session homes of the account. */
@@ -152,12 +160,28 @@ async function storedToken(owner: Account) {
 
 it("deletes the file of an account that the user disconnected", async () => {
   const owner = await connectClaude();
-  await loseSave(owner);
+  const renewed = await loseSave(owner);
+  const claimToken = randomUUID();
+  await storage.claimSubscriptionRefresh({
+    ...owner,
+    claimToken,
+    leaseSeconds: 60,
+  });
   await storage.revokeConnection(owner.userId, owner.connectionId);
 
   await runFirstSweep();
 
   expect(await remaining(owner)).toEqual([]);
+  // The other process that holds the claim could not have stored the file.
+  await expect(
+    storage.updateSubscriptionAuthWork({
+      ...owner,
+      leaseToken: claimToken,
+      action: "commit",
+      expectedVersion: 0,
+      credential: renewed.bundle,
+    }),
+  ).resolves.toBe(-1);
 });
 
 it("deletes the file of an account that needs a new sign-in", async () => {
@@ -226,16 +250,22 @@ it("deletes nothing when the database cannot be read", async () => {
   const owner = await connectClaude();
   await loseSave(owner);
   await storage.revokeConnection(owner.userId, owner.connectionId);
+  const scanFailed = vi.spyOn(console, "error").mockReturnValue(undefined);
+  const request = vi.fn(async () => {
+    throw new TypeError("fetch failed");
+  });
   const unreachable = new AiRuntimeStorage({
-    db: database.db,
+    db: createClient("http://127.0.0.1:54321", "service-key", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: request },
+    }),
     encryption,
   });
-  vi.spyOn(unreachable, "listConnections").mockRejectedValue(
-    new Error("fetch failed"),
-  );
 
   await runFirstSweep(createRuntime(unreachable));
 
+  expect(request).toHaveBeenCalled();
+  expect(scanFailed).toHaveBeenCalled();
   expect(await remaining(owner)).toHaveLength(1);
 
   await runFirstSweep();
@@ -305,12 +335,8 @@ it("reports a failed delete, still refreshes and deletes at the next sweep", asy
   await storage.revokeConnection(owner.userId, owner.connectionId);
   const other = await connectClaude();
   const before = await storedToken(other);
-  vi.spyOn(files, "remove").mockRejectedValueOnce(
-    Object.assign(new Error("EACCES: permission denied"), {
-      code: "EACCES",
-      syscall: "rm",
-    }),
-  );
+  const directory = dirname(recoveryPath(owner));
+  await chmod(directory, 0o500);
 
   await runFirstSweep();
 
@@ -321,6 +347,7 @@ it("reports a failed delete, still refreshes and deletes at the next sweep", asy
   expect(await remaining(owner)).toHaveLength(1);
   expect(await storedToken(other)).not.toBe(before);
 
+  await chmod(directory, 0o700);
   await runFirstSweep();
   expect(await remaining(owner)).toEqual([]);
 });

@@ -170,16 +170,13 @@ export class SubscriptionCredentialLogic
     });
   }
 
-  removeObsoleteRecoveryFiles(signal: AbortSignal): Promise<void> {
-    return runRuntimeEffect(
-      removeObsoleteRecoveryFiles({
-        storage: this.deps.storage,
-        files: this.deps.files,
-        isRefreshing: (connectionId) =>
-          this.inFlightRefreshes.has(connectionId),
-        signal,
-      }),
-    );
+  removeObsoleteRecoveryFiles(signal: AbortSignal): Effect.Effect<void> {
+    return removeObsoleteRecoveryFiles({
+      storage: this.deps.storage,
+      files: this.deps.files,
+      isRefreshing: (connectionId) => this.inFlightRefreshes.has(connectionId),
+      signal,
+    });
   }
 
   async acquire(params: {

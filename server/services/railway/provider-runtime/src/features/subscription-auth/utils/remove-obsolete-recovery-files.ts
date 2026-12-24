@@ -41,7 +41,7 @@ export function removeObsoleteRecoveryFiles(
   params: RecoveryCleanupParams,
 ): Effect.Effect<void> {
   return Effect.gen(function* () {
-    for (const work of yield* attempt(() => params.files.list())) {
+    for (const work of yield* params.files.list()) {
       if (params.signal.aborted) return;
       const version = recoveryFileVersion(work.workId);
       if (version === undefined) continue;
@@ -67,9 +67,11 @@ function removeIfObsolete(
         ),
   );
   return Effect.gen(function* () {
-    // Only a successful answer without the connection proves that it is gone.
-    // A failed read ends here and keeps the file.
+    // The list has no revoked connections. Only a successful answer without
+    // the connection proves that it is gone. A failed read keeps the file.
     const connections = yield* attempt(() => storage.listConnections(userId));
+    // The database refuses a claim and each save for a gone connection, so a
+    // refresh that another process still runs cannot use its file either.
     if (!connections.some(({ id }) => id === connectionId))
       return yield* remove;
 

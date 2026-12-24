@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   chmod,
   mkdir,
@@ -81,31 +82,38 @@ export class SubscriptionCredentialFiles implements SubscriptionCredentialFilesI
     await this.syncDirectory(dirname(join(path, fileName)));
   }
 
-  async list(): Promise<SubscriptionCredentialWork[]> {
-    const work: SubscriptionCredentialWork[] = [];
-    for (const userId of await this.readIds(this.root)) {
-      for (const connectionId of await this.readIds(join(this.root, userId))) {
-        const directory = join(this.root, userId, connectionId);
-        for (const workId of await this.readIds(directory))
-          work.push({ userId, connectionId, workId });
+  list(): Effect.Effect<SubscriptionCredentialWork[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const work: SubscriptionCredentialWork[] = [];
+      for (const userId of yield* this.readIds(this.root)) {
+        const userDirectory = join(this.root, userId);
+        for (const connectionId of yield* this.readIds(userDirectory)) {
+          const directory = join(userDirectory, connectionId);
+          for (const workId of yield* this.readIds(directory))
+            work.push({ userId, connectionId, workId });
+        }
       }
-    }
-    return work;
+      return work;
+    });
   }
 
   async remove(path: string): Promise<void> {
     await rm(dirname(path), { recursive: true, force: true });
   }
 
-  private async readIds(directory: string): Promise<string[]> {
-    try {
-      return (await readdir(directory)).filter((name) => OWNER_ID.test(name));
-    } catch (error) {
+  private readIds(directory: string): Effect.Effect<string[], unknown> {
+    return Effect.tryPromise({
+      try: () => readdir(directory),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((names) => names.filter((name) => OWNER_ID.test(name))),
       // Nothing was written yet, or a session removed its home just now.
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
-        return [];
-      throw error;
-    }
+      Effect.catchIf(
+        (error) =>
+          error instanceof Error && "code" in error && error.code === "ENOENT",
+        () => Effect.succeed([]),
+      ),
+    );
   }
 
   private async syncDirectory(path: string): Promise<void> {

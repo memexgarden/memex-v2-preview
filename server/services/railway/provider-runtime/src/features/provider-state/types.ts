@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AiExecutionConversationTurn } from "@app/common/features/ai-runtime/services/types";
 import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/types";
 import type {
@@ -514,7 +515,7 @@ export interface SubscriptionCredentialFilesInterface {
   read(path: string): Promise<string>;
   syncNativeCredential(path: string, fileName: string): Promise<void>;
   /** Everything on the volume: homes of sessions and recovery files. */
-  list(): Promise<SubscriptionCredentialWork[]>;
+  list(): Effect.Effect<SubscriptionCredentialWork[], unknown>;
   remove(path: string): Promise<void>;
 }
 
