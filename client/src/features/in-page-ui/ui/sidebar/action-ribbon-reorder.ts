@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
 import {
   completeActionRibbonDrag,
@@ -11,6 +13,10 @@ import type {
   SidebarLogicDependencies,
   SidebarLogicState,
 } from "./logic-state";
+import {
+  reportedSidebarWrite,
+  type SidebarWriteReportDeps,
+} from "./sidebar-write-report";
 import {
   ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS,
   type ActionRibbonPointerEvent,
@@ -28,7 +34,7 @@ export type ActionRibbonReorder = {
   clickSuppressionTimer: ReturnType<typeof setTimeout> | null;
 };
 
-export type ActionRibbonReorderDeps = {
+export type ActionRibbonReorderDeps = SidebarWriteReportDeps & {
   /** The signal of the sidebar Logic. */
   signal: AbortSignal;
   reorder: ActionRibbonReorder;
@@ -174,32 +180,53 @@ export function endActionRibbonItemPointer(
   void finishActionRibbonReorder(deps);
 }
 
-/** Ends the drag and saves the new order of the buttons. */
-export async function finishActionRibbonReorder(deps: ActionRibbonReorderDeps) {
-  const { reorder, signal } = deps;
-  reorder.clickSuppressionTimer = setTimeout(() => {
-    reorder.suppressNextClick = false;
-    reorder.clickSuppressionTimer = null;
-  }, ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS);
-  deps.setState({ isActionRibbonDragging: false });
-  const order = reorder.pendingOrder;
-  if (order == null) {
-    return;
-  }
+function logOrderFailure(
+  deps: Pick<ActionRibbonReorderDeps, "logger">,
+  error: unknown,
+): void {
+  deps.logger.error("Failed to persist action ribbon order", { error });
+}
 
-  try {
-    await deps.bgModules.settings.updateActionRibbonOrder(order);
-  } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's new ribbon order is saved also after the page closes, so its failure is still logged.
-    deps.logger.error("Failed to persist action ribbon order", {
-      error,
-    });
-  } finally {
-    if (reorder.pendingOrder === order) {
+/** Rule W: the new order and its failure report finish also after the page closes. */
+function finishActionRibbonReorderEffect(
+  deps: ActionRibbonReorderDeps,
+): Effect.Effect<void> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const { reorder, signal } = deps;
+      reorder.clickSuppressionTimer = setTimeout(() => {
+        reorder.suppressNextClick = false;
+        reorder.clickSuppressionTimer = null;
+      }, ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS);
+      deps.setState({ isActionRibbonDragging: false });
+      const order = reorder.pendingOrder;
+      if (order == null) {
+        return;
+      }
+
+      yield* reportedSidebarWrite(deps, {
+        write: () => deps.bgModules.settings.updateActionRibbonOrder(order),
+        context: "sidebar-save-action-ribbon-order",
+        message: "Could not save the order of the buttons.",
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => logOrderFailure(deps, error)),
+        ),
+      );
+      if (reorder.pendingOrder !== order) {
+        return;
+      }
       reorder.pendingOrder = null;
       if (!signal.aborted) {
         deps.setState({ actionRibbonOrder: undefined });
       }
-    }
-  }
+    }),
+  );
+}
+
+/** Ends the drag and saves the new order of the buttons. */
+export function finishActionRibbonReorder(
+  deps: ActionRibbonReorderDeps,
+): Promise<void> {
+  return runBoundaryEffect(finishActionRibbonReorderEffect(deps));
 }

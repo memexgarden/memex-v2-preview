@@ -20,7 +20,7 @@ export interface ViewsRouteOperationCore {
     name: TaskName<ViewsRouteState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
-  /** Runs a write after the earlier writes, then an open route loads the views again. A closed route still finishes the write. */
+  /** Runs a write after the earlier writes, then an open route loads the views again. A closed route still finishes the write, then the shared views cache loads again. */
   runQueuedMutation: (
     name: TaskName<ViewsRouteState>,
     task: () => Effect.Effect<void, unknown>,

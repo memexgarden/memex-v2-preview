@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
   ShareViewInput,
   ViewAccessRole,
@@ -44,60 +46,64 @@ export class ViewReadAccessLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async resolveViewAccessById(
+  resolveViewAccessById(
     userId: string | null,
     viewId?: string,
-  ): Promise<ViewAccess> {
-    if (!viewId) {
-      throw new Error("View identifier is required");
-    }
+  ): Effect.Effect<ViewAccess, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!viewId) {
+        return yield* Effect.fail(new Error("View identifier is required"));
+      }
 
-    const view = await requireViewsStorage(this.deps.storage.views).getViewById(
-      viewId,
-    );
-    if (!view) {
-      throw new Error("View not found");
-    }
+      const views = yield* Effect.try({
+        try: () => requireViewsStorage(this.deps.storage.views),
+        catch: (error) => error,
+      });
+      const view = yield* views.getViewById(viewId);
+      if (!view) {
+        return yield* Effect.fail(new Error("View not found"));
+      }
 
-    if (userId && view.user_id === userId) {
-      return {
-        view: viewRowToEntity(view),
-        executableScope: view.scope as ViewScopeV1,
-        accessRole: "owner",
-      };
-    }
-
-    if (!userId) {
-      const publicSharedResource = await requireViewsStorage(
-        this.deps.storage.views,
-      ).getPublicSharedResourceByViewId(view.id);
-      if (publicSharedResource) {
+      if (userId && view.user_id === userId) {
         return {
           view: viewRowToEntity(view),
           executableScope: view.scope as ViewScopeV1,
-          accessRole: "viewer",
-          sharedResourceId: publicSharedResource.id,
-          accessMode: publicSharedResource.access_mode,
-        };
+          accessRole: "owner",
+        } satisfies ViewAccess;
       }
-    }
 
-    const granteeUserId = requireUserId(userId);
-    const grant = await requireViewsStorage(
-      this.deps.storage.views,
-    ).getActiveGrantForView({
-      viewId: view.id,
-      userId: granteeUserId,
+      if (!userId) {
+        const publicSharedResource =
+          yield* views.getPublicSharedResourceByViewId(view.id);
+        if (publicSharedResource) {
+          return {
+            view: viewRowToEntity(view),
+            executableScope: view.scope as ViewScopeV1,
+            accessRole: "viewer",
+            sharedResourceId: publicSharedResource.id,
+            accessMode: publicSharedResource.access_mode,
+          } satisfies ViewAccess;
+        }
+      }
+
+      const granteeUserId = yield* Effect.try({
+        try: () => requireUserId(userId),
+        catch: (error) => error,
+      });
+      const grant = yield* views.getActiveGrantForView({
+        viewId: view.id,
+        userId: granteeUserId,
+      });
+      if (!grant) {
+        return yield* Effect.fail(new Error("View access not granted"));
+      }
+
+      return {
+        view: viewRowToEntity(view),
+        executableScope: view.scope as ViewScopeV1,
+        accessRole: grant.role,
+      } satisfies ViewAccess;
     });
-    if (!grant) {
-      throw new Error("View access not granted");
-    }
-
-    return {
-      view: viewRowToEntity(view),
-      executableScope: view.scope as ViewScopeV1,
-      accessRole: grant.role,
-    };
   }
 
   async assertViewsAccessible(
@@ -110,9 +116,9 @@ export class ViewReadAccessLogic extends Logic<
     const checks = uniqueViewIds.map((viewId) =>
       listener.isHealthy()
         ? readAccessCache.getOrLoad({ viewId, userId: userId ?? null }, () =>
-            this.resolveViewAccessById(userId, viewId),
+            runBoundaryEffect(this.resolveViewAccessById(userId, viewId)),
           )
-        : this.resolveViewAccessById(userId, viewId),
+        : runBoundaryEffect(this.resolveViewAccessById(userId, viewId)),
     );
     await Promise.all(checks).catch(async (error) => {
       // Surface the first failure in input order, as the sequential loop did.

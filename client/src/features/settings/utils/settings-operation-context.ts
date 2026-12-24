@@ -41,10 +41,71 @@ export interface SettingsOperationContext {
     name: TaskName<SettingsLogicState>,
     task: () => Effect.Effect<void, unknown>,
   ) => Promise<void>;
+  runSettingsWrite: (
+    name: TaskName<SettingsLogicState>,
+    write: () => Effect.Effect<void, unknown>,
+  ) => Promise<void>;
   executeTask: (
     name: TaskName<SettingsLogicState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
+}
+
+export function request<Output>(
+  run: () => Promise<Output>,
+): Effect.Effect<Output, unknown> {
+  return Effect.tryPromise({ try: run, catch: (error) => error });
+}
+
+/**
+ * Shows the result of `work`, but only while the account that started it is
+ * signed in. A failure for an earlier account is reported and not shown.
+ */
+export function showToSameAccount<Output>(
+  { deps }: Pick<SettingsOperationContext, "deps">,
+  work: Effect.Effect<Output, unknown>,
+  show: (output: Output) => void,
+): Effect.Effect<void, unknown> {
+  const { globalLogic, bgModules } = deps;
+  return Effect.suspend(() => {
+    const userId = globalLogic.state.user?.id;
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    return work.pipe(
+      Effect.flatMap((output) =>
+        Effect.try({
+          try: () => {
+            if (isSameAccount()) show(output);
+          },
+          catch: (error) => error,
+        }),
+      ),
+      Effect.catch((error) =>
+        isSameAccount()
+          ? Effect.fail(error)
+          : Effect.sync(() =>
+              reportEarlierAccountFailure(bgModules.errorHandling, error),
+            ),
+      ),
+    );
+  });
+}
+
+export function reportEarlierAccountFailure(
+  errorHandling: SettingsOperationContext["deps"]["bgModules"]["errorHandling"],
+  error: unknown,
+): void {
+  errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: {
+      context: "settings-earlier-account-failed",
+      errorClass: "yellow",
+    },
+  });
+}
+
+export function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**

@@ -75,3 +75,13 @@ it("does not report a download that fails after the page closes", async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(errors).toEqual([]);
 });
+
+it("says that the browser did not copy the skill", async () => {
+  const { logic } = await setupSkillPage("article-writing");
+  logic.copySkill();
+  await expect.poll(() => logic.state.copySkillState).toBe("error");
+  expect(logic.state).toMatchObject({
+    copyState: "error",
+    copySkillError: "Clipboard write failed",
+  });
+});

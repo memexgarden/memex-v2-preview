@@ -1,6 +1,9 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import {
+  request,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   SETTINGS_CONFIG,
@@ -63,10 +66,9 @@ export function readRouteSettings(
     if (typeof settingsModule?.getSettingsForSettingsRoute !== "function") {
       return settingsBeforeRead;
     }
-    const settings = yield* Effect.tryPromise({
-      try: () => settingsModule.getSettingsForSettingsRoute(),
-      catch: (error) => error,
-    });
+    const settings = yield* request(() =>
+      settingsModule.getSettingsForSettingsRoute(),
+    );
     const currentSettings = ctx.getState().settingsForSettingsRoute;
     if (currentSettings !== settingsBeforeRead) return currentSettings;
     if (!settings) return undefined;
@@ -92,10 +94,7 @@ export function loadSensitiveSettingHints(
 export function readSensitiveSettingHints({
   deps,
 }: Pick<SettingsOperationContext, "deps">) {
-  return Effect.tryPromise({
-    try: () => deps.bgModules.settings.getSensitiveSettingHints(),
-    catch: (error) => error,
-  });
+  return request(() => deps.bgModules.settings.getSensitiveSettingHints());
 }
 
 function persistRouteSettings(
@@ -130,6 +129,8 @@ export function saveRouteSettingsEffect(
 ): Effect.Effect<UserSettings, unknown> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
       const settings = yield* Effect.try({
         try: getSettings,
         catch: (error) => error,
@@ -142,7 +143,9 @@ export function saveRouteSettingsEffect(
         try: () => hydrateUserSettingsFromStorage(persistedSettings),
         catch: (error) => error,
       });
-      if (shouldApplyResult()) ctx.setState({ settingsForSettingsRoute });
+      if (shouldApplyResult() && globalLogic.state.user?.id === userId) {
+        ctx.setState({ settingsForSettingsRoute });
+      }
       return settingsForSettingsRoute;
     }),
   );
@@ -172,17 +175,6 @@ export function updateSettingConfigEffect(
     saveRouteSettingsEffect(ctx, {
       getSettings: () => mergeSettingConfig(ctx, settingId, config),
     }),
-  );
-}
-
-export async function updateSettingConfig(
-  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
-  settingId: string,
-  config: Partial<Record<string, unknown>>,
-): Promise<UserSettings> {
-  return updateSettingsForSettingsRoute(
-    ctx,
-    mergeSettingConfig(ctx, settingId, config),
   );
 }
 

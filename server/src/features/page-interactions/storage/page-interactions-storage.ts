@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   Database,
   Json,
@@ -5,6 +6,7 @@ import type {
 import { isRecord } from "@app/common/features/page-interactions/utils/is-record";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import {
   offloadContentBodies,
   type PageBodyStorage,
@@ -276,16 +278,16 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return Boolean(data?.id);
   }
 
-  async listContentEntityLookupRows(
+  listContentEntityLookupRows(
     contentEntityIds: string[],
-  ): Promise<ContentEntityLookupRow[]> {
-    const { data, error } = await this.deps.db
-      .from("content_entities")
-      .select("id, type, user_id, external_id")
-      .in("id", contentEntityIds);
-
-    if (error) throw error;
-    return data ?? [];
+  ): Effect.Effect<ContentEntityLookupRow[], unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities")
+        .select("id, type, user_id, external_id")
+        .in("id", contentEntityIds)
+        .abortSignal(signal),
+    );
   }
 
   getStoredContentEntity(params: {

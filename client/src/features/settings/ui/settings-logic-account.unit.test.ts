@@ -145,8 +145,8 @@ describe("SettingsLogic X sync", () => {
     const errors: (string | null)[] = [];
     logic.subscribe(() => errors.push(logic.state.xSyncError));
     await logic.initialize();
-    // Pre-existing: the status task that runs next resets xSyncError, so the
-    // message about the missing refresh token shows only until that task starts.
+    // The task clears the message before it reads the sync status, so the
+    // message about the missing refresh token shows only until that read starts.
     expect(errors).toContain(
       "X did not return a refresh token, so sync could not be connected.",
     );

@@ -81,10 +81,9 @@ export async function openSharedResource({
     "getContentEntitiesByIds" | "getDirectContentEntitiesByIds"
   >;
 }): Promise<GetSharedResourceOutput> {
-  const { sharedResource } = await resolveSharedResourceAccess({
-    input,
-    deps,
-  });
+  const { sharedResource } = await runBoundaryEffect(
+    resolveSharedResourceAccess({ input, deps }),
+  );
 
   if (deps.userId) {
     await deps.storage.sharing.recordSharedResourceVisit({
@@ -94,10 +93,9 @@ export async function openSharedResource({
   }
 
   if (sharedResource.resource_type === "search_scope") {
-    const { sharedResource: searchResource } = await resolveSharedSearchAccess({
-      input,
-      deps,
-    });
+    const { sharedResource: searchResource } = await runBoundaryEffect(
+      resolveSharedSearchAccess({ input, deps }),
+    );
 
     const tagIds = searchResource.metadata.tag_ids ?? [];
     const tagEntities = await deps.storage.sharing.getOwnerTagEntitiesByIds({

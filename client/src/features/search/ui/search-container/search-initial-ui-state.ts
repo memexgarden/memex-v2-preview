@@ -1,5 +1,6 @@
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
+import type { SearchFilterOptions } from "./search-filter-options";
 import type { SearchFilterUpdates } from "./search-filter-updates";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
 import type { SearchResultMerges } from "./search-result-merges";
@@ -24,19 +25,18 @@ export interface SearchInitialUiStateContext extends Pick<
   readonly runtime: Pick<
     SearchLogicRuntime,
     | "inputsReady"
-    | "latestFilterSidebarSearchRequestId"
-    | "latestNamedEntityFilterSearchRequestId"
     | "latestSearchId"
-    | "latestWebDomainFilterSearchRequestId"
     | "pendingExternalAgentRequest"
-    | "pendingNamedEntityFilterSearchTimeout"
     | "pendingTimeRangeSearchTimeout"
-    | "pendingWebDomainFilterSearchTimeout"
     | "unobserveContainerResize"
   >;
   readonly filterUpdates: () => Pick<
     SearchFilterUpdates,
     "applySearchFilterUpdates" | "notifyFiltersOpenChange"
+  >;
+  readonly filterOptions: () => Pick<
+    SearchFilterOptions,
+    "cancelFilterOptionReads"
   >;
   readonly persist: () => Pick<
     SearchDashboardPersistence,
@@ -313,22 +313,10 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
     ctx.deps.globalLogic.releaseDeferredBootBundle?.();
     ctx.runtime.pendingExternalAgentRequest?.window?.close();
     ctx.runtime.pendingExternalAgentRequest = null;
-    // Invalidate callbacks that are waiting for a paint or a background
-    // response before disposing this logic instance.
-    ctx.runtime.latestFilterSidebarSearchRequestId += 1;
-    ctx.runtime.latestNamedEntityFilterSearchRequestId += 1;
-    ctx.runtime.latestWebDomainFilterSearchRequestId += 1;
+    ctx.filterOptions().cancelFilterOptionReads();
     if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
       window.clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
       ctx.runtime.pendingTimeRangeSearchTimeout = null;
-    }
-    if (ctx.runtime.pendingNamedEntityFilterSearchTimeout != null) {
-      window.clearTimeout(ctx.runtime.pendingNamedEntityFilterSearchTimeout);
-      ctx.runtime.pendingNamedEntityFilterSearchTimeout = null;
-    }
-    if (ctx.runtime.pendingWebDomainFilterSearchTimeout != null) {
-      window.clearTimeout(ctx.runtime.pendingWebDomainFilterSearchTimeout);
-      ctx.runtime.pendingWebDomainFilterSearchTimeout = null;
     }
     ctx.container().clearPendingContainerWidthUpdate();
     ctx.runtime.unobserveContainerResize?.();
