@@ -1,3 +1,5 @@
+import { Effect, Option } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { JSONContent } from "@tiptap/core";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import {
@@ -5,7 +7,7 @@ import {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { SearchChunkContext } from "@app/common/features/cloud-functions/services/types";
-import { copyEditorContent } from "@/features/ai-chat/utils/editor-copy/serialization";
+import { copyEditorContentEffect } from "@/features/ai-chat/utils/editor-copy/serialization";
 import type { EditorCopyFormat } from "@/features/ai-chat/utils/editor-copy/types";
 import { getMessageMarkdown } from "./timeline/message-text";
 import { isEmptyJsonDoc } from "./chat-content-helpers";
@@ -211,7 +213,7 @@ export function handleMessageContentChanged(
   });
 }
 
-export async function quoteAssistantMessage(
+export function quoteAssistantMessage(
   ctx: Pick<
     AIChatOperationContext,
     | "deps"
@@ -225,62 +227,78 @@ export async function quoteAssistantMessage(
   messageId: number,
   text: string,
 ): Promise<void> {
-  const signal = ctx.getSignal();
-  const threadId = ctx.getState().threadId;
-  const message = ctx
-    .getState()
-    .messages.find((entry) => entry.id === messageId);
-  const draft = getDraftInputMessage(ctx);
-  if (!threadId || !message || !draft) {
-    throw new Error("The chat is no longer available for quoting");
-  }
-  if (!message.persistedMessageId) {
-    throw new Error("The response must finish saving before it can be quoted");
-  }
-  setEditMode(ctx, String(draft.id), "edit");
-  const editorId = ctx.getEditorCacheId(String(draft.id));
-  const editor = await waitForEditorReady(ctx, editorId);
-  if (signal.aborted) return;
-  if (!editor) throw new Error("The reply editor is not ready");
-  ctx.deps.globalLogic.setActiveEditorId(editorId);
-  editor.focusEndWithoutHostScroll(true);
-  await editor.addMention({
-    contentId: threadId,
-    chatMessageId: message.persistedMessageId,
-  });
-  if (signal.aborted) return;
-  editor.appendStructuredContent([
-    {
-      type: "blockquote",
-      content: text.split("\n").map((line) => ({
-        type: "paragraph",
-        content: line ? [{ type: "text", text: line }] : [],
-      })),
-    },
-    { type: "paragraph" },
-  ]);
-  editor.focusEndWithoutHostScroll(true);
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const signal = ctx.getSignal();
+      const threadId = ctx.getState().threadId;
+      const message = ctx
+        .getState()
+        .messages.find((entry) => entry.id === messageId);
+      const draft = getDraftInputMessage(ctx);
+      if (!threadId || !message || !draft) {
+        return yield* Effect.fail(
+          new Error("The chat is no longer available for quoting"),
+        );
+      }
+      const { persistedMessageId } = message;
+      if (!persistedMessageId) {
+        return yield* Effect.fail(
+          new Error("The response must finish saving before it can be quoted"),
+        );
+      }
+      setEditMode(ctx, String(draft.id), "edit");
+      const editorId = ctx.getEditorCacheId(String(draft.id));
+      const readyEditor = yield* waitForEditorReady(ctx, editorId);
+      if (Option.isNone(readyEditor)) return;
+      const editor = readyEditor.value;
+      if (!editor)
+        return yield* Effect.fail(new Error("The reply editor is not ready"));
+      ctx.deps.globalLogic.setActiveEditorId(editorId);
+      editor.focusEndWithoutHostScroll(true);
+      yield* Effect.tryPromise({
+        try: () =>
+          editor.addMention({
+            contentId: threadId,
+            chatMessageId: persistedMessageId,
+          }),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      editor.appendStructuredContent([
+        {
+          type: "blockquote",
+          content: text.split("\n").map((line) => ({
+            type: "paragraph",
+            content: line ? [{ type: "text", text: line }] : [],
+          })),
+        },
+        { type: "paragraph" },
+      ]);
+      editor.focusEndWithoutHostScroll(true);
+    }),
+  );
 }
 
-export async function copyMessage(
+export function copyMessage(
   ctx: Pick<
     AIChatOperationContext,
     "deps" | "getEditorCacheId" | "getState" | "resolveContentEntityByAnyId"
   >,
   messageId: number,
   format: EditorCopyFormat,
-) {
-  const message = ctx.getState().messages.find((m) => m.id === messageId);
-  if (!message) {
-    return;
-  }
-
-  await copyEditorContent({
-    content: getMessageContentForCopy(ctx, message),
-    format,
-    resolveReference: (attrs) => resolveReference(ctx, attrs),
-    clipboardService: ctx.deps.services.clipboard,
-  });
+): Promise<void> {
+  return runBoundaryEffect(
+    Effect.suspend(() => {
+      const message = ctx.getState().messages.find((m) => m.id === messageId);
+      if (!message) return Effect.void;
+      return copyEditorContentEffect({
+        content: getMessageContentForCopy(ctx, message),
+        format,
+        resolveReference: (attrs) => resolveReference(ctx, attrs),
+        clipboardService: ctx.deps.services.clipboard,
+      });
+    }),
+  );
 }
 
 export function getMessageContentForCopy(

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { extractReferencesFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
 import { createMemexSourcePackets } from "@app/common/features/core/utils/ai/memex-source-packets";
 import type { AiRuntimeSourcePacket } from "@app/common/features/ai-runtime/types";
@@ -8,18 +9,19 @@ import type {
 import type { AIChatStreamRequest } from "../logic/types";
 import { extractPlainTextFromEditorNode } from "./chat-message-helpers";
 
-export async function buildProviderSourcePackets(
+export function buildProviderSourcePackets(
   sources: AgentSource[],
   annotations: AgentSourceAnnotation[],
-): Promise<AiRuntimeSourcePacket[]> {
-  return (
-    sources.length
-      ? await createMemexSourcePackets({
-          sources,
-          annotations,
-        })
-      : []
-  ).sort((left, right) => left.id.localeCompare(right.id));
+): Effect.Effect<AiRuntimeSourcePacket[], unknown> {
+  if (!sources.length) return Effect.succeed([]);
+  return Effect.tryPromise({
+    try: () => createMemexSourcePackets({ sources, annotations }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.map((packets) =>
+      packets.sort((left, right) => left.id.localeCompare(right.id)),
+    ),
+  );
 }
 
 export function getAgentPrompt(request: AIChatStreamRequest): string {

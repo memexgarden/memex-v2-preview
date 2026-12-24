@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getEntityLookupIds } from "../utils/reference-counters";
 import { resolveOnboardingSummarizeSubstepId } from "@/features/onboarding/utils/types";
 import { MarkdownStreamBuffer } from "../utils/markdown-stream-buffer";
@@ -40,7 +41,7 @@ import {
   syncAgentActivityClock,
 } from "./ai-chat-agent-activity";
 import { refreshProviderConnectionsAfterAuthFailure } from "./ai-chat-provider-access";
-import { runAgentChat } from "./ai-chat-provider-runtime-chat";
+import { runAgentChatEffect } from "./ai-chat-provider-runtime-chat";
 import {
   cacheContentEntities,
   ensureReferenceCounterForRenderedContentId,
@@ -54,6 +55,7 @@ import {
   ensureSessionActiveOrThrowStop,
   isActiveStreamSession,
 } from "./ai-chat-stream-sessions";
+import { trackSummarizeStarts } from "./ai-chat-summarize-progress";
 import { buildAssistantContentFromMarkdown } from "./ai-chat-thread-loading";
 
 export type AIChatStreamResponseContext = Pick<
@@ -85,469 +87,485 @@ export type AIChatStreamResponseContext = Pick<
   | "waitForInitialization"
 >;
 
-export async function performStreamWithSession(
+export function performStreamWithSessionEffect(
   ctx: AIChatStreamResponseContext,
   session: ActiveChatStreamSession,
   request: AIChatStreamRequest,
   pendingMessages?: ChatMessageEntity[],
-) {
-  const isCurrentRequest = () => isActiveStreamSession(ctx, session);
-  const currentMessages = [...(pendingMessages ?? ctx.getState().messages)];
-  const streamingMessageIndex = currentMessages.length - 2;
-  let streamingMessage = currentMessages[streamingMessageIndex];
-  if (!streamingMessage) {
-    disposeSession(ctx, session);
-    throw new Error("Streaming message not found");
-  }
-  if (!isCurrentRequest()) {
-    disposeSession(ctx, session);
-    return;
-  }
-  let streamBuffer = new MarkdownStreamBuffer();
-  let promptReferenceIdsByNumber = new Map<number, string>();
-  let firstToken = false;
-  let streamedReasoning = "";
-  ctx.setState({ streamingMarkdown: null, streamingReasoning: null });
-  const completionEventRef: {
-    current: Extract<AIChatStreamEvent, { type: "complete" }> | null;
-  } = {
-    current: null,
-  };
-  const summarizeSourceUrls = new Set<string>();
-  let summarizeStarted = false;
-  let executionAccepted = false;
-  try {
-    if (!ensureSessionActiveOrThrowStop(ctx, session)) {
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const isCurrentRequest = () => isActiveStreamSession(ctx, session);
+    const currentMessages = [...(pendingMessages ?? ctx.getState().messages)];
+    const streamingMessageIndex = currentMessages.length - 2;
+    let streamingMessage = currentMessages[streamingMessageIndex];
+    if (!streamingMessage) {
+      disposeSession(ctx, session);
+      return yield* Effect.fail(new Error("Streaming message not found"));
+    }
+    if (!isCurrentRequest()) {
+      disposeSession(ctx, session);
       return;
     }
+    let streamBuffer = new MarkdownStreamBuffer();
+    let promptReferenceIdsByNumber = new Map<number, string>();
+    let firstToken = false;
+    let streamedReasoning = "";
+    ctx.setState({ streamingMarkdown: null, streamingReasoning: null });
+    const completionEventRef: {
+      current: Extract<AIChatStreamEvent, { type: "complete" }> | null;
+    } = {
+      current: null,
+    };
+    const summarizeSourceUrls = new Set<string>();
+    let summarizeStarted = false;
+    let executionAccepted = false;
+    const sessionActive = Effect.try({
+      try: () => ensureSessionActiveOrThrowStop(ctx, session),
+      catch: (error) => error,
+    });
+    const showReply = Effect.gen(function* () {
+      if (!(yield* sessionActive)) return;
 
-    const handleExecutionAccepted = async (execution: AiExecution) => {
-      executionAccepted = true;
-      const conversationRevision =
-        execution.request.metadata?.conversationRevision;
-      const persistedIdsByViewId = new Map([
-        [request.messageId, `${execution.id}:user`],
-        [streamingMessage.id, `${execution.id}:assistant`],
-      ]);
-      for (const [index, message] of currentMessages.entries()) {
-        const persistedMessageId = persistedIdsByViewId.get(message.id);
-        if (persistedMessageId) {
-          currentMessages[index] = {
-            ...message,
-            persistedMessageId,
-          };
+      const handleExecutionAccepted = (execution: AiExecution) => {
+        executionAccepted = true;
+        const conversationRevision =
+          execution.request.metadata?.conversationRevision;
+        const persistedIdsByViewId = new Map([
+          [request.messageId, `${execution.id}:user`],
+          [streamingMessage.id, `${execution.id}:assistant`],
+        ]);
+        for (const [index, message] of currentMessages.entries()) {
+          const persistedMessageId = persistedIdsByViewId.get(message.id);
+          if (persistedMessageId) {
+            currentMessages[index] = {
+              ...message,
+              persistedMessageId,
+            };
+          }
         }
-      }
-      streamingMessage = currentMessages[streamingMessageIndex];
-      if (
-        !isCurrentRequest() &&
-        !(
-          session.preservePartialResponse &&
-          canStoppedSessionUpdateView(ctx, session) &&
-          request.threadId === ctx.getState().threadId
-        )
-      ) {
-        return;
-      }
-      const acceptedEditModes = initializeEditModes(currentMessages);
+        streamingMessage = currentMessages[streamingMessageIndex];
+        if (
+          !isCurrentRequest() &&
+          !(
+            session.preservePartialResponse &&
+            canStoppedSessionUpdateView(ctx, session) &&
+            request.threadId === ctx.getState().threadId
+          )
+        ) {
+          return;
+        }
+        const acceptedEditModes = initializeEditModes(currentMessages);
+        ctx.setState({
+          providerConversationRevision:
+            typeof conversationRevision === "number"
+              ? conversationRevision
+              : undefined,
+          messages: pendingMessages
+            ? [...currentMessages]
+            : ctx.getState().messages.map((message) => {
+                const persistedMessageId = persistedIdsByViewId.get(message.id);
+                return persistedMessageId
+                  ? { ...message, persistedMessageId }
+                  : message;
+              }),
+          ...(pendingMessages
+            ? {
+                editModes: acceptedEditModes,
+                isSearchOpen: initializeSearchStates(currentMessages),
+                isTagPickerOpen: initializeTagPickerStates(currentMessages),
+                isCopyMenuOpen: initializeCopyMenuStates(currentMessages),
+              }
+            : {}),
+        });
+      };
+
+      const appendChunk = (chunk: string) => {
+        if (!chunk) {
+          return;
+        }
+
+        streamBuffer.append(chunk);
+        const streamingMarkdown = replacePromptReferencesWithStoredTokens(
+          streamBuffer.getFullContent(),
+          {
+            getContentIdForRefNumber: (number) =>
+              promptReferenceIdsByNumber.get(number),
+          },
+        );
+        for (const referenceId of extractStoredReferenceIds(
+          streamingMarkdown,
+        )) {
+          ensureReferenceCounterForRenderedContentId(ctx, referenceId);
+        }
+        if (!firstToken && streamingMarkdown.trim()) {
+          firstToken = true;
+          ctx.setState({ loadState: "success", streamingMarkdown });
+          return;
+        }
+        ctx.setState({ streamingMarkdown });
+      };
+
+      const handleStreamEvent = (token: AIChatStreamEvent) => {
+        if (!ensureSessionActiveOrThrowStop(ctx, session)) {
+          return;
+        }
+
+        if (token?.type === "references") {
+          cacheContentEntities(ctx, token.references);
+          for (const reference of token.references) {
+            if (
+              reference.url &&
+              resolveOnboardingSummarizeSubstepId(reference.url)
+            ) {
+              summarizeSourceUrls.add(reference.url);
+            }
+          }
+          promptReferenceIdsByNumber = new Map(
+            token.references.map((reference, index) => [
+              index + 1,
+              getRuntimeReferenceIdForEntity(reference),
+            ]),
+          );
+          const existingReferenceIds = [
+            ...new Set([
+              ...ctx.getState().existingReferenceIds,
+              ...token.references.flatMap((reference) =>
+                getEntityLookupIds(reference),
+              ),
+            ]),
+          ];
+          const resolvedReferenceIds = new Set(existingReferenceIds);
+          const missingReferenceIds = ctx
+            .getState()
+            .missingReferenceIds.filter(
+              (referenceId) =>
+                !resolvedReferenceIds.has(referenceId) &&
+                !resolvedReferenceIds.has(
+                  normalizeRuntimeReferenceId(ctx, referenceId),
+                ),
+            );
+
+          ctx.setState({
+            existingReferenceIds,
+            missingReferenceIds,
+            streamingStage: "getting-answers",
+          });
+          return;
+        }
+
+        if (token?.type === "reset") {
+          streamBuffer = new MarkdownStreamBuffer();
+          ctx.setState({ streamingMarkdown: null });
+          return;
+        }
+
+        if (token?.type === "reasoning") {
+          streamedReasoning += token.content;
+          ctx.setState({ streamingReasoning: streamedReasoning });
+          return;
+        }
+
+        if (token?.type === "complete") {
+          completionEventRef.current = token;
+          return;
+        }
+
+        if (
+          token != null &&
+          typeof token === "object" &&
+          "error" in token &&
+          typeof token.error === "string"
+        ) {
+          const streamError = new Error(token.error) as Error & {
+            errorCode?: string;
+          };
+          if (
+            "errorCode" in token &&
+            typeof token.errorCode === "string" &&
+            token.errorCode
+          ) {
+            streamError.errorCode = token.errorCode;
+          }
+          throw streamError;
+        }
+
+        const chunk = normalizeStreamChunk(token);
+
+        if (!chunk) {
+          return;
+        }
+
+        if (!summarizeStarted) {
+          summarizeStarted = true;
+          trackSummarizeStarts(ctx, summarizeSourceUrls);
+        }
+
+        appendChunk(chunk);
+      };
+
+      session.streamStarted = true;
+      yield* runAgentChatEffect(ctx, session, request, {
+        onExecutionAccepted: handleExecutionAccepted,
+        onEvent: handleStreamEvent,
+      });
+
+      if (!(yield* sessionActive)) return;
+
+      const rawAssistantContent = streamBuffer.getFullContent();
+      const jsonContent = buildAssistantContentFromMarkdown(
+        ctx,
+        rawAssistantContent,
+        promptReferenceIdsByNumber,
+      );
+      const assistantContentWithStoredReferences =
+        replacePromptReferencesWithStoredTokens(rawAssistantContent, {
+          getContentIdForRefNumber: (refNumber) =>
+            promptReferenceIdsByNumber.get(refNumber),
+        });
+
+      currentMessages[streamingMessageIndex] = {
+        ...streamingMessage,
+        content: jsonContent,
+        llmMessage: {
+          role: "assistant",
+          content: assistantContentWithStoredReferences,
+        },
+      };
+
+      const hydratedReferenceIdMap =
+        completionEventRef.current?.hydratedReferenceIdMap ?? {};
+      rewriteHydratedReferenceIds(currentMessages, hydratedReferenceIdMap);
+
+      const activityCompletedAtMs = Date.now();
+      const completedAgentChat = completeAgentActivity(
+        getAgentChatState(ctx.getState()),
+        activityCompletedAtMs,
+      );
+      syncAgentActivityClock(ctx, completedAgentChat, false);
       ctx.setState({
-        providerConversationRevision:
-          typeof conversationRevision === "number"
-            ? conversationRevision
-            : undefined,
-        messages: pendingMessages
-          ? [...currentMessages]
-          : ctx.getState().messages.map((message) => {
-              const persistedMessageId = persistedIdsByViewId.get(message.id);
-              return persistedMessageId
-                ? { ...message, persistedMessageId }
-                : message;
-            }),
-        ...(pendingMessages
+        messages: currentMessages,
+        isStreaming: false,
+        streamingMarkdown: null,
+        streamingReasoning: null,
+        ...(streamedReasoning.trim()
           ? {
-              editModes: acceptedEditModes,
-              isSearchOpen: initializeSearchStates(currentMessages),
-              isTagPickerOpen: initializeTagPickerStates(currentMessages),
-              isCopyMenuOpen: initializeCopyMenuStates(currentMessages),
+              reasoningByMessageId: {
+                ...ctx.getState().reasoningByMessageId,
+                [streamingMessage.id.toString()]: streamedReasoning,
+              },
             }
           : {}),
+        streamingStage: null,
+        ...getAgentChatState(completedAgentChat),
+        agentActivityNowMs: activityCompletedAtMs,
+        editModes: initializeEditModes(currentMessages),
+        isSearchOpen: initializeSearchStates(currentMessages),
+        isTagPickerOpen: initializeTagPickerStates(currentMessages),
+        isCopyMenuOpen: initializeCopyMenuStates(currentMessages),
       });
-    };
 
-    const appendChunk = (chunk: string) => {
-      if (!chunk) {
-        return;
-      }
-
-      streamBuffer.append(chunk);
-      const streamingMarkdown = replacePromptReferencesWithStoredTokens(
-        streamBuffer.getFullContent(),
-        {
-          getContentIdForRefNumber: (number) =>
-            promptReferenceIdsByNumber.get(number),
-        },
-      );
-      for (const referenceId of extractStoredReferenceIds(streamingMarkdown)) {
-        ensureReferenceCounterForRenderedContentId(ctx, referenceId);
-      }
-      if (!firstToken && streamingMarkdown.trim()) {
-        firstToken = true;
-        ctx.setState({ loadState: "success", streamingMarkdown });
-        return;
-      }
-      ctx.setState({ streamingMarkdown });
-    };
-
-    const handleStreamEvent = (token: AIChatStreamEvent) => {
-      if (!ensureSessionActiveOrThrowStop(ctx, session)) {
-        return;
-      }
-
-      if (token?.type === "references") {
-        cacheContentEntities(ctx, token.references);
-        for (const reference of token.references) {
-          if (
-            reference.url &&
-            resolveOnboardingSummarizeSubstepId(reference.url)
-          ) {
-            summarizeSourceUrls.add(reference.url);
-          }
-        }
-        promptReferenceIdsByNumber = new Map(
-          token.references.map((reference, index) => [
-            index + 1,
-            getRuntimeReferenceIdForEntity(reference),
-          ]),
-        );
-        const existingReferenceIds = [
-          ...new Set([
-            ...ctx.getState().existingReferenceIds,
-            ...token.references.flatMap((reference) =>
-              getEntityLookupIds(reference),
-            ),
-          ]),
-        ];
-        const resolvedReferenceIds = new Set(existingReferenceIds);
-        const missingReferenceIds = ctx
-          .getState()
-          .missingReferenceIds.filter(
-            (referenceId) =>
-              !resolvedReferenceIds.has(referenceId) &&
-              !resolvedReferenceIds.has(
-                normalizeRuntimeReferenceId(ctx, referenceId),
-              ),
-          );
-
+      if (completionEventRef.current) {
         ctx.setState({
-          existingReferenceIds,
-          missingReferenceIds,
-          streamingStage: "getting-answers",
+          referencePersistenceState: "running",
+          referencePersistenceLastError: null,
+          referencePersistenceStats: null,
         });
-        return;
-      }
 
-      if (token?.type === "reset") {
-        streamBuffer = new MarkdownStreamBuffer();
-        ctx.setState({ streamingMarkdown: null });
-        return;
-      }
-
-      if (token?.type === "reasoning") {
-        streamedReasoning += token.content;
-        ctx.setState({ streamingReasoning: streamedReasoning });
-        return;
-      }
-
-      if (token?.type === "complete") {
-        completionEventRef.current = token;
-        return;
-      }
-
-      if (
-        token != null &&
-        typeof token === "object" &&
-        "error" in token &&
-        typeof token.error === "string"
-      ) {
-        const streamError = new Error(token.error) as Error & {
-          errorCode?: string;
-        };
-        if (
-          "errorCode" in token &&
-          typeof token.errorCode === "string" &&
-          token.errorCode
-        ) {
-          streamError.errorCode = token.errorCode;
-        }
-        throw streamError;
-      }
-
-      const chunk = normalizeStreamChunk(token);
-
-      if (!chunk) {
-        return;
-      }
-
-      if (!summarizeStarted) {
-        summarizeStarted = true;
-        for (const url of summarizeSourceUrls) {
-          void ctx.deps.bgModules.onboarding
-            .trackSummarizeStart({ url })
-            .catch((error) => {
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed onboarding progress write is reported also when the page has closed.
-              ctx.deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
-                error,
-                options: {
-                  context: "onboarding summary progress",
-                  errorClass: "red",
-                },
-              });
-            });
-        }
-      }
-
-      appendChunk(chunk);
-    };
-
-    session.streamStarted = true;
-    await runAgentChat(ctx, session, request, {
-      onExecutionAccepted: handleExecutionAccepted,
-      onEvent: handleStreamEvent,
-    });
-
-    if (!ensureSessionActiveOrThrowStop(ctx, session)) {
-      return;
-    }
-
-    const rawAssistantContent = streamBuffer.getFullContent();
-    const jsonContent = buildAssistantContentFromMarkdown(
-      ctx,
-      rawAssistantContent,
-      promptReferenceIdsByNumber,
-    );
-    const assistantContentWithStoredReferences =
-      replacePromptReferencesWithStoredTokens(rawAssistantContent, {
-        getContentIdForRefNumber: (refNumber) =>
-          promptReferenceIdsByNumber.get(refNumber),
-      });
-
-    currentMessages[streamingMessageIndex] = {
-      ...streamingMessage,
-      content: jsonContent,
-      llmMessage: {
-        role: "assistant",
-        content: assistantContentWithStoredReferences,
-      },
-    };
-
-    const hydratedReferenceIdMap =
-      completionEventRef.current?.hydratedReferenceIdMap ?? {};
-    rewriteHydratedReferenceIds(currentMessages, hydratedReferenceIdMap);
-
-    const activityCompletedAtMs = Date.now();
-    const completedAgentChat = completeAgentActivity(
-      getAgentChatState(ctx.getState()),
-      activityCompletedAtMs,
-    );
-    syncAgentActivityClock(ctx, completedAgentChat, false);
-    ctx.setState({
-      messages: currentMessages,
-      isStreaming: false,
-      streamingMarkdown: null,
-      streamingReasoning: null,
-      ...(streamedReasoning.trim()
-        ? {
-            reasoningByMessageId: {
-              ...ctx.getState().reasoningByMessageId,
-              [streamingMessage.id.toString()]: streamedReasoning,
-            },
-          }
-        : {}),
-      streamingStage: null,
-      ...getAgentChatState(completedAgentChat),
-      agentActivityNowMs: activityCompletedAtMs,
-      editModes: initializeEditModes(currentMessages),
-      isSearchOpen: initializeSearchStates(currentMessages),
-      isTagPickerOpen: initializeTagPickerStates(currentMessages),
-      isCopyMenuOpen: initializeCopyMenuStates(currentMessages),
-    });
-
-    if (completionEventRef.current) {
-      ctx.setState({
-        referencePersistenceState: "running",
-        referencePersistenceLastError: null,
-        referencePersistenceStats: null,
-      });
-
-      ctx.setState({
-        referencePersistenceState: "success",
-        referencePersistenceLastError: null,
-        referencePersistenceStats: null,
-      });
-    }
-  } catch (err) {
-    const termination = readStreamTermination(session);
-    if (termination === "view-release") {
-      return;
-    }
-    const wasStoppedByUser = termination === "explicit-stop";
-    const canFinalizeStoppedView =
-      wasStoppedByUser &&
-      session.preservePartialResponse &&
-      canStoppedSessionUpdateView(ctx, session) &&
-      request.threadId === ctx.getState().threadId;
-    if (pendingMessages && !executionAccepted) {
-      if (canFinalizeStoppedView) {
-        clearStreamSessionIfMatches(ctx, session);
         ctx.setState({
+          referencePersistenceState: "success",
+          referencePersistenceLastError: null,
+          referencePersistenceStats: null,
+        });
+      }
+      return true;
+    });
+    const showFailure = (
+      err: unknown,
+    ): Effect.Effect<true | undefined, unknown> =>
+      Effect.gen(function* () {
+        const termination = readStreamTermination(session);
+        if (termination === "view-release") {
+          return;
+        }
+        const wasStoppedByUser = termination === "explicit-stop";
+        const canFinalizeStoppedView =
+          wasStoppedByUser &&
+          session.preservePartialResponse &&
+          canStoppedSessionUpdateView(ctx, session) &&
+          request.threadId === ctx.getState().threadId;
+        if (pendingMessages && !executionAccepted) {
+          if (canFinalizeStoppedView) {
+            clearStreamSessionIfMatches(ctx, session);
+            ctx.setState({
+              isStreaming: false,
+              loadState: "success",
+              streamingMarkdown: null,
+              streamingReasoning: null,
+              streamingStage: null,
+            });
+            return;
+          }
+          if (!isCurrentRequest()) return;
+          return yield* Effect.fail(err);
+        }
+        if (
+          (!isCurrentRequest() && !canFinalizeStoppedView) ||
+          ctx.getSignal().aborted
+        )
+          return;
+        if (!wasStoppedByUser)
+          ctx.deps.services.logger.error("Failed to stream chat response", {
+            error: err,
+          });
+        const rawErrorText = wasStoppedByUser
+          ? USER_STOPPED_RESPONSE_MESSAGE
+          : err instanceof Error
+            ? err.message
+            : "Unexpected error while streaming response";
+        const errorCode = readStreamErrorCode(err);
+        const isMemexCreditError = matchesMemexCreditError(
+          rawErrorText,
+          errorCode,
+        );
+        // Missing credits and a provider sign-in that needs renewing are
+        // the user's to fix and are shown on the reply; report the rest.
+        if (
+          !wasStoppedByUser &&
+          !isMemexCreditError &&
+          errorCode !== AUTHENTICATION_REQUIRED_ERROR_CODE
+        ) {
+          ctx.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error: err,
+            options: {
+              context: "AI chat streaming response failed",
+              errorClass: "red",
+            },
+          });
+        }
+        const errorText = isMemexCreditError
+          ? ctx.insufficientCreditsDisplayMessage()
+          : rawErrorText;
+        const { partialAssistantContent, trailingDraftMessage } =
+          applyStreamFailureReply({
+            currentMessages,
+            streamingMessageIndex,
+            streamingMessage,
+            liveDraft: ctx.getState().messages.at(-1),
+            rawAssistantContent: streamBuffer.getFullContent(),
+            promptReferenceIdsByNumber,
+            buildAssistantContent: (markdown, promptReferenceIds) =>
+              buildAssistantContentFromMarkdown(
+                ctx,
+                markdown,
+                promptReferenceIds,
+              ),
+            errorText,
+            errorCode,
+            isMemexCreditError,
+          });
+
+        if (
+          (!isCurrentRequest() && !canFinalizeStoppedView) ||
+          ctx.getSignal().aborted
+        )
+          return;
+        const survivingDraft = currentMessages.at(-1);
+        if (
+          !wasStoppedByUser &&
+          survivingDraft &&
+          survivingDraft.llmMessage == null &&
+          isEmptyJsonDoc(survivingDraft.content)
+        ) {
+          currentMessages[currentMessages.length - 1] = {
+            ...survivingDraft,
+            content: request.editorContentJson,
+          };
+          ctx.deps.globalLogic
+            .getEditor(ctx.getEditorCacheId(survivingDraft.id.toString()))
+            ?.setContent(request.editorContentJson);
+        }
+
+        if (!isMemexCreditError && !wasStoppedByUser) {
+          const message = isUserOpenRouterCreditError(rawErrorText)
+            ? rawErrorText
+            : `AI chat error: ${rawErrorText}`;
+          emitErrorToContentScript({
+            logger: ctx.deps.services.logger,
+            events: ctx.getInputs().events,
+            message: message,
+          });
+        }
+
+        const activityCompletedAtMs = Date.now();
+        // End the activity of a send that failed before its run started, as
+        // handleSendMessageError does.
+        const failedAgentChat = getFailedSendAgentChatState(ctx.getState());
+        const completedAgentChat = completeAgentActivity(
+          failedAgentChat,
+          activityCompletedAtMs,
+        );
+        syncAgentActivityClock(ctx, completedAgentChat, false);
+        ctx.setState({
+          messages: currentMessages,
           isStreaming: false,
-          loadState: "success",
+          loadState: wasStoppedByUser ? "success" : "error",
           streamingMarkdown: null,
           streamingReasoning: null,
+          // Partial reasoning stays with a kept partial reply.
+          ...(partialAssistantContent &&
+          trailingDraftMessage &&
+          streamedReasoning.trim()
+            ? {
+                reasoningByMessageId: {
+                  ...ctx.getState().reasoningByMessageId,
+                  [streamingMessage.id.toString()]: streamedReasoning,
+                },
+              }
+            : {}),
           streamingStage: null,
+          ...getAgentChatState(completedAgentChat),
+          agentActivityNowMs: activityCompletedAtMs,
+          editModes: initializeEditModes(currentMessages),
+          isSearchOpen: initializeSearchStates(currentMessages),
+          isTagPickerOpen: initializeTagPickerStates(currentMessages),
+          isCopyMenuOpen: initializeCopyMenuStates(currentMessages),
         });
-        return;
-      }
-      if (!isCurrentRequest()) return;
-      throw err;
-    }
-    if (
-      (!isCurrentRequest() && !canFinalizeStoppedView) ||
-      ctx.getSignal().aborted
-    )
-      return;
-    if (!wasStoppedByUser)
-      ctx.deps.services.logger.error("Failed to stream chat response", {
-        error: err,
+        if (
+          !wasStoppedByUser &&
+          errorCode === AUTHENTICATION_REQUIRED_ERROR_CODE
+        ) {
+          void refreshProviderConnectionsAfterAuthFailure(ctx);
+        }
+        return true;
       });
-    const rawErrorText = wasStoppedByUser
-      ? USER_STOPPED_RESPONSE_MESSAGE
-      : err instanceof Error
-        ? err.message
-        : "Unexpected error while streaming response";
-    const errorCode = readStreamErrorCode(err);
-    const isMemexCreditError = matchesMemexCreditError(rawErrorText, errorCode);
-    // Missing credits and a provider sign-in that needs renewing are
-    // the user's to fix and are shown on the reply; report the rest.
-    if (
-      !wasStoppedByUser &&
-      !isMemexCreditError &&
-      errorCode !== AUTHENTICATION_REQUIRED_ERROR_CODE
-    ) {
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: err,
-        options: {
-          context: "AI chat streaming response failed",
-          errorClass: "red",
-        },
-      });
-    }
-    const errorText = isMemexCreditError
-      ? ctx.insufficientCreditsDisplayMessage()
-      : rawErrorText;
-    const { partialAssistantContent, trailingDraftMessage } =
-      applyStreamFailureReply({
-        currentMessages,
-        streamingMessageIndex,
-        streamingMessage,
-        liveDraft: ctx.getState().messages.at(-1),
-        rawAssistantContent: streamBuffer.getFullContent(),
-        promptReferenceIdsByNumber,
-        buildAssistantContent: (markdown, promptReferenceIds) =>
-          buildAssistantContentFromMarkdown(ctx, markdown, promptReferenceIds),
-        errorText,
-        errorCode,
-        isMemexCreditError,
-      });
-
-    if (
-      (!isCurrentRequest() && !canFinalizeStoppedView) ||
-      ctx.getSignal().aborted
-    )
-      return;
-    const survivingDraft = currentMessages.at(-1);
-    if (
-      !wasStoppedByUser &&
-      survivingDraft &&
-      survivingDraft.llmMessage == null &&
-      isEmptyJsonDoc(survivingDraft.content)
-    ) {
-      currentMessages[currentMessages.length - 1] = {
-        ...survivingDraft,
-        content: request.editorContentJson,
-      };
-      ctx.deps.globalLogic
-        .getEditor(ctx.getEditorCacheId(survivingDraft.id.toString()))
-        ?.setContent(request.editorContentJson);
-    }
-
-    if (!isMemexCreditError && !wasStoppedByUser) {
-      const message = isUserOpenRouterCreditError(rawErrorText)
-        ? rawErrorText
-        : `AI chat error: ${rawErrorText}`;
-      emitErrorToContentScript({
-        logger: ctx.deps.services.logger,
-        events: ctx.getInputs().events,
-        message: message,
-      });
-    }
-
-    const activityCompletedAtMs = Date.now();
-    // End the activity of a send that failed before its run started, as
-    // handleSendMessageError does.
-    const failedAgentChat = getFailedSendAgentChatState(ctx.getState());
-    const completedAgentChat = completeAgentActivity(
-      failedAgentChat,
-      activityCompletedAtMs,
+    const hasEnded = yield* showReply.pipe(
+      // A step that throws must also end the reply with its error.
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(showFailure),
+      Effect.ensuring(Effect.sync(() => disposeSession(ctx, session))),
     );
-    syncAgentActivityClock(ctx, completedAgentChat, false);
-    ctx.setState({
-      messages: currentMessages,
-      isStreaming: false,
-      loadState: wasStoppedByUser ? "success" : "error",
-      streamingMarkdown: null,
-      streamingReasoning: null,
-      // Partial reasoning stays with a kept partial reply.
-      ...(partialAssistantContent &&
-      trailingDraftMessage &&
-      streamedReasoning.trim()
-        ? {
-            reasoningByMessageId: {
-              ...ctx.getState().reasoningByMessageId,
-              [streamingMessage.id.toString()]: streamedReasoning,
-            },
-          }
-        : {}),
-      streamingStage: null,
-      ...getAgentChatState(completedAgentChat),
-      agentActivityNowMs: activityCompletedAtMs,
-      editModes: initializeEditModes(currentMessages),
-      isSearchOpen: initializeSearchStates(currentMessages),
-      isTagPickerOpen: initializeTagPickerStates(currentMessages),
-      isCopyMenuOpen: initializeCopyMenuStates(currentMessages),
-    });
-    if (!wasStoppedByUser && errorCode === AUTHENTICATION_REQUIRED_ERROR_CODE) {
-      void refreshProviderConnectionsAfterAuthFailure(ctx);
-    }
-  } finally {
-    disposeSession(ctx, session);
-  }
-  if (
-    readStreamTermination(session) !== "view-release" &&
-    session.requestId === ctx.fields.latestStreamRequestId &&
-    !ctx.getSignal().aborted &&
-    session.ownerViewSignal === ctx.getSignal() &&
-    !ctx.getState().isStreaming
-  ) {
-    await ctx
-      .sendNextQueuedFollowUpMessage()
-      .catch((error) =>
-        ctx.handleSendMessageError(
-          error,
-          "Queued AI chat follow-up failed to send",
+    if (
+      hasEnded &&
+      readStreamTermination(session) !== "view-release" &&
+      session.requestId === ctx.fields.latestStreamRequestId &&
+      !ctx.getSignal().aborted &&
+      session.ownerViewSignal === ctx.getSignal() &&
+      !ctx.getState().isStreaming
+    ) {
+      yield* Effect.tryPromise({
+        try: () => ctx.sendNextQueuedFollowUpMessage(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            ctx.handleSendMessageError(
+              error,
+              "Queued AI chat follow-up failed to send",
+            ),
+          ),
         ),
       );
-  }
+    }
+  });
 }

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
 import {
   getAgentChatState,
@@ -149,43 +151,47 @@ export function closeProviderIteratorForSession(
   });
 }
 
-async function cancelExecutionDirect(
+/** The cancellation has no page signal: it finishes also after the page closes. */
+function cancelExecutionDirect(
   ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
   executionId: string,
-): Promise<void> {
-  try {
-    await ctx.deps.bgModules.aiExecutions.cancelExecution(executionId);
-  } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed cancellation is reported also when the page has closed.
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "AI chat execution cancellation failed",
-        errorClass: "red",
-      },
-    });
-    if (!ctx.getSignal().aborted) {
-      const message = error instanceof Error ? error.message : String(error);
-      emitErrorToContentScript({
-        logger: ctx.deps.services.logger,
-        events: ctx.getInputs().events,
-        message: `Failed to stop AI chat response: ${message}`,
-      });
-    }
-  }
+): Effect.Effect<void> {
+  return Effect.tryPromise({
+    try: () => ctx.deps.bgModules.aiExecutions.cancelExecution(executionId),
+    catch: (error) => error,
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        ctx.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "AI chat execution cancellation failed",
+            errorClass: "red",
+          },
+        });
+        if (ctx.getSignal().aborted) return;
+        const message = error instanceof Error ? error.message : String(error);
+        emitErrorToContentScript({
+          logger: ctx.deps.services.logger,
+          events: ctx.getInputs().events,
+          message: `Failed to stop AI chat response: ${message}`,
+        });
+      }),
+    ),
+  );
 }
 
-export async function cancelExecutionForSession(
+export function cancelExecutionForSession(
   ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
   session: ActiveChatStreamSession,
   executionId: string,
-): Promise<void> {
-  if (session.cancelledExecutionId === executionId) {
-    return;
-  }
-  session.cancelledExecutionId = executionId;
-  await cancelExecutionDirect(ctx, executionId);
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    if (session.cancelledExecutionId === executionId) return Effect.void;
+    session.cancelledExecutionId = executionId;
+    return cancelExecutionDirect(ctx, executionId);
+  });
 }
 
 /**
@@ -229,13 +235,13 @@ export function detachActiveStream(
   }
 }
 
-export async function stopStream(
+export function stopStream(
   ctx: Pick<
     AIChatOperationContext,
     "deps" | "fields" | "getInputs" | "getSignal" | "getState" | "setState"
   >,
   options?: { preservePartialResponse?: boolean },
-) {
+): Promise<void> {
   const session = ctx.fields.activeStreamSession;
   const shouldPreservePartialResponse =
     options?.preservePartialResponse === true && ctx.getState().isStreaming;
@@ -251,7 +257,7 @@ export async function stopStream(
         streamingStage: null,
       });
     }
-    return;
+    return Promise.resolve();
   }
 
   const activeRunId = ctx.getState().isStreaming
@@ -321,11 +327,10 @@ export async function stopStream(
     closeProviderIteratorForSession(ctx, session);
   }
 
-  if (activeProviderExecutionId) {
-    if (session) {
-      await cancelExecutionForSession(ctx, session, activeProviderExecutionId);
-    } else {
-      await cancelExecutionDirect(ctx, activeProviderExecutionId);
-    }
-  }
+  if (!activeProviderExecutionId) return Promise.resolve();
+  return runBoundaryEffect(
+    session
+      ? cancelExecutionForSession(ctx, session, activeProviderExecutionId)
+      : cancelExecutionDirect(ctx, activeProviderExecutionId),
+  );
 }

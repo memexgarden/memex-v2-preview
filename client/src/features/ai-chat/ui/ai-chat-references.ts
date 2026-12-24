@@ -1,3 +1,5 @@
+import { Effect, Option } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { resolveCurrentContentEntityWithFallback } from "../utils/current-page-reference";
 import {
   getEntityLookupIds,
@@ -16,6 +18,7 @@ import { withLocalReferenceDisplayTitleFallback } from "@/features/core/utils/re
 import { getRuntimeReferenceIdForEntity } from "./chat-message-helpers";
 import type { AIChatReferenceRequest } from "./ai-chat-composer-types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { viewerTaskEffect } from "./chat-stream-lifecycle";
 import { getLiveGlobalState } from "./ai-chat-view-source";
 
 export type AIChatReferencesContext = Pick<AIChatOperationContext, "deps">;
@@ -273,36 +276,59 @@ export function resolveReference(
   return { label, url, markdownLabel };
 }
 
-export async function insertReference(
+export function insertReference(
   ctx: Pick<
     AIChatOperationContext,
     "deps" | "fields" | "getSignal" | "waitForInitialization"
   >,
   params: Omit<AIChatReferenceRequest, "id">,
-) {
-  const signal = ctx.getSignal();
-  await ctx.waitForInitialization();
+): Promise<void> {
+  return runBoundaryEffect(insertReferenceEffect(ctx, params));
+}
 
-  if (params.contentEntity) {
-    cacheContentEntities(ctx, [
-      withLocalReferenceDisplayTitleFallback(params.contentEntity),
-    ]);
-  }
+function insertReferenceEffect(
+  ctx: Pick<
+    AIChatOperationContext,
+    "deps" | "fields" | "getSignal" | "waitForInitialization"
+  >,
+  params: Omit<AIChatReferenceRequest, "id">,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const signal = ctx.getSignal();
+    yield* Effect.tryPromise({
+      try: () => ctx.waitForInitialization(),
+      catch: (error) => error,
+    });
+    if (signal.aborted) return;
 
-  const editor = await waitForEditorReady(ctx, params.editorId);
-  if (!editor) {
-    throw new Error(
-      `AI chat editor ${params.editorId} was not ready for reference insertion`,
-    );
-  }
+    if (params.contentEntity) {
+      cacheContentEntities(ctx, [
+        withLocalReferenceDisplayTitleFallback(params.contentEntity),
+      ]);
+    }
 
-  if (signal.aborted) return;
-  ctx.deps.globalLogic.setActiveEditorId(params.editorId);
-  await editor.addMention({
-    contentId: params.contentEntityId,
-    searchChunkContext: params.searchChunkContext,
+    const readyEditor = yield* waitForEditorReady(ctx, params.editorId);
+    if (Option.isNone(readyEditor)) return;
+    const editor = readyEditor.value;
+    if (!editor) {
+      return yield* Effect.fail(
+        new Error(
+          `AI chat editor ${params.editorId} was not ready for reference insertion`,
+        ),
+      );
+    }
+
+    ctx.deps.globalLogic.setActiveEditorId(params.editorId);
+    yield* Effect.tryPromise({
+      try: () =>
+        editor.addMention({
+          contentId: params.contentEntityId,
+          searchChunkContext: params.searchChunkContext,
+        }),
+      catch: (error) => error,
+    });
+    editor.focusWithoutHostScroll(true);
   });
-  editor.focusWithoutHostScroll(true);
 }
 
 export function externalReferenceCounters(
@@ -314,30 +340,17 @@ export function externalReferenceCounters(
   });
 }
 
-export async function waitForEditorReady(
-  ctx: AIChatReferencesContext,
+/** Gives none when the chat closes during the wait. */
+export function waitForEditorReady(
+  ctx: Pick<AIChatOperationContext, "deps" | "getSignal">,
   editorId: string,
-  options?: {
-    requireEmpty?: boolean;
-  },
-): Promise<MemexEditorRef | null> {
-  if (typeof ctx.deps.globalLogic.waitForEditor === "function") {
-    return ctx.deps.globalLogic.waitForEditor(editorId, {
-      requireReady: true,
-      requireEmpty: options?.requireEmpty,
-    });
-  }
-
-  const editor = ctx.deps.globalLogic.getEditor(editorId);
-  if (!editor) {
-    return null;
-  }
-  if (typeof editor.isReady === "function" && !editor.isReady()) {
-    return null;
-  }
-  if (options?.requireEmpty === true && !editor.isEmpty()) {
-    return null;
-  }
-
-  return editor;
+): Effect.Effect<Option.Option<MemexEditorRef | null>, unknown> {
+  return viewerTaskEffect(
+    ctx.getSignal(),
+    Effect.tryPromise({
+      try: () =>
+        ctx.deps.globalLogic.waitForEditor(editorId, { requireReady: true }),
+      catch: (error) => error,
+    }),
+  );
 }
