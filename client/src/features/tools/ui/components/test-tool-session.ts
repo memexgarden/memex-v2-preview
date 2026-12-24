@@ -58,6 +58,7 @@ export async function openToolPage(path: string) {
     window,
     userId,
     uploads,
+    signInOtherAccount: () => app.switchTo(app.second),
     currentUserId: async () => (await services.auth.getCurrentUser())?.uid,
     loadWebPlatform: async (): Promise<ToolWebPlatform> => ({
       bgModules: app.bgModules,

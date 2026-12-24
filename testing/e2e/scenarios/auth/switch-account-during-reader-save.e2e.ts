@@ -239,6 +239,7 @@ describe("another account signs in while the dashboard uploads a PDF", () => {
     screen,
     accounts,
     backend,
+    evidence,
   }) => {
     const first = await accounts.create();
     const second = await accounts.create();
@@ -252,14 +253,18 @@ describe("another account signs in while the dashboard uploads a PDF", () => {
     await expect(addContent.emptyLibraryMessage).toBeVisible();
     await addContent.uploadFiles([PAPER_FILE]);
     await expect.poll(uploads.handled, { timeout: 30_000 }).toBe(1);
+    await expect(addContent.emptyLibraryMessage).toBeHidden();
+    await evidence.capture("pdf-uploading");
 
     await switchAccountInNewTab({ app, browser, screen }, second);
     await dashboardTab!.activate();
     uploads.release();
-    // The card of the first upload ends without a save.
-    await expect(addContent.indexingFailedLabel).toBeVisible({
+    // The card of the first upload goes away without a save or a failure.
+    await expect(addContent.emptyLibraryMessage).toBeVisible({
       timeout: 30_000,
     });
+    await expect(addContent.indexingFailedLabel).toBeHidden();
+    await evidence.capture("pdf-after-account-change");
     expect(saves.sent()).toBe(0);
 
     // The next account uploads the PDF itself. This is the only save.

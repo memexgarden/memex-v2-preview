@@ -1,4 +1,8 @@
 import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { trackAccount } from "@/features/core/utils/track-account";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -49,6 +53,9 @@ export class ViewerLivePageBridge {
     contentEntities: object;
     referencesByContentEntityId: object;
   } | null = null;
+  private readonly savedPageRequest = new LatestRequest(
+    new AbortController().signal,
+  );
   private frameErrorReportTimes: number[] = [];
   private readonly cleanups: Array<() => void> = [];
 
@@ -141,6 +148,7 @@ export class ViewerLivePageBridge {
       return;
     }
     this.hasDocumentLeft = true;
+    this.savedPageRequest.cancel();
     this.isFrameReady = false;
     this.parentBridge.transport.cancelActiveRequests();
     this.pageBridge.cancelPageHelperCalls();
@@ -159,6 +167,7 @@ export class ViewerLivePageBridge {
 
   destroy(): void {
     this.isDestroyed = true;
+    this.savedPageRequest.cancel();
     for (const cleanup of this.cleanups.splice(0)) {
       cleanup();
     }
@@ -205,50 +214,86 @@ export class ViewerLivePageBridge {
   private refreshPageSavedState = (
     scope: ResolvedMobileSidebarPageScope,
   ): void => {
-    const { globalLogic, bgModules } = this.deps.context;
-    const { getPageIdentity, isEntityOfPage } = this.deps.pageBridgeRuntime;
+    const { globalLogic } = this.deps.context;
     if (
       scope !== this.scope ||
+      this.isDestroyed ||
+      this.hasDocumentLeft ||
       globalLogic.state.contentEntities[scope.pageId]?.unsaved !== true
     ) {
       return;
     }
-    const identity = getPageIdentity(scope.pageUrl);
+    const identity = this.deps.pageBridgeRuntime.getPageIdentity(scope.pageUrl);
     if (!identity) {
       return;
     }
-    void (async () => {
-      const info = await bgModules.pageInteractions.getContentInfoByExternalId({
-        externalId: identity.externalId,
-        normalizedUrl: normalizeUrl(scope.pageUrl),
+    void runTask({
+      name: "refreshSavedPage",
+      signal: this.savedPageRequest.start(),
+      deps: {},
+      task: () =>
+        this.showSavedPage(scope, identity.externalId).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              this.reportError(error, "viewer-live-page:refresh-saved-page"),
+            ),
+          ),
+        ),
+    });
+  };
+
+  private showSavedPage(
+    scope: ResolvedMobileSidebarPageScope,
+    externalId: string,
+  ): Effect.Effect<void, unknown> {
+    const { globalLogic, bgModules } = this.deps.context;
+    const isSameAccount = trackAccount(() => globalLogic.state);
+    return Effect.gen({ self: this }, function* () {
+      const { page } = yield* Effect.tryPromise({
+        try: (signal) =>
+          withRpcSignal(
+            bgModules.pageInteractions,
+            signal,
+          ).getContentInfoByExternalId({
+            externalId,
+            normalizedUrl: normalizeUrl(scope.pageUrl),
+          }),
+        catch: (error) => error,
       });
       if (
-        !info.page ||
-        this.isDestroyed ||
-        this.hasDocumentLeft ||
-        !isEntityOfPage(info.page, scope.pageUrl)
+        !page ||
+        !isSameAccount() ||
+        !this.deps.pageBridgeRuntime.isEntityOfPage(page, scope.pageUrl)
       ) {
         return;
       }
-      globalLogic.addContentEntitiesToCache([
-        { ...info.page, unsaved: false } as ContentEntity,
-      ]);
-      if (info.page.id !== scope.pageId) {
-        scope.pageId = info.page.id;
-        this.loadedItemsSource = null;
-        globalLogic.activateViewerContent(info.page.id, {
-          readyForStorageOps: true,
+      const isNewEntity = page.id !== scope.pageId;
+      yield* Effect.try({
+        try: () => {
+          globalLogic.addContentEntitiesToCache([
+            { ...page, unsaved: false } as ContentEntity,
+          ]);
+          if (!isNewEntity) return;
+          scope.pageId = page.id;
+          this.loadedItemsSource = null;
+          globalLogic.activateViewerContent(page.id, {
+            readyForStorageOps: true,
+          });
+        },
+        catch: (error) => error,
+      });
+      if (isNewEntity) {
+        yield* Effect.tryPromise({
+          try: () => globalLogic.loadNotesForContentId(page.id),
+          catch: (error) => error,
         });
-        await globalLogic.loadNotesForContentId(info.page.id);
-        if (this.isDestroyed || this.hasDocumentLeft) {
-          return;
-        }
       }
-      this.pageBridge.scheduleStatePush();
-    })().catch((error) =>
-      this.reportError(error, "viewer-live-page:refresh-saved-page"),
-    );
-  };
+      yield* Effect.try({
+        try: () => this.pageBridge.scheduleStatePush(),
+        catch: (error) => error,
+      });
+    });
+  }
 
   /** Frame errors are page content: text only, capped and rate-limited. */
   private handleFrameErrorReport = (report: unknown): void => {

@@ -592,6 +592,10 @@ type HighlightEvent =
       entity: ContentEntity;
     }
   | {
+      type: "dashboardPdfImportCancelled";
+      tempId: string;
+    }
+  | {
       type: "dashboardPdfImportFailed";
       tempId: string;
       errorMessage: string;

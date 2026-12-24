@@ -153,29 +153,40 @@ export class PromptTemplatesIndexedDbStorage {
     );
   }
 
-  async putRows(rows: PromptTemplateStorageRow[]): Promise<void> {
-    try {
-      await this.adapter.putMany(
-        TEMPLATE_STORE,
-        rows.map((row) => this.toMirrorRow(row)),
-      );
-    } catch (error) {
-      if (!this.isUnavailableError(error)) {
-        console.error("Failed to write prompt template cache:", error);
-      }
-    }
+  /** A started write finishes. The mirror can miss it, so a failure is only logged. */
+  private write(
+    write: Effect.Effect<void, unknown>,
+    failureMessage: string,
+  ): Effect.Effect<void> {
+    return write.pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!this.isUnavailableError(error)) {
+            console.error(failureMessage, error);
+          }
+        }),
+      ),
+      Effect.uninterruptible,
+    );
   }
 
-  async setMetadata(key: string, value: unknown): Promise<void> {
-    try {
-      await this.adapter.put<PromptTemplateMirrorMetadata>(METADATA_STORE, {
+  putRows(rows: PromptTemplateStorageRow[]): Effect.Effect<void> {
+    return this.write(
+      this.adapter.putMany(
+        TEMPLATE_STORE,
+        rows.map((row) => this.toMirrorRow(row)),
+      ),
+      "Failed to write prompt template cache:",
+    );
+  }
+
+  setMetadata(key: string, value: unknown): Effect.Effect<void> {
+    return this.write(
+      this.adapter.put<PromptTemplateMirrorMetadata>(METADATA_STORE, {
         key,
         value,
-      });
-    } catch (error) {
-      if (!this.isUnavailableError(error)) {
-        console.error("Failed to write prompt template metadata:", error);
-      }
-    }
+      }),
+      "Failed to write prompt template metadata:",
+    );
   }
 }
