@@ -63,7 +63,6 @@ describe("find a saved page by its text", () => {
     await signIn(app, browser, owner);
     const library = new LibraryPageObject(app, screen);
     await library.goto();
-    // The word finds the page for its owner.
     await library.search(WIKIPEDIA_BODY_WORD);
     await expect(library.card(wikipedia.title)).toBeVisible();
 

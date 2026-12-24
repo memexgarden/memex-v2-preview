@@ -221,9 +221,8 @@ tool.
 A job of `ci.yml` gets no secrets, because it runs the code of the pull
 request. A test that needs a provider key therefore cannot run in it.
 `scripts/ci/left-out-tests.mjs` lists each hook and backend test that is left
-out, with its reason: a provider key, a missing fixture, a flaky test or an
-obsolete test. Each job prints its part of that list, and fails when an entry
-names a test that does not exist.
+out, with its reason. Each job prints its part of that list, and fails when an
+entry names a test that does not exist.
 
 Most of the backend tests on that list save a live page by its URL. The server
 checks such a page with a model, so the save needs a provider key. A browser
