@@ -21,11 +21,13 @@ const git = ({ directory, args }: { directory: string; args: string[] }) =>
 async function commit({
   directory,
   file,
+  text = file,
 }: {
   directory: string;
   file: string;
+  text?: string;
 }) {
-  await writeFile(path.join(directory, file), `${file}\n`);
+  await writeFile(path.join(directory, file), `${text}\n`);
   git({ directory, args: ["add", file] });
   git({
     directory,
@@ -138,7 +140,7 @@ test("tells both agents when the local main is behind origin/main", async (conte
   }
 });
 
-test("tells the agent to merge origin/main into a branch that is behind it", async (context) => {
+test("tells the agent to keep the base of a branch that is behind with no conflict", async (context) => {
   const { clone, pushToMain } = await createClones(context);
   git({ directory: clone, args: ["switch", "--quiet", "-c", "feature"] });
   await pushToMain(["second.txt"]);
@@ -147,8 +149,23 @@ test("tells the agent to merge origin/main into a branch that is behind it", asy
 
   assert.match(
     output.systemMessage,
-    /^The branch `feature` is 1 commit behind `origin\/main`\. Merge `origin\/main` into it before you open a pull request/,
+    /^The branch `feature` is 1 commit behind `origin\/main`, with no conflict\. Do not merge `origin\/main` into it only to catch up, .* Start each new branch from `origin\/main`\.$/,
   );
+});
+
+test("tells the agent to merge origin/main into a branch that conflicts with it", async (context) => {
+  const { clone, pushToMain } = await createClones(context);
+  git({ directory: clone, args: ["switch", "--quiet", "-c", "feature"] });
+  await commit({ directory: clone, file: "same.txt", text: "branch" });
+  await pushToMain(["same.txt"]);
+
+  const output = await runHook({ agent: "claude", cwd: clone });
+
+  assert.match(
+    output.systemMessage,
+    /^The branch `feature` is 1 commit behind `origin\/main` and conflicts with it\. Merge `origin\/main` into it before you ship it\./,
+  );
+  assert.equal(git({ directory: clone, args: ["status", "--porcelain"] }), "");
 });
 
 test("compares a branch with the main of the remote that it tracks", async (context) => {
@@ -168,7 +185,7 @@ test("compares a branch with the main of the remote that it tracks", async (cont
 
   assert.match(
     output.systemMessage,
-    /^The branch `template-change` is 1 commit behind `template\/main`\. Merge `template\/main` into it/,
+    /^The branch `template-change` is 1 commit behind `template\/main`, with no conflict\./,
   );
 });
 
