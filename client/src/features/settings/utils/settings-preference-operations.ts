@@ -109,6 +109,7 @@ export function setAIChatOpenRouterApiKey(
     Effect.suspend(() => {
       ctx.setState({ openRouterKeyError: null });
       const { globalLogic, bgModules } = ctx.deps;
+      const account = { expectedUserId: globalLogic.state.user?.id };
       const normalizedKey = openRouterApiKey.trim();
       const currentMaskedKey =
         globalLogic.plugins.settings.state.settings?.aiChat.config.openRouterApiKeyStatus?.maskedKey?.trim();
@@ -117,8 +118,8 @@ export function setAIChatOpenRouterApiKey(
       }
       return storeOpenRouterApiKey(ctx, () =>
         normalizedKey
-          ? bgModules.settings.saveOpenRouterApiKey(normalizedKey)
-          : bgModules.settings.removeOpenRouterApiKey(),
+          ? bgModules.settings.saveOpenRouterApiKey(normalizedKey, account)
+          : bgModules.settings.removeOpenRouterApiKey(account),
       );
     }).pipe(
       Effect.tapError((error) =>
@@ -138,8 +139,10 @@ export function removeAIChatOpenRouterApiKey(
 ): Promise<void> {
   return ctx.runSettingsWrite("updateOpenRouterKey", () => {
     ctx.setState({ openRouterKeyError: null });
+    const { globalLogic, bgModules } = ctx.deps;
+    const account = { expectedUserId: globalLogic.state.user?.id };
     return storeOpenRouterApiKey(ctx, () =>
-      ctx.deps.bgModules.settings.removeOpenRouterApiKey(),
+      bgModules.settings.removeOpenRouterApiKey(account),
     );
   });
 }

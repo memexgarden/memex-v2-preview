@@ -74,9 +74,10 @@ describe("SettingsLogic route settings", () => {
       configured: false,
     });
     expect(logic.state.xSyncStatus).toEqual({ connected: false });
-    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith({
-      action: "status",
-    });
+    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
+      { action: "status" },
+      expect.anything(),
+    );
     expect(globalLogic.refreshEntitlementsOnce).toHaveBeenCalled();
   });
 
@@ -301,9 +302,10 @@ describe("SettingsLogic setting edits", () => {
     expect(
       lastRouteSave(bgModules).xIntegration.config.enabledSaveTypes,
     ).not.toContain("like");
-    expect(bgModules.settings.manageXSync).not.toHaveBeenCalledWith({
-      action: "settings-changed",
-    });
+    expect(bgModules.settings.manageXSync).not.toHaveBeenCalledWith(
+      { action: "settings-changed" },
+      expect.anything(),
+    );
     await logic.setInstagramIntegrationSaveTypeEnabled(
       INSTAGRAM_SAVE_TYPES[0],
       false,
@@ -375,9 +377,10 @@ describe("SettingsLogic setting edits", () => {
     });
     await logic.initialize();
     await logic.setXIntegrationSaveTypeEnabled("bookmark", false);
-    expect(bgModules.settings.manageXSync).toHaveBeenLastCalledWith({
-      action: "settings-changed",
-    });
+    expect(bgModules.settings.manageXSync).toHaveBeenLastCalledWith(
+      { action: "settings-changed" },
+      expect.anything(),
+    );
   });
 
   it("does not tell X sync when the save type change failed", async () => {
@@ -390,8 +393,9 @@ describe("SettingsLogic setting edits", () => {
       new Error("save failed"),
     );
     await logic.setXIntegrationSaveTypeEnabled("bookmark", false);
-    expect(bgModules.settings.manageXSync).not.toHaveBeenCalledWith({
-      action: "settings-changed",
-    });
+    expect(bgModules.settings.manageXSync).not.toHaveBeenCalledWith(
+      { action: "settings-changed" },
+      expect.anything(),
+    );
   });
 });

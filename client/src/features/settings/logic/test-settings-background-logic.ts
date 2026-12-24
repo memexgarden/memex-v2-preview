@@ -115,6 +115,10 @@ export function setupSettingsBackgroundLogic(
       auth: {
         getCurrentUser: async () =>
           session.userId ? { uid: session.userId } : null,
+        getCurrentSession: async (account?: { userId: string }) =>
+          session.userId && (!account || account.userId === session.userId)
+            ? { accessToken: `token of ${session.userId}` }
+            : null,
       },
       cloudFunctions: { callFunction },
       aiRuntime: { listConnections },

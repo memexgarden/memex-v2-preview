@@ -59,15 +59,19 @@ function manageXSync(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
   input: ManageXSyncInput,
 ): Effect.Effect<void, unknown> {
-  return showToSameAccount(
-    ctx,
-    request(() => ctx.deps.bgModules.settings.manageXSync(input)),
-    ({ status, estimate }) =>
-      ctx.setState({
-        xSyncStatus: status,
-        ...(estimate ? { xSyncEstimate: estimate } : {}),
-      }),
-  );
+  return Effect.suspend(() => {
+    const { globalLogic, bgModules } = ctx.deps;
+    const account = { expectedUserId: globalLogic.state.user?.id };
+    return showToSameAccount(
+      ctx,
+      request(() => bgModules.settings.manageXSync(input, account)),
+      ({ status, estimate }) =>
+        ctx.setState({
+          xSyncStatus: status,
+          ...(estimate ? { xSyncEstimate: estimate } : {}),
+        }),
+    );
+  });
 }
 
 /** Finishes a connect that left for X and came back with provider tokens. */
@@ -209,7 +213,9 @@ export function saveXDeveloperCredentials(
   return ctx
     .runSettingsWrite("updateXDeveloperCredentials", () =>
       storeXDeveloperCredentials(ctx, () =>
-        bgModules.settings.saveXDeveloperCredentials(credentials),
+        bgModules.settings.saveXDeveloperCredentials(credentials, {
+          expectedUserId: userId,
+        }),
       ).pipe(
         reportActionFailure(ctx, {
           context: "x-developer-credentials-save-failed",
@@ -229,9 +235,11 @@ export function removeXDeveloperCredentials(
     "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
 ): Promise<void> {
+  const { bgModules, globalLogic } = ctx.deps;
+  const account = { expectedUserId: globalLogic.state.user?.id };
   return ctx.runSettingsWrite("updateXDeveloperCredentials", () =>
     storeXDeveloperCredentials(ctx, () =>
-      ctx.deps.bgModules.settings.removeXDeveloperCredentials(),
+      bgModules.settings.removeXDeveloperCredentials(account),
     ),
   );
 }

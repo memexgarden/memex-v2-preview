@@ -63,7 +63,7 @@ export function saveSettingsChangeEffect({
       const saved = yield* cacheRead(async () => {
         // The account can change in the steps above.
         if (deps.getUser()?.id !== userId) throw new AccountChangedError();
-        return deps.settings.updateSettings(next);
+        return deps.settings.updateSettings(next, { expectedUserId: userId });
       });
       yield* Effect.try({
         try: () => {
