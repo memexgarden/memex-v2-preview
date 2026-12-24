@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { SettingsLogicState } from "../ui/logic-state";
 import type { SettingsLogicDeps, SettingsLogicProps } from "../ui/logic-types";
@@ -45,6 +45,31 @@ export interface SettingsOperationContext {
     name: TaskName<SettingsLogicState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
+}
+
+/**
+ * Reports the failure of an action. Only the account that started the action
+ * also gets the failure on the page.
+ */
+export function reportActionFailure<Output>(
+  { deps }: Pick<SettingsOperationContext, "deps">,
+  options: { context: string; userId: string | undefined },
+): (
+  action: Effect.Effect<Output, unknown>,
+) => Effect.Effect<Output | void, unknown> {
+  const { globalLogic, bgModules } = deps;
+  return Effect.catch((error) =>
+    Effect.suspend(() => {
+      bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: { context: options.context, errorClass: "yellow" },
+      });
+      return globalLogic.state.user?.id === options.userId
+        ? Effect.fail(error)
+        : Effect.void;
+    }),
+  );
 }
 
 /** Fixes the context of an operation function, so that the Logic exposes it as a method. */

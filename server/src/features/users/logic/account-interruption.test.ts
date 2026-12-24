@@ -243,7 +243,8 @@ describe("account changes that are interrupted at each request", () => {
         email: account.email,
         userId: account.id,
         now,
-        grantV1Subscriber: (params) => subscriberGrant.grantIfEligible(params),
+        grantV1Subscriber: (params) =>
+          Effect.runPromise(subscriberGrant.grantIfEligible(params)),
       });
       const readAccount = async () => {
         const { rows } = await backend.db.query(

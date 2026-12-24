@@ -97,7 +97,7 @@
           "note": "needs Stripe test customer with saved card and webhook forwarding"
         },
         "billing-portal-manage": { "status": "planned" },
-        "pricing-overlay-and-checkout-route": {
+        "pricing-page-and-checkout-route": {
           "status": "unstable",
           "note": "credits-only pricing rework pending"
         },
