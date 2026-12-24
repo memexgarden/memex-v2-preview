@@ -25,7 +25,6 @@ const icon = readFileSync(
 /** A local server answers for the site, and the test stack stores the icon. */
 async function startSite(options: {
   hold?: boolean;
-  /** Runs before each upload to the object storage. */
   beforeUpload?: () => Promise<void>;
   port?: string;
 }) {
