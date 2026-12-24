@@ -6,13 +6,12 @@ import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import {
   FetchPdfProxyLogic,
-  fetchValidatedPdfSourceBytes,
   resolveAndValidatePdfProxyUrl,
 } from "../logic/fetch-pdf-proxy-logic";
 
 import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 
-export { FetchPdfProxyLogic, fetchValidatedPdfSourceBytes };
+export { FetchPdfProxyLogic };
 
 function buildJsonErrorResponse(status: number, error: string): Response {
   return new Response(JSON.stringify({ error }), {

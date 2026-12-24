@@ -2,7 +2,10 @@ import { FetchPageInteractionsService } from "../../page-interactions/services/f
 import type { PageInteractionsServiceInterface } from "../../page-interactions/services/types";
 import { runBoundaryEffect } from "../utils/boundary-effect";
 
-/** The save workflow and the PDF proxy call this Service through Promises. */
+/**
+ * The PDF proxy composes the `fetchPdfSource` Effect. The save workflow calls
+ * the other methods through Promises.
+ */
 export function createPageInteractionsService(
   deps: ConstructorParameters<typeof FetchPageInteractionsService>[0],
 ): PageInteractionsServiceInterface {
