@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { ExtDependencies } from "@/features/core/live/types";
@@ -5,6 +6,7 @@ import {
   getLoadedGridCardHeightModel,
   loadGridCardHeightModel,
 } from "./prepaint-text-height";
+import { runSearch } from "./run-search";
 import type { SearchResultsGridPaginationBatch } from "./search-result-types";
 
 type SearchGridPaginationBatchInputs = {
@@ -62,26 +64,39 @@ export class SearchGridPaginationBatchLogic extends Logic<
       this.scheduleIdleHeightWarm();
       return;
     }
-    const signal = this.signal;
-    try {
-      await loadGridCardHeightModel();
-      if (signal.aborted) {
-        return;
-      }
-      this.setState({ isHeightModelReady: true });
-      this.scheduleIdleHeightWarm();
-    } catch (error) {
-      if (!signal.aborted) {
-        this.deps.errorHandling?.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-results:load-grid-card-height-model",
-            errorClass: "yellow",
+    const { signal } = this;
+    await runSearch(this.loadHeightModel(signal), signal, undefined);
+  }
+
+  private loadHeightModel(signal: AbortSignal): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () => loadGridCardHeightModel(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatMap(() =>
+        Effect.try({
+          try: () => {
+            if (signal.aborted) return;
+            this.setState({ isHeightModelReady: true });
+            this.scheduleIdleHeightWarm();
           },
-        });
-      }
-    }
+          catch: (error) => error,
+        }),
+      ),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          this.deps.errorHandling?.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search-results:load-grid-card-height-model",
+              errorClass: "yellow",
+            },
+          });
+        }),
+      ),
+    );
   }
 
   protected onInputsChange(previous: SearchGridPaginationBatchInputs): void {
