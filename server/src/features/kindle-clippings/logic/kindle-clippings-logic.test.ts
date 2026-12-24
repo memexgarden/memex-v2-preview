@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
@@ -28,6 +29,14 @@ it("looks each book up one time and saves the found books beside a broken record
   pointBackendCodeAtNamespace(backend);
   process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
   const user = await backend.createUser();
+  const warnings = installExpectedConsoleCallTracker([
+    {
+      id: "broken-record",
+      method: "warn",
+      messageIncludes: "Failed to enrich Kindle clipping book metadata",
+      maxCalls: 1,
+    },
+  ]);
   const searches: unknown[] = [];
   const saves: Promise<unknown>[] = [];
   const services = createTestBackendServices();
@@ -64,6 +73,7 @@ it("looks each book up one time and saves the found books beside a broken record
   expect(isbn).toEqual(expect.any(String));
   expect(books[1]?.isbn_13).toEqual(books[0]?.isbn_13);
   expect(books[2]).toMatchObject({ title: "Ada" });
+  warnings.assertExpectedCalls();
   expect(searches).toHaveLength(1);
   const { rows } = await backend.db.query(
     `select e.type, e.external_id
