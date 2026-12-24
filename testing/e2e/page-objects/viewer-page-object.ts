@@ -83,6 +83,14 @@ export class ViewerPageObject {
     return this.#screen.getByText("No notes yet", { exact: true });
   }
 
+  /** Shown while the open document is not in the library. */
+  get savePageButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Save page",
+      exact: true,
+    });
+  }
+
   /** Takes the place of "Save page" when the library has the document. */
   get savedButton(): Locator {
     return this.#screen.getByRole("button", { name: "Saved", exact: true });
