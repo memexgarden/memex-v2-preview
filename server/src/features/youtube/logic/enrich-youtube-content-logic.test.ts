@@ -448,22 +448,6 @@ it("records a failure that stops the work", async () => {
   ]);
 });
 
-it("leaves a failed required part to the caller that waits", async () => {
-  const world = createWorld({
-    "storage.pageInteractions.patchContentEntityMetadata":
-      refuse("write failed"),
-  });
-
-  await expect(enrich(world, { waitForEnrichment: true })).rejects.toThrow(
-    "write failed",
-  );
-
-  expect(contextsOf(world)).toEqual([]);
-  expect(world.names()).not.toContain(
-    "pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure",
-  );
-});
-
 it("does nothing without a video", async () => {
   const world = createWorld({
     "storage.youtube.getContentEntity": row(undefined, { external_id: " " }),

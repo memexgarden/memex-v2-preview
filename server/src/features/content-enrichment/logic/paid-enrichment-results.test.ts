@@ -173,6 +173,7 @@ describe("a YouTube video", () => {
     expect((await item.readRow()).status).not.toBe("enrichment-done");
     // The caller that waits reports the failure.
     expect(item.reports()).toEqual([]);
+    expect(await item.readFailures()).toEqual([]);
   }, 60_000);
 });
 

@@ -181,7 +181,6 @@ type StoredMedia = {
   summary?: object;
 };
 
-/** Counts the stored results of the paid calls. */
 function countPaidResults(metadata: StoredMedia & { media?: StoredMedia[] }) {
   const media = metadata.media ?? [];
   const images = [metadata, ...media, ...media.map((item) => item.thumbnail)];
@@ -312,6 +311,14 @@ export async function createEnrichment({
         [contentEntityId],
       );
       return rows[0]?.type;
+    },
+    async readFailures() {
+      const { rows } = await backend.db.query<{ failure_code: string }>(
+        `select failure_code from public.user_failed_url_inbox
+          where url like '%' || $1`,
+        [id],
+      );
+      return rows;
     },
     /** Waits for both parts of the enrichment, without the indexing. */
     async enrich() {
