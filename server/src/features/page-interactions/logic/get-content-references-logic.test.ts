@@ -62,8 +62,10 @@ function createBackend(world: {
   const reads = new GetContentReferencesLogic({
     storage: {
       pageInteractions: {
-        listContentEntityLookupRows: async (ids: string[]) =>
-          (world.rows ?? []).filter(({ id }) => ids.includes(id)),
+        listContentEntityLookupRows: (ids: string[]) =>
+          Effect.succeed(
+            (world.rows ?? []).filter(({ id }) => ids.includes(id)),
+          ),
         getReferencesForUserLibraryEntry: async (user: string, id: string) => {
           asked.push(`${user}:${id}`);
           return (
@@ -78,19 +80,21 @@ function createBackend(world: {
           world.relationships ?? {},
       },
       sharing: {
-        getSharedResourceById: async (id: string) =>
-          id === resource.id ? resource : null,
-        getActiveGrant: async () => readerGrant,
-        listActiveWriterGrantsForResource: async () => grants,
-        listActiveGrantsForResource: async () =>
-          readerGrant ? [...grants, readerGrant] : grants,
-        getContentEntityReferenceContentIds: async (input: {
+        getSharedResourceById: (id: string) =>
+          Effect.succeed(id === resource.id ? resource : null),
+        getActiveGrant: () => Effect.succeed(readerGrant),
+        listActiveWriterGrantsForResource: () => Effect.succeed(grants),
+        listActiveGrantsForResource: () =>
+          Effect.succeed(readerGrant ? [...grants, readerGrant] : grants),
+        getContentEntityReferenceContentIds: (input: {
           contentEntityId: string;
-        }) => world.targets?.[input.contentEntityId] ?? [],
-        listPrivateAnnotationIds: async (ids: string[]) =>
-          ids.filter((id) => world.privateIds?.includes(id)),
-        getPublicAnnotationById: async (id: string) =>
-          id === NOTE ? { id: NOTE, owner_user_id: OWNER } : null,
+        }) => Effect.succeed(world.targets?.[input.contentEntityId] ?? []),
+        listPrivateAnnotationIds: (ids: string[]) =>
+          Effect.succeed(ids.filter((id) => world.privateIds?.includes(id))),
+        getPublicAnnotationById: (id: string) =>
+          Effect.succeed(
+            id === NOTE ? { id: NOTE, owner_user_id: OWNER } : null,
+          ),
       },
       user: {
         getPublicUserProfilesByIds: async (ids: string[]) =>

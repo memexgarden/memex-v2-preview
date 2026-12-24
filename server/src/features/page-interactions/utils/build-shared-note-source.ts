@@ -3,28 +3,26 @@ import type { ContentReferenceSharedNoteSource } from "@app/common/features/page
 import { readEffect } from "~/features/core/utils/read-effect";
 import { getEffectiveSharedResourceGrantRole } from "../../core/utils/sharing-access";
 import type {
-  GetContentReferencesContext,
-  SharedGrantRow,
+  SharedResourceGrantRow,
   SharedResourceRow,
-} from "./content-references-types";
+} from "../../sharing/types";
+import type { GetContentReferencesContext } from "./content-references-types";
 
 export function listEffectiveWriterGrants(params: {
   deps: GetContentReferencesContext;
   sharedResource: SharedResourceRow;
-}): Effect.Effect<SharedGrantRow[], unknown> {
+}): Effect.Effect<SharedResourceGrantRow[], unknown> {
   const { sharing } = params.deps.storage;
   const { access_mode: accessMode, id } = params.sharedResource;
-  return readEffect((signal) =>
-    accessMode === "public_link_contribute"
-      ? sharing.listActiveGrantsForResource(id, signal)
-      : sharing.listActiveWriterGrantsForResource(id, signal),
-  );
+  return accessMode === "public_link_contribute"
+    ? sharing.listActiveGrantsForResource(id)
+    : sharing.listActiveWriterGrantsForResource(id);
 }
 
 export function buildSharedNoteSourceForContext(params: {
   deps: GetContentReferencesContext;
   sharedResource: SharedResourceRow;
-  currentUserGrant?: SharedGrantRow | null;
+  currentUserGrant?: SharedResourceGrantRow | null;
 }): Effect.Effect<ContentReferenceSharedNoteSource | undefined, unknown> {
   return Effect.gen(function* () {
     if (

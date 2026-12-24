@@ -62,12 +62,10 @@ function loadContentEntityLookupRow(params: {
       return null;
     }
 
-    const rows = yield* readEffect((signal) =>
-      params.deps.storage.pageInteractions.listContentEntityLookupRows(
+    const rows =
+      yield* params.deps.storage.pageInteractions.listContentEntityLookupRows(
         contentIds,
-        signal,
-      ),
-    );
+      );
     return (
       contentIds
         .map((contentId) => rows.find((row) => row.id === contentId))

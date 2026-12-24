@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   DeleteContentEntityInput,
@@ -160,7 +161,9 @@ export class DeleteContentEntityLogic extends Logic<
         referencedSelectorIds.length > 0
           ? new Set(
               (
-                await storage.listContentEntityLookupRows(referencedSelectorIds)
+                await runBoundaryEffect(
+                  storage.listContentEntityLookupRows(referencedSelectorIds),
+                )
               ).map((row) => row.id),
             )
           : new Set<string>();

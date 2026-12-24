@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { parseSharedLinkUrl } from "@app/common/features/core/utils/content/shared-link-url";
 import type {
@@ -88,8 +89,9 @@ export class SharingLogic extends Logic<
     }
     const role: SharedResourceGrantRole =
       input.permission === "collaborate" ? "writer" : "viewer";
-    const sharedResource =
-      await this.deps.storage.sharing.getSharedResourceById(sharedResourceId);
+    const sharedResource = await runBoundaryEffect(
+      this.deps.storage.sharing.getSharedResourceById(sharedResourceId),
+    );
 
     if (
       !sharedResource ||
@@ -434,11 +436,12 @@ export class SharingLogic extends Logic<
     _input: ListSharedSearchLinksInput,
   ): Promise<ListSharedSearchLinksOutput> {
     const userId = this.requireUserId();
-    const resources =
-      await this.deps.storage.sharing.listOwnedPublicSharedResources({
+    const resources = await runBoundaryEffect(
+      this.deps.storage.sharing.listOwnedPublicSharedResources({
         ownerUserId: userId,
         resourceType: "search_scope",
-      });
+      }),
+    );
 
     return {
       links: resources
@@ -465,8 +468,9 @@ export class SharingLogic extends Logic<
       throw new Error("Shared resource ID is required");
     }
 
-    const sharedResource =
-      await this.deps.storage.sharing.getSharedResourceById(sharedResourceId);
+    const sharedResource = await runBoundaryEffect(
+      this.deps.storage.sharing.getSharedResourceById(sharedResourceId),
+    );
     if (
       !sharedResource ||
       sharedResource.owner_user_id !== userId ||
@@ -475,10 +479,9 @@ export class SharingLogic extends Logic<
       throw new Error("Shared link not found");
     }
 
-    const grants =
-      await this.deps.storage.sharing.listActiveGrantsForResource(
-        sharedResourceId,
-      );
+    const grants = await runBoundaryEffect(
+      this.deps.storage.sharing.listActiveGrantsForResource(sharedResourceId),
+    );
     const profiles = await this.deps.storage.user.getPublicUserProfilesByIds(
       grants.map((grant) => grant.grantee_user_id),
     );

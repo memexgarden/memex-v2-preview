@@ -1,8 +1,35 @@
 import { createHash } from "node:crypto";
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import type { SharingStorageInterface } from "../storage/types";
 import { SharingLogic } from "./sharing-logic";
 
 type Answers = Record<string, unknown>;
+
+const EFFECT_READS = new Set<string>([
+  "getSharedResourceById",
+  "getSharedResourceByPublicTokenHash",
+  "getActiveGrant",
+  "listGrantedLibraryEntryResourcesForContent",
+  "listGrantedLibraryEntryResourcesForExternalId",
+  "listOwnedLibraryEntryResourcesForContent",
+  "listOwnedLibraryEntryResourcesForExternalId",
+  "listOwnedViewResources",
+  "listGrantedViewResources",
+  "getContentEntityExternalId",
+  "listOwnedPublicSharedResources",
+  "getShareableContentEntityById",
+  "getUserLibraryEntryIdForContentId",
+  "getPublicAnnotationById",
+  "getOwnedPublicSharedLibraryEntryResourceByContentId",
+  "getContentEntityReferenceContentIds",
+  "listPrivateAnnotationIds",
+  "listSharedResourcesByIds",
+  "listActiveWriterGrantsForResource",
+  "listActiveGrantsForResources",
+  "listActiveGrantsForResource",
+  "listSharedResourceVisitsForUser",
+] satisfies (keyof SharingStorageInterface)[]);
 
 /**
  * SharingLogic over fakes that record each call as `<name> <arguments>`. An
@@ -28,8 +55,13 @@ export function createSharingLogic(options: {
     new Proxy(
       {},
       {
-        get: (_target, method: string) =>
-          answer(`${name}.${method}`, answers[method] ?? null),
+        get: (_target, method: string) => {
+          const run = answer(`${name}.${method}`, answers[method] ?? null);
+          return name === "sharing" && EFFECT_READS.has(method)
+            ? (...args: unknown[]) =>
+                Effect.tryPromise({ try: () => run(...args), catch: (e) => e })
+            : run;
+        },
       },
     );
   const userId = options.userId === undefined ? "owner" : options.userId;

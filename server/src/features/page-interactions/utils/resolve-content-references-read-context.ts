@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { GetContentReferencesInput } from "@app/common/features/page-interactions/handlers/types";
 import type { ContentReferenceSharedNoteSource } from "@app/common/features/page-interactions/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 import {
   buildSharedNoteSourceForContext,
@@ -30,12 +29,10 @@ export function resolveReadContext(params: {
     const publicToken = params.input.publicToken?.trim();
     const publicNoteId = params.input.publicNoteId?.trim();
     if (publicNoteId) {
-      const publicNote = yield* readEffect((signal) =>
-        params.deps.storage.sharing.getPublicAnnotationById(
+      const publicNote =
+        yield* params.deps.storage.sharing.getPublicAnnotationById(
           publicNoteId,
-          signal,
-        ),
-      );
+        );
       if (!publicNote) {
         return yield* Effect.fail(new Error("Public note not found"));
       }
@@ -57,12 +54,10 @@ export function resolveReadContext(params: {
 
     if (!publicToken) {
       if (sharedResourceId) {
-        const sharedResource = yield* readEffect((signal) =>
-          params.deps.storage.sharing.getSharedResourceById(
+        const sharedResource =
+          yield* params.deps.storage.sharing.getSharedResourceById(
             sharedResourceId,
-            signal,
-          ),
-        );
+          );
         if (
           !sharedResource ||
           sharedResource.resource_type !== "library_entry" ||
@@ -75,15 +70,10 @@ export function resolveReadContext(params: {
         const activeGrant =
           !requesterId || isOwner
             ? null
-            : yield* readEffect((signal) =>
-                params.deps.storage.sharing.getActiveGrant(
-                  {
-                    sharedResourceId,
-                    granteeUserId: requesterId,
-                  },
-                  signal,
-                ),
-              );
+            : yield* params.deps.storage.sharing.getActiveGrant({
+                sharedResourceId,
+                granteeUserId: requesterId,
+              });
         if (
           !isOwner &&
           !activeGrant &&
@@ -161,12 +151,10 @@ export function resolveReadContext(params: {
         new Error("Requested content is outside the shared scope"),
       );
     }
-    const sharedResource = yield* readEffect((signal) =>
-      params.deps.storage.sharing.getSharedResourceById(
+    const sharedResource =
+      yield* params.deps.storage.sharing.getSharedResourceById(
         sharedAccess.sharedResourceId,
-        signal,
-      ),
-    );
+      );
     if (
       !sharedResource ||
       sharedResource.resource_type !== "library_entry" ||
@@ -178,15 +166,10 @@ export function resolveReadContext(params: {
       requesterId != null && sharedResource.owner_user_id === requesterId;
     const activeGrant =
       requesterId != null && !isOwner
-        ? yield* readEffect((signal) =>
-            params.deps.storage.sharing.getActiveGrant(
-              {
-                sharedResourceId: sharedAccess.sharedResourceId,
-                granteeUserId: requesterId,
-              },
-              signal,
-            ),
-          )
+        ? yield* params.deps.storage.sharing.getActiveGrant({
+            sharedResourceId: sharedAccess.sharedResourceId,
+            granteeUserId: requesterId,
+          })
         : null;
     const writerGrants = yield* listEffectiveWriterGrants({
       deps: params.deps,

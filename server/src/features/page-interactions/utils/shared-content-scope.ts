@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { isDeterministicUserOwnedContentType } from "@app/common/features/core/utils/content/content-id-policy";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
 import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readEffect } from "~/features/core/utils/read-effect";
 import type { GetContentReferencesContext } from "./content-references-types";
 import type { ContentEntityLookupRow } from "../storage/types";
@@ -26,13 +27,10 @@ function listSharedRootDescendantIds(params: {
 }): Effect.Effect<string[], unknown> {
   return Effect.gen(function* () {
     if (params.root.type === "chatThread") {
-      return yield* readEffect((signal) =>
-        params.deps.storage.sharing.getContentEntityReferenceContentIds(
-          {
-            contentEntityId: params.root.id,
-          },
-          signal,
-        ),
+      return yield* params.deps.storage.sharing.getContentEntityReferenceContentIds(
+        {
+          contentEntityId: params.root.id,
+        },
       );
     }
 
@@ -72,14 +70,9 @@ function isAnnotationAttachedToSharedScope(params: {
       const targetIds = (yield* Effect.forEach(
         annotationIds,
         (contentEntityId) =>
-          readEffect((signal) =>
-            params.deps.storage.sharing.getContentEntityReferenceContentIds(
-              {
-                contentEntityId,
-              },
-              signal,
-            ),
-          ),
+          params.deps.storage.sharing.getContentEntityReferenceContentIds({
+            contentEntityId,
+          }),
         { concurrency: "unbounded" },
       ))
         .flat()
@@ -88,12 +81,10 @@ function isAnnotationAttachedToSharedScope(params: {
         return false;
       }
 
-      const targetRows = yield* readEffect((signal) =>
-        params.deps.storage.pageInteractions.listContentEntityLookupRows(
+      const targetRows =
+        yield* params.deps.storage.pageInteractions.listContentEntityLookupRows(
           [...new Set(targetIds)],
-          signal,
-        ),
-      );
+        );
       if (targetRows.some(params.isInSharedScope)) {
         return true;
       }
@@ -134,12 +125,10 @@ export function resolveContentIdsWithinSharedScope(
       return resolvedIds;
     }
 
-    const [root] = yield* readEffect((signal) =>
-      deps.storage.pageInteractions.listContentEntityLookupRows(
-        [rootContentEntityId],
-        signal,
-      ),
-    );
+    const [root] =
+      yield* deps.storage.pageInteractions.listContentEntityLookupRows([
+        rootContentEntityId,
+      ]);
     if (!root) {
       return yield* Effect.fail(new Error(OUTSIDE_SHARED_SCOPE_ERROR));
     }
@@ -155,19 +144,18 @@ export function resolveContentIdsWithinSharedScope(
     const lookupIds = [...new Set([...scopeIds, ...requestedIds])];
     const rows =
       requestedIds.size === 1
-        ? yield* readEffect((signal) =>
-            deps.storage.pageInteractions.listContentEntityLookupRows(
-              lookupIds,
-              signal,
-            ),
+        ? yield* deps.storage.pageInteractions.listContentEntityLookupRows(
+            lookupIds,
           )
         : yield* readEffect((signal) =>
             fetchWithInFilter({
               ids: lookupIds,
               fetchByIds: (ids) =>
-                deps.storage.pageInteractions.listContentEntityLookupRows(
-                  ids,
-                  signal,
+                runBoundaryEffect(
+                  deps.storage.pageInteractions.listContentEntityLookupRows(
+                    ids,
+                  ),
+                  { signal },
                 ),
             }),
           );
@@ -208,9 +196,8 @@ export function resolveContentIdsWithinSharedScope(
         continue;
       }
 
-      const [privateAnnotationId] = yield* readEffect((signal) =>
-        deps.storage.sharing.listPrivateAnnotationIds([requested.id], signal),
-      );
+      const [privateAnnotationId] =
+        yield* deps.storage.sharing.listPrivateAnnotationIds([requested.id]);
       if (privateAnnotationId && requested.user_id !== deps.userId) {
         continue;
       }

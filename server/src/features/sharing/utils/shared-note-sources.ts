@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
   ListSharedNoteSourcesForContentInput,
   ListSharedNoteSourcesForContentOutput,
@@ -39,32 +40,44 @@ export async function listSharedNoteSourcesForContent({
 
   const externalId =
     input?.externalId?.trim() ||
-    (await sharing.getContentEntityExternalId(contentId)) ||
+    (await runBoundaryEffect(sharing.getContentEntityExternalId(contentId))) ||
     undefined;
   const grantedResources = externalId
-    ? await sharing.listGrantedLibraryEntryResourcesForExternalId({
-        granteeUserId: currentUserId,
-        externalId,
-      })
-    : await sharing.listGrantedLibraryEntryResourcesForContent({
-        granteeUserId: currentUserId,
-        contentId,
-      });
+    ? await runBoundaryEffect(
+        sharing.listGrantedLibraryEntryResourcesForExternalId({
+          granteeUserId: currentUserId,
+          externalId,
+        }),
+      )
+    : await runBoundaryEffect(
+        sharing.listGrantedLibraryEntryResourcesForContent({
+          granteeUserId: currentUserId,
+          contentId,
+        }),
+      );
   const ownedResources = externalId
-    ? await sharing.listOwnedLibraryEntryResourcesForExternalId({
-        ownerUserId: currentUserId,
-        externalId,
-      })
-    : await sharing.listOwnedLibraryEntryResourcesForContent({
-        ownerUserId: currentUserId,
-        contentId,
-      });
-  const ownedViewResources = await sharing.listOwnedViewResources({
-    ownerUserId: currentUserId,
-  });
-  const grantedViewResources = await sharing.listGrantedViewResources({
-    granteeUserId: currentUserId,
-  });
+    ? await runBoundaryEffect(
+        sharing.listOwnedLibraryEntryResourcesForExternalId({
+          ownerUserId: currentUserId,
+          externalId,
+        }),
+      )
+    : await runBoundaryEffect(
+        sharing.listOwnedLibraryEntryResourcesForContent({
+          ownerUserId: currentUserId,
+          contentId,
+        }),
+      );
+  const ownedViewResources = await runBoundaryEffect(
+    sharing.listOwnedViewResources({
+      ownerUserId: currentUserId,
+    }),
+  );
+  const grantedViewResources = await runBoundaryEffect(
+    sharing.listGrantedViewResources({
+      granteeUserId: currentUserId,
+    }),
+  );
   const sourceEntries = [
     ...ownedResources.map((sharedResource) => ({
       sharedResource,
@@ -112,7 +125,9 @@ export async function listSharedNoteSourcesForContent({
     ]),
   );
   const grants = (
-    await sharing.listActiveGrantsForResources(sharedResourceIds)
+    await runBoundaryEffect(
+      sharing.listActiveGrantsForResources(sharedResourceIds),
+    )
   ).filter((grant) => {
     const sharedResource = sharedResourcesById.get(grant.shared_resource_id);
     return (
