@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import path from "node:path";
 import {
   NOTE_LIMIT,
@@ -72,6 +72,15 @@ export function modelResult({
   };
 }
 
+/**
+ * The text of a file as Git stores it. For a symbolic link that is the target,
+ * because the pull request can link to a file outside the checkout.
+ */
+const textOf = (file: string): string =>
+  lstatSync(file).isSymbolicLink()
+    ? readlinkSync(file)
+    : readFileSync(file, "utf8");
+
 export const quoteIsInFile = ({
   file,
   quote,
@@ -82,9 +91,9 @@ export const quoteIsInFile = ({
   const filePath = path.resolve(reviewRoot(), file);
   return (
     filePath.startsWith(reviewRoot()) &&
-    existsSync(filePath) &&
+    lstatSync(filePath, { throwIfNoEntry: false }) !== undefined &&
     flatten(quote).length > 0 &&
-    flatten(readFileSync(filePath, "utf8")).includes(flatten(quote))
+    flatten(textOf(filePath)).includes(flatten(quote))
   );
 };
 
@@ -217,9 +226,7 @@ export function linesOfQuote({
   if (!first) {
     return { start: line, end: line };
   }
-  const lines = readFileSync(path.resolve(reviewRoot(), file), "utf8").split(
-    "\n",
-  );
+  const lines = textOf(path.resolve(reviewRoot(), file)).split("\n");
   // A short quote can be on more lines than one, so the line that the model
   // gave goes first.
   const index = lines[line - 1]?.includes(first)

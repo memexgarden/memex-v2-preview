@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import {
   AGENT_DOCUMENTS,
@@ -467,10 +474,17 @@ function writeEarlierIssues(earlier: EarlierReview | undefined): string {
   }
   const file = path.join(reviewRoot(), EARLIER_FILE);
   // The pull request can add a symbolic link here, and the write would follow
-  // it out of the checkout.
-  rmSync(path.dirname(file), { recursive: true, force: true });
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, lines.join("\n"));
+  // it out of the checkout. The rename replaces a link at the file. Both
+  // models can write the same text at the same time.
+  const directory = path.dirname(file);
+  if (lstatSync(directory, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    rmSync(directory);
+  }
+  mkdirSync(directory, { recursive: true });
+  const own = `${file}.${process.pid}`;
+  rmSync(own, { force: true });
+  writeFileSync(own, lines.join("\n"), { flag: "wx" });
+  renameSync(own, file);
   const findings = open.filter((issue) => kindOf(issue) === "F").length;
   return `After the review of commit ${earlier.head}, ${count(findings, "finding")} and ${count(open.length - findings, "note")} are open. \`${EARLIER_FILE}\` has each one, with its ID.`;
 }

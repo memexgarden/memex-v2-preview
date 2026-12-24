@@ -359,11 +359,14 @@ test("a link in the pull request cannot make the review write or quote a file ou
   assert.equal(verdict.status, 1, verdict.output);
   assert.match(verdict.output, /linked\.md/);
   assert.doesNotMatch(verdict.output, new RegExp(SECRET));
-  for (const { call, input } of verdict.calls) {
-    if (call.startsWith("POST ")) {
-      assert.doesNotMatch(JSON.stringify(payloadOf(input)), new RegExp(SECRET));
-    }
-  }
+  const posted = verdict.calls
+    .filter(({ call }) => call.startsWith("POST "))
+    .map(({ input }) => JSON.stringify(payloadOf(input)));
+  assert.ok(
+    posted.some((text) => /new-document[^]*linked\.md/.test(text)),
+    posted.join("\n"),
+  );
+  assert.doesNotMatch(posted.join("\n"), new RegExp(SECRET));
 });
 
 test("the workflow runs only scripts of the default branch, and gives no secret to a fork", async () => {

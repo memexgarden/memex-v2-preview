@@ -113,7 +113,7 @@ jobs:
     timeout-minutes: 20
     # A new push to the pull request stops the review of the old head commit.
     concurrency:
-      group: agent-review-claude-${{ github.event.pull_request.number }}
+      group: agent-review-claude-${{ github.event_name }}-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     outputs:
       status: ${{ steps.review.outputs.status }}
