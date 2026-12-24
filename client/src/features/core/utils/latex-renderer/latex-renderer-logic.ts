@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
   MEMEX_LATEX_RENDER_REQUEST,
   type LatexRenderRequestMessage,
@@ -24,7 +25,8 @@ export class LatexRendererLogic
   implements LatexRenderer
 {
   private readonly htmlCache = new Map<string, string>();
-  private readonly pendingKeys = new Set<string>();
+  /** The request of each formula that waits for its markup. */
+  private readonly pendingRequests = new Map<string, AbortSignal>();
   private readonly subscribers = new Set<LatexRendererSubscriber>();
   private requestCounter = 0;
 
@@ -80,14 +82,16 @@ export class LatexRendererLogic
     cacheKey: string,
   ): void {
     if (
-      this.pendingKeys.has(cacheKey) ||
+      this.pendingRequests.get(cacheKey)?.aborted === false ||
       !this.deps.offscreenService.isAvailable()
     ) {
       return;
     }
 
     const requestId = `latex-${Date.now()}-${this.requestCounter++}`;
-    const { signal } = this;
+    // Replaces a request that a cleanup stopped.
+    const signal = new LatestRequest(this.signal).start();
+    this.pendingRequests.set(cacheKey, signal);
     const { logger } = this.deps;
 
     void runTask({
@@ -119,7 +123,6 @@ export class LatexRendererLogic
   }): Effect.Effect<void> {
     const { logger, offscreenService } = this.deps;
     return Effect.gen({ self: this }, function* () {
-      this.pendingKeys.add(cacheKey);
       const response = yield* Effect.tryPromise({
         try: () => offscreenService.renderLatex(request),
         catch: (error) => error,
@@ -145,8 +148,13 @@ export class LatexRendererLogic
           });
         }),
       ),
-      // A formula that shows again after a cleanup can ask for its markup again.
-      Effect.ensuring(Effect.sync(() => this.pendingKeys.delete(cacheKey))),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.pendingRequests.get(cacheKey) === signal) {
+            this.pendingRequests.delete(cacheKey);
+          }
+        }),
+      ),
     );
   }
 }
