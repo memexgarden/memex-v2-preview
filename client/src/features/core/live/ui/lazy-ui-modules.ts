@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { BrowserDeviceInfo } from "@/features/ui-environment/types";
 import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
 import { waitForNextPaint } from "@/features/core/utils/wait-for-next-paint";
@@ -264,54 +266,95 @@ function preloadAsset(path: string): Promise<void> {
   return preload;
 }
 
-/** Warms one module at a time after a committed frame. Interaction calls load directly. */
-export async function preloadResultCardModulesInBackground(options: {
+async function fetchPreloadManifest(): Promise<Record<string, string[]>> {
+  const manifestUrl = new URL(import.meta.url);
+  manifestUrl.pathname += ".preloads.json";
+  const response = await fetch(manifestUrl, { priority: "low" });
+  if (!response.ok) {
+    throw new Error(`UI preload manifest returned ${response.status}`);
+  }
+  return response.json();
+}
+
+/** The manifest of the build. Each surface shares one request for it. */
+function loadPreloadManifest(): Promise<Record<string, string[]>> {
+  return (preloadManifest ??= fetchPreloadManifest().catch((error) => {
+    preloadManifest = undefined;
+    throw error;
+  }));
+}
+
+/** Notes each scroll while the scope is open. */
+const trackScroll = (scrollRoot?: HTMLElement | null) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const scroll = { lastAt: -Infinity };
+      const onScroll = () => {
+        scroll.lastAt = performance.now();
+      };
+      const listening = { capture: true, passive: true };
+      window.addEventListener("scroll", onScroll, listening);
+      scrollRoot?.addEventListener("scroll", onScroll, listening);
+      return { scroll, onScroll };
+    }),
+    ({ onScroll }) =>
+      Effect.sync(() => {
+        window.removeEventListener("scroll", onScroll, true);
+        scrollRoot?.removeEventListener("scroll", onScroll, true);
+      }),
+  ).pipe(Effect.map(({ scroll }) => scroll));
+
+const nextIdle = Effect.callback<void>((resume) => {
+  const cancel = scheduleAfterIdle(() => resume(Effect.void), null);
+  return Effect.sync(() => cancel());
+});
+
+type BackgroundPreloadOptions = {
   signal: AbortSignal;
   deviceInfo: BrowserDeviceInfo;
   scrollRoot?: HTMLElement | null;
   isBusy?: () => boolean;
   onError: NonNullable<ResultCardPreloadOptions["onError"]>;
-}): Promise<void> {
-  const { signal, deviceInfo, scrollRoot, isBusy, onError } = options;
-  let lastScrollAt = -Infinity;
-  const onScroll = () => {
-    lastScrollAt = performance.now();
-  };
-  window.addEventListener("scroll", onScroll, {
-    capture: true,
-    passive: true,
-  });
-  scrollRoot?.addEventListener("scroll", onScroll, {
-    capture: true,
-    passive: true,
-  });
-  const waitForIdle = () =>
-    new Promise<void>((resolve) => {
-      let cancelIdle: (() => void) | undefined;
-      let retryTimer: number | undefined;
-      const finish = () => {
-        cancelIdle?.();
-        window.clearTimeout(retryTimer);
-        signal.removeEventListener("abort", finish);
-        resolve();
-      };
-      const schedule = () => {
-        cancelIdle = scheduleAfterIdle(() => {
-          if (isBusy?.() || performance.now() - lastScrollAt < 120) {
-            retryTimer = window.setTimeout(schedule, 32);
-          } else {
-            finish();
-          }
-        }, null);
-      };
-      signal.addEventListener("abort", finish, { once: true });
-      if (signal.aborted) finish();
-      else schedule();
+};
+
+/** Warms one module at a time after a committed frame. Interaction calls load directly. */
+export function preloadResultCardModulesInBackground(
+  options: BackgroundPreloadOptions,
+): Promise<void> {
+  // The work reports its own failures, so only the stop of the owner rejects.
+  return runCacheRead(
+    Effect.scoped(preloadResultCardModulesEffect(options)),
+    options.signal,
+  ).catch(() => undefined);
+}
+
+function preloadResultCardModulesEffect({
+  signal,
+  deviceInfo,
+  scrollRoot,
+  isBusy,
+  onError,
+}: BackgroundPreloadOptions) {
+  const report = (name: string) =>
+    Effect.catch((error: unknown) =>
+      Effect.sync(() =>
+        reportLazyLoadErrorOnce(error, (cause) =>
+          onError(cause, `result-card:preload-${name}`),
+        ),
+      ),
+    );
+  return Effect.gen(function* () {
+    const scroll = yield* trackScroll(scrollRoot);
+    const isInUse = () => isBusy?.() || performance.now() - scroll.lastAt < 120;
+    const waitForIdle = Effect.gen(function* () {
+      yield* nextIdle;
+      while (isInUse()) {
+        yield* Effect.sleep(32);
+        yield* nextIdle;
+      }
     });
 
-  try {
-    await waitForNextPaint(signal);
-    if (signal.aborted) return;
+    yield* Effect.promise(() => waitForNextPaint(signal));
     const modules = getResultCardPreloads({
       usesTouchOverlays:
         deviceInfo.isTouchDevice ||
@@ -322,33 +365,16 @@ export async function preloadResultCardModulesInBackground(options: {
     });
     let assets: Record<string, string[]> = {};
     if (import.meta.env.PROD && import.meta.env.VITE_IS_WEB_APP) {
-      await waitForIdle();
-      if (signal.aborted) return;
-      const manifestUrl = new URL(import.meta.url);
-      manifestUrl.pathname += ".preloads.json";
-      preloadManifest ??= fetch(manifestUrl, { priority: "low" })
-        .then(async (response) => {
-          if (!response.ok) {
-            throw new Error(`UI preload manifest returned ${response.status}`);
-          }
-          return response.json();
-        })
-        .catch((error) => {
-          preloadManifest = undefined;
-          throw error;
-        });
-      assets = await preloadManifest;
-      if (signal.aborted) return;
+      yield* waitForIdle;
+      assets = yield* cacheRead(loadPreloadManifest);
     }
     // Downloads run in parallel at low priority (no main-thread work);
     // only evaluating the code is spread over idle slots, one at a time.
-    const downloads = new Map<PreloadableUIModule<unknown>, Promise<void>>();
+    const downloads = new Map<PreloadableUIModule<unknown>, Promise<unknown>>();
     for (const [module] of modules) {
       const paths = assets[module.source];
       if (!paths?.length || module.getLoaded() != null) continue;
-      const download = Promise.all(paths.map(preloadAsset)).then(
-        () => undefined,
-      );
+      const download = Promise.all(paths.map(preloadAsset));
       // Marks the rejection as handled until the loop below awaits it
       // and reports it; an aborted run has nothing left to report.
       download.catch(() => undefined);
@@ -356,28 +382,16 @@ export async function preloadResultCardModulesInBackground(options: {
     }
     for (const [module, name] of modules) {
       if (module.getLoaded() != null) continue;
-      try {
-        await downloads.get(module);
-        if (signal.aborted) return;
-        await waitForIdle();
-        if (signal.aborted) return;
-        if (module.getLoaded() == null) await module.load();
-        if (signal.aborted) return;
-      } catch (error) {
-        reportLazyLoadErrorOnce(error, (cause) =>
-          onError(cause, `result-card:preload-${name}`),
-        );
-      }
+      yield* Effect.gen(function* () {
+        yield* cacheRead(async () => downloads.get(module));
+        yield* waitForIdle;
+        // Other surfaces can wait for the same load, so it continues.
+        if (module.getLoaded() == null) yield* cacheRead(() => module.load());
+      }).pipe(report(name));
     }
-  } catch (error) {
-    reportLazyLoadErrorOnce(error, (cause) =>
-      onError(cause, "result-card:preload-manifest"),
-    );
-  } finally {
-    window.removeEventListener("scroll", onScroll, true);
-    scrollRoot?.removeEventListener("scroll", onScroll, true);
-  }
+  }).pipe(report("manifest"));
 }
+
 const reportedLoadErrors = new WeakSet<object>();
 
 /**
