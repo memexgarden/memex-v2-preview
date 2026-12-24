@@ -17,7 +17,9 @@ import { getSearchResultContentEntityId } from "../../utils/search-result-entiti
 import type { SearchResultEntity } from "../../types";
 import type { SearchLogicDependencies } from "./search-logic-types";
 import { Effect, Result } from "effect";
+import { runSearch } from "./run-search";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
+import type { SearchResultDeletion } from "./search-result-deletion";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,
@@ -36,11 +38,9 @@ export interface SearchResultMutationsContext extends Pick<
 > {
   readonly selection: () => Pick<
     SearchResultSelection,
-    | "findSelectedContentEntity"
-    | "getSelectionState"
-    | "selectRange"
-    | "toggleSelection"
+    "findSelectedContentEntity" | "selectRange" | "toggleSelection"
   >;
+  readonly deletion: () => Pick<SearchResultDeletion, "deleteResults">;
   readonly merges: () => Pick<
     SearchResultMerges,
     "dismissPendingSearchEntry" | "mergeUpdatedEntityIntoResults"
@@ -63,127 +63,23 @@ export interface SearchResultMutationsContext extends Pick<
 
 /** Deletes, tags, saves and annotates results, and gives the result cards their actions. */
 export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
-  const deleteEntity = async (
-    entityId: string,
-    options?: {
-      skipConfirmation?: boolean;
-      skipOptimisticCacheUpdate?: boolean;
-    },
-  ) => {
-    if (!options?.skipConfirmation) {
-      const entity = ctx.selection().findSelectedContentEntity(entityId);
-      const label =
-        entity?.type === "annotation"
-          ? getAnnotationTitle(entity).trim()
-          : entity &&
-            (("title" in entity && entity.title?.trim()) ||
-              ("text" in entity && entity.text?.trim()) ||
-              ("caption" in entity && entity.caption?.trim()) ||
-              ("description" in entity && entity.description?.trim()) ||
-              ("url" in entity && entity.url?.trim()));
-      const confirmed = await ctx.plugins.confirmation.request({
-        title: label ? `Delete: ${label}` : "Delete item",
-        truncateTitle: true,
-        description: "Do you really want to delete this item?",
-        confirmLabel: "Delete",
-      });
-      if (!confirmed) {
-        return;
-      }
-    }
-
-    if (!options?.skipOptimisticCacheUpdate) {
-      removeEntitiesFromLocalCache([entityId]);
-    }
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the delete that the user confirmed must finish also when the page has closed.
-    await ctx.deps.bgModules.pageInteractions.deletePage({
-      pageId: entityId,
+  const deleteEntity = async (entityId: string): Promise<void> => {
+    const entity = ctx.selection().findSelectedContentEntity(entityId);
+    const label =
+      entity?.type === "annotation"
+        ? getAnnotationTitle(entity).trim()
+        : entity &&
+          (("title" in entity && entity.title?.trim()) ||
+            ("text" in entity && entity.text?.trim()) ||
+            ("caption" in entity && entity.caption?.trim()) ||
+            ("description" in entity && entity.description?.trim()) ||
+            ("url" in entity && entity.url?.trim()));
+    await ctx.deletion().deleteResults([entityId], {
+      title: label ? `Delete: ${label}` : "Delete item",
+      truncateTitle: true,
+      description: "Do you really want to delete this item?",
+      confirmLabel: "Delete",
     });
-  };
-
-  const removeResultsFromCurrentList = (entityIds: string[]) => {
-    const inputs = ctx.getInputs();
-    const entityIdSet = new Set(entityIds);
-    const {
-      filteredResults,
-      gridNavigationItems,
-      snippets,
-      selectedIndex,
-      visibleResultIds,
-    } = ctx.getState();
-    const newFilteredResults = filteredResults.filter(
-      (result) => !entityIdSet.has(result.id),
-    );
-
-    const newSnippets = { ...snippets };
-    for (const entityId of entityIdSet) {
-      delete newSnippets[entityId];
-    }
-
-    const newSelectedIndex =
-      (selectedIndex ?? 0) >= newFilteredResults.length
-        ? Math.max(0, newFilteredResults.length - 1)
-        : selectedIndex;
-
-    ctx.setState({
-      filteredResults: newFilteredResults,
-      gridNavigationItems: gridNavigationItems.filter(
-        (item) => !entityIdSet.has(item.resultId),
-      ),
-      snippets: newSnippets,
-      selectedIndex: newSelectedIndex,
-      visibleResultIds: visibleResultIds.filter((id) => !entityIdSet.has(id)),
-    });
-
-    if (inputs.selectionController != null) {
-      const selectionState = ctx.selection().getSelectionState();
-      inputs.selectionController.setSelectedContentIds(
-        selectionState.selectedContentIds.filter((id) => !entityIdSet.has(id)),
-      );
-    } else if (
-      ctx.getState().selectedContentIds.some((id) => entityIdSet.has(id))
-    ) {
-      const nextSelectedContentIds = ctx
-        .getState()
-        .selectedContentIds.filter((id) => !entityIdSet.has(id));
-      ctx.setState({
-        selectedContentIds: nextSelectedContentIds,
-        isSelectionViewActive:
-          nextSelectedContentIds.length > 0 &&
-          ctx.getState().isSelectionViewActive,
-      });
-      void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
-        nextSelectedContentIds,
-      );
-    }
-
-    const currentEntityId = ctx.deps.globalLogic.state.currentContentEntity;
-    if (currentEntityId != null && entityIdSet.has(currentEntityId)) {
-      ctx.deps.globalLogic.setCurrentContentEntity(undefined);
-    }
-  };
-
-  const removeEntitiesFromLocalCache = (entityIds: string[]) => {
-    removeResultsFromCurrentList(entityIds);
-    const entityIdSet = new Set(entityIds);
-    const contentEntities = {
-      ...ctx.deps.globalLogic.state.contentEntities,
-    };
-    let hasRemovedContentEntity = false;
-    for (const entityId of entityIdSet) {
-      if (contentEntities[entityId]) {
-        delete contentEntities[entityId];
-        hasRemovedContentEntity = true;
-      }
-    }
-    if (hasRemovedContentEntity) {
-      ctx.deps.globalLogic.replaceContentEntityCache(contentEntities);
-    }
-
-    for (const entityId of entityIdSet) {
-      ctx.deps.globalLogic.removePendingSearchEntry(entityId);
-    }
   };
 
   const updateFilteredResultTags = (params: {
@@ -242,30 +138,43 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
     });
   };
 
-  const saveAnnotationToLibrary = async (
+  /** The save finishes after a close; the background reports its failure. */
+  const saveToLibrary = (
+    contentId: string,
+  ): Effect.Effect<ContentEntity, unknown> =>
+    Effect.gen(function* () {
+      const { globalLogic, bgModules } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const savedEntity = yield* Effect.tryPromise({
+        try: () =>
+          bgModules.pageInteractions.saveContentEntityToUserLibrary({
+            contentId,
+          }),
+        catch: (error) => error,
+      });
+      if (globalLogic.state.user?.id === userId) {
+        globalLogic.addContentEntitiesToCache([savedEntity]);
+        ctx.setState({
+          filteredResults: ctx
+            .merges()
+            .mergeUpdatedEntityIntoResults(savedEntity),
+        });
+      }
+      return savedEntity;
+    }).pipe(Effect.uninterruptible);
+
+  const saveAnnotationToLibrary = (
     entityId: string,
   ): Promise<ContentEntity | undefined> => {
-    const signal = ctx.getSignal();
     const result = ctx.getState().filteredResults.find((candidate) => {
       const candidateContentId = getSearchResultContentEntityId(candidate);
       return candidate.id === entityId || candidateContentId === entityId;
     });
-    const contentId = result
-      ? getSearchResultContentEntityId(result)
-      : entityId;
-    const savedEntity =
-      await ctx.deps.bgModules.pageInteractions.saveContentEntityToUserLibrary({
-        contentId,
-      });
-    if (signal.aborted) {
-      return savedEntity;
-    }
-
-    ctx.deps.globalLogic.addContentEntitiesToCache([savedEntity]);
-    ctx.setState({
-      filteredResults: ctx.merges().mergeUpdatedEntityIntoResults(savedEntity),
-    });
-    return savedEntity;
+    return runSearch(
+      saveToLibrary(result ? getSearchResultContentEntityId(result) : entityId),
+      ctx.getSignal(),
+      undefined,
+    );
   };
 
   const saveUnsavedResult = async (
@@ -414,7 +323,6 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
 
   return {
     deleteEntity,
-    removeEntitiesFromLocalCache,
     addTag,
     addTags,
     saveAnnotationToLibrary,

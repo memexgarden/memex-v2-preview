@@ -3,7 +3,7 @@ import { combineSignals } from "@app/common/features/core/utils/combine-signals"
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import type { PricingTableProps } from "./pricing-table";
+import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import {
   resolveWebsiteStartFreePath,
@@ -23,7 +23,7 @@ declare global {
 interface Props {
   preloadSupportChat?: boolean;
   onCompletePricing?: () => Promise<void>;
-  getAuthenticatedEntitlements?: PricingTableProps["getEntitlements"];
+  getAuthenticatedEntitlements?: () => Promise<UsageEntitlement | null>;
 }
 
 type PricingAuth = Pick<AuthBackgroundRemoteInterface, "getCurrentAuthUser">;
@@ -179,16 +179,24 @@ export class MarketingPricingLogic extends Logic<
     }
 
     let failure: { error: unknown } | undefined;
-    await this.executeTask("startFree", async () => {
-      try {
-        await this.currentInputs.onCompletePricing?.();
-        if (this.signal.aborted) return;
-        window.location.assign(resolveWebsiteStartFreePath());
-      } catch (error) {
-        failure = { error };
-        throw error;
-      }
-    });
+    await this.executeTask("startFree", () =>
+      Effect.gen({ self: this }, function* () {
+        yield* Effect.tryPromise({
+          try: () => Promise.resolve(this.currentInputs.onCompletePricing?.()),
+          catch: (error) => error,
+        });
+        yield* Effect.try({
+          try: () => window.location.assign(resolveWebsiteStartFreePath()),
+          catch: (error) => error,
+        });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+          }),
+        ),
+      ),
+    );
     if (failure) throw failure.error;
   };
 
@@ -202,10 +210,6 @@ export class MarketingPricingLogic extends Logic<
     return this.entitlementsRequest;
   };
 
-  private async hasAuthSession(): Promise<boolean> {
-    return (await this.deps.auth.getCurrentAuthUser()) != null;
-  }
-
   private async getEntitlements(): Promise<EntitlementsResult> {
     if (
       this.signal.aborted ||
@@ -214,21 +218,29 @@ export class MarketingPricingLogic extends Logic<
       return null;
     }
 
+    const signal = this.signal;
     let result: EntitlementsResult = null;
     let failure: { error: unknown } | undefined;
-    await this.executeTask("getEntitlements", async () => {
-      try {
-        const hasAuthSession = await this.hasAuthSession();
-        if (this.signal.aborted || !hasAuthSession) {
-          return;
-        }
-        result =
-          (await this.currentInputs.getAuthenticatedEntitlements?.()) ?? null;
-      } catch (error) {
-        failure = { error };
-        throw error;
-      }
-    });
+    await this.executeTask("getEntitlements", () =>
+      Effect.gen({ self: this }, function* () {
+        const user = yield* Effect.tryPromise({
+          try: () => this.deps.auth.getCurrentAuthUser(),
+          catch: (error) => error,
+        });
+        if (signal.aborted || user == null) return;
+        result = yield* Effect.tryPromise({
+          try: async () =>
+            (await this.currentInputs.getAuthenticatedEntitlements?.()) ?? null,
+          catch: (error) => error,
+        });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+          }),
+        ),
+      ),
+    );
     if (failure) throw failure.error;
     return result;
   }

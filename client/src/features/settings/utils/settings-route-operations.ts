@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
@@ -34,42 +35,66 @@ export function getCurrentRouteSettings(
   );
 }
 
-export async function loadSettingsForSettingsRoute(
+export function loadSettingsForSettingsRoute(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsEffect"
   >,
 ): Promise<void> {
-  return ctx.runSettingsTask("loadSettings", async () => {
-    const settingsModule = ctx.deps.bgModules?.settings;
-    const getSettingsForSettingsRoute =
-      settingsModule?.getSettingsForSettingsRoute;
-    if (typeof getSettingsForSettingsRoute !== "function") {
-      return;
-    }
+  return ctx.runSettingsEffect("loadSettings", () =>
+    readRouteSettings(ctx).pipe(
+      Effect.map((settingsForSettingsRoute) =>
+        ctx.setState({ settingsForSettingsRoute }),
+      ),
+    ),
+  );
+}
+
+/**
+ * Reads the full settings. A change made while the read was in flight is
+ * newer than the read; its own save puts the stored settings in place.
+ */
+export function readRouteSettings(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState">,
+): Effect.Effect<UserSettings | undefined, unknown> {
+  return Effect.gen(function* () {
     const settingsBeforeRead = ctx.getState().settingsForSettingsRoute;
-    const settings = await getSettingsForSettingsRoute.call(settingsModule);
-    // A change made while the read was in flight is newer than the
-    // read; its own save puts the stored settings in place.
-    if (ctx.getState().settingsForSettingsRoute !== settingsBeforeRead) {
-      return;
+    const settingsModule = ctx.deps.bgModules?.settings;
+    if (typeof settingsModule?.getSettingsForSettingsRoute !== "function") {
+      return settingsBeforeRead;
     }
-    const hydratedSettings = settings
-      ? hydrateUserSettingsFromStorage(settings)
-      : undefined;
-    ctx.setState({
-      settingsForSettingsRoute: hydratedSettings,
+    const settings = yield* Effect.tryPromise({
+      try: () => settingsModule.getSettingsForSettingsRoute(),
+      catch: (error) => error,
+    });
+    const currentSettings = ctx.getState().settingsForSettingsRoute;
+    if (currentSettings !== settingsBeforeRead) return currentSettings;
+    if (!settings) return undefined;
+    return yield* Effect.try({
+      try: () => hydrateUserSettingsFromStorage(settings),
+      catch: (error) => error,
     });
   });
 }
 
-export async function loadSensitiveSettingHints(
+export function loadSensitiveSettingHints(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
 ): Promise<void> {
-  const sensitiveSettingHints =
-    await ctx.deps.bgModules.settings.getSensitiveSettingHints();
-  ctx.setState({
-    sensitiveSettingHints,
+  return runBoundaryEffect(
+    readSensitiveSettingHints(ctx).pipe(
+      Effect.map((sensitiveSettingHints) =>
+        ctx.setState({ sensitiveSettingHints }),
+      ),
+    ),
+  );
+}
+
+export function readSensitiveSettingHints({
+  deps,
+}: Pick<SettingsOperationContext, "deps">) {
+  return Effect.tryPromise({
+    try: () => deps.bgModules.settings.getSensitiveSettingHints(),
+    catch: (error) => error,
   });
 }
 

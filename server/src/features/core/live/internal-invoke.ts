@@ -14,6 +14,11 @@ const nestedReads = new Set<string>([
   "stream-search",
 ]);
 
+/** True when a function only reads, so nobody needs it after its caller left. */
+export function isFunctionRead(name: string): boolean {
+  return nestedReads.has(name);
+}
+
 export function nestedReadSignal({
   owner,
   name,
@@ -28,7 +33,7 @@ export function nestedReadSignal({
   if (backgroundWorkerFunctionNames.has(name)) return undefined;
   const read =
     options?.cancelOnDisconnect ??
-    (options?.demoAccess === "read" || nestedReads.has(name));
+    (options?.demoAccess === "read" || isFunctionRead(name));
   return read ? owner : undefined;
 }
 

@@ -305,9 +305,8 @@ testing/e2e/extension.config.ts <file>`.
   role, label and text queries on it search its open shadow root),
   `openPage()` / `openOptions()` for `chrome-extension://` pages,
   `serviceWorker()`.
-- The headless browser has no toolbar: use the in-page UI, the keyboard
-  shortcuts (Alt+N notes, Alt+S save, Alt+T tag, Alt+F search, Alt+K ask AI)
-  or `openOptions()`. Never reload the extension. Use a different real page
+- Use `clickToolbarButton()`, the in-page UI, the keyboard shortcuts (Alt+N
+  notes, Alt+S save, Alt+T tag, Alt+F search, Alt+K ask AI) or `openOptions()`. Never reload the extension. Use a different real page
   per scenario, because `signed-in/` shares one account.
 - Output: `testing/e2e/.artifacts/extension-<ns>-<fresh|shared>/`; Chrome
   logs in `.cache/e2e/<ns>/chrome-<mode>.log`.
