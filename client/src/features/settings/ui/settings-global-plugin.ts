@@ -418,7 +418,9 @@ export class SettingsGlobalPlugin extends LogicPlugin<
         change,
         // A closed plugin ignores state changes, so its settings can be old.
         getShownSettings: () =>
-          this.signal.aborted && userId !== undefined
+          this.signal.aborted &&
+          userId !== undefined &&
+          !this.deps.pageHelperMode
             ? undefined
             : this.getSettingsOf(userId),
         showSavedSettings: (saved, colorsChanged) =>

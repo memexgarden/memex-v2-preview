@@ -27,7 +27,7 @@ export function saveSettingsChangeEffect({
 }: {
   deps: Pick<
     SettingsGlobalLogicPluginDependencies,
-    "auth" | "errorHandling" | "getUser" | "settings"
+    "auth" | "errorHandling" | "getUser" | "pageHelperMode" | "settings"
   >;
   /** The account that asked for the save. */
   userId: string | undefined;
@@ -50,7 +50,7 @@ export function saveSettingsChangeEffect({
       if (!next) return;
       // The session changes before the profile, and the background saves for
       // the account of the session.
-      if (userId !== undefined) {
+      if (userId !== undefined && !deps.pageHelperMode) {
         yield* requireCurrentAccount(
           { getCurrentUser: () => deps.auth.getCurrentAuthUser() },
           userId,
