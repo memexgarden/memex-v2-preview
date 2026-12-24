@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { LatestRequest } from "@/features/core/logic/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";

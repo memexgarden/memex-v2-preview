@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { LatestRequest } from "@/features/core/logic/latest-request";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { trackAccount } from "@/features/core/utils/track-account";
 import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
