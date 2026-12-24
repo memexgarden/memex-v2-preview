@@ -20,13 +20,13 @@ async function setup() {
   );
   return {
     change: (isPrivate: boolean) => globalLogic.setNotePrivate(note, isPrivate),
-    /** The server stores the change and confirms it. */
+    /** Stores the change with the Storage of the server and confirms it. */
     accept: async (index: number) => {
       const { input, reply } = await requests.next(index);
-      await sql.query(
-        "update public.content_entities set metadata = metadata || jsonb_build_object('private', $2::boolean) where id = $1",
-        [note, input.isPrivate],
-      );
+      await app.storage.pageInteractions.setAnnotationPrivate({
+        annotationId: note,
+        isPrivate: input.isPrivate,
+      });
       reply.resolve({});
     },
     refuse: async (index: number, message: string) => {
