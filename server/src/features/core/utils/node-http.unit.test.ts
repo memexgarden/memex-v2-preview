@@ -191,7 +191,7 @@ it("refuses a body without a stated length when it passes the limit", async () =
   });
 });
 
-it("lets go of an upload when its reader stops", async () => {
+it("lets go of a stalled upload when its reader stops", async () => {
   const stopped = new AbortController();
   const uploadClosed = Promise.withResolvers<void>();
   const result = Promise.withResolvers<unknown>();
@@ -205,7 +205,8 @@ it("lets go of an upload when its reader stops", async () => {
       }),
       { signal: stopped.signal },
     ).then(result.resolve, result.resolve);
-    request.once("data", () => stopped.abort());
+    // The reader has the only chunk by then and waits for the next one.
+    setTimeout(() => stopped.abort(), 50);
   });
 
   const request = http.request({ port, host: "127.0.0.1", method: "POST" });

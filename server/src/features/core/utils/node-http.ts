@@ -24,6 +24,8 @@ export const readRequestBody = Effect.fnUntraced(function* (params: {
       chunks.push(chunk);
       return Effect.void;
     }),
+    // Node closes the iterator only after its pending read, which can stall.
+    Effect.onInterrupt(() => Effect.sync(() => params.request.destroy())),
   );
   return Buffer.concat(chunks);
 });
