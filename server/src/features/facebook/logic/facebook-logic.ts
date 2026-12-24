@@ -287,7 +287,7 @@ export class FacebookLogic extends Logic<
     media: FacebookContentEntity["media"],
   ): Effect.Effect<void, unknown> {
     const { pageInteractions } = this.deps.handler.storage;
-    return databaseStep(() =>
+    return databaseStep(async () =>
       pageInteractions.patchContentEntityMetadata({
         contentEntityId,
         patch: { media },

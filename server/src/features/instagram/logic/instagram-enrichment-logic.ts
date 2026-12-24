@@ -213,7 +213,7 @@ export class InstagramEnrichmentLogic extends Logic<
     contentEntityId: string,
     patch: Partial<InstagramContentEntity | InstagramProfileContentEntity>,
   ): Effect.Effect<void, unknown> {
-    return databaseStep(() =>
+    return databaseStep(async () =>
       this.deps.storage.pageInteractions.patchContentEntityMetadata({
         contentEntityId,
         patch,

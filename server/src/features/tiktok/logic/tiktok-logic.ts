@@ -251,7 +251,7 @@ export class TiktokLogic
     contentEntityId: string,
     patch: Partial<TiktokContentEntity>,
   ): Effect.Effect<void, unknown> {
-    return databaseStep(() =>
+    return databaseStep(async () =>
       this.deps.storage.pageInteractions.patchContentEntityMetadata({
         contentEntityId,
         patch,

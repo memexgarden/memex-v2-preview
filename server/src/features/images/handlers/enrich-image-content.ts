@@ -147,7 +147,7 @@ function prepareImageEnrichment(
     });
 
     return {
-      required: databaseStep(() =>
+      required: databaseStep(async () =>
         deps.storage.pageInteractions.patchContentEntityMetadata({
           contentEntityId: row.id,
           patch,

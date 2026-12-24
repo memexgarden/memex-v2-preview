@@ -474,7 +474,7 @@ export class EnrichYoutubeContentLogic extends Logic<
       });
 
       // A failed channel does not lose the captions and the thumbnail text.
-      let metadataUpdated = yield* databaseStep(() =>
+      let metadataUpdated = yield* databaseStep(async () =>
         persistYoutubeMetadataUpdates({
           deps,
           entityId,
@@ -587,7 +587,7 @@ export class EnrichYoutubeContentLogic extends Logic<
           : metadata.media;
       const nextMetadata = { ...metadata, ...(media ? { media } : {}) };
       if (summary) {
-        yield* databaseStep(() =>
+        yield* databaseStep(async () =>
           persistYoutubeMetadataUpdates({
             deps: run.deps,
             entityId: run.entityId,

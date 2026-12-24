@@ -379,7 +379,7 @@ function storeRedditMedia(
   contentEntityId: string,
   media: RedditMedia,
 ): Effect.Effect<void, unknown> {
-  return databaseStep(() =>
+  return databaseStep(async () =>
     deps.storage.pageInteractions.patchContentEntityMetadata({
       contentEntityId,
       patch: { media },
@@ -393,7 +393,7 @@ function storeLatestRedditMedia(
   contentEntityId: string,
   media: RedditMedia,
 ): Effect.Effect<void, unknown> {
-  return databaseStep(() =>
+  return databaseStep(async () =>
     deps.storage.reddit.getRedditContentEntity(contentEntityId),
   ).pipe(
     Effect.flatMap((latestRow) =>

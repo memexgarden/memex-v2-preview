@@ -465,7 +465,7 @@ export class LinkedInPostEnrichmentLogic extends Logic<
 
       return {
         required: (updated
-          ? databaseStep(() =>
+          ? databaseStep(async () =>
               this.deps.storage.pageInteractions.patchContentEntityMetadata({
                 contentEntityId: row.id,
                 patch: { media: enriched.media },

@@ -449,7 +449,7 @@ function prepareSubredditEnrichment(
         message: hasWork ? undefined : "No-op: subreddit already enriched",
         includeEntity,
       });
-    const store = databaseStep(() =>
+    const store = databaseStep(async () =>
       deps.storage.pageInteractions.patchContentEntityMetadata({
         contentEntityId: row.id,
         patch: { media },
