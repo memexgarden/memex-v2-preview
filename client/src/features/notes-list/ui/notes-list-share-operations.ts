@@ -7,7 +7,7 @@ import type {
 } from "@app/common/features/sharing/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { submittedWrite } from "@/features/core/logic/submitted-write";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 
 type SearchModule = ExtUIContextType["bgModules"]["search"];

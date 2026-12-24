@@ -7,7 +7,7 @@ import {
   type RuntimeSaveContentEntity,
 } from "../utils/content-entity-save";
 import type { SavedContentEntityWithJob } from "@/features/page-interactions/logic/types";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { ExtGlobalUIState } from "../types";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";

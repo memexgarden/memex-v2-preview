@@ -18,7 +18,7 @@ import type {
   SaveNotificationState,
   SaveNotificationTagPickerState,
 } from "../types";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { failOnThrow } from "../utils/fail-on-throw";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 

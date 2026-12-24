@@ -7,7 +7,7 @@ import type {
   ImageContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { failOnThrow } from "../utils/fail-on-throw";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 

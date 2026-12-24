@@ -3,7 +3,7 @@ import type {
   AnnotationEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";

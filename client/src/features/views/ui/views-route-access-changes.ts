@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { ViewSharingLinkListItem } from "@app/common/features/views/types";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { normalizeErrorMessage } from "../utils/views-route-format";

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { GlobalUIPartDeps } from "./global-ui-host";

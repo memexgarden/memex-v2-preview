@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { normalizeAgentRunStateChanges } from "../utils/agent-run-state-changes";
 import { type AiExecutionStateChanges } from "@app/common/features/ai-runtime/services/types";

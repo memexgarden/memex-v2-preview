@@ -3,7 +3,7 @@ import type {
   ViewListItem,
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
-import { trackAccount } from "@/features/core/logic/track-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import {
