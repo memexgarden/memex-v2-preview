@@ -1,4 +1,5 @@
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import { postMobileWebViewReady } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import { MobileInstanceSelection } from "@/features/self-hosting/ui/mobile-instance-selection";
@@ -390,12 +391,15 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
         import("@/features/kindle-clippings/utils/kindle-clippings"),
       ]).then(([module, clippings]) => ({
         prepareDashboardImport: (state) =>
-          module.prepareKindleDashboardImport({
-            state,
-            buildBookExport: clippings.buildKindleClippingsBookExport,
-          }),
+          runBoundaryEffect(
+            module.prepareKindleDashboardImport({
+              state,
+              buildBookExport: clippings.buildKindleClippingsBookExport,
+            }),
+          ),
         formatSkippedBooksMessage: module.formatSkippedKindleImportBooksMessage,
-        savePreparedDashboardImport: module.savePreparedKindleDashboardImport,
+        savePreparedDashboardImport: (params) =>
+          runBoundaryEffect(module.savePreparedKindleDashboardImport(params)),
         updateDashboardImportContentEntitySaveState:
           module.updateKindleImportContentEntitySaveState,
       })),
