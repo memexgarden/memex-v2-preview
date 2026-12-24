@@ -105,7 +105,10 @@ interface AIChatBackgroundRemoteInterface extends BackgroundModuleRemoteInterfac
     threadId: string,
     rpcOptions?: RpcCallOptions,
   ): Promise<ContentEntity[] | null>;
-  getThread(threadId: string): Promise<ContentEntity[] | null>;
+  getThread(
+    threadId: string,
+    rpcOptions?: RpcCallOptions,
+  ): Promise<ContentEntity[] | null>;
   getThreads(
     query: string,
     options?: ChatThreadQueryOptions,

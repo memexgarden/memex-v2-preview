@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
@@ -133,7 +133,7 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
   private requestRefresh(input: {
     onlyIfMissing: boolean;
   }): Effect.Effect<{ refreshed: boolean }, unknown> {
-    return cacheRead(() =>
+    const refresh = cacheRead(() =>
       this.deps.services.cloudFunctions.callFunction(
         "refresh-openrouter-models",
         input,
@@ -144,6 +144,11 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
           if (refreshed) this.catalogExpiresAt = 0;
         }),
       ),
+    );
+    // The server finishes the refresh also when the viewer leaves, so the
+    // cache must then expire too. Only the wait of the viewer stops.
+    return Effect.forkDetach(refresh, { startImmediately: true }).pipe(
+      Effect.flatMap(Fiber.join),
     );
   }
 
