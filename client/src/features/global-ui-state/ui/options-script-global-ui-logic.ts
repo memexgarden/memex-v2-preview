@@ -13,6 +13,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { CachedContentEntity, ExtGlobalUIState } from "../types";
 import { BaseGlobalUILogic } from "./base-global-ui-logic";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
@@ -62,6 +63,9 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
   }
 
   private currentPdfUnsavedReferenceProvider: PdfUnsavedReferenceProvider;
+  private readonly pdfSaves = new KeyedSavesPlugin({
+    services: this.deps.services,
+  });
 
   constructor(deps: Dependencies & { initialInputs: Props }) {
     const baseState = getBaseGlobalUIInitialState(deps.initialInputs);
@@ -164,11 +168,26 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
   }
 
   /**
-   * Rejects when the save fails: the task of the caller records the failure.
-   * The user saves this page, so the save also completes after it closes.
+   * Rejects when the save fails: the caller reports the failure. The user
+   * saves this page, so the save also completes after it closes.
    */
-  saveCurrentPage = (): Promise<void> =>
-    runBoundaryEffect(Effect.uninterruptible(this.saveCurrentPdf()));
+  saveCurrentPage = async (): Promise<void> => {
+    const id = this.state.currentContentEntity;
+    if (!id) return;
+    let failure: unknown;
+    const didSave = await this.pdfSaves.save(id, () =>
+      this.saveCurrentPdf().pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = error;
+          }),
+        ),
+      ),
+    );
+    if (!didSave) {
+      throw failure ?? new Error(this.pdfSaves.state.errorsByKey[id]);
+    }
+  };
 
   private saveCurrentPdf(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {

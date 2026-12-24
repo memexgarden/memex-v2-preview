@@ -156,3 +156,43 @@ it("shows the PDF as unsaved again when the save fails", async () => {
   expect(await saving).toBe("offline");
   expect(app.pdf(app.id)?.unsaved).toBe(true);
 }, 30_000);
+
+it("finishes the save after the page closes", async () => {
+  const app = await setup();
+  const saving = app.save();
+  await app.saves.next();
+
+  await app.globalLogic.cleanup();
+  await app.answerSave();
+
+  expect(await saving).toBe("saved");
+}, 30_000);
+
+it("tells both callers when the save of a PDF fails, and sends one request", async () => {
+  const app = await setup();
+  const first = app.save();
+  const { reply } = await app.saves.next();
+  const second = app.save();
+
+  reply.reject(new Error("offline"));
+
+  expect(await Promise.all([first, second])).toEqual(["offline", "offline"]);
+  expect(app.saves.calls).toHaveLength(1);
+  expect(app.pdf(app.id)?.unsaved).toBe(true);
+}, 30_000);
+
+it("saves another PDF while the first save runs", async () => {
+  const app = await setup();
+  const first = app.save();
+  const firstCall = await app.saves.next(0);
+  app.open(crypto.randomUUID());
+
+  const second = app.save();
+  const secondCall = await app.saves.next(1);
+
+  for (const { input, reply } of [firstCall, secondCall]) {
+    const entity = { ...input.data, id: crypto.randomUUID() };
+    reply.resolve({ entity, entities: [entity], isNew: true });
+  }
+  expect(await Promise.all([first, second])).toEqual(["saved", "saved"]);
+}, 30_000);
