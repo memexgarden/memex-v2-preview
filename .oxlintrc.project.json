@@ -112,6 +112,7 @@
           "client/src/features/webmcp/logic/content-page-site-tools-logic.ts",
           "client/src/features/youtube/ui/youtube-shorts-content-script-logic.ts",
           "common/src/features/core/utils/runtime-idle-sleep.ts",
+          "client/touchpoints/in-page-runtimes/sidebar-runtime/load-page-tools.ts",
           // To convert: a Promise operation runs one Effect in its middle. Make the
           // full operation an Effect, then remove the entry.
           "client/src/features/ai-chat/ui/ai-chat-provider-models.ts",
