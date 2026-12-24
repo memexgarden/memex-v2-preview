@@ -79,14 +79,14 @@ export function createContentApiWorkflow(
       getTwitterProfileData: ({ username, userId }) =>
         twitter.getTwitterProfileData({ username, userId }),
       getYoutubeMetadata: ({ userId, youtubeId }) =>
-        getYoutubeLogic().getYoutubeMetadataData(
+        getYoutubeLogic().getYoutubeMetadataDataEffect(
           userId,
           youtubeId,
           {},
           { persistAssets: false },
         ),
       getYoutubeCaptions: ({ userId, youtubeId }) =>
-        getYoutubeLogic().getYoutubeTranscriptDataOnly({
+        getYoutubeLogic().getYoutubeTranscriptDataOnlyEffect({
           youtubeId,
           userId,
         }),

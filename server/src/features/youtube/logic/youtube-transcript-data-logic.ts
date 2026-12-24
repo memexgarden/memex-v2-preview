@@ -136,12 +136,12 @@ export class YoutubeTranscriptDataLogic extends Logic<
     };
   }
 
-  async getYoutubeMetadataData(
+  getYoutubeMetadataDataEffect(
     userId: string | null,
     youtubeId: string,
     currentEntity: Partial<YoutubeVideoLikeContentEntity> = {},
     options: YoutubeVideoMetadataOptions = {},
-  ): Promise<Partial<YoutubeContentEntity>> {
+  ): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
     return readYoutubeVideoMetadata(this.deps, {
       userId,
       youtubeId,
@@ -150,10 +150,24 @@ export class YoutubeTranscriptDataLogic extends Logic<
     });
   }
 
-  async getYoutubeTranscriptDataOnly(
+  getYoutubeMetadataData(
+    ...params: Parameters<
+      YoutubeTranscriptDataLogic["getYoutubeMetadataDataEffect"]
+    >
+  ): Promise<Partial<YoutubeContentEntity>> {
+    return runBoundaryEffect(this.getYoutubeMetadataDataEffect(...params));
+  }
+
+  getYoutubeTranscriptDataOnlyEffect(
+    params: Parameters<typeof readYoutubeCaptions>[1],
+  ): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
+    return readYoutubeCaptions(this.deps, params);
+  }
+
+  getYoutubeTranscriptDataOnly(
     params: Parameters<typeof readYoutubeCaptions>[1],
   ): Promise<Partial<YoutubeContentEntity>> {
-    return readYoutubeCaptions(this.deps, params);
+    return runBoundaryEffect(this.getYoutubeTranscriptDataOnlyEffect(params));
   }
 
   /**
