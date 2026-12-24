@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { AiExecution } from "../../core/types";
+import { attempt } from "../../core/utils/attempt";
 import { AiRuntimeCitationValidationError } from "../../core/utils/common-runtime-values";
 import type { UpdateExecutionParams } from "../../provider-state/types";
 import type { ExecutionEventWriter } from "./execution-event-writer";
@@ -10,41 +12,46 @@ import {
 import type { ExecutionLatencyRecorder } from "./execution-latency";
 import type { ExecutionResources } from "./execution-resources";
 import type { ProviderTurn } from "./provider-events";
+import { saveOutcome } from "./save-outcome";
 
 type AttemptFailure = ReturnType<typeof resolveExecutionFailure> & {
   error: unknown;
 };
 
 /** Stops the provider, saves its credential, and says what went wrong. */
-export async function resolveAttemptFailure(params: {
+export function resolveAttemptFailure(params: {
   error: unknown;
   resources: Pick<ExecutionResources, "process" | "subscriptionLease">;
   turn: ProviderTurn;
   latency: Pick<ExecutionLatencyRecorder, "record">;
   isCancellationPending: () => boolean;
   signal: AbortSignal;
-}): Promise<AttemptFailure> {
+}): Effect.Effect<AttemptFailure> {
   const { resources, turn, signal } = params;
-  params.latency.record("failed");
-  resources.process?.cancel();
-  await resources.process?.wait().catch(() => undefined);
-  let { error } = params;
-  try {
-    await resources.subscriptionLease?.flush();
-  } catch (credentialError) {
-    error = credentialError;
-  }
-  if (signal.aborted) error = signal.reason;
-  return {
-    error,
-    ...resolveExecutionFailure({
+  return Effect.gen(function* () {
+    params.latency.record("failed");
+    resources.process?.cancel();
+    yield* Effect.ignore(attempt(() => resources.process?.wait()));
+    const providerError = yield* attempt(() =>
+      resources.subscriptionLease?.flush(),
+    ).pipe(
+      Effect.match({
+        onFailure: (credentialError) => credentialError,
+        onSuccess: () => params.error,
+      }),
+    );
+    const error = signal.aborted ? signal.reason : providerError;
+    return {
       error,
-      stderrTail: turn.stderrTail,
-      providerErrorMessage: turn.providerErrorMessage,
-      cancellationPending: params.isCancellationPending(),
-      hasUnresolvedToolCalls: turn.unresolvedToolCalls.size > 0,
-    }),
-  };
+      ...resolveExecutionFailure({
+        error,
+        stderrTail: turn.stderrTail,
+        providerErrorMessage: turn.providerErrorMessage,
+        cancellationPending: params.isCancellationPending(),
+        hasUnresolvedToolCalls: turn.unresolvedToolCalls.size > 0,
+      }),
+    };
+  });
 }
 
 /** The error that starts another attempt, when this failure allows one. */
@@ -84,8 +91,11 @@ export function getRetryError(
   return undefined;
 }
 
-/** Saves the failure, and publishes it to clients. */
-export async function reportAttemptFailure(
+/**
+ * Saves the failure, publishes it to clients, and asks for a new sign-in. Each
+ * step runs, also when an earlier one fails. Then the first failure is raised.
+ */
+export function reportAttemptFailure(
   storage: { updateExecution(params: UpdateExecutionParams): Promise<unknown> },
   params: {
     execution: AiExecution;
@@ -95,38 +105,49 @@ export async function reportAttemptFailure(
     events: Pick<ExecutionEventWriter, "append" | "flush">;
     subscriptionLease: ExecutionResources["subscriptionLease"];
   },
-): Promise<void> {
-  const { execution, events } = params;
+): Effect.Effect<void, unknown> {
+  const { execution, events, subscriptionLease } = params;
   const { error, message, status, executionError } = params.failure;
-  if (error instanceof AiRuntimeCitationValidationError) {
-    console.warn("[provider-runtime] citation_rejected", {
-      executionId: execution.id,
-      reason: error.reason,
-      message: error.message,
-      sourceCount: params.sourceCount,
-    });
-  }
-  if (params.responseCompleted) {
-    console.error("Provider response finalization failed", {
-      executionId: execution.id,
-      error: message,
-    });
-  }
-  await storage.updateExecution({
-    userId: execution.userId,
-    executionId: execution.id,
-    status,
-    error: executionError,
+  return Effect.gen(function* () {
+    if (error instanceof AiRuntimeCitationValidationError) {
+      console.warn("[provider-runtime] citation_rejected", {
+        executionId: execution.id,
+        reason: error.reason,
+        message: error.message,
+        sourceCount: params.sourceCount,
+      });
+    }
+    if (params.responseCompleted) {
+      console.error("Provider response finalization failed", {
+        executionId: execution.id,
+        error: message,
+      });
+    }
+    const steps: Effect.Effect<unknown, unknown>[] = [
+      saveOutcome(() =>
+        storage.updateExecution({
+          userId: execution.userId,
+          executionId: execution.id,
+          status,
+          error: executionError,
+        }),
+      ),
+    ];
+    if (
+      status === "waiting_for_authentication" ||
+      status === "waiting_for_quota"
+    ) {
+      steps.push(attempt(() => events.append({ type: "status", status })));
+    }
+    steps.push(
+      attempt(() => events.append({ type: "error", error: executionError })),
+      attempt(() => events.flush()),
+    );
+    if (subscriptionLease && status === "waiting_for_authentication") {
+      steps.push(attempt(() => subscriptionLease.requireReauthentication()));
+    }
+    const exits = [];
+    for (const step of steps) exits.push(yield* Effect.exit(step));
+    for (const exit of exits) yield* exit;
   });
-  if (
-    status === "waiting_for_authentication" ||
-    status === "waiting_for_quota"
-  ) {
-    await events.append({ type: "status", status });
-  }
-  await events.append({ type: "error", error: executionError });
-  await events.flush();
-  if (params.subscriptionLease && status === "waiting_for_authentication") {
-    await params.subscriptionLease.requireReauthentication();
-  }
 }

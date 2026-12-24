@@ -355,13 +355,12 @@ export interface NativeStateCheckpoint {
 export interface NativeStateHomeLease {
   path: string;
   checkpoint?: NativeStateCheckpoint;
-  restoreWorkspace(destination: string): Promise<void>;
   capture(
     nextGeneration: number,
     excludeRootFiles?: readonly string[],
     workspacePath?: string,
-  ): Promise<NativeStateCheckpoint>;
-  dispose(): Promise<void>;
+  ): Effect.Effect<NativeStateCheckpoint, unknown>;
+  dispose: Effect.Effect<void, unknown>;
 }
 
 /** The Storage of the runtime tables. Other features use a `Pick` of it. */
@@ -380,6 +379,8 @@ export interface AiRuntimeStorageInterface {
     userId: string,
     connectionId: string,
   ): Promise<AiRuntimeConnection>;
+  /** Which of these executions have a saved Stop. */
+  listCancelledExecutions(executionIds: string[]): Promise<string[]>;
   getAuthorizedConnectionOwners(
     connectionIds: string[],
   ): Promise<Map<string, string>>;
@@ -526,7 +527,9 @@ export interface NativeStateHomeManagerInterface {
     sessionId: string;
     checkpoint?: NativeStateCheckpoint;
     directory?: string;
-  }): Promise<NativeStateHomeLease>;
+    /** Ends the download of the checkpoint. */
+    signal?: AbortSignal;
+  }): Effect.Effect<NativeStateHomeLease, unknown>;
 }
 
 export class InvalidSubscriptionCredentialError extends Error {

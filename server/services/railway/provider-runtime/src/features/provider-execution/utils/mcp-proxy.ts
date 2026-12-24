@@ -96,7 +96,7 @@ export class ExecutionMcpProxy {
     this.expiresAt = params.now() + params.ttlMs;
   }
 
-  static async start(params: {
+  static start(params: {
     executionId: string;
     upstreamMcpUrl: string;
     upstreamAuthorization: string;
@@ -106,15 +106,17 @@ export class ExecutionMcpProxy {
     fetch?: typeof fetch;
     now?: () => number;
     ttlMs?: number;
-  }): Promise<ExecutionMcpProxy> {
-    const proxy = new ExecutionMcpProxy({
-      ...params,
-      fetch: params.fetch ?? fetch,
-      now: params.now ?? Date.now,
-      ttlMs: params.ttlMs ?? DEFAULT_CAPABILITY_TTL_MS,
-    });
-    await proxy.listen();
-    return proxy;
+  }): Effect.Effect<ExecutionMcpProxy, unknown> {
+    return Effect.try({
+      try: () =>
+        new ExecutionMcpProxy({
+          ...params,
+          fetch: params.fetch ?? fetch,
+          now: params.now ?? Date.now,
+          ttlMs: params.ttlMs ?? DEFAULT_CAPABILITY_TTL_MS,
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.tap((proxy) => proxy.listen()));
   }
 
   get url(): string {
@@ -145,18 +147,16 @@ export class ExecutionMcpProxy {
     writeText(response, status, text);
   }
 
-  async close(): Promise<void> {
+  readonly close: Effect.Effect<void, unknown> = Effect.callback((resume) => {
     this.revoke();
     const server = this.server;
     this.server = undefined;
-    if (!server) return;
-    await new Promise<void>((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
-      server.closeAllConnections();
-    });
-  }
+    if (!server) return resume(Effect.void);
+    server.close((error) => resume(error ? Effect.fail(error) : Effect.void));
+    server.closeAllConnections();
+  });
 
-  private async listen(): Promise<void> {
+  private listen(): Effect.Effect<void, unknown> {
     const server = createServer((request, response) => {
       const disconnected = new AbortController();
       response.once("close", () => {
@@ -171,17 +171,17 @@ export class ExecutionMcpProxy {
       });
     });
     this.server = server;
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
+    return Effect.callback<void, unknown>((resume) => {
+      const fail = (error: unknown) => resume(Effect.fail(error));
+      server.once("error", fail);
       server.listen(0, LOOPBACK_HOST, () => {
-        server.off("error", reject);
+        server.off("error", fail);
         const address = server.address();
         if (!address || typeof address === "string") {
-          reject(new Error("Provider MCP proxy has no TCP address"));
-          return;
+          return fail(new Error("Provider MCP proxy has no TCP address"));
         }
         this.port = address.port;
-        resolve();
+        resume(Effect.void);
       });
     });
   }

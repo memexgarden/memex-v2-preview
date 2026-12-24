@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AiExecutionRequest } from "../../core/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
+import type { CreateConnectionParams } from "../../provider-state/types";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import {
@@ -19,6 +20,7 @@ export async function createStoredRequest(
   database: IsolatedDatabase,
   options: {
     request?: Partial<AiExecutionRequest>;
+    connection?: Partial<CreateConnectionParams>;
     send?: IsolatedDatabase["answer"];
   } = {},
 ) {
@@ -35,6 +37,7 @@ export async function createStoredRequest(
       displayName: "Codex",
       credential: "test-key",
       capabilities: CODEX_CAPABILITIES,
+      ...options.connection,
     });
     return connection.id;
   };

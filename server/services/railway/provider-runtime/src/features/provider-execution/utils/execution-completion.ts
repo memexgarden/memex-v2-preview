@@ -1,11 +1,14 @@
+import { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionResult,
   AiExecutionSessionBinding,
   AiExecutionStateChanges,
 } from "../../core/types";
+import { attempt } from "../../core/utils/attempt";
 import type {
   CommitCheckpointParams,
+  NativeStateCheckpoint,
   PersistChatExecutionParams,
   UpdateExecutionParams,
 } from "../../provider-state/types";
@@ -22,9 +25,6 @@ import type { ProviderExecutionSourceRegistry } from "./source-registry";
 import type { RuntimeProcessHandle } from "../types";
 
 type FinalAnswer = ReturnType<typeof validateFinalAnswer>;
-type Checkpoint = Awaited<
-  ReturnType<PreparedProvider["nativeHome"]["capture"]>
->;
 
 /** Checks the answer of a completed turn, and sends it to clients. */
 export function publishFinalAnswer(params: {
@@ -62,7 +62,7 @@ export function publishFinalAnswer(params: {
 }
 
 /** Saves the native state of the provider, and gives the session back. */
-export async function saveExecutionCheckpoint(
+export function saveExecutionCheckpoint(
   storage: {
     updateExecution(params: UpdateExecutionParams): Promise<unknown>;
     commitCheckpoint(params: CommitCheckpointParams): Promise<unknown>;
@@ -82,68 +82,84 @@ export async function saveExecutionCheckpoint(
     authenticationRetry: boolean;
     signal: AbortSignal;
   },
-): Promise<Checkpoint> {
+): Effect.Effect<NativeStateCheckpoint, unknown> {
   const { execution, session, provider, resources, events, signal } = params;
-  await params.process.wait();
-  const flushStartedAt = performance.now();
-  await events.flush();
-  params.latency.record(
-    "event_queue_drained",
-    performance.now() - flushStartedAt,
-  );
+  return Effect.gen(function* () {
+    yield* attempt(() => params.process.wait());
+    const flushStartedAt = performance.now();
+    yield* attempt(() => events.flush());
+    params.latency.record(
+      "event_queue_drained",
+      performance.now() - flushStartedAt,
+    );
 
-  const checkpointStartedAt = performance.now();
-  signal.throwIfAborted();
-  await storage.updateExecution({
-    userId: execution.userId,
-    executionId: execution.id,
-    status: "checkpointing",
+    const checkpointStartedAt = performance.now();
+    yield* attempt(() => signal.throwIfAborted());
+    yield* attempt(() =>
+      storage.updateExecution({
+        userId: execution.userId,
+        executionId: execution.id,
+        status: "checkpointing",
+      }),
+    );
+    yield* attempt(() => resources.subscriptionLease?.flush());
+    if (params.authenticationRetry)
+      yield* attempt(() => resources.subscriptionLease?.confirmValidation());
+    const { nativeSessionId } = params.turn;
+    if (session.capabilities.supportsSessionResume && !nativeSessionId) {
+      return yield* Effect.fail(
+        new Error("Provider checkpoint is missing its native session ID"),
+      );
+    }
+    const checkpoint = yield* provider.nativeHome.capture(
+      session.stateGeneration + 1,
+      provider.subscriptionAuthProvider === "codex"
+        ? ["auth.json", "credential-recovery.json"]
+        : provider.subscriptionAuthProvider === "claude"
+          ? [".credentials.json", "credential-recovery.json"]
+          : provider.subscriptionAuthProvider === "muse"
+            ? [".config/muse/auth.json", "credential-recovery.json"]
+            : undefined,
+      provider.workspace.path,
+    );
+    yield* attempt(() => signal.throwIfAborted());
+    yield* attempt(() =>
+      storage.commitCheckpoint({
+        sessionId: session.id,
+        executionId: execution.id,
+        expectedGeneration: session.stateGeneration,
+        leaseToken: resources.leaseToken,
+        nativeSessionId,
+        stateBundlePath: checkpoint.objectPath,
+        stateBundleChecksum: checkpoint.checksum,
+        lastSequence: events.lastSequence,
+      }),
+    ).pipe(
+      Effect.tap(() => {
+        // The database gives the session back together with the checkpoint.
+        resources.sessionLeased = false;
+        return Effect.void;
+      }),
+      Effect.uninterruptible,
+    );
+    yield* attempt(() =>
+      events.append({
+        type: "checkpoint_created",
+        stateGeneration: checkpoint.generation,
+        stateBundleId: checkpoint.objectPath,
+        nativeSessionId,
+      }),
+    );
+    params.latency.record(
+      "checkpoint_saved",
+      performance.now() - checkpointStartedAt,
+    );
+    return checkpoint;
   });
-  await resources.subscriptionLease?.flush();
-  if (params.authenticationRetry)
-    await resources.subscriptionLease?.confirmValidation();
-  const { nativeSessionId } = params.turn;
-  if (session.capabilities.supportsSessionResume && !nativeSessionId) {
-    throw new Error("Provider checkpoint is missing its native session ID");
-  }
-  const checkpoint = await provider.nativeHome.capture(
-    session.stateGeneration + 1,
-    provider.subscriptionAuthProvider === "codex"
-      ? ["auth.json", "credential-recovery.json"]
-      : provider.subscriptionAuthProvider === "claude"
-        ? [".credentials.json", "credential-recovery.json"]
-        : provider.subscriptionAuthProvider === "muse"
-          ? [".config/muse/auth.json", "credential-recovery.json"]
-          : undefined,
-    provider.workspace.path,
-  );
-  signal.throwIfAborted();
-  await storage.commitCheckpoint({
-    sessionId: session.id,
-    executionId: execution.id,
-    expectedGeneration: session.stateGeneration,
-    leaseToken: resources.leaseToken,
-    nativeSessionId,
-    stateBundlePath: checkpoint.objectPath,
-    stateBundleChecksum: checkpoint.checksum,
-    lastSequence: events.lastSequence,
-  });
-  resources.sessionLeased = false;
-  await events.append({
-    type: "checkpoint_created",
-    stateGeneration: checkpoint.generation,
-    stateBundleId: checkpoint.objectPath,
-    nativeSessionId,
-  });
-  params.latency.record(
-    "checkpoint_saved",
-    performance.now() - checkpointStartedAt,
-  );
-  return checkpoint;
 }
 
 /** Saves the answer in the chat, and returns the result of the execution. */
-export async function saveCompletedChat(
+export function saveCompletedChat(
   storage: {
     persistChatExecution(params: PersistChatExecutionParams): Promise<void>;
   },
@@ -152,36 +168,40 @@ export async function saveCompletedChat(
     session: AiExecutionSessionBinding;
     finalAnswer: FinalAnswer;
     reasoningText: string;
-    checkpoint: Checkpoint;
+    checkpoint: NativeStateCheckpoint;
     nativeSessionId: string | undefined;
     getStateChanges: () => AiExecutionStateChanges;
     latency: Pick<ExecutionLatencyRecorder, "record">;
   },
-): Promise<AiExecutionResult> {
+): Effect.Effect<AiExecutionResult, unknown> {
   const { execution, finalAnswer, checkpoint, nativeSessionId } = params;
-  const result: AiExecutionResult = {
-    version: 1,
-    executionId: execution.id,
-    status: "completed",
-    output: finalAnswer.output,
-    citations: finalAnswer.citations,
-    artifacts: [],
-    stateChanges: params.getStateChanges(),
-    nativeSessionId,
-    committedStateGeneration: checkpoint.generation,
-  };
-  const startedAt = performance.now();
-  await storage.persistChatExecution({
-    execution,
-    session: params.session,
-    assistantText: finalAnswer.text,
-    reasoningText: params.reasoningText,
-    result,
-    committedStateGeneration: checkpoint.generation,
-    nativeSessionId,
-    persistencePhase: "final",
-    sourceEffects: params.getStateChanges(),
+  return Effect.gen(function* () {
+    const result: AiExecutionResult = {
+      version: 1,
+      executionId: execution.id,
+      status: "completed",
+      output: finalAnswer.output,
+      citations: finalAnswer.citations,
+      artifacts: [],
+      stateChanges: params.getStateChanges(),
+      nativeSessionId,
+      committedStateGeneration: checkpoint.generation,
+    };
+    const startedAt = performance.now();
+    yield* attempt(() =>
+      storage.persistChatExecution({
+        execution,
+        session: params.session,
+        assistantText: finalAnswer.text,
+        reasoningText: params.reasoningText,
+        result,
+        committedStateGeneration: checkpoint.generation,
+        nativeSessionId,
+        persistencePhase: "final",
+        sourceEffects: params.getStateChanges(),
+      }),
+    );
+    params.latency.record("rewrite_saved", performance.now() - startedAt);
+    return result;
   });
-  params.latency.record("rewrite_saved", performance.now() - startedAt);
-  return result;
 }

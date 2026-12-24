@@ -152,6 +152,25 @@ export async function updateExecution(
   if (error) throw new Error(error.message);
 }
 
+export async function listCancelledExecutions(
+  db: SupabaseClient,
+  executionIds: string[],
+): Promise<string[]> {
+  const cancelled: string[] = [];
+  const signal = AbortSignal.timeout(3_000);
+  // Bound each PostgREST URL even at maximum execution capacity.
+  for (let i = 0; i < executionIds.length; i += 100) {
+    const { data, error } = await db
+      .from("ai_runtime_executions")
+      .select("id")
+      .in("id", executionIds.slice(i, i + 100))
+      .eq("status", "cancelled")
+      .abortSignal(signal);
+    cancelled.push(...requiredData(data, error).map(({ id }) => id));
+  }
+  return cancelled;
+}
+
 export async function startExecutionAttempt(
   db: SupabaseClient,
   params: StartExecutionAttemptParams,

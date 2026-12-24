@@ -131,6 +131,7 @@ async function runScenario<
               if (name === "getAuthorizedConnectionOwners") {
                 return new Map([[request.connectionId, request.userId]]);
               }
+              if (name === "listCancelledExecutions") return [];
               if (name === "issueMcpToken") return "test-token";
               if (name === "appendEvent") {
                 const payload = arg.payload as AiExecutionEventPayload;
@@ -164,27 +165,27 @@ async function runScenario<
     started = resolve;
   });
   const processes = {
-    start: async () => {
-      started();
-      return process;
-    },
+    start: () =>
+      Effect.sync(() => {
+        started();
+        return process;
+      }),
   } as unknown as ProviderProcessRunner;
   const stateHomes = {
-    acquire: async () => ({
-      path: directory,
-      capture: async (generation: number) => ({
-        objectPath: "checkpoint",
-        checksum: "checksum",
-        generation,
+    acquire: () =>
+      Effect.succeed({
+        path: directory,
+        capture: (generation: number) =>
+          Effect.succeed({
+            objectPath: "checkpoint",
+            checksum: "checksum",
+            generation,
+          }),
+        dispose: Effect.void,
       }),
-      dispose: async () => undefined,
-    }),
   } as unknown as NativeStateHomeManager;
   const workspaces = {
-    acquire: async () => ({
-      path: directory,
-      dispose: async () => undefined,
-    }),
+    acquire: () => Effect.succeed({ path: directory, dispose: Effect.void }),
   } as unknown as ExecutionWorkspaceManager;
   const capabilities = {
     supportsSessionResume: false,

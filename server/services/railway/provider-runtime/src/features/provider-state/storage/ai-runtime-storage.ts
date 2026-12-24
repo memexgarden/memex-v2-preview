@@ -94,6 +94,7 @@ import {
   createExecution,
   getExecution,
   updateExecution,
+  listCancelledExecutions,
   startExecutionAttempt,
   issueMcpToken,
   revokeMcpTokens,
@@ -146,6 +147,10 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     connectionId: string,
   ): Promise<AiRuntimeConnection> {
     return getConnection(this.deps.db, userId, connectionId);
+  }
+
+  listCancelledExecutions(executionIds: string[]): Promise<string[]> {
+    return listCancelledExecutions(this.deps.db, executionIds);
   }
 
   getAuthorizedConnectionOwners(
