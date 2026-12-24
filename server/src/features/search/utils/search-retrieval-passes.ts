@@ -27,7 +27,6 @@ export type SearchRetrievalPassContext = {
         includeExtraEntities?: boolean;
         includeNotes?: SearchIncludeNotesOption;
         rankingCandidateLimit?: number;
-        rankingPoolLimit?: number;
         pageMembershipCheck?: boolean;
         onRetrievalTiming?: (timing: SearchRetrievalTiming) => void;
       }
@@ -61,7 +60,6 @@ export const executeHybridSearchEffect = (
               includeNotes: options?.includeNotes,
               rankingOnly,
               rankingCandidateLimit: options?.rankingCandidateLimit,
-              rankingPoolLimit: options?.rankingPoolLimit,
               onRetrievalTiming: options?.onRetrievalTiming,
               preResolvedScope,
             },
@@ -132,7 +130,6 @@ export const executeLexicalSearchEffect = (
               includeNotes: options?.includeNotes,
               rankingOnly,
               rankingCandidateLimit: options?.rankingCandidateLimit,
-              rankingPoolLimit: options?.rankingPoolLimit,
               onRetrievalTiming: options?.onRetrievalTiming,
               preResolvedScope,
               pageMembershipCheck: options?.pageMembershipCheck,

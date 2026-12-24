@@ -84,8 +84,6 @@ type ExecutePreparedSearchOptions = {
   includeNotes?: SearchIncludeNotesOption;
   rankingOnly?: boolean;
   rankingCandidateLimit?: number;
-  /** The fewest ranked results to return when only the ranking is returned. */
-  rankingPoolLimit?: number;
   /**
    * The caller checks library membership per visible page, so a
    * saved-library Text ranking may skip it.

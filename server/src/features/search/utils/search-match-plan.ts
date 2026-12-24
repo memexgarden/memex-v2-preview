@@ -280,11 +280,16 @@ export const nameKey = (name: string) => `name: ${name}`;
 export function evaluateSearchMatch(
   plan: SearchMatchPlan,
   coveredKeys: ReadonlySet<string>,
+  /** How much each concept says, by its key. */
+  weights: ReadonlyMap<string, number> = new Map(),
 ): SearchMatchEvidence {
   let covered = 0;
+  let total = 0;
   for (const { key, name } of plan.concepts) {
-    if (coveredKeys.has(key)) covered += 1;
-    else if (name && coveredKeys.has(nameKey(name))) covered += 0.5;
+    const weight = weights.get(key) ?? 1;
+    total += weight;
+    if (coveredKeys.has(key)) covered += weight;
+    else if (name && coveredKeys.has(nameKey(name))) covered += weight / 2;
   }
   const matchedPhrases = plan.phrases.filter(({ key }) =>
     coveredKeys.has(key),
@@ -296,7 +301,7 @@ export function evaluateSearchMatch(
   return {
     isGoodMatch: hasWholePhrase || isSamePassage,
     hasWholePhrase,
-    coverage: covered / plan.concepts.length,
+    coverage: covered / total,
     phraseShare:
       plan.phrases.length > 0 ? matchedPhrases / plan.phrases.length : 0,
   };

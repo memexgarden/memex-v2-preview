@@ -50,15 +50,6 @@ function buildKeywordQueryText({
   return buildSearchQueryText(lookupText ?? queryText, queryTextMatchMode);
 }
 
-/** A ranking carries no content, so it can hold more than the page needs. */
-const resolveResultLimit = (
-  prepared: PreparedSearchRequest,
-  options?: { rankingOnly?: boolean; rankingPoolLimit?: number },
-): number =>
-  options?.rankingOnly
-    ? Math.max(prepared.limit, options.rankingPoolLimit ?? 0)
-    : prepared.limit;
-
 export const executeLexicalSearchRpcDirect = async (
   prepared: PreparedSearchRequest,
   deps: FunctionHandlerDeps,
@@ -66,7 +57,6 @@ export const executeLexicalSearchRpcDirect = async (
     includeNotes?: SearchIncludeNotesOption;
     rankingOnly?: boolean;
     rankingCandidateLimit?: number;
-    rankingPoolLimit?: number;
     onRetrievalTiming?: (timing: SearchRetrievalTiming) => void;
     preResolvedScope?: PreResolvedQdrantSearchScope;
     pageMembershipCheck?: boolean;
@@ -149,7 +139,7 @@ export const executeLexicalSearchRpcDirect = async (
     p_phrase_groups: serializedPhraseGroups,
     ...buildSearchFilterRpcParams(filters),
     p_offset: prepared.offset,
-    p_limit: resolveResultLimit(prepared, options),
+    p_limit: prepared.limit,
     p_relevance_threshold: prepared.searchParams.relevanceThreshold,
     p_ranking_config: {
       ...outputRankingConfig,
@@ -211,7 +201,6 @@ export const executeHybridSearchRpcDirect = async (
     includeNotes?: SearchIncludeNotesOption;
     rankingOnly?: boolean;
     rankingCandidateLimit?: number;
-    rankingPoolLimit?: number;
     onRetrievalTiming?: (timing: SearchRetrievalTiming) => void;
     noQuery?: boolean;
     preResolvedScope?: PreResolvedQdrantSearchScope;
@@ -332,7 +321,7 @@ export const executeHybridSearchRpcDirect = async (
           : serializedAnchorEmbeddings,
         ...buildSearchFilterRpcParams(filters),
         p_offset: prepared.offset,
-        p_limit: resolveResultLimit(prepared, options),
+        p_limit: prepared.limit,
         p_relevance_threshold: options?.noQuery
           ? undefined
           : prepared.searchParams.relevanceThreshold,

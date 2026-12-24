@@ -7,6 +7,7 @@ import {
   buildSearchMatchPlan,
   evaluateSearchMatch,
   SHORT_QUERY_MAX_CONCEPTS,
+  type SearchMatchPlan,
 } from "./search-match-plan";
 import { getContentEntityValue } from "./search-result-entities";
 import type { SearchSessionSnapshotPayloadV2 } from "./types";
@@ -20,6 +21,25 @@ export type MatchEvidenceRanking = {
   goodMatchResultIds?: Set<string>;
   diagnostic: NonNullable<SearchRetrievalDebug["lexicalTermCoverageBoost"]>;
 };
+
+/** A word that few results have says more about them than a common one. */
+function weighByRarity(
+  { concepts }: SearchMatchPlan,
+  coveredTermsByResult: string[][],
+): Map<string, number> {
+  const resultCounts = new Map<string, number>();
+  for (const term of coveredTermsByResult.flat())
+    resultCounts.set(term, (resultCounts.get(term) ?? 0) + 1);
+  return new Map(
+    concepts.map(({ key }) => [
+      key,
+      Math.log(
+        1 +
+          coveredTermsByResult.length / Math.max(1, resultCounts.get(key) ?? 0),
+      ),
+    ]),
+  );
+}
 
 /**
  * Puts the results with the exact phrase or all the words of the query before
@@ -52,14 +72,19 @@ export function rankByMatchEvidence(params: {
     hasWholePhrase: boolean;
     adjustedRankScore: number;
   }> = [];
-  for (const [index, entity] of params.results.entries()) {
+  const coveredTermsByResult: string[][] = [];
+  for (const entity of params.results) {
     const covered = getContentEntityValue(entity, "rankingCoveredTerms");
     if (!Array.isArray(covered)) return undefined;
-    const coveredTerms = covered.filter(
-      (term): term is string => typeof term === "string",
+    coveredTermsByResult.push(
+      covered.filter((term): term is string => typeof term === "string"),
     );
+  }
+  const weights = weighByRarity(plan, coveredTermsByResult);
+  for (const [index, entity] of params.results.entries()) {
+    const coveredTerms = coveredTermsByResult[index];
     const ranking = rankingByResultId.get(entity.id);
-    const evidence = evaluateSearchMatch(plan, new Set(coveredTerms));
+    const evidence = evaluateSearchMatch(plan, new Set(coveredTerms), weights);
     const isNamedMatch =
       plan.concepts.length === 1 &&
       ((ranking?.socialIdentityMatchCount ?? 0) > 0 ||

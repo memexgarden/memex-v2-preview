@@ -23,10 +23,6 @@ import {
 } from "./search-session-view";
 import type { SearchRetrievalTiming, SearchContentInput } from "../logic/types";
 
-// The reranker reads one block of candidates. A good match far down the
-// retrieval order can only enter that block when the ranking reaches it.
-const RERANK_POOL_LIMIT = 256;
-
 /**
  * Retrieves and ranks the candidates of a request that no session answers.
  * When the request can start the result list of its query, the search returns
@@ -173,7 +169,6 @@ export async function retrieveFreshSearchCandidates({
         includeExtraEntities: false,
         includeNotes: input.includeNotes,
         rankingOnly: shouldUseLightweightRerankCandidates,
-        rankingPoolLimit: RERANK_POOL_LIMIT,
         onExecutionTimings: executionTimings.record,
       },
       resolveFinalSearch: resolveSearchSessionListSearch,

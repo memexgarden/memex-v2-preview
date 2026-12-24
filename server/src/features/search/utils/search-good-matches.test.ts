@@ -53,6 +53,25 @@ test("text search puts the results that match the query first", async () => {
   expect(meta.goodMatchResultIds).toEqual(["doc-3"]);
 });
 
+test("a result with the rarer words of the query comes first", async () => {
+  const world = createSearchWorld({
+    documents: [
+      { id: "doc-1", coveredTerms: ["mission"] },
+      { id: "doc-2", coveredTerms: ["mission"] },
+      { id: "doc-3", coveredTerms: ["mission"] },
+      { id: "doc-4", coveredTerms: ["gta 6"] },
+    ],
+  });
+
+  const { results, meta } = await runSearchFlow(
+    { ...text, query: "gta 6 missions" },
+    world.deps(),
+  );
+
+  expect(results[0].id).toBe("doc-4");
+  expect(meta.goodMatchResultIds).toEqual([]);
+});
+
 test("a search by date names no good matches", async () => {
   const world = createSearchWorld({ documents });
 
@@ -135,7 +154,7 @@ test.each([
 test("a later block has no good matches once a loose result was shown", async () => {
   const findGoodMatchesJev = vi.fn(
     async ({ candidates }: { candidates: Array<{ id: string }> }) =>
-      ids(candidates).filter((id) => id === "doc-3"),
+      ids(candidates).filter((id) => id === "doc-1"),
   );
   const world = createSearchWorld({
     documents,
@@ -150,7 +169,7 @@ test("a later block has no good matches once a loose result was shown", async ()
     world.deps(),
   );
 
-  expect(first.meta.goodMatchResultIds).toEqual(["doc-3"]);
+  expect(first.meta.goodMatchResultIds).toEqual(["doc-1"]);
   expect(third.results).toHaveLength(1);
   expect(third.meta.goodMatchResultIds).toEqual([]);
   expect(findGoodMatchesJev).toHaveBeenCalledTimes(1);

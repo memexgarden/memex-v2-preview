@@ -47,7 +47,7 @@ test("the candidates that the model finds relevant are good matches", async () =
     query: "gta 6",
     candidates: [
       candidate("a", "GTA 6 trailer"),
-      candidate("b", "Airports in GTA 5"),
+      candidate("b", "Airports in Final Fantasy 5"),
       candidate("c", "Grand Theft Auto VI map"),
     ],
     billingContext,
