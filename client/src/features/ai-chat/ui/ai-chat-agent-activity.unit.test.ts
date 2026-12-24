@@ -47,6 +47,16 @@ async function setupWithApproval(
   return { ...test, stream, approval };
 }
 
+function approvalReports({
+  capturedErrors,
+}: Pick<Awaited<ReturnType<typeof setupWithApproval>>, "capturedErrors">) {
+  return capturedErrors.map((event) =>
+    event.type === "captureError"
+      ? `${event.options?.context}: ${(event.error as Error).message}`
+      : event.type,
+  );
+}
+
 describe("AIChatLogic agent activity", () => {
   it("expands and collapses the activity history and its sections", async () => {
     const test = await setupChatStreamLifecycleTest();
@@ -134,6 +144,49 @@ describe("AIChatLogic agent activity", () => {
     `);
   });
 
+  it("continues the reply when the decision event comes before the answer", async () => {
+    const answer = Promise.withResolvers<void>();
+    const test = await setupWithApproval({
+      decideApproval: () => answer.promise,
+    });
+    const { logic, stream } = test;
+    const shown = () => ({
+      pending: logic.state.pendingApprovals.length,
+      connectionStatus: logic.state.connectionStatus,
+      threadLoadError: logic.state.threadLoadError,
+    });
+
+    const deciding = logic.approveSelectedAgentActions(test.approval);
+    stream.push(
+      makeExecutionEvent(stream.executionId, 3, {
+        type: "approval_decided",
+        decision: {
+          approvalId: APPROVAL_ID,
+          decision: "approved",
+          decidedByUserId: "user",
+          decidedAt: "2026-01-01T00:00:03.000Z",
+        },
+      }),
+    );
+    stream.push(
+      makeExecutionEvent(stream.executionId, 4, {
+        type: "status",
+        status: "running",
+      }),
+    );
+    const continued = {
+      pending: 0,
+      connectionStatus: "streaming",
+      threadLoadError: null,
+    };
+    await vi.waitFor(() => expect(shown()).toEqual(continued));
+    answer.resolve();
+    await deciding;
+
+    expect(shown()).toEqual(continued);
+    expect(approvalReports(test)).toEqual([]);
+  });
+
   it("rejects an approval when its action is not selected", async () => {
     const decisions: unknown[] = [];
     const { logic, approval } = await setupWithApproval({
@@ -211,5 +264,72 @@ describe("AIChatLogic agent activity", () => {
         "threadLoadError": "The provider closed the approval",
       }
     `);
+  });
+
+  it("reports a failed approval decision once", async () => {
+    const test = await setupWithApproval({
+      decideApproval: async () => {
+        throw new Error("The provider closed the approval");
+      },
+    });
+
+    await test.logic.approveSelectedAgentActions(test.approval);
+    await test.waitForCapturedErrors(1);
+
+    expect(approvalReports(test)).toEqual([
+      "AI chat approval decision failed: The provider closed the approval",
+    ]);
+  });
+
+  it("leaves the next chat as it is when an approval is accepted late", async () => {
+    const answer = Promise.withResolvers<void>();
+    const { logic, approval } = await setupWithApproval({
+      decideApproval: () => answer.promise,
+    });
+
+    const deciding = logic.approveSelectedAgentActions(approval);
+    await logic.createNewThread();
+    const nextChat = logic.state;
+    answer.resolve();
+    await deciding;
+
+    expect(logic.state).toEqual(nextChat);
+    expect(logic.state.connectionStatus).toBe("idle");
+  });
+
+  it("keeps a late approval failure out of the next chat and reports it", async () => {
+    const answer = Promise.withResolvers<void>();
+    const test = await setupWithApproval({
+      decideApproval: () => answer.promise,
+    });
+    const { logic } = test;
+
+    const deciding = logic.approveSelectedAgentActions(test.approval);
+    await logic.createNewThread();
+    answer.reject(new Error("The provider closed the approval"));
+    await deciding;
+    await test.waitForCapturedErrors(1);
+
+    expect(logic.state.threadLoadError).toBeNull();
+    expect(approvalReports(test)).toEqual([
+      "AI chat approval decision failed: The provider closed the approval",
+    ]);
+  });
+
+  it("reports a failed approval decision when the chat closed during it", async () => {
+    const answer = Promise.withResolvers<void>();
+    const test = await setupWithApproval({
+      decideApproval: () => answer.promise,
+    });
+
+    const deciding = test.logic.approveSelectedAgentActions(test.approval);
+    await test.logic.cleanup();
+    answer.reject(new Error("The provider closed the approval"));
+    await deciding;
+    await test.waitForCapturedErrors(1);
+
+    expect(approvalReports(test)).toEqual([
+      "AI chat approval decision failed: The provider closed the approval",
+    ]);
   });
 });

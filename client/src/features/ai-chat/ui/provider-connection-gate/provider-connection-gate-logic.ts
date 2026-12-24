@@ -10,6 +10,8 @@ import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/servic
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AIChatDependencies } from "../ai-chat-logic-types";
+import { reportChatError } from "../ai-chat-error-report";
+import { consumeAsyncIterableEffect } from "../chat-stream-lifecycle";
 import {
   PROVIDER_LABELS,
   formatProviderConnectionError,
@@ -140,33 +142,45 @@ export class ProviderConnectionGateLogic extends Logic<
         (id) => !attempted.has(id),
       )
     ) {
-      await this.executeTask("cancelSubscription", async () => {
-        for (const id of this.pendingSubscriptionCancellations) {
-          if (attempted.has(id)) continue;
-          attempted.add(id);
-          try {
-            await this.deps.bgModules.aiExecutions.cancelSubscription(id);
-            this.pendingSubscriptionCancellations.delete(id);
-          } catch (error) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the close itself cancels the sign-in, so a failed cancellation is reported also when the gate has closed.
-            this.deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
+      const cancellation = this.cancelPendingSubscriptions(attempted);
+      if (this.signal.aborted) {
+        // The close itself cancels the sign-in, but a closed Logic starts no task.
+        await Effect.runPromise(Effect.ignore(cancellation));
+        return;
+      }
+      await this.executeTask("cancelSubscription", () => cancellation);
+    }
+  }
+
+  private cancelPendingSubscriptions(
+    attempted: Set<string>,
+  ): Effect.Effect<void, Error> {
+    return Effect.gen({ self: this }, function* () {
+      for (const id of this.pendingSubscriptionCancellations) {
+        if (attempted.has(id)) continue;
+        attempted.add(id);
+        yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.aiExecutions.cancelSubscription(id),
+          catch: (error) => error,
+        }).pipe(
+          Effect.match({
+            onSuccess: () => {
+              this.pendingSubscriptionCancellations.delete(id);
+            },
+            onFailure: (error) =>
+              reportChatError({ deps: this.deps }, error, {
                 context: "provider-connection-gate:cancel-subscription",
                 errorClass: "yellow",
-              },
-            });
-          }
-        }
-        if (this.pendingSubscriptionCancellations.size > 0) {
-          throw new Error(
-            "Could not cancel the previous subscription sign-in.",
-          );
-        }
-      });
-      if (this.signal.aborted) return;
-    }
+              }),
+          }),
+        );
+      }
+      if (this.pendingSubscriptionCancellations.size > 0) {
+        yield* Effect.fail(
+          new Error("Could not cancel the previous subscription sign-in."),
+        );
+      }
+    }).pipe(Effect.uninterruptible);
   }
 
   resetConnection = (): void => {
@@ -337,15 +351,17 @@ export class ProviderConnectionGateLogic extends Logic<
     provider,
     error,
     context,
+    fallback = `Could not connect ${PROVIDER_LABELS[provider]} right now. Please try again.`,
   }: {
     provider: ConnectionProvider;
     error: unknown;
     context: string;
+    fallback?: string;
   }): string {
     const { message, shouldCapture } = formatProviderConnectionError(
       provider,
       error,
-      `Could not connect ${PROVIDER_LABELS[provider]} right now. Please try again.`,
+      fallback,
     );
     if (shouldCapture) {
       this.deps.bgModules.errorHandling.events.emitDetached({
@@ -357,99 +373,105 @@ export class ProviderConnectionGateLogic extends Logic<
     return message;
   }
 
-  openSubscriptionSignIn = async (
-    provider: AiRuntimeProvider,
-  ): Promise<void> => {
-    const ceremony = this.state.ceremonies[provider];
-    if (!ceremony?.verificationUrl) return;
+  openSubscriptionSignIn = (provider: AiRuntimeProvider): Promise<void> =>
+    Effect.runPromise(this.openSubscriptionSignInEffect(provider));
 
-    const attemptId = this.connectionAttemptId;
-    this.setState({ error: null });
-    const copyPromise =
-      ceremony.provider !== "claude" && ceremony.userCode
-        ? copyTextToClipboard(this.deps.services.clipboard, ceremony.userCode, {
-            allowPermissionPrompt: true,
-          })
-        : Promise.resolve();
-    const loginWindow = window.open("about:blank", "_blank");
-    if (!loginWindow) {
-      await copyPromise.catch(() => undefined);
-      if (attemptId !== this.connectionAttemptId) return;
-      this.setState({
-        error: "Allow pop-ups for Memex, then press Continue again.",
-      });
-      return;
-    }
-    loginWindow.opener = null;
-    try {
-      await copyPromise;
+  // The copy and the new tab start before the first wait, within the click.
+  private openSubscriptionSignInEffect(
+    provider: AiRuntimeProvider,
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const ceremony = this.state.ceremonies[provider];
+      const verificationUrl = ceremony?.verificationUrl;
+      if (!ceremony || !verificationUrl) return;
+
+      const attemptId = this.connectionAttemptId;
+      this.setState({ error: null });
+      const copying =
+        ceremony.provider !== "claude" && ceremony.userCode
+          ? copyTextToClipboard(
+              this.deps.services.clipboard,
+              ceremony.userCode,
+              { allowPermissionPrompt: true },
+            )
+          : Promise.resolve();
+      const loginWindow = window.open("about:blank", "_blank");
+      if (loginWindow) loginWindow.opener = null;
+      const isCopied = yield* Effect.tryPromise(() => copying).pipe(
+        Effect.isSuccess,
+      );
       if (attemptId !== this.connectionAttemptId) {
-        loginWindow.close();
+        loginWindow?.close();
         return;
       }
-      loginWindow.location.replace(ceremony.verificationUrl);
-      this.setState({ isSubscriptionSignInOpen: true });
-    } catch {
-      loginWindow.close();
-      if (attemptId !== this.connectionAttemptId) return;
+      if (loginWindow && isCopied) {
+        loginWindow.location.replace(verificationUrl);
+        this.setState({ isSubscriptionSignInOpen: true });
+        return;
+      }
+      loginWindow?.close();
       this.setState({
-        error:
-          "The code could not be copied automatically. Copy the code above, then try again.",
+        error: loginWindow
+          ? "The code could not be copied automatically. Copy the code above, then try again."
+          : "Allow pop-ups for Memex, then press Continue again.",
       });
-    }
-  };
+    });
+  }
 
   setAuthorizationCode = (authorizationCode: string): void => {
     this.setState({ authorizationCode });
   };
 
-  submitAuthorizationCode = async (): Promise<void> => {
-    const ceremony = this.state.ceremonies[this.state.selectedProvider];
-    const code = this.state.authorizationCode.trim();
-    if (
-      ceremony?.provider !== "claude" ||
-      ceremony.status !== "waiting_for_user" ||
-      !code ||
-      this.state.codeSubmissionState !== "idle"
-    ) {
-      return;
-    }
-    const attemptId = this.connectionAttemptId;
-    this.setState({ codeSubmissionState: "submitting", error: null });
-    try {
-      await this.deps.bgModules.aiExecutions.submitSubscriptionCode(
-        ceremony.id,
-        code,
-      );
-      if (attemptId !== this.connectionAttemptId) return;
-      this.setState({
-        authorizationCode: "",
-        codeSubmissionState: "submitted",
-      });
-    } catch (error) {
-      const formatted = formatProviderConnectionError(
-        this.state.selectedProvider,
-        error,
-        "Could not verify the authorization code right now. Check the code and try again.",
-      );
-      if (formatted.shouldCapture) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user sent the code, so its failure is reported also when the gate has closed.
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "provider-connection-gate:submit-authorization-code",
-            errorClass: "yellow",
-          },
-        });
+  submitAuthorizationCode = (): Promise<void> =>
+    Effect.runPromise(this.submitAuthorizationCodeEffect());
+
+  // The submitted code and its failure report also finish after the gate closes.
+  private submitAuthorizationCodeEffect(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const provider = this.state.selectedProvider;
+      const ceremony = this.state.ceremonies[provider];
+      const code = this.state.authorizationCode.trim();
+      if (
+        ceremony?.provider !== "claude" ||
+        ceremony.status !== "waiting_for_user" ||
+        !code ||
+        this.state.codeSubmissionState !== "idle"
+      ) {
+        return;
       }
-      if (attemptId !== this.connectionAttemptId) return;
-      this.setState({
-        codeSubmissionState: "idle",
-        error: formatted.message,
-      });
-    }
-  };
+      const attemptId = this.connectionAttemptId;
+      this.setState({ codeSubmissionState: "submitting", error: null });
+      yield* Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.aiExecutions.submitSubscriptionCode(
+            ceremony.id,
+            code,
+          ),
+        catch: (error) => error,
+      }).pipe(
+        Effect.match({
+          onSuccess: () => {
+            if (attemptId !== this.connectionAttemptId) return;
+            this.setState({
+              authorizationCode: "",
+              codeSubmissionState: "submitted",
+            });
+          },
+          onFailure: (error) => {
+            const message = this.reportConnectionError({
+              provider,
+              error,
+              context: "provider-connection-gate:submit-authorization-code",
+              fallback:
+                "Could not verify the authorization code right now. Check the code and try again.",
+            });
+            if (attemptId !== this.connectionAttemptId) return;
+            this.setState({ codeSubmissionState: "idle", error: message });
+          },
+        }),
+      );
+    });
+  }
 
   /**
    * The server owns an accepted sign-in, so a sign-in that starts after the
@@ -489,27 +511,22 @@ export class ProviderConnectionGateLogic extends Logic<
     ceremony: AiRuntimeSubscriptionCeremony;
     signal: AbortSignal;
   }): Effect.Effect<AiRuntimeSubscriptionCeremony | null, unknown> {
-    return Effect.tryPromise({
-      try: async () => {
-        let latestCeremony = ceremony;
-        const updates = this.deps.bgModules.aiExecutions.streamSubscription(
-          ceremony.id,
-          { timeoutMs: 0, signal },
-        );
-        for await (const update of updates) {
-          if (signal.aborted) break;
-          latestCeremony = update;
-          this.setState({
-            ceremonies: { ...this.state.ceremonies, [provider]: update },
-          });
-        }
-        return signal.aborted ? null : latestCeremony;
+    let latestCeremony = ceremony;
+    return consumeAsyncIterableEffect({
+      iterable: this.deps.bgModules.aiExecutions.streamSubscription(
+        ceremony.id,
+        { timeoutMs: 0, signal },
+      ),
+      signal,
+      onItem: (update) => {
+        latestCeremony = update;
+        this.setState({
+          ceremonies: { ...this.state.ceremonies, [provider]: update },
+        });
       },
-      catch: (error) => error,
     }).pipe(
-      // An aborted stream can end with an error, which is not a failure.
-      Effect.catch((error) =>
-        signal.aborted ? Effect.succeed(null) : Effect.fail(error),
+      Effect.map((outcome) =>
+        outcome === "completed" ? latestCeremony : null,
       ),
     );
   }

@@ -14,7 +14,6 @@ import type {
 import { isProviderRuntimeEnabled } from "@/features/core/utils/api-url";
 import { AiRuntimeConfigurationError } from "../utils/ai-runtime-configuration-error";
 import {
-  assertOk,
   assertOkEffect,
   readNdjsonStream,
   runAiRuntimeEffect,
@@ -52,6 +51,19 @@ function getAuthHeaders(
   }
 
   return { Authorization: `Bearer ${accessToken}` };
+}
+
+function jsonInit(
+  method: "POST" | "PUT",
+  body: unknown,
+  signal?: AbortSignal,
+): RequestInit {
+  return {
+    method,
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
 }
 
 export class AiRuntimeClientService implements AiRuntimeServiceInterface {
@@ -107,10 +119,10 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     });
   }
 
-  private jsonRequestEffect<T>(
+  private requestEffect(
     path: string,
     init: RequestInit,
-  ): Effect.Effect<T, unknown> {
+  ): Effect.Effect<Response, unknown> {
     return Effect.gen({ self: this }, function* () {
       const baseUrl = yield* Effect.try({
         try: () => this.getBaseUrl(),
@@ -121,28 +133,30 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
         init,
       );
       yield* assertOkEffect(response);
-      return yield* Effect.tryPromise({
-        try: () => response.json() as Promise<T>,
-        catch: (error) => error,
-      });
+      return response;
     });
   }
 
-  private fetchAuthorized(
-    input: RequestInfo | URL,
+  private jsonRequestEffect<T>(
+    path: string,
     init: RequestInit,
-  ): Promise<Response> {
-    return runAiRuntimeEffect(
-      this.fetchAuthorizedEffect(input, init),
-      init.signal ?? undefined,
+  ): Effect.Effect<T, unknown> {
+    return this.requestEffect(path, init).pipe(
+      Effect.flatMap((response) =>
+        Effect.tryPromise({
+          try: () => response.json() as Promise<T>,
+          catch: (error) => error,
+        }),
+      ),
     );
   }
 
-  private jsonRequest<T>(path: string, init: RequestInit): Promise<T> {
-    return runAiRuntimeEffect(
-      this.jsonRequestEffect<T>(path, init),
-      init.signal ?? undefined,
-    );
+  /** For a command whose answer has no body that the client needs. */
+  private commandEffect(
+    path: string,
+    init: RequestInit,
+  ): Effect.Effect<void, unknown> {
+    return Effect.asVoid(this.requestEffect(path, init));
   }
 
   private getBaseUrl(): string {
@@ -274,45 +288,43 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
   }
 
   /** Rediscovers the connection's models from its provider and stores them. */
-  async refreshConnectionModels(
+  refreshConnectionModels(
     connectionId: string,
     options: AiRuntimeClientOptions = {},
   ): Promise<AiRuntimeModel[]> {
-    const body = await this.jsonRequest<{ models?: AiRuntimeModel[] }>(
-      `/connections/${encodeURIComponent(connectionId)}/models/refresh`,
-      { method: "POST", signal: options.signal },
+    return runAiRuntimeEffect(
+      this.jsonRequestEffect<{ models?: AiRuntimeModel[] }>(
+        `/connections/${encodeURIComponent(connectionId)}/models/refresh`,
+        { method: "POST", signal: options.signal },
+      ).pipe(Effect.map((body) => body.models ?? [])),
+      options.signal,
     );
-    return body.models ?? [];
   }
 
-  async createApiKeyConnection(
+  createApiKeyConnection(
     input: CreateAiRuntimeApiKeyConnectionInput,
     options: AiRuntimeClientOptions = {},
   ): Promise<AiRuntimeConnection> {
-    const body = await this.jsonRequest<{
-      connection: AiRuntimeConnection;
-    }>("/connections/api-key", {
-      method: "POST",
-      signal: options.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    return body.connection;
+    return runAiRuntimeEffect(
+      this.jsonRequestEffect<{ connection: AiRuntimeConnection }>(
+        "/connections/api-key",
+        jsonInit("POST", input, options.signal),
+      ).pipe(Effect.map((body) => body.connection)),
+      options.signal,
+    );
   }
 
-  async startSubscription(
+  startSubscription(
     input: StartAiRuntimeSubscriptionInput,
     options: AiRuntimeClientOptions = {},
   ): Promise<AiRuntimeSubscriptionCeremony> {
-    const body = await this.jsonRequest<{
-      ceremony: AiRuntimeSubscriptionCeremony;
-    }>("/connections/subscription/start", {
-      method: "POST",
-      signal: options.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    return body.ceremony;
+    return runAiRuntimeEffect(
+      this.jsonRequestEffect<{ ceremony: AiRuntimeSubscriptionCeremony }>(
+        "/connections/subscription/start",
+        jsonInit("POST", input, options.signal),
+      ).pipe(Effect.map((body) => body.ceremony)),
+      options.signal,
+    );
   }
 
   getSubscriptionEffect(
@@ -373,47 +385,44 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     );
   }
 
-  async submitSubscriptionCode(
+  submitSubscriptionCode(
     ceremonyId: string,
     code: string,
     options: AiRuntimeClientOptions = {},
   ): Promise<void> {
-    await this.jsonRequest(
-      `/connections/subscription/${encodeURIComponent(ceremonyId)}/code`,
-      {
-        method: "POST",
-        signal: options.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
-      },
+    return runAiRuntimeEffect(
+      this.jsonRequestEffect(
+        `/connections/subscription/${encodeURIComponent(ceremonyId)}/code`,
+        jsonInit("POST", { code }, options.signal),
+      ).pipe(Effect.asVoid),
+      options.signal,
     );
   }
 
-  async cancelSubscription(ceremonyId: string): Promise<void> {
-    const response = await this.fetchAuthorized(
-      `${this.getBaseUrl()}/connections/subscription/${encodeURIComponent(
-        ceremonyId,
-      )}/cancel`,
-      { method: "POST" },
+  cancelSubscription(ceremonyId: string): Promise<void> {
+    return runAiRuntimeEffect(
+      this.commandEffect(
+        `/connections/subscription/${encodeURIComponent(ceremonyId)}/cancel`,
+        { method: "POST" },
+      ),
     );
-    await assertOk(response);
   }
 
-  async validateConnection(connectionId: string): Promise<AiRuntimeConnection> {
-    const body = await this.jsonRequest<{
-      connection: AiRuntimeConnection;
-    }>(`/connections/${encodeURIComponent(connectionId)}/validate`, {
-      method: "POST",
-    });
-    return body.connection;
+  validateConnection(connectionId: string): Promise<AiRuntimeConnection> {
+    return runAiRuntimeEffect(
+      this.jsonRequestEffect<{ connection: AiRuntimeConnection }>(
+        `/connections/${encodeURIComponent(connectionId)}/validate`,
+        { method: "POST" },
+      ).pipe(Effect.map((body) => body.connection)),
+    );
   }
 
-  async deleteConnection(connectionId: string): Promise<void> {
-    const response = await this.fetchAuthorized(
-      `${this.getBaseUrl()}/connections/${encodeURIComponent(connectionId)}`,
-      { method: "DELETE" },
+  deleteConnection(connectionId: string): Promise<void> {
+    return runAiRuntimeEffect(
+      this.commandEffect(`/connections/${encodeURIComponent(connectionId)}`, {
+        method: "DELETE",
+      }),
     );
-    await assertOk(response);
   }
 
   resolveTaskSelectionEffect(
@@ -449,34 +458,29 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     });
   }
 
-  async updateTaskPreference(
+  updateTaskPreference(
     taskKind: AiRuntimeTaskKind,
     input: UpdateAiRuntimeTaskPreferenceInput,
   ): Promise<AiRuntimeTaskPreference> {
-    const body = await this.jsonRequest<{
-      preference: AiRuntimeTaskPreference;
-    }>(`/preferences/${encodeURIComponent(taskKind)}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    return body.preference;
+    return runAiRuntimeEffect(
+      this.jsonRequestEffect<{ preference: AiRuntimeTaskPreference }>(
+        `/preferences/${encodeURIComponent(taskKind)}`,
+        jsonInit("PUT", input),
+      ).pipe(Effect.map((body) => body.preference)),
+    );
   }
 
-  async startExecution(
+  startExecution(
     request: AiExecutionStartRequest,
     options: AiRuntimeClientOptions = {},
   ): Promise<AiExecution> {
-    const body = await this.jsonRequest<{ execution: AiExecution }>(
-      "/executions",
-      {
-        method: "POST",
-        signal: options.signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
-      },
+    return runAiRuntimeEffect(
+      this.jsonRequestEffect<{ execution: AiExecution }>(
+        "/executions",
+        jsonInit("POST", request, options.signal),
+      ).pipe(Effect.map((body) => body.execution)),
+      options.signal,
     );
-    return body.execution;
   }
 
   getExecutionEffect(
@@ -535,46 +539,37 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     );
   }
 
-  async decideApproval(
+  decideApproval(
     executionId: string,
     approvalId: string,
     input: AiRuntimeApprovalDecisionInput,
   ): Promise<void> {
-    const response = await this.fetchAuthorized(
-      `${this.getBaseUrl()}/executions/${encodeURIComponent(
-        executionId,
-      )}/approvals/${encodeURIComponent(approvalId)}/decision`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      },
+    return runAiRuntimeEffect(
+      this.commandEffect(
+        `/executions/${encodeURIComponent(
+          executionId,
+        )}/approvals/${encodeURIComponent(approvalId)}/decision`,
+        jsonInit("POST", input),
+      ),
     );
-    await assertOk(response);
   }
 
-  async cancelExecution(executionId: string): Promise<void> {
-    const response = await this.fetchAuthorized(
-      `${this.getBaseUrl()}/executions/${encodeURIComponent(
-        executionId,
-      )}/cancel`,
-      { method: "POST" },
+  cancelExecution(executionId: string): Promise<void> {
+    return runAiRuntimeEffect(
+      this.commandEffect(
+        `/executions/${encodeURIComponent(executionId)}/cancel`,
+        { method: "POST" },
+      ),
     );
-    await assertOk(response);
   }
 
-  async steerExecution(executionId: string, text: string): Promise<void> {
-    const response = await this.fetchAuthorized(
-      `${this.getBaseUrl()}/executions/${encodeURIComponent(
-        executionId,
-      )}/steer`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      },
+  steerExecution(executionId: string, text: string): Promise<void> {
+    return runAiRuntimeEffect(
+      this.commandEffect(
+        `/executions/${encodeURIComponent(executionId)}/steer`,
+        jsonInit("POST", { text }),
+      ),
     );
-    await assertOk(response);
   }
 }
 

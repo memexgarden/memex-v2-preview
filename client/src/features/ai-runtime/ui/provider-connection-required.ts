@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { waitForAbort } from "@/features/core/utils/cache-read";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   hasConnectedAIProvider,
@@ -10,45 +13,47 @@ type AISubscriptionSetupGlobalLogic = Pick<
 > &
   Partial<Pick<ExtUIContextType["globalLogic"], "state" | "subscribe">>;
 
-async function waitForGlobalSettingsLoadStart(
+function waitForGlobalSettingsLoadStart(
   globalLogic: AISubscriptionSetupGlobalLogic,
-  signal?: AbortSignal,
-): Promise<void> {
+): Effect.Effect<void> {
   const settingsPlugin = globalLogic.plugins.settings;
-  if (
-    settingsPlugin.state.settingsLoadState !== "pristine" ||
-    globalLogic.state?.loadState !== "running" ||
-    typeof globalLogic.subscribe !== "function" ||
-    signal?.aborted
-  ) {
-    return;
-  }
-  await new Promise<void>((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
+  const isWaiting = () =>
+    settingsPlugin.state.settingsLoadState === "pristine" &&
+    globalLogic.state?.loadState === "running";
+  return Effect.callback<void>((resume) => {
+    if (!globalLogic.subscribe || !isWaiting()) {
+      resume(Effect.void);
+      return;
+    }
+    const check = () => {
+      if (isWaiting()) return;
+      stop();
+      resume(Effect.void);
+    };
+    const unsubscribeGlobal = globalLogic.subscribe(check);
+    const unsubscribeSettings = settingsPlugin.subscribe(check);
+    const stop = () => {
       unsubscribeGlobal();
       unsubscribeSettings();
-      signal?.removeEventListener("abort", finish);
-      resolve();
     };
-    const check = () => {
-      if (
-        settingsPlugin.state.settingsLoadState !== "pristine" ||
-        globalLogic.state?.loadState !== "running"
-      ) {
-        finish();
-      }
-    };
-    const unsubscribeGlobal = globalLogic.subscribe!(check);
-    const unsubscribeSettings =
-      typeof settingsPlugin.subscribe === "function"
-        ? settingsPlugin.subscribe(check)
-        : () => {};
-    signal?.addEventListener("abort", finish, { once: true });
-    check();
+    return Effect.sync(stop);
   });
+}
+
+/** Ends without a failure when the caller stops waiting. */
+function loadProviderConnections(
+  globalLogic: AISubscriptionSetupGlobalLogic,
+  signal: AbortSignal | undefined,
+): Effect.Effect<void, unknown> {
+  const load = waitForGlobalSettingsLoadStart(globalLogic).pipe(
+    Effect.andThen(
+      Effect.tryPromise({
+        try: () => globalLogic.plugins.settings.refreshDeferredSettings(),
+        catch: (error) => error,
+      }),
+    ),
+  );
+  return signal ? Effect.raceFirst(waitForAbort(signal), load) : load;
 }
 
 /**
@@ -58,85 +63,85 @@ async function waitForGlobalSettingsLoadStart(
  * refresh before deciding, and returns a structured result so callers can
  * render persistent inline errors and capture uncaptured failures.
  */
-export async function checkAISubscriptionSetupIfMissing(
+export function checkAISubscriptionSetupIfMissing(
   globalLogic: AISubscriptionSetupGlobalLogic,
   options?: {
     signal?: AbortSignal;
     emitErrorToast?: Pick<ExtUIContextType["events"], "emitDetached">;
   },
 ): Promise<AISubscriptionSetupCheckResult> {
-  const settingsPlugin = globalLogic.plugins.settings;
-  if (
-    settingsPlugin.state.settingsLoadState !== "success" ||
-    settingsPlugin.state.aiProviderConnectionsLoadState !== "success"
-  ) {
-    await waitForGlobalSettingsLoadStart(globalLogic, options?.signal);
-    if (options?.signal?.aborted) {
+  return runBoundaryEffect(checkSubscriptionSetupEffect(globalLogic, options));
+}
+
+function checkSubscriptionSetupEffect(
+  globalLogic: AISubscriptionSetupGlobalLogic,
+  options?: Parameters<typeof checkAISubscriptionSetupIfMissing>[1],
+): Effect.Effect<AISubscriptionSetupCheckResult, unknown> {
+  return Effect.gen(function* () {
+    const settingsPlugin = globalLogic.plugins.settings;
+    if (
+      settingsPlugin.state.settingsLoadState !== "success" ||
+      settingsPlugin.state.aiProviderConnectionsLoadState !== "success"
+    ) {
+      yield* loadProviderConnections(globalLogic, options?.signal);
+      if (options?.signal?.aborted) {
+        return {
+          status: "error",
+          message: "Could not check your AI connection.",
+          error: new Error("AI connection check aborted"),
+          alreadyCaptured: true,
+        };
+      }
+    }
+    const {
+      settingsLoadState,
+      settingsLoadError,
+      aiProviderConnectionsLoadState,
+      aiProviderConnectionsLoadError,
+      settings,
+    } = settingsPlugin.state;
+    if (
+      settingsLoadState !== "success" ||
+      aiProviderConnectionsLoadState !== "success"
+    ) {
+      const detail =
+        aiProviderConnectionsLoadError ??
+        settingsLoadError ??
+        globalLogic.state?.loadError ??
+        null;
+      const message = `Could not check your AI connection${
+        detail ? `: ${detail}` : "."
+      }`;
+      options?.emitErrorToast?.emitDetached({
+        type: "showError",
+        errorCategory: "red",
+        message,
+      });
       return {
         status: "error",
-        message: "Could not check your AI connection.",
-        error: new Error("AI connection check aborted"),
-        alreadyCaptured: true,
+        message,
+        error: new Error(
+          detail ??
+            `AI connection check incomplete (settingsLoadState=${settingsLoadState}, aiProviderConnectionsLoadState=${aiProviderConnectionsLoadState})`,
+        ),
+        // SettingsGlobalLogicPlugin reports aiProviderConnectionsLoadState === 'error'
+        // to the error system in captureSettingsRefreshError.
+        alreadyCaptured: aiProviderConnectionsLoadState === "error",
       };
     }
-    await settingsPlugin.refreshDeferredSettings();
-    if (options?.signal?.aborted) {
-      return {
-        status: "error",
-        message: "Could not check your AI connection.",
-        error: new Error("AI connection check aborted"),
-        alreadyCaptured: true,
-      };
+    if (hasConnectedAIProvider(settings?.aiChat.config.aiProviderConnections)) {
+      return { status: "connected" };
     }
-  }
-  const {
-    settingsLoadState,
-    settingsLoadError,
-    aiProviderConnectionsLoadState,
-    aiProviderConnectionsLoadError,
-    settings,
-  } = settingsPlugin.state;
-  if (
-    settingsLoadState !== "success" ||
-    aiProviderConnectionsLoadState !== "success"
-  ) {
-    const detail =
-      aiProviderConnectionsLoadError ??
-      settingsLoadError ??
-      globalLogic.state?.loadError ??
-      null;
-    const message = `Could not check your AI connection${
-      detail ? `: ${detail}` : "."
-    }`;
-    options?.emitErrorToast?.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message,
-    });
-    return {
-      status: "error",
-      message,
-      error: new Error(
-        detail ??
-          `AI connection check incomplete (settingsLoadState=${settingsLoadState}, aiProviderConnectionsLoadState=${aiProviderConnectionsLoadState})`,
-      ),
-      // SettingsGlobalLogicPlugin reports aiProviderConnectionsLoadState === 'error'
-      // to the error system in captureSettingsRefreshError.
-      alreadyCaptured: aiProviderConnectionsLoadState === "error",
-    };
-  }
-  if (hasConnectedAIProvider(settings?.aiChat.config.aiProviderConnections)) {
-    return { status: "connected" };
-  }
-  globalLogic.showFullScreenOverlay(
-    "ai-subscription-setup",
-    undefined,
-    "document-body",
-    false,
-    true,
-    true,
-  );
-  return { status: "setup-shown" };
+    globalLogic.showFullScreenOverlay(
+      "ai-subscription-setup",
+      undefined,
+      "document-body",
+      false,
+      true,
+      true,
+    );
+    return { status: "setup-shown" };
+  });
 }
 
 /**

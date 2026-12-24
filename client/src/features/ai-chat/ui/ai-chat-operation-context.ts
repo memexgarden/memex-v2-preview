@@ -110,7 +110,7 @@ export interface AIChatOperationContext {
   continueReadOnlyThreadInNewThread: (
     messageId: number,
     options?: Parameters<typeof sendMessage>[2],
-  ) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
   defaultChatModel: () => PromptTemplateModel | null;
   generateThreadId: () => string;
   getEditorCacheId: (id: string) => string;

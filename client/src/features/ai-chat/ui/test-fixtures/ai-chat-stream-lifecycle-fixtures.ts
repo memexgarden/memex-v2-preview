@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -242,6 +243,8 @@ export function makeExecutionEvent(
     | Extract<AiExecutionEventPayload, { type: "reasoning_delta" }>
     | Extract<AiExecutionEventPayload, { type: "message_delta" }>
     | Extract<AiExecutionEventPayload, { type: "message_completed" }>
+    | Extract<AiExecutionEventPayload, { type: "approval_decided" }>
+    | Extract<AiExecutionEventPayload, { type: "status" }>
     | Extract<AiExecutionEventPayload, { type: "error" }>
     | Extract<AiExecutionEventPayload, { type: "completed" }>,
 ): AiExecutionEvent {
@@ -346,8 +349,8 @@ class RecordingAIChatStorage extends AIChatStorage {
   override async resolveContentEntityId(id: string): Promise<string | null> {
     return id;
   }
-  override async getContentEntitiesByAnyIds(): Promise<ContentEntity[]> {
-    return [steveJobsDConferenceLocalhostYoutubeEntity];
+  override getContentEntitiesByAnyIds(): Effect.Effect<ContentEntity[]> {
+    return Effect.succeed([steveJobsDConferenceLocalhostYoutubeEntity]);
   }
   async callFunction(name: string): Promise<{ success: true }> {
     this.persistStateEntered.resolve();

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AgentRun,
   AgentRunApproval,
@@ -315,7 +316,7 @@ export interface AIChatStorageInterface {
   getContentEntitiesByAnyIds(
     userId: string,
     ids: string[],
-  ): Promise<ContentEntity[]>;
+  ): Effect.Effect<ContentEntity[]>;
   resolveContentEntityId(id: string): Promise<string | null>;
   getThreads(
     query: string,

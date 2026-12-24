@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { JSONContent } from "@tiptap/core";
 import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
@@ -6,7 +8,7 @@ import { extractPlainTextFromEditorNode } from "./chat-message-helpers";
 import type { QueuedFollowUpMessage } from "./ai-chat-logic-types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { setEditMode } from "./ai-chat-message-editing";
-import { sendMessage } from "./ai-chat-send-message";
+import { sendMessageEffect } from "./ai-chat-send-message";
 
 export type AIChatFollowUpQueueContext = Pick<
   AIChatOperationContext,
@@ -109,30 +111,22 @@ export function sendFollowUpWhileRunning(
     enqueueFollowUpMessage(ctx, messageId);
     return;
   }
-  void steerFollowUpDraft(ctx, messageId).catch((error) =>
+  // Queues the draft and sends it into the running reply at once. When the
+  // reply cannot take it, it stays queued.
+  const queuedMessageId = enqueueFollowUpMessage(ctx, messageId);
+  if (queuedMessageId == null) return;
+  void steerQueuedFollowUpMessage(ctx, queuedMessageId).catch((error) =>
     handleQueuedFollowUpSteeringError(ctx, error),
   );
 }
 
-/**
- * Queues the draft and sends it into the running reply at once. When the
- * reply cannot take it, it stays queued.
- */
-async function steerFollowUpDraft(
-  ctx: AIChatFollowUpQueueContext,
-  messageId: number,
-): Promise<void> {
-  const queuedMessageId = enqueueFollowUpMessage(ctx, messageId);
-  if (queuedMessageId == null) return;
-  await steerQueuedFollowUpMessage(ctx, queuedMessageId);
-}
-
-export async function steerNextQueuedFollowUpMessage(
+export function steerNextQueuedFollowUpMessage(
   ctx: AIChatFollowUpQueueContext,
 ): Promise<void> {
   const nextMessage = ctx.getState().queuedFollowUpMessages[0];
-  if (!nextMessage) return;
-  await steerQueuedFollowUpMessage(ctx, nextMessage.id);
+  return nextMessage
+    ? steerQueuedFollowUpMessage(ctx, nextMessage.id)
+    : Promise.resolve();
 }
 
 function reorderQueuedFollowUpMessage(
@@ -341,41 +335,52 @@ function recoverQueuedFollowUpEdit(
   }
 }
 
-export async function steerQueuedFollowUpMessage(
+/** The steering has no page signal: it finishes also after the chat closes. */
+export function steerQueuedFollowUpMessage(
   ctx: AIChatFollowUpQueueContext,
   messageId: string,
 ): Promise<void> {
-  const message = ctx
-    .getState()
-    .queuedFollowUpMessages.find(
-      (queuedMessage) => queuedMessage.id === messageId,
-    );
-  const runId = ctx.getState().run?.id;
-  if (
-    !message ||
-    !runId ||
-    !ctx.getState().isStreaming ||
-    ctx.getState().steeringQueuedFollowUpId != null ||
-    ctx.getState().editingQueuedFollowUpId === messageId
-  ) {
-    return;
-  }
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const message = ctx
+        .getState()
+        .queuedFollowUpMessages.find(
+          (queuedMessage) => queuedMessage.id === messageId,
+        );
+      const runId = ctx.getState().run?.id;
+      if (
+        !message ||
+        !runId ||
+        !ctx.getState().isStreaming ||
+        ctx.getState().steeringQueuedFollowUpId != null ||
+        ctx.getState().editingQueuedFollowUpId === messageId
+      ) {
+        return;
+      }
 
-  if (ctx.fields.activeProviderExecutionId !== runId) {
-    throw new Error(
-      "The active chat could not accept this message. It remains queued.",
-    );
-  }
-  // Like T3 Code, the message stays queued, with its actions disabled,
-  // until the running reply has taken it.
-  ctx.setState({ steeringQueuedFollowUpId: messageId });
-  try {
-    await ctx.deps.bgModules.aiExecutions.steerExecution(runId, message.prompt);
-  } finally {
-    ctx.setState({ steeringQueuedFollowUpId: null });
-  }
+      if (ctx.fields.activeProviderExecutionId !== runId) {
+        return yield* Effect.fail(
+          new Error(
+            "The active chat could not accept this message. It remains queued.",
+          ),
+        );
+      }
+      // Like T3 Code, the message stays queued, with its actions disabled,
+      // until the running reply has taken it.
+      ctx.setState({ steeringQueuedFollowUpId: messageId });
+      yield* Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.aiExecutions.steerExecution(runId, message.prompt),
+        catch: (error) => error,
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => ctx.setState({ steeringQueuedFollowUpId: null })),
+        ),
+      );
 
-  removeQueuedFollowUpMessage(ctx, messageId);
+      removeQueuedFollowUpMessage(ctx, messageId);
+    }),
+  );
 }
 
 export function handleQueuedFollowUpSteeringError(
@@ -398,7 +403,7 @@ export function handleQueuedFollowUpSteeringError(
   });
 }
 
-export async function sendNextQueuedFollowUpMessage(
+export function sendNextQueuedFollowUpMessage(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -436,7 +441,7 @@ export async function sendNextQueuedFollowUpMessage(
     draftMessage.llmMessage != null ||
     ctx.getState().isStreaming
   ) {
-    return;
+    return Promise.resolve();
   }
 
   if (ctx.getState().editingQueuedFollowUpId === nextMessage.id) {
@@ -445,17 +450,20 @@ export async function sendNextQueuedFollowUpMessage(
   ctx.setState({
     queuedFollowUpMessages: ctx.getState().queuedFollowUpMessages.slice(1),
   });
-  try {
-    await sendMessage(ctx, Number(draftMessage.id), {
+  return runBoundaryEffect(
+    sendMessageEffect(ctx, Number(draftMessage.id), {
       queuedContent: nextMessage.content,
-    });
-  } catch (error) {
-    ctx.setState({
-      queuedFollowUpMessages: [
-        nextMessage,
-        ...ctx.getState().queuedFollowUpMessages,
-      ],
-    });
-    throw error;
-  }
+    }).pipe(
+      Effect.tapCause(() =>
+        Effect.sync(() =>
+          ctx.setState({
+            queuedFollowUpMessages: [
+              nextMessage,
+              ...ctx.getState().queuedFollowUpMessages,
+            ],
+          }),
+        ),
+      ),
+    ),
+  );
 }

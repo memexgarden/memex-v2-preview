@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { STORED_REFERENCE_TOKEN_REGEX } from "@app/common/features/core/utils/ai/reference-tokens";
 import { marked } from "marked";
@@ -14,7 +15,7 @@ type EditorCopyReference = {
 
 type EditorCopyReferenceResolver = (
   attrs: Record<string, unknown>,
-) => EditorCopyReference | Promise<EditorCopyReference>;
+) => EditorCopyReference;
 
 /** A string is Markdown, as an assistant chat reply stores it. */
 type EditorCopyContent = string | JSONContent;
@@ -44,16 +45,16 @@ function escapeHtml(text: string): string {
   );
 }
 
-async function resolveMarkdownReferences(
+function resolveMarkdownReferences(
   markdown: string,
   resolveReference: EditorCopyReferenceResolver,
-): Promise<string> {
+): string {
   let result = "";
   let offset = 0;
   for (const match of markdown.matchAll(STORED_REFERENCE_TOKEN_REGEX)) {
     const index = match.index ?? 0;
     const contentId = match[1].trim();
-    const { label, url, markdownLabel } = await resolveReference({
+    const { label, url, markdownLabel } = resolveReference({
       contentId,
       label: contentId,
     });
@@ -100,7 +101,7 @@ function convertMarkdownToReferenceHtml(markdown: string): string {
   return doc.body.innerHTML;
 }
 
-async function parseAndProcessHtml(
+function parseAndProcessHtml(
   content: string,
   resolveReference: EditorCopyReferenceResolver,
   processor: (
@@ -108,12 +109,12 @@ async function parseAndProcessHtml(
     el: Element,
     reference: EditorCopyReference,
   ) => void,
-): Promise<Document> {
+): Document {
   const parser = new DOMParser();
   const doc = parser.parseFromString(content, "text/html");
   const mentionElements = doc.querySelectorAll(".memex-reference");
   for (const el of Array.from(mentionElements)) {
-    const reference = await resolveReference({
+    const reference = resolveReference({
       tagId: el.getAttribute("tagid") ?? el.getAttribute("data-tag-id"),
       contentId:
         el.getAttribute("contentid") ?? el.getAttribute("data-content-id"),
@@ -124,31 +125,19 @@ async function parseAndProcessHtml(
   return doc;
 }
 
-async function traverseJSONContent(
+function traverseJSONContent(
   content: JSONContent,
   resolveReference: EditorCopyReferenceResolver,
   handlers: {
     text: (text: string) => void;
     reference: (reference: EditorCopyReference) => void;
-    paragraph: (
-      content: () => Promise<void>,
-      isInsideList: boolean,
-    ) => Promise<void> | void;
-    list: (
-      items: { content: () => Promise<void> }[],
-      isOrdered: boolean,
-    ) => Promise<void> | void;
-    heading: (
-      level: number,
-      content: () => Promise<void>,
-    ) => Promise<void> | void;
-    other: (
-      node: JSONContent,
-      traverse: (node: JSONContent) => Promise<void>,
-    ) => Promise<void> | void;
+    paragraph: (content: () => void, isInsideList: boolean) => void;
+    list: (items: { content: () => void }[], isOrdered: boolean) => void;
+    heading: (level: number, content: () => void) => void;
+    other: (node: JSONContent, traverse: (node: JSONContent) => void) => void;
   },
 ) {
-  const traverse = async (node: JSONContent, isInsideList = false) => {
+  const traverse = (node: JSONContent, isInsideList = false) => {
     if (node.type === "text") {
       handlers.text(node.text || "");
     } else if (
@@ -157,12 +146,12 @@ async function traverseJSONContent(
       node.type === "memex-inline-reference" ||
       node.type === "memex-block-reference"
     ) {
-      handlers.reference(await resolveReference(node.attrs || {}));
+      handlers.reference(resolveReference(node.attrs || {}));
     } else if (node.type === "paragraph") {
-      await handlers.paragraph(async () => {
+      handlers.paragraph(() => {
         if (node.content) {
           for (const child of node.content) {
-            await traverse(child, isInsideList);
+            traverse(child, isInsideList);
           }
         }
       }, isInsideList);
@@ -170,78 +159,76 @@ async function traverseJSONContent(
       const isOrdered = node.type === "orderedList";
       if (node.content) {
         const items = node.content.map((item) => ({
-          content: async () => {
+          content: () => {
             if (item.content) {
               for (const child of item.content) {
-                await traverse(child, true);
+                traverse(child, true);
               }
             }
           },
         }));
-        await handlers.list(items, isOrdered);
+        handlers.list(items, isOrdered);
       }
     } else if (node.type === "heading") {
       const level =
         typeof node.attrs?.level === "number" ? node.attrs.level : 1;
-      await handlers.heading(level, async () => {
+      handlers.heading(level, () => {
         if (node.content) {
           for (const child of node.content) {
-            await traverse(child, false);
+            traverse(child, false);
           }
         }
       });
     } else {
-      await handlers.other(node, (nextNode) =>
-        traverse(nextNode, isInsideList),
-      );
+      handlers.other(node, (nextNode) => traverse(nextNode, isInsideList));
     }
   };
 
   for (const child of content.content ?? []) {
-    await traverse(child, false);
+    traverse(child, false);
   }
 }
 
-async function formatEditorContentToMarkdown(params: {
+function formatEditorContentToMarkdown(params: {
   content: EditorCopyContent;
   resolveReference: EditorCopyReferenceResolver;
-}): Promise<string> {
+}): string {
   const { content, resolveReference } = params;
   let markdown = "";
 
   if (typeof content === "string") {
-    markdown = await resolveMarkdownReferences(content, resolveReference);
+    markdown = resolveMarkdownReferences(content, resolveReference);
   } else {
-    await traverseJSONContent(content, resolveReference, {
+    traverseJSONContent(content, resolveReference, {
       text: (text) => {
         markdown += text;
       },
       reference: ({ label, url, markdownLabel }) => {
         markdown += url ? `[${markdownLabel}](${url})` : label;
       },
-      paragraph: async (traverse, isInsideList) => {
-        await traverse();
+      paragraph: (traverse, isInsideList) => {
+        traverse();
         markdown += isInsideList ? "\n" : "\n\n";
       },
-      list: async (items, isOrdered) => {
+      list: (items, isOrdered) => {
         for (const [index, item] of items.entries()) {
           markdown += isOrdered ? `${index + 1}. ` : "* ";
-          await item.content();
+          item.content();
           if (!markdown.endsWith("\n")) {
             markdown += "\n";
           }
         }
         markdown += "\n";
       },
-      heading: async (level, traverse) => {
+      heading: (level, traverse) => {
         markdown += `${"#".repeat(level)} `;
-        await traverse();
+        traverse();
         markdown += "\n\n";
       },
-      other: async (node, traverse) => {
+      other: (node, traverse) => {
         if (node.content) {
           for (const child of node.content) {
-            await traverse(child);
+            traverse(child);
           }
         }
       },
@@ -251,16 +238,16 @@ async function formatEditorContentToMarkdown(params: {
   return markdown.trim().replace(/\n{3,}/g, "\n\n");
 }
 
-async function formatEditorContentToHtml(params: {
+function formatEditorContentToHtml(params: {
   content: EditorCopyContent;
   resolveReference: EditorCopyReferenceResolver;
   options?: HtmlFormatOptions;
-}): Promise<string> {
+}): string {
   const { content, resolveReference, options } = params;
   let html = "";
 
   if (typeof content === "string") {
-    const doc = await parseAndProcessHtml(
+    const doc = parseAndProcessHtml(
       convertMarkdownToReferenceHtml(content),
       resolveReference,
       (doc, el, reference) => {
@@ -289,7 +276,7 @@ async function formatEditorContentToHtml(params: {
     );
     html = doc.body.innerHTML;
   } else {
-    await traverseJSONContent(content, resolveReference, {
+    traverseJSONContent(content, resolveReference, {
       text: (text) => {
         html += escapeHtml(text);
       },
@@ -310,30 +297,30 @@ async function formatEditorContentToHtml(params: {
           html += escapeHtml(label);
         }
       },
-      paragraph: async (traverse) => {
+      paragraph: (traverse) => {
         html += "<p>";
-        await traverse();
+        traverse();
         html += "</p>";
       },
-      list: async (items, isOrdered) => {
+      list: (items, isOrdered) => {
         const tag = isOrdered ? "ol" : "ul";
         html += `<${tag}>`;
         for (const item of items) {
           html += "<li>";
-          await item.content();
+          item.content();
           html += "</li>";
         }
         html += `</${tag}>`;
       },
-      heading: async (level, traverse) => {
+      heading: (level, traverse) => {
         html += `<h${level}>`;
-        await traverse();
+        traverse();
         html += `</h${level}>`;
       },
-      other: async (node, traverse) => {
+      other: (node, traverse) => {
         if (node.content) {
           for (const child of node.content) {
-            await traverse(child);
+            traverse(child);
           }
         }
       },
@@ -415,91 +402,67 @@ function isMobileShareSurface(windowObject: Window): boolean {
   return isMobileUserAgent || isTouchAppleTablet;
 }
 
-async function shareEditorCopyContent(params: {
+function shareEditorCopyContent(params: {
   source: string;
   text: string;
   title?: string;
-}): Promise<boolean> {
-  if (typeof window === "undefined" || !isMobileShareSurface(window)) {
-    return false;
-  }
+}): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    if (typeof window === "undefined" || !isMobileShareSurface(window)) {
+      return false;
+    }
 
-  // The chat view loads the flow with itself, so the share sheet still opens
-  // within the user's click.
-  const { requestShareFlow } = await lazyMobileShareFlow.load();
-  const result = await requestShareFlow({
-    source: params.source,
-    title: params.title,
-    text: params.text,
+    // The chat view loads the flow with itself, so the share sheet still opens
+    // within the user's click.
+    const { requestShareFlow } = yield* Effect.tryPromise({
+      try: () => lazyMobileShareFlow.load(),
+      catch: (error) => error,
+    });
+    const result = yield* Effect.tryPromise({
+      try: () => requestShareFlow(params),
+      catch: (error) => error,
+    });
+    if (result.status === "error") {
+      return yield* Effect.fail(
+        new Error(result.error ?? "Failed to open share sheet"),
+      );
+    }
+    return result.status !== "unsupported";
   });
-
-  if (result.status === "unsupported") {
-    return false;
-  }
-
-  if (result.status === "error") {
-    throw new Error(result.error ?? "Failed to open share sheet");
-  }
-
-  return true;
 }
 
-export async function copyEditorContent({
+export function copyEditorContentEffect({
   content,
   format,
   resolveReference,
   clipboardService,
-}: EditorCopyOptions): Promise<void> {
-  if (format === "markdown") {
-    const text = await formatEditorContentToMarkdown({
-      content,
-      resolveReference,
-    });
-    if (
-      await shareEditorCopyContent({
-        source: `editor-copy-${format}`,
-        text,
-        title: "Memex output",
-      })
-    ) {
-      return;
-    }
-    await clipboardService.copyText(text);
-    return;
-  }
-
-  if (format === "html") {
-    const html = await formatEditorContentToHtml({
-      content,
-      resolveReference,
-    });
-    if (
-      await shareEditorCopyContent({
-        source: `editor-copy-${format}`,
-        text: html,
-        title: "Memex output",
-      })
-    ) {
-      return;
-    }
-    await clipboardService.copyText(html);
-    return;
-  }
-
-  const html = await formatEditorContentToHtml({
-    content,
-    resolveReference,
-    options: { linkBracketedReferenceNumberOnly: true },
-  });
-  const text = convertHtmlToPlainText(html);
-  if (
-    await shareEditorCopyContent({
+}: EditorCopyOptions): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const isRichText = format !== "markdown" && format !== "html";
+    const formatted =
+      format === "markdown"
+        ? formatEditorContentToMarkdown({ content, resolveReference })
+        : formatEditorContentToHtml({
+            content,
+            resolveReference,
+            options: { linkBracketedReferenceNumberOnly: isRichText },
+          });
+    const text = isRichText ? convertHtmlToPlainText(formatted) : formatted;
+    const isShared = yield* shareEditorCopyContent({
       source: `editor-copy-${format}`,
       text,
       title: "Memex output",
-    })
-  ) {
-    return;
-  }
-  await clipboardService.copyRichContent({ html, plainText: text });
+    });
+    if (isShared) return;
+    yield* Effect.tryPromise({
+      try: () =>
+        isRichText
+          ? clipboardService.copyRichContent({
+              html: formatted,
+              plainText: text,
+            })
+          : clipboardService.copyText(text),
+      catch: (error) => error,
+    });
+  });
 }

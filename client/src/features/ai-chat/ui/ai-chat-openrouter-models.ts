@@ -287,7 +287,7 @@ export function loadSelectedModelMetadata(
   return runBoundaryEffect(readSelectedModelMetadata(ctx, additionalModelIds));
 }
 
-function readSelectedModelMetadata(
+export function readSelectedModelMetadata(
   ctx: SelectedModelMetadataContext,
   additionalModelIds: string[],
 ): Effect.Effect<void, unknown> {

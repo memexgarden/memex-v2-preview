@@ -1,205 +1,24 @@
-import { describe, expect, it, onTestFinished, vi } from "vitest";
-import {
-  AI_CHAT_AUTO_MODEL_ID,
-  type ChatMessageEntity,
-} from "@app/common/features/ai-chat/types";
-import type { CommonJson } from "@app/common/features/core/database/database-client-types";
-import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
+import { describe, expect, it, vi } from "vitest";
+import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
 import { createStoredReferenceToken } from "@app/common/features/core/utils/ai/reference-tokens";
-import { SETTINGS_CONFIG } from "@app/common/features/users/types";
-import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
-import { createEditorVoiceInputs } from "@/features/app-runtime/ui/create-editor-voice-inputs";
-import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
-import { buildReferenceRuntime } from "@/features/editor/utils/reference-utils";
+import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
-  createServerStorage,
-  holdCloudCalls,
-  setupSharedReadApp,
-} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { AIChatLogic } from "./ai-chat-logic";
+  OTHER_MODEL,
+  setupChatAccounts,
+} from "./test-fixtures/ai-chat-accounts-app";
 import {
-  buildPersistedSteveJobsThread,
-  buildProviderRuntimeSettings,
-  PROVIDER_CONNECTION,
   PROVIDER_CONNECTION_ID,
-  PROVIDER_MODEL,
   PROVIDER_MODEL_ID,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import { steveJobsDConferenceLocalhostUserMessage } from "./test-fixtures/steve-jobs-d-conference-localhost-copy";
 
-const OTHER_MODEL: AiRuntimeModel = {
-  ...PROVIDER_MODEL,
-  id: "gpt-6.1-terra-mini",
-  name: "gpt-6.1-terra-mini",
-  isDefault: false,
-};
 const THREAD_READ = "get_accessible_chat_thread_with_references";
 const CITATION_READ = "get_content_entities";
 const CATALOG_READ = "list_available_openrouter_models";
 
-function buildReply(threadId: string, text: string): ChatMessageEntity {
-  const reply = buildPersistedSteveJobsThread().messages[1];
-  return {
-    ...reply,
-    id: `${threadId}:assistant:2`,
-    content: { ...reply.content, parts: [{ type: "text", text }] },
-  };
-}
-
-function buildThread(userId: string, replyText: string) {
-  const id = crypto.randomUUID();
-  const thread = buildPersistedSteveJobsThread();
-  return {
-    ...thread,
-    id,
-    user_id: userId,
-    agent_state: { ...thread.agent_state, revision: 0 },
-    messages: [buildReply(id, replyText)],
-  };
-}
-
-const toCommonJson = (value: unknown): CommonJson =>
-  JSON.parse(JSON.stringify(value));
-
-/** The provider runtime server. A test can hold its next answer to a path. */
-function createProviderServer() {
-  const requests: string[] = [];
-  const gates = new Map<string, { reach: () => void; open: Promise<void> }>();
-  const answers: Record<string, unknown> = {
-    connections: { connections: [PROVIDER_CONNECTION] },
-    models: { models: [PROVIDER_MODEL, OTHER_MODEL] },
-    refresh: { models: [PROVIDER_MODEL, OTHER_MODEL] },
-    selection: {
-      selection: {
-        connection: PROVIDER_CONNECTION,
-        modelId: PROVIDER_MODEL_ID,
-      },
-    },
-  };
-  const service = new AiRuntimeClientService({
-    baseUrl: "http://127.0.0.1:18084",
-    getAccessToken: async () => "test-access-token",
-    fetch: async (input) => {
-      const url = new URL(input instanceof Request ? input.url : input);
-      const path = url.pathname.split("/").at(-1)!;
-      requests.push(path);
-      const gate = gates.get(path);
-      gates.delete(path);
-      gate?.reach();
-      await gate?.open;
-      return Response.json(answers[path] ?? {});
-    },
-  });
-  const holdNext = (path: string) => {
-    const reached = Promise.withResolvers<void>();
-    const open = Promise.withResolvers<void>();
-    gates.set(path, { reach: reached.resolve, open: open.promise });
-    onTestFinished(() => open.resolve());
-    return { reached: reached.promise, release: open.resolve };
-  };
-  return { service, requests, holdNext };
-}
-
-/**
- * Two accounts on the real background modules and the in-process database.
- * The threads are saved before the chat opens.
- */
-async function setupAccounts() {
-  const app = await setupSharedReadApp();
-  vi.stubGlobal("requestAnimationFrame", window.requestAnimationFrame);
-  vi.stubGlobal("cancelAnimationFrame", window.cancelAnimationFrame);
-  const { sql, globalLogic, bgModules, modules } = app;
-  const { aiChat } = createServerStorage();
-  const server = createProviderServer();
-  const { auth } = app.services;
-  const { getCurrentUser, getCurrentSession } = auth;
-  app.services.aiRuntime = server.service;
-  await sql.query(
-    "insert into public.openrouter_models(id,provider,name,supports_tools) values ('openai/gpt-4o','openai','GPT-4o',true) on conflict (id) do nothing",
-  );
-  await bgModules.settings.updateSettings(
-    buildProviderRuntimeSettings(structuredClone(SETTINGS_CONFIG)),
-  );
-
-  const saveThread = async (
-    owner = app.first,
-    replyText = "Steve Jobs opens the interview.",
-  ) => {
-    const { messages, ...thread } = buildThread(owner.user.id, replyText);
-    const chat = { userId: owner.user.id, threadId: thread.id };
-    await aiChat.persistThreadState({
-      ...chat,
-      metadata: toCommonJson(thread),
-      expectedRevision: 0,
-      createdAt: new Date().toISOString(),
-      idempotencyKey: crypto.randomUUID(),
-    });
-    await aiChat.persistThreadMessages({
-      ...chat,
-      messages: toCommonJson(messages),
-    });
-    return thread.id;
-  };
-  const signIn = async (session: typeof app.first) => {
-    Object.assign(auth, { getCurrentUser, getCurrentSession });
-    await app.switchTo(session);
-    await vi.waitFor(() =>
-      expect(globalLogic.state.user?.id).toBe(session.user.id),
-    );
-  };
-  auth.signOut = async () => {
-    auth.getCurrentUser = async () => null;
-    auth.getCurrentSession = async () => null;
-    // The auth service tells its listeners that the session ended.
-    await app.switchTo(app.first);
-  };
-  const signOut = async () => {
-    await bgModules.auth.signOut();
-    globalLogic.clearWebsiteAuthentication();
-  };
-  const storedChatConfig = async (userId: string) => {
-    const { rows } = await sql.query<{
-      config: Partial<typeof SETTINGS_CONFIG.aiChat.config> | null;
-    }>(
-      "select settings -> $2 as config from public.user_profiles where id = $1",
-      [userId, SETTINGS_CONFIG.aiChat.id],
-    );
-    return rows[0].config;
-  };
-  const openChat = async (options?: { signedOut?: boolean }) => {
-    await modules.auth.initialize();
-    await globalLogic.refreshGlobalState();
-    if (options?.signedOut) await signOut();
-    const logic = new AIChatLogic({
-      services: app.uiServices,
-      bgModules,
-      globalLogic,
-      createVoiceInputs: createEditorVoiceInputs,
-      initialInputs: {
-        events: globalLogic.events,
-        uiCapabilities: createAppUICapabilities(),
-        buildReferenceRuntime,
-        displayContext: "dashboard",
-        hasUser: !options?.signedOut,
-        hasAuthSession: !options?.signedOut,
-      },
-    });
-    await logic.initialize();
-    onTestFinished(() => logic.cleanup());
-    return logic;
-  };
-  return {
-    ...app,
-    server,
-    saveThread,
-    signIn,
-    signOut,
-    storedChatConfig,
-    openChat,
-  };
-}
-
-async function storedModelIds(app: Awaited<ReturnType<typeof setupAccounts>>) {
+async function storedModelIds(
+  app: Awaited<ReturnType<typeof setupChatAccounts>>,
+) {
   const config = await app.storedChatConfig(app.first.user.id);
   return config?.providerRuntime?.connections[
     PROVIDER_CONNECTION_ID
@@ -214,7 +33,7 @@ describe(
   () => {
     it("looks up no citations of a thread that is not open any more", async () => {
       const { openChat, first, holdNext, paths, saveThread } =
-        await setupAccounts();
+        await setupChatAccounts();
       const cited = await saveThread(
         first,
         createStoredReferenceToken(crypto.randomUUID()),
@@ -238,7 +57,7 @@ describe(
     });
 
     it("keeps the new chat when the thread read before it ends late", async () => {
-      const { openChat, holdNext, saveThread } = await setupAccounts();
+      const { openChat, holdNext, saveThread } = await setupChatAccounts();
       const threadId = await saveThread();
       const logic = await openChat();
       const read = holdNext(THREAD_READ);
@@ -253,7 +72,7 @@ describe(
     });
 
     it("shows no links that arrive after the thread changed or the menu closed", async () => {
-      const { openChat, cloud, saveThread } = await setupAccounts();
+      const { openChat, cloud, saveThread } = await setupChatAccounts();
       const links = holdCloudCalls(cloud, "list-shared-library-entry-links");
       const threadId = await saveThread();
       const logic = await openChat();
@@ -277,7 +96,7 @@ describe(
     });
 
     it("discovers no models when the thread changes during the account read", async () => {
-      const { openChat, server } = await setupAccounts();
+      const { openChat, server } = await setupChatAccounts();
       const logic = await openChat();
       const accounts = server.holdNext("connections");
       const refreshing =
@@ -292,7 +111,7 @@ describe(
     });
 
     it("gives the new chat no provider account from a send in the chat before it", async () => {
-      const { openChat, globalLogic, server } = await setupAccounts();
+      const { openChat, globalLogic, server } = await setupChatAccounts();
       const logic = await openChat();
       // The event chooses an account without a model. Its draft is empty, so
       // it sends nothing.
@@ -322,7 +141,7 @@ describe(
   { timeout: 30_000 },
   () => {
     it("keeps the chosen model when the default model arrives late", async () => {
-      const { openChat, server } = await setupAccounts();
+      const { openChat, server } = await setupChatAccounts();
       const logic = await openChat();
       await logic.modelSelection.refreshSelectedModelMetadata("codex");
       // Without a chosen model, the chat asks the server for the default.
@@ -342,7 +161,7 @@ describe(
     });
 
     it("saves the chosen model when the chat closes at once", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const logic = await app.openChat();
       await logic.modelSelection.refreshSelectedModelMetadata("codex");
       const chosen = `provider-runtime:codex:${OTHER_MODEL.id}`;
@@ -364,7 +183,7 @@ describe(
   { timeout: 30_000 },
   () => {
     it("reads the thread again for the next account", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const threadId = await app.saveThread(app.second);
       const logic = await app.openChat();
       const read = app.holdNext(THREAD_READ);
@@ -380,7 +199,7 @@ describe(
     });
 
     it("reads the thread again when the next account signs in after a sign-out", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const threadId = await app.saveThread(app.second);
       const logic = await app.openChat();
       const read = app.holdNext(THREAD_READ);
@@ -399,7 +218,7 @@ describe(
     });
 
     it("follows the account that signs in after the chat opened", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const threadId = await app.saveThread(app.second);
       const logic = await app.openChat({ signedOut: true });
       await app.signIn(app.first);
@@ -416,7 +235,7 @@ describe(
     });
 
     it("continues a thread read when the first sign-in ends during it", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const threadId = await app.saveThread();
       const logic = await app.openChat({ signedOut: true });
       // The server already has the session, and the page learns of it later.
@@ -436,7 +255,7 @@ describe(
     });
 
     it("shows no catalog of the account that signed out", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const logic = await app.openChat();
       const catalog = app.holdNext(CATALOG_READ);
       await logic.modelSelection.refreshSelectedModelMetadata("openrouter");
@@ -451,7 +270,7 @@ describe(
     });
 
     it("reads no catalog after a refresh that the account before it started", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const refresh = holdCloudCalls(app.cloud, "refresh-openrouter-models");
       const logic = await app.openChat();
       await logic.modelSelection.refreshSelectedModelMetadata("openrouter");
@@ -466,7 +285,7 @@ describe(
     });
 
     it("saves no models of the account that signed out", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const logic = await app.openChat();
       const models = app.server.holdNext("refresh");
       const refreshing =
@@ -480,7 +299,7 @@ describe(
     });
 
     it("saves the discovered models while the account stays", async () => {
-      const app = await setupAccounts();
+      const app = await setupChatAccounts();
       const logic = await app.openChat();
       await logic.modelSelection.refreshSelectedModelMetadata("codex");
 
