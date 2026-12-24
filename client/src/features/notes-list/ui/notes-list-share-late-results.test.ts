@@ -439,7 +439,9 @@ it("asks for a name after a failed name read, and reports the read one time", as
   names.fail(new Error("Connection closed"));
 
   await expect.poll(() => app.view.state.isShareDisplayNameGateOpen).toBe(true);
-  expect(app.reports()).toEqual(["global-ui-state:current-user-profile"]);
+  await expect
+    .poll(app.reports)
+    .toEqual(["global-ui-state:current-user-profile"]);
   expect(app.view.state.shareState).toBe("idle");
   expect(links.calls).toEqual([]);
 }, 30_000);

@@ -271,6 +271,8 @@ it("does not report the page of the next account as saved", async () => {
 });
 
 const TAG_LINKS = "user_content_entity_tags";
+/** A tag write reads the tag first and then writes its link. */
+const TAG_WRITE = ["user_tags", TAG_LINKS];
 
 /** A saved post whose save notification has an open tag picker. */
 async function setupFeedSave(options?: { signedOut: boolean }) {
@@ -296,6 +298,10 @@ async function setupFeedSave(options?: { signedOut: boolean }) {
   return {
     ...app,
     tags,
+    tagWrites: () => app.paths.filter((path) => TAG_WRITE.includes(path)),
+    /** Every answer that was on its way to the page arrived before this one. */
+    waitForAnswers: () =>
+      app.bgModules.pageInteractions.getContentEntities({ contentIds: [page] }),
     shownTags: () => {
       const entity = globalLogic.state.contentEntities[page];
       return entity && "tag_ids" in entity ? (entity.tag_ids ?? []) : [];
@@ -325,14 +331,16 @@ it("shows a tag that was stored during a close", async () => {
   await write.reached;
 
   await app.close();
-  write.release();
-  // The write reads the saved post again, and this read ends after it.
-  await expect
-    .poll(() => app.paths.at(-1))
-    .toBe("get_accessible_content_entity_tags");
-  await app.modules.pageInteractions.getContentEntities({
-    contentIds: [app.page],
+  const stored = new Promise<void>((resolve) => {
+    app.modules.pageInteractions.events.listen((event) => {
+      if (event.type === "entityUpdated" && event.entity.id === app.page) {
+        resolve();
+      }
+    });
   });
+  write.release();
+  await stored;
+  await app.waitForAnswers();
   await app.open();
 
   await expect.poll(app.shownTags).toEqual([app.tags[0].id]);
@@ -350,10 +358,12 @@ it("does not store a waiting tag for the next account", async () => {
   write.fail(new Error("Server unavailable"));
 
   await expect.poll(app.reports).toEqual(["feed-save-tag"]);
-  expect(app.paths).toEqual([]);
+  await app.waitForAnswers();
+  expect(app.tagWrites()).toEqual([]);
   expect(app.messages).toEqual([]);
   app.globalLogic.selectSaveNotificationTag(app.tags[1]);
-  expect(app.paths).toEqual([]);
+  await app.waitForAnswers();
+  expect(app.tagWrites()).toEqual([]);
 });
 
 const image = { imageId: "image-1", base64String: "aW1hZ2U=" };

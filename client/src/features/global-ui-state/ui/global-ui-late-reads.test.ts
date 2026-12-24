@@ -128,13 +128,15 @@ it("reports a failed load after a changed session one time", async () => {
     app.capturedErrors.flatMap((event) =>
       event.type === "captureError" ? [event.options?.context] : [],
     );
-  await expect.poll(reports).toContain("global-ui-state:auth-change");
+  // Separate requests fail here, so their reports have no fixed order.
+  await expect
+    .poll(() => reports().sort())
+    .toEqual([
+      "global-ui-state:auth-change",
+      "global-ui-state:boot-bundle",
+      "refresh-user-settings-ai-provider-connections",
+    ]);
   expect(app.globalLogic.state.loadState).toBe("error");
-  expect(reports()).toEqual([
-    "global-ui-state:boot-bundle",
-    "refresh-user-settings-ai-provider-connections",
-    "global-ui-state:auth-change",
-  ]);
 });
 
 it("keeps a theme that the person chooses during a read of the stored one", async () => {
