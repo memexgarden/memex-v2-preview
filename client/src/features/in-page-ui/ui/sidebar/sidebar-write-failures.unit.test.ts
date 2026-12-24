@@ -7,7 +7,9 @@ import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabili
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import {
   holdCloudCalls,
+  readStoredItems,
   setupSharedReadApp,
+  storeSavedPdf,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode-storage";
 import { SidebarLogic } from "./sidebar-logic";
@@ -209,20 +211,23 @@ describe("SidebarLogic writes that fail", () => {
 
   it("saves the page also when the sidebar closes during the save", async () => {
     const app = await setup();
-    const saves = holdCloudCalls<{ data: object }>(
+    const saves = holdCloudCalls<{ data: { url: string } }>(
       app.cloud,
       "save-content-entity",
     );
-    openUnsavedPdf(app.globalLogic);
+    const pdf = openUnsavedPdf(app.globalLogic);
 
     const handled = app.globalLogic.events.emit(SAVE_PAGE);
     const { input, reply } = await saves.next();
     await app.logic.cleanup();
-    const entity = { ...input.data, id: crypto.randomUUID() };
-    reply.resolve({ entity, entities: [entity], isNew: true });
+    const saved = await storeSavedPdf(app.firstUser.id, input.data);
+    reply.resolve(saved);
     await handled;
 
-    expect(app.globalLogic.state.currentContentEntity).toBe(entity.id);
+    expect(await readStoredItems(app, app.firstUser.id)).toEqual([
+      { id: saved.entity.id, type: "pdf", url: pdf.url },
+    ]);
+    expect(app.globalLogic.state.currentContentEntity).toBe(saved.entity.id);
     expect(app.capturedContexts()).toEqual([]);
   }, 30_000);
 
