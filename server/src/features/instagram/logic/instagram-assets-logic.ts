@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import { getInstagramMediaAssetPath } from "../handlers/fetch-instagram-assets";
 import type {
@@ -24,66 +26,27 @@ export class InstagramAssetsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  private async uploadRemoteInstagramAsset(params: {
-    sourceUrl: string;
-    assetPath: string;
-  }): Promise<{ bytes: Uint8Array; contentType: string }> {
-    const asset = await this.deps.services.instagram.fetchRemoteAsset(
-      params.sourceUrl,
-    );
-    await this.deps.storage.instagram.uploadImageAsset({
-      assetPath: params.assetPath,
-      bytes: asset.bytes,
-      contentType: asset.contentType,
-    });
-
-    return asset;
-  }
-
-  async persistInstagramImages(
+  /** Gives the errors of the images that it could not store. */
+  persistInstagramImages(
     params: InstagramMediaPersistenceInput,
-  ): Promise<string[]> {
-    const errors: string[] = [];
-
-    await Promise.all(
-      params.media.map(async (entry) => {
-        const images =
-          entry.type === "video"
-            ? entry.thumbnail
-              ? [entry.thumbnail]
-              : []
-            : entry.type === "image" || entry.type === "avatar"
-              ? [entry]
-              : [];
-
-        await Promise.all(
-          images.map(async (image) => {
-            if (!image.asset_id?.trim() || !image.original_url?.trim()) {
-              return;
-            }
-
-            const assetPath =
-              params.contentType === "instagramProfile"
-                ? image.asset_id
-                : getInstagramMediaAssetPath(image.asset_id);
-            const assetExists =
-              await this.deps.hasStoredImageAssetPath(assetPath);
-
-            if (assetExists) {
-              return;
-            }
-
-            try {
-              await this.uploadRemoteInstagramAsset({
-                sourceUrl: image.original_url,
-                assetPath,
-              });
-            } catch (error) {
-              errors.push(
-                `Failed to upload Instagram image ${image.asset_id}: ${
-                  error instanceof Error ? error.message : String(error)
-                }`,
-              );
+  ): Effect.Effect<string[]> {
+    const images = params.media.flatMap((entry) => {
+      if (entry.type === "video") return entry.thumbnail ?? [];
+      return entry.type === "image" || entry.type === "avatar" ? entry : [];
+    });
+    return Effect.forEach(
+      images,
+      (image): Effect.Effect<string[]> => {
+        const { asset_id: assetId, original_url: sourceUrl } = image;
+        if (!assetId?.trim() || !sourceUrl?.trim()) return Effect.succeed([]);
+        const assetPath =
+          params.contentType === "instagramProfile"
+            ? assetId
+            : getInstagramMediaAssetPath(assetId);
+        return this.storeImage(sourceUrl, assetPath).pipe(
+          Effect.as([]),
+          Effect.catch((error) =>
+            Effect.sync(() => {
               reportAsyncEnrichmentIssue({
                 backendSentry: this.deps.services.backendSentry,
                 error,
@@ -91,16 +54,40 @@ export class InstagramAssetsLogic extends Logic<
                 stage: "upload-image",
                 entityId: params.entityId,
                 userId: params.callerId,
-                extras: {
-                  assetId: image.asset_id,
-                },
+                extras: { assetId },
               });
-            }
-          }),
+              return [
+                `Failed to upload Instagram image ${assetId}: ${
+                  error instanceof Error ? error.message : String(error)
+                }`,
+              ];
+            }),
+          ),
         );
-      }),
-    );
+      },
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((errors) => errors.flat()));
+  }
 
-    return errors;
+  private storeImage(
+    sourceUrl: string,
+    assetPath: string,
+  ): Effect.Effect<void, unknown> {
+    const { hasStoredImageAssetPath, services, storage } = this.deps;
+    return Effect.gen(function* () {
+      if (yield* attempt(() => hasStoredImageAssetPath(assetPath))) return;
+      const { bytes, contentType } = yield* attempt(async () =>
+        services.instagram.fetchRemoteAsset(sourceUrl),
+      );
+      yield* Effect.uninterruptible(
+        attempt(async () =>
+          storage.instagram.uploadImageAsset({
+            assetPath,
+            bytes,
+            contentType,
+          }),
+        ),
+      );
+    });
   }
 }

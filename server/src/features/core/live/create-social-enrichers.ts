@@ -110,9 +110,7 @@ export function createInstagramEnrichmentLogic({
     persistInstagramImages: (params) =>
       instagramAssets.persistInstagramImages(params),
     analyzeRemoteImage: (sourceUrl) =>
-      runBoundaryEffect(
-        imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
-      ),
+      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
     hasUsageBalanceToStartStep: (userId, requiredUsageMicros) =>
       hasUsageBalanceToStartStep(storage, userId, requiredUsageMicros),
     insufficientCreditsMessage: PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,

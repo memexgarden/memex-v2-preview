@@ -6,6 +6,7 @@ import { enrichSubredditContent } from "~/features/reddit/handlers/enrich-subred
 import { EnrichYoutubeContentLogic } from "~/features/youtube/logic/enrich-youtube-content-logic";
 import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
 import { uploadRemoteImageWithRailwayFallback } from "~/features/content-enrichment/utils/remote-image-storage";
+import { runEnrichment } from "~/features/core/utils/deferred-enrichment";
 import { splitFunctionDeps } from "./workflows-helpers";
 import type { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import type {
@@ -138,11 +139,14 @@ export function createContentEnrichmentWorkflow({
         deps.userId,
       ),
     enrichInstagramContent: (payload, deps) =>
-      instagramEnrichment.enrichInstagramContent(payload, {
-        userId: deps.userId,
-        saveContent: (input) =>
-          deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
-      }),
+      runEnrichment(
+        instagramEnrichment.enrichInstagramContent(payload, {
+          userId: deps.userId,
+          saveContent: (input) =>
+            deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
+        }),
+        payload,
+      ),
     enrichRedditContent,
     enrichSubredditContent,
   };
