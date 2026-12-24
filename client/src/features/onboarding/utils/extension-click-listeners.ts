@@ -9,13 +9,18 @@ import { openFromExtensionAction } from "./extension-action-navigation";
 export function listenForExtensionClicks({
   onboardingUrl,
   webExtAPIs,
+  wakeEvents,
   contentScriptRpcClient,
   auth,
-}: Pick<BackgroundModuleDeps, "webExtAPIs" | "contentScriptRpcClient"> &
+}: Pick<
+  BackgroundModuleDeps,
+  "webExtAPIs" | "wakeEvents" | "contentScriptRpcClient"
+> &
   Pick<BackgroundModuleDeps["services"], "auth"> & {
     onboardingUrl: string;
   }): () => void {
-  const actionClicked = webExtAPIs.action.onClicked;
+  const actionClicked =
+    wakeEvents?.actionClicked ?? webExtAPIs.action.onClicked;
   const onActionClicked = (tab: chrome.tabs.Tab) =>
     openFromExtensionAction({
       tab,
@@ -28,7 +33,8 @@ export function listenForExtensionClicks({
 
   createSelectionContextMenus(webExtAPIs.contextMenus);
 
-  const contextMenuClicked = webExtAPIs.contextMenus.onClicked;
+  const contextMenuClicked =
+    wakeEvents?.contextMenuClicked ?? webExtAPIs.contextMenus.onClicked;
   const onContextMenuClicked = (
     info: chrome.contextMenus.OnClickData,
     tab?: chrome.tabs.Tab,

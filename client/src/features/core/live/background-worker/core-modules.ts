@@ -139,7 +139,7 @@ export function setupCoreBackgroundModules(
       const [{ KindleImportBackgroundLogic }, kindleImportServices] =
         await Promise.all([
           import("@/features/kindle-import/logic/kindle-import-background-logic"),
-          createKindleImportServices(deps.webExtAPIs),
+          createKindleImportServices(deps),
         ]);
       return new KindleImportBackgroundLogic({
         ...deps,

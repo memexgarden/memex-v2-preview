@@ -42,8 +42,10 @@ import {
   setExtensionCommandBridgeErrorHandling,
   setupExtensionCommandBridgeOriginCheck,
 } from "@/features/web-extension-api/utils/command-bridge";
+import { holdWakeEvents } from "@/features/web-extension-api/utils/wake-event";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
+const wakeEvents = holdWakeEvents(chrome);
 
 function formatRpcErrorContext(params: {
   prefix: string;
@@ -163,6 +165,7 @@ async function main() {
 
     const modules = setupBackgroundModules({
       webExtAPIs: chrome,
+      wakeEvents,
       offscreenDocuments,
       services,
       storage,
