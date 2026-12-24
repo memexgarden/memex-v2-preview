@@ -1,3 +1,4 @@
+import type { Effect, Scope } from "effect";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -62,13 +63,29 @@ export function expectLog(
   );
 }
 
-export function registerRunner(name: string, overrides: RunnerOverrides = {}) {
-  const factory: BackgroundWorkerRunnerFactory = async () => ({
-    start: async () => {},
-    run: async () => ({}),
-    ...overrides,
-  });
+export function registerRunner(
+  name: string,
+  overrides: RunnerOverrides = {},
+  beforeCreate?: () => Promise<void>,
+) {
+  const factory: BackgroundWorkerRunnerFactory = async () => {
+    await beforeCreate?.();
+    return {
+      start: async () => {},
+      run: async () => ({}),
+      ...overrides,
+    };
+  };
   factories.set(name, factory);
+}
+
+/** Lets a test hold work at one point, and learn that the work got there. */
+export function createGate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open: () => open(), opened };
 }
 
 function getOrigin(server: http.Server) {
@@ -78,7 +95,7 @@ function getOrigin(server: http.Server) {
 export async function startRuntime(
   enabledRunnerNames: string[] = [],
   options: {
-    waitForPredecessor?: (signal: AbortSignal) => Promise<void>;
+    waitForPredecessor?: Effect.Effect<void, unknown, Scope.Scope>;
   } = {},
 ) {
   vi.stubEnv("ENABLED_BACKGROUND_RUNNERS", enabledRunnerNames.join(","));
@@ -86,7 +103,8 @@ export async function startRuntime(
   const { startBackgroundWorkersRuntime } = await import("./runtime");
   const server = await startBackgroundWorkersRuntime(0, options);
   openServers.push(server);
-  return getOrigin(server);
+  // A stop during the start gives a server that is closed again.
+  return server.listening ? getOrigin(server) : "";
 }
 
 export async function listen(handler: http.RequestListener) {

@@ -123,7 +123,6 @@ async function setup({
     updatePreferencesStorage: new UpdatePreferencesStorage({
       filePath: path.join(stateRoot, "update-preferences.json"),
     }),
-    logger: {} as never,
   });
   const runtime = createAdminRuntime({
     config,

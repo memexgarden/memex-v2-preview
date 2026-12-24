@@ -429,6 +429,9 @@ export async function createXSyncWorld({
     /** Stops the worker at the first call or request that contains `text`. */
     runUntil: (work: Effect.Effect<unknown, unknown>, text: string) =>
       stopPoint.runUntil(work, (point) => point.includes(text)),
+    /** The Logic itself, for a caller that runs its Effects. */
+    syncLogic: logic,
+    databaseUrl: backend.stack.databaseUrl,
     save,
     batches,
     /** The X IDs of each saved batch, in the order of the save. */

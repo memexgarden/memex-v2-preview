@@ -121,8 +121,7 @@ export function createNamedEntityIndexingRunner({
     },
     async stop() {
       stopping.abort();
-      await recovery;
-      await work.stop();
+      await Promise.all([recovery, work.stop()]);
     },
   };
 }

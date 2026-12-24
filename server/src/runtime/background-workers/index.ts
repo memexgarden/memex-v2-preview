@@ -29,15 +29,14 @@ async function main(): Promise<void> {
   ];
   environment.setEnabledRunnerNames(runners);
   await startBackgroundWorkersRuntime(undefined, {
-    waitForPredecessor: (signal) =>
-      createWorkerLockService("memex-background-workers").waitForPredecessor({
-        lockName: "memex-background-workers:process",
-        signal,
-        onClientError: (error) => {
-          if (!signal.aborted)
-            console.error("[background-workers] process lock lost", error);
-        },
-      }),
+    waitForPredecessor: createWorkerLockService(
+      "memex-background-workers",
+    ).waitForPredecessor({
+      lockName: "memex-background-workers:process",
+      onClientError: (error) => {
+        console.error("[background-workers] process lock lost", error);
+      },
+    }),
   });
 }
 

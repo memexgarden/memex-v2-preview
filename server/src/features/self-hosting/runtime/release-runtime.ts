@@ -1,4 +1,3 @@
-import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import {
   memexUpdateChoiceSchema,
   memexReleaseManifestPayloadSchema,
@@ -13,7 +12,6 @@ import { Effect } from "effect";
 import { access, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { SelfHostedServerConfig } from "./config";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { UpdatePreferencesLogic } from "../logic/update-preferences-logic";
 import type { UpdatePreferencesStorage } from "../storage/update-preferences-storage";
 import {
@@ -26,13 +24,9 @@ export type ReleaseCheck = {
   release: MemexReleaseRecord | null;
 };
 
-const AUTO_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
-const AUTO_UPDATE_INITIAL_DELAY_MS = 60 * 1000;
-
 export function createReleaseRuntime(params: {
   config: SelfHostedServerConfig;
   updatePreferencesStorage: UpdatePreferencesStorage;
-  logger: LoggerServiceInterface;
 }) {
   let lastCheck: ReleaseCheck | null = null;
 
@@ -258,23 +252,6 @@ export function createReleaseRuntime(params: {
           choice,
         });
       });
-    },
-    startAutomaticUpdates(): () => void {
-      const run = () => {
-        void runBoundaryEffect(runAutomaticUpdateCheck()).catch((error) => {
-          params.logger.error("Automatic Memex update check failed", {
-            error,
-          });
-        });
-      };
-      const initialTimer = setTimeout(run, AUTO_UPDATE_INITIAL_DELAY_MS);
-      const intervalTimer = setInterval(run, AUTO_UPDATE_CHECK_INTERVAL_MS);
-      initialTimer.unref();
-      intervalTimer.unref();
-      return () => {
-        clearTimeout(initialTimer);
-        clearInterval(intervalTimer);
-      };
     },
   };
 }

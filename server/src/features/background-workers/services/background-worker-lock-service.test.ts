@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { attempt } from "../../core/utils/attempt";
 import {
   BackgroundWorkerLockService,
   type AdvisoryLockClient,
@@ -21,14 +23,16 @@ function setUp(options: { acquired: boolean; endError?: Error }) {
   });
   const service = new BackgroundWorkerLockService({ createClient });
   const run = (job: () => Promise<string>) =>
-    service.runExclusive({
-      lockName: "sweep",
-      onClientError: (error) => clientErrors.push(error),
-      job: () => {
-        calls.push("job");
-        return job();
-      },
-    });
+    Effect.runPromise(
+      service.runExclusive({
+        lockName: "sweep",
+        onClientError: (error) => clientErrors.push(error),
+        job: attempt(() => {
+          calls.push("job");
+          return job();
+        }),
+      }),
+    );
   return { run, calls, clientErrors };
 }
 
