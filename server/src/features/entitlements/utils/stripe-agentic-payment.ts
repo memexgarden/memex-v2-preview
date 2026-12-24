@@ -1,9 +1,8 @@
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Effect } from "effect";
 import {
+  fetchStripe,
   parseStripeErrorMessage,
-  STRIPE_REQUEST_TIMEOUT_MS,
   STRIPE_SHARED_PAYMENT_TOKEN_API_VERSION,
   type StripePaymentIntentResponse,
 } from "./stripe-api-helpers";
@@ -19,12 +18,13 @@ export interface StripeAgenticPaymentOptions {
 }
 
 export function createStripeAgenticPayment(params: {
+  apiUrl: string;
   authHeader: Record<string, string>;
   logger: LoggerServiceInterface;
   options: StripeAgenticPaymentOptions;
 }): Effect.Effect<{ paymentIntentId: string; status: string }, unknown> {
   return Effect.gen(function* () {
-    const { authHeader, logger, options } = params;
+    const { apiUrl, authHeader, logger, options } = params;
     const sharedPaymentToken = options.sharedPaymentToken.trim();
     if (!sharedPaymentToken) {
       return yield* Effect.fail(
@@ -72,14 +72,12 @@ export function createStripeAgenticPayment(params: {
 
     const response = yield* Effect.tryPromise({
       try: (signal) =>
-        fetch("https://api.stripe.com/v1/payment_intents", {
+        fetchStripe("payment_intents", {
+          apiUrl,
           method: "POST",
           headers,
           body: body.toString(),
-          signal: combineSignals(
-            signal,
-            AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
-          ),
+          signal,
         }),
       catch: (error) => error,
     });
@@ -117,5 +115,5 @@ export function createStripeAgenticPayment(params: {
       paymentIntentId: data.id,
       status: data.status,
     };
-  });
+  }).pipe(Effect.uninterruptible);
 }

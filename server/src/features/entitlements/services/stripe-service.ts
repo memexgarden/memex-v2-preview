@@ -1,8 +1,8 @@
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Effect } from "effect";
 import type {
   StripeCreditPackCharge,
+  StripeDisputeContext,
   StripeModelCreditPaymentContext,
   StripeSavedCard,
   StripeSavedCardChargeResult,
@@ -23,13 +23,14 @@ import {
 } from "../utils/stripe-checkout-request";
 import {
   escapeStripeSearchString,
+  fetchStripe,
   fetchStripeJson,
-  normalizeStripePriceId,
   ONGOING_STRIPE_SUBSCRIPTION_STATUSES,
   parseStripeErrorMessage,
+  readStripeCardErrorMessage,
+  readUniquePriceIds,
+  STRIPE_API_URL,
   STRIPE_API_VERSION,
-  STRIPE_REQUEST_TIMEOUT_MS,
-  type StripeCardErrorResponse,
   type StripeChargeResponse,
   type StripeCheckoutSessionLineItemsResponse,
   type StripeCheckoutSessionResponse,
@@ -43,6 +44,11 @@ import {
   type StripeSubscriptionSearchResponse,
 } from "../utils/stripe-api-helpers";
 
+const FORM_CONTENT_TYPE = {
+  "Content-Type": "application/x-www-form-urlencoded",
+};
+
+/** Requests that change something at Stripe finish also when their caller leaves. */
 export class StripeService implements StripeServiceInterface {
   successRedirectUrl: string;
   cancelRedirectUrl: string;
@@ -52,6 +58,7 @@ export class StripeService implements StripeServiceInterface {
       secretKey: string;
       webAppOrigin: string;
       logger: LoggerServiceInterface;
+      apiUrl?: string;
     },
   ) {
     this.successRedirectUrl = `${deps.webAppOrigin}/upgradeSuccessful`;
@@ -62,224 +69,224 @@ export class StripeService implements StripeServiceInterface {
     return this.deps.secretKey.trim().length > 0;
   }
 
+  private get apiUrl() {
+    return this.deps.apiUrl ?? STRIPE_API_URL;
+  }
+
   private get authHeader() {
     return {
       Authorization: `Bearer ${this.deps.secretKey}`,
     };
   }
 
-  private async createCheckoutSession(
+  private get versionedHeaders() {
+    return { ...this.authHeader, "Stripe-Version": STRIPE_API_VERSION };
+  }
+
+  private request<T>(
+    path: string,
+    init: { method: string; headers: Record<string, string>; body?: string },
+  ): Effect.Effect<T, unknown> {
+    return fetchStripeJson<T>(path, { ...init, apiUrl: this.apiUrl });
+  }
+
+  /** Reads an object in the API version of the Stripe account. */
+  private read<T>(path: string): Effect.Effect<T, unknown> {
+    return this.request<T>(path, { method: "GET", headers: this.authHeader });
+  }
+
+  private readVersioned<T>(path: string): Effect.Effect<T, unknown> {
+    return this.request<T>(path, {
+      method: "GET",
+      headers: this.versionedHeaders,
+    });
+  }
+
+  private createCheckoutSession(
     body: URLSearchParams,
     options: {
       idempotencyKey?: string;
       stripeVersion?: string;
     } = {},
-  ): Promise<{ checkoutUrl: string }> {
-    const headers: Record<string, string> = {
-      ...this.authHeader,
-      "Content-Type": "application/x-www-form-urlencoded",
-    };
-    if (options.idempotencyKey?.trim()) {
-      headers["Idempotency-Key"] = options.idempotencyKey.trim();
-    }
-    if (options.stripeVersion) {
-      headers["Stripe-Version"] = options.stripeVersion;
-    }
+  ): Effect.Effect<{ checkoutUrl: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const headers: Record<string, string> = {
+        ...this.authHeader,
+        ...FORM_CONTENT_TYPE,
+      };
+      if (options.idempotencyKey?.trim()) {
+        headers["Idempotency-Key"] = options.idempotencyKey.trim();
+      }
+      if (options.stripeVersion) {
+        headers["Stripe-Version"] = options.stripeVersion;
+      }
 
-    const response = await fetch(
-      "https://api.stripe.com/v1/checkout/sessions",
-      {
-        method: "POST",
-        headers,
-        body: body.toString(),
-        signal: AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
-      },
-    );
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      const errorMessage = parseStripeErrorMessage({
-        status: response.status,
-        statusText: response.statusText,
-        responseText: errorText,
+      const response = yield* Effect.tryPromise({
+        try: (signal) =>
+          fetchStripe("checkout/sessions", {
+            apiUrl: this.apiUrl,
+            method: "POST",
+            headers,
+            body: body.toString(),
+            signal,
+          }),
+        catch: (error) => error,
       });
-      this.deps.logger.error("Stripe API error", {
-        status: response.status,
-        statusText: response.statusText,
+
+      if (!response.ok) {
+        const responseText = yield* Effect.tryPromise({
+          try: () => response.text(),
+          catch: (error) => error,
+        });
+        const { status, statusText } = response;
+        this.deps.logger.error("Stripe API error", { status, statusText });
+        return yield* Effect.fail(
+          new Error(
+            parseStripeErrorMessage({ status, statusText, responseText }),
+          ),
+        );
+      }
+
+      const data = yield* Effect.tryPromise({
+        try: () => response.json() as Promise<StripeCheckoutSessionResponse>,
+        catch: (error) => error,
       });
-      throw new Error(errorMessage);
-    }
+      if (!data.url) {
+        this.deps.logger.error("No checkout URL in Stripe session response");
+        return yield* Effect.fail(
+          new Error("No checkout URL returned from Stripe"),
+        );
+      }
 
-    const data = (await response.json()) as StripeCheckoutSessionResponse;
-    if (!data.url) {
-      this.deps.logger.error("No checkout URL in Stripe session response");
-      throw new Error("No checkout URL returned from Stripe");
-    }
-
-    return { checkoutUrl: data.url };
+      return { checkoutUrl: data.url };
+    }).pipe(Effect.uninterruptible);
   }
 
-  private async fetchStripePrice(
-    priceId: string,
-  ): Promise<StripePriceResponse> {
-    return fetchStripeJson<StripePriceResponse>(
-      `prices/${encodeURIComponent(priceId)}`,
-      {
-        method: "GET",
-        headers: this.authHeader,
-      },
-    );
-  }
-
-  private async searchOngoingSubscriptionIdsByUserId(
+  private searchOngoingSubscriptionIdsByUserId(
     userId: string,
-  ): Promise<string[]> {
-    const normalizedUserId = userId.trim();
-    if (!normalizedUserId) {
-      throw new Error("userId must be provided");
-    }
-
-    const subscriptionIds = new Set<string>();
-    let nextPage: string | null | undefined;
-
-    do {
-      const searchParams = new URLSearchParams();
-      searchParams.set(
-        "query",
-        `metadata["user_id"]:"${escapeStripeSearchString(normalizedUserId)}"`,
-      );
-      searchParams.set("limit", "100");
-      if (nextPage) {
-        searchParams.set("page", nextPage);
+  ): Effect.Effect<string[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const normalizedUserId = userId.trim();
+      if (!normalizedUserId) {
+        return yield* Effect.fail(new Error("userId must be provided"));
       }
 
-      const payload = await fetchStripeJson<StripeSubscriptionSearchResponse>(
-        `subscriptions/search?${searchParams.toString()}`,
-        {
-          method: "GET",
-          headers: {
-            ...this.authHeader,
-            "Stripe-Version": STRIPE_API_VERSION,
-          },
-        },
-      );
+      const subscriptionIds = new Set<string>();
+      let nextPage: string | null | undefined;
 
-      for (const subscription of payload.data ?? []) {
-        if (
-          subscription.id?.startsWith("sub_") &&
-          subscription.status &&
-          ONGOING_STRIPE_SUBSCRIPTION_STATUSES.has(subscription.status)
-        ) {
-          subscriptionIds.add(subscription.id);
+      do {
+        const searchParams = new URLSearchParams();
+        searchParams.set(
+          "query",
+          `metadata["user_id"]:"${escapeStripeSearchString(normalizedUserId)}"`,
+        );
+        searchParams.set("limit", "100");
+        if (nextPage) {
+          searchParams.set("page", nextPage);
         }
-      }
 
-      nextPage =
-        payload.has_more === true && payload.next_page
-          ? payload.next_page
-          : null;
-    } while (nextPage);
+        const payload: StripeSubscriptionSearchResponse =
+          yield* this.readVersioned<StripeSubscriptionSearchResponse>(
+            `subscriptions/search?${searchParams.toString()}`,
+          );
 
-    return Array.from(subscriptionIds);
+        for (const subscription of payload.data ?? []) {
+          if (
+            subscription.id?.startsWith("sub_") &&
+            subscription.status &&
+            ONGOING_STRIPE_SUBSCRIPTION_STATUSES.has(subscription.status)
+          ) {
+            subscriptionIds.add(subscription.id);
+          }
+        }
+
+        nextPage =
+          payload.has_more === true && payload.next_page
+            ? payload.next_page
+            : null;
+      } while (nextPage);
+
+      return Array.from(subscriptionIds);
+    });
   }
 
-  private async cancelSubscription(subscriptionId: string): Promise<void> {
-    const normalizedSubscriptionId = subscriptionId.trim();
-    if (!normalizedSubscriptionId) {
-      throw new Error("subscriptionId must be provided");
-    }
-
-    await fetchStripeJson<unknown>(
-      `subscriptions/${encodeURIComponent(normalizedSubscriptionId)}`,
-      {
-        method: "DELETE",
-        headers: {
-          ...this.authHeader,
-          "Stripe-Version": STRIPE_API_VERSION,
-        },
-      },
-    );
-  }
-
-  async cancelUserSubscriptions(options: {
+  cancelUserSubscriptions(options: {
     userId: string;
     subscriptionId?: string | null;
-  }): Promise<void> {
-    const subscriptionIds = new Set(
-      await this.searchOngoingSubscriptionIdsByUserId(options.userId),
-    );
-    const knownSubscriptionId = options.subscriptionId?.trim();
-    if (knownSubscriptionId?.startsWith("sub_")) {
-      subscriptionIds.add(knownSubscriptionId);
-    }
-
-    await Promise.all(
-      Array.from(subscriptionIds).map((subscriptionId) =>
-        this.cancelSubscription(subscriptionId),
-      ),
-    );
-  }
-
-  async hasCustomerWithEmail(email: string): Promise<boolean> {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!normalizedEmail) {
-      return false;
-    }
-
-    const searchParams = new URLSearchParams();
-    searchParams.set("email", normalizedEmail);
-    searchParams.set("limit", "1");
-    const customers = await fetchStripeJson<StripeCustomerListResponse>(
-      `customers?${searchParams.toString()}`,
-      {
-        method: "GET",
-        headers: {
-          ...this.authHeader,
-          "Stripe-Version": STRIPE_API_VERSION,
-        },
-      },
-    );
-    return (
-      customers.data?.some((customer) => customer.id?.startsWith("cus_")) ===
-      true
-    );
-  }
-
-  async listCustomerEmails(): Promise<Set<string>> {
-    const emails = new Set<string>();
-    let startingAfter: string | null = null;
-
-    do {
-      const searchParams = new URLSearchParams();
-      searchParams.set("limit", "100");
-      if (startingAfter) {
-        searchParams.set("starting_after", startingAfter);
-      }
-      const customers = await fetchStripeJson<StripeCustomerListResponse>(
-        `customers?${searchParams.toString()}`,
-        {
-          method: "GET",
-          headers: {
-            ...this.authHeader,
-            "Stripe-Version": STRIPE_API_VERSION,
-          },
-        },
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const subscriptionIds = new Set(
+        yield* this.searchOngoingSubscriptionIdsByUserId(options.userId),
       );
-      for (const customer of customers.data ?? []) {
-        const email = customer.email?.trim().toLowerCase();
-        if (email) emails.add(email);
+      const knownSubscriptionId = options.subscriptionId?.trim();
+      if (knownSubscriptionId?.startsWith("sub_")) {
+        subscriptionIds.add(knownSubscriptionId);
       }
-      const lastCustomer = customers.data?.at(-1);
-      startingAfter =
-        customers.has_more === true && lastCustomer?.id
-          ? lastCustomer.id
-          : null;
-    } while (startingAfter);
 
-    return emails;
+      // A failed cancellation does not stop the other cancellations.
+      yield* Effect.forEach(
+        subscriptionIds,
+        (subscriptionId) =>
+          this.request<unknown>(
+            `subscriptions/${encodeURIComponent(subscriptionId)}`,
+            { method: "DELETE", headers: this.versionedHeaders },
+          ).pipe(Effect.uninterruptible),
+        { concurrency: "unbounded", discard: true },
+      ).pipe(Effect.uninterruptible);
+    });
   }
 
-  async createCheckout(options: {
+  hasCustomerWithEmail(email: string): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (!normalizedEmail) {
+        return false;
+      }
+
+      const searchParams = new URLSearchParams();
+      searchParams.set("email", normalizedEmail);
+      searchParams.set("limit", "1");
+      const customers = yield* this.readVersioned<StripeCustomerListResponse>(
+        `customers?${searchParams.toString()}`,
+      );
+      return (
+        customers.data?.some((customer) => customer.id?.startsWith("cus_")) ===
+        true
+      );
+    });
+  }
+
+  listCustomerEmails(): Effect.Effect<Set<string>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const emails = new Set<string>();
+      let startingAfter: string | null = null;
+
+      do {
+        const searchParams = new URLSearchParams();
+        searchParams.set("limit", "100");
+        if (startingAfter) {
+          searchParams.set("starting_after", startingAfter);
+        }
+        const customers: StripeCustomerListResponse =
+          yield* this.readVersioned<StripeCustomerListResponse>(
+            `customers?${searchParams.toString()}`,
+          );
+        for (const customer of customers.data ?? []) {
+          const email = customer.email?.trim().toLowerCase();
+          if (email) emails.add(email);
+        }
+        const lastCustomer = customers.data?.at(-1);
+        startingAfter =
+          customers.has_more === true && lastCustomer?.id
+            ? lastCustomer.id
+            : null;
+      } while (startingAfter);
+
+      return emails;
+    });
+  }
+
+  createCheckout(options: {
     userId: string;
     variantId: string | number;
     productId?: string | number;
@@ -293,178 +300,163 @@ export class StripeService implements StripeServiceInterface {
       amountCents: number;
       stripePriceId?: string;
     };
-  }): Promise<{ checkoutUrl: string }> {
-    const { variantId, idempotencyKey, creditPack } = options;
-    const priceId = String(variantId).trim();
-    if (!priceId) {
-      throw new Error("variantId must be a non-empty Stripe price id");
-    }
+  }): Effect.Effect<{ checkoutUrl: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { variantId, idempotencyKey, creditPack } = options;
+      const priceId = String(variantId).trim();
+      if (!priceId) {
+        return yield* Effect.fail(
+          new Error("variantId must be a non-empty Stripe price id"),
+        );
+      }
 
-    const price = creditPack ? null : await this.fetchStripePrice(priceId);
-    const body = buildStripeCheckoutBody({
-      ...options,
-      priceId,
-      price,
-      successUrl: this.successRedirectUrl,
-      cancelUrl: this.cancelRedirectUrl,
-    });
+      const price = creditPack
+        ? null
+        : yield* this.read<StripePriceResponse>(
+            `prices/${encodeURIComponent(priceId)}`,
+          );
+      const body = buildStripeCheckoutBody({
+        ...options,
+        priceId,
+        price,
+        successUrl: this.successRedirectUrl,
+        cancelUrl: this.cancelRedirectUrl,
+      });
 
-    return this.createCheckoutSession(body, {
-      idempotencyKey,
-      ...(creditPack ? { stripeVersion: STRIPE_API_VERSION } : {}),
+      return yield* this.createCheckoutSession(body, {
+        idempotencyKey,
+        ...(creditPack ? { stripeVersion: STRIPE_API_VERSION } : {}),
+      });
     });
   }
 
-  async createModelCreditCheckout(options: {
+  createModelCreditCheckout(options: {
     userId: string;
     email?: string;
     purchaseId: string;
     creditAmountMicros: number;
-  }): Promise<{ checkoutUrl: string }> {
-    const { body, userId, purchaseId } = buildStripeModelCreditCheckout({
-      ...options,
-      successUrl: this.successRedirectUrl,
-      cancelUrl: this.cancelRedirectUrl,
-    });
-
-    return this.createCheckoutSession(body, {
-      idempotencyKey: `model-credit-topup:${userId}:${purchaseId}`,
-      stripeVersion: STRIPE_API_VERSION,
-    });
+  }): Effect.Effect<{ checkoutUrl: string }, unknown> {
+    return Effect.try({
+      try: () =>
+        buildStripeModelCreditCheckout({
+          ...options,
+          successUrl: this.successRedirectUrl,
+          cancelUrl: this.cancelRedirectUrl,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatMap(({ body, userId, purchaseId }) =>
+        this.createCheckoutSession(body, {
+          idempotencyKey: `model-credit-topup:${userId}:${purchaseId}`,
+          stripeVersion: STRIPE_API_VERSION,
+        }),
+      ),
+    );
   }
 
-  async getModelCreditPaymentContextForCharge(
+  /** Reads one charge with `readPayment`, which throws for incomplete data. */
+  private readCharge<T>(
     chargeId: string,
-  ): Promise<StripeModelCreditPaymentContext | null> {
-    const normalizedChargeId = chargeId.trim();
-    if (!normalizedChargeId) {
-      throw new Error("chargeId must be provided");
-    }
+    readPayment: (params: {
+      charge: StripeChargeResponse;
+      requestedChargeId: string;
+    }) => T,
+  ): Effect.Effect<T, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const requestedChargeId = chargeId.trim();
+      if (!requestedChargeId) {
+        return yield* Effect.fail(new Error("chargeId must be provided"));
+      }
 
-    const charge = await fetchStripeJson<StripeChargeResponse>(
-      `charges/${encodeURIComponent(normalizedChargeId)}`,
-      {
-        method: "GET",
-        headers: {
-          ...this.authHeader,
-          "Stripe-Version": STRIPE_API_VERSION,
-        },
-      },
-    );
-    return readStripeModelCreditPayment({
-      charge,
-      requestedChargeId: normalizedChargeId,
+      const charge = yield* this.readVersioned<StripeChargeResponse>(
+        `charges/${encodeURIComponent(requestedChargeId)}`,
+      );
+      return yield* Effect.try({
+        try: () => readPayment({ charge, requestedChargeId }),
+        catch: (error) => error,
+      });
     });
   }
 
-  async getCreditPackCharge(
+  getModelCreditPaymentContextForCharge(
     chargeId: string,
-  ): Promise<StripeCreditPackCharge | null> {
-    const normalizedChargeId = chargeId.trim();
-    if (!normalizedChargeId) {
-      throw new Error("chargeId must be provided");
-    }
-
-    const charge = await fetchStripeJson<StripeChargeResponse>(
-      `charges/${encodeURIComponent(normalizedChargeId)}`,
-      {
-        method: "GET",
-        headers: {
-          ...this.authHeader,
-          "Stripe-Version": STRIPE_API_VERSION,
-        },
-      },
-    );
-    return readStripeCreditPackCharge({
-      charge,
-      requestedChargeId: normalizedChargeId,
-    });
+  ): Effect.Effect<StripeModelCreditPaymentContext | null, unknown> {
+    return this.readCharge(chargeId, readStripeModelCreditPayment);
   }
 
-  async getDisputeContext(disputeId: string): Promise<{
-    disputeId: string;
-    chargeId: string;
-    amountCents: number;
-    currency: string;
-    status: string;
-  }> {
-    const normalizedDisputeId = disputeId.trim();
-    if (!normalizedDisputeId) {
-      throw new Error("disputeId must be provided");
-    }
-    const dispute = await fetchStripeJson<StripeDisputeResponse>(
-      `disputes/${encodeURIComponent(normalizedDisputeId)}`,
-      {
-        method: "GET",
-        headers: {
-          ...this.authHeader,
-          "Stripe-Version": STRIPE_API_VERSION,
-        },
-      },
-    );
-    return readStripeDispute(dispute);
+  getCreditPackCharge(
+    chargeId: string,
+  ): Effect.Effect<StripeCreditPackCharge | null, unknown> {
+    return this.readCharge(chargeId, readStripeCreditPackCharge);
+  }
+
+  getDisputeContext(
+    disputeId: string,
+  ): Effect.Effect<StripeDisputeContext, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const normalizedDisputeId = disputeId.trim();
+      if (!normalizedDisputeId) {
+        return yield* Effect.fail(new Error("disputeId must be provided"));
+      }
+      const dispute = yield* this.readVersioned<StripeDisputeResponse>(
+        `disputes/${encodeURIComponent(normalizedDisputeId)}`,
+      );
+      return yield* Effect.try({
+        try: () => readStripeDispute(dispute),
+        catch: (error) => error,
+      });
+    });
   }
 
   createAgenticPayment(
     options: StripeAgenticPaymentOptions,
   ): Effect.Effect<{ paymentIntentId: string; status: string }, unknown> {
     return createStripeAgenticPayment({
+      apiUrl: this.apiUrl,
       authHeader: this.authHeader,
       logger: this.deps.logger,
       options,
     });
   }
 
-  async createCustomer(options: {
+  createCustomer(options: {
     userId: string;
     email?: string;
-  }): Promise<string> {
-    const body = new URLSearchParams();
-    if (options.email?.trim()) {
-      body.set("email", options.email.trim());
-    }
-    body.set("metadata[user_id]", options.userId);
-    const customer = await fetchStripeJson<StripeCustomerResponse>(
-      "customers",
-      {
-        method: "POST",
-        headers: {
-          ...this.authHeader,
-          "Content-Type": "application/x-www-form-urlencoded",
-          "Stripe-Version": STRIPE_API_VERSION,
-          "Idempotency-Key": `stripe-customer:${options.userId}`,
+  }): Effect.Effect<string, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const body = new URLSearchParams();
+      if (options.email?.trim()) {
+        body.set("email", options.email.trim());
+      }
+      body.set("metadata[user_id]", options.userId);
+      const customer = yield* this.request<StripeCustomerResponse>(
+        "customers",
+        {
+          method: "POST",
+          headers: {
+            ...this.versionedHeaders,
+            ...FORM_CONTENT_TYPE,
+            "Idempotency-Key": `stripe-customer:${options.userId}`,
+          },
+          body: body.toString(),
         },
-        body: body.toString(),
-      },
-    );
-    if (!customer.id?.startsWith("cus_")) {
-      throw new Error("Invalid customer response from Stripe");
-    }
-    return customer.id;
+      );
+      if (!customer.id?.startsWith("cus_")) {
+        return yield* Effect.fail(
+          new Error("Invalid customer response from Stripe"),
+        );
+      }
+      return customer.id;
+    }).pipe(Effect.uninterruptible);
   }
 
   /** The card saved most recently to the customer, or null when none is saved. */
   getSavedCard(
     customerId: string,
   ): Effect.Effect<StripeSavedCard | null, unknown> {
-    return Effect.tryPromise({
-      try: (signal) =>
-        fetchStripeJson<StripePaymentMethodListResponse>(
-          `customers/${encodeURIComponent(customerId)}/payment_methods?type=card&limit=1`,
-          {
-            method: "GET",
-            headers: {
-              ...this.authHeader,
-              "Stripe-Version": STRIPE_API_VERSION,
-            },
-            signal: combineSignals(
-              signal,
-              AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
-            ),
-          },
-        ),
-      catch: (error) => error,
-    }).pipe(
+    return this.readVersioned<StripePaymentMethodListResponse>(
+      `customers/${encodeURIComponent(customerId)}/payment_methods?type=card&limit=1`,
+    ).pipe(
       Effect.map((paymentMethods) => {
         const paymentMethod = paymentMethods.data?.[0];
         if (!paymentMethod?.id || !paymentMethod.card?.last4) {
@@ -482,172 +474,150 @@ export class StripeService implements StripeServiceInterface {
   /**
    * Charges a saved card while the user is not on a Stripe page. A card
    * error (a decline, or a bank that asks for a check) comes back as
-   * `card-error`; every other failure throws.
+   * `card-error`; every other failure is an error of the Effect.
    */
-  async chargeSavedCard(options: {
+  chargeSavedCard(options: {
     customerId: string;
     paymentMethodId: string;
     amountCents: number;
     metadata: Record<string, string>;
     idempotencyKey: string;
-  }): Promise<StripeSavedCardChargeResult> {
-    const body = new URLSearchParams();
-    body.set("amount", String(options.amountCents));
-    body.set("currency", "usd");
-    body.set("customer", options.customerId);
-    body.set("payment_method", options.paymentMethodId);
-    body.set("off_session", "true");
-    body.set("confirm", "true");
-    for (const [key, value] of Object.entries(options.metadata)) {
-      body.set(`metadata[${key}]`, value);
-    }
-
-    const response = await fetch("https://api.stripe.com/v1/payment_intents", {
-      method: "POST",
-      headers: {
-        ...this.authHeader,
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Stripe-Version": STRIPE_API_VERSION,
-        "Idempotency-Key": options.idempotencyKey,
-      },
-      body: body.toString(),
-      signal: AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
-    });
-    const responseText = await response.text();
-    if (!response.ok) {
-      let cardError: StripeCardErrorResponse["error"] | undefined;
-      try {
-        cardError = (JSON.parse(responseText) as StripeCardErrorResponse).error;
-      } catch {
-        cardError = undefined;
+  }): Effect.Effect<StripeSavedCardChargeResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const body = new URLSearchParams();
+      body.set("amount", String(options.amountCents));
+      body.set("currency", "usd");
+      body.set("customer", options.customerId);
+      body.set("payment_method", options.paymentMethodId);
+      body.set("off_session", "true");
+      body.set("confirm", "true");
+      for (const [key, value] of Object.entries(options.metadata)) {
+        body.set(`metadata[${key}]`, value);
       }
-      if (cardError?.type === "card_error") {
-        return {
-          status: "card-error",
-          message:
-            cardError.message?.trim() || "Your bank did not accept the payment",
-        };
-      }
-      throw new Error(
-        `Stripe API error: ${response.status} ${response.statusText} ${responseText}`,
-      );
-    }
 
-    const paymentIntent = JSON.parse(
-      responseText,
-    ) as StripePaymentIntentResponse;
-    if (!paymentIntent.id || paymentIntent.status !== "succeeded") {
-      throw new Error(
-        `Stripe payment ${paymentIntent.id ?? ""} ended with status ${paymentIntent.status ?? "unknown"}`,
-      );
-    }
-    return { status: "succeeded", paymentIntentId: paymentIntent.id };
+      const response = yield* Effect.tryPromise({
+        try: (signal) =>
+          fetchStripe("payment_intents", {
+            apiUrl: this.apiUrl,
+            method: "POST",
+            headers: {
+              ...this.versionedHeaders,
+              ...FORM_CONTENT_TYPE,
+              "Idempotency-Key": options.idempotencyKey,
+            },
+            body: body.toString(),
+            signal,
+          }),
+        catch: (error) => error,
+      });
+      const responseText = yield* Effect.tryPromise({
+        try: () => response.text(),
+        catch: (error) => error,
+      });
+      if (!response.ok) {
+        const cardErrorMessage = readStripeCardErrorMessage(responseText);
+        if (cardErrorMessage) {
+          return {
+            status: "card-error" as const,
+            message: cardErrorMessage,
+          };
+        }
+        return yield* Effect.fail(
+          new Error(
+            `Stripe API error: ${response.status} ${response.statusText} ${responseText}`,
+          ),
+        );
+      }
+
+      const paymentIntent = yield* Effect.try({
+        try: () => JSON.parse(responseText) as StripePaymentIntentResponse,
+        catch: (error) => error,
+      });
+      if (!paymentIntent.id || paymentIntent.status !== "succeeded") {
+        return yield* Effect.fail(
+          new Error(
+            `Stripe payment ${paymentIntent.id ?? ""} ended with status ${paymentIntent.status ?? "unknown"}`,
+          ),
+        );
+      }
+      return {
+        status: "succeeded" as const,
+        paymentIntentId: paymentIntent.id,
+      };
+    }).pipe(Effect.uninterruptible);
   }
 
-  async getCheckoutSessionPriceIds(sessionId: string): Promise<string[]> {
-    const payload =
-      await fetchStripeJson<StripeCheckoutSessionLineItemsResponse>(
-        `checkout/sessions/${encodeURIComponent(sessionId)}/line_items?limit=10`,
-        {
-          method: "GET",
-          headers: this.authHeader,
-        },
-      );
-
-    return Array.from(
-      new Set(
-        (payload.data ?? [])
-          .map((item) => normalizeStripePriceId(item.price))
-          .filter((value): value is string => value != null),
-      ),
-    );
+  getCheckoutSessionPriceIds(
+    sessionId: string,
+  ): Effect.Effect<string[], unknown> {
+    return this.read<StripeCheckoutSessionLineItemsResponse>(
+      `checkout/sessions/${encodeURIComponent(sessionId)}/line_items?limit=10`,
+    ).pipe(Effect.map((payload) => readUniquePriceIds(payload.data)));
   }
 
   getSubscriptionPriceIds(
     subscriptionId: string,
   ): Effect.Effect<string[], unknown> {
-    return Effect.tryPromise({
-      try: (signal) =>
-        fetchStripeJson<StripeSubscriptionResponse>(
-          `subscriptions/${encodeURIComponent(subscriptionId)}`,
-          {
-            method: "GET",
-            headers: this.authHeader,
-            signal: combineSignals(
-              signal,
-              AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
-            ),
-          },
-        ),
-      catch: (error) => error,
-    }).pipe(
-      Effect.map((payload) =>
-        Array.from(
-          new Set(
-            (payload.items?.data ?? [])
-              .map((item) => normalizeStripePriceId(item.price))
-              .filter((value): value is string => value != null),
-          ),
-        ),
-      ),
+    return this.readSubscription(subscriptionId).pipe(
+      Effect.map((payload) => readUniquePriceIds(payload.items?.data)),
     );
   }
 
-  async createBillingPortalSession(options: {
+  createBillingPortalSession(options: {
     subscriptionId: string;
     returnUrl: string;
-  }): Promise<{ portalUrl: string }> {
-    const subscription = await fetchStripeJson<StripeSubscriptionResponse>(
-      `subscriptions/${encodeURIComponent(options.subscriptionId)}`,
-      {
-        method: "GET",
-        headers: this.authHeader,
-      },
-    );
-    const customerId =
-      typeof subscription.customer === "string"
-        ? subscription.customer
-        : subscription.customer?.id;
+  }): Effect.Effect<{ portalUrl: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const subscription = yield* this.readSubscription(options.subscriptionId);
+      const customerId =
+        typeof subscription.customer === "string"
+          ? subscription.customer
+          : subscription.customer?.id;
 
-    if (!customerId?.trim()) {
-      throw new Error("Stripe subscription has no customer");
-    }
+      if (!customerId?.trim()) {
+        return yield* Effect.fail(
+          new Error("Stripe subscription has no customer"),
+        );
+      }
 
-    const body = new URLSearchParams({
-      customer: customerId,
-      return_url: options.returnUrl,
-    });
-    const session = await fetchStripeJson<StripeCheckoutSessionResponse>(
-      "billing_portal/sessions",
-      {
-        method: "POST",
-        headers: {
-          ...this.authHeader,
-          "Content-Type": "application/x-www-form-urlencoded",
+      const session = yield* this.request<StripeCheckoutSessionResponse>(
+        "billing_portal/sessions",
+        {
+          method: "POST",
+          headers: { ...this.authHeader, ...FORM_CONTENT_TYPE },
+          body: new URLSearchParams({
+            customer: customerId,
+            return_url: options.returnUrl,
+          }).toString(),
         },
-        body: body.toString(),
-      },
-    );
+      ).pipe(Effect.uninterruptible);
 
-    if (!session.url) {
-      throw new Error("No billing portal URL returned from Stripe");
-    }
+      if (!session.url) {
+        return yield* Effect.fail(
+          new Error("No billing portal URL returned from Stripe"),
+        );
+      }
 
-    return { portalUrl: session.url };
+      return { portalUrl: session.url };
+    });
   }
 
-  async getSubscriptionUserId(subscriptionId: string): Promise<string | null> {
-    const payload = await fetchStripeJson<StripeSubscriptionResponse>(
-      `subscriptions/${encodeURIComponent(subscriptionId)}`,
-      {
-        method: "GET",
-        headers: this.authHeader,
-      },
+  getSubscriptionUserId(
+    subscriptionId: string,
+  ): Effect.Effect<string | null, unknown> {
+    return this.readSubscription(subscriptionId).pipe(
+      Effect.map((payload) => {
+        const userId = payload.metadata?.user_id;
+        return typeof userId === "string" && userId.trim().length > 0
+          ? userId.trim()
+          : null;
+      }),
     );
+  }
 
-    const userId = payload.metadata?.user_id;
-    return typeof userId === "string" && userId.trim().length > 0
-      ? userId.trim()
-      : null;
+  private readSubscription(subscriptionId: string) {
+    return this.read<StripeSubscriptionResponse>(
+      `subscriptions/${encodeURIComponent(subscriptionId)}`,
+    );
   }
 }

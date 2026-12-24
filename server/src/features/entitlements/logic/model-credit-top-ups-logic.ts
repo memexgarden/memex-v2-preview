@@ -109,18 +109,14 @@ export class ModelCreditTopUpsLogic extends Logic<
   private getModelCreditPaymentContext(
     chargeId: string,
   ): Effect.Effect<StripeModelCreditPaymentContext | null, unknown> {
-    const getPaymentContext =
-      this.deps.services.stripe.getModelCreditPaymentContextForCharge;
-    if (!getPaymentContext) {
+    const { stripe } = this.deps.services;
+    if (!stripe.getModelCreditPaymentContextForCharge) {
       return Effect.fail(
         new Error("Stripe model-credit payment lookup is not configured"),
       );
     }
 
-    return Effect.tryPromise({
-      try: () => getPaymentContext(chargeId),
-      catch: (error) => error,
-    });
+    return stripe.getModelCreditPaymentContextForCharge(chargeId);
   }
 
   handleModelCreditStripeEvent(params: {
@@ -185,16 +181,13 @@ export class ModelCreditTopUpsLogic extends Logic<
           new Error("Stripe dispute event is missing its dispute ID"),
         );
       }
-      const getDisputeContext = this.deps.services.stripe.getDisputeContext;
-      if (!getDisputeContext) {
+      const { stripe } = this.deps.services;
+      if (!stripe.getDisputeContext) {
         return yield* Effect.fail(
           new Error("Stripe dispute lookup is not configured"),
         );
       }
-      const dispute = yield* Effect.tryPromise({
-        try: () => getDisputeContext(disputeId),
-        catch: (error) => error,
-      });
+      const dispute = yield* stripe.getDisputeContext(disputeId);
 
       const payment = yield* this.getModelCreditPaymentContext(
         dispute.chargeId,
@@ -332,20 +325,16 @@ export class ModelCreditTopUpsLogic extends Logic<
       );
     }
 
-    const createCheckout = this.deps.services.stripe.createModelCreditCheckout;
-    if (!createCheckout) {
+    const { stripe } = this.deps.services;
+    if (!stripe.createModelCreditCheckout) {
       return Effect.fail(new Error("Model-credit checkout is not configured"));
     }
 
-    return Effect.tryPromise({
-      try: () =>
-        createCheckout({
-          userId: params.userId,
-          ...(params.email ? { email: params.email } : {}),
-          purchaseId,
-          creditAmountMicros: amountUsd * USD_MICROS_PER_USD,
-        }),
-      catch: (error) => error,
+    return stripe.createModelCreditCheckout({
+      userId: params.userId,
+      ...(params.email ? { email: params.email } : {}),
+      purchaseId,
+      creditAmountMicros: amountUsd * USD_MICROS_PER_USD,
     });
   }
 }

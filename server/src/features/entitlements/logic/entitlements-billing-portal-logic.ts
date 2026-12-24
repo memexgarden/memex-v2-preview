@@ -32,13 +32,13 @@ export class EntitlementsBillingPortalLogic extends Logic<
         return yield* Effect.fail(new Error("No Stripe subscription found"));
       }
 
-      return yield* Effect.tryPromise({
-        try: () =>
-          services.stripe.createBillingPortalSession({
-            subscriptionId,
-            returnUrl: normalizeMemexPublicOrigin(webAppOrigin),
-          }),
+      const returnUrl = yield* Effect.try({
+        try: () => normalizeMemexPublicOrigin(webAppOrigin),
         catch: (error) => error,
+      });
+      return yield* services.stripe.createBillingPortalSession({
+        subscriptionId,
+        returnUrl,
       });
     });
   }
