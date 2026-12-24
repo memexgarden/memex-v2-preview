@@ -2,6 +2,8 @@ import { type Browser, describe, type WebApp } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
 import {
   type BackendProbe,
+  holdContentLookups,
+  holdContentSaves,
   signIn,
   type TestAccount,
   test,
@@ -19,32 +21,11 @@ const VIDEO_TITLE =
 const VIDEO_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
 // A well-formed id that no content has.
 const MISSING_CONTENT_ID = "00000000-0000-4000-8000-000000000000";
-const SAVE_FUNCTION = "**/api/v1/functions/save-content-entity";
-const CONTENT_READ = "**/api/v1/functions/get-content-entities";
 
 /**
- * The server handles each request at once, and the app gets the answers after
- * the release. The server refuses a request that arrives after the sign-out.
+ * A sign-out in the reader's own tab would close the reader. From a second tab
+ * the account changes while the reader stays open.
  */
-async function holdAnswers(browser: Browser, pattern: string) {
-  let release: () => void = () => {};
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let count = 0;
-  let delivered = 0;
-  await browser.route(pattern, async (route) => {
-    const { status, headers, body } = await route.fetch();
-    const answer = await body();
-    count++;
-    await released;
-    await route.fulfill({ status, headers, body: answer });
-    delivered++;
-  });
-  return { count: () => count, delivered: () => delivered, release };
-}
-
-/** Signs in as another account in a second tab, as a person does. */
 async function switchAccountInNewTab(
   { app, browser, screen }: { app: WebApp; browser: Browser; screen: Screen },
   account: TestAccount,
@@ -92,9 +73,9 @@ describe("another account signs in while the reader saves a link", () => {
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
     const [readerTab] = browser.tabs();
-    const saves = await holdAnswers(browser, SAVE_FUNCTION);
+    const saves = await holdContentSaves(browser);
     await viewer.openLink(VIDEO_URL);
-    await expect.poll(saves.count, { timeout: 30_000 }).toBe(1);
+    await expect.poll(saves.handled, { timeout: 30_000 }).toBe(1);
 
     await switchAccountInNewTab({ app, browser, screen }, second);
     await readerTab!.activate();
@@ -124,11 +105,11 @@ describe("another account signs in while the reader saves a link", () => {
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
     const [readerTab] = browser.tabs();
-    const reads = await holdAnswers(browser, CONTENT_READ);
-    const saves = await holdAnswers(browser, SAVE_FUNCTION);
+    const reads = await holdContentLookups(browser);
+    const saves = await holdContentSaves(browser);
     saves.release();
     await viewer.openLink(VIDEO_URL, { contentId: MISSING_CONTENT_ID });
-    await expect.poll(reads.count).toBeGreaterThan(0);
+    await expect.poll(reads.handled).toBeGreaterThan(0);
 
     await switchAccountInNewTab({ app, browser, screen }, second);
     await readerTab!.activate();
@@ -137,7 +118,11 @@ describe("another account signs in while the reader saves a link", () => {
 
     await expect(viewer.noNotesYet).toBeVisible();
     expect(await savedVideoIds(backend, first)).toEqual([]);
-    expect(saves.count()).toBe(0);
     expect(await savedVideoIds(backend, second)).toEqual([]);
+    // The next account opens the link itself. This is the only save.
+    await browser.reload();
+    await expect(viewer.title(VIDEO_TITLE)).toBeVisible({ timeout: 30_000 });
+    expect(saves.sent()).toBe(1);
+    expect(await savedVideoIds(backend, second)).toEqual([VIDEO_ID]);
   });
 });

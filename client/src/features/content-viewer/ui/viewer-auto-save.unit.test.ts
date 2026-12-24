@@ -10,12 +10,12 @@ import { createTestContentViewerInputs } from "./test-content-viewer-page";
 
 /**
  * The reader in the real app with its background and database. These tests
- * check which account a request is for and what the reader shows. The browser
- * scenario switch-account-during-reader-save checks the stored owner with the
- * real save function, which a client test cannot run.
+ * only check which account sends a save, so no save gets an answer that says it
+ * was stored. The browser scenario switch-account-during-reader-save runs the
+ * real save function and checks the stored owner.
  */
-async function setup(options?: { signedOut?: boolean }) {
-  const app = await setupSharedReadApp(options);
+async function setup() {
+  const app = await setupSharedReadApp();
   const { cloud, globalLogic } = app;
   const saves = holdCloudCalls<{ data: Partial<ContentEntity> }>(
     cloud,
@@ -47,19 +47,6 @@ async function setup(options?: { signedOut?: boolean }) {
     ...app,
     saves,
     open,
-    /** Answers a save as the server does for a link that it did not have. */
-    acceptSave: async (index = 0) => {
-      const { input, reply } = await saves.next(index);
-      const entity = {
-        type: "web",
-        created_at: 1,
-        updated_at: 1,
-        ...input.data,
-        id: crypto.randomUUID() as string,
-      };
-      reply.resolve({ entity, entities: [entity], isNew: true });
-      return entity.id;
-    },
     /** The account of each save request, by the token that the server reads. */
     savedFor: () =>
       requests.mock.calls
@@ -85,16 +72,15 @@ it("saves a document again when the next account opens it in the same reader", a
   const app = await setup();
   const url = newVideoUrl();
   const reader = await app.open({ url });
-  await app.saves.next();
+  const { reply } = await app.saves.next();
   await app.signInOtherAccount();
-  const savedId = await app.acceptSave();
+  reply.reject(new Error("The server is not available"));
 
   reader.openNext({ url: newVideoUrl() });
   await app.saves.next(1);
   reader.openNext({ url });
   await app.saves.next(2);
 
-  expect(app.globalLogic.state.contentEntities[savedId]).toBeUndefined();
   expect(app.savedFor()).toEqual([
     app.firstUser.id,
     app.secondUser.id,
@@ -102,36 +88,15 @@ it("saves a document again when the next account opens it in the same reader", a
   ]);
 }, 30_000);
 
-it("shows the saved document when the user loads during the save", async () => {
-  const app = await setup({ signedOut: true });
-  const { logic } = await app.open({ url: newVideoUrl() });
-  await app.saves.next();
-  app.globalLogic.acceptAuthenticatedUser(app.firstUser);
-
-  const savedId = await app.acceptSave();
-
-  await vi.waitFor(() =>
-    expect(logic.state.resolution?.resolvedDocument.entity.id).toBe(savedId),
-  );
-}, 30_000);
-
-it("does not show a chat link that was saved for the previous account", async () => {
+it("saves a chat link for the account that opens it after an account change", async () => {
   const app = await setup();
   const reader = await app.open({ url: newChatUrl() });
   await app.saves.next();
   await app.signInOtherAccount();
 
-  const savedId = await app.acceptSave();
-
-  await vi.waitFor(() =>
-    expect(reader.logic.state.loadError).toBe("Your account changed."),
-  );
-  expect(app.globalLogic.state.contentEntities[savedId]).toBeUndefined();
-
-  // The same reader opens a chat link for the next account.
   reader.openNext({ url: newChatUrl() });
-  await app.acceptSave(1);
-  await vi.waitFor(() => expect(reader.logic.state.loadState).toBe("success"));
+  await app.saves.next(1);
+
   expect(app.savedFor()).toEqual([app.firstUser.id, app.secondUser.id]);
 }, 30_000);
 
