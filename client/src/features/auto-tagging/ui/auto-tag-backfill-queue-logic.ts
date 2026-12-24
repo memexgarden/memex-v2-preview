@@ -5,7 +5,7 @@ import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AutoTaggingBackfillQueueItem } from "@app/common/features/auto-tagging/types";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import { withRpcSignal } from "../utils/with-rpc-signal";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 
 const QUEUE_PAGE_SIZE = 50;
 const QUEUE_REFRESH_INTERVAL_MS = 10_000;

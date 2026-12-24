@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { KindleClippingsParseResult } from "@app/common/features/kindle-clippings/types";
-import { withRpcSignal } from "@/features/auto-tagging/utils/with-rpc-signal";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { KindleClippingsToolLandingLogicDependencies } from "../ui/kindle-clippings-tool-landing-types";
 import { getDateFilterFromPresetOptions } from "./kindle-clippings-date-filter";
 import { enrichImportEffect } from "./kindle-clippings-enrichment-toggle";
