@@ -107,14 +107,16 @@ export class BrowserSharePageObject {
   }
 
   /**
-   * After one slow read of a long page, the device tool reads Safari through a
-   * fallback for up to two minutes, and that fallback sees no apps in the share
-   * sheet. A restart of Safari ends this, so share the page again then.
+   * Two faults of the device tool can stop this in Safari, and a restart of
+   * Safari ends both, so share the page again then:
+   * - After one slow read of a long page, the tool reads Safari through a
+   *   fallback for up to two minutes, which sees no apps in the share sheet.
+   * - A tap on Page Menu that arrives as a long press opens Reader instead.
    */
   async #openIosShareSheetWithTarget(): Promise<void> {
     for (let attempt = 1; attempt < 3; attempt += 1) {
-      await this.#openIosShareSheet();
       try {
+        await this.#openIosShareSheet();
         await this.memexTarget.waitFor({ state: "visible", timeout: 10_000 });
         return;
       } catch {
@@ -122,7 +124,7 @@ export class BrowserSharePageObject {
         await this.#device.openLink(this.#pageUrl, { app: SAFARI });
       }
     }
-    // The wait for the target reports a sheet that has none.
+    // The last attempt reports its own failure.
     await this.#openIosShareSheet();
   }
 
@@ -161,7 +163,7 @@ export class BrowserSharePageObject {
     } else {
       await pageMenuButton.last().tap();
     }
-    await this.#device
+    const shareButton = this.#device
       .locator("role=collection")
       .filter({
         has: this.#screen.getByRole("button", {
@@ -169,8 +171,9 @@ export class BrowserSharePageObject {
           exact: true,
         }),
       })
-      .getByRole("button", { name: "Share", exact: true })
-      .tap();
+      .getByRole("button", { name: "Share", exact: true });
+    await shareButton.waitFor({ state: "visible", timeout: 10_000 });
+    await shareButton.tap();
   }
 
   /**
