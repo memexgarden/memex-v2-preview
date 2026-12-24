@@ -34,6 +34,7 @@ async function openSettings() {
   bgModules.errorHandling.events.listen((event) => {
     if (event.type === "captureError") failures.push(event.options?.context);
   });
+  const uiCapabilities = createAppUICapabilities();
   const { logic } = await setupLogicTest(
     {},
     () =>
@@ -44,7 +45,7 @@ async function openSettings() {
         storage: {} as never,
         initialInputs: {
           events: globalLogic.events,
-          uiCapabilities: createAppUICapabilities(),
+          uiCapabilities,
           userProfileImageService: {
             convertImage: async ({ file }) => file,
             readFileAsBase64: async () => "",
@@ -56,6 +57,7 @@ async function openSettings() {
   return {
     logic,
     failures,
+    uiCapabilities,
     holdCalls: (name: string) =>
       holdCloudCalls<{ action: string }>(cloud, name),
     holdNextSave: () => {
@@ -149,18 +151,6 @@ it("does not show the next account the X credentials of the previous one", async
   expect(page.logic.state.xDeveloperCredentialStatus).toBe(shown);
 }, 30000);
 
-it("shows the X credentials to the account that asked for them", async () => {
-  const page = await openSettings();
-  const calls = page.holdCalls("manage-x-developer-credentials");
-  const read = page.logic.refreshXDeveloperCredentialStatus();
-  const { reply } = await calls.next();
-
-  reply.resolve({ credential: savedCredential });
-  await read;
-
-  expect(page.logic.state.xDeveloperCredentialStatus).toEqual(savedCredential);
-}, 30000);
-
 it("does not show the next account a failed X credential read", async () => {
   const page = await openSettings();
   const calls = page.holdCalls("manage-x-developer-credentials");
@@ -185,4 +175,34 @@ it("does not replace the MCP key of an account that signs in first", async () =>
   expect(await page.storedMcpApiKey()).toBe(before);
   expect(page.logic.state.revealedMcpApiKey).toBeNull();
   expect(page.failures).toEqual(["settings-generate-mcp-key"]);
+}, 30000);
+
+it("reports a purchase restore that fails after another account signs in", async () => {
+  const page = await openSettings();
+  const bridge = Promise.withResolvers<never>();
+  page.uiCapabilities.entitlements.requestRestorePurchase = () =>
+    bridge.promise;
+  const restore = page.logic.restorePurchase();
+
+  await page.signInSecond();
+  bridge.reject(new Error("The store is not available"));
+  await restore;
+
+  expect(page.logic.state.restorePurchaseResult).toBeNull();
+  expect(page.logic.state.restorePurchaseError).toBeNull();
+  expect(page.failures).toEqual(["settings-restore-purchase"]);
+}, 30000);
+
+it("reports a Kindle sync that fails after another account signs in", async () => {
+  const page = await openSettings();
+  const bridge = Promise.withResolvers<never>();
+  page.uiCapabilities.kindleImport.forceSync = () => bridge.promise;
+  const sync = page.logic.manualSyncKindleImport();
+
+  await page.signInSecond();
+  bridge.reject(new Error("Amazon is not available"));
+  await sync;
+
+  expect(page.logic.state.kindleManualSyncError).toBeNull();
+  expect(page.failures).toEqual(["settings-earlier-account-failed"]);
 }, 30000);

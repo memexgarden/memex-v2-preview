@@ -200,23 +200,27 @@ export class SettingsLogic<
       }
       await (this.signal.aborted
         ? runBoundaryEffect(write())
-        : this.executeSettingsEffect(name, () =>
-            Effect.uninterruptible(write()),
-          ));
+        : this.executeSettingsEffect(name, write, Effect.uninterruptible));
     });
   }
-  /** Runs a task and gives its failure also to the caller. */
+  /**
+   * Runs a task and gives its failure also to the caller. `protect` covers
+   * the capture of the failure too, so a close does not lose it.
+   */
   private async executeSettingsEffect(
     name: TaskName<SettingsLogicState>,
     task: () => Effect.Effect<void, unknown>,
+    protect: typeof Effect.uninterruptible = (work) => work,
   ): Promise<void> {
     let failure: { error: unknown } | undefined;
     await this.executeTask(name, () =>
-      task().pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            failure = { error };
-          }),
+      protect(
+        task().pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              failure = { error };
+            }),
+          ),
         ),
       ),
     );

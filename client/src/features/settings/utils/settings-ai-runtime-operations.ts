@@ -1,6 +1,7 @@
 import { Effect, Result } from "effect";
 import {
   getErrorMessage,
+  reportActionFailure,
   request,
   showToSameAccount,
   type SettingsOperationContext,
@@ -35,28 +36,38 @@ export function refreshAiRuntimeSettings(
   return ctx.runSettingsEffect("aiRuntime", () => showTaskPreferences(ctx));
 }
 
+/** A failed read shows in the model choices, also when another task reads. */
 function showTaskPreferences(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
 ): Effect.Effect<void, unknown> {
-  return showToSameAccount(
-    ctx,
-    Effect.forEach(
-      TASK_KINDS,
-      (taskKind) =>
-        request(() =>
-          ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
+  return Effect.sync(() => ctx.setState({ aiRuntimeError: null })).pipe(
+    Effect.andThen(
+      showToSameAccount(
+        ctx,
+        Effect.forEach(
+          TASK_KINDS,
+          (taskKind) =>
+            request(() =>
+              ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
+            ),
+          { concurrency: "unbounded" },
         ),
-      { concurrency: "unbounded" },
+        (preferences) =>
+          ctx.setState({
+            aiRuntimePreferences: Object.fromEntries(
+              TASK_KINDS.map((taskKind, index) => [
+                taskKind,
+                preferences[index] ?? null,
+              ]),
+            ),
+          }),
+      ),
     ),
-    (preferences) =>
-      ctx.setState({
-        aiRuntimePreferences: Object.fromEntries(
-          TASK_KINDS.map((taskKind, index) => [
-            taskKind,
-            preferences[index] ?? null,
-          ]),
-        ),
-      }),
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
+      ),
+    ),
   );
 }
 
@@ -72,14 +83,7 @@ interface RefreshedModels {
 
 const toError = (error: unknown) => error;
 
-const modelRefreshFailure = (error: unknown) => ({
-  type: "captureError" as const,
-  error,
-  options: {
-    context: "settings-ai-runtime-models-refresh-failed",
-    errorClass: "yellow" as const,
-  },
-});
+const MODEL_REFRESH_FAILED = "settings-ai-runtime-models-refresh-failed";
 
 /** Closing the page stops the reads. A started save of the lists finishes. */
 export function refreshAiRuntimeModels(
@@ -88,22 +92,27 @@ export function refreshAiRuntimeModels(
     onlyMissing?: boolean;
   } = {},
 ): Promise<void> {
-  const signal = ctx.getSignal();
-  const { globalLogic } = ctx.deps;
-  const userId = globalLogic.state.user?.id;
-  const isSameAccount = () => globalLogic.state.user?.id === userId;
-  return ctx.runSettingsEffect("aiRuntime", () =>
-    Effect.gen(function* () {
+  return ctx.runSettingsEffect("aiRuntime", () => refreshModels(ctx, options));
+}
+
+function refreshModels(
+  ctx: ModelRefreshContext,
+  options: { onlyMissing?: boolean },
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return Effect.gen(function* () {
       ctx.setState({ aiRuntimeError: null });
       const results = yield* readConnectionModels(ctx, options);
-      if (!isSameAccount()) return;
+      const isSameAccount = globalLogic.state.user?.id === userId;
       const refreshed = results.flatMap((result) =>
         Result.isSuccess(result) ? [result.success] : [],
       );
       const [failed] = results.flatMap((result) =>
         Result.isFailure(result) ? [result.failure] : [],
       );
-      if (refreshed.length > 0) {
+      if (isSameAccount && refreshed.length > 0) {
         yield* Effect.tryPromise({
           try: () =>
             ctx.runSettingsEffect("settingsMutation", () =>
@@ -113,26 +122,19 @@ export function refreshAiRuntimeModels(
         });
       }
       if (failed !== undefined) {
-        const error = new Error(
-          failed instanceof Error ? failed.message : String(failed),
-        );
-        ctx.setState({ aiRuntimeError: error.message });
-        if (refreshed.length === 0) yield* Effect.fail(error);
+        const error = new Error(getErrorMessage(failed));
+        if (isSameAccount) ctx.setState({ aiRuntimeError: error.message });
+        if (!isSameAccount || refreshed.length === 0) yield* Effect.fail(error);
       }
     }).pipe(
+      reportActionFailure(ctx, { context: MODEL_REFRESH_FAILED, userId }),
       Effect.tapError((error) =>
-        Effect.sync(() => {
-          if (signal.aborted) return;
-          if (isSameAccount()) {
-            ctx.setState({ aiRuntimeError: getErrorMessage(error) });
-          }
-          ctx.deps.bgModules.errorHandling.events.emitDetached(
-            modelRefreshFailure(error),
-          );
-        }),
+        Effect.sync(() =>
+          ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
+        ),
       ),
-    ),
-  );
+    );
+  });
 }
 
 /** One result for each connection, so one failure keeps the other lists. */
@@ -217,9 +219,14 @@ function saveRefreshedModels(
         if (signal.aborted) {
           yield* Effect.tryPromise({
             try: () =>
-              ctx.deps.bgModules.errorHandling.events.emit(
-                modelRefreshFailure(saved.failure),
-              ),
+              ctx.deps.bgModules.errorHandling.events.emit({
+                type: "captureError",
+                error: saved.failure,
+                options: {
+                  context: MODEL_REFRESH_FAILED,
+                  errorClass: "yellow",
+                },
+              }),
             catch: toError,
           });
         }
@@ -305,10 +312,7 @@ export function onAiProviderConnected(
           ctx.setState({ settingsForSettingsRoute }),
       );
       yield* showTaskPreferences(ctx);
-      // The model refresh saves the lists, so it keeps its place in the queue.
-      yield* Effect.ignore(
-        request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
-      );
+      yield* Effect.ignore(refreshModels(ctx, { onlyMissing: true }));
       closeAiProviderConnection(ctx);
     }),
   );

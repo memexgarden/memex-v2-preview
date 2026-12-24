@@ -328,14 +328,16 @@ export function setUpKindleImport(
 }
 
 function runKindleTask(
-  ctx: Pick<SettingsOperationContext, "setState" | "runSettingsWrite">,
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
   {
     run,
     fallbackError,
   }: { run: () => Promise<unknown>; fallbackError: string },
 ): Promise<void> {
   return ctx
-    .runSettingsWrite("kindleManualSync", () => Effect.asVoid(request(run)))
+    .runSettingsWrite("kindleManualSync", () =>
+      showToSameAccount(ctx, request(run), () => undefined),
+    )
     .catch((error) => {
       ctx.setState({
         kindleManualSyncError:
@@ -359,6 +361,8 @@ export function restorePurchase(
 function restorePurchaseEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "getInputs">,
 ): Effect.Effect<void, unknown> {
+  const { globalLogic, bgModules } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
   const restore = Effect.gen(function* () {
     const nativeResult = yield* request(() =>
       ctx.getInputs().uiCapabilities.entitlements.requestRestorePurchase({
@@ -367,7 +371,7 @@ function restorePurchaseEffect(
     );
     if (nativeResult.outcome === "error") return nativeResult;
     const restored = yield* request(() =>
-      ctx.deps.bgModules.entitlements.restoreIOSPurchase(),
+      bgModules.entitlements.restoreIOSPurchase(),
     );
     return { ...nativeResult, ...restored };
   }).pipe(
@@ -380,10 +384,17 @@ function restorePurchaseEffect(
       }),
     ),
   );
-  return showToSameAccount(ctx, restore, (result) => {
-    ctx.setState({ restorePurchaseResult: result });
-    if (result.outcome === "error") {
-      throw new Error(result.error ?? "Could not restore purchase.");
+  return Effect.gen(function* () {
+    const result = yield* restore;
+    if (globalLogic.state.user?.id === userId) {
+      ctx.setState({ restorePurchaseResult: result });
     }
-  });
+    if (result.outcome === "error") {
+      yield* Effect.fail(
+        new Error(result.error ?? "Could not restore purchase."),
+      );
+    }
+  }).pipe(
+    reportActionFailure(ctx, { context: "settings-restore-purchase", userId }),
+  );
 }
