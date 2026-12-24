@@ -21,15 +21,22 @@ const TERRA_VALUE = "provider-runtime:codex:gpt-6.1-terra";
 const MINI_VALUE = "provider-runtime:codex:gpt-6.1-terra-mini";
 
 async function setup() {
+  let saveGate = Promise.resolve();
   const settingsUpdate: { error: Error | null } = { error: null };
   const test = await setupChatStreamLifecycleTest({
     settingsUpdate,
+    beforeSettingsUpdate: () => saveGate,
     listConnectionModels: async () => [PROVIDER_MODEL, MINI_MODEL],
     refreshConnectionModels: async () => [PROVIDER_MODEL, MINI_MODEL],
   });
   onTestFinished(test.dispose);
   const config = () => test.logic.aiChatSettings.config;
-  return { ...test, settingsUpdate, config };
+  const holdSaves = () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    saveGate = promise;
+    return resolve;
+  };
+  return { ...test, settingsUpdate, config, holdSaves };
 }
 
 function selectionState(state: Readonly<AIChatState>) {
@@ -145,6 +152,36 @@ describe("AIChatLogic model preferences", () => {
         "selectedModelSource": null,
       }
     `);
+  });
+
+  it("keeps a new model choice when the next preference waits for its save", async () => {
+    const { logic, config, holdSaves } = await setup();
+    const releaseSaves = holdSaves();
+
+    const modelSave = logic.modelSelection.selectModel(AI_CHAT_AUTO_MODEL_ID);
+    const speedSave = logic.modelSelection.setSelectedSpeed("fast");
+    releaseSaves();
+    await Promise.all([modelSave, speedSave]);
+
+    expect(config().selectedModelSource).toEqual({ type: "openrouter" });
+    expect(config().selectedSpeed).toBe("fast");
+  });
+
+  it("keeps the newer model choice when the save of the older one fails", async () => {
+    const { logic, config, settingsUpdate, holdSaves } = await setup();
+    await logic.modelSelection.refreshSelectedModelMetadata("codex");
+    const releaseSaves = holdSaves();
+    settingsUpdate.error = new Error("Settings are offline");
+
+    const olderChoice = logic.modelSelection.selectModel(MINI_VALUE);
+    const newerChoice = logic.modelSelection.selectModel(AI_CHAT_AUTO_MODEL_ID);
+    releaseSaves();
+    await olderChoice;
+    settingsUpdate.error = null;
+    await newerChoice;
+
+    expect(config().selectedModelSource).toEqual({ type: "openrouter" });
+    expect(logic.state.selectedModelSource).toEqual({ type: "openrouter" });
   });
 
   it("restores the selected model when its save fails", async () => {

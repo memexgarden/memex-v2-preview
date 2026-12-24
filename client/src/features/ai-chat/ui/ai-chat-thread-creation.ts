@@ -102,7 +102,7 @@ export function createNewThread(ctx: NewThreadContext): Promise<void> {
   return runBoundaryEffect(createNewThreadEffect(ctx));
 }
 
-function createNewThreadEffect(
+export function createNewThreadEffect(
   ctx: NewThreadContext,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {

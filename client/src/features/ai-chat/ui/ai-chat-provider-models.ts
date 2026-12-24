@@ -334,10 +334,8 @@ function discoverAndSaveModels(
         (modelsChanged ||
           nextProviderRuntime.connectionId !== configured.connectionId)
       ) {
-        yield* Effect.tryPromise({
-          try: () =>
-            updateAIChatConfig(ctx, { providerRuntime: nextProviderRuntime }),
-          catch: (error) => error,
+        yield* updateAIChatConfig(ctx, {
+          providerRuntime: nextProviderRuntime,
         });
       }
     }),
@@ -387,17 +385,19 @@ export function resolveProviderRuntimeConnectionId(
   });
 }
 
-export async function refreshProviderRuntimeConnection(
+export function refreshProviderRuntimeConnection(
   ctx: AIChatProviderModelsContext,
   openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
-): Promise<void> {
-  if (openRouterKeyStatus) {
-    ctx.setState({
-      openRouterKeyOptimisticStatus: openRouterKeyStatus,
-      selectedModelSource: { type: "openrouter" },
-    });
-  }
-  await loadModelsForCurrentRuntime(ctx);
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    if (openRouterKeyStatus) {
+      ctx.setState({
+        openRouterKeyOptimisticStatus: openRouterKeyStatus,
+        selectedModelSource: { type: "openrouter" },
+      });
+    }
+    return loadModelsForCurrentRuntimeEffect(ctx);
+  });
 }
 
 interface LoadCurrentModelsOptions {
@@ -531,17 +531,17 @@ function saveResolvedModelSource(
           configuredSource?.type === "provider_runtime" &&
           configuredSource.connectionId !== selectedSource.connectionId))
     ) {
-      yield* Effect.tryPromise({
-        try: () =>
-          updateAIChatConfig(ctx, { selectedModelSource: selectedSource }),
-        catch: (error) => error,
-      });
+      yield* updateAIChatConfig(ctx, { selectedModelSource: selectedSource });
     }
   });
 }
 
-export async function updateAIChatConfig(
-  ctx: Pick<AIChatOperationContext, "aiChatSettings" | "deps">,
+/**
+ * Saves only the changed values. The settings merge them when the save starts,
+ * so a save that waited does not restore older values.
+ */
+export function updateAIChatConfig(
+  ctx: Pick<AIChatOperationContext, "deps">,
   config: Partial<{
     openRouterApiKey: string;
     selectedModels: AIChatSelectedModel[];
@@ -557,14 +557,13 @@ export async function updateAIChatConfig(
     default_models: typeof SETTINGS_CONFIG.aiChat.config.default_models;
     default_thinking_levels: typeof SETTINGS_CONFIG.aiChat.config.default_thinking_levels;
   }>,
-): Promise<void> {
-  const nextConfig = {
-    ...ctx.aiChatSettings().config,
-    ...config,
-  };
-
-  await ctx.deps.globalLogic.plugins.settings.updateSettingConfig(
-    SETTINGS_CONFIG.aiChat.id,
-    nextConfig,
-  );
+): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: () =>
+      ctx.deps.globalLogic.plugins.settings.updateSettingConfig(
+        SETTINGS_CONFIG.aiChat.id,
+        config,
+      ),
+    catch: (error) => error,
+  });
 }

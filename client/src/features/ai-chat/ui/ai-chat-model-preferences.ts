@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   type AIChatModelSpeed,
   type OpenRouterApiKeyStatus,
@@ -24,6 +26,8 @@ import {
   getFavoriteModelIdsFor,
   getIncludeWebResultsFor,
 } from "../utils/ai-chat-model-picker";
+import { reportChatError } from "./ai-chat-error-report";
+import type { AIChatState } from "./ai-chat-logic-types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import {
   refreshProviderRuntimeConnection,
@@ -32,8 +36,6 @@ import {
 import {
   liveViewSource,
   openRouterSelectedModels,
-  selectedModelSource,
-  selectedSpeed,
 } from "./ai-chat-view-source";
 
 export type AIChatModelPreferencesContext = Pick<
@@ -47,6 +49,17 @@ export type AIChatModelPreferencesContext = Pick<
   | "setState"
 >;
 
+type ModelChoice = Pick<AIChatState, "selectedModelSource"> &
+  Partial<
+    Pick<
+      AIChatState,
+      | "openRouterRuntimeModelId"
+      | "providerRuntimeConnectionId"
+      | "providerRuntimeModelId"
+      | "providerRuntimeModels"
+    >
+  >;
+
 export type AIChatModelConfigUpdates = Partial<
   Pick<
     typeof SETTINGS_CONFIG.aiChat.config,
@@ -54,67 +67,55 @@ export type AIChatModelConfigUpdates = Partial<
   >
 >;
 
+type ModelPreferenceContext = Pick<
+  AIChatOperationContext,
+  "deps" | "fields" | "getState" | "setState"
+>;
+
 /** Optimistic: shows the speed at once and restores it on failure. */
-export async function setSelectedSpeed(
-  ctx: Pick<
-    AIChatOperationContext,
-    "aiChatSettings" | "deps" | "fields" | "getState" | "setState"
-  >,
+export function setSelectedSpeed(
+  ctx: ModelPreferenceContext,
   selectedSpeed: AIChatModelSpeed,
-) {
-  await updateModelPreference(
-    ctx,
-    { selectedSpeed },
-    "agent-chat-model-speed-update-failed",
-    "Could not save the speed",
+): Promise<void> {
+  return runBoundaryEffect(
+    updateModelPreference(ctx, {
+      update: { selectedSpeed },
+      context: "agent-chat-model-speed-update-failed",
+      message: "Could not save the speed",
+    }),
   );
 }
 
 /** Optimistic: flips the web results choice and restores it on failure. */
 export async function toggleIncludeWebResults(
-  ctx: Pick<
-    AIChatOperationContext,
-    | "aiChatSettings"
-    | "deps"
-    | "fields"
-    | "getState"
-    | "getViewSource"
-    | "setState"
-  >,
-) {
-  await updateModelPreference(
-    ctx,
-    {
-      includeWebResults: !getIncludeWebResultsFor(liveViewSource(ctx)),
-    },
-    "agent-chat-include-web-results-update-failed",
-    "Could not save the web results setting",
+  ctx: ModelPreferenceContext & Pick<AIChatOperationContext, "getViewSource">,
+): Promise<void> {
+  const includeWebResults = !getIncludeWebResultsFor(liveViewSource(ctx));
+  await runBoundaryEffect(
+    updateModelPreference(ctx, {
+      update: { includeWebResults },
+      context: "agent-chat-include-web-results-update-failed",
+      message: "Could not save the web results setting",
+    }),
   );
 }
 
 /** Optimistic: stars or unstars a model and restores it on failure. */
 export async function toggleFavoriteModel(
-  ctx: Pick<
-    AIChatOperationContext,
-    | "aiChatSettings"
-    | "deps"
-    | "fields"
-    | "getState"
-    | "getViewSource"
-    | "setState"
-  >,
+  ctx: ModelPreferenceContext & Pick<AIChatOperationContext, "getViewSource">,
   modelValue: string,
-) {
+): Promise<void> {
   const favoriteModelIds = getFavoriteModelIdsFor(liveViewSource(ctx));
-  await updateModelPreference(
-    ctx,
-    {
-      favoriteModelIds: favoriteModelIds.includes(modelValue)
-        ? favoriteModelIds.filter((id) => id !== modelValue)
-        : [...favoriteModelIds, modelValue],
-    },
-    "agent-chat-favorite-model-update-failed",
-    "Could not save your favourite models",
+  await runBoundaryEffect(
+    updateModelPreference(ctx, {
+      update: {
+        favoriteModelIds: favoriteModelIds.includes(modelValue)
+          ? favoriteModelIds.filter((id) => id !== modelValue)
+          : [...favoriteModelIds, modelValue],
+      },
+      context: "agent-chat-favorite-model-update-failed",
+      message: "Could not save your favourite models",
+    }),
   );
 }
 
@@ -130,109 +131,151 @@ export function selectFavoriteModel(
 }
 
 /** The picker's and the hotkeys' model choice; a failure shows there. */
-export async function selectModel(
+export function selectModel(
   ctx: AIChatModelPreferencesContext,
   modelValue: string,
 ): Promise<void> {
   ctx.setState({ modelPreferenceError: null });
-  try {
-    await setSelectedModelId(ctx, modelValue);
-  } catch (error) {
-    handleModelSelectionError(ctx, error);
-  }
+  return runBoundaryEffect(
+    setSelectedModelId(ctx, modelValue).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          ctx.setState({
+            modelPreferenceError:
+              error instanceof Error ? error.message : String(error),
+          });
+          reportChatError(ctx, error, {
+            context: "agent-chat-model-selection-failed",
+            errorClass: "yellow",
+          });
+        }),
+      ),
+    ),
+  );
 }
 
-function handleModelSelectionError(
-  ctx: Pick<AIChatOperationContext, "deps" | "setState">,
-  error: unknown,
-): void {
-  ctx.setState({
-    modelPreferenceError:
-      error instanceof Error ? error.message : String(error),
-  });
-  ctx.deps.bgModules.errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: {
-      context: "agent-chat-model-selection-failed",
-      errorClass: "yellow",
-    },
-  });
-}
-
-async function updateModelPreference(
-  ctx: Pick<
-    AIChatOperationContext,
-    "aiChatSettings" | "deps" | "fields" | "getState" | "setState"
-  >,
-  update: {
-    favoriteModelIds?: string[];
-    selectedSpeed?: AIChatModelSpeed;
-    includeWebResults?: boolean;
+function updateModelPreference(
+  ctx: ModelPreferenceContext,
+  {
+    update,
+    context,
+    message,
+  }: {
+    update: {
+      favoriteModelIds?: string[];
+      selectedSpeed?: AIChatModelSpeed;
+      includeWebResults?: boolean;
+    };
+    context: string;
+    message: string;
   },
-  context: string,
-  message: string,
-): Promise<void> {
-  const updateId = ++ctx.fields.modelPreferenceUpdateId;
-  const overrides = {
-    favoriteModelIds: ctx.getState().favoriteModelIdsOverride,
-    selectedSpeed: ctx.getState().selectedSpeedOverride,
-    includeWebResults: ctx.getState().includeWebResultsOverride,
-    ...update,
-  };
-  ctx.setState({
-    favoriteModelIdsOverride: overrides.favoriteModelIds,
-    selectedSpeedOverride: overrides.selectedSpeed,
-    includeWebResultsOverride: overrides.includeWebResults,
-    modelPreferenceError: null,
-  });
-  try {
-    await updateAIChatConfig(ctx, update);
-  } catch (error) {
-    ctx.setState({ modelPreferenceError: message });
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed preference save is reported also when the page has closed.
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: { context, errorClass: "yellow" },
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const updateId = ++ctx.fields.modelPreferenceUpdateId;
+    const overrides = {
+      favoriteModelIds: ctx.getState().favoriteModelIdsOverride,
+      selectedSpeed: ctx.getState().selectedSpeedOverride,
+      includeWebResults: ctx.getState().includeWebResultsOverride,
+      ...update,
+    };
+    ctx.setState({
+      favoriteModelIdsOverride: overrides.favoriteModelIds,
+      selectedSpeedOverride: overrides.selectedSpeed,
+      includeWebResultsOverride: overrides.includeWebResults,
+      modelPreferenceError: null,
     });
-  } finally {
-    // Settings now hold the saved value, or the old one on failure.
-    if (ctx.fields.modelPreferenceUpdateId === updateId) {
-      ctx.setState({
-        favoriteModelIdsOverride: undefined,
-        selectedSpeedOverride: undefined,
-        includeWebResultsOverride: undefined,
-      });
-    }
-  }
+    return updateAIChatConfig(ctx, update).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          ctx.setState({ modelPreferenceError: message });
+          reportChatError(ctx, error, { context, errorClass: "yellow" });
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          // Settings now hold the saved value, or the old one on failure.
+          if (ctx.fields.modelPreferenceUpdateId !== updateId) return;
+          ctx.setState({
+            favoriteModelIdsOverride: undefined,
+            selectedSpeedOverride: undefined,
+            includeWebResultsOverride: undefined,
+          });
+        }),
+      ),
+    );
+  });
 }
 
-async function applySelectedModelId(
+function applySelectedModelId(
   ctx: Pick<
     AIChatOperationContext,
     "aiChatSettings" | "deps" | "getState" | "getViewSource" | "selectedModels"
   >,
-  selectedModelId: string | null,
-  selectedModelSource?: AIChatModelSource,
-  modelConfig: AIChatModelConfigUpdates = {},
-): Promise<void> {
-  const selectedModel = selectedModelId
-    ? resolvePromptTemplateModelForId(ctx, selectedModelId)
-    : null;
-
-  await updateAIChatConfig(ctx, {
-    ...modelConfig,
+  {
     selectedModelId,
-    ...(selectedModelSource ? { selectedModelSource } : {}),
-    default_models: {
-      ...ctx.aiChatSettings().config.default_models,
-      chat: selectedModel,
-    },
+    selectedModelSource,
+    modelConfig,
+  }: {
+    selectedModelId: string | null;
+    selectedModelSource?: AIChatModelSource;
+    modelConfig: AIChatModelConfigUpdates;
+  },
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const selectedModel = selectedModelId
+      ? resolvePromptTemplateModelForId(ctx, selectedModelId)
+      : null;
+    return updateAIChatConfig(ctx, {
+      ...modelConfig,
+      selectedModelId,
+      ...(selectedModelSource ? { selectedModelSource } : {}),
+      default_models: {
+        ...ctx.aiChatSettings().config.default_models,
+        chat: selectedModel,
+      },
+    });
   });
 }
 
-async function applyOpenRouterModelSelection(
+/**
+ * Shows the choice during its save. A failure restores the previous choice,
+ * unless the person has made a newer one.
+ */
+function saveModelChoice(
+  ctx: Pick<AIChatOperationContext, "getState" | "setState">,
+  choice: ModelChoice,
+  save: Effect.Effect<void, unknown>,
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const {
+      selectedModelSource,
+      openRouterRuntimeModelId,
+      providerRuntimeConnectionId,
+      providerRuntimeModelId,
+    } = ctx.getState();
+    ctx.setState(choice);
+    return save.pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          if (
+            ctx.getState().selectedModelSource !== choice.selectedModelSource
+          ) {
+            return;
+          }
+          ctx.setState({
+            selectedModelSource,
+            openRouterRuntimeModelId,
+            providerRuntimeConnectionId,
+            providerRuntimeModelId,
+          });
+        }),
+      ),
+    );
+  });
+}
+
+function applyOpenRouterModelSelection(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -243,177 +286,164 @@ async function applyOpenRouterModelSelection(
     | "setState"
   >,
   selectedModelId: string | null,
-  modelConfig: AIChatModelConfigUpdates = {},
-): Promise<void> {
+  modelConfig: AIChatModelConfigUpdates,
+): Effect.Effect<void, unknown> {
   if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
-    await applySelectedModelId(ctx, selectedModelId, undefined, modelConfig);
-    return;
+    return applySelectedModelId(ctx, { selectedModelId, modelConfig });
   }
-
-  const previousSource = ctx.getState().selectedModelSource;
-  const previousOpenRouterModelId = ctx.getState().openRouterRuntimeModelId;
   const source: AIChatModelSource = { type: "openrouter" };
-  ctx.setState({
-    selectedModelSource: source,
-    openRouterRuntimeModelId: selectedModelId,
-  });
-  try {
-    await applySelectedModelId(ctx, selectedModelId, source, modelConfig);
-  } catch (error) {
-    ctx.setState({
-      selectedModelSource: previousSource,
-      openRouterRuntimeModelId: previousOpenRouterModelId,
-    });
-    throw error;
-  }
+  return saveModelChoice(
+    ctx,
+    { selectedModelSource: source, openRouterRuntimeModelId: selectedModelId },
+    applySelectedModelId(ctx, {
+      selectedModelId,
+      selectedModelSource: source,
+      modelConfig,
+    }),
+  );
 }
 
-export async function setSelectedModelId(
+export function setSelectedModelId(
   ctx: AIChatModelPreferencesContext,
   selectedModelId: string | null,
   modelConfig: AIChatModelConfigUpdates = {},
-) {
-  if (!AI_CHAT_CAN_CHANGE_SELECTED_MODEL) {
-    await applyOpenRouterModelSelection(ctx, null, modelConfig);
-    return;
-  }
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    if (!AI_CHAT_CAN_CHANGE_SELECTED_MODEL) {
+      return applyOpenRouterModelSelection(ctx, null, modelConfig);
+    }
 
-  const parsedModelSelection = selectedModelId
-    ? parseModelSelectionValue(selectedModelId)
-    : null;
-  const isOpenRouterAutoSelection =
-    selectedModelId == null ||
-    selectedModelId === AI_CHAT_AUTO_MODEL_ID ||
-    (parsedModelSelection?.source.type === "openrouter" &&
-      parsedModelSelection.modelId === AI_CHAT_AUTO_MODEL_ID);
-  if (isOpenRouterAutoSelection) {
-    await applyOpenRouterModelSelection(ctx, null, modelConfig);
-    return;
-  }
-  if (selectedModelId == null) return;
-
-  if (AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
-    const selection = selectedModelId
+    const parsedModelSelection = selectedModelId
       ? parseModelSelectionValue(selectedModelId)
       : null;
-    if (!selection) {
-      throw new Error(
-        "Select a model available to one of your connected accounts.",
-      );
+    if (
+      selectedModelId == null ||
+      selectedModelId === AI_CHAT_AUTO_MODEL_ID ||
+      (parsedModelSelection?.source.type === "openrouter" &&
+        parsedModelSelection.modelId === AI_CHAT_AUTO_MODEL_ID)
+    ) {
+      return applyOpenRouterModelSelection(ctx, null, modelConfig);
     }
 
-    const previousSource = ctx.getState().selectedModelSource;
-    const previousConnectionId = ctx.getState().providerRuntimeConnectionId;
-    const previousModelId = ctx.getState().providerRuntimeModelId;
-
-    if (selection.source.type === "openrouter") {
-      if (
-        !openRouterSelectedModels(ctx).some(
-          (model) => model.id === selection.modelId,
-        ) &&
-        !modelConfig.selectedModels?.some(
-          (model) => model.id === selection.modelId,
-        )
-      ) {
-        throw new Error("Select a model available through OpenRouter.");
-      }
-      const openRouterModelId =
-        selection.modelId === AI_CHAT_AUTO_MODEL_ID ? null : selection.modelId;
-      if (openRouterModelId != null && !ctx.hasValidOpenRouterApiKey()) {
-        openModelAccessSetup(ctx, selectedModelId);
-        return;
-      }
-      await applyOpenRouterModelSelection(ctx, openRouterModelId, modelConfig);
-      return;
+    if (AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
+      return selectNativeModel(ctx, {
+        selectedModelId,
+        selection: parsedModelSelection,
+        modelConfig,
+      });
     }
-
-    const selectedSource = selection.source;
-    const connection = ctx
-      .getState()
-      .providerRuntimeConnections.find(
-        (candidate) =>
-          (selectedSource.provider
-            ? candidate.provider === selectedSource.provider
-            : candidate.id === selectedSource.connectionId) &&
-          getProviderRuntimeConnectionModels(
-            candidate,
-            liveViewSource(ctx),
-          ).some((model) => model.id === selection.modelId),
-      );
-    if (!connection) {
+    if (!ctx.hasValidOpenRouterApiKey()) {
       openModelAccessSetup(ctx, selectedModelId);
-      return;
+      return Effect.void;
     }
-    const connectionId = connection.id;
-    const availableModels = getProviderRuntimeConnectionModels(
-      connection,
-      liveViewSource(ctx),
+    return applySelectedModelId(ctx, { selectedModelId, modelConfig });
+  });
+}
+
+/** Selects a model of a connected provider account or of OpenRouter. */
+function selectNativeModel(
+  ctx: AIChatModelPreferencesContext,
+  {
+    selectedModelId,
+    selection,
+    modelConfig,
+  }: {
+    selectedModelId: string;
+    selection: ReturnType<typeof parseModelSelectionValue>;
+    modelConfig: AIChatModelConfigUpdates;
+  },
+): Effect.Effect<void, unknown> {
+  if (!selection) {
+    return Effect.fail(
+      new Error("Select a model available to one of your connected accounts."),
     );
-    const selectedProviderModel = availableModels.find(
-      (model) => model.id === selection.modelId,
-    );
-    if (!selectedProviderModel) {
-      throw new Error(
-        "The selected model is not available to that provider account.",
+  }
+
+  if (selection.source.type === "openrouter") {
+    if (
+      !openRouterSelectedModels(ctx).some(
+        (model) => model.id === selection.modelId,
+      ) &&
+      !modelConfig.selectedModels?.some(
+        (model) => model.id === selection.modelId,
+      )
+    ) {
+      return Effect.fail(
+        new Error("Select a model available through OpenRouter."),
       );
     }
-    const providerRuntime = ctx.aiChatSettings().config.providerRuntime;
-    const storedConnection = providerRuntime.connections[connectionId];
-    const source: AIChatModelSource = {
-      type: "provider_runtime",
-      connectionId,
-    };
-    ctx.setState({
+    if (!ctx.hasValidOpenRouterApiKey()) {
+      openModelAccessSetup(ctx, selectedModelId);
+      return Effect.void;
+    }
+    return applyOpenRouterModelSelection(ctx, selection.modelId, modelConfig);
+  }
+
+  const selectedSource = selection.source;
+  const connection = ctx
+    .getState()
+    .providerRuntimeConnections.find(
+      (candidate) =>
+        (selectedSource.provider
+          ? candidate.provider === selectedSource.provider
+          : candidate.id === selectedSource.connectionId) &&
+        getProviderRuntimeConnectionModels(candidate, liveViewSource(ctx)).some(
+          (model) => model.id === selection.modelId,
+        ),
+    );
+  if (!connection) {
+    openModelAccessSetup(ctx, selectedModelId);
+    return Effect.void;
+  }
+  const connectionId = connection.id;
+  const availableModels = getProviderRuntimeConnectionModels(
+    connection,
+    liveViewSource(ctx),
+  );
+  const selectedProviderModel = availableModels.find(
+    (model) => model.id === selection.modelId,
+  );
+  if (!selectedProviderModel) {
+    return Effect.fail(
+      new Error(
+        "The selected model is not available to that provider account.",
+      ),
+    );
+  }
+  const { providerRuntime } = ctx.aiChatSettings().config;
+  const source: AIChatModelSource = { type: "provider_runtime", connectionId };
+  return saveModelChoice(
+    ctx,
+    {
       selectedModelSource: source,
       providerRuntimeConnectionId: connectionId,
       providerRuntimeModelId: selection.modelId,
       providerRuntimeModels: availableModels,
-    });
-    try {
-      await updateAIChatConfig(ctx, {
-        ...modelConfig,
-        selectedModelId,
-        selectedModelSource: source,
-        providerRuntime: {
-          connectionId,
-          connections: {
-            ...providerRuntime.connections,
-            [connectionId]: {
-              provider: selectedProviderModel.provider,
-              selectedModelId: selection.modelId,
-              availableModels: persistsProviderRuntimeModels(
-                selectedProviderModel.provider,
-              )
-                ? availableModels
-                : [],
-              modelsUpdatedAt: storedConnection?.modelsUpdatedAt ?? Date.now(),
-            },
+    },
+    updateAIChatConfig(ctx, {
+      ...modelConfig,
+      selectedModelId,
+      selectedModelSource: source,
+      providerRuntime: {
+        connectionId,
+        connections: {
+          ...providerRuntime.connections,
+          [connectionId]: {
+            provider: selectedProviderModel.provider,
+            selectedModelId: selection.modelId,
+            availableModels: persistsProviderRuntimeModels(
+              selectedProviderModel.provider,
+            )
+              ? availableModels
+              : [],
+            modelsUpdatedAt:
+              providerRuntime.connections[connectionId]?.modelsUpdatedAt ??
+              Date.now(),
           },
         },
-      });
-    } catch (error) {
-      ctx.setState({
-        selectedModelSource: previousSource,
-        providerRuntimeConnectionId: previousConnectionId,
-        providerRuntimeModelId: previousModelId,
-      });
-      throw error;
-    }
-    return;
-  }
-  selectedModelId =
-    selectedModelId === AI_CHAT_AUTO_MODEL_ID ? null : selectedModelId;
-  if (selectedModelId == null) {
-    await applySelectedModelId(ctx, null, undefined, modelConfig);
-    return;
-  }
-
-  if (!ctx.hasValidOpenRouterApiKey()) {
-    openModelAccessSetup(ctx, selectedModelId);
-    return;
-  }
-
-  await applySelectedModelId(ctx, selectedModelId, undefined, modelConfig);
+      },
+    }),
+  );
 }
 
 function openModelAccessSetup(
@@ -436,7 +466,7 @@ export function setModelAccessSetupOpen(
   });
 }
 
-export async function connectModelAccess(
+export function connectModelAccess(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -456,25 +486,31 @@ export async function connectModelAccess(
   >,
   openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
 ): Promise<void> {
-  const pendingSelectionId = ctx.getState().pendingModelAccessSelectionId;
-  await refreshProviderRuntimeConnection(ctx, openRouterKeyStatus);
-  setModelAccessSetupOpen(ctx, false);
-  if (pendingSelectionId) {
-    await setSelectedModelId(ctx, pendingSelectionId);
-  }
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const pendingSelectionId = ctx.getState().pendingModelAccessSelectionId;
+      yield* refreshProviderRuntimeConnection(ctx, openRouterKeyStatus);
+      setModelAccessSetupOpen(ctx, false);
+      if (pendingSelectionId) {
+        yield* setSelectedModelId(ctx, pendingSelectionId);
+      }
+    }),
+  );
 }
 
 export async function setSelectedThinkingLevel(
   ctx: Pick<AIChatOperationContext, "aiChatSettings" | "deps">,
   selectedThinkingLevel: AIThinkingLevel,
-) {
-  await updateAIChatConfig(ctx, {
-    selectedThinkingLevel,
-    default_thinking_levels: {
-      ...ctx.aiChatSettings().config.default_thinking_levels,
-      chat: selectedThinkingLevel,
-    },
-  });
+): Promise<void> {
+  await runBoundaryEffect(
+    updateAIChatConfig(ctx, {
+      selectedThinkingLevel,
+      default_thinking_levels: {
+        ...ctx.aiChatSettings().config.default_thinking_levels,
+        chat: selectedThinkingLevel,
+      },
+    }),
+  );
 }
 
 function resolvePromptTemplateModelForId(

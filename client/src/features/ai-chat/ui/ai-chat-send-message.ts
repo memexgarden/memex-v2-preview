@@ -130,10 +130,7 @@ function executeSendMessage(
       ctx.fields.readOnlyLoadedThreadId != null &&
       ctx.getState().threadId === ctx.fields.readOnlyLoadedThreadId
     ) {
-      yield* Effect.tryPromise({
-        try: () => ctx.continueReadOnlyThreadInNewThread(messageId, options),
-        catch: (error) => error,
-      });
+      yield* ctx.continueReadOnlyThreadInNewThread(messageId, options);
       return;
     }
 
@@ -147,6 +144,7 @@ function executeSendMessage(
       }),
     );
     if (
+      signal.aborted ||
       Option.isNone(initialization) ||
       initRequestId !== ctx.fields.latestStreamRequestId
     ) {
