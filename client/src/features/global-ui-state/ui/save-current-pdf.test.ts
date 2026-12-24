@@ -9,12 +9,12 @@ type SavedPdf = { data: Partial<PdfContentEntity> };
 
 /**
  * The real app with its background and database, and one PDF that is open and
- * not saved. Only the cloud function that saves an item is a double. As on the
- * server, the token of the request decides which account gets the item.
+ * not saved. Only the cloud function that saves an item is a double, so these
+ * tests check the requests and the page. They do not check the stored rows.
  */
 async function setup(options?: { signedOut?: boolean }) {
   const app = await setupSharedReadApp(options);
-  const { cloud, globalLogic, sql } = app;
+  const { cloud, globalLogic } = app;
   const saves = holdCloudCalls<SavedPdf>(cloud, "save-content-entity");
   const requests = vi.spyOn(cloud, "callFunction");
   const open = (id: string) => {
@@ -37,23 +37,18 @@ async function setup(options?: { signedOut?: boolean }) {
       () => "saved",
       (error: Error) => error.message,
     );
-  const answerSave = async () => {
-    const { input, reply } = await saves.next();
+  /** The account whose token the save request had. */
+  const savingAccount = () => {
     const token = requests.mock.calls.find(
       ([name]) => String(name) === "save-content-entity",
     )?.[2]?.accessToken;
-    const owner = [app.first, app.second].find(
+    return [app.first, app.second].find(
       (session) => session.access_token === token,
-    )!.user.id;
+    )?.user.id;
+  };
+  const answerSave = async () => {
+    const { input, reply } = await saves.next();
     const savedId: string = crypto.randomUUID();
-    await sql.query(
-      "insert into public.content_entities (id, type, external_id, metadata) values ($1::uuid, 'pdf', $1::uuid::text, jsonb_build_object('url', $2::text))",
-      [savedId, input.data.url],
-    );
-    await sql.query(
-      "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $2, 'pdf')",
-      [owner, savedId],
-    );
     const entity = {
       type: "pdf",
       created_at: 1,
@@ -64,13 +59,6 @@ async function setup(options?: { signedOut?: boolean }) {
     reply.resolve({ entity, entities: [entity], isNew: true });
     return savedId;
   };
-  const ownersOf = async (savedId: string) => {
-    const { rows } = await sql.query<{ user_id: string }>(
-      "select user_id from public.user_content_entities where content_id = $1",
-      [savedId],
-    );
-    return rows.map((row) => row.user_id);
-  };
   return {
     ...app,
     id,
@@ -78,7 +66,7 @@ async function setup(options?: { signedOut?: boolean }) {
     open,
     save,
     answerSave,
-    ownersOf,
+    savingAccount,
     pdf: (key: string) =>
       globalLogic.state.contentEntities[key] as
         (PdfContentEntity & { unsaved?: boolean }) | undefined,
@@ -96,7 +84,7 @@ it("shows the saved PDF in the place of the unsaved one", async () => {
 
   expect(await saving).toBe("saved");
   expect(app.globalLogic.state.currentContentEntity).toBe(savedId);
-  expect(await app.ownersOf(savedId)).toEqual([app.firstUser.id]);
+  expect(app.savingAccount()).toBe(app.firstUser.id);
   expect(app.pdf(savedId)?.unsaved).toBe(false);
   expect(app.pdf(app.id)).toBeUndefined();
 }, 30_000);
@@ -110,7 +98,7 @@ it("keeps a PDF that was saved for the previous account out of the next one", as
   const savedId = await app.answerSave();
 
   expect(await saving).toBe("Your account changed.");
-  expect(await app.ownersOf(savedId)).toEqual([app.firstUser.id]);
+  expect(app.savingAccount()).toBe(app.firstUser.id);
   expect(app.pdf(savedId)).toBeUndefined();
   expect(app.globalLogic.state.currentContentEntity).toBe(app.id);
   expect(app.pdf(app.id)?.unsaved).toBe(true);
