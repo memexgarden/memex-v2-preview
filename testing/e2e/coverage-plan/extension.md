@@ -19,7 +19,7 @@ Source: `client/touchpoints/extension/manifest.json`.
 
 | Entry point | Exists? | Where | Drivable by Playwright as a user? |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Toolbar action click | yes, no popup | `OnboardingBackgroundLogic.handleActionClick`: signed out → opens `/auth`; PDF tab → redirects to Memex reader; else `ui.toggleSidebar({forceOpen})` | **No.** Browser toolbar is native UI. Only reachable by dispatching from the service worker, which is not black-box. |
+| Toolbar action click | yes, no popup | `OnboardingBackgroundLogic.handleActionClick`: signed out → opens `/auth`; PDF tab → redirects to Memex reader; else `ui.toggleSidebar({forceOpen})` | **Yes.** `extension.clickToolbarButton()` clicks the native button for the page. `signed-in/service-worker-restart.e2e.ts` covers the sidebar case. |
 | Popup | no | — | — |
 | Side panel | no | — | — |
 | Omnibox | no | — | — |
@@ -29,7 +29,7 @@ Source: `client/touchpoints/extension/manifest.json`.
 | Context menus | `Add highlight`, `Add Note`, `Ask AI` (selection), `Save Image` (image/selection) in `OnboardingBackgroundLogic`; `Memex server settings` on the action (`self-hosting/extension/backend-profiles.ts:546`) | | **No.** Native context menus are not drivable; mark as integration-level (content-script RPC `contextMenu.*` handlers). |
 | Content script on every page | ribbon trigger ("Open Memex actions"), action ribbon, sidebar, highlighting tooltip, save notification, error box, full-screen overlays | `content-script.tsx` → `content-script-ui.js` → `content-script-shared.ts:main` | Yes |
 | Site injections | YouTube action bar (`in-page-ui/ui/youtube-injections`), X, Instagram, TikTok, Facebook, LinkedIn, Reddit save hooks, X video summary, Kindle (read.amazon.com) | `content-script-shared.ts:520-560` | Partly; most need a logged-in third-party account (see each workflow). |
-| PDF | `pdf-probe.js` in all frames adds a "Memex" button to Chrome's PDF viewer toolbar (`browser-pdf-viewer/content-script/index.ts:279`) — the click handler only logs (dummy). Real PDF path = toolbar action on a PDF tab → Memex reader `/…?url=` (web app content-viewer). | | Toolbar button: drivable only if headless Chromium renders the PDF viewer (verify). Action click: not drivable. |
+| PDF | `pdf-probe.js` in all frames adds a "Memex" button to Chrome's PDF viewer toolbar (`browser-pdf-viewer/content-script/index.ts:279`) — the click handler only logs (dummy). Real PDF path = toolbar action on a PDF tab → Memex reader `/…?url=` (web app content-viewer). | | Toolbar button: drivable only if headless Chromium renders the PDF viewer (verify). Action click: `extension.clickToolbarButton()`. |
 | Memex web-app pages | content script mounts only bridges there: `#memex-installed` marker, command bridge, self-uninstall bridge, self-hosted pairing bridge | `content-script-shared.ts:208-270` | Indirectly (web app detects the extension). |
 | Install / update | `runtime.onInstalled` install → opens `/auth?<onboarding>=1`; update → `simulateUpdate`; old tabs show "Reload / Enable Auto Mode" notice (`in-page-ui/ui/sidebar/index.tsx:1414`) | | Install: yes (first launch of a fresh profile). Update: harness reloads the extension (`chrome.runtime.reload()` from the worker) as a prerequisite. |
 | Offscreen document | `offscreen-latex.html`: LaTeX render + OAuth start (`MEMEX_OFFSCREEN_AUTH_START`) | `offscreen-runtime/utils/extension-offscreen-runtime.ts` | Not user-facing; covered through LaTeX/OAuth consumers. |
@@ -493,7 +493,7 @@ Not-applicable: write-event plumbing for the API client; covered by write workfl
 ### Workflow: signed-out-action-opens-auth
 
 - Intent: a signed-out user is sent to sign in.
-- Entry point(s): toolbar action (not drivable); ribbon actions while signed out.
+- Entry point(s): toolbar action (`extension.clickToolbarButton()`); ribbon actions while signed out.
 - Acceptance: ribbon Save while signed out shows the sign-in prompt / opens `/auth`; no row written.
 - Layer: black-box E2E (ribbon path); toolbar path → background integration (`handleActionClick`).
 - Priority: P1

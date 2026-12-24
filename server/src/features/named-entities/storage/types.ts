@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntityKind,
   NamedEntityExtractionCertainty,
@@ -10,7 +11,7 @@ import type {
 } from "../types";
 
 export interface NamedEntitiesStorageInterface {
-  getUserNamedEntityIds(userId: string): Promise<string[]>;
+  getUserNamedEntityIds(userId: string): Effect.Effect<string[], unknown>;
   getFilterOptions(params: {
     userId: string;
     limit: number;
@@ -19,7 +20,7 @@ export interface NamedEntitiesStorageInterface {
       associationCount: number;
       namedEntityId: string;
     } | null;
-  }): Promise<NamedEntityFilterOptionRow[]>;
+  }): Effect.Effect<NamedEntityFilterOptionRow[], unknown>;
   findCandidatesByAliases(
     normalizedAliases: string[],
   ): Promise<Map<string, NamedEntityCandidateRecord[]>>;
@@ -254,12 +255,12 @@ export interface QdrantNamedEntitiesStorageInterface {
     mentions: QdrantNamedEntityMentionInput[];
     permittedEntityIds: string[];
     maxCandidatesPerMention?: number;
-  }): Promise<QdrantNamedEntityCandidateMatch[]>;
+  }): Effect.Effect<QdrantNamedEntityCandidateMatch[], unknown>;
   matchFilterQuery(params: {
     query: string;
     permittedEntityIds: string[];
     limit?: number;
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
 }
 
 export interface QdrantNamedEntityAliasRecord {

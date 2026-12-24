@@ -2,6 +2,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type { RevenueCatWebhookEvent } from "../types";
 
 function constantTimeEquals(expected: string, actual: string): boolean {
@@ -73,7 +74,7 @@ export async function revenueCatWebhook(
     );
   }
 
-  await logic.process(event);
+  await runHandlerEffect(logic.process(event));
   return Response.json({ success: true });
 }
 

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   normalizeNamedEntityText,
@@ -43,75 +44,81 @@ export class SearchNamedEntityFilterOptionsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute(
+  execute(
     params: SearchNamedEntityFilterOptionsParams,
-  ): Promise<NamedEntityFilterOptionsPage> {
-    const normalizedQuery =
-      typeof params.query === "string"
-        ? normalizeNamedEntityText(params.query)
-        : "";
-    if (normalizedQuery.length > 0 && normalizedQuery.length < 2) {
-      return { options: [], hasMore: false };
-    }
+  ): Effect.Effect<NamedEntityFilterOptionsPage, unknown> {
+    const { namedEntities, qdrantNamedEntities } = this.deps;
+    return Effect.gen(function* () {
+      const normalizedQuery =
+        typeof params.query === "string"
+          ? normalizeNamedEntityText(params.query)
+          : "";
+      if (normalizedQuery.length > 0 && normalizedQuery.length < 2) {
+        return { options: [], hasMore: false };
+      }
 
-    const requestedLimit =
-      typeof params.limit === "number" && Number.isFinite(params.limit)
-        ? Math.trunc(params.limit)
-        : DEFAULT_LIMIT;
-    const limit = Math.min(MAX_LIMIT, Math.max(1, requestedLimit));
+      const requestedLimit =
+        typeof params.limit === "number" && Number.isFinite(params.limit)
+          ? Math.trunc(params.limit)
+          : DEFAULT_LIMIT;
+      const limit = Math.min(MAX_LIMIT, Math.max(1, requestedLimit));
 
-    let matchedEntityIds: string[] | null = null;
-    if (normalizedQuery.length > 0) {
-      if (!this.deps.qdrantNamedEntities) {
-        throw new Error(
-          "Qdrant named-entity search is required when QDRANT_URL is configured",
+      let matchedEntityIds: string[] | null = null;
+      if (normalizedQuery.length > 0) {
+        if (!qdrantNamedEntities) {
+          return yield* Effect.fail(
+            new Error(
+              "Qdrant named-entity search is required when QDRANT_URL is configured",
+            ),
+          );
+        }
+        const userEntityIds = yield* namedEntities.getUserNamedEntityIds(
+          params.userId,
         );
+        if (userEntityIds.length === 0) {
+          return { options: [], hasMore: false };
+        }
+        const matched = yield* qdrantNamedEntities.matchFilterQuery({
+          query: normalizedQuery,
+          permittedEntityIds: userEntityIds,
+        });
+        if (matched.length === 0) {
+          return { options: [], hasMore: false };
+        }
+        matchedEntityIds = matched;
       }
-      const userEntityIds = await this.deps.namedEntities.getUserNamedEntityIds(
-        params.userId,
-      );
-      if (userEntityIds.length === 0) {
-        return { options: [], hasMore: false };
-      }
-      matchedEntityIds = await this.deps.qdrantNamedEntities.matchFilterQuery({
-        query: normalizedQuery,
-        permittedEntityIds: userEntityIds,
+
+      const rows = yield* namedEntities.getFilterOptions({
+        userId: params.userId,
+        limit: limit + 1,
+        namedEntityIds: matchedEntityIds,
+        cursor: params.cursor ?? null,
       });
-      if (matchedEntityIds.length === 0) {
-        return { options: [], hasMore: false };
-      }
-    }
 
-    const rows = await this.deps.namedEntities.getFilterOptions({
-      userId: params.userId,
-      limit: limit + 1,
-      namedEntityIds: matchedEntityIds,
-      cursor: params.cursor ?? null,
+      const options: NamedEntityFilterOption[] = rows
+        .slice(0, limit)
+        .map((row) => ({
+          id: row.id,
+          canonicalName: row.name,
+          normalizedName: row.normalized_name,
+          kind: VALID_KINDS.has(row.kind as NamedEntityKind)
+            ? (row.kind as NamedEntityKind)
+            : "other",
+          description: row.description ?? undefined,
+          associationCount: Number(row.association_count),
+        }));
+
+      const lastOption = options.at(-1);
+      return {
+        options,
+        hasMore: rows.length > limit,
+        nextCursor: lastOption
+          ? {
+              associationCount: lastOption.associationCount,
+              namedEntityId: lastOption.id,
+            }
+          : undefined,
+      };
     });
-
-    const options: NamedEntityFilterOption[] = rows
-      .slice(0, limit)
-      .map((row) => ({
-        id: row.id,
-        canonicalName: row.name,
-        normalizedName: row.normalized_name,
-        kind: VALID_KINDS.has(row.kind as NamedEntityKind)
-          ? (row.kind as NamedEntityKind)
-          : "other",
-        description: row.description ?? undefined,
-        associationCount: Number(row.association_count),
-      }));
-
-    const lastOption = options.at(-1);
-    return {
-      options,
-      hasMore: rows.length > limit,
-      nextCursor: lastOption
-        ? {
-            associationCount: lastOption.associationCount,
-            namedEntityId: lastOption.id,
-          }
-        : undefined,
-    };
   }
 }

@@ -39,6 +39,19 @@ export class AuthSessionPlugin extends LogicPlugin<
     return read.signal;
   }
 
+  /**
+   * Whether the session went from the account of this profile signal to another
+   * one. Cleanup also aborts the signal, but it does not end the account.
+   */
+  hasLeftAccount(userId: string, signal: AbortSignal): boolean {
+    const { currentAuthUser } = this;
+    return (
+      signal.aborted &&
+      currentAuthUser !== undefined &&
+      currentAuthUser?.uid !== userId
+    );
+  }
+
   private invalidateReads(nextUserId?: string | null): void {
     this.account.abort();
     this.account = new AbortController();

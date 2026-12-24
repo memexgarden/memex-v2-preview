@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { WakeEvents } from "@/features/web-extension-api/utils/wake-event";
 import {
   KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
   type KindleImportNotebookDomResponse,
@@ -13,10 +14,15 @@ import { waitForTabLoad } from "@/features/web-extension-api/utils/tab-load";
 const POPUP_LOAD_TIMEOUT_MS = 45000;
 
 export class KindleImportBrowserService implements KindleImportBrowserServiceInterface {
-  constructor(private readonly deps: { webExtAPIs: typeof chrome }) {}
+  constructor(
+    private readonly deps: {
+      webExtAPIs: typeof chrome;
+      alarmEvent?: WakeEvents["alarm"];
+    },
+  ) {}
 
   onAlarm(name: string, listener: () => void): () => void {
-    const event = this.deps.webExtAPIs.alarms?.onAlarm;
+    const event = this.deps.alarmEvent ?? this.deps.webExtAPIs.alarms?.onAlarm;
     const onAlarm = (alarm: chrome.alarms.Alarm) => {
       if (alarm.name === name) {
         listener();
