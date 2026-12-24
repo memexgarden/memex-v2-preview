@@ -63,11 +63,12 @@ export class GetStartedPageLogic extends Logic<
     isStopped: () => this.signal.aborted,
     executeTask: (name, task) => this.executeTask(name, task),
   });
-  private readonly kindleLogin = new GetStartedKindleLogin(() =>
-    this.tasks.run("kindleLogin", () =>
+  private readonly kindleLogin = new GetStartedKindleLogin({
+    startLogin: () =>
       this.deps.startKindleImportLogin(this.currentInputs.context),
-    ),
-  );
+    runTask: (login) =>
+      this.tasks.run("kindleLogin", () => Effect.runPromise(login)),
+  });
   private readonly pathSaver = new OnboardingPathSaver({
     tasks: this.tasks,
     getContext: () => this.currentInputs.context,
@@ -458,7 +459,7 @@ export class GetStartedPageLogic extends Logic<
     });
   }
 
-  /** A page that opens again waits for the same start. */
+  /** A page that opens again waits for this start. */
   private startExtensionTutorialEffect(
     userId: string,
   ): Effect.Effect<void, unknown> {
@@ -494,14 +495,14 @@ export class GetStartedPageLogic extends Logic<
     if (!isKindleImportOnboarding || !extensionInstalled || !currentUser)
       return;
 
-    const login = this.kindleLogin.join(currentUser.id, signal);
-    if (!login) return;
+    const userId = currentUser.id;
+    const openDashboard = Effect.suspend(() =>
+      this.view.currentUser?.id === userId
+        ? this.openDashboard(this.view.dashboardPath, signal)
+        : Effect.void,
+    );
     void Effect.runPromise(
-      Effect.gen({ self: this }, function* () {
-        yield* Effect.promise(() => login);
-        if (this.view.currentUser?.id !== currentUser.id) return;
-        yield* this.openDashboard(this.view.dashboardPath, signal);
-      }),
+      this.kindleLogin.joinEffect({ userId, signal, openDashboard }),
     );
   }
 
@@ -585,7 +586,7 @@ export class GetStartedPageLogic extends Logic<
     });
   }
 
-  /** The dashboard route renders nothing while its code loads, so this page stays until it is there. */
+  /** The dashboard route is empty while its code loads, so this page stays until then. */
   private openDashboard(
     path: string,
     signal: AbortSignal,
