@@ -52,7 +52,7 @@ function parseText(
   return null;
 }
 
-/** Enriches the books. A failed enrichment keeps the plain books. */
+/** A failed enrichment keeps the plain books. */
 function enrichBooksEffect(
   ctx: ProcessContext,
   parsed: KindleClippingsParseResult,
@@ -107,9 +107,8 @@ function saveProcessedImportEffect(
 }
 
 /**
- * Parses the clippings text, enriches its books when the user wants it and
- * saves the parse time and the import. It finishes also after the page closes.
- * A newer import or a new start replaces it, and then it saves nothing.
+ * Finishes also after the page closes. A newer import or a new start replaces
+ * it, and then it saves nothing.
  */
 export function processKindleClippingsTextEffect(
   ctx: ProcessContext,
