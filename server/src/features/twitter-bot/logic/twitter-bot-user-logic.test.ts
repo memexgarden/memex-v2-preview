@@ -82,3 +82,54 @@ it("updates the changed handle of a known X account and never adopts by handle",
   const [other] = await readXBotAccounts(backend, stranger.twitterUserId);
   expect(other!.id).not.toBe(id);
 });
+
+/** `isVisible` decides for each read of the new account if its row is there. */
+function createWithProfileReads(
+  isVisible: (read: number) => boolean,
+  signal?: AbortSignal,
+) {
+  const author = createAuthor();
+  let identityStored = false;
+  let reads = 0;
+  const { twitterBotWorkflow } = createTestTwitterBot({
+    stack: backend.stack,
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (new URL(request.url).pathname.endsWith("/user_profiles")) {
+        if (request.method === "PATCH") {
+          const update = await request.clone().text();
+          identityStored ||= update.includes(author.twitterUserId);
+        } else if (request.method === "GET" && identityStored) {
+          reads += 1;
+          if (!isVisible(reads)) return Response.json([]);
+        }
+      }
+      return fetch(request);
+    },
+  }).workflows;
+  const result = Effect.runPromise(twitterBotWorkflow.getOrCreateUser(author), {
+    signal,
+  });
+  return { author, result, reads: () => reads };
+}
+
+it("waits until the profile of the new account is visible", async () => {
+  const { author, result, reads } = createWithProfileReads((read) => read > 2);
+
+  expect(await result).toMatchObject({ twitterHandle: author.twitterHandle });
+  expect(reads()).toBe(3);
+});
+
+it("stops the wait for the profile when its caller stops", async () => {
+  const caller = new AbortController();
+  const { author, result, reads } = createWithProfileReads((read) => {
+    if (read === 2) caller.abort();
+    return false;
+  }, caller.signal);
+
+  await expect(result).rejects.toThrow();
+  expect(reads()).toBe(2);
+  expect(await readXBotAccounts(backend, author.twitterUserId)).toMatchObject([
+    { handle: author.twitterHandle, placeholder: true },
+  ]);
+});
