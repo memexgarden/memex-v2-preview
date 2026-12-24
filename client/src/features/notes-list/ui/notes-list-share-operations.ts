@@ -17,8 +17,8 @@ type GetLinkPermission = (
 /**
  * What the share operations of the notes list receive from
  * `NotesListViewLogic`: the error handling and the global Logic for their
- * reports, its signal, its state access and the two share setters that also
- * reset other share fields. The Logic keeps the state, and an update for a
+ * reports, its signal, its state access and the share setters that also reset
+ * other share fields. The Logic keeps the state, and an update for a
  * closed list waits until the list opens again.
  *
  * A started write finishes after the list closes, and its failure is reported
@@ -31,6 +31,11 @@ export interface NotesListShareCore {
   getState: () => NotesListViewLogicState;
   setState: (updates: Partial<NotesListViewLogicState>) => void;
   setShareLink: (shareLink: SharedLibraryEntryLinkListItem | null) => void;
+  /** Changes the link that shows now, or else shows the given link changed. */
+  changeShareLink: (
+    link: SharedLibraryEntryLinkListItem,
+    changes: Partial<SharedLibraryEntryLinkListItem>,
+  ) => void;
   setSharePermission: (permission: SharedLibraryEntryLinkPermission) => void;
 }
 
@@ -195,10 +200,7 @@ export interface SaveShareTitleParams {
 
 /** Saves a changed link title without its outer spaces; an empty title is none. */
 export const saveNotesShareTitle = (
-  core: Pick<
-    NotesListShareCore,
-    "deps" | "getState" | "setState" | "setShareLink"
-  >,
+  core: Pick<NotesListShareCore, "deps" | "setState" | "changeShareLink">,
   params: SaveShareTitleParams,
 ): Effect.Effect<SharedLibraryEntryLinkListItem | null> =>
   Effect.gen(function* () {
@@ -240,16 +242,10 @@ export const saveNotesShareTitle = (
       return null;
     }
 
-    const updatedLink = { ...currentLink, title: nextTitle };
-    const latestLink = core.getState().shareLink;
-    core.setShareLink(
-      latestLink?.sharedResourceId === currentLink.sharedResourceId
-        ? { ...latestLink, title: nextTitle }
-        : updatedLink,
-    );
+    core.changeShareLink(currentLink, { title: nextTitle });
     core.setState({ shareTitleInput: nextTitle ?? "" });
     params.updateSharedNoteSourceTitle(currentLink.sharedResourceId, nextTitle);
-    return updatedLink;
+    return { ...currentLink, title: nextTitle };
   });
 
 export interface UpdateSharePermissionParams {
@@ -310,12 +306,9 @@ export const updateNotesSharePermission = (
       return;
     }
 
-    const latestLink = core.getState().shareLink;
-    const nextLink =
-      latestLink?.sharedResourceId === currentLink.sharedResourceId
-        ? latestLink
-        : currentLink;
-    core.setShareLink({ ...nextLink, accessMode: saved.success.accessMode });
+    core.changeShareLink(currentLink, {
+      accessMode: saved.success.accessMode,
+    });
     // The list can open again before the answer and then read the old access.
     core.setSharePermission(permission);
   });

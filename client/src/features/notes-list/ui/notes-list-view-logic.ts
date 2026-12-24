@@ -110,6 +110,12 @@ export class NotesListViewLogic extends Logic<
       this.shareUpdates.apply(() => this.setState(updates)),
     setShareLink: (shareLink) =>
       this.shareUpdates.apply(() => this.setShareLink(shareLink)),
+    changeShareLink: (link, changes) =>
+      this.shareUpdates.apply(() => {
+        const { shareLink } = this.state;
+        const isShown = shareLink?.sharedResourceId === link.sharedResourceId;
+        this.setShareLink({ ...(isShown ? shareLink : link), ...changes });
+      }),
     setSharePermission: (permission) =>
       this.shareUpdates.apply(() => this.setSharePermission(permission)),
   };

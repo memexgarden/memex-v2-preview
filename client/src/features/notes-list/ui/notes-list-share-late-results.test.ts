@@ -375,3 +375,33 @@ it("keeps a change that ended while the list was closed from the next account", 
   expect(app.view.state.shareTitleInput).not.toBe("New title");
   expect(app.view.state.shareLink?.title).not.toBe("New title");
 }, 30_000);
+
+it("shows a new title and a new access that both ended while the list was closed", async () => {
+  const app = await openShareDropdown();
+  const titles = holdCloudCalls(
+    app.cloud,
+    "update-shared-library-entry-link-metadata",
+  );
+  const permissions = holdCloudCalls(
+    app.cloud,
+    "update-shared-library-entry-link-permission",
+  );
+  const finished = Promise.all([
+    app.share.saveShareTitle("New title"),
+    app.share.updateSharePermission("invite_required"),
+  ]);
+  const title = await titles.next();
+  const permission = await permissions.next();
+  await app.view.cleanup();
+  title.reply.resolve({ success: true });
+  permission.reply.resolve({ accessMode: "granted" });
+  await finished;
+
+  await app.view.initialize();
+
+  expect(app.view.state).toMatchObject({
+    shareLink: { title: "New title", accessMode: "granted" },
+    shareTitleInput: "New title",
+    sharePermission: "invite_required",
+  });
+}, 30_000);
