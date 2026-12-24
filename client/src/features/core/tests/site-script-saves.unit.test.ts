@@ -5,10 +5,10 @@ import type { SaveContentFunctionInput } from "@app/common/features/page-interac
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { InstagramInteractionLogic } from "@/features/instagram/ui/instagram-interaction-logic";
 import { TwitterInteractionLogic } from "@/features/twitter/ui/logic";
-import { setupContentScriptTestServices } from "./test-content-script-services";
 
 // Real posts. The TikTok, X, Instagram and Facebook ones have recorded fixtures.
 const ARXIV_PDF = "https://arxiv.org/pdf/2401.00001";
@@ -144,7 +144,6 @@ async function setup({
             ]
           : event.type,
       ),
-    /** The posts that the server accepted, with the stored tags that they name. */
     acceptedPosts: async () => {
       const { rows } = await sql.query<{ id: string; special_type: string }>(
         "select id, special_type from public.user_tags where user_id = $1",
@@ -157,7 +156,6 @@ async function setup({
         ),
       }));
     },
-    /** The tags that the background wrote on pages of the library. */
     libraryTags: async () => {
       const { rows } = await sql.query<{ special_type: string }>(
         `select tag.special_type
