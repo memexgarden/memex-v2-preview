@@ -249,6 +249,66 @@ describe("MobileSidebarPageLogic page scope", () => {
     expect(reports()).toEqual([]);
   });
 
+  it("does not report the failed saved-state check of a page that left", async () => {
+    const check = createDeferred<never>();
+    let lookups = 0;
+    const sidebar = await openMobileSidebar({
+      remote: {
+        pageInteractions: {
+          getContentInfoByExternalId: () => {
+            lookups += 1;
+            return lookups === 2
+              ? check.promise
+              : Promise.resolve({ page: null });
+          },
+          saveContentEntity: async () => ({ processingRequestId: "job-1" }),
+        },
+      },
+    });
+    const { app, reports } = sidebar;
+    await openResolvedPage(sidebar);
+    await app.callFromPage("pageInteractions", "saveContentEntity", {
+      data: { url: PAGE_URL },
+    });
+    expect(lookups).toBe(2);
+
+    app.openPage({ url: `${PAGE_URL}/2`, documentKey: "document-2" });
+    check.reject(new Error("Offline"));
+    await settle();
+    expect(reports()).toEqual([]);
+  });
+
+  for (const leave of ["another page opens", "the view closes"] as const) {
+    it(`does not report a state push that ends because ${leave}`, async () => {
+      const sidebar = await openMobileSidebar();
+      const { app, logic, reports } = sidebar;
+      await openResolvedPage(sidebar);
+      app.pageHelper.applyParentStateUpdate = () => new Promise(() => {});
+      app.startPageHelper();
+      await settle();
+      expect(app.pageHelperCalls.map(({ method }) => method)).toEqual([
+        "applyParentStateUpdate",
+      ]);
+
+      if (leave === "the view closes") await logic.cleanup();
+      else app.openPage({ url: PAGE_URL, documentKey: "document-2" });
+      await settle();
+      expect(reports()).toEqual([]);
+    });
+  }
+
+  it("reports a state push that the page refuses", async () => {
+    const sidebar = await openMobileSidebar();
+    const { app, reports } = sidebar;
+    await openResolvedPage(sidebar);
+    vi.useFakeTimers();
+    app.pageHelper.applyParentStateUpdate = () => new Promise(() => {});
+    app.startPageHelper();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reports()).toHaveLength(1);
+    expect(reports()[0]).toContain("mobile-sidebar:push-page-state");
+  });
+
   it("fails the calls of a page that did not resolve in 15 seconds", async () => {
     const { app } = await openMobileSidebar({
       remote: {

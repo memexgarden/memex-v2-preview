@@ -1,5 +1,7 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ExternalCurrentPage } from "@/features/global-ui-state/types";
 import {
   MOBILE_CONTENT_SCRIPT_NATIVE_MESSAGE_EVENT,
@@ -39,6 +41,7 @@ import {
 import { isLibraryPageUrl } from "./page-entity-helpers";
 import { MobileSidebarPanelPlugin } from "./mobile-sidebar-panel-plugin";
 import { savePageWithHelper } from "./page-save";
+import { PageWork } from "./page-work";
 import {
   findSavedPage,
   loadAuthoritativePageItems,
@@ -79,9 +82,9 @@ export class MobileSidebarPageLogic extends Logic<
 > {
   private bridge: MobileSidebarPageBridge | null = null;
   private scope: MobileSidebarPageScope | null = null;
-  private pageResolveRequest = new LatestRequest(this.signal);
-  private pageSavedStateRequest = new LatestRequest(this.signal);
-  private pageContentRequest = new LatestRequest(this.signal);
+  private pageWork = this.createPageWork();
+  /** The last account that signed in; the scope is for this account. */
+  private accountId: string | undefined;
   /** Calls waiting for their document's scope to resolve. */
   private readonly scopeWaiters: PageScopeWaiter[] = [];
   private pageHelperReadyDocumentKey: string | null = null;
@@ -109,9 +112,7 @@ export class MobileSidebarPageLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
-    this.pageResolveRequest = new LatestRequest(this.signal);
-    this.pageSavedStateRequest = new LatestRequest(this.signal);
-    this.pageContentRequest = new LatestRequest(this.signal);
+    this.pageWork = this.createPageWork();
     const { context, runtime, window: viewWindow } = this.deps;
     const { transport } = runtime;
     // Relayed messages belong to the app's current document; others drop.
@@ -143,6 +144,11 @@ export class MobileSidebarPageLogic extends Logic<
     context.globalLogic.setExternalCurrentPage(this.buildExternalPage());
     this.registerCleanup(() =>
       context.globalLogic.setExternalCurrentPage(null),
+    );
+
+    this.accountId = context.globalLogic.state.user?.id;
+    this.registerCleanup(
+      context.globalLogic.subscribe(this.followSignedInAccount),
     );
 
     const overlayStore = context.globalLogic.fullScreenOverlayStore;
@@ -185,10 +191,17 @@ export class MobileSidebarPageLogic extends Logic<
     const { panel: panelPlugin } = this.plugins;
     const { becameVisible, isFirstWidth } = panelPlugin.setSurface(panel);
     if (becameVisible) {
-      void this.refreshPageContent();
+      this.refreshPageContent();
     }
     panelPlugin.sync({ force: isFirstWidth });
   };
+
+  private createPageWork(): PageWork {
+    return new PageWork({
+      signal: this.signal,
+      reportError: (error, context) => this.reportError(error, context),
+    });
+  }
 
   private reportError = (error: unknown, context: string): void => {
     this.deps.context.bgModules.errorHandling.events.emitDetached({
@@ -205,7 +218,7 @@ export class MobileSidebarPageLogic extends Logic<
     } else if (message?.kind === "pageHelperReady") {
       if (message.documentKey === this.scope?.documentKey) {
         this.pageHelperReadyDocumentKey = message.documentKey;
-        void this.syncPageHelper();
+        this.syncPageHelper();
       }
     } else if (message?.kind === "command") {
       this.runCommand(message);
@@ -237,7 +250,7 @@ export class MobileSidebarPageLogic extends Logic<
     if (scope.pageId != null) {
       return Promise.resolve(scope as ResolvedMobileSidebarPageScope);
     }
-    return waitForPageScope(this.scopeWaiters, scope);
+    return runCacheRead(waitForPageScope(this.scopeWaiters, scope));
   };
 
   private buildExternalPage(): ExternalCurrentPage {
@@ -280,24 +293,40 @@ export class MobileSidebarPageLogic extends Logic<
       return;
     }
 
-    this.pageResolveRequest.cancel();
-    this.pageSavedStateRequest.cancel();
-    this.pageContentRequest.cancel();
+    this.openPageScope(
+      context.url
+        ? createPageScope({
+            documentKey: context.documentKey,
+            pageUrl: context.url,
+            title: context.title ?? "",
+          })
+        : null,
+    );
+  }
+
+  /** The next account gets its own item and notes of the same page. */
+  private followSignedInAccount = (): void => {
+    const userId = this.deps.context.globalLogic.state.user?.id;
+    if (!userId || userId === this.accountId) return;
+    const hadAccount = this.accountId !== undefined;
+    this.accountId = userId;
+    if (hadAccount && this.scope) {
+      this.openPageScope(createPageScope(this.scope));
+    }
+  };
+
+  private openPageScope(scope: MobileSidebarPageScope | null): void {
+    const { globalLogic } = this.deps.context;
+    this.pageWork.cancel();
     cancelPageScopeWaiters(this.scopeWaiters);
     this.latestPageContent = null;
-    this.scope = context.url
-      ? createPageScope({
-          documentKey: context.documentKey,
-          pageUrl: context.url,
-          title: context.title ?? "",
-        })
-      : null;
+    this.scope = scope;
     globalLogic.setExternalCurrentPage(this.buildExternalPage());
     globalLogic.setViewerStorageReady(false);
     globalLogic.setCurrentContentEntity(undefined);
     this.bridge?.scheduleStatePush();
-    if (this.scope && isLibraryPageUrl(this.scope.pageUrl)) {
-      void this.resolvePageScope(this.scope);
+    if (scope && isLibraryPageUrl(scope.pageUrl)) {
+      this.resolvePageScope(scope);
     }
   }
 
@@ -306,34 +335,35 @@ export class MobileSidebarPageLogic extends Logic<
    * did: the saved entity of the person's library, or the unsaved one with
    * the deterministic id. Then loads the page's notes.
    */
-  private async resolvePageScope(scope: MobileSidebarPageScope): Promise<void> {
-    const signal = this.pageResolveRequest.start();
+  private resolvePageScope(scope: MobileSidebarPageScope): void {
     const { globalLogic, bgModules } = this.deps.context;
-    try {
-      const pageId = await loadPageEntity({
-        globalLogic,
-        pageInteractions: bgModules.pageInteractions,
-        scope,
-        signal,
-        isCurrentScope: () => this.scope === scope,
-      });
-      if (!pageId || signal.aborted || this.scope !== scope) {
-        return;
-      }
+    const showPage = (pageId: string) => {
       scope.pageId = pageId;
-      globalLogic.activateViewerContent(pageId, {
-        readyForStorageOps: true,
-      });
+      globalLogic.activateViewerContent(pageId, { readyForStorageOps: true });
       settlePageScopeWaiters(this.scopeWaiters, scope);
       this.bridge?.scheduleStatePush();
       if (this.pageHelperReadyDocumentKey === scope.documentKey) {
-        void this.syncPageHelper();
+        this.syncPageHelper();
       }
-    } catch (error) {
-      if (!signal.aborted) {
-        this.reportError(error, "mobile-sidebar:resolve-page");
-      }
-    }
+    };
+    this.pageWork.start({
+      kind: "resolve",
+      context: "mobile-sidebar:resolve-page",
+      work: loadPageEntity({
+        globalLogic,
+        pageInteractions: bgModules.pageInteractions,
+        scope,
+      }).pipe(
+        Effect.flatMap((pageId) =>
+          Effect.try({
+            try: () => {
+              if (pageId) showPage(pageId);
+            },
+            catch: (error) => error,
+          }),
+        ),
+      ),
+    });
   }
 
   /**
@@ -350,19 +380,23 @@ export class MobileSidebarPageLogic extends Logic<
     ) {
       return;
     }
-    const signal = this.pageSavedStateRequest.start();
-    void findSavedPage({
-      pageInteractions: bgModules.pageInteractions,
-      pageUrl: scope.pageUrl,
-    })
-      .then((page) => {
-        if (page && !signal.aborted && this.scope === scope) {
-          this.applySavedPage(scope, page);
-        }
-      })
-      .catch((error) =>
-        this.reportError(error, "mobile-sidebar:refresh-saved-page"),
-      );
+    this.pageWork.start({
+      kind: "savedState",
+      context: "mobile-sidebar:refresh-saved-page",
+      work: findSavedPage({
+        pageInteractions: bgModules.pageInteractions,
+        pageUrl: scope.pageUrl,
+      }).pipe(
+        Effect.flatMap((page) =>
+          Effect.try({
+            try: () => {
+              if (page) this.applySavedPage(scope, page);
+            },
+            catch: (error) => error,
+          }),
+        ),
+      ),
+    });
   };
 
   private applySavedPage(
@@ -378,15 +412,15 @@ export class MobileSidebarPageLogic extends Logic<
       globalLogic.activateViewerContent(savedEntity.id, {
         readyForStorageOps: true,
       });
-      void loadAuthoritativePageItems({
-        globalLogic,
-        scope,
-        pageId: savedEntity.id,
-        signal: this.signal,
-        isCurrentScope: () => this.scope === scope,
-      }).catch((error) =>
-        this.reportError(error, "mobile-sidebar:load-saved-notes"),
-      );
+      this.pageWork.start({
+        kind: "savedNotes",
+        context: "mobile-sidebar:load-saved-notes",
+        work: loadAuthoritativePageItems({
+          globalLogic,
+          scope,
+          pageId: savedEntity.id,
+        }),
+      });
     }
     this.bridge?.scheduleStatePush();
   }
@@ -395,25 +429,27 @@ export class MobileSidebarPageLogic extends Logic<
    * The page helper of the current document listens: it gets the whole
    * page state, and its page content is read for AI.
    */
-  private async syncPageHelper(): Promise<void> {
+  private syncPageHelper(): void {
     const bridge = this.bridge;
     if (!bridge) {
       return;
     }
-    const signal = this.signal;
-    try {
-      await bridge.pushInitialState();
-    } catch (error) {
-      this.reportError(error, "mobile-sidebar:push-page-state");
-    }
-    if (signal.aborted) {
-      return;
-    }
-    await this.refreshPageContent();
+    const context = "mobile-sidebar:push-page-state";
+    this.pageWork.start({
+      kind: "helperState",
+      context,
+      work: cacheRead(() => bridge.pushInitialState()).pipe(
+        // The content is read also when the page did not take the state.
+        Effect.catch((error) =>
+          Effect.sync(() => this.reportError(error, context)),
+        ),
+        Effect.andThen(Effect.sync(() => this.refreshPageContent())),
+      ),
+    });
   }
 
   /** Reads the page's content for AI; HTML over the size limit is dropped. */
-  private async refreshPageContent(): Promise<void> {
+  private refreshPageContent(): void {
     const scope = this.scope;
     const bridge = this.bridge;
     if (
@@ -423,36 +459,46 @@ export class MobileSidebarPageLogic extends Logic<
     ) {
       return;
     }
-    const signal = this.pageContentRequest.start();
-    try {
-      const { html: cleanedHtml, text: innerText } =
-        await bridge.extractPageContent();
-      if (signal.aborted || this.scope !== scope) return;
-      this.latestPageContent = {
-        documentKey: scope.documentKey,
-        content: { cleanedHtml, innerText },
-      };
-    } catch (error) {
-      if (signal.aborted || this.scope !== scope) return;
-      this.reportError(error, "mobile-sidebar:read-page-content");
-    }
+    this.pageWork.start({
+      kind: "content",
+      context: "mobile-sidebar:read-page-content",
+      work: cacheRead(() => bridge.extractPageContent()).pipe(
+        Effect.map(({ html: cleanedHtml, text: innerText }) => {
+          this.latestPageContent = {
+            documentKey: scope.documentKey,
+            content: { cleanedHtml, innerText },
+          };
+        }),
+      ),
+    });
   }
 
-  private async saveCurrentPage(): Promise<void> {
+  private saveCurrentPage(): Promise<void> {
     const scope = this.getResolvedScope();
     const bridge = this.bridge;
     if (!scope || !bridge) {
-      throw new Error("The page is not ready to save");
+      return Promise.reject(new Error("The page is not ready to save"));
     }
-    const savedEntity = await savePageWithHelper({
-      globalLogic: this.deps.context.globalLogic,
-      pageHelper: bridge.pageHelper,
-      scope,
-      isCurrentScope: () => this.scope === scope,
-    });
-    if (savedEntity && this.scope === scope) {
-      this.applySavedPage(scope, savedEntity);
-    }
+    const isCurrentScope = () => this.scope === scope;
+    return runCacheRead(
+      savePageWithHelper({
+        globalLogic: this.deps.context.globalLogic,
+        pageHelper: bridge.pageHelper,
+        scope,
+        isCurrentScope,
+      }).pipe(
+        Effect.flatMap((savedEntity) =>
+          Effect.try({
+            try: () => {
+              if (savedEntity && isCurrentScope()) {
+                this.applySavedPage(scope, savedEntity);
+              }
+            },
+            catch: (error) => error,
+          }),
+        ),
+      ),
+    );
   }
 
   // ---- Commands and page intents ----------------------------------------
@@ -541,7 +587,7 @@ export class MobileSidebarPageLogic extends Logic<
    */
   private openAskAi(): void {
     const { globalLogic, events } = this.deps.context;
-    void this.refreshPageContent();
+    this.refreshPageContent();
     events.emitDetached(
       buildAskAiEvent(globalLogic.state, this.getResolvedScope()),
     );
@@ -552,15 +598,19 @@ export class MobileSidebarPageLogic extends Logic<
    * once unless the save needs the out-of-credits overlay.
    */
   private savePageFromCommand(): void {
-    const save = this.deps.context.globalLogic.savePage();
+    const { globalLogic, events } = this.deps.context;
+    const isSameAccount = trackAccount(() => globalLogic.state);
+    const save = globalLogic.savePage();
     this.plugins.panel.sync({ force: true });
     void save.catch((error: unknown) => {
       if (error instanceof SaveInsufficientCreditsError) {
         return;
       }
       this.reportError(error, "mobile-sidebar:save-page");
+      // The next account does not see a failure of the previous one.
+      if (!isSameAccount()) return;
       // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person asked for this save, so its failure shows also after the view closed.
-      this.deps.context.events.emitDetached(buildSaveErrorEvent(error));
+      events.emitDetached(buildSaveErrorEvent(error));
     });
   }
 }

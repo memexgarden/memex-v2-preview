@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import {
   buildPageEntity,
@@ -53,8 +55,6 @@ function setup(options: { isSignedIn: boolean }) {
       pageUrl: PAGE_URL,
       title: "Story",
     }),
-    signal: abort.signal,
-    isCurrentScope: () => true,
   };
   return {
     abort,
@@ -64,6 +64,9 @@ function setup(options: { isSignedIn: boolean }) {
     lookup,
     params,
     state,
+    /** Runs the work until the page leaves. */
+    run: <Value>(work: Effect.Effect<Value, unknown>) =>
+      runCacheRead(work, abort.signal),
   };
 }
 
@@ -71,35 +74,41 @@ const pageInfo = (page: ContentEntity | null) => ({ page }) as PageInfo;
 
 describe("loadPageEntity", () => {
   it("stops the wait for the sign-in when the page leaves", async () => {
-    const { abort, getContentInfoByExternalId, listeners, params } = setup({
-      isSignedIn: false,
-    });
-    const load = loadPageEntity(params);
+    const { abort, getContentInfoByExternalId, listeners, params, run } = setup(
+      { isSignedIn: false },
+    );
+    const load = run(loadPageEntity(params));
     expect(listeners.size).toBe(1);
     abort.abort();
-    await expect(load).resolves.toBeNull();
+    await expect(load).rejects.toBe(abort.signal.reason);
     expect(listeners.size).toBe(0);
     expect(getContentInfoByExternalId).not.toHaveBeenCalled();
   });
 
   it("does not look up a page that left", async () => {
-    const { abort, getContentInfoByExternalId, params } = setup({
+    const { abort, getContentInfoByExternalId, params, run } = setup({
       isSignedIn: true,
     });
     abort.abort();
-    await expect(loadPageEntity(params)).resolves.toBeNull();
+    await expect(run(loadPageEntity(params))).rejects.toBe(abort.signal.reason);
     expect(getContentInfoByExternalId).not.toHaveBeenCalled();
   });
 
   it("does not cache a page that left during the lookup", async () => {
-    const { abort, getContentInfoByExternalId, globalLogic, lookup, params } =
-      setup({ isSignedIn: true });
-    const load = loadPageEntity(params);
+    const {
+      abort,
+      getContentInfoByExternalId,
+      globalLogic,
+      lookup,
+      params,
+      run,
+    } = setup({ isSignedIn: true });
+    const load = run(loadPageEntity(params));
     await vi.waitFor(() => expect(getContentInfoByExternalId).toBeCalled());
     abort.abort();
     // Also no error for an item of another site.
     lookup.resolve(pageInfo(buildPageEntity("elsewhere")));
-    await expect(load).resolves.toBeNull();
+    await expect(load).rejects.toBe(abort.signal.reason);
     expect(globalLogic.addContentEntitiesToCache).not.toHaveBeenCalled();
   });
 });
@@ -107,12 +116,14 @@ describe("loadPageEntity", () => {
 describe("findSavedPage", () => {
   it("never returns an item of another site", async () => {
     const find = (page: ContentEntity | null) =>
-      findSavedPage({
-        pageInteractions: {
-          getContentInfoByExternalId: async () => pageInfo(page),
-        },
-        pageUrl: PAGE_URL,
-      });
+      Effect.runPromise(
+        findSavedPage({
+          pageInteractions: {
+            getContentInfoByExternalId: async () => pageInfo(page),
+          },
+          pageUrl: PAGE_URL,
+        }),
+      );
     await expect(find(savedPage)).resolves.toBe(savedPage);
     await expect(find(buildPageEntity("elsewhere"))).resolves.toBeNull();
   });
@@ -120,21 +131,20 @@ describe("findSavedPage", () => {
 
 describe("loadAuthoritativePageItems", () => {
   it("reads the notes again, and stops the wait for another read when the page leaves", async () => {
-    const { abort, globalLogic, listeners, params, state } = setup({
+    const { abort, globalLogic, listeners, params, run, state } = setup({
       isSignedIn: true,
     });
     state.notesLoadStateByContentEntityId["saved-page"] = "running";
-    const load = loadAuthoritativePageItems({
-      ...params,
-      pageId: "saved-page",
-    });
+    const load = run(
+      loadAuthoritativePageItems({ ...params, pageId: "saved-page" }),
+    );
     await vi.waitFor(() => expect(listeners.size).toBe(1));
     expect(globalLogic.loadNotesForContentId).toHaveBeenCalledWith(
       "saved-page",
       true,
     );
     abort.abort();
-    await expect(load).resolves.toBeUndefined();
+    await expect(load).rejects.toBe(abort.signal.reason);
     expect(listeners.size).toBe(0);
   });
 });
