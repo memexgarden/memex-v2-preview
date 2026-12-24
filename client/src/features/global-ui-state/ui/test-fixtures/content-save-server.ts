@@ -137,7 +137,10 @@ export function serveContentSaves(
       name === "save-content-entity"
         ? await save(input as SaveInput, accessToken)
         : name === "upload-image"
-          ? await uploadImage(input as UploadImageInput, accessToken)
+          ? await uploadImage(
+              input as CloudInput & UploadImageInput,
+              accessToken,
+            )
           : await answerOther(name, input, { ...options, accessToken });
     await wait("answer");
     return answer;
