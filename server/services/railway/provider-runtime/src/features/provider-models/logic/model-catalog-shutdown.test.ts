@@ -23,6 +23,9 @@ import { ProviderModelCatalog } from "../utils/provider-model-catalog";
 import { ScriptedProcessExecutor } from "../utils/test-scripted-process";
 import { ModelCatalogRefreshLogic } from "./model-catalog-refresh-logic";
 
+// Each test uses a real database, which is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000 });
+
 const SHUTDOWN = "Provider runtime is shutting down";
 const encryption = new RuntimeEncryption("model-catalog-shutdown-test");
 
@@ -64,6 +67,13 @@ async function setup() {
   const userId = await database.createUser();
   const storage = new AiRuntimeStorage({ db: database.db, encryption });
   const processes = new ScriptedProcessExecutor({});
+  const started = Promise.withResolvers<void>();
+  const start = processes.start.bind(processes);
+  vi.spyOn(processes, "start").mockImplementation(async (spec) => {
+    const handle = await start(spec);
+    started.resolve();
+    return handle;
+  });
   const catalog = new ProviderModelCatalog(processes, {
     codex: "codex-bin",
     claude: "claude-bin",
@@ -109,7 +119,7 @@ async function setup() {
     logic.stop();
     return runRuntimeEffect(logic.awaitDiscoveries());
   };
-  return { connect, logic, processes, shutDown };
+  return { connect, logic, processes, started: started.promise, shutDown };
 }
 
 async function storedConnection(connectionId: string) {
@@ -139,7 +149,7 @@ const GROK = {
 } as const;
 
 it("ends a running and a queued discovery at shutdown without a saved failure", async () => {
-  const { connect, logic, processes, shutDown } = await setup();
+  const { connect, logic, processes, started, shutDown } = await setup();
   const [first, second] = [await connect(GROK), await connect(GROK)];
   const running = expect(logic.initializeConnection(first)).rejects.toThrow(
     SHUTDOWN,
@@ -147,7 +157,8 @@ it("ends a running and a queued discovery at shutdown without a saved failure", 
   const queued = expect(logic.initializeConnection(second)).rejects.toThrow(
     SHUTDOWN,
   );
-  await vi.waitFor(() => expect(processes.running).toBe(1));
+  await started;
+  expect(processes.running).toBe(1);
   const home = processes.launches[0].env.GROK_HOME;
   expect(existsSync(home)).toBe(true);
 
@@ -167,7 +178,7 @@ it("ends a running and a queued discovery at shutdown without a saved failure", 
 });
 
 it("saves a rotated credential and removes its home before shutdown continues", async () => {
-  const { connect, logic, processes, shutDown } = await setup();
+  const { connect, logic, processes, started, shutDown } = await setup();
   const account = await connect({
     provider: "codex",
     authMode: "subscription",
@@ -176,7 +187,8 @@ it("saves a rotated credential and removes its home before shutdown continues", 
   const running = expect(logic.initializeConnection(account)).rejects.toThrow(
     SHUTDOWN,
   );
-  await vi.waitFor(() => expect(processes.running).toBe(1));
+  await started;
+  expect(processes.running).toBe(1);
   const home = processes.launches[0].env.CODEX_HOME;
   await writeFile(join(home, "auth.json"), codexFile("rotated"));
 

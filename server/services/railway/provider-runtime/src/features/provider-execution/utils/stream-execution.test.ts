@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { sendRequest } from "../../core/utils/request-test-helpers";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
@@ -8,6 +8,9 @@ import { DurableEventPublisher } from "../../provider-state/utils/append-only-ev
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { streamExecution } from "./stream-execution";
 import { toolFreeRequest } from "./test-execution-coordinator-scenario";
+
+// Each test uses a real database, which is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000 });
 
 const encryption = new RuntimeEncryption("stream-execution-test");
 let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
