@@ -50,6 +50,7 @@ export class SecondServer {
     ended: () => void;
   } | null = null;
   #isUpdateRequested = false;
+  #signInLinks = 0;
   version: string;
   compatibility: SecondServerCompatibility = "compatible";
 
@@ -95,6 +96,11 @@ export class SecondServer {
   /** Whether an admin asked this server to update. */
   get isUpdateRequested(): boolean {
     return this.#isUpdateRequested;
+  }
+
+  /** How often a website recorded the link that signs the extension in. */
+  get signInLinks(): number {
+    return this.#signInLinks;
   }
 
   /** Keeps back the answer to the next exchange of a pairing code. */
@@ -148,6 +154,15 @@ export class SecondServer {
       response.on("close", hold.ended);
       hold.ready();
       await hold.released;
+    }
+    if (
+      pathname === "/api/v1/auth/extension-link" &&
+      request.method === "POST" &&
+      answer.status === 204
+    ) {
+      response.on("finish", () => {
+        this.#signInLinks += 1;
+      });
     }
     delete answer.headers["transfer-encoding"];
     response.writeHead(answer.status, {

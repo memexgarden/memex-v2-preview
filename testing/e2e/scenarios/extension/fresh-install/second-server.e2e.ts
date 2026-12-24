@@ -1,24 +1,19 @@
-import type { Browser, WebApp } from "@e2e-dev/web";
+import type { Browser } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
 import {
+  connectSecondServer,
   createExtensionTestAccount,
+  signInOnSecondServer,
   test,
-  type ExtensionTestUser,
+  waitForExtensionAccount,
 } from "../../../extension/fixtures.ts";
 import type { ExtensionHarness } from "../../../extension/helpers.ts";
-import {
-  connectSecondServer,
-  signInToSecondServer,
-} from "../../../extension/second-server-setup.ts";
-import { AppShellPageObject } from "../../../page-objects/app-shell-page-object.ts";
 import { ExtensionPairingPageObject } from "../../../page-objects/extension-pairing-page-object.ts";
 import { ExtensionServersPageObject } from "../../../page-objects/extension-servers-page-object.ts";
-import { SignInPageObject } from "../../../page-objects/sign-in-page-object.ts";
 
 const NEW_VERSION = "2099.1.1";
 
 interface Page {
-  app: WebApp;
   browser: Browser;
   screen: Screen;
   extension: ExtensionHarness;
@@ -28,7 +23,7 @@ async function openServers({
   browser,
   screen,
   extension,
-}: Omit<Page, "app">): Promise<ExtensionServersPageObject> {
+}: Page): Promise<ExtensionServersPageObject> {
   await extension.openOptions(browser, "instances");
   const servers = new ExtensionServersPageObject(screen);
   await expect(servers.server(extension.namespace.serverOrigin)).toBeVisible();
@@ -52,19 +47,6 @@ async function requestSignIn(page: Page): Promise<string> {
   return (await added())[0]!;
 }
 
-async function signInOnWebsite(
-  { app, browser, screen }: Page,
-  { origin, account }: { origin: string; account: ExtensionTestUser },
-): Promise<void> {
-  await browser.goto(`${origin}/auth`);
-  const signIn = new SignInPageObject(app, screen);
-  await signIn.openEmailLogIn();
-  await signIn.signIn(account);
-  await expect(
-    new AppShellPageObject(app, screen).accountMenuButton,
-  ).toBeVisible({ timeout: 30_000 });
-}
-
 test("a second server that the user adds is the active one after a restart", async ({
   browser,
   screen,
@@ -82,8 +64,8 @@ test("a second server that the user adds is the active one after a restart", asy
 
   await extension.waitForUnload();
   const restarted = await restartBrowser();
-  const shown = await restarted.openOptions("instances");
-  await expect.poll(shown).toContain(origin);
+  const shown = await restarted.openServers();
+  await expect.poll(() => shown.server(origin).isVisible()).toBe(true);
   const stored = await restarted.extension.storedServers();
   expect(stored.active).toBe(origin);
   expect(stored.versions[origin]).toBe(secondServer.version);
@@ -97,7 +79,8 @@ test("a sign-in that answers after a newer one does not replace its account", as
   secondServer,
 }) => {
   await connectSecondServer({ browser, extension, secondServer });
-  const page = { app, browser, screen, extension };
+  const page = { browser, screen, extension };
+  const website = { browser, extension, secondServer };
   const { origin } = secondServer;
   const [first, second] = await Promise.all([
     createExtensionTestAccount(extension.namespace),
@@ -106,7 +89,8 @@ test("a sign-in that answers after a newer one does not replace its account", as
   const storedAccount = async () =>
     (await extension.storedServers()).accounts[origin];
   const pairing = new ExtensionPairingPageObject(app, screen);
-  await signInOnWebsite(page, { origin, account: first });
+  await signInOnSecondServer({ ...website, account: first });
+  await waitForExtensionAccount({ ...website, account: first });
   const older = await requestSignIn(page);
   const exchange = secondServer.holdNextExchange();
   await browser.goto(older);
@@ -114,7 +98,7 @@ test("a sign-in that answers after a newer one does not replace its account", as
   await expect.poll(async () => exchange.isHeld()).toBe(true);
 
   await extension.clearSiteData(browser, origin);
-  await signInOnWebsite(page, { origin, account: second });
+  await signInOnSecondServer({ ...website, account: second });
   // Only a finished pairing changes the account of the extension.
   expect(await storedAccount()).not.toBe(second.email);
   await browser.goto(await requestSignIn(page));
@@ -139,13 +123,8 @@ test("an update that the admin asks for stores the new version and is reported o
   const { origin } = secondServer;
   const account = await createExtensionTestAccount(extension.namespace);
   await connectSecondServer({ browser, extension, secondServer });
-  await signInToSecondServer({
-    browser,
-    screen,
-    extension,
-    secondServer,
-    account,
-  });
+  await signInOnSecondServer({ browser, extension, secondServer, account });
+  await waitForExtensionAccount({ extension, secondServer, account });
   expect((await extension.storedServers()).versions[origin]).toBe(
     secondServer.version,
   );
@@ -166,17 +145,17 @@ test("an update that the admin asks for stores the new version and is reported o
   await extension.waitForUnload();
 
   const restarted = await restartBrowser();
-  const first = await restarted.openOptions("instances");
-  await expect.poll(first).toContain("Server updated");
-  await expect.poll(first).toContain(`Server ${NEW_VERSION}`);
+  const first = await restarted.openServers();
+  await expect.poll(() => first.updated.isVisible()).toBe(true);
+  await expect.poll(() => first.version(NEW_VERSION).isVisible()).toBe(true);
   const stored = await restarted.extension.storedServers();
   expect(stored.versions[origin]).toBe(NEW_VERSION);
   expect(stored.accounts[origin]).toBe(account.email);
   expect(stored.hasRunningUpdate).toBe(false);
   expect(stored.hasFinishedUpdate).toBe(false);
-  const second = await restarted.openOptions("instances");
-  await expect.poll(second).toContain(`Server ${NEW_VERSION}`);
-  expect(await second()).not.toContain("Server updated");
+  const second = await restarted.openServers();
+  await expect.poll(() => second.version(NEW_VERSION).isVisible()).toBe(true);
+  expect(await second.updated.isVisible()).toBe(false);
 });
 
 test("an extension that is too old for its server installs the update that Chrome offers", async ({
@@ -218,13 +197,8 @@ test("a server that the user removes and its session stay away after a restart",
   const { origin } = secondServer;
   const account = await createExtensionTestAccount(extension.namespace);
   await connectSecondServer({ browser, extension, secondServer });
-  await signInToSecondServer({
-    browser,
-    screen,
-    extension,
-    secondServer,
-    account,
-  });
+  await signInOnSecondServer({ browser, extension, secondServer, account });
+  await waitForExtensionAccount({ extension, secondServer, account });
   const servers = await openServers({ browser, screen, extension });
   await expect(servers.server(origin)).toBeVisible();
 
@@ -232,9 +206,11 @@ test("a server that the user removes and its session stay away after a restart",
 
   await extension.waitForUnload();
   const restarted = await restartBrowser();
-  const shown = await restarted.openOptions("instances");
-  await expect.poll(shown).toContain(extension.namespace.serverOrigin);
-  expect(await shown()).not.toContain(origin);
+  const shown = await restarted.openServers();
+  await expect
+    .poll(() => shown.server(extension.namespace.serverOrigin).isVisible())
+    .toBe(true);
+  expect(await shown.server(origin).isVisible()).toBe(false);
   const stored = await restarted.extension.storedServers();
   expect(stored.active).toBe(extension.namespace.serverOrigin);
   expect(Object.keys(stored.versions)).not.toContain(origin);

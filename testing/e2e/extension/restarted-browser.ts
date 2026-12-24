@@ -1,8 +1,9 @@
 import { cp, rm } from "node:fs/promises";
 import { basename } from "node:path";
-import { cdpSend, listTargets, waitFor } from "./cdp.ts";
+import { chromium, type Locator, type Page } from "playwright";
+import { ExtensionServersPageObject } from "../page-objects/extension-servers-page-object.ts";
 import { extensionChrome } from "./chrome-provider.ts";
-import { ExtensionHarness, type OptionsRoute } from "./helpers.ts";
+import { ExtensionHarness } from "./helpers.ts";
 import type { ExtensionNamespace } from "./namespace.ts";
 
 /** Chrome's lock on a profile, which the browser of the test still holds. */
@@ -18,8 +19,7 @@ const PROFILE_LOCK = /^(Singleton|DevToolsActivePort)/;
 export class RestartedBrowser {
   private constructor(
     readonly extension: ExtensionHarness,
-    /** The DevTools address of the first tab. Other tabs can close themselves. */
-    private readonly tab: string,
+    private readonly page: Page,
     readonly close: () => Promise<void>,
   ) {}
 
@@ -51,38 +51,27 @@ export class RestartedBrowser {
       await rm(profileDir, { recursive: true, force: true });
     };
     try {
-      const { port } = new URL(lease.cdpEndpoint);
-      const tab = (await listTargets(Number(port))).find(
-        ({ type, url }) => type === "page" && url === "about:blank",
-      );
-      if (!tab) throw new Error("The restarted browser has no blank tab");
-      const extension = new ExtensionHarness(restarted);
-      return new RestartedBrowser(extension, tab.webSocketDebuggerUrl, close);
+      const browser = await chromium.connectOverCDP(lease.cdpEndpoint);
+      // The extension's own tabs can close themselves.
+      const page = browser
+        .contexts()[0]
+        ?.pages()
+        .find((tab) => tab.url() === "about:blank");
+      if (!page) throw new Error("The restarted browser has no blank tab");
+      return new RestartedBrowser(new ExtensionHarness(restarted), page, close);
     } catch (error) {
       await close();
       throw error;
     }
   }
 
-  /** Opens a route of the options page and reads the text that it shows. */
-  async openOptions(route: OptionsRoute): Promise<() => Promise<string>> {
-    const url = this.extension.url(`options.html#${route}`);
-    await cdpSend(this.tab, "Page.navigate", { url: "about:blank" });
-    await cdpSend(this.tab, "Page.navigate", { url });
-    const readText = async () => {
-      const { result } = await cdpSend<{ result: { value?: string } }>(
-        this.tab,
-        "Runtime.evaluate",
-        { expression: "document.body.innerText", returnByValue: true },
-      );
-      return result.value ?? "";
-    };
-    // The first page after a browser start can take many seconds.
-    await waitFor(
-      `the options page ${route} of the restarted browser`,
-      async () => (await readText()) || null,
-      30_000,
-    );
-    return readText;
+  async openServers(): Promise<ExtensionServersPageObject<Locator>> {
+    const url = this.extension.url("options.html#instances");
+    // The same address again would only move within the open page.
+    await this.page.goto("about:blank");
+    await this.page.goto(url);
+    const servers = new ExtensionServersPageObject<Locator>(this.page);
+    await servers.heading.waitFor();
+    return servers;
   }
 }

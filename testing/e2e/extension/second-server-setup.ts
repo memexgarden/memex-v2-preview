@@ -1,7 +1,10 @@
 import type { Browser } from "@e2e-dev/web";
-import { expect, type Screen } from "e2e";
-import { ExtensionSignInPageObject } from "../page-objects/extension-sign-in-page-object.ts";
+import { expect } from "e2e";
 import { withoutReload } from "./background-restart.ts";
+import {
+  namespaceEnvironment,
+  signInExtensionTestAccount,
+} from "./fixture-gateway.ts";
 import type { ExtensionTestUser } from "./fixture-types.ts";
 import type { ExtensionHarness } from "./helpers.ts";
 import type { SecondServer } from "./second-server.ts";
@@ -45,19 +48,50 @@ export async function connectSecondServer({
   expect((await extension.storedServers()).active).toBe(secondServer.origin);
 }
 
-/** Signs the extension in to the second server on its own sign-in page. */
-export async function signInToSecondServer({
+/**
+ * Signs the browser in on the website of the second server without its sign-in
+ * page. The website shares the session with an extension that has none, over
+ * the product's own sign-in link.
+ */
+export async function signInOnSecondServer({
   browser,
-  extension,
+  extension: { namespace },
   secondServer,
-  screen,
   account,
-}: Setup & { screen: Screen; account: ExtensionTestUser }): Promise<void> {
-  await extension.openOptions(browser, "auth");
-  const signIn = new ExtensionSignInPageObject(screen);
-  await expect(signIn.heading).toBeVisible();
-  await signIn.logInWithEmail(account.email, account.password);
-  await browser.waitForURL(`${secondServer.origin}/dashboard`);
-  const { accounts } = await extension.storedServers();
-  expect(accounts[secondServer.origin]).toBe(account.email);
+}: Setup & { account: ExtensionTestUser }): Promise<void> {
+  const { origin, signInLinks } = secondServer;
+  const session = await signInExtensionTestAccount(
+    namespace,
+    await namespaceEnvironment(namespace),
+    account,
+  );
+  const discovery = await fetch(`${origin}/.well-known/mem?schemaVersion=2`);
+  const { instanceId } = (await discovery.json()) as { instanceId: string };
+  // A page of this origin on which no client of the website runs yet.
+  await browser.goto(`${origin}/version`);
+  await browser.evaluate(
+    ({ key, value }: { key: string; value: string }) => {
+      localStorage.setItem(key, value);
+      return true;
+    },
+    { key: `memex-auth:${instanceId}`, value: JSON.stringify(session) },
+  );
+  await browser.goto(`${origin}/dashboard`);
+  await expect
+    .poll(async () => secondServer.signInLinks, { timeout: 30_000 })
+    .toBeGreaterThan(signInLinks);
+  // The extension looks for the link when a page of its server opens.
+  await browser.goto(`${origin}/dashboard`);
+}
+
+export async function waitForExtensionAccount({
+  extension,
+  secondServer: { origin },
+  account,
+}: Omit<Setup, "browser"> & { account: ExtensionTestUser }): Promise<void> {
+  await expect
+    .poll(async () => (await extension.storedServers()).accounts[origin], {
+      timeout: 30_000,
+    })
+    .toBe(account.email);
 }

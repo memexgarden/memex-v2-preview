@@ -31,6 +31,11 @@ import type { ExtensionDatabase, ExtensionTestUser } from "./fixture-types.ts";
 
 export type { ExtensionDatabase, ExtensionTestUser };
 export { createCitedPageChatThreadAsAccount } from "./fixtures-cited-chat.ts";
+export {
+  connectSecondServer,
+  signInOnSecondServer,
+  waitForExtensionAccount,
+} from "./second-server-setup.ts";
 
 /**
  * Brings a new account past onboarding so it lands on the dashboard.
@@ -409,7 +414,6 @@ export const test = base.extend<
     signedInExtension: ExtensionTestUser;
     evidence: Evidence;
     secondServer: SecondServer;
-    /** Starts a second browser on a copy of the profile, as a restart does. */
     restartBrowser: () => Promise<RestartedBrowser>;
   },
   {

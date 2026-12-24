@@ -8,7 +8,6 @@ import {
 } from "./cdp.ts";
 import type { ExtensionHarness } from "./helpers.ts";
 
-/** Stops the service workers of a browser over one of its tabs. */
 export async function stopAllWorkers(devToolsPort: number): Promise<void> {
   const page = (await listTargets(devToolsPort)).find(
     (target) => target.type === "page",

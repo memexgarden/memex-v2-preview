@@ -244,7 +244,7 @@ export class ExtensionHarness {
     return result.value;
   }
 
-  /** Waits until the extension's own reload unloaded it from this browser. */
+  /** For the extension's own reload: this browser does not load it again. */
   async waitForUnload(): Promise<void> {
     const port = await this.devToolsPort();
     await waitFor(
