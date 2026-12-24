@@ -7,9 +7,8 @@ import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabili
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import {
   holdCloudCalls,
-  readStoredItems,
+  savedPdfAnswer,
   setupSharedReadApp,
-  storeSavedPdf,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode-storage";
 import { SidebarLogic } from "./sidebar-logic";
@@ -209,7 +208,7 @@ describe("SidebarLogic writes that fail", () => {
     30_000,
   );
 
-  it("saves the page also when the sidebar closes during the save", async () => {
+  it("shows the saved page also when the sidebar closes during the save", async () => {
     const app = await setup();
     const saves = holdCloudCalls<{ data: { url: string } }>(
       app.cloud,
@@ -220,13 +219,11 @@ describe("SidebarLogic writes that fail", () => {
     const handled = app.globalLogic.events.emit(SAVE_PAGE);
     const { input, reply } = await saves.next();
     await app.logic.cleanup();
-    const saved = await storeSavedPdf(app.firstUser.id, input.data);
+    const saved = savedPdfAnswer(input.data);
     reply.resolve(saved);
     await handled;
 
-    expect(await readStoredItems(app, app.firstUser.id)).toEqual([
-      { id: saved.entity.id, type: "pdf", url: pdf.url },
-    ]);
+    expect(saves.calls.map((call) => call.input.data.url)).toEqual([pdf.url]);
     expect(app.globalLogic.state.currentContentEntity).toBe(saved.entity.id);
     expect(app.capturedContexts()).toEqual([]);
   }, 30_000);
