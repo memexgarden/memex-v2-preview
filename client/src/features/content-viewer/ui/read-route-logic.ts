@@ -55,6 +55,7 @@ export class ReadRouteLogic extends Logic<
   private readonly targetRequest = new LatestRequest(() => this.signal);
   private readonly lookupRequest = new LatestRequest(() => this.signal);
   private importRunId = 0;
+  private hadAccount = this.currentInputs.currentUserId !== undefined;
   /** Open while the route shows the target that it last resolved. */
   private targetSignal: AbortSignal | undefined;
 
@@ -86,8 +87,8 @@ export class ReadRouteLogic extends Logic<
     const inputs = this.currentInputs;
     // The first user ID belongs to the session that already loads.
     const accountChanged =
-      previous.currentUserId !== undefined &&
-      previous.currentUserId !== inputs.currentUserId;
+      this.hadAccount && previous.currentUserId !== inputs.currentUserId;
+    this.hadAccount ||= inputs.currentUserId !== undefined;
     const targetChanged =
       accountChanged ||
       previous.targetKind !== inputs.targetKind ||

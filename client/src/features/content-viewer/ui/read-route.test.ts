@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import {
+  buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
   setupSharedReadApp,
@@ -16,36 +17,30 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 async function setupReader() {
   const app = await setupSharedReadApp();
   const { page } = await seedOwnNote(app);
-  const { rows } = await app.sql.query<{ id: string }>(
-    "select id from public.user_content_entities where content_id = $1",
-    [page],
+  // Both accounts have the page in their library, each with an own entry.
+  await app.sql.query(
+    "insert into public.user_content_entities (user_id, content_id) values ($1, $2)",
+    [app.secondUser.id, page],
   );
-  const entryId = rows[0].id;
+  const findEntry = async (userId: string, contentId = page) => {
+    const { rows } = await app.sql.query<{ id: string }>(
+      "select id from public.user_content_entities where user_id = $1 and content_id = $2",
+      [userId, contentId],
+    );
+    return rows[0].id;
+  };
+  const entryId = await findEntry(app.firstUser.id);
   const shared = holdCloudCalls(app.cloud, "get-shared-resource");
   const opened: string[] = [];
   const saves = holdCloudCalls<{ data: { url: string } }>(
     app.cloud,
     "save-content-entity",
   );
-  /** The server stores the page of a save request and answers with it. */
-  const finishSave = async (index: number, user = app.firstUser) => {
-    const { input, reply } = await saves.next(index);
-    const saved = await app.sql.query<{ id: string }>(
-      "insert into public.content_entities (type, external_id, metadata) values ('web', $1, $2::jsonb) returning id, type",
-      [crypto.randomUUID(), JSON.stringify(input.data)],
-    );
-    const entries = await app.sql.query<{ id: string }>(
-      "insert into public.user_content_entities (user_id, content_id) values ($1, $2) returning id",
-      [user.id, saved.rows[0].id],
-    );
-    const entity = {
-      ...input.data,
-      ...saved.rows[0],
-      created_at: 1,
-      updated_at: 1,
-    };
-    reply.resolve({ entity, entities: [entity], isNew: true });
-    return entries.rows[0].id;
+  /** The server answers with a page that it already has. */
+  const finishSave = async (index: number, contentId = page) => {
+    const entity = buildSavedPage(contentId);
+    const { reply } = await saves.next(index);
+    reply.resolve({ entity, entities: [entity], isNew: false });
   };
   const inputs: Inputs = {
     targetKind: "content",
@@ -77,7 +72,17 @@ async function setupReader() {
         logic.receiveInputs({ ...inputs, ...next }),
     };
   };
-  return { ...app, page, entryId, shared, opened, saves, finishSave, open };
+  return {
+    ...app,
+    page,
+    entryId,
+    findEntry,
+    shared,
+    opened,
+    saves,
+    finishSave,
+    open,
+  };
 }
 
 it("shows the page of the own library entry without a navigation", async () => {
@@ -173,8 +178,9 @@ it.each([{ closed: false }, { closed: true }])(
 );
 
 it("finishes an import after the route changes and opens only the newer page", async () => {
-  const { open, opened, saves, finishSave, paths, capturedErrors } =
-    await setupReader();
+  const app = await setupReader();
+  const { open, opened, saves, finishSave, paths, capturedErrors } = app;
+  const newer = await seedOwnNote(app);
   const target = {
     targetKind: "externalUrl" as const,
     targetUrl: "https://example.com/a",
@@ -190,9 +196,11 @@ it("finishes an import after the route changes and opens only the newer page", a
   await settle();
   expect(opened).toEqual([]);
 
-  const newerEntryId = await finishSave(1);
+  await finishSave(1, newer.page);
   await expect.poll(() => opened).toHaveLength(1);
-  expect(opened[0]).toContain(newerEntryId);
+  expect(opened[0]).toContain(
+    await app.findEntry(app.firstUser.id, newer.page),
+  );
   expect(saves.calls.map(({ input }) => input.data.url)).toEqual([
     "https://example.com/a",
     "https://example.com/b",
@@ -218,13 +226,14 @@ it("opens the entry of the next account after an import of the first account", a
   await settle();
   expect(opened).toEqual([]);
 
-  const nextEntryId = await finishSave(1, app.secondUser);
+  await finishSave(1);
   await expect.poll(() => opened).toHaveLength(1);
-  expect(opened[0]).toContain(nextEntryId);
+  expect(opened[0]).toContain(await app.findEntry(app.secondUser.id));
 });
 
-it("starts no import and opens no entry after a sign-out", async () => {
-  const { open, opened, saves, finishSave } = await setupReader();
+it("starts no import after a sign-out, and imports for the next account", async () => {
+  const app = await setupReader();
+  const { open, opened, saves, finishSave } = app;
   const target = {
     targetKind: "externalUrl" as const,
     targetUrl: "https://example.com/a",
@@ -236,6 +245,12 @@ it("starts no import and opens no entry after a sign-out", async () => {
   await settle();
   expect(saves.calls).toHaveLength(1);
   expect(opened).toEqual([]);
+
+  await app.switchTo(app.second);
+  change({ ...target, currentUserId: app.secondUser.id });
+  await finishSave(1);
+  await expect.poll(() => opened).toHaveLength(1);
+  expect(opened[0]).toContain(await app.findEntry(app.secondUser.id));
 });
 
 it("does not record a second visit when the session of a shared link loads", async () => {
