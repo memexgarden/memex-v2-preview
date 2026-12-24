@@ -116,27 +116,30 @@ export function autoSaveViewerDocument({
           sourceUrl,
           userId,
         });
-  // The save is a write of the user, so no signal stops it.
-  void Effect.runPromise(
-    save.pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          deps
-            .getContext()
-            .services.logger.error("Error auto-saving viewer entity", {
-              error,
-            });
-          requestKeys.delete(requestKey);
-        }),
+  // The save is a write of the user, so the task gets no signal.
+  void runTask({
+    name: "autoSaveViewerDocument",
+    deps: { services: deps.getContext().services },
+    task: () =>
+      save.pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            deps
+              .getContext()
+              .services.logger.error("Error auto-saving viewer entity", {
+                error,
+              });
+            requestKeys.delete(requestKey);
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            // The next account can save the same document.
+            if (!isSameAccount()) requestKeys.delete(requestKey);
+          }),
+        ),
       ),
-      Effect.ensuring(
-        Effect.sync(() => {
-          // The next account can save the same document.
-          if (!isSameAccount()) requestKeys.delete(requestKey);
-        }),
-      ),
-    ),
-  );
+  });
 }
 
 function saveCurrentPdf(
@@ -231,7 +234,6 @@ function saveViewerEntity({
   );
 }
 
-/** Puts the saved document in the place of the unsaved one. */
 function showSavedEntity({
   deps,
   inputs,
