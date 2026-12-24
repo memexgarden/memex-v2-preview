@@ -45,7 +45,7 @@ async function importFromOverlay({ uiContext, uiCapabilities }: App) {
     } as never,
   });
   onTestFinished(() => logic.cleanup());
-  void logic.handleImport();
+  return logic.handleImport();
 }
 
 async function importAfterSignIn({ uiContext, uiCapabilities }: App) {
@@ -64,6 +64,9 @@ async function importAfterSignIn({ uiContext, uiCapabilities }: App) {
   });
   onTestFinished(() => logic.cleanup());
   await logic.initialize();
+  await vi.waitFor(() =>
+    expect(logic.state.kindleAuthIntentImportState).toMatch(/success|error/),
+  );
 }
 
 const imports = [
@@ -77,24 +80,23 @@ it.each(imports)(
     const app = await setup();
     const { first, second, globalLogic } = app;
     const answer = app.holdAnswer(SAVE);
-    await start(app);
+    const importing = start(app);
     await answer.reached;
     await app.switchTo(second);
     globalLogic.acceptAuthenticatedUser(app.secondUser);
     const cached = globalLogic.state.contentEntities;
     answer.release();
 
-    await vi.waitFor(() =>
-      expect(app.messages).toEqual([
-        {
-          type: "showError",
-          errorCategory: "red",
-          message: "Your account changed.",
-        },
-      ]),
-    );
-    expect(await app.savedTypes(first.user.id)).toEqual(["book"]);
+    await importing;
     expect(await app.savedTypes(second.user.id)).toEqual([]);
+    expect(await app.savedTypes(first.user.id)).toEqual(["book"]);
+    expect(app.messages).toEqual([
+      {
+        type: "showError",
+        errorCategory: "red",
+        message: "Your account changed.",
+      },
+    ]);
     expect(globalLogic.state.contentEntities).toEqual(cached);
     expect(app.captured()).toHaveLength(1);
     // The import did not finish, so it stays pending in the browser.
@@ -111,12 +113,10 @@ it.each(imports)(
     const app = await setup();
     await start(app);
 
-    await vi.waitFor(async () =>
-      expect(await app.storedRows()).toContainEqual({
-        id: "last-manual-import-started-at",
-        startedAt: STORED_IMPORT.manualImportStartedAt,
-      }),
-    );
+    expect(await app.storedRows()).toContainEqual({
+      id: "last-manual-import-started-at",
+      startedAt: STORED_IMPORT.manualImportStartedAt,
+    });
     expect(await app.savedTypes(app.first.user.id)).toEqual([
       "annotation",
       "book",

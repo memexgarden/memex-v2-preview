@@ -57,11 +57,13 @@ describe.each([
       return user;
     };
 
-    await expect(app.save(url)).rejects.toThrow("Your account changed.");
+    const saving = app.save(url);
+    await Promise.allSettled([saving]);
 
-    expect(await app.savedByFirst()).toEqual([]);
     expect(await app.savedBySecond()).toEqual([]);
+    expect(await app.savedByFirst()).toEqual([]);
     expect(app.events).toEqual([]);
+    await expect(saving).rejects.toThrow("Your account changed.");
   });
 
   it("without an event for an account that signs in during the request", async () => {
@@ -72,9 +74,10 @@ describe.each([
     await app.switchTo(app.second);
     answer.release();
 
-    await expect(saving).rejects.toThrow("Your account changed.");
+    await Promise.allSettled([saving]);
+    expect(app.events).toEqual([]);
     expect(await app.savedByFirst()).toEqual([type]);
     expect(await app.savedBySecond()).toEqual([]);
-    expect(app.events).toEqual([]);
+    await expect(saving).rejects.toThrow("Your account changed.");
   });
 });

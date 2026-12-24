@@ -57,10 +57,11 @@ it.each([
     await app.switchTo(second);
     answer.release();
 
-    await expect(syncing).rejects.toThrow("Your account changed.");
-    expect(await app.savedTypes(first.user.id)).toEqual(savedByFirst);
+    await Promise.allSettled([syncing]);
     expect(await app.savedTypes(second.user.id)).toEqual([]);
     expect(await app.storedSettings(second.user.id)).toEqual(untouched);
+    expect(await app.savedTypes(first.user.id)).toEqual(savedByFirst);
+    await expect(syncing).rejects.toThrow("Your account changed.");
     expect(kindle.captureError).toHaveBeenCalledTimes(1);
     expect(kindle.warn).not.toHaveBeenCalledWith(
       "Kindle import save attempt failed; retrying",
