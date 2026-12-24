@@ -423,11 +423,13 @@ describe("PageInteractionsBackgroundLogic reads", () => {
 
   it("fetches a PDF and names it from the response header", async () => {
     const { logic, fetchPdfSource } = createLogic();
-    fetchPdfSource.mockResolvedValueOnce({
-      bytes: new Uint8Array([72, 105]),
-      resolvedSourceUrl: "https://example.com/files/raw",
-      contentDisposition: "attachment; filename*=UTF-8''Report%20One.pdf",
-    });
+    fetchPdfSource.mockReturnValueOnce(
+      Effect.succeed({
+        bytes: new Uint8Array([72, 105]),
+        resolvedSourceUrl: "https://example.com/files/raw",
+        contentDisposition: "attachment; filename*=UTF-8''Report%20One.pdf",
+      }),
+    );
 
     const result = await logic.fetchPdfBytesByUrl({
       url: " https://example.com/files/raw ",
@@ -445,11 +447,13 @@ describe("PageInteractionsBackgroundLogic reads", () => {
 
   it("names a fetched PDF from the last URL segment without a header", async () => {
     const { logic, fetchPdfSource } = createLogic();
-    fetchPdfSource.mockResolvedValueOnce({
-      bytes: new Uint8Array([1]),
-      resolvedSourceUrl: "https://example.com/files/My%20Paper.pdf",
-      contentDisposition: null,
-    });
+    fetchPdfSource.mockReturnValueOnce(
+      Effect.succeed({
+        bytes: new Uint8Array([1]),
+        resolvedSourceUrl: "https://example.com/files/My%20Paper.pdf",
+        contentDisposition: null,
+      }),
+    );
 
     const result = await logic.fetchPdfBytesByUrl({
       url: "https://example.com/x",

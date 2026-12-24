@@ -156,5 +156,5 @@ export interface RemotePdfSource {
 }
 
 export interface RemoteMediaServiceInterface {
-  fetchPdfSource(sourceUrl: string): Promise<RemotePdfSource>;
+  fetchPdfSource(sourceUrl: string): Effect.Effect<RemotePdfSource, unknown>;
 }
