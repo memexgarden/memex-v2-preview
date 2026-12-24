@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { UserSettings } from "@app/common/features/users/types";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SettingsGlobalLogicPluginState } from "../types";
 import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
 
@@ -68,6 +69,54 @@ export async function loadXSyncStatus({
     options: { context: "load-x-sync-status-on-x-page", errorClass: "yellow" },
   });
   setState({ xSyncStatus: { state: "error" } });
+}
+
+/**
+ * Shows the settings of the profile, or reads them when the profile has none.
+ * A load that a later load replaced shows nothing, also no failure.
+ */
+export function showLoadedSettingsEffect({
+  deps,
+  user,
+  signal,
+  isReplaced,
+  showSettings,
+  setState,
+}: {
+  deps: Pick<SettingsGlobalLogicPluginDependencies, "settings">;
+  user: ReturnType<SettingsGlobalLogicPluginDependencies["getUser"]> | null;
+  signal: AbortSignal;
+  isReplaced(): boolean;
+  showSettings(settings: UserSettings | null | undefined): Promise<void>;
+  setState(
+    update: Pick<
+      SettingsGlobalLogicPluginState,
+      "settingsLoadState" | "settingsLoadError"
+    >,
+  ): void;
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const settings =
+      user && !user.settings
+        ? yield* cacheRead(() => deps.settings.getSettings())
+        : null;
+    if (signal.aborted || isReplaced()) return;
+    yield* cacheRead(() => showSettings(user?.settings ? undefined : settings));
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.suspend(() => {
+        if (isReplaced()) return Effect.void;
+        if (!signal.aborted) {
+          setState({
+            settingsLoadState: "error",
+            settingsLoadError:
+              error instanceof Error ? error.message : String(error),
+          });
+        }
+        return Effect.fail(error);
+      }),
+    ),
+  );
 }
 
 /**

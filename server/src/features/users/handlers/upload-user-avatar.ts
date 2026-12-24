@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   UploadUserAvatarInput,
   UploadUserAvatarOutput,
@@ -11,10 +12,10 @@ export const uploadUserAvatarOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function uploadUserAvatar(
+export function uploadUserAvatar(
   input: UploadUserAvatarInput,
   deps: FunctionHandlerDeps,
-): Promise<UploadUserAvatarOutput> {
+): Effect.Effect<UploadUserAvatarOutput, unknown> {
   return deps.usersWorkflow.uploadUserAvatar.execute({
     input,
     userId: deps.userId,

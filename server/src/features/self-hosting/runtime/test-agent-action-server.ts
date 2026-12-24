@@ -86,8 +86,9 @@ export async function startAgentActionServer(backend: TestBackend) {
   });
   const [port] = await once(worker, "message");
 
+  const serverOrigin = "http://127.0.0.1:" + port;
   const send: SendRequest = ({ path, headers, body }, signal) =>
-    fetch("http://127.0.0.1:" + port + path, {
+    fetch(serverOrigin + path, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       signal,
@@ -157,6 +158,7 @@ export async function startAgentActionServer(backend: TestBackend) {
     user,
     requests,
     holdAnswer,
+    serverOrigin,
     run,
     runAndLeaveDuring,
     send,
