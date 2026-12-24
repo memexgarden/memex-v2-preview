@@ -1,3 +1,4 @@
+import { Effect, Fiber } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TypeSafeApiError } from "../utils/type-safe-api-error";
 import { TypeSafeService } from "./type-safe-service";
@@ -41,9 +42,9 @@ const refused = (status: number, retryAfter?: string) => () =>
     headers: retryAfter ? { "Retry-After": retryAfter } : {},
   });
 
-async function outcomeAfter(ms: number, work: Promise<unknown>) {
+async function outcomeAfter(ms: number, work: Effect.Effect<unknown, unknown>) {
   let outcome: unknown = "still waiting";
-  void work.then(
+  void Effect.runPromise(work).then(
     (value) => (outcome = value),
     (error: unknown) => (outcome = error),
   );
@@ -116,26 +117,28 @@ it("stops the request at the time limit of all attempts together", async () => {
   expect(signals[1]?.aborted).toBe(true);
 });
 
+it("aborts a request whose answer stops before its end", async () => {
+  const { service, signals } = openTypeSafe([
+    () => new Response(new ReadableStream()),
+  ]);
+
+  expect(
+    await outcomeAfter(30_000, service.evaluate({ state: "text", questions })),
+  ).toEqual(new Error("TypeSafe evaluation timed out after 30000ms"));
+  expect(signals[0]?.aborted).toBe(true);
+});
+
 it.each([
   ["a request", []],
   ["the wait for the next attempt", [refused(429, "4"), evaluated]],
-])(
-  "gives the reason of the caller when it stops %s",
-  async (_name, answers) => {
-    const { service, startedAt } = openTypeSafe(answers);
-    const caller = new AbortController();
-    const reason = new Error("The search was closed");
-    const work = service.evaluate({
-      state: "text",
-      questions,
-      signal: caller.signal,
-    });
-    const outcome = work.catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(1_000);
-    caller.abort(reason);
+])("ends %s when the caller stops", async (_name, answers) => {
+  const { service, startedAt, signals } = openTypeSafe(answers);
+  const caller = Effect.runFork(service.evaluate({ state: "text", questions }));
+  await vi.advanceTimersByTimeAsync(1_000);
 
-    expect(await outcome).toBe(reason);
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(startedAt).toHaveLength(1);
-  },
-);
+  await Effect.runPromise(Fiber.interrupt(caller));
+
+  expect(signals[0]?.aborted).toBe(answers.length === 0);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(startedAt).toHaveLength(1);
+});

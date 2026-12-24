@@ -12,12 +12,17 @@ import { wrapRedditService } from "../../social-content/utils/reddit";
 import { wrapTiktokService } from "../../social-content/utils/tiktok";
 import { wrapTwitterService } from "../../social-content/utils/x";
 import type { TiktokServiceInterface } from "../../tiktok/types";
-import type { TwitterServiceInterface } from "../../twitter/types";
+import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
+import type {
+  TwitterServiceInterface,
+  XOwnKeysServiceInterface,
+} from "../../twitter/types";
 import type {
   YoutubeChannelServiceInterface,
   YoutubeTranscriptServiceInterface,
 } from "../../youtube/types";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { getEnv } from "../utils/env";
 import { memoizeAsyncFactory } from "../utils/lazy";
 import {
@@ -70,6 +75,16 @@ export function createYoutubeChannelService(
       (await getYoutubeChannels()).fetchChannelVideoPage!(channelId, options),
     fetchChannelVideos: async (channelId, options) =>
       (await getYoutubeChannels()).fetchChannelVideos(channelId, options),
+  };
+}
+
+export function createXOwnKeysService(): XOwnKeysServiceInterface {
+  const xOwnKeys = new XOwnKeysService();
+  return {
+    requestAppBearerToken: (params) =>
+      runBoundaryEffect(xOwnKeys.requestAppBearerTokenEffect(params)),
+    getAuthenticatedAccount: (params) =>
+      runBoundaryEffect(xOwnKeys.getAuthenticatedAccountEffect(params)),
   };
 }
 

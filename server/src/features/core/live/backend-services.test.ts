@@ -1,8 +1,14 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BackendDatabaseClient } from "../database/database";
 import { createBackendServices } from "./backend-services";
 
-type SentRequest = { url: string; headers: Headers; body: unknown };
+type SentRequest = {
+  url: string;
+  headers: Headers;
+  body: unknown;
+  signal?: AbortSignal | null;
+};
 
 let sent: SentRequest[] = [];
 let respond: (request: SentRequest, signal: AbortSignal | undefined) => unknown;
@@ -24,6 +30,7 @@ beforeEach(() => {
         url: input instanceof Request ? input.url : String(input),
         headers: new Headers(init?.headers),
         body: init?.body,
+        signal: init?.signal,
       };
       sent.push(request);
       return respond(request, init?.signal ?? undefined);
@@ -235,7 +242,10 @@ describe("account registrations that get no answer", () => {
   afterEach(() => vi.useRealTimers());
 
   /** Leaves the request with this number open, then waits one minute. */
-  async function outcomeOf(call: () => Promise<void>, silentRequest: number) {
+  async function outcomeOf(
+    work: Effect.Effect<void, unknown>,
+    silentRequest?: number,
+  ) {
     const answer = respond;
     respond = (request, signal) =>
       sent.length === silentRequest
@@ -243,31 +253,48 @@ describe("account registrations that get no answer", () => {
         : answer(request, signal);
     vi.useFakeTimers();
     let outcome: unknown = "still waiting";
-    void call().then(
+    void Effect.runPromise(work).then(
       () => (outcome = "done"),
       (error: unknown) => (outcome = error),
     );
-    await vi.waitFor(() => expect(sent).toHaveLength(silentRequest));
+    const requests = sent.length + 1;
+    await vi.waitFor(() =>
+      expect(sent.length).toBeGreaterThanOrEqual(silentRequest ?? requests),
+    );
     await vi.advanceTimersByTimeAsync(60_000);
     return outcome;
   }
+
+  const contact = {
+    userId: "user-1",
+    email: "ada@example.com",
+    name: "Ada",
+    profilePicture: null,
+    subscribedToChangelog: true,
+  };
 
   it("stops waiting for Featurebase", async () => {
     const services = createServices({ FEATUREBASE_API_KEY: "contact-key" });
 
     expect(
-      await outcomeOf(
-        () =>
-          services.featurebase.upsertContact({
-            userId: "user-1",
-            email: "ada@example.com",
-            name: "Ada",
-            profilePicture: null,
-            subscribedToChangelog: true,
-          }),
-        1,
-      ),
+      await outcomeOf(services.featurebase.upsertContact(contact), 1),
     ).toEqual(new Error("Featurebase did not answer in time"));
+  });
+
+  it("aborts requests whose answer stops before its end", async () => {
+    const services = createServices({
+      ...AIRTABLE,
+      FEATUREBASE_API_KEY: "contact-key",
+    });
+    const stalled = (status: number) => () =>
+      new Response(new ReadableStream(), { status });
+
+    respond = stalled(500);
+    await outcomeOf(services.featurebase.upsertContact(contact));
+    respond = stalled(200);
+    await outcomeOf(services.airtable.createOrUpdateUser(airtableUser));
+
+    expect(sent.map(({ signal }) => signal?.aborted)).toEqual([true, true]);
   });
 
   it.each([
@@ -280,7 +307,7 @@ describe("account registrations that get no answer", () => {
 
     expect(
       await outcomeOf(
-        () => services.airtable.createOrUpdateUser(airtableUser),
+        services.airtable.createOrUpdateUser(airtableUser),
         silent,
       ),
     ).toEqual(new Error("Airtable did not answer in time"));

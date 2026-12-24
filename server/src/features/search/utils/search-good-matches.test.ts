@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
 import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
@@ -17,7 +18,7 @@ type JevAnswers = {
 /** Jev, which answers from the texts it gets. */
 function answerAsJev({ judge, isBest }: JevAnswers) {
   const judged: string[][] = [];
-  const evaluate = async ({ state, questions }: JevRequest) => {
+  const answer = ({ state, questions }: JevRequest) => {
     const usage = { input_tokens: 1, output_tokens: 0 };
     if (questions.best?.criteria) {
       const probabilities = Object.fromEntries(
@@ -50,7 +51,7 @@ function answerAsJev({ judge, isBest }: JevAnswers) {
   };
   const service = {
     hasApiKey: () => true,
-    evaluate,
+    evaluate: (request: JevRequest) => Effect.sync(() => answer(request)),
   } as unknown as TypeSafeServiceInterface;
   return { judged, service };
 }

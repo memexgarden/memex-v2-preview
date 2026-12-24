@@ -1,7 +1,9 @@
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type {
+  TypeSafeEvaluateOptions,
+  TypeSafeEvaluation,
   TypeSafeQuestion,
-  TypeSafeServiceInterface,
+  TypeSafeQuestions,
 } from "../../typesafe/services/types";
 import type { ExtractedMention, ExtractionUnit } from "../types";
 import { stripCommonSourceTitleSuffix } from "./extraction-plan";
@@ -23,7 +25,11 @@ const MAX_RESOLUTION_CONTEXT_CHARS = 1_200;
 const MAX_RESOLUTION_TITLE_CHARS = 200;
 const MAX_AMBIGUOUS_RESOLUTION_BATCH_SIZE = 12;
 
-export type NamedEntityEvaluator = Pick<TypeSafeServiceInterface, "evaluate">;
+export type NamedEntityEvaluator = {
+  evaluate<const Q extends TypeSafeQuestions>(
+    options: TypeSafeEvaluateOptions<Q>,
+  ): Promise<TypeSafeEvaluation<Q>>;
+};
 
 export async function resolvePreloadedAmbiguousCandidates(params: {
   typeSafe: NamedEntityEvaluator;

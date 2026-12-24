@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import { getMemexWebAppOrigin } from "../utils/web-app-origin";
 import { EdgeRuntimeService } from "../services/edge-runtime-service";
 import { XCredentialSetupService } from "../../twitter/services/x-credential-setup-service";
@@ -18,7 +20,6 @@ import type { AirtableServiceInterface } from "../../airtable/types";
 import { createLazyStripeService } from "./stripe-lazy-proxy";
 import type { RevenueCatServiceInterface } from "../../entitlements/services/types";
 import type { ScraperServiceInterface } from "../../scrapers/types";
-import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
 import type { RumbleServiceInterface } from "../../rumble/types";
 import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SharingInviteServiceInterface } from "../../sharing/services/types";
@@ -31,6 +32,7 @@ import {
   createRedditService,
   createTiktokService,
   createTwitterService,
+  createXOwnKeysService,
   createYoutubeChannelService,
   createYoutubeTranscriptService,
 } from "./create-social-services";
@@ -390,7 +392,7 @@ export function createBackendServices(options?: {
     youtubeTranscripts: createYoutubeTranscriptService(socialContentProvider),
     youtubeChannels: createYoutubeChannelService(socialContentProvider),
     youtube: new YoutubeService({ fetch: globalThis.fetch.bind(globalThis) }),
-    xOwnKeys: new XOwnKeysService(),
+    xOwnKeys: createXOwnKeysService(),
     twitter: createTwitterService(socialContentProvider),
     facebook: createFacebookService(acquireSocialContent),
     instagram: createInstagramService(acquireSocialContent),
@@ -416,12 +418,16 @@ export function createBackendServices(options?: {
         socialContentProvider.fetchJSON<T>(urlToScrape),
     } satisfies ScraperServiceInterface,
     airtable: {
-      createOrUpdateUser: async (user) =>
-        (await getAirtable()).createOrUpdateUser(user),
+      createOrUpdateUser: (user) =>
+        attempt(getAirtable).pipe(
+          Effect.flatMap((airtable) => airtable.createOrUpdateUser(user)),
+        ),
     } satisfies AirtableServiceInterface,
     featurebase: {
-      upsertContact: async (contact) =>
-        (await getFeaturebase()).upsertContact(contact),
+      upsertContact: (contact) =>
+        attempt(getFeaturebase).pipe(
+          Effect.flatMap((featurebase) => featurebase.upsertContact(contact)),
+        ),
     } satisfies FeaturebaseServiceInterface,
     assemblyAI: createAssemblyAIService(),
     mediaTranscription: createMediaTranscriptionService(logger),

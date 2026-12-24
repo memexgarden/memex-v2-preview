@@ -47,7 +47,6 @@ export function createNamedEntityIndexingWorkflow(
         }),
       );
       return {
-        hasApiKey: () => evaluator.hasApiKey(),
         evaluate: (options) =>
           runBoundaryEffect(evaluator.evaluate(options), {
             signal: options.signal,

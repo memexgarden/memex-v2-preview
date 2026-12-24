@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
+import { createXOwnKeysService } from "../../core/live/create-social-services";
 import { isCredentialsFailure } from "../utils/x-sync-credentials-error";
 import { XSyncApiService } from "./x-sync-api-service";
 
@@ -90,7 +90,7 @@ describe("credentials failures of X", () => {
   it("knows rejected own app keys, but not an outage", async () => {
     const request = (answer: { status: number; body: string | null }) =>
       failureOf(
-        new XOwnKeysService().requestAppBearerToken({
+        createXOwnKeysService().requestAppBearerToken({
           apiKey: "invalid",
           apiKeySecret: "invalid",
           fetch: answerWith(answer),

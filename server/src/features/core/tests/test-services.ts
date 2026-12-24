@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import type { BackendServicesModules } from "../types";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
@@ -251,12 +253,14 @@ export class TestAirtableService implements AirtableServiceInterface {
     return this.usersByEmail.get(email);
   }
 
-  async createOrUpdateUser(user: AirtableUser): Promise<void> {
-    if (this.options.createOrUpdateUser) {
-      return this.options.createOrUpdateUser(user);
-    }
+  createOrUpdateUser(user: AirtableUser): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      if (this.options.createOrUpdateUser) {
+        return this.options.createOrUpdateUser(user);
+      }
 
-    this.usersByEmail.set(user.email, user);
+      this.usersByEmail.set(user.email, user);
+    });
   }
 }
 
@@ -265,11 +269,13 @@ export class TestFeaturebaseService implements FeaturebaseServiceInterface {
 
   constructor(private options: TestFeaturebaseServiceOptions = {}) {}
 
-  async upsertContact(contact: FeaturebaseContact): Promise<void> {
-    if (this.options.upsertContact) {
-      return this.options.upsertContact(contact);
-    }
-    this.contacts.push(contact);
+  upsertContact(contact: FeaturebaseContact): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      if (this.options.upsertContact) {
+        return this.options.upsertContact(contact);
+      }
+      this.contacts.push(contact);
+    });
   }
 }
 
