@@ -682,8 +682,9 @@
           "scenarios": ["testing/e2e/scenarios/entitlements/add-credits.e2e.ts"]
         },
         "add-credits-paid-but-not-stored": {
-          "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/entitlements/add-credits.e2e.ts"]
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/",
+          "note": "needs a completed payment, and the test backend has no Stripe test service; unit tests cover the message that the credits come later"
         },
         "add-credits-purchase-completion": {
           "status": "unstable",

@@ -1,9 +1,4 @@
 import type { Browser } from "@e2e-dev/web";
-import {
-  requireOk,
-  serviceHeaders,
-  type TestAccount,
-} from "./fixtures-backend.ts";
 
 /**
  * Pays the Stripe test-mode Checkout page in the browser's active tab with
@@ -34,33 +29,4 @@ export async function payStripeTestCheckout(browser: Browser): Promise<void> {
   if (await zip.isVisible().catch(() => false)) await zip.fill("10001");
   // Exactly "Pay": the Apple Pay and Link buttons start with the same word.
   await form.getByRole("button", { name: "Pay", exact: true }).click();
-}
-
-/**
- * Adds the credits of a paid pack to the account, as the server does when
- * Stripe reports the payment. For scenarios about what the app shows next.
- */
-export async function addPaidCredits(account: TestAccount): Promise<void> {
-  await requireOk("/api/v1/rest/rpc/memex_patch_user_entitlements", {
-    method: "POST",
-    headers: serviceHeaders(),
-    body: JSON.stringify({
-      p_user_id: account.id,
-      p_usage_balance_payg_micros_delta: 10_000_000,
-    }),
-    operation: "Paid credits",
-  });
-}
-
-/** The browser refuses each new value of the open page, as when its storage is full. */
-export async function fillBrowserStorage(browser: Browser): Promise<void> {
-  await browser.evaluate(() => {
-    Storage.prototype.setItem = () => {
-      throw new DOMException(
-        "The quota has been exceeded.",
-        "QuotaExceededError",
-      );
-    };
-    return true;
-  });
 }

@@ -19,19 +19,6 @@ export class AddCreditsPageObject {
     await this.title.waitFor({ state: "visible" });
   }
 
-  /** Opens the credits row of the account sheet of a phone screen. */
-  async openFromPhoneAccountSheet(creditsRow: string): Promise<void> {
-    await this.#screen
-      .getByRole("navigation", { name: "Dashboard actions" })
-      .getByRole("button", { name: "Settings", exact: true })
-      .click();
-    await this.#screen
-      .getByRole("dialog", { name: "Account menu" })
-      .getByRole("button", { name: creditsRow, exact: true })
-      .click();
-    await this.title.waitFor({ state: "visible" });
-  }
-
   get title(): Locator {
     return this.#screen.getByText("Add Credits", { exact: true });
   }
@@ -54,10 +41,5 @@ export class AddCreditsPageObject {
 
   get successTitle(): Locator {
     return this.#screen.getByText("Success", { exact: true });
-  }
-
-  /** The failure message above the packs. */
-  get alert(): Locator {
-    return this.#screen.getByRole("alert");
   }
 }
