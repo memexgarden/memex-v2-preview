@@ -101,7 +101,9 @@ beforeAll(async () => {
     server.listen(0, "127.0.0.1", listening),
   );
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch({
+    channel: process.env.GITHUB_ACTIONS === "true" ? "chrome" : undefined,
+  });
 });
 
 afterAll(async () => {

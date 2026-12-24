@@ -18,16 +18,21 @@ instance with AI agents and keep it in sync with our updates.
 `main` is the only long-lived branch. Make a short-lived branch for each
 change:
 
-1. Fetch the latest `main` and start a branch from it:
+1. Start a branch from the latest `main`. The command makes a linked worktree,
+   which is a second folder of the same repository, and prints its path. The
+   commit hook refuses a commit outside such a worktree.
 
    ```bash
-   # In a fork, with Memex as the `upstream` remote
+   # In a fork
+   git remote add upstream https://github.com/memexgarden/memex.git  # one time
+   pnpm install --frozen-lockfile
    git fetch upstream
-   git switch -c fix/<name> upstream/main
+   pnpm run memex:change start <name> upstream/main
 
    # In a clone of the Memex repository
+   pnpm install --frozen-lockfile
    git fetch origin
-   git switch -c fix/<name> origin/main
+   pnpm run memex:change start <name> origin/main
    ```
 
 2. Open the pull request to `main`.
@@ -60,9 +65,11 @@ you write the code.
 
 ### Check the branch before you open a pull request
 
-Commit your change, then run:
+Commit your change. Then run these commands in the folder of your branch:
 
 ```bash
+pnpm install --frozen-lockfile
+node server/launcher/cli.mjs install node-deps
 pnpm run pr:check
 ```
 
@@ -73,9 +80,10 @@ rendering benchmark, and the builds of the extension, mobile JavaScript,
 Obsidian plugin, provider runtime, SDK and agent plugins. It stops at the first
 failure.
 
-You need macOS or Linux on arm64 or x64, with `git`, `curl` and `tar`. You do
-not need an AI subscription, a provider key, Xcode, a simulator or a deployed
-app.
+You need macOS or Linux on arm64 or x64, with Node.js 24, `pnpm` 12.29.0,
+`git`, `curl` and `tar`. You do not need an AI subscription, a provider key,
+Xcode, a simulator or a deployed app. A change of the app runs every test.
+Allow up to two hours for that on a computer with four cores or fewer.
 
 - The command compares your branch with the default branch of the `upstream`
   remote, or of `origin` when there is no `upstream`. In a fork, add the Memex
@@ -84,6 +92,8 @@ app.
   installs Chromium for the app tests, the browser tests and the benchmark. Chromium needs
   a system that Playwright supports, such as Ubuntu 24.04. If Chromium cannot
   start on Linux, run `pnpm exec playwright install-deps chromium`.
+- If the installation of `sharp` fails on Linux because it finds a `libvips` of
+  your system, set `SHARP_IGNORE_GLOBAL_LIBVIPS=1` and install again.
 - When your change affects the provider runtime, its build downloads about
   330 MB.
 - For a change of the mobile app it runs the types, lint, unit tests and JavaScript builds. The
@@ -140,10 +150,7 @@ Prerequisites:
   Memex Auth, functions, background workers (including `sharp` image rendering
   and media transcription), and provider runtime on standard local ports.
 
-Use a dedicated linked worktree for each new change. Run
-`pnpm run memex:change start <short-name> <base>` and switch to the directory
-it prints. The base is `upstream/main` in a fork and `origin/main` in a clone of
-the Memex repository. There, `pnpm run memex:dev` starts an isolated live preview.
+Start each change as [Branches](#branches) says. In its folder, `pnpm run memex:dev` starts an isolated live preview.
 Run focused black-box checks for changed behaviour during development
 according to [Testing](docs/agents/testing.md). Keep the preview separate
 from the test database.
