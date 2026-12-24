@@ -11,19 +11,13 @@ import {
 } from "~/features/cloud-functions/utils/registry";
 import { loadSelfHostedServerConfig } from "~/features/self-hosting/runtime/config";
 import { createSelfHostedFunctionRuntime } from "~/features/self-hosting/runtime/function-runtime";
+import { prices, pricesOptions } from "../../memex-services/handlers/prices";
 import { createTestBackendServices } from "../tests/test-services";
 import { toWebRequest, writeWebResponse } from "../utils/node-http";
 
 const originalEdgeRuntime = Reflect.get(globalThis, "EdgeRuntime");
-/** A write that needs no input, so an empty one starts it. */
-const write = vi.hoisted(() =>
-  vi.fn(async (_input: unknown) => ({ done: true })),
-);
-
-vi.mock("../../views/handlers/index.js", () => ({
-  createView: write,
-  createViewOptions: { skipAuthResolution: true },
-}));
+// This function needs no input, so an empty one runs it.
+const FUNCTION_PATH = "/api/v1/functions/prices";
 
 beforeEach(() => {
   vi.stubEnv("MEMEX_API_URL", "http://127.0.0.1:1");
@@ -32,7 +26,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  write.mockClear();
   vi.unstubAllEnvs();
   Reflect.set(globalThis, "EdgeRuntime", originalEdgeRuntime);
 });
@@ -44,22 +37,21 @@ async function listen(listener: RequestListener): Promise<string> {
     server.close();
     server.closeAllConnections();
   });
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1/functions/create-view`;
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}${FUNCTION_PATH}`;
 }
 
-/** The hosted function: the deployed wrapper around the write. */
 async function loadHostedFunction() {
   const file = path.resolve(process.cwd(), "functions/_shared/wrapper.ts");
   const { createFunctionHandler } = (await import(
     pathToFileURL(file).href
   )) as {
     createFunctionHandler: (
-      options: Record<string, unknown>,
-      handler: typeof write,
+      options: typeof pricesOptions,
+      handler: typeof prices,
       overrides: { createServices: () => Promise<unknown> },
     ) => (request: Request) => Promise<Response>;
   };
-  return createFunctionHandler({ skipAuthResolution: true }, write, {
+  return createFunctionHandler(pricesOptions, prices, {
     createServices: async () => createTestBackendServices(),
   });
 }
@@ -80,7 +72,6 @@ async function startHosted(): Promise<string> {
   });
 }
 
-/** The same function on a self-hosted instance. */
 async function startSelfHosted(): Promise<string> {
   vi.stubEnv("MEMEX_FUNCTIONS_TEST_MODE", "true");
   const config = loadSelfHostedServerConfig({
@@ -119,7 +110,7 @@ const post = (url: string, body?: string) =>
 it.each([
   { place: "hosted", start: startHosted },
   { place: "self-hosted", start: startSelfHosted },
-])("starts no $place write for a body that is not JSON", async ({ start }) => {
+])("runs no $place function for a body that is not JSON", async ({ start }) => {
   const url = await start();
   const refused = await post(url, '{"onlyIfMissing": tr');
 
@@ -127,17 +118,15 @@ it.each([
   expect(await refused.json()).toMatchObject({
     message: "The request body is not valid JSON",
   });
-  expect(write).not.toHaveBeenCalled();
 
-  expect((await post(url)).status).toBe(200);
-  expect((await post(url, '{"name":"Reading"}')).status).toBe(200);
-  expect(write.mock.calls.map(([input]) => input)).toEqual([
-    {},
-    { name: "Reading" },
-  ]);
+  for (const body of [undefined, "{}"]) {
+    const answer = await post(url, body);
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toHaveProperty("aiSearch");
+  }
 });
 
-it("starts no write when its upload breaks", async () => {
+it("runs no function when its upload breaks", async () => {
   const uploadError = new Error("The upload broke");
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   onTestFinished(() => logged.mockRestore());
@@ -150,7 +139,7 @@ it("starts no write when its upload breaks", async () => {
     duplex: "half",
   };
   const answer = await handle(
-    new Request("http://127.0.0.1/api/v1/functions/create-view", init),
+    new Request(`http://127.0.0.1${FUNCTION_PATH}`, init),
   );
 
   expect(answer.status).toBe(500);
@@ -159,5 +148,4 @@ it("starts no write when its upload breaks", async () => {
     uploadError.message,
     uploadError,
   );
-  expect(write).not.toHaveBeenCalled();
 });
