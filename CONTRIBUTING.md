@@ -41,10 +41,22 @@ review then reads only your new commits.
 
 ## Pull requests
 
-Describe the change in the title. Under `## Intent`, give the agreed outcome and
-the reason, if known. Explain how you verified the change. Follow
+Describe the change in the title. Under `## Intent`, say in one or two sentences
+what changes for the person who uses Memex, and why. For example:
+
+> ## Intent
+>
+> Keep the text of an unsent note when the sidebar closes. People lose a note
+> when they close the sidebar by accident.
+
+Also explain how you verified the change. Follow
 [make-commits](.agents/core/publishing/make-commits.md) for commits. Keep
 secrets and private details out of commits and pull requests.
+
+Ask in an [issue](https://github.com/memexgarden/memex/issues) before you add a
+dependency or change the database schema, because a maintainer must approve
+both. For any other large change, an issue tells you whether we want it before
+you write the code.
 
 ### Check the branch before you open a pull request
 
@@ -75,9 +87,29 @@ app.
 - The output lists each check that did not apply and each check that a
   maintainer still runs, with the reason.
 
-Hosted CI runs the checks again on the pull request. A maintainer must approve
-CI for your first pull request. A maintainer must also review and approve each
-of your pull requests before it can merge.
+### What happens after you open it
+
+1. **A maintainer reads the intent.** They tell you whether we want the change.
+   For your first pull request, they also approve the run of hosted CI. That
+   approval only starts the checks. It does not accept the change.
+2. **Hosted CI runs the checks again** when the pull request is ready for
+   review.
+3. **Agents review the code.** This starts after the intent is accepted and the
+   checks pass. A maintainer runs the agents on their own computer with their
+   own models, so you need no AI subscription.
+4. **You get one round of feedback.** A maintainer collects the results in one
+   review. It separates the required fixes from the suggestions, which you can
+   skip.
+5. **You push the fixes, and we check again.** The checks and the review cover
+   the new commits. We aim for one round to spare you routine back-and-forth. A
+   check that fails must still pass, and a new problem still needs a fix.
+6. **A maintainer approves the last commit** and adds the pull request to the
+   merge queue.
+
+If only small mechanical fixes remain, a maintainer can offer to finish the pull
+request for you. They do it only when you agree. Your commits keep you as their
+author, and a new pull request links to yours. You can also say no and finish it
+yourself. Questions about the design or the scope always come back to you.
 
 ## How we work
 
