@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { setupSearchApp } from "./test-search-app";
 import { fixtureResults } from "./test-search-logic";
@@ -140,4 +141,33 @@ it("keeps and reports a failed URL whose retry fails after the page closes", asy
     [firstUser.id],
   );
   expect(rows).toEqual([{ url: pageUrl }]);
+}, 30_000);
+
+it("does not show a failed mobile share to the next account", async () => {
+  const {
+    logic,
+    cloud,
+    globalLogic,
+    second,
+    secondUser,
+    switchTo,
+    reportsOf,
+    shownErrors,
+  } = await setupSearchApp({ entitlements: buildTestEntitlements() });
+  window.history.replaceState(
+    null,
+    "",
+    `/?dataUrl=${encodeURIComponent(pageUrl)}`,
+  );
+  const saves = holdCloudCalls(cloud, "save-content-entity");
+  await logic.initialize();
+  const { reply } = await saves.next();
+  await switchTo(second);
+  globalLogic.acceptAuthenticatedUser(secondUser);
+  reply.reject(new Error("Server unavailable"));
+
+  await expect
+    .poll(() => reportsOf("import-mobile-share"))
+    .toEqual(["search:import-mobile-share"]);
+  expect(shownErrors).toEqual([]);
 }, 30_000);
