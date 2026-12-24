@@ -25,11 +25,11 @@ import type {
   SubscriptionTokenRefreshServiceInterface,
 } from "../types";
 import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
-import { awaitWithSignal } from "../utils/subscription-credential-helpers";
+import {
+  attempt,
+  awaitWithSignal,
+} from "../utils/subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
-
-const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
-  Effect.tryPromise({ try: run, catch: (error) => error });
 
 const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
 
@@ -135,16 +135,19 @@ export class SubscriptionCredentialLogic
         }
         continue;
       }
-      const flight = runLockedSubscriptionRefresh({
-        storage: this.deps.storage,
-        refresher: this.deps.refresher,
-        shutdownSignal: this.shutdownController.signal,
-        userId: params.userId,
-        connectionId: params.connectionId,
-        leadMs,
-        keepAliveAfterMs: params.keepAliveAfterMs,
-        force: params.force === true,
-      }).finally(() => {
+      const flight = runRuntimeEffect(
+        runLockedSubscriptionRefresh({
+          storage: this.deps.storage,
+          files: this.deps.files,
+          refresher: this.deps.refresher,
+          shutdownSignal: this.shutdownController.signal,
+          userId: params.userId,
+          connectionId: params.connectionId,
+          leadMs,
+          keepAliveAfterMs: params.keepAliveAfterMs,
+          force: params.force === true,
+        }),
+      ).finally(() => {
         if (this.inFlightRefreshes.get(params.connectionId) === flight) {
           this.inFlightRefreshes.delete(params.connectionId);
         }

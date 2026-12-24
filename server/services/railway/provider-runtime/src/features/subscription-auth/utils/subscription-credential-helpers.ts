@@ -1,3 +1,9 @@
+import { Effect } from "effect";
+
+/** Runs one Promise call and keeps its error unchanged. */
+export const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 export function sleepWithSignal(
   ms: number,
   signal?: AbortSignal,
