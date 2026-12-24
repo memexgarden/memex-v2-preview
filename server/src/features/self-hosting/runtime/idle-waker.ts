@@ -1,4 +1,5 @@
 import { Cause, Effect, Schedule } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 
 const CHECK_RETRY = { times: 5, schedule: Schedule.exponential("1 second") };
@@ -124,7 +125,7 @@ export function startIdleWaker(
       }
     });
 
-  const running = Effect.runPromiseExit(
+  const running = runBoundaryEffect(
     Effect.all([runStartupChecks, ...options.schedules.map(runSchedule)], {
       concurrency: "unbounded",
       discard: true,
@@ -136,7 +137,8 @@ export function startIdleWaker(
       ),
     ),
     { signal: lifetime.signal },
-  );
+    // Only a stop ends the run with an error: the Effect reports all others.
+  ).catch(() => undefined);
 
   return {
     async stop() {

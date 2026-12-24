@@ -5,7 +5,7 @@ import type { ChatIndexingServiceInterface } from "../services/types";
 import { startChatIndexing } from "./start-chat-indexing";
 
 /**
- * Saves the user's message after the previous run of the session ended. All
+ * Makes the save of the user's message that runs after the previous run. All
  * callers share one save. A caller cannot leave it early, because the cache
  * forgets an interrupted save and the next caller would repeat it.
  */
@@ -19,7 +19,7 @@ export function persistInitialChatOnce(
     session: AiExecutionSessionBinding;
     previousRun: Promise<void> | undefined;
   },
-): Effect.Effect<void, unknown> {
+): Effect.Effect<Effect.Effect<void, unknown>> {
   const { execution, session, previousRun } = params;
   const save = Effect.gen(function* () {
     if (previousRun) {
@@ -42,5 +42,5 @@ export function persistInitialChatOnce(
     });
     startChatIndexing(deps.chatIndexing, execution, session);
   });
-  return Effect.runSync(Effect.cached(save)).pipe(Effect.uninterruptible);
+  return Effect.cached(save).pipe(Effect.map(Effect.uninterruptible));
 }

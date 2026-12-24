@@ -231,9 +231,11 @@ export class ExecutionCoordinator {
         );
     if ("existing" in admitted) return admitted.existing;
     const { execution, session, previousRun, releaseCapacity } = admitted;
-    const persistInitialChat = persistInitialChatOnce(
-      { storage: this.storage, chatIndexing: this.chatIndexing },
-      { execution, session, previousRun },
+    const persistInitialChat = await runRuntimeEffect(
+      persistInitialChatOnce(
+        { storage: this.storage, chatIndexing: this.chatIndexing },
+        { execution, session, previousRun },
+      ),
     );
     if (!executionRequest.conversationRestart) {
       try {
