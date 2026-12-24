@@ -1,6 +1,6 @@
 import { Effect, Semaphore } from "effect";
 import { databaseStep } from "../../core/utils/attempt";
-import { stopWithin } from "../../core/utils/stop-within";
+import { JOB_STOP_LIMIT, stopWithin } from "../../core/utils/stop-within";
 import type {
   PdfIngestionCall,
   PdfIngestionJobRow,
@@ -22,8 +22,6 @@ import { PDF_PAGE_CONCURRENCY } from "./pdf-page-scheduling";
 
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PAGE_RETRY_BASE_DELAY_MS = 2_000;
-/** The launcher kills the process 15 seconds after it asked for the stop. */
-const STOP_LIMIT = "10 seconds";
 
 export function createPdfIngestionRunner(
   deps: PdfIngestionOperationContext,
@@ -158,7 +156,7 @@ export function createPdfIngestionRunner(
           : runJob(jobId);
       }).pipe((job) =>
         stopWithin(job, {
-          limit: STOP_LIMIT,
+          limit: JOB_STOP_LIMIT,
           onLimit: () =>
             deps.logger.warn(
               "[pdf-ingestion-runner] stopped before the job was stored",

@@ -3,7 +3,11 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { attempt, DATABASE_RETRY } from "../../core/utils/attempt";
-import { onStop, stopWithin } from "../../core/utils/stop-within";
+import {
+  JOB_STOP_LIMIT,
+  onStop,
+  stopWithin,
+} from "../../core/utils/stop-within";
 import {
   MEDIA_TRANSCRIPTION_SOURCE,
   getMediaTranscriptionPayloadMetadata,
@@ -21,8 +25,6 @@ const MAX_TRANSCRIPTION_ATTEMPTS = 3;
 // A request that takes the process down with it must not run at every start.
 const MAX_RECOVERY_RUNS = 3;
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
-// The launcher kills the worker 15 seconds after it asked it to stop.
-const STOP_LIMIT = "10 seconds";
 
 export type MediaTranscriptionCall = {
   requestId: string;
@@ -149,7 +151,7 @@ export class MediaTranscriptionLogic extends Logic<
             return Effect.succeed<RequestOutcome>("skipped");
           }
           return stopWithin(this.runRequest({ functionDeps, row, call }), {
-            limit: STOP_LIMIT,
+            limit: JOB_STOP_LIMIT,
             onLimit: () =>
               functionDeps.services.logger.warn(
                 "[media-transcription-processing] stopped before the request was stored",
