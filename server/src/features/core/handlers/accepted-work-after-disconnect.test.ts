@@ -97,7 +97,6 @@ function heldCall<Result>() {
   };
 }
 
-/** The user's AI provider, which returns the text that it gets. */
 class EchoProviderRuntimeService extends ProviderRuntimeService {
   constructor() {
     super({});
