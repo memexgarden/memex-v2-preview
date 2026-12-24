@@ -434,7 +434,7 @@ export interface QdrantSearchStorageInterface {
   createSnapshot(): Promise<QdrantSnapshot>;
   listSnapshots(): Promise<QdrantSnapshot[]>;
   deleteSnapshot(name: string): Promise<void>;
-  warmLibraryIndex(filter: QdrantFilter, signal: AbortSignal): Promise<void>;
+  warmLibraryIndex(filter: QdrantFilter): Effect.Effect<void, unknown>;
   warmConnection(options?: {
     timeoutMs?: number;
     signal?: AbortSignal;

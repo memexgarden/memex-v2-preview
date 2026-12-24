@@ -59,9 +59,8 @@ export interface BookMetadataProviderServiceInterface {
   }): Promise<OpenLibraryAuthorDoc[]>;
 }
 
+export type BookCover = { bytes: Uint8Array; contentType: string };
+
 export interface BooksServiceInterface extends BookMetadataProviderServiceInterface {
-  fetchBookCover(sourceUrl: string): Promise<{
-    bytes: Uint8Array;
-    contentType: string;
-  }>;
+  fetchBookCover(sourceUrl: string): Promise<BookCover>;
 }

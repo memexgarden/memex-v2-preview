@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
 import { TestMigrationBackend } from "./test-migration-backend";
@@ -362,7 +363,7 @@ export function createTestMigration(run: TestRow = {}) {
           context: options.context,
         });
       },
-      captureExceptionAndFlush: async () => true,
+      captureExceptionAndFlush: () => Effect.succeed(true),
     },
   };
   return { backend, workerOptions, run: row, captured, logs };

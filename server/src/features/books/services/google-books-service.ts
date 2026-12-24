@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 
 import type {
-  BooksServiceInterface,
+  BookCover,
+  BookMetadataProviderServiceInterface,
   OpenLibraryAuthorDoc,
   OpenLibraryDoc,
   OpenLibrarySearchQuery,
@@ -11,7 +13,7 @@ import type {
 interface GoogleBooksServiceConfig {
   requestTimeoutMs?: number;
   fetch: typeof globalThis.fetch;
-  outbound: Pick<SafeOutboundRequestServiceInterface, "fetchResponse">;
+  outbound: Pick<SafeOutboundRequestServiceInterface, "readResponseEffect">;
 }
 
 type OpenLibraryResponse = {
@@ -51,7 +53,7 @@ const OPEN_LIBRARY_SEARCH_FIELDS = [
   "editions.number_of_pages",
 ].join(",");
 
-export class GoogleBooksService implements BooksServiceInterface {
+export class GoogleBooksService implements BookMetadataProviderServiceInterface {
   constructor(private readonly deps: GoogleBooksServiceConfig) {}
 
   async searchOpenLibrary(params: {
@@ -90,43 +92,50 @@ export class GoogleBooksService implements BooksServiceInterface {
     ).then((payload) => payload.docs ?? []);
   }
 
-  async fetchBookCover(sourceUrl: string): Promise<{
-    bytes: Uint8Array;
-    contentType: string;
-  }> {
-    const protocolNormalizedUrl = sourceUrl.startsWith("//")
-      ? `https:${sourceUrl}`
-      : sourceUrl;
-    const normalizedUrl =
-      normalizeKindleCoverUrl(protocolNormalizedUrl) ?? protocolNormalizedUrl;
-    const response = await this.deps.outbound.fetchResponse(normalizedUrl, {
-      allowedProtocols: ["http:", "https:"],
-      maxResponseBytes: MAX_BOOK_COVER_BYTES,
-      timeoutMs: null,
-      headers: {
-        Accept:
-          "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
-      },
+  fetchBookCoverEffect(sourceUrl: string): Effect.Effect<BookCover, unknown> {
+    return Effect.suspend(() => {
+      const protocolNormalizedUrl = sourceUrl.startsWith("//")
+        ? `https:${sourceUrl}`
+        : sourceUrl;
+      const normalizedUrl =
+        normalizeKindleCoverUrl(protocolNormalizedUrl) ?? protocolNormalizedUrl;
+      return this.deps.outbound.readResponseEffect(
+        normalizedUrl,
+        {
+          allowedProtocols: ["http:", "https:"],
+          maxResponseBytes: MAX_BOOK_COVER_BYTES,
+          timeoutMs: null,
+          headers: {
+            Accept:
+              "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+          },
+        },
+        (response) => {
+          if (!response.ok) {
+            return Effect.fail(
+              new Error(`Failed to fetch book cover: ${response.status}`),
+            );
+          }
+          const contentType =
+            response.headers.get("content-type")?.split(";")[0]?.trim() ||
+            "image/jpeg";
+          if (!contentType.startsWith("image/")) {
+            return Effect.fail(
+              new Error(`Fetched book cover was not an image: ${contentType}`),
+            );
+          }
+          return Effect.tryPromise({
+            try: async () => ({
+              bytes: new Uint8Array(await response.arrayBuffer()),
+              contentType,
+            }),
+            catch: (error) => error,
+          });
+        },
+      );
     });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error(`Failed to fetch book cover: ${response.status}`);
-    }
-
-    const contentType =
-      response.headers.get("content-type")?.split(";")[0]?.trim() ||
-      "image/jpeg";
-    if (!contentType.startsWith("image/")) {
-      await response.body?.cancel();
-      throw new Error(`Fetched book cover was not an image: ${contentType}`);
-    }
-
-    return {
-      bytes: new Uint8Array(await response.arrayBuffer()),
-      contentType,
-    };
   }
 
   private async fetchJson<T>(url: URL, requestName: string): Promise<T> {

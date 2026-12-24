@@ -3,6 +3,7 @@
  * and Sentry Services are the only doubles; everything else is the real
  * backend code, run in process against a test namespace.
  */
+import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 import { MemexClient } from "memex-sdk";
 import type { AutoTaggingConditionExpression } from "@app/common/features/auto-tagging/types";
@@ -124,12 +125,14 @@ class RecordingSentryService implements BackendSentryServiceInterface {
     this.captured.push({ error, options });
   }
 
-  async captureExceptionAndFlush(
+  captureExceptionAndFlush(
     error: unknown,
     options: BackendSentryCaptureOptions,
   ) {
-    this.captureException(error, options);
-    return true;
+    return Effect.sync(() => {
+      this.captureException(error, options);
+      return true;
+    });
   }
 }
 

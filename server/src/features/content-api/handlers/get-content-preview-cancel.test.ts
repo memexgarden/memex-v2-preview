@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -59,7 +60,8 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
     logger,
     backendSentry: {
       captureException: (error) => reported.push(error),
-      captureExceptionAndFlush: async (error) => reported.push(error) > 0,
+      captureExceptionAndFlush: (error) =>
+        Effect.sync(() => reported.push(error) > 0),
     },
     reddit: createRedditService({
       acquire: (...input) => provider.acquire(...input),

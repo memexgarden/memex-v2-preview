@@ -1,12 +1,7 @@
+import { Effect } from "effect";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
-import type {
-  FetchRedditPostByUrlResult,
-  FetchSubredditByNameResult,
-  RedditFetchResponse,
-  RedditRemoteAsset,
-  RedditServiceInterface,
-} from "../types";
+import type { DirectRedditServiceInterface, RedditRemoteAsset } from "../types";
 import { RedditShareUrlResolutionError } from "../utils/reddit-share-url-resolution-error";
 import {
   getRedditMediaBaseUrl,
@@ -19,19 +14,10 @@ import {
   shouldResolveRedditShareUrl,
 } from "../utils/reddit-share-urls";
 
-export type {
-  RedditFetchResponse,
-  FetchRedditPostByUrlResult,
-  FetchSubredditByNameResult,
-  RedditRemoteAsset,
-} from "../types";
-
 const REDDIT_ASSET_MAX_BYTES = 256 * 1024 * 1024;
 const REDDIT_ASSET_TIMEOUT_MS = 2 * 60 * 1000;
 const REDDIT_MANIFEST_MAX_BYTES = 2 * 1024 * 1024;
 const REDDIT_SHARE_URL_FETCH_TIMEOUT_MS = 15_000;
-const SOCIAL_PROVIDER_ADAPTER_REQUIRED_MESSAGE =
-  "Reddit social acquisition must be supplied by the configured social-provider adapter";
 const REDDIT_SHARE_URL_FETCH_HEADERS = {
   accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
   "accept-language": "en-US,en;q=0.9",
@@ -49,81 +35,86 @@ function sniffRedditVideoMimeType(bytes: Uint8Array): string | null {
   return null;
 }
 
-export class RedditService implements RedditServiceInterface {
+export class RedditService implements DirectRedditServiceInterface {
   constructor(
     private readonly deps: { outbound: SafeOutboundRequestServiceInterface },
   ) {}
 
-  async fetchRedditPost(_permalink: string): Promise<RedditFetchResponse> {
-    throw new Error(SOCIAL_PROVIDER_ADAPTER_REQUIRED_MESSAGE);
-  }
-
-  async fetchPostByUrl(_url: string): Promise<FetchRedditPostByUrlResult> {
-    throw new Error(SOCIAL_PROVIDER_ADAPTER_REQUIRED_MESSAGE);
-  }
-
-  async fetchRemoteAsset(sourceUrl: string): Promise<RedditRemoteAsset> {
-    const response = await this.deps.outbound.fetchResponse(sourceUrl, {
-      allowedProtocols: ["http:", "https:"],
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
-      },
-      maxResponseBytes: REDDIT_ASSET_MAX_BYTES,
-      timeoutMs: REDDIT_ASSET_TIMEOUT_MS,
-    });
-
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch remote Reddit asset (status ${response.status})`,
-      );
-    }
-
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const contentType =
-      sniffRasterImageMimeType(bytes) ?? sniffRedditVideoMimeType(bytes);
-    if (!contentType) {
-      throw new Error("Remote Reddit asset is not a supported media type");
-    }
-
-    return { bytes, contentType };
-  }
-
-  async resolveVideoAudioFileUrl(
-    videoUrl: string | undefined,
-  ): Promise<string | undefined> {
-    const mediaBaseUrl = getRedditMediaBaseUrl(videoUrl);
-    if (!mediaBaseUrl) {
-      return undefined;
-    }
-
-    for (const [manifestPath, parser] of [
-      ["DASHPlaylist.mpd", parseRedditAudioFileFromDashManifest] as const,
-      ["HLSPlaylist.m3u8", parseRedditAudioFileFromHlsManifest] as const,
-    ]) {
-      try {
-        const manifestUrl = `${mediaBaseUrl}/${manifestPath}`;
-        const response = await this.deps.outbound.fetchText(manifestUrl, {
+  fetchRemoteAssetEffect(
+    sourceUrl: string,
+  ): Effect.Effect<RedditRemoteAsset, unknown> {
+    return this.deps.outbound
+      .readResponseEffect(
+        sourceUrl,
+        {
           allowedProtocols: ["http:", "https:"],
-          maxResponseBytes: REDDIT_MANIFEST_MAX_BYTES,
-        });
-        if (response.status < 200 || response.status >= 300) {
-          continue;
-        }
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
+          },
+          maxResponseBytes: REDDIT_ASSET_MAX_BYTES,
+          timeoutMs: REDDIT_ASSET_TIMEOUT_MS,
+        },
+        (response) =>
+          response.ok
+            ? Effect.tryPromise({
+                try: () => response.arrayBuffer(),
+                catch: (error) => error,
+              })
+            : Effect.fail(
+                new Error(
+                  `Failed to fetch remote Reddit asset (status ${response.status})`,
+                ),
+              ),
+      )
+      .pipe(
+        Effect.flatMap((body) => {
+          const bytes = new Uint8Array(body);
+          const contentType =
+            sniffRasterImageMimeType(bytes) ?? sniffRedditVideoMimeType(bytes);
+          return contentType
+            ? Effect.succeed({ bytes, contentType })
+            : Effect.fail(
+                new Error("Remote Reddit asset is not a supported media type"),
+              );
+        }),
+      );
+  }
 
-        const audioFileUrl = parser({
-          manifest: response.body,
-          manifestUrl,
-        });
-        if (audioFileUrl) {
-          return audioFileUrl;
-        }
-      } catch {
-        continue;
+  resolveVideoAudioFileUrlEffect(
+    videoUrl: string | undefined,
+  ): Effect.Effect<string | undefined> {
+    return Effect.gen({ self: this }, function* () {
+      const mediaBaseUrl = getRedditMediaBaseUrl(videoUrl);
+      if (!mediaBaseUrl) return undefined;
+
+      for (const [manifestPath, parser] of [
+        ["DASHPlaylist.mpd", parseRedditAudioFileFromDashManifest] as const,
+        ["HLSPlaylist.m3u8", parseRedditAudioFileFromHlsManifest] as const,
+      ]) {
+        const manifestUrl = `${mediaBaseUrl}/${manifestPath}`;
+        const audioFileUrl = yield* this.deps.outbound
+          .fetchTextEffect(manifestUrl, {
+            allowedProtocols: ["http:", "https:"],
+            maxResponseBytes: REDDIT_MANIFEST_MAX_BYTES,
+          })
+          .pipe(
+            Effect.flatMap(({ status, body }) =>
+              Effect.try({
+                try: () =>
+                  status < 200 || status >= 300
+                    ? undefined
+                    : parser({ manifest: body, manifestUrl }),
+                catch: (error) => error,
+              }),
+            ),
+            // The next manifest can still have the audio file.
+            Effect.catch(() => Effect.succeed(undefined)),
+          );
+        if (audioFileUrl) return audioFileUrl;
       }
-    }
-
-    return undefined;
+      return undefined;
+    });
   }
 
   async resolveShareUrl(url: string): Promise<string> {
@@ -202,11 +193,5 @@ export class RedditService implements RedditServiceInterface {
         `Failed to resolve Reddit share URL: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-  }
-
-  async fetchSubredditByName(
-    _name: string,
-  ): Promise<FetchSubredditByNameResult> {
-    throw new Error(SOCIAL_PROVIDER_ADAPTER_REQUIRED_MESSAGE);
   }
 }
