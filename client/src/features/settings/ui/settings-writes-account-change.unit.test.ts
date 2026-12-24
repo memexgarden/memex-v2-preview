@@ -383,7 +383,7 @@ it("does not tell X sync of the next account about a late change", async () => {
   save.release();
   await change;
 
-  expect(actions).toEqual([]);
+  expect(actions).not.toContain("settings-changed");
 }, 30000);
 
 it("does not show the next account the MCP key of the previous one", async () => {

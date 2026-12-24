@@ -30,6 +30,7 @@ describe("SettingsLogic keys and credentials", () => {
     await logic.setAIChatOpenRouterApiKey(" sk-new ");
     expect(bgModules.settings.saveOpenRouterApiKey).toHaveBeenCalledWith(
       "sk-new",
+      expect.anything(),
     );
     expect(logic.state.settingsForSettingsRoute).toBe(saved);
     await logic.setAIChatOpenRouterApiKey("  ");
@@ -59,6 +60,7 @@ describe("SettingsLogic keys and credentials", () => {
     await logic.saveXDeveloperCredentials(credentials);
     expect(bgModules.settings.saveXDeveloperCredentials).toHaveBeenCalledWith(
       credentials,
+      expect.anything(),
     );
     expect(logic.state.xDeveloperCredentialStatus).toEqual({
       configured: true,
@@ -108,11 +110,14 @@ describe("SettingsLogic X sync", () => {
       estimate: { posts: 3 },
     } as never);
     await logic.initialize();
-    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith({
-      action: "connect",
-      providerToken: "x-token",
-      providerRefreshToken: "x-refresh",
-    });
+    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
+      {
+        action: "connect",
+        providerToken: "x-token",
+        providerRefreshToken: "x-refresh",
+      },
+      expect.anything(),
+    );
     expect(logic.state.xSyncStatus).toEqual({ connected: true });
     expect(logic.state.xSyncEstimate).toEqual({ posts: 3 });
 
@@ -151,9 +156,10 @@ describe("SettingsLogic X sync", () => {
       "X did not return a refresh token, so sync could not be connected.",
     );
     expect(logic.state.xSyncError).toBeNull();
-    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith({
-      action: "status",
-    });
+    expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
+      { action: "status" },
+      expect.anything(),
+    );
     await logic.connectXSync();
     const [provider, options] = bgModules.auth.linkOAuthIdentity.mock
       .calls[0] as unknown as [string, { scopes: string; redirectTo: string }];

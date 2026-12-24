@@ -10,6 +10,7 @@ import {
   showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
+import type { ExpectedAccount } from "../logic/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   SETTINGS_CONFIG,
@@ -78,8 +79,8 @@ export function getCurrentRouteSettings(
 }
 
 /**
- * Removes the settings and secrets of the previous account from the page.
- * Returns whether the account changed.
+ * Removes the settings, secrets and connections of the previous account from
+ * the page. Returns whether the account changed.
  */
 export function forgetSettingsOfEarlierAccount(
   ctx: Pick<SettingsOperationContext, "deps" | "runtime" | "setState">,
@@ -94,6 +95,14 @@ export function forgetSettingsOfEarlierAccount(
     settingsForSettingsRoute: undefined,
     sensitiveSettingHints: null,
     revealedMcpApiKey: null,
+    openRouterKeyError: null,
+    aiRuntimePreferences: {},
+    aiRuntimeError: null,
+    xDeveloperCredentialStatus: null,
+    xDeveloperCredentialError: null,
+    xSyncStatus: null,
+    xSyncEstimate: null,
+    xSyncError: null,
   });
   return true;
 }
@@ -158,11 +167,12 @@ export function readSensitiveSettingHints({
 function persistRouteSettings(
   { deps }: Pick<SettingsOperationContext, "deps">,
   settings: UserSettings,
+  account: ExpectedAccount,
 ) {
   const settingsModule = deps.bgModules.settings;
   return typeof settingsModule.updateSettingsForSettingsRoute === "function"
-    ? settingsModule.updateSettingsForSettingsRoute(settings)
-    : settingsModule.updateSettings(settings);
+    ? settingsModule.updateSettingsForSettingsRoute(settings, account)
+    : settingsModule.updateSettings(settings, account);
 }
 
 /**
@@ -217,7 +227,9 @@ export function saveRouteSettingsEffect(
         if (globalLogic.state.user?.id !== userId) {
           throw new AccountChangedError();
         }
-        return persistRouteSettings(ctx, getSettings(settings));
+        return persistRouteSettings(ctx, getSettings(settings), {
+          expectedUserId: userId,
+        });
       });
       const settingsForSettingsRoute = yield* Effect.try({
         try: () => hydrateUserSettingsFromStorage(persistedSettings),

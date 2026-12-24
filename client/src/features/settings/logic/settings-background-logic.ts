@@ -10,6 +10,7 @@ import type {
   ManageXSyncOutput,
 } from "@app/common/features/x-sync/types";
 import {
+  ExpectedAccount,
   SensitiveSettingHints,
   SettingsBackgroundEvent,
   SettingsBackgroundRemoteInterface,
@@ -38,11 +39,14 @@ import {
 } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import { setActionRibbonOrder } from "../utils/action-ribbon-settings";
-import { arePersistedSettingsEqual } from "../utils/persisted-settings";
+import { joinRemoteSettings } from "../utils/joined-settings";
+import { readBackSettings } from "../utils/persisted-settings";
 import {
-  joinRemoteSettings,
-  joinSavedSettings,
-} from "../utils/joined-settings";
+  AccountWriteQueue,
+  requireAccount,
+} from "../utils/account-write-queue";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
+import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import { summarizeRuntimeConnections } from "../utils/ai-provider-connection-summaries";
 import { OpenRouterModelCatalogPlugin } from "./open-router-model-catalog-plugin";
 export interface Deps extends BackgroundModuleDeps {
@@ -67,8 +71,12 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     detached: boolean;
     cancel(): void;
   } | null = null;
-  private openRouterCredentialMutationQueue: Promise<void> = Promise.resolve();
-  private xCredentialMutationQueue: Promise<void> = Promise.resolve();
+  private readonly openRouterKeyWrites = new AccountWriteQueue(
+    this.deps.services.auth,
+  );
+  private readonly xCredentialWrites = new AccountWriteQueue(
+    this.deps.services.auth,
+  );
   remoteInterface: SettingsBackgroundRemoteInterface =
     this.createRemoteInterface({
       getSettings: this.getSettings,
@@ -206,19 +214,21 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     return refresh;
   }
 
-  private async listRuntimeConnectionSummaries(): Promise<
-    AiProviderConnectionSummary[]
+  private runtimeConnectionSummaries(): Effect.Effect<
+    AiProviderConnectionSummary[],
+    unknown
   > {
-    const aiRuntime = this.deps.services.aiRuntime;
-    if (!aiRuntime) {
-      throw new Error("Provider runtime service is not configured");
-    }
-    const connections = await aiRuntime.listConnections();
-    return summarizeRuntimeConnections(connections);
+    return cacheRead(async () => {
+      const { aiRuntime } = this.deps.services;
+      if (!aiRuntime) {
+        throw new Error("Provider runtime service is not configured");
+      }
+      return summarizeRuntimeConnections(await aiRuntime.listConnections());
+    });
   }
   /** Reads for the signed-in user. The caller or a cleanup can stop it. */
   private readForCurrentUser<A>(
-    read: (userId: string, signal: AbortSignal) => Promise<A>,
+    read: (userId: string) => Effect.Effect<A, unknown>,
   ): Promise<A> {
     return this.withRpcReadSignal((signal) =>
       runCacheRead(
@@ -227,80 +237,87 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
             this.deps.services.auth.getCurrentUser(),
           );
           if (!user) return yield* Effect.fail(new Error("No current user"));
-          return yield* cacheRead((readSignal) => read(user.uid, readSignal));
+          return yield* read(user.uid);
         }),
         signal,
       ),
     );
   }
 
-  async getSettingsForSettingsRoute(): Promise<UserSettings | null> {
-    const settings = await this.readForCurrentUser((userId, signal) =>
-      this.deps.storage.user.getCurrentUserSettings(userId, { signal }),
-    );
-    return settings
-      ? sanitizeOpenRouterApiKeyForClientSettings(settings)
-      : null;
+  getSettingsForSettingsRoute(): Promise<UserSettings | null> {
+    return this.readForCurrentUser((userId) => this.readRouteSettings(userId));
   }
-  async getMcpApiKey(): Promise<{ apiKey: string | null }> {
-    const settings = await this.readForCurrentUser((userId, signal) =>
+  private readRouteSettings(
+    userId: string,
+  ): Effect.Effect<UserSettings | null, unknown> {
+    return cacheRead((signal) =>
+      this.deps.storage.user.getCurrentUserSettings(userId, { signal }),
+    ).pipe(
+      Effect.map((settings) =>
+        settings ? sanitizeOpenRouterApiKeyForClientSettings(settings) : null,
+      ),
+    );
+  }
+  /** With the secrets, for this module only. */
+  private readStoredSettings(userId: string) {
+    return cacheRead((signal) =>
       this.deps.storage.user.getUserSettingsForSettingsRoute(userId, {
         signal,
       }),
+    );
+  }
+  async getMcpApiKey(): Promise<{ apiKey: string | null }> {
+    const settings = await this.readForCurrentUser((userId) =>
+      this.readStoredSettings(userId),
     );
     return { apiKey: settings?.mcpServer.config.apiKey || null };
   }
   async getSensitiveSettingHints(): Promise<SensitiveSettingHints> {
-    const settings = await this.readForCurrentUser((userId, signal) =>
-      this.deps.storage.user.getUserSettingsForSettingsRoute(userId, {
-        signal,
-      }),
+    const settings = await this.readForCurrentUser((userId) =>
+      this.readStoredSettings(userId),
     );
     return {
       mcpApiKey: maskOpenRouterApiKey(settings?.mcpServer.config.apiKey ?? ""),
     };
   }
-  private async persistSettings(params: {
+  /**
+   * Stores the settings for the account that the caller shows. A blank secret
+   * keeps the stored one.
+   */
+  private persistSettings({
+    settings,
+    expectedUserId,
+    verifyReadback,
+  }: {
     settings: UserSettings;
-    preserveSensitiveSettings: boolean;
+    expectedUserId?: string;
     verifyReadback?: boolean;
-  }): Promise<UserSettings> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
-    }
-    await this.deps.storage.user.setUserSettings(user.uid, params.settings, {
-      preserveSensitiveSettings: params.preserveSensitiveSettings,
-    });
-    const fullSettings =
-      await this.deps.storage.user.getUserSettingsForSettingsRoute(user.uid);
-    if (!fullSettings) {
-      throw new Error("Settings save failed: no persisted settings found");
-    }
-
-    // Sanitizing re-serializes the settings, which omits runtime connections.
-    const sanitizedFullSettings =
-      sanitizeUserSettingsForProfileCache(fullSettings);
-    if (
-      params.verifyReadback &&
-      !arePersistedSettingsEqual(
-        sanitizeUserSettingsForProfileCache(params.settings),
-        sanitizedFullSettings,
-      )
-    ) {
-      throw new Error(
-        "Settings save failed: persisted settings do not match requested update",
+  }): Effect.Effect<UserSettings, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { auth } = this.deps.services;
+      const { user } = this.deps.storage;
+      const userId = yield* requireAccount(auth, expectedUserId);
+      yield* cacheRead(() =>
+        user.setUserSettings(userId, settings, {
+          preserveSensitiveSettings: true,
+        }),
       );
-    }
-    const cachedUser = await this.deps.getCachedCurrentUser?.();
-    const sanitizedSettings = joinSavedSettings({
-      savedSettings: sanitizedFullSettings,
-      requestedSettings: params.settings,
-      cachedSettings:
-        cachedUser?.id === user.uid ? cachedUser.settings : undefined,
+      const stored = yield* this.readStoredSettings(userId);
+      const cachedUser = yield* this.cachedUser();
+      const saved = yield* Effect.try({
+        try: () =>
+          readBackSettings({
+            stored,
+            requestedSettings: settings,
+            cachedSettings:
+              cachedUser?.id === userId ? cachedUser.settings : undefined,
+            verifyReadback,
+          }),
+        catch: (error) => error,
+      });
+      yield* this.publishSettings(userId, saved);
+      return saved;
     });
-    await runCacheRead(this.publishSettings(user.uid, sanitizedSettings));
-    return sanitizedSettings;
   }
   private publishSettings(userId: string, settings: UserSettings) {
     return Effect.gen({ self: this }, function* () {
@@ -314,112 +331,99 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       }
     });
   }
-  async updateSettings(settings: UserSettings): Promise<UserSettings> {
-    return this.persistSettings({
-      settings,
-      preserveSensitiveSettings: true,
-    });
-  }
-  async updateActionRibbonOrder(
-    order: ActionRibbonItemId[],
-  ): Promise<UserSettings> {
-    const currentSettings = await this.refreshSettings();
-    const nextSettings = setActionRibbonOrder(currentSettings, order);
-    return this.persistSettings({
-      settings: nextSettings,
-      preserveSensitiveSettings: true,
-    });
-  }
-  async updateSettingsForSettingsRoute(
+  updateSettings(
     settings: UserSettings,
+    options?: ExpectedAccount,
   ): Promise<UserSettings> {
-    // Preserve the stored secret when this route submits a blank value.
-    return this.persistSettings({
-      settings,
-      preserveSensitiveSettings: true,
-      verifyReadback: true,
-    });
+    return runCacheRead(this.persistSettings({ settings, ...options }));
   }
-  private async applyRemoteSettingsUpdate(
+  /** The order goes into the settings of the account that moved the buttons. */
+  updateActionRibbonOrder(order: ActionRibbonItemId[]): Promise<UserSettings> {
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const userId = yield* requireAccount(this.deps.services.auth);
+        const settings = yield* cacheRead(() =>
+          this.sharedRefresh(userId, false),
+        );
+        return yield* this.persistSettings({
+          settings: setActionRibbonOrder(settings, order),
+          expectedUserId: userId,
+        });
+      }),
+    );
+  }
+  updateSettingsForSettingsRoute(
     settings: UserSettings,
-    options: {
-      userId: string;
-      runtimeConnections?: AiProviderConnectionSummary[];
-    },
+    options?: ExpectedAccount,
   ): Promise<UserSettings> {
-    const cachedUser = await this.deps.getCachedCurrentUser?.();
-    const mergedSettings = joinRemoteSettings({
-      settings,
-      cachedSettings:
-        cachedUser?.id === options.userId ? cachedUser.settings : undefined,
-      runtimeConnections: options.runtimeConnections,
-    });
-    await runCacheRead(this.publishSettings(options.userId, mergedSettings));
-    return mergedSettings;
-  }
-  private enqueueOpenRouterCredentialMutation<T>(
-    mutation: () => Promise<T>,
-  ): Promise<T> {
-    const next = this.openRouterCredentialMutationQueue.then(
-      mutation,
-      mutation,
+    return runCacheRead(
+      this.persistSettings({ settings, verifyReadback: true, ...options }),
     );
-    this.openRouterCredentialMutationQueue = next.then(
-      () => undefined,
-      () => undefined,
+  }
+  saveOpenRouterApiKey(
+    openRouterApiKey: string,
+    options?: ExpectedAccount,
+  ): Promise<UserSettings> {
+    return this.changeOpenRouterKey(
+      { action: "save", openRouterApiKey },
+      options,
     );
-    return next;
   }
-  async saveOpenRouterApiKey(openRouterApiKey: string): Promise<UserSettings> {
-    return this.enqueueOpenRouterCredentialMutation(async () => {
-      const user = await this.deps.services.auth.getCurrentUser();
-      if (!user) throw new Error("No current user");
-      const response = await this.deps.services.cloudFunctions.callFunction(
-        "manage-openrouter-key",
-        {
-          action: "save",
-          openRouterApiKey,
-        },
-      );
-
-      // Saving the key creates or updates the chat runtime connection
-      // server-side, so refresh the cached runtime connections with it.
-      return this.applyRemoteSettingsUpdate(response.settings, {
-        userId: user.uid,
-        runtimeConnections: await this.listRuntimeConnectionSummaries(),
-      });
-    });
+  removeOpenRouterApiKey(options?: ExpectedAccount): Promise<UserSettings> {
+    return this.changeOpenRouterKey({ action: "remove" }, options);
   }
-  async removeOpenRouterApiKey(): Promise<UserSettings> {
-    return this.enqueueOpenRouterCredentialMutation(async () => {
-      const user = await this.deps.services.auth.getCurrentUser();
-      if (!user) throw new Error("No current user");
-      const response = await this.deps.services.cloudFunctions.callFunction(
-        "manage-openrouter-key",
-        {
-          action: "remove",
-        },
-      );
-      return this.applyRemoteSettingsUpdate(response.settings, {
-        userId: user.uid,
-        runtimeConnections: await this.listRuntimeConnectionSummaries(),
-      });
-    });
-  }
-  private enqueueXCredentialMutation<T>(
-    mutation: () => Promise<T>,
-  ): Promise<T> {
-    const next = this.xCredentialMutationQueue.then(mutation, mutation);
-    this.xCredentialMutationQueue = next.then(
-      () => undefined,
-      () => undefined,
+  private changeOpenRouterKey(
+    input: CloudFunctionMap["manage-openrouter-key"]["input"],
+    options?: ExpectedAccount,
+  ): Promise<UserSettings> {
+    return this.openRouterKeyWrites.run(
+      ({ userId, accessToken }) =>
+        Effect.gen({ self: this }, function* () {
+          const { settings } = yield* cacheRead(() =>
+            this.deps.services.cloudFunctions.callFunction(
+              "manage-openrouter-key",
+              input,
+              { accessToken },
+            ),
+          );
+          // The server creates or updates the chat connection with the key.
+          const runtimeConnections = yield* this.runtimeConnectionSummaries();
+          const [cachedUser, currentUser] = yield* Effect.all([
+            this.cachedUser(),
+            cacheRead(() => this.deps.services.auth.getCurrentUser()),
+          ]);
+          const merged = yield* Effect.try({
+            try: () =>
+              joinRemoteSettings({
+                settings,
+                cachedSettings:
+                  cachedUser?.id === userId ? cachedUser.settings : undefined,
+                // The list belongs to the account that is signed in now.
+                runtimeConnections:
+                  currentUser?.uid === userId ? runtimeConnections : undefined,
+              }),
+            catch: (error) => error,
+          });
+          yield* this.publishSettings(userId, merged);
+          return merged;
+        }),
+      options?.expectedUserId,
     );
-    return next;
   }
-  async manageXSync(input: ManageXSyncInput): Promise<ManageXSyncOutput> {
-    return this.deps.services.cloudFunctions.callFunction(
-      "manage-x-sync",
-      input,
+  /** Each action, also a read, uses the account that asked for it. */
+  manageXSync(
+    input: ManageXSyncInput,
+    options?: ExpectedAccount,
+  ): Promise<ManageXSyncOutput> {
+    const { auth, cloudFunctions } = this.deps.services;
+    return runCacheRead(
+      Effect.gen(function* () {
+        const userId = yield* requireAccount(auth, options?.expectedUserId);
+        const accessToken = yield* readAccountAccessToken(auth, userId);
+        return yield* cacheRead(() =>
+          cloudFunctions.callFunction("manage-x-sync", input, { accessToken }),
+        );
+      }),
     );
   }
   async getXDeveloperCredentialStatus(): Promise<XDeveloperCredentialStatus> {
@@ -431,30 +435,32 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     );
     return response.credential;
   }
-  async saveXDeveloperCredentials(
+  saveXDeveloperCredentials(
     credentials: XDeveloperCredentialInput,
+    options?: ExpectedAccount,
   ): Promise<XDeveloperCredentialStatus> {
-    return this.enqueueXCredentialMutation(async () => {
-      const response = await this.deps.services.cloudFunctions.callFunction(
-        "manage-x-developer-credentials",
-        {
-          action: "save",
-          credentials,
-        },
-      );
-      return response.credential;
-    });
+    return this.changeXCredentials({ action: "save", credentials }, options);
   }
-  async removeXDeveloperCredentials(): Promise<XDeveloperCredentialStatus> {
-    return this.enqueueXCredentialMutation(async () => {
-      const response = await this.deps.services.cloudFunctions.callFunction(
-        "manage-x-developer-credentials",
-        {
-          action: "remove",
-        },
-      );
-      return response.credential;
-    });
+  removeXDeveloperCredentials(
+    options?: ExpectedAccount,
+  ): Promise<XDeveloperCredentialStatus> {
+    return this.changeXCredentials({ action: "remove" }, options);
+  }
+  private changeXCredentials(
+    input: CloudFunctionMap["manage-x-developer-credentials"]["input"],
+    options?: ExpectedAccount,
+  ): Promise<XDeveloperCredentialStatus> {
+    return this.xCredentialWrites.run(
+      ({ accessToken }) =>
+        cacheRead(() =>
+          this.deps.services.cloudFunctions.callFunction(
+            "manage-x-developer-credentials",
+            input,
+            { accessToken },
+          ),
+        ).pipe(Effect.map(({ credential }) => credential)),
+      options?.expectedUserId,
+    );
   }
   fetchOpenRouterModels(
     modelIds?: string[],
@@ -476,68 +482,67 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     return this.deps.localSettingsStorage.get(key);
   }
   /** An accepted key is stored also when its caller goes away. */
-  generateMcpApiKey(options?: { expectedUserId: string }): Promise<{
-    apiKey: string;
-  }> {
+  generateMcpApiKey(options?: ExpectedAccount): Promise<{ apiKey: string }> {
     return runCacheRead(
       Effect.gen({ self: this }, function* () {
-        const user = yield* cacheRead(() =>
-          this.deps.services.auth.getCurrentUser(),
+        const userId = yield* requireAccount(
+          this.deps.services.auth,
+          options?.expectedUserId,
         );
-        if (!user) return yield* Effect.fail(new Error("No current user"));
-        if (options && options.expectedUserId !== user.uid) {
-          return yield* Effect.fail(
-            new Error("The account changed before the new MCP API key."),
-          );
-        }
         const apiKey = generateUUID();
         const settings =
-          (yield* cacheRead(() => this.getSettingsForSettingsRoute())) ??
-          SETTINGS_CONFIG;
-        yield* cacheRead(() =>
-          this.updateSettingsForSettingsRoute({
+          (yield* this.readRouteSettings(userId)) ?? SETTINGS_CONFIG;
+        yield* this.persistSettings({
+          settings: {
             ...settings,
             mcpServer: {
               ...settings.mcpServer,
               config: { ...settings.mcpServer.config, apiKey },
             },
-          }),
-        );
+          },
+          expectedUserId: userId,
+          verifyReadback: true,
+        });
         return { apiKey };
       }),
     );
   }
-  async markMobileAppSeen(): Promise<void> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return;
-    }
-    const storedSettings = await this.getSettingsForSettingsRoute();
-    if (
-      storedSettings == null ||
-      storedSettings.mobileApp.config.lastSeenAt != null
-    ) {
-      return;
-    }
-    await this.updateSettingsForSettingsRoute({
-      ...storedSettings,
-      mobileApp: {
-        ...storedSettings.mobileApp,
-        config: {
-          lastSeenAt: new Date().toISOString(),
-        },
-      },
-    });
+  markMobileAppSeen(): Promise<void> {
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const user = yield* cacheRead(() =>
+          this.deps.services.auth.getCurrentUser(),
+        );
+        if (!user) return;
+        const settings = yield* this.readRouteSettings(user.uid);
+        if (!settings || settings.mobileApp.config.lastSeenAt != null) return;
+        yield* this.persistSettings({
+          settings: {
+            ...settings,
+            mobileApp: {
+              ...settings.mobileApp,
+              config: { lastSeenAt: new Date().toISOString() },
+            },
+          },
+          expectedUserId: user.uid,
+          verifyReadback: true,
+        });
+      }),
+    );
   }
-  async uninstallSelf(): Promise<void> {
-    // Must run before the worker yields: Chrome drops the user gesture this
-    // dialog requires. A refused or cancelled dialog must not reach the
-    // event below, which unmounts Memex from every open tab.
-    await this.deps.extensionManagement.uninstallSelf({
-      showConfirmDialog: true,
-    });
-    await this.events.emit({
-      type: "uninstall",
-    });
+  uninstallSelf(): Promise<void> {
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        // Must run before the worker yields: Chrome drops the user gesture this
+        // dialog requires. A refused or cancelled dialog must not reach the
+        // event below, which unmounts Memex from every open tab.
+        yield* cacheRead(() =>
+          this.deps.extensionManagement.uninstallSelf({
+            showConfirmDialog: true,
+          }),
+        );
+        yield* cacheRead(() => this.events.emit({ type: "uninstall" }));
+      }),
+    );
   }
 }

@@ -265,7 +265,10 @@ describe("SettingsBackgroundLogic saves", () => {
 
   it("tells every tab about the uninstall only after the dialog", async () => {
     const context = setupSettingsBackgroundLogic();
-    await context.logic.uninstallSelf();
+    const uninstall = context.logic.uninstallSelf();
+    // Chrome opens the dialog only during the click of the user.
+    expect(context.calls).toEqual(["uninstall dialog"]);
+    await uninstall;
     expect(context.calls).toEqual(["uninstall dialog", "uninstall event"]);
 
     const cancelled = setupSettingsBackgroundLogic();

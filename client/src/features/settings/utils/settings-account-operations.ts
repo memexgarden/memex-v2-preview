@@ -271,9 +271,9 @@ export function generateMcpApiKey(
     .runSettingsEffect("generateMcpApiKey", () =>
       Effect.uninterruptibleMask((restore) =>
         request(() =>
-          ctx.deps.bgModules.settings.generateMcpApiKey(
-            userId ? { expectedUserId: userId } : undefined,
-          ),
+          ctx.deps.bgModules.settings.generateMcpApiKey({
+            expectedUserId: userId,
+          }),
         ).pipe(
           Effect.flatMap(({ apiKey }) =>
             restore(showMcpApiKey(ctx, { apiKey, userId })),

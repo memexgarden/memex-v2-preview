@@ -22,6 +22,13 @@ export type SettingsBackgroundEvent =
       userId: string;
       settings: UserSettings;
     };
+/**
+ * The account that the caller shows. The session changes before the page does,
+ * so a write fails when another account is signed in.
+ */
+export interface ExpectedAccount {
+  expectedUserId?: string;
+}
 export interface SensitiveSettingHints {
   mcpApiKey: string | null;
 }
@@ -32,17 +39,32 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
     rpcOptions?: RpcCallOptions,
   ): Promise<UserSettings>;
   getSettingsForSettingsRoute(): Promise<UserSettings | null>;
-  updateSettings(settings: UserSettings): Promise<UserSettings>;
-  updateSettingsForSettingsRoute(settings: UserSettings): Promise<UserSettings>;
+  updateSettings(
+    settings: UserSettings,
+    options?: ExpectedAccount,
+  ): Promise<UserSettings>;
+  updateSettingsForSettingsRoute(
+    settings: UserSettings,
+    options?: ExpectedAccount,
+  ): Promise<UserSettings>;
   updateActionRibbonOrder(order: ActionRibbonItemId[]): Promise<UserSettings>;
-  saveOpenRouterApiKey(openRouterApiKey: string): Promise<UserSettings>;
-  removeOpenRouterApiKey(): Promise<UserSettings>;
-  manageXSync(input: ManageXSyncInput): Promise<ManageXSyncOutput>;
+  saveOpenRouterApiKey(
+    openRouterApiKey: string,
+    options?: ExpectedAccount,
+  ): Promise<UserSettings>;
+  removeOpenRouterApiKey(options?: ExpectedAccount): Promise<UserSettings>;
+  manageXSync(
+    input: ManageXSyncInput,
+    options?: ExpectedAccount,
+  ): Promise<ManageXSyncOutput>;
   getXDeveloperCredentialStatus(): Promise<XDeveloperCredentialStatus>;
   saveXDeveloperCredentials(
     credentials: XDeveloperCredentialInput,
+    options?: ExpectedAccount,
   ): Promise<XDeveloperCredentialStatus>;
-  removeXDeveloperCredentials(): Promise<XDeveloperCredentialStatus>;
+  removeXDeveloperCredentials(
+    options?: ExpectedAccount,
+  ): Promise<XDeveloperCredentialStatus>;
   fetchOpenRouterModels(
     modelIds?: string[],
     options?: {
@@ -53,9 +75,7 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
   /** Reads the shared list from OpenRouter again, when an OpenRouter key exists. */
   refreshOpenRouterModels(): Promise<void>;
   /** Fails when `expectedUserId` is not the signed-in account, so its key stays valid. */
-  generateMcpApiKey(options?: { expectedUserId: string }): Promise<{
-    apiKey: string;
-  }>;
+  generateMcpApiKey(options?: ExpectedAccount): Promise<{ apiKey: string }>;
   /** Masked versions of the stored secrets that settings never carries. */
   getSensitiveSettingHints(): Promise<SensitiveSettingHints>;
   /** The full MCP API key, which onboarding shows so the user can copy it. */
