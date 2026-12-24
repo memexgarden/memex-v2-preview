@@ -3,7 +3,6 @@ import type {
   BackendSentryServiceInterface,
 } from "../types";
 
-/** Keeps the reports in memory. */
 export class TestBackendSentryService implements BackendSentryServiceInterface {
   readonly reports: { error: unknown; options: BackendSentryCaptureOptions }[] =
     [];
