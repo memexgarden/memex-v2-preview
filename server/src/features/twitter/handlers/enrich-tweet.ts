@@ -1,5 +1,6 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { preserveLatestVideoEnrichment } from "../../core/utils/preserve-latest-video-enrichment";
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeTwitterMediaEntries } from "@app/common/features/core/utils/social-media/twitter-media";
@@ -346,11 +347,16 @@ export async function enrichTweet(
         entityId: row.id,
         userId: billingUserId,
       }),
-      enrichTweetAuthorAvatar({
-        deps,
-        authorHandle: metadata.author_handle,
-        provider: payload.provider,
-      }),
+      runBoundaryEffect(
+        enrichTweetAuthorAvatar({
+          deps,
+          contentEnrichment,
+          entityId: row.id,
+          userId: billingUserId,
+          authorHandle: metadata.author_handle,
+          provider: payload.provider,
+        }),
+      ),
     ]);
 
     const completionErrors = [...awaitedErrors, ...imageAssetErrors];

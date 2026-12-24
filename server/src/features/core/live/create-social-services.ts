@@ -12,7 +12,11 @@ import { wrapRedditService } from "../../social-content/utils/reddit";
 import { wrapTiktokService } from "../../social-content/utils/tiktok";
 import { wrapTwitterService } from "../../social-content/utils/x";
 import type { TiktokServiceInterface } from "../../tiktok/types";
-import type { TwitterServiceInterface } from "../../twitter/types";
+import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
+import type {
+  TwitterServiceInterface,
+  XOwnKeysRequests,
+} from "../../twitter/types";
 import type {
   YoutubeChannelServiceInterface,
   YoutubeTranscriptServiceInterface,
@@ -77,6 +81,16 @@ export function createYoutubeChannelService(
       (await getYoutubeChannels()).fetchChannelVideoPage!(channelId, options),
     fetchChannelVideos: async (channelId, options) =>
       (await getYoutubeChannels()).fetchChannelVideos(channelId, options),
+  };
+}
+
+export function createXOwnKeysRequests(): XOwnKeysRequests {
+  const xOwnKeys = new XOwnKeysService();
+  return {
+    requestAppBearerToken: (params) =>
+      runBoundaryEffect(xOwnKeys.requestAppBearerTokenEffect(params)),
+    getAuthenticatedAccount: (params) =>
+      runBoundaryEffect(xOwnKeys.getAuthenticatedAccountEffect(params)),
   };
 }
 

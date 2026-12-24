@@ -47,15 +47,13 @@ export function registerFeaturebaseContact(params: {
   picture: string | null;
 }): Effect.Effect<void> {
   return Effect.gen(function* () {
-    yield* attempt(() =>
-      params.services.featurebase.upsertContact({
-        userId: params.userId,
-        email: params.email,
-        name: params.name,
-        profilePicture: params.picture,
-        subscribedToChangelog: true,
-      }),
-    );
+    yield* params.services.featurebase.upsertContact({
+      userId: params.userId,
+      email: params.email,
+      name: params.name,
+      profilePicture: params.picture,
+      subscribedToChangelog: true,
+    });
     yield* attempt(() =>
       params.storage.user.updateUser(params.userId, {
         featurebaseSignedUp: true,

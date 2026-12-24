@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type {
   NamedEntityBatchLimits,
@@ -17,6 +16,7 @@ import {
 } from "../utils/extraction-plan";
 import { dedupeNamedEntityMentions } from "../utils/extract-named-entity-batch";
 import { extractNamedEntityMentions } from "../utils/extract-named-entity-mentions";
+import type { NamedEntityEvaluator } from "../utils/ambiguous-candidate-resolution";
 import { resolveNamedEntityMentions } from "../utils/resolve-named-entity-mentions";
 import {
   clearNamedEntityAssociations,
@@ -29,7 +29,7 @@ type NamedEntitiesLogicProps = BackendLogicProps<
   "openRouter" | "logger"
 > & {
   batchLimits: NamedEntityBatchLimits;
-  createEvaluator: (userId: string) => TypeSafeServiceInterface;
+  createEvaluator: (userId: string) => NamedEntityEvaluator;
 };
 
 export class NamedEntitiesLogic

@@ -60,9 +60,7 @@ export function createTwitterProfileEnrichmentLogic({
     },
     pageInteractions: contentEntityPersistence,
     analyzeRemoteImageForIndexing: (sourceUrl) =>
-      runBoundaryEffect(
-        imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
-      ),
+      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
     hasStoredImageAssetPath: social.hasStoredImageAssetPath.bind(social),
     buildUnavatarUrl: (handle) =>
       buildUnavatarUrl({ network: "twitter", handle }),

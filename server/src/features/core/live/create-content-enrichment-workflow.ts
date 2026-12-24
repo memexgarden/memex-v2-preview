@@ -6,6 +6,7 @@ import { enrichSubredditContent } from "~/features/reddit/handlers/enrich-subred
 import { EnrichYoutubeContentLogic } from "~/features/youtube/logic/enrich-youtube-content-logic";
 import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
 import { uploadRemoteImageWithRailwayFallback } from "~/features/content-enrichment/utils/remote-image-storage";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { splitFunctionDeps } from "./workflows-helpers";
 import type { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import type {
@@ -110,9 +111,8 @@ export function createContentEnrichmentWorkflow({
     enrichYoutubeChannelContent: (payload, deps) =>
       createYoutubeChannelLogic(deps).enrich(payload),
     enrichTwitterContent: enrichTweet,
-    enrichTwitterProfileContent: twitterProfileEnrichment.enrich.bind(
-      twitterProfileEnrichment,
-    ),
+    enrichTwitterProfileContent: (payload, userId) =>
+      runBoundaryEffect(twitterProfileEnrichment.enrich(payload, userId)),
     enrichLinkedInContent: (payload, deps) =>
       linkedInEnrichment.post.enrichLinkedInContent(payload, {
         userId: deps.userId,
