@@ -37,7 +37,8 @@ import { loadStagedMentions } from "../utils/staged-mentions";
 
 const RETRY_BASE_DELAY_MS = 1_000;
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1_000;
-// The worker has 9 seconds to stop. After that, the launcher kills it.
+// The watchdog of the launcher kills the worker 10 seconds after it asked it
+// to stop, and the supervisor after 15.
 const STOP_LIMIT = "8 seconds";
 
 type NamedEntityIndexingLogicProps = BackendLogicProps<
