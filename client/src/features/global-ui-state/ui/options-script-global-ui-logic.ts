@@ -1,8 +1,4 @@
 import { Effect } from "effect";
-import {
-  runTask,
-  TaskExitError,
-} from "@app/common/features/core/logic/logic-task";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
 import type { HighlightUserBubbleContext } from "@/features/annotations/types";
@@ -154,17 +150,12 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     });
   }
 
-  /** Rejects when the save fails, because its callers show the page as unsaved. */
-  saveCurrentPage = async (): Promise<void> => {
-    const outcome = await runTask({
-      name: "saveCurrentPage",
-      deps: this.deps,
-      // The user saves this page, so the save also completes after it closes.
-      task: () => Effect.uninterruptible(this.saveCurrentPdf()),
-    });
-    if (outcome.kind === "error") throw outcome.error;
-    if (outcome.kind !== "success") throw new TaskExitError(outcome);
-  };
+  /**
+   * Rejects when the save fails: the task of the caller records the failure.
+   * The user saves this page, so the save also completes after it closes.
+   */
+  saveCurrentPage = (): Promise<void> =>
+    runBoundaryEffect(Effect.uninterruptible(this.saveCurrentPdf()));
 
   private saveCurrentPdf(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
