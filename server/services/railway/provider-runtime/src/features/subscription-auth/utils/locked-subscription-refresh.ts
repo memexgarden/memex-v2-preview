@@ -18,7 +18,7 @@ import {
 import { attempt, sleepWithSignal } from "./subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "./subscription-refresh-policy";
 
-const REFRESH_CLAIM_LEASE_SECONDS = 60;
+export const REFRESH_CLAIM_LEASE_SECONDS = 60;
 const REFRESH_CLAIM_WAIT_TIMEOUT_MS = 45_000;
 const REFRESH_CLAIM_POLL_INTERVAL_MS = 350;
 /** One provider request of 30 seconds and one save of 10 seconds. */
@@ -131,8 +131,10 @@ function claimRefresh(
   });
 }
 
-function releaseRefresh(
-  params: LockedRefreshParams,
+export function releaseRefresh(
+  params: Pick<LockedRefreshParams, "userId" | "connectionId"> & {
+    storage: Pick<AiRuntimeStorageInterface, "releaseSubscriptionRefresh">;
+  },
   claimToken: string,
 ): Effect.Effect<void> {
   return attempt(() =>

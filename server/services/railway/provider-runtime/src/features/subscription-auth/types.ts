@@ -73,6 +73,8 @@ export interface SubscriptionCredentialOwner {
     force?: boolean;
     signal?: AbortSignal;
   }): Promise<RefreshSubscriptionConnectionResult>;
+  /** Reports its failures. The next call tries them again. */
+  removeObsoleteRecoveryFiles(signal: AbortSignal): Promise<void>;
   shutdown(): void;
 }
 

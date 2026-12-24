@@ -25,6 +25,7 @@ import type {
   SubscriptionTokenRefreshServiceInterface,
 } from "../types";
 import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
+import { removeObsoleteRecoveryFiles } from "../utils/remove-obsolete-recovery-files";
 import {
   attempt,
   joinWithSignal,
@@ -42,6 +43,7 @@ interface SubscriptionCredentialLogicDeps {
     AiRuntimeStorageInterface,
     | "claimSubscriptionRefresh"
     | "getConnectionCredential"
+    | "listConnections"
     | "releaseSubscriptionRefresh"
     | "updateSubscriptionAuthWork"
   >;
@@ -166,6 +168,18 @@ export class SubscriptionCredentialLogic
         return yield* joinWithSignal(flight, params.signal);
       }
     });
+  }
+
+  removeObsoleteRecoveryFiles(signal: AbortSignal): Promise<void> {
+    return runRuntimeEffect(
+      removeObsoleteRecoveryFiles({
+        storage: this.deps.storage,
+        files: this.deps.files,
+        isRefreshing: (connectionId) =>
+          this.inFlightRefreshes.has(connectionId),
+        signal,
+      }),
+    );
   }
 
   async acquire(params: {

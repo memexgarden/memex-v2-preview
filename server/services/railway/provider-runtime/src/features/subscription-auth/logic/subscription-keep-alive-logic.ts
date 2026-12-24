@@ -23,13 +23,17 @@ function isKeepAliveConnection(connection: AiRuntimeConnection): boolean {
 
 interface SubscriptionKeepAliveLogicDeps {
   storage: Pick<AiRuntimeStorageInterface, "listConnectedConnections">;
-  credentials: Pick<SubscriptionCredentialOwner, "refreshConnectionIfNeeded">;
+  credentials: Pick<
+    SubscriptionCredentialOwner,
+    "refreshConnectionIfNeeded" | "removeObsoleteRecoveryFiles"
+  >;
 }
 
 /**
  * Checks connected Claude and Codex subscription accounts at startup and
  * daily. Refreshes credentials when they reach the age or expiry threshold
- * and marks revoked logins for reauthentication.
+ * and marks revoked logins for reauthentication. Before that, it deletes the
+ * recovery files of accounts that were disconnected or deleted.
  */
 export class SubscriptionKeepAliveLogic extends Logic<
   SubscriptionKeepAliveLogicDeps,
@@ -75,7 +79,9 @@ export class SubscriptionKeepAliveLogic extends Logic<
 
   private runCycle(): Promise<void> {
     if (this.cycle) return this.cycle;
-    const cycle = this.refreshConnectedAccounts()
+    const cycle = this.deps.credentials
+      .removeObsoleteRecoveryFiles(this.abort.signal)
+      .then(() => this.refreshConnectedAccounts())
       .catch((error) => {
         if (!this.abort.signal.aborted)
           console.error(

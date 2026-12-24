@@ -15,7 +15,7 @@ class SaveTimeoutError extends Error {}
 class SaveConflictError extends Error {}
 
 /** The text of a database or file error can hold data that no log may have. */
-function failureCategory(error: unknown): string {
+export function failureCategory(error: unknown): string {
   if (error instanceof SaveTimeoutError) return "timeout";
   if (error instanceof SaveConflictError) return "conflict";
   if (error instanceof Error && "code" in error && "syscall" in error)
@@ -48,6 +48,12 @@ function recoveryPath(
     refreshed.connection.id,
     `00000000-0000-0000-0000-${version}`,
   );
+}
+
+/** The version in the work id of a recovery file, not of a session home. */
+export function recoveryFileVersion(workId: string): number | undefined {
+  const version = /^0{8}-0{4}-0{4}-0{4}-(\d{12})$/.exec(workId)?.[1];
+  return version === undefined ? undefined : Number(version);
 }
 
 /** The renewed credential that an earlier refresh could not store. */
