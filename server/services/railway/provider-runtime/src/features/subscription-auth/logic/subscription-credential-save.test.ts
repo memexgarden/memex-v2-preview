@@ -20,6 +20,7 @@ import {
 } from "../../../../../../../../testing/e2e/pglite/database";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { readSubscriptionRefreshToken } from "../../core/utils/native-home-bundle";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { CreateConnectionParams } from "../../provider-state/types";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
@@ -117,6 +118,13 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await rm(root, { recursive: true, force: true });
 });
+
+function runRefresh(
+  logic: SubscriptionCredentialLogic,
+  params: Parameters<SubscriptionCredentialLogic["refreshIfNeeded"]>[0],
+) {
+  return runRuntimeEffect(logic.refreshIfNeeded(params));
+}
 
 function credential(expiresAt: number): { token: string; bundle: string } {
   const token = `token-${randomUUID()}`;
@@ -242,7 +250,7 @@ it.each<[string, (send: Send) => Promise<Response>]>([
   const { logic, refresh, renewed } = startRuntime();
   onSave = (send, attempt) => (attempt === 1 ? fail(send) : send());
 
-  const result = await settle(logic.refreshConnectionIfNeeded(owner));
+  const result = await settle(runRefresh(logic, owner));
 
   expect(await readRow()).toEqual({
     status: "connected",
@@ -267,7 +275,7 @@ it("finishes the save when the runtime shuts down between two attempts", async (
     return unreachable();
   };
 
-  await settle(logic.refreshConnectionIfNeeded(owner));
+  await settle(runRefresh(logic, owner));
 
   expect((await readRow()).token).toBe(renewed.token);
 });
@@ -276,7 +284,7 @@ it("recovers the renewed token after the process stopped during the save", async
   const { owner, readRow, endLease } = await connectClaude();
   const stopped = startRuntime();
   onSave = () => new Promise(() => undefined);
-  void stopped.logic.refreshConnectionIfNeeded(owner).catch(() => undefined);
+  void runRefresh(stopped.logic, owner).catch(() => undefined);
   await vi.waitFor(() => expect(saveTimes).toHaveLength(1));
   const [file] = await recoveryFiles();
   const content = await readFile(join(root, file), "utf8");
@@ -285,7 +293,7 @@ it("recovers the renewed token after the process stopped during the save", async
   onSave = (send) => send();
   await endLease();
   const next = startRuntime();
-  const result = await settle(next.logic.refreshConnectionIfNeeded(owner));
+  const result = await settle(runRefresh(next.logic, owner));
 
   expect(result.credential.credential).toBe(stopped.renewed.bundle);
   expect(next.refresh).not.toHaveBeenCalled();
@@ -303,7 +311,7 @@ it("stops in the lease, reports the failure and recovers after the outage", asyn
   const startedAt = Date.now();
   onSave = () => new Promise(() => undefined);
 
-  await expect(settle(logic.refreshConnectionIfNeeded(owner))).rejects.toThrow(
+  await expect(settle(runRefresh(logic, owner))).rejects.toThrow(
     "Timed out storing refreshed subscription credentials",
   );
   expect(saveTimes.length).toBeGreaterThan(1);
@@ -313,7 +321,7 @@ it("stops in the lease, reports the failure and recovers after the outage", asyn
   expect((await readRow()).token).toBe(first.token);
 
   onSave = (send) => send();
-  await settle(logic.refreshConnectionIfNeeded(owner));
+  await settle(runRefresh(logic, owner));
 
   expect((await readRow()).token).toBe(renewed.token);
   expect(refresh).toHaveBeenCalledTimes(1);
@@ -328,7 +336,7 @@ it("starts no save after the lease when the runtime wakes up late", async () => 
     return unreachable();
   };
 
-  await expect(settle(logic.refreshConnectionIfNeeded(owner))).rejects.toThrow(
+  await expect(settle(runRefresh(logic, owner))).rejects.toThrow(
     "fetch failed",
   );
 
@@ -340,9 +348,9 @@ it("does not recover a token over a newer sign-in", async () => {
   const { owner, readRow } = await connectClaude();
   const failed = startRuntime();
   onSave = unreachable;
-  await expect(
-    settle(failed.logic.refreshConnectionIfNeeded(owner)),
-  ).rejects.toThrow("fetch failed");
+  await expect(settle(runRefresh(failed.logic, owner))).rejects.toThrow(
+    "fetch failed",
+  );
   const signIn = credential(Date.now() + 1_000);
   await storage.saveSubscriptionCredential({
     ...owner,
@@ -352,7 +360,7 @@ it("does not recover a token over a newer sign-in", async () => {
 
   onSave = (send) => send();
   const next = startRuntime();
-  await settle(next.logic.refreshConnectionIfNeeded(owner));
+  await settle(runRefresh(next.logic, owner));
 
   expect(next.refresh.mock.calls[0][0].credential).toBe(signIn.bundle);
   expect((await readRow()).token).toBe(next.renewed.token);
