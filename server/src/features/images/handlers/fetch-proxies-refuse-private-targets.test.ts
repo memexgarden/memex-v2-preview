@@ -14,11 +14,11 @@ import { createTestBackend } from "../../core/tests/api";
 
 // Real public files used as controls. The image is a Wikimedia thumbnail of
 // the Wikipedia "Sourdough" article's preview image (Wikimedia serves only
-// its standard widths); the PDF is the W3C's WAI test document.
+// its standard widths); the PDF is a test file of pdf.js at a fixed commit.
 const PUBLIC_IMAGE_URL =
   "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c6/Sourdough_Bread_Loaf.jpg/500px-Sourdough_Bread_Loaf.jpg";
 const PUBLIC_PDF_URL =
-  "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf";
+  "https://raw.githubusercontent.com/mozilla/pdf.js/9e2e9e20968051a267683ba8a6f71d6a64e5aee7/web/compressed.tracemonkey-pldi-09.pdf";
 
 async function startInternalService(): Promise<{
   port: number;

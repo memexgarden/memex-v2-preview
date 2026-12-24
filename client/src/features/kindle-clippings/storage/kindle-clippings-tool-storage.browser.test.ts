@@ -73,7 +73,9 @@ beforeAll(async () => {
     write: false,
   });
   script = bundle.outputFiles[0].text;
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = await chromium.launch({
+    channel: process.env.GITHUB_ACTIONS === "true" ? "chrome" : undefined,
+  });
 });
 afterAll(() => browser?.close());
 
