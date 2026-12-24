@@ -1,5 +1,6 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { ClosedViewUpdates } from "@/features/core/logic/closed-view-updates";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type {
   SharedLibraryEntryLinkListItem,
@@ -96,14 +97,21 @@ export class NotesListViewLogic extends Logic<
     setState: (updates) => this.setState(updates),
     getInputs: () => this.currentInputs,
   };
+  private readonly shareUpdates = new ClosedViewUpdates({
+    isClosed: () => this.signal.aborted,
+    getUserId: () => this.deps.globalLogic.state.user?.id,
+  });
   /** What the share operations in `ui/` read and write through. */
   private readonly share: NotesListShareCore = {
     deps: this.deps,
     getSignal: () => this.signal,
     getState: () => this.state,
-    setState: (updates) => this.setState(updates),
-    setShareLink: (shareLink) => this.setShareLink(shareLink),
-    setSharePermission: (permission) => this.setSharePermission(permission),
+    setState: (updates) =>
+      this.shareUpdates.apply(() => this.setState(updates)),
+    setShareLink: (shareLink) =>
+      this.shareUpdates.apply(() => this.setShareLink(shareLink)),
+    setSharePermission: (permission) =>
+      this.shareUpdates.apply(() => this.setSharePermission(permission)),
   };
 
   constructor(
@@ -152,12 +160,7 @@ export class NotesListViewLogic extends Logic<
       this.setShareState("idle");
       this.setShareDropdownOpen(false);
     }
-    // A write that ended while the list was closed could not reset these.
-    this.setState({
-      isSharePermissionSaving: false,
-      isShareTitleSaving: false,
-      removingGrantUserId: null,
-    });
+    this.shareUpdates.applyWaiting();
     this.applyDashboardViewType();
     loadNotesNamedEntitiesForInputs(this.namedEntities);
     this.hydrateCurrentUserPublicProfileIfMissing();

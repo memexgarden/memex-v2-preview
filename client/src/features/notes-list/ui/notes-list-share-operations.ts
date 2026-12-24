@@ -16,8 +16,10 @@ type GetLinkPermission = (
 
 /**
  * What the share operations of the notes list receive from
- * `NotesListViewLogic`: its signal, its state access and the two share
- * setters that also reset other share fields. The Logic keeps the state.
+ * `NotesListViewLogic`: the error handling and the global Logic for their
+ * reports, its signal, its state access and the two share setters that also
+ * reset other share fields. The Logic keeps the state, and an update for a
+ * closed list waits until the list opens again.
  *
  * A started write finishes after the list closes, and its failure is reported
  * one time. The next account gets neither the result nor the failure, and
@@ -314,6 +316,8 @@ export const updateNotesSharePermission = (
         ? latestLink
         : currentLink;
     core.setShareLink({ ...nextLink, accessMode: saved.success.accessMode });
+    // The list can open again before the answer and then read the old access.
+    core.setSharePermission(permission);
   });
 
 export interface RemoveShareGrantParams {

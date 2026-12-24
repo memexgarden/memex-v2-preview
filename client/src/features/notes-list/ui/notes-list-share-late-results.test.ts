@@ -306,3 +306,72 @@ it("can change the access again after the list opens again", async () => {
     removingGrantUserId: null,
   });
 }, 30_000);
+
+it.each([
+  { answer: "finished", access: "invite_required" },
+  { answer: "failed", access: "read" },
+])(
+  "waits for a running change that $answer after the list opened again",
+  async ({ answer, access }) => {
+    const app = await openShareDropdown();
+    const permissions = holdCloudCalls(
+      app.cloud,
+      "update-shared-library-entry-link-permission",
+    );
+    const finished = app.share.updateSharePermission("invite_required");
+    const { reply } = await permissions.next();
+
+    await app.view.cleanup();
+    await app.view.initialize();
+    expect(app.view.state.isSharePermissionSaving).toBe(true);
+    await app.share.ensureViewerShareLink();
+    if (answer === "failed") reply.reject(new Error("Server unavailable"));
+    else reply.resolve({ accessMode: "granted" });
+    await finished;
+
+    expect(app.view.state).toMatchObject({
+      isSharePermissionSaving: false,
+      sharePermission: access,
+    });
+  },
+  30_000,
+);
+
+it("shows the earlier access when a change failed while the list was closed", async () => {
+  const app = await openShareDropdown();
+  const permissions = holdCloudCalls(
+    app.cloud,
+    "update-shared-library-entry-link-permission",
+  );
+  const finished = app.share.updateSharePermission("invite_required");
+  const { reply } = await permissions.next();
+  await app.view.cleanup();
+  reply.reject(new Error("Server unavailable"));
+  await finished;
+
+  await app.view.initialize();
+
+  expect(app.view.state).toMatchObject({
+    isSharePermissionSaving: false,
+    sharePermission: "read",
+  });
+}, 30_000);
+
+it("keeps a change that ended while the list was closed from the next account", async () => {
+  const app = await openShareDropdown();
+  const titles = holdCloudCalls(
+    app.cloud,
+    "update-shared-library-entry-link-metadata",
+  );
+  const finished = app.share.saveShareTitle("New title");
+  const { reply } = await titles.next();
+  await app.view.cleanup();
+  reply.resolve({ success: true });
+  await finished;
+
+  await app.signInSecondUser();
+  await app.view.initialize();
+
+  expect(app.view.state.shareTitleInput).not.toBe("New title");
+  expect(app.view.state.shareLink?.title).not.toBe("New title");
+}, 30_000);

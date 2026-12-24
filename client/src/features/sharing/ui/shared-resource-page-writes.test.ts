@@ -178,3 +178,39 @@ it("removes nothing when the account changes before the answer", async () => {
   await finished;
   expect(requests.calls).toEqual([]);
 }, 30_000);
+
+it.each([
+  { ...removal, busy: "deletingVisitedSharedResourceId" },
+  { ...rename, busy: "savingVisitedSharedResourceId" },
+] as const)(
+  "stays busy during a $label that still runs when the page opens again",
+  async ({ request, start, busy }) => {
+    const app = await openSharedPage();
+    const requests = holdCloudCalls(app.cloud, request);
+    const finished = start(app);
+    const { reply } = await requests.next();
+
+    await app.logic.cleanup();
+    await app.logic.initialize();
+    expect(app.logic.state[busy]).toBe("first");
+    reply.resolve({ success: true });
+    await finished;
+
+    expect(app.logic.state[busy]).toBeNull();
+  },
+  30_000,
+);
+
+it("keeps a typed name when the page opens again", async () => {
+  const app = await openSharedPage();
+  app.logic.startEditingVisitedSharedLinkAlias(link("first"));
+  app.logic.setVisitedLinkAliasDraft("My na");
+
+  await app.logic.cleanup();
+  await app.logic.initialize();
+
+  expect(app.logic.state).toMatchObject({
+    editingVisitedSharedResourceId: "first",
+    visitedLinkAliasDraft: "My na",
+  });
+}, 30_000);

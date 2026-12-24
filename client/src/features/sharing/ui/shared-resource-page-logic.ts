@@ -3,6 +3,7 @@ import { Effect, Result } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { ClosedViewUpdates } from "@/features/core/logic/closed-view-updates";
 import { submittedWrite } from "@/features/core/logic/submitted-write";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic } from "@app/common/features/core/logic/logic";
@@ -82,6 +83,10 @@ export class SharedResourcePageLogic extends Logic<
   { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
+  private readonly visitedLinkUpdates = new ClosedViewUpdates({
+    isClosed: () => this.signal.aborted,
+    getUserId: () => this.deps.globalLogic.state.user?.id,
+  });
   private readonly visitedLinksRequest = new LatestRequest(() => this.signal);
   private readonly resourceRequest = new LatestRequest(() => this.signal);
 
@@ -116,7 +121,7 @@ export class SharedResourcePageLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     this.ready = true;
-    this.resetVisitedLinkChanges();
+    this.visitedLinkUpdates.applyWaiting();
     this.applyPageInputs();
   }
 
@@ -182,10 +187,7 @@ export class SharedResourcePageLogic extends Logic<
     if (this.ready) this.applyPageInputs(previous);
   }
 
-  /**
-   * A change that ended while the page was closed, or that belongs to the
-   * earlier account, does not reset these fields itself.
-   */
+  /** A change of the earlier account does not reset these fields itself. */
   private resetVisitedLinkChanges(): void {
     this.setState({
       deletingVisitedSharedResourceId: null,
@@ -295,9 +297,10 @@ export class SharedResourcePageLogic extends Logic<
           }
         },
       });
-      if (isSameAccount()) {
-        this.setState({ deletingVisitedSharedResourceId: null });
-      }
+      if (!isSameAccount()) return;
+      this.visitedLinkUpdates.apply(() =>
+        this.setState({ deletingVisitedSharedResourceId: null }),
+      );
     });
   }
 
@@ -356,7 +359,7 @@ export class SharedResourcePageLogic extends Logic<
             ? "success"
             : this.state.visitedSharedLinksLoadState,
       });
-      params.onSaved();
+      this.visitedLinkUpdates.apply(params.onSaved);
     });
   }
 
@@ -421,9 +424,10 @@ export class SharedResourcePageLogic extends Logic<
             visitedLinkAliasDraft: "",
           }),
       });
-      if (isSameAccount()) {
-        this.setState({ savingVisitedSharedResourceId: null });
-      }
+      if (!isSameAccount()) return;
+      this.visitedLinkUpdates.apply(() =>
+        this.setState({ savingVisitedSharedResourceId: null }),
+      );
     });
   }
 
