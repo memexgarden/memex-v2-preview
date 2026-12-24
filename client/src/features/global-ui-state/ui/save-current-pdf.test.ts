@@ -14,8 +14,9 @@ type SavedPdf = { data: { url: string } };
  * The real app with its background and database, and one PDF that is open and
  * not saved. Only the cloud function that saves an item is a double, so these
  * tests check the requests and the page. They do not check the stored rows. The
- * scenario `auth/switch-account-during-reader-save.e2e.ts` checks the stored
- * PDF with the real server.
+ * scenarios `content-viewer/save-local-pdf.e2e.ts` and
+ * `auth/switch-account-during-reader-save.e2e.ts` check the stored PDF with the
+ * real server.
  */
 async function setup(options?: { signedOut?: boolean }) {
   const app = await setupSharedReadApp(options);
