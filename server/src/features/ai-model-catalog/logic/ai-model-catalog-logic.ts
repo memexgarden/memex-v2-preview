@@ -4,6 +4,7 @@ import type {
   BackendServicesModules,
   BackendStorageModules,
 } from "../../core/types";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import type {
   AiIqServiceInterface,
   AIModelCatalogLogicInterface,
@@ -24,9 +25,6 @@ interface AIModelCatalogLogicDeps {
     "aiModelCatalog" | "openRouterCredentials"
   >;
 }
-
-const attempt = <A>(run: (signal: AbortSignal) => Promise<A>) =>
-  Effect.tryPromise({ try: run, catch: (error) => error });
 
 export class AIModelCatalogLogic
   extends Logic<AIModelCatalogLogicDeps, Record<string, never>>
@@ -78,7 +76,7 @@ export class AIModelCatalogLogic
     if (params.classesOnly)
       return attempt((signal) => services.aiIq.listModels(signal)).pipe(
         Effect.flatMap((catalog) =>
-          attempt(() =>
+          databaseStep(() =>
             storage.aiModelCatalog.replaceAiIqCatalog({ catalog, refreshedAt }),
           ),
         ),
@@ -109,11 +107,19 @@ export class AIModelCatalogLogic
         ],
         { concurrency: "unbounded" },
       );
-      yield* attempt(() =>
+      // A stop between the two writes would leave lists of different age.
+      const updatedModelCount = yield* databaseStep(() =>
         storage.aiModelCatalog.replaceAiIqCatalog({ catalog, refreshedAt }),
-      );
-      const updatedModelCount = yield* attempt(() =>
-        storage.aiModelCatalog.replaceOpenRouterModels({ models, refreshedAt }),
+      ).pipe(
+        Effect.andThen(
+          databaseStep(() =>
+            storage.aiModelCatalog.replaceOpenRouterModels({
+              models,
+              refreshedAt,
+            }),
+          ),
+        ),
+        Effect.uninterruptible,
       );
       return { updatedModelCount, refreshedAt };
     });
