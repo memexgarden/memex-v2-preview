@@ -75,19 +75,19 @@ function adaptRule(rule, adaptFilename) {
   };
 }
 
-export const templateLogicSignal = adaptRule(logicSignal, adaptClientFilename);
-
 export default {
   ...stack,
   rules: Object.fromEntries(
-    Object.entries(stack.rules).map(([name, rule]) => [
-      name,
-      adaptRule(
-        rule,
-        name === "no-effect-runner"
-          ? adaptNoEffectRunnerFilename
-          : adaptClientFilename,
-      ),
-    ]),
+    Object.entries({ ...stack.rules, "logic-signal": logicSignal }).map(
+      ([name, rule]) => [
+        name,
+        adaptRule(
+          rule,
+          name === "no-effect-runner"
+            ? adaptNoEffectRunnerFilename
+            : adaptClientFilename,
+        ),
+      ],
+    ),
   ),
 };
