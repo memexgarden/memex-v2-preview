@@ -105,12 +105,10 @@ function fetchKindleLibraryBooks(
     let paginationToken: string | undefined;
 
     for (let page = 0; page < 20; page += 1) {
-      const body = yield* request(() =>
-        httpService.fetchLibrarySearchPage({
-          marketplaceDomain,
-          paginationToken,
-        }),
-      );
+      const body = yield* httpService.fetchLibrarySearchPage({
+        marketplaceDomain,
+        paginationToken,
+      });
       const parsed = yield* parse(() =>
         parseLibraryPage(body, marketplaceDomain),
       );
@@ -196,21 +194,23 @@ function fetchDigitalLibraryBooks(
       marketplaceDomain,
     )) {
       const page = yield* Effect.result(
-        request(() => deps.httpService.fetchDigitalLibraryPage(url)).pipe(
-          Effect.flatMap((body) =>
-            parse(() =>
-              looksLoggedOut(body)
-                ? []
-                : extractBooksFromHtml(
-                    body,
-                    marketplaceDomain,
-                    url.includes("contentlist")
-                      ? "library"
-                      : "purchase_history",
-                  ),
+        deps.httpService
+          .fetchDigitalLibraryPage(url)
+          .pipe(
+            Effect.flatMap((body) =>
+              parse(() =>
+                looksLoggedOut(body)
+                  ? []
+                  : extractBooksFromHtml(
+                      body,
+                      marketplaceDomain,
+                      url.includes("contentlist")
+                        ? "library"
+                        : "purchase_history",
+                    ),
+              ),
             ),
           ),
-        ),
       );
       if (Result.isFailure(page)) {
         deps.logger.warn("Kindle import direct request failed", {
@@ -235,9 +235,8 @@ export function fetchLegacyDirectPayload(
       marketplaceDomain,
     );
 
-    const notebookHtml = yield* request(() =>
-      deps.httpService.fetchNotebookPage(marketplaceDomain),
-    );
+    const notebookHtml =
+      yield* deps.httpService.fetchNotebookPage(marketplaceDomain);
     if (looksLoggedOut(notebookHtml)) {
       return { books: [], annotations: [], loggedOut: true };
     }

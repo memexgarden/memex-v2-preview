@@ -94,16 +94,6 @@ export function createEmbedPdfMemexSelectionCommands(params: {
             context: params.context,
             resolvedDocument: params.resolvedDocument,
             event: {},
-          }).catch((error) => {
-            params.context.services.logger.error(
-              "Failed to save PDF annotation selector",
-              { error },
-            );
-            params.context.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message: "Failed to save PDF highlight",
-            });
           });
           return;
         }
@@ -204,16 +194,6 @@ export function createEmbedPdfMemexSelectionCommands(params: {
               openEditor: true,
               ...(shiftKey ? { shiftKey } : {}),
             },
-          }).catch((error) => {
-            params.context.services.logger.error(
-              "Failed to save PDF annotation selector",
-              { error },
-            );
-            params.context.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message: "Failed to save PDF highlight",
-            });
           });
           return;
         }
@@ -298,16 +278,6 @@ export function createEmbedPdfMemexSelectionCommands(params: {
             event: {
               addToAi: true,
             },
-          }).catch((error) => {
-            params.context.services.logger.error(
-              "Failed to save PDF annotation selector",
-              { error },
-            );
-            params.context.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message: "Failed to save PDF highlight",
-            });
           });
           return;
         }

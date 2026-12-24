@@ -35,13 +35,14 @@ export async function checkInstanceAdminAccess(
     name: "instanceAdminAccess",
     deps: ctx.deps,
     signal,
-    task: () => readInstanceAdminAccess(ctx, context),
+    task: () => readInstanceAdminAccess(ctx, context, signal),
   });
 }
 
 function readInstanceAdminAccess(
   { deps, setState }: Pick<SettingsOperationContext, "deps" | "setState">,
   { publicOrigin }: { publicOrigin: string },
+  signal: AbortSignal,
 ): Effect.Effect<void> {
   const { bgModules, globalLogic, services } = deps;
   return Effect.suspend(() => {
@@ -51,15 +52,22 @@ function readInstanceAdminAccess(
       const { accessToken } = yield* request(() =>
         bgModules.auth.refreshIdToken(),
       );
+      if (signal.aborted) return;
       const status = yield* Effect.tryPromise({
-        try: (signal) =>
-          services.adminUpdate.status({ publicOrigin, accessToken, signal }),
+        try: (requestSignal) =>
+          services.adminUpdate.status({
+            publicOrigin,
+            accessToken,
+            signal: requestSignal,
+          }),
         catch: (error) => error,
       });
+      if (signal.aborted) return;
       if (isSameAccount()) setState({ instanceAdminAccess: status != null });
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return;
           bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -124,11 +132,13 @@ export function openBillingPortal(
 }
 
 export function refreshEntitlements(
-  ctx: Pick<SettingsOperationContext, "deps" | "runSettingsTask">,
+  ctx: Pick<SettingsOperationContext, "deps" | "runSettingsEffect">,
 ): Promise<void> {
-  return ctx.runSettingsTask("entitlementsRefresh", async () => {
-    await ctx.deps.globalLogic.refreshEntitlementsOnce();
-  });
+  return ctx.runSettingsEffect("entitlementsRefresh", () =>
+    Effect.asVoid(
+      request(() => ctx.deps.globalLogic.refreshEntitlementsOnce()),
+    ),
+  );
 }
 
 export function showDeleteAccountConfirmation(

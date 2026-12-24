@@ -21,6 +21,7 @@ import {
   InstanceAuthRequestError,
   readSecondFactorChallenge,
 } from "../utils/instance-api";
+import { requestAuthSessionLock } from "@/features/core/utils/auth-session-lock";
 import {
   OAuthTwoFactorRequired,
   parseOAuthCallbackUrl,
@@ -28,8 +29,6 @@ import {
 
 const REFRESH_MARGIN_MS = 90_000;
 const REFRESH_INTERVAL_MS = 30_000;
-// Give up waiting for the cross-tab auth lock after 10 s.
-const LOCK_ACQUIRE_TIMEOUT_MS = 10_000;
 // The return URL of a browser sign-in names the request this browser stored.
 const BROWSER_SIGN_IN_PARAM = "memex_sign_in";
 // As long as the auth server keeps the sign-in's state.
@@ -73,11 +72,7 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
       );
     const result = this.queue.then(() =>
       lock
-        ? lock.request(
-            `lock:${storageKey}`,
-            { signal: AbortSignal.timeout(LOCK_ACQUIRE_TIMEOUT_MS) },
-            runWhileSelected,
-          )
+        ? requestAuthSessionLock({ lock, storageKey, run: runWhileSelected })
         : runWhileSelected(),
     );
     // A rejected operation reaches its caller and does not hold the queue.

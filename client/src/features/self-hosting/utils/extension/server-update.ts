@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { MemexAuthSessionClient } from "@/features/auth/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
@@ -18,11 +20,19 @@ import type {
   AdminUpdateServiceInterface,
   ExtensionUpdateServiceInterface,
 } from "../../services/types";
+import { attempt } from "../attempt";
+import {
+  readExtensionStorage,
+  withStorageLock,
+  writeExtensionStorage,
+} from "../extension-storage";
 
 const POLL_ALARM = "memex-self-hosting:server-update-poll";
 const POLL_INTERVAL_MS = 5_000;
 const STATUS_INTERVAL_MS = 30_000;
 const UPDATE_TIMEOUT_MS = 30 * 60 * 1000;
+/** For one check of the server, which can stop to answer while it restarts. */
+const CHECK_TIMEOUT_MS = 10_000;
 
 export type MemexServerUpdateStatus = {
   /** The active server needs an update before this extension works with it. */
@@ -42,14 +52,16 @@ export type MemexServerUpdatePageStatus = MemexServerUpdateStatus & {
 
 const SETTINGS_PAGE_PATH = "options.html";
 
-async function readCompleted(): Promise<MemexServerUpdateCompleted | null> {
-  const stored = await chrome.storage.local.get(
-    MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY,
+function readCompleted(): Effect.Effect<
+  MemexServerUpdateCompleted | null,
+  unknown
+> {
+  return readExtensionStorage(MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY).pipe(
+    Effect.map((stored) => {
+      const parsed = memexServerUpdateCompletedSchema.safeParse(stored);
+      return parsed.success ? parsed.data : null;
+    }),
   );
-  const parsed = memexServerUpdateCompletedSchema.safeParse(
-    stored[MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY],
-  );
-  return parsed.success ? parsed.data : null;
 }
 
 type Dependencies = {
@@ -57,12 +69,14 @@ type Dependencies = {
   auth: Pick<MemexAuthSessionClient, "getSession">;
   adminUpdate: AdminUpdateServiceInterface;
   extensionUpdate: ExtensionUpdateServiceInterface;
-  getActiveProfile: () => Promise<MemexBackendProfile>;
-  checkCompatibility: (profileId: string) => Promise<MemexStoredCompatibility>;
+  getActiveProfile: () => Effect.Effect<MemexBackendProfile, unknown>;
+  checkCompatibility: (
+    profileId: string,
+  ) => Effect.Effect<MemexStoredCompatibility, unknown>;
   applyCompatibility: (
     compatibility: MemexStoredCompatibility,
-  ) => Promise<void>;
-  refreshProfileDiscovery: (profileId: string) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
+  refreshProfileDiscovery: (profileId: string) => Effect.Effect<void, unknown>;
 };
 
 let errorHandling: Pick<ErrorHandlingServiceInterface, "captureError"> | null =
@@ -93,40 +107,62 @@ function lastFailedAt(status: AdminStatus | null): string | null {
     : null;
 }
 
-async function readUpdate(): Promise<MemexServerUpdate | null> {
-  const stored = await chrome.storage.local.get(
-    MEMEX_SERVER_UPDATE_STORAGE_KEY,
+function readUpdate(): Effect.Effect<MemexServerUpdate | null, unknown> {
+  return readExtensionStorage(MEMEX_SERVER_UPDATE_STORAGE_KEY).pipe(
+    Effect.map((stored) => {
+      const parsed = memexServerUpdateSchema.safeParse(stored);
+      return parsed.success ? parsed.data : null;
+    }),
   );
-  const parsed = memexServerUpdateSchema.safeParse(
-    stored[MEMEX_SERVER_UPDATE_STORAGE_KEY],
-  );
-  return parsed.success ? parsed.data : null;
 }
 
-function writeUpdate(update: MemexServerUpdate): Promise<void> {
-  return chrome.storage.local.set({
-    [MEMEX_SERVER_UPDATE_STORAGE_KEY]: memexServerUpdateSchema.parse(update),
-  });
+function writeUpdate(update: MemexServerUpdate): Effect.Effect<void, unknown> {
+  return Effect.try({
+    try: () => memexServerUpdateSchema.parse(update),
+    catch: (error) => error,
+  }).pipe(
+    Effect.flatMap((value) =>
+      writeExtensionStorage(MEMEX_SERVER_UPDATE_STORAGE_KEY, value),
+    ),
+  );
 }
 
-async function isServerUpdateRequired(
+function isServerUpdateRequired(
   profile: MemexBackendProfile,
-): Promise<boolean> {
-  if (profile.kind !== "self-hosted") return false;
-  const stored = await chrome.storage.local.get(
+): Effect.Effect<boolean, unknown> {
+  if (profile.kind !== "self-hosted") return Effect.succeed(false);
+  return readExtensionStorage<Record<string, unknown>>(
     MEMEX_COMPATIBILITY_STORAGE_KEY,
-  );
-  const entries = stored[MEMEX_COMPATIBILITY_STORAGE_KEY] as
-    Record<string, unknown> | undefined;
-  const parsed = memexStoredCompatibilitySchema.safeParse(
-    entries?.[profile.id],
-  );
-  return (
-    parsed.success &&
-    parsed.data.blocked &&
-    parsed.data.status === "server_update_required"
+  ).pipe(
+    Effect.map((entries) => {
+      const parsed = memexStoredCompatibilitySchema.safeParse(
+        entries?.[profile.id],
+      );
+      return (
+        parsed.success &&
+        parsed.data.blocked &&
+        parsed.data.status === "server_update_required"
+      );
+    }),
   );
 }
+
+const withCompletedLock = <A>(work: Effect.Effect<A, unknown>) =>
+  withStorageLock(MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY, work);
+
+/** Ends a check that the restarting server never answers. */
+const withCheckTimeout = <A>(work: Effect.Effect<A, unknown>) =>
+  work.pipe(
+    Effect.timeoutOrElse({
+      duration: CHECK_TIMEOUT_MS,
+      orElse: () =>
+        Effect.fail(
+          new Error(
+            `The server did not answer within ${CHECK_TIMEOUT_MS / 1000} seconds`,
+          ),
+        ),
+    }),
+  );
 
 /**
  * Requests the server update with the signed-in admin's session and follows
@@ -141,241 +177,301 @@ export function createServerUpdateRuntime(deps: Dependencies) {
   let lastStatusCheckAt = 0;
   let lastPollError: string | null = null;
 
-  const accessToken = async () =>
-    (await deps.auth.getSession())?.access_token ?? null;
+  const accessToken = () =>
+    attempt(() => deps.auth.getSession()).pipe(
+      Effect.map((session) => session?.access_token ?? null),
+    );
   const openSettingsPage = () =>
-    extensionUpdate.openExtensionPage(`${SETTINGS_PAGE_PATH}#instances`);
+    attempt(() =>
+      extensionUpdate.openExtensionPage(`${SETTINGS_PAGE_PATH}#instances`),
+    );
+  const run = (work: Effect.Effect<void, unknown>) =>
+    void runBoundaryEffect(work).catch((error: unknown) =>
+      reportError(deps.logger, error),
+    );
 
-  const stop = async () => {
-    clearTimeout(pollTimer);
-    pollTimer = undefined;
-    await extensionUpdate.clearAlarm(POLL_ALARM);
-  };
+  const stop = () =>
+    Effect.suspend(() => {
+      clearTimeout(pollTimer);
+      pollTimer = undefined;
+      return attempt(() => extensionUpdate.clearAlarm(POLL_ALARM));
+    });
 
-  const fail = async (update: MemexServerUpdate, message: string) => {
-    await stop();
-    await writeUpdate({ ...update, status: "failed", error: message });
-    reportError(deps.logger, new Error(message));
-  };
+  const fail = (update: MemexServerUpdate, message: string) =>
+    Effect.gen(function* () {
+      yield* stop();
+      yield* writeUpdate({ ...update, status: "failed", error: message });
+      reportError(deps.logger, new Error(message));
+    });
+
+  /** The message of a failure that the server reports since the request. */
+  const readFailure = (update: MemexServerUpdate, publicOrigin: string) =>
+    Effect.gen(function* () {
+      if (Date.now() - lastStatusCheckAt < STATUS_INTERVAL_MS) return null;
+      lastStatusCheckAt = Date.now();
+      const token = yield* accessToken();
+      if (!token) return null;
+      const status = yield* attempt((signal) =>
+        adminUpdate.status({ publicOrigin, accessToken: token, signal }),
+      );
+      const failedAt = lastFailedAt(status);
+      if (!failedAt || failedAt === update.previousFailedAt) return null;
+      const error = status?.operations?.lastUpdate?.error;
+      return typeof error === "string"
+        ? `The server update failed: ${error}`
+        : "The server update failed.";
+    }).pipe(withCheckTimeout);
+
+  const complete = (update: MemexServerUpdate, version: string) =>
+    Effect.gen(function* () {
+      yield* deps.refreshProfileDiscovery(update.profileId);
+      yield* stop();
+      const isSettingsOpen = yield* attempt(() =>
+        extensionUpdate.isExtensionPageOpen(SETTINGS_PAGE_PATH),
+      );
+      const completed = yield* Effect.try({
+        try: () =>
+          memexServerUpdateCompletedSchema.parse({
+            profileId: update.profileId,
+            version,
+            completedAt: Date.now(),
+            reopenSettings: isSettingsOpen,
+          }),
+        catch: (error) => error,
+      });
+      yield* withCompletedLock(
+        writeExtensionStorage(
+          MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY,
+          completed,
+        ),
+      );
+      yield* attempt(() =>
+        chrome.storage.local.remove(MEMEX_SERVER_UPDATE_STORAGE_KEY),
+      );
+      // Reconnect every extension context to the updated server.
+      setTimeout(() => extensionUpdate.reload(), 250);
+    });
 
   /** Returns whether to keep polling. */
-  const pollOnce = async (): Promise<boolean> => {
-    const update = await readUpdate();
-    if (!update || update.status !== "running") return false;
-    const profile = await deps.getActiveProfile();
-    if (profile.id !== update.profileId) {
-      // Another server is active now; its update is not ours to follow.
-      await stop();
-      await chrome.storage.local.remove(MEMEX_SERVER_UPDATE_STORAGE_KEY);
-      return false;
-    }
-    if (Date.now() - update.requestedAt > UPDATE_TIMEOUT_MS) {
-      await fail(
-        update,
-        `The server did not finish updating within 30 minutes.${
-          lastPollError ? ` Last error: ${lastPollError}` : ""
-        } Check the server's admin page.`,
-      );
-      return false;
-    }
-
-    const publicOrigin = profile.discovery.publicOrigin;
-    const version = await adminUpdate.serverVersion(publicOrigin);
-    if (version === update.fromVersion) {
-      if (Date.now() - lastStatusCheckAt < STATUS_INTERVAL_MS) return true;
-      lastStatusCheckAt = Date.now();
-      const token = await accessToken();
-      if (!token) return true;
-      const status = await adminUpdate.status({
-        publicOrigin,
-        accessToken: token,
-      });
-      const failedAt = lastFailedAt(status);
-      if (failedAt && failedAt !== update.previousFailedAt) {
-        const error = status?.operations?.lastUpdate?.error;
-        await fail(
-          update,
-          typeof error === "string"
-            ? `The server update failed: ${error}`
-            : "The server update failed.",
+  const pollOnce = (): Effect.Effect<boolean, unknown> =>
+    Effect.gen(function* () {
+      const update = yield* readUpdate();
+      if (!update || update.status !== "running") return false;
+      const profile = yield* deps.getActiveProfile();
+      if (profile.id !== update.profileId) {
+        // Another server is active now; its update is not ours to follow.
+        yield* stop();
+        yield* attempt(() =>
+          chrome.storage.local.remove(MEMEX_SERVER_UPDATE_STORAGE_KEY),
         );
         return false;
       }
-      return true;
-    }
+      if (Date.now() - update.requestedAt > UPDATE_TIMEOUT_MS) {
+        yield* fail(
+          update,
+          `The server did not finish updating within 30 minutes.${
+            lastPollError ? ` Last error: ${lastPollError}` : ""
+          } Check the server's admin page.`,
+        );
+        return false;
+      }
 
-    const compatibility = await deps.checkCompatibility(update.profileId);
-    await deps.applyCompatibility(compatibility);
-    if (compatibility.blocked) {
-      await fail(
-        update,
-        `The server now runs ${version}. ${compatibility.message}`,
+      const { publicOrigin } = profile.discovery;
+      const version = yield* attempt(() =>
+        adminUpdate.serverVersion(publicOrigin),
       );
+      if (version === update.fromVersion) {
+        const failure = yield* readFailure(update, publicOrigin);
+        if (failure === null) return true;
+        yield* fail(update, failure);
+        return false;
+      }
+
+      const compatibility = yield* withCheckTimeout(
+        deps.checkCompatibility(update.profileId),
+      );
+      yield* deps.applyCompatibility(compatibility);
+      if (compatibility.blocked) {
+        yield* fail(
+          update,
+          `The server now runs ${version}. ${compatibility.message}`,
+        );
+        return false;
+      }
+      yield* complete(update, version);
       return false;
-    }
-    await deps.refreshProfileDiscovery(update.profileId);
-    await stop();
-    const completed = memexServerUpdateCompletedSchema.parse({
-      profileId: update.profileId,
-      version,
-      completedAt: Date.now(),
-      reopenSettings:
-        await extensionUpdate.isExtensionPageOpen(SETTINGS_PAGE_PATH),
     });
-    await navigator.locks.request(
-      MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY,
-      () =>
-        chrome.storage.local.set({
-          [MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY]: completed,
-        }),
-    );
-    await chrome.storage.local.remove(MEMEX_SERVER_UPDATE_STORAGE_KEY);
-    // Reconnect every extension context to the updated server.
-    setTimeout(() => extensionUpdate.reload(), 250);
-    return false;
-  };
 
   const schedule = () => {
     clearTimeout(pollTimer);
-    pollTimer = setTimeout(() => void tick(), POLL_INTERVAL_MS);
+    pollTimer = setTimeout(() => run(tick()), POLL_INTERVAL_MS);
   };
 
-  const tick = async () => {
-    if (polling) return;
-    polling = true;
-    try {
-      if (await pollOnce()) schedule();
-    } catch (error) {
-      // The server restarts during an update, so requests fail for a
-      // while. The timeout reports the update when it never recovers.
-      lastPollError = error instanceof Error ? error.message : String(error);
-      schedule();
-    } finally {
-      polling = false;
-    }
-  };
-
-  const follow = async () => {
-    // The alarm wakes a stopped service worker, which resumes here.
-    await extensionUpdate.createAlarm({
-      name: POLL_ALARM,
-      periodInMinutes: 0.5,
+  const tick = (): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      if (polling) return Effect.void;
+      polling = true;
+      return pollOnce().pipe(
+        Effect.tap((isRunning) =>
+          Effect.sync(() => {
+            if (isRunning) schedule();
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            // The server restarts during an update, so requests fail for a
+            // while. The timeout reports the update when it never recovers.
+            lastPollError =
+              error instanceof Error ? error.message : String(error);
+            schedule();
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            polling = false;
+          }),
+        ),
+        Effect.asVoid,
+      );
     });
-    schedule();
-  };
+
+  const follow = () =>
+    Effect.gen(function* () {
+      // The alarm wakes a stopped service worker, which resumes here.
+      yield* attempt(() =>
+        extensionUpdate.createAlarm({ name: POLL_ALARM, periodInMinutes: 0.5 }),
+      );
+      schedule();
+    });
 
   extensionUpdate.onAlarm((name) => {
-    if (name === POLL_ALARM) void tick();
+    if (name === POLL_ALARM) run(tick());
   });
-  void readUpdate()
-    .then((update) => (update?.status === "running" ? follow() : undefined))
-    .catch((error) => reportError(deps.logger, error));
+  run(
+    readUpdate().pipe(
+      Effect.flatMap((update) =>
+        update?.status === "running" ? follow() : Effect.void,
+      ),
+    ),
+  );
   // The reload after an update closed the settings page; reopen it there
   // so the admin sees that the update finished.
-  const reopenSettings = async () => {
-    const profile = await deps.getActiveProfile();
-    await navigator.locks.request(
-      MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY,
-      async () => {
-        const completed = await readCompleted();
-        if (!completed?.reopenSettings || completed.profileId !== profile.id)
-          return;
-        await chrome.storage.local.set({
-          [MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY]: {
-            ...completed,
-            reopenSettings: false,
-          },
-        });
-        await openSettingsPage();
-      },
-    );
-  };
-  void reopenSettings().catch((error) => reportError(deps.logger, error));
+  const reopenSettings = () =>
+    Effect.gen(function* () {
+      const profile = yield* deps.getActiveProfile();
+      yield* withCompletedLock(
+        Effect.gen(function* () {
+          const completed = yield* readCompleted();
+          if (!completed?.reopenSettings || completed.profileId !== profile.id)
+            return;
+          yield* writeExtensionStorage(
+            MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY,
+            { ...completed, reopenSettings: false },
+          );
+          yield* openSettingsPage();
+        }),
+      );
+    });
+  run(reopenSettings());
 
-  const statusForProfile = async (
+  const statusForProfile = (
     profile: MemexBackendProfile,
-  ): Promise<MemexServerUpdateStatus> => {
-    const stored = await readUpdate();
-    const update = stored?.profileId === profile.id ? stored : null;
-    const required = await isServerUpdateRequired(profile);
-    // A running update shows its progress to everyone, so it skips
-    // the admin check while the page polls.
-    if ((!required && !update) || update?.status === "running") {
-      return { required, isAdmin: null, signedIn: null, update };
-    }
-    const token = await accessToken();
-    const isAdmin = token
-      ? (await adminUpdate.status({
+  ): Effect.Effect<MemexServerUpdateStatus, unknown> =>
+    Effect.gen(function* () {
+      const stored = yield* readUpdate();
+      const update = stored?.profileId === profile.id ? stored : null;
+      const required = yield* isServerUpdateRequired(profile);
+      // A running update shows its progress to everyone, so it skips
+      // the admin check while the page polls.
+      if ((!required && !update) || update?.status === "running") {
+        return { required, isAdmin: null, signedIn: null, update };
+      }
+      const token = yield* accessToken();
+      if (!token) return { required, isAdmin: false, signedIn: false, update };
+      const status = yield* attempt((signal) =>
+        adminUpdate.status({
           publicOrigin: profile.discovery.publicOrigin,
           accessToken: token,
-        })) != null
-      : false;
-    return { required, isAdmin, signedIn: token != null, update };
-  };
+          signal,
+        }),
+      );
+      return { required, isAdmin: status != null, signedIn: true, update };
+    });
 
   return {
     /** For the in-page notice: whether an update is needed and allowed. */
-    async status(): Promise<MemexServerUpdateStatus> {
-      return statusForProfile(await deps.getActiveProfile());
-    },
+    status: (): Effect.Effect<MemexServerUpdateStatus, unknown> =>
+      deps.getActiveProfile().pipe(Effect.flatMap(statusForProfile)),
 
     /** For the settings page; reports a finished update once. */
-    async pageStatus(): Promise<MemexServerUpdatePageStatus> {
-      const profile = await deps.getActiveProfile();
-      const current = await statusForProfile(profile);
-      const completed = await navigator.locks.request(
-        MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY,
-        async () => {
-          const record = await readCompleted();
-          if (record?.profileId !== profile.id) return null;
-          await chrome.storage.local.remove(
-            MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY,
-          );
-          return record;
-        },
-      );
-      return { ...current, completed };
-    },
+    pageStatus: (): Effect.Effect<MemexServerUpdatePageStatus, unknown> =>
+      Effect.gen(function* () {
+        const profile = yield* deps.getActiveProfile();
+        const current = yield* statusForProfile(profile);
+        const completed = yield* withCompletedLock(
+          Effect.gen(function* () {
+            const record = yield* readCompleted();
+            if (record?.profileId !== profile.id) return null;
+            yield* attempt(() =>
+              chrome.storage.local.remove(
+                MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY,
+              ),
+            );
+            return record;
+          }),
+        );
+        return { ...current, completed };
+      }),
 
     openSettingsPage,
 
-    async request(): Promise<MemexServerUpdate> {
-      const existing = await readUpdate();
-      const profile = await deps.getActiveProfile();
-      if (existing?.status === "running" && existing.profileId === profile.id) {
-        return existing;
-      }
-      if (profile.kind !== "self-hosted") {
-        throw new Error("Memex Cloud updates itself");
-      }
-      const token = await accessToken();
-      if (!token) {
-        throw new Error(
-          "Sign in with an instance admin account to update the server",
+    request: (): Effect.Effect<MemexServerUpdate, unknown> =>
+      Effect.gen(function* () {
+        const existing = yield* readUpdate();
+        const profile = yield* deps.getActiveProfile();
+        if (
+          existing?.status === "running" &&
+          existing.profileId === profile.id
+        ) {
+          return existing;
+        }
+        if (profile.kind !== "self-hosted") {
+          return yield* Effect.fail(new Error("Memex Cloud updates itself"));
+        }
+        const token = yield* accessToken();
+        if (!token) {
+          return yield* Effect.fail(
+            new Error(
+              "Sign in with an instance admin account to update the server",
+            ),
+          );
+        }
+        const auth = {
+          publicOrigin: profile.discovery.publicOrigin,
+          accessToken: token,
+        };
+        const status = yield* attempt((signal) =>
+          adminUpdate.status({ ...auth, signal }),
         );
-      }
-      const auth = {
-        publicOrigin: profile.discovery.publicOrigin,
-        accessToken: token,
-      };
-      const status = await adminUpdate.status(auth);
-      if (!status) {
-        throw new Error("This account is not an instance administrator");
-      }
-      const result = await adminUpdate.requestUpdate(auth);
-      const update: MemexServerUpdate = {
-        profileId: profile.id,
-        fromVersion: result.state.installedVersion,
-        requestedAt: Date.now(),
-        previousFailedAt: lastFailedAt(status),
-        status: "running",
-        error: null,
-      };
-      await writeUpdate(update);
-      lastPollError = null;
-      lastStatusCheckAt = 0;
-      await follow();
-      return update;
-    },
+        if (!status) {
+          return yield* Effect.fail(
+            new Error("This account is not an instance administrator"),
+          );
+        }
+        const result = yield* attempt(() => adminUpdate.requestUpdate(auth));
+        const update: MemexServerUpdate = {
+          profileId: profile.id,
+          fromVersion: result.state.installedVersion,
+          requestedAt: Date.now(),
+          previousFailedAt: lastFailedAt(status),
+          status: "running",
+          error: null,
+        };
+        yield* writeUpdate(update);
+        lastPollError = null;
+        lastStatusCheckAt = 0;
+        yield* follow();
+        return update;
+      }),
   };
 }

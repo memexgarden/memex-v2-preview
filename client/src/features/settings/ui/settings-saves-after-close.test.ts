@@ -93,6 +93,29 @@ it("shows the stored value again when the save fails", async () => {
   expect(page.failures).toEqual(["settings-update-failed"]);
 }, 30000);
 
+it("shows the color before the choice again when its save fails", async () => {
+  const page = await openSettings();
+  const shownColors = () =>
+    page.logic.state.settingsForSettingsRoute?.highlightColors.config.colors;
+  const before = shownColors();
+  expect(before).toBeDefined();
+  await page.logic.setHighlightColor("2", "#111111");
+  await page.logic.setHighlightColor("2", "#222222");
+  const save = page.holdNextSave();
+  const failed = page.logic.saveHighlightColor("2", "#222222");
+  await save.reached;
+  expect(shownColors()?.[2].value).toBe("#222222");
+
+  save.fail(new Error("offline"));
+  await failed;
+
+  expect(shownColors()).toEqual(before);
+  expect((await page.storedSettings()).highlightColors.config.colors).toEqual(
+    before,
+  );
+  expect(page.failures).toEqual(["settings-update-failed"]);
+}, 30000);
+
 it("stores the queued master prompt after the page closes", async () => {
   const page = await openSettings();
   const save = page.holdNextSave();

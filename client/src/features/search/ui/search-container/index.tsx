@@ -428,6 +428,11 @@ const SearchComponentInner = (props: SearchComponentInnerProps) => {
           initialAgentConnectionEstablished={
             state.isExternalAgentConnectionGateSubscriptionConnected
           }
+          onUseOpenRouter={
+            state.isOpenRouterOfferedInAgentSetup
+              ? logic.continueRequestWithOpenRouter
+              : undefined
+          }
           onConnected={logic.resumeExternalAgentRequest}
           onClose={logic.closeExternalAgentConnectionGate}
         />

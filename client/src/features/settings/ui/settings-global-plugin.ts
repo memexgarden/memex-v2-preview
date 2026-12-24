@@ -44,6 +44,8 @@ import {
 import {
   loadMissingProviderRuntimeModelsEffect,
   loadXSyncStatus,
+  refreshAfterConnectionChange,
+  reportFailedConnectionRefresh,
   showLoadedSettingsEffect,
 } from "../utils/settings-plugin-load-operations";
 import type { SettingsGlobalLogicPluginState, SettingsReader } from "../types";
@@ -155,12 +157,12 @@ export class SettingsGlobalPlugin extends LogicPlugin<
             onConnectionChanged: (connection) => {
               this.aiProviderConnectionsRevision++;
               this.upsertAiProviderConnection(connection);
-              void this.refreshSettingsAfterConnectionChange();
+              void refreshAfterConnectionChange(this.deps);
             },
             onConnectionDeleted: (connectionId) => {
               this.aiProviderConnectionsRevision++;
               this.removeAiProviderConnection(connectionId);
-              void this.refreshSettingsAfterConnectionChange();
+              void refreshAfterConnectionChange(this.deps);
             },
           });
       }
@@ -201,27 +203,33 @@ export class SettingsGlobalPlugin extends LogicPlugin<
    * Runs the settings refresh that loadSettings deferred, once per load.
    * AI surfaces call it before they read the AI provider connections.
    */
-  async refreshDeferredSettings(): Promise<void> {
-    const signal = this.signal;
-    this.deferredSettingsRefreshRequested = true;
-    const activeLoad = this.activeLoadSettingsPromise;
-    if (activeLoad) {
-      await activeLoad.catch(() => undefined);
-      if (signal.aborted) return;
-    }
-    const deferred = this.deferredSettingsRefresh;
-    if (!deferred || deferred.attempt !== this.settingsRefreshAttempt) {
-      return;
-    }
-    this.deferredSettingsRefreshRequested = false;
-    if (!deferred.promise) {
-      this.setState({
-        aiProviderConnectionsLoadState: "running",
-        aiProviderConnectionsLoadError: null,
-      });
-      deferred.promise = this.runSettingsRefresh(deferred.attempt);
-    }
-    await deferred.promise;
+  refreshDeferredSettings(): Promise<void> {
+    return runCacheRead(this.refreshDeferredSettingsEffect());
+  }
+  private refreshDeferredSettingsEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const signal = this.signal;
+      this.deferredSettingsRefreshRequested = true;
+      const activeLoad = this.activeLoadSettingsPromise;
+      if (activeLoad) {
+        yield* Effect.ignore(cacheRead(() => activeLoad));
+        if (signal.aborted) return;
+      }
+      const deferred = this.deferredSettingsRefresh;
+      if (!deferred || deferred.attempt !== this.settingsRefreshAttempt) {
+        return;
+      }
+      this.deferredSettingsRefreshRequested = false;
+      if (!deferred.promise) {
+        this.setState({
+          aiProviderConnectionsLoadState: "running",
+          aiProviderConnectionsLoadError: null,
+        });
+        deferred.promise = this.runSettingsRefresh(deferred.attempt);
+      }
+      const refresh = deferred.promise;
+      yield* cacheRead(() => refresh);
+    });
   }
   private runSettingsRefresh(settingsRefreshAttempt: number): Promise<void> {
     return runCacheRead(this.refreshSettingsEffect(settingsRefreshAttempt));
@@ -281,14 +289,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
       aiProviderConnectionsLoadError:
         error instanceof Error ? error.message : String(error),
     });
-    this.deps.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "refresh-user-settings-ai-provider-connections",
-        errorClass: "yellow",
-      },
-    });
+    reportFailedConnectionRefresh(this.deps, error);
   }
   private deferredSettingsRefreshRequested = false;
   private activeLoadSettingsPromise: Promise<void> | null = null;
@@ -360,19 +361,6 @@ export class SettingsGlobalPlugin extends LogicPlugin<
         (connection) => connection.id !== connectionId,
       ),
     );
-  }
-  private async refreshSettingsAfterConnectionChange(): Promise<void> {
-    try {
-      await this.deps.settings.refreshSettings({
-        afterPending: true,
-      });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed cache refresh is logged also when the page has closed.
-      this.deps.logger.error(
-        "Failed to cache updated AI provider connections",
-        { error },
-      );
-    }
   }
   private setAiRuntimeConnectionSummaries(
     connections: AiProviderConnectionSummary[],

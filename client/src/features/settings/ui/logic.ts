@@ -50,7 +50,6 @@ import {
   setYoutubeShortsIntegrationSaveTypeEnabled,
 } from "../utils/settings-integration-operations";
 import {
-  persistSettings,
   removeAIChatOpenRouterApiKey,
   saveBlocklist,
   saveHighlightColor,
@@ -94,6 +93,7 @@ import {
   uploadUserBannerFile,
 } from "../utils/settings-profile-image-operations";
 import {
+  forgetSettingsOfEarlierAccount,
   clearSearchLink,
   handleUIEvent,
   loadSensitiveSettingHints,
@@ -257,7 +257,6 @@ export class SettingsLogic<
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
     getInputs: () => this.currentInputs,
-    runSettingsTask: (name, task) => this.runSettingsTask(name, task),
     runSettingsEffect: (name, task) => this.runSettingsEffect(name, task),
     runSettingsWrite: (name, write) => this.runSettingsWrite(name, write),
     executeTask: (name, task) => this.executeTask(name, task),
@@ -269,26 +268,18 @@ export class SettingsLogic<
       this.handleUIEvent,
     );
     clearRestoreOfEarlierAccount(this.ctx);
+    this.runtime.settingsUserId = this.deps.globalLogic.state.user?.id;
     this.registerCleanup(
-      this.deps.globalLogic.subscribe(() =>
-        clearRestoreOfEarlierAccount(this.ctx),
-      ),
+      this.deps.globalLogic.subscribe(() => {
+        clearRestoreOfEarlierAccount(this.ctx);
+        if (forgetSettingsOfEarlierAccount(this.ctx)) {
+          void this.loadStoredSettings();
+        }
+      }),
     );
     await Promise.all([
       this.checkInstanceAdminAccess(),
-      loadSettingsForSettingsRoute(this.ctx).catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed settings read is logged also when the page has closed.
-        this.deps.services.logger.error(
-          "Failed to load full settings for settings route",
-          { error },
-        );
-      }),
-      loadSensitiveSettingHints(this.ctx).catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed hints read is logged also when the page has closed.
-        this.deps.services.logger.error("Failed to load stored secret hints", {
-          error,
-        });
-      }),
+      this.loadStoredSettings(),
       refreshEntitlements(this.ctx).catch((error) => {
         // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed entitlements refresh is logged also when the page has closed.
         this.deps.services.logger.error(
@@ -305,6 +296,23 @@ export class SettingsLogic<
         .catch(() => undefined),
       this.refreshXDeveloperCredentialStatus().catch(() => undefined),
       this.refreshXSync().catch(() => undefined),
+    ]);
+  }
+  private async loadStoredSettings(): Promise<void> {
+    await Promise.all([
+      loadSettingsForSettingsRoute(this.ctx).catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed settings read is logged also when the page has closed.
+        this.deps.services.logger.error(
+          "Failed to load full settings for settings route",
+          { error },
+        );
+      }),
+      loadSensitiveSettingHints(this.ctx).catch((error) => {
+        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed hints read is logged also when the page has closed.
+        this.deps.services.logger.error("Failed to load stored secret hints", {
+          error,
+        });
+      }),
     ]);
   }
   protected onInputsChange(previous: Readonly<Props>): void {
@@ -387,7 +395,6 @@ export class SettingsLogic<
   matchesSearch = bindOp(this.ctx, matchesSearch);
   setSettingEnabled = bindOp(this.ctx, setSettingEnabled);
   setHighlightColor = bindOp(this.ctx, setHighlightColor);
-  persistSettings = bindOp(this.ctx, persistSettings);
   setDefaultHighlightColor = bindOp(this.ctx, setDefaultHighlightColor);
   setSearchResultDateFormat = bindOp(this.ctx, setSearchResultDateFormat);
   setAIChatOpenRouterApiKey = bindOp(this.ctx, setAIChatOpenRouterApiKey);

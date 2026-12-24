@@ -1,14 +1,30 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
+import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import {
+  MEMEX_EXTENSION_PAIRING_MESSAGE,
+  MEMEX_EXTENSION_PAIRING_REQUEST_ELEMENT_PREFIX,
+  MEMEX_EXTENSION_PAIRING_REQUEST_EVENT,
+  MEMEX_EXTENSION_PAIRING_RESPONSE_ELEMENT_PREFIX,
+  MEMEX_EXTENSION_PAIRING_RESPONSE_EVENT,
+} from "@app/common/features/self-hosting/utils/pairing";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
+import type { ExtensionPairingServiceInterface } from "../types";
+
+const RESPONSE_TIMEOUT_MS = 10_000;
+
+type Dependencies = {
+  auth: Pick<AuthServiceInterface, "refreshIdToken">;
+  extensionPairing: ExtensionPairingServiceInterface;
+  errorHandling: ExtUIContextType["bgModules"]["errorHandling"];
+};
 
 export class ExtensionPairingPageLogic extends Logic<
-  Record<string, never>,
-  {
-    state: "ready" | "connecting" | "connected" | "error";
-    error: string | null;
-  }
+  Dependencies,
+  { connectState: TaskState; connectError: string | null }
 > {
-  readonly request = (() => {
+  private readonly request = (() => {
     const runtime = getMemexWebRuntimeConfig();
     const search = new URLSearchParams(window.location.search);
     const nonce = search.get("nonce") ?? "";
@@ -16,14 +32,134 @@ export class ExtensionPairingPageLogic extends Logic<
     return { runtime, nonce, instanceId };
   })();
 
-  setPairingState = (value: "ready" | "connecting" | "connected" | "error") => {
-    this.setState({ state: value });
-  };
-  setError = (value: string | null) => {
-    this.setState({ error: value });
-  };
-
-  constructor(deps: Record<string, never>) {
-    super({ deps, initialState: { state: "ready", error: null } });
+  constructor(deps: Dependencies) {
+    super({
+      deps,
+      initialState: { connectState: "pristine", connectError: null },
+    });
   }
+
+  connect = (): Promise<void> =>
+    this.executeTask("connect", () => this.connectEffect());
+
+  /** Rule W: the user connects the extension, so this also finishes after the page closes. */
+  private connectEffect(): Effect.Effect<void, unknown> {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const { runtime, nonce, instanceId } = this.request;
+        if (
+          !runtime ||
+          nonce.length < 32 ||
+          instanceId !== runtime.instanceId
+        ) {
+          return yield* Effect.fail(
+            new Error("This pairing link is invalid or expired"),
+          );
+        }
+        const session = yield* Effect.tryPromise({
+          try: () => this.deps.auth.refreshIdToken(),
+          catch: (error) => error,
+        });
+        const { code } = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.extensionPairing.createCode({
+              publicOrigin: runtime.publicOrigin,
+              extensionId: runtime.extensionId,
+              instanceId,
+              nonce,
+              session,
+            }),
+          catch: (error) => error,
+        });
+        const response = yield* sendPairingRequestToExtension({
+          type: MEMEX_EXTENSION_PAIRING_MESSAGE,
+          instanceId,
+          nonce,
+          code,
+        });
+        if (response?.status !== "success") {
+          return yield* Effect.fail(
+            new Error(
+              response?.message ??
+                "The extension did not accept the pairing request",
+            ),
+          );
+        }
+      }).pipe(
+        Effect.tapError((error) => Effect.sync(() => this.report(error))),
+      ),
+    );
+  }
+
+  private report(error: unknown): void {
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "self-hosting:extension-pairing",
+        errorClass: "yellow",
+      },
+    });
+  }
+}
+
+type ExtensionResponse = { status?: string; message?: string } | null;
+
+function sendPairingRequestToExtension(message: {
+  type: typeof MEMEX_EXTENSION_PAIRING_MESSAGE;
+  instanceId: string;
+  nonce: string;
+  code: string;
+}): Effect.Effect<ExtensionResponse, Error> {
+  return Effect.callback((resume) => {
+    const requestId = crypto.randomUUID();
+    const responseElementId =
+      MEMEX_EXTENSION_PAIRING_RESPONSE_ELEMENT_PREFIX + requestId;
+    const finish = (result: Effect.Effect<ExtensionResponse, Error>) => {
+      window.clearTimeout(timeout);
+      window.removeEventListener(
+        MEMEX_EXTENSION_PAIRING_RESPONSE_EVENT,
+        handleResponse,
+      );
+      document.getElementById(responseElementId)?.remove();
+      resume(result);
+    };
+    const handleResponse = () => {
+      const element = document.getElementById(responseElementId);
+      if (!element) return;
+      try {
+        finish(
+          Effect.succeed(
+            JSON.parse(element.textContent ?? "") as ExtensionResponse,
+          ),
+        );
+      } catch {
+        finish(
+          Effect.fail(new Error("The extension returned an invalid response")),
+        );
+      }
+    };
+    const timeout = window.setTimeout(
+      () =>
+        finish(
+          Effect.fail(
+            new Error(
+              "The Memex extension did not respond. Check that it is installed and enabled.",
+            ),
+          ),
+        ),
+      RESPONSE_TIMEOUT_MS,
+    );
+    window.addEventListener(
+      MEMEX_EXTENSION_PAIRING_RESPONSE_EVENT,
+      handleResponse,
+    );
+    const requestElement = document.createElement("meta");
+    requestElement.id =
+      MEMEX_EXTENSION_PAIRING_REQUEST_ELEMENT_PREFIX + requestId;
+    requestElement.textContent = JSON.stringify(message);
+    document.documentElement.appendChild(requestElement);
+    window.dispatchEvent(new Event(MEMEX_EXTENSION_PAIRING_REQUEST_EVENT));
+    window.setTimeout(() => requestElement.remove(), 0);
+  });
 }

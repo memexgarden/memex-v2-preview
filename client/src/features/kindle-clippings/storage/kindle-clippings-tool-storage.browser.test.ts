@@ -213,3 +213,31 @@ test("a failed read gives null and only a real failure is logged", async () => {
     failedIds: ["last-import", "last-manual-import-started-at"],
   });
 });
+
+test("an aborted write ends the save of the import start and is logged once", async () => {
+  const result = await check(async () => {
+    const { client, logger } = connect();
+    await client.kindle.saveLastManualImportStartedAt(7);
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      request.addEventListener("success", () => this.transaction.abort());
+      return request;
+    };
+    const ended = await Promise.race([
+      client.kindle.saveLastManualImportStartedAt(8).then(() => true),
+      new Promise((resolve) => setTimeout(resolve, 3_000, false)),
+    ]);
+    IDBObjectStore.prototype.put = put;
+    return {
+      ended,
+      logged: logger.entries.map(({ message }) => message),
+      startedAt: await client.kindle.getLastManualImportStartedAt(),
+    };
+  });
+  expect(result).toEqual({
+    ended: true,
+    logged: ["Failed to save Kindle clipping manual import watermark"],
+    startedAt: 7,
+  });
+});

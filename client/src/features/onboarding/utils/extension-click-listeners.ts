@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import {
   createSelectionContextMenus,
@@ -21,13 +22,15 @@ export function listenForExtensionClicks({
   const actionClicked =
     wakeEvents?.actionClicked ?? webExtAPIs.action.onClicked;
   const onActionClicked = (tab: chrome.tabs.Tab) =>
-    openFromExtensionAction({
-      tab,
-      onboardingUrl,
-      auth,
-      webExtAPIs,
-      contentScriptRpcClient,
-    });
+    runBoundaryEffect(
+      openFromExtensionAction({
+        tab,
+        onboardingUrl,
+        auth,
+        webExtAPIs,
+        contentScriptRpcClient,
+      }),
+    );
   actionClicked.addListener(onActionClicked);
 
   createSelectionContextMenus(webExtAPIs.contextMenus);

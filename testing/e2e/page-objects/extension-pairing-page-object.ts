@@ -20,4 +20,17 @@ export class ExtensionPairingPageObject {
       name: "Connect browser extension",
     });
   }
+
+  get connect(): Locator {
+    return this.#screen.getByRole("button", "Connect extension");
+  }
+
+  get connected(): Locator {
+    return this.#screen.getByText(/^Extension connected\./);
+  }
+
+  /** Why the extension did not accept the sign-in. */
+  get error(): Locator {
+    return this.#screen.getByRole("alert");
+  }
 }

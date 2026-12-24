@@ -6,6 +6,9 @@ import type {
   TrackedAnnotation,
 } from "@embedpdf/react-pdf-viewer";
 import type { PdfAnnotationObject } from "@embedpdf/models";
+import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { waitForAbort } from "@/features/core/utils/cache-read";
 import type {
   SelectorEntity,
   TextChunkSelectorEntity,
@@ -30,6 +33,9 @@ import {
   getEmbedPdfActiveDocumentId,
   getEmbedPdfCapability,
 } from "./embedpdf-capabilities";
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 type EmbedPdfAnnotationScroller = {
   getAnnotations(): Array<TrackedAnnotation<PdfAnnotationObject>>;
@@ -99,7 +105,7 @@ export function scrollEmbedPdfToSelector(params: {
  * it as a highlight in the citation's colour and scrolls to it. A chunk has
  * no position in the PDF, only its text and pages.
  */
-async function scrollEmbedPdfToTextChunk(params: {
+function scrollEmbedPdfToTextChunk(params: {
   context: Pick<PdfRendererContext, "bgModules" | "events" | "globalLogic">;
   registryRef: PdfRendererRef<PluginRegistry | null>;
   annotationLoadedDocumentIdsRef: PdfRendererRef<Set<string>>;
@@ -108,19 +114,19 @@ async function scrollEmbedPdfToTextChunk(params: {
   annotation: AnnotationCapability;
   scroll: ScrollCapability;
   documentManager: DocumentManagerCapability | null;
-}): Promise<void> {
+}): Effect.Effect<void> {
   const { context } = params;
-  const engine = params.registryRef.current?.getEngine();
-  const pdfDocument = params.documentManager?.getDocument(params.documentId);
-  if (!engine || !pdfDocument) {
-    return;
-  }
-  const pages = params.selector as {
-    pageStart?: unknown;
-    pageEnd?: unknown;
-  };
-  try {
-    const regions = await locateTextChunkInPdf({
+  return Effect.gen(function* () {
+    const engine = params.registryRef.current?.getEngine();
+    const pdfDocument = params.documentManager?.getDocument(params.documentId);
+    if (!engine || !pdfDocument) {
+      return;
+    }
+    const pages = params.selector as {
+      pageStart?: unknown;
+      pageEnd?: unknown;
+    };
+    const regions = yield* locateTextChunkInPdf({
       engine,
       document: pdfDocument,
       quote: params.selector.quote,
@@ -165,90 +171,116 @@ async function scrollEmbedPdfToTextChunk(params: {
       annotation: params.annotation.forDocument(params.documentId),
       scroll: params.scroll.forDocument(params.documentId),
     });
-  } catch (error) {
-    context.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "pdf-viewer:scroll-to-text-chunk",
-        errorClass: "yellow",
-      },
-    });
-    context.events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message: "Could not open this passage in the PDF",
-    });
-  }
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        const error = Cause.squash(cause);
+        context.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "pdf-viewer:scroll-to-text-chunk",
+            errorClass: "yellow",
+          },
+        });
+        context.events.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message: "Could not open this passage in the PDF",
+        });
+      }),
+    ),
+  );
 }
 
-export async function anchorAndScrollEmbedPdfToSelector(params: {
+/** An older request stops when `signal` aborts, because the reader opened another highlight. */
+export function anchorAndScrollEmbedPdfToSelector(params: {
   context: Pick<PdfRendererContext, "bgModules" | "events" | "globalLogic">;
   registryRef: PdfRendererRef<PluginRegistry | null>;
   annotationLoadedDocumentIdsRef: PdfRendererRef<Set<string>>;
   contentId: string;
+  signal: AbortSignal;
 }): Promise<void> {
-  const { context, registryRef, annotationLoadedDocumentIdsRef } = params;
-  const annotation = getEmbedPdfCapability<AnnotationCapability>(
-    registryRef.current,
-    "annotation",
+  const { signal } = params;
+  return runBoundaryEffect(
+    signal.aborted
+      ? Effect.void
+      : Effect.raceFirst(anchorAndScroll(params), waitForAbort(signal)),
   );
-  const scroll = getEmbedPdfCapability<ScrollCapability>(
-    registryRef.current,
-    "scroll",
-  );
-  const documentManager = getEmbedPdfCapability<DocumentManagerCapability>(
-    registryRef.current,
-    "document-manager",
-  );
-  const documentId = getEmbedPdfActiveDocumentId({
-    documentManager,
-  });
-  if (!annotation || !scroll || !documentId) {
-    return;
-  }
+}
 
-  const selector = context.globalLogic.state.contentEntities[params.contentId];
-  if (selector?.type !== "selector") {
-    return;
-  }
-
-  if (selector.selector_type === "text_chunk") {
-    await scrollEmbedPdfToTextChunk({
-      context,
-      registryRef,
-      annotationLoadedDocumentIdsRef,
-      selector,
-      documentId,
-      annotation,
-      scroll,
+function anchorAndScroll(
+  params: Omit<
+    Parameters<typeof anchorAndScrollEmbedPdfToSelector>[0],
+    "signal"
+  >,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { context, registryRef, annotationLoadedDocumentIdsRef } = params;
+    const annotation = getEmbedPdfCapability<AnnotationCapability>(
+      registryRef.current,
+      "annotation",
+    );
+    const scroll = getEmbedPdfCapability<ScrollCapability>(
+      registryRef.current,
+      "scroll",
+    );
+    const documentManager = getEmbedPdfCapability<DocumentManagerCapability>(
+      registryRef.current,
+      "document-manager",
+    );
+    const documentId = getEmbedPdfActiveDocumentId({
       documentManager,
     });
-    return;
-  }
+    if (!annotation || !scroll || !documentId) {
+      return;
+    }
 
-  const annotationScope = annotation.forDocument(documentId);
-  if (
-    !findEmbedPdfAnnotationForSelector({
-      annotation: annotationScope,
-      selectorId: selector.id,
-    })
-  ) {
-    await renderEmbedPdfSelector({
-      registry: registryRef.current,
-      selector,
-      colorValue: getHighlightColorValue({
-        color: "color" in selector ? selector.color : undefined,
+    const selector =
+      context.globalLogic.state.contentEntities[params.contentId];
+    if (selector?.type !== "selector") {
+      return;
+    }
+
+    if (selector.selector_type === "text_chunk") {
+      yield* scrollEmbedPdfToTextChunk({
         context,
-      }),
-      isAnnotationReady: (activeDocumentId) =>
-        annotationLoadedDocumentIdsRef.current.has(activeDocumentId),
-    });
-  }
+        registryRef,
+        annotationLoadedDocumentIdsRef,
+        selector,
+        documentId,
+        annotation,
+        scroll,
+        documentManager,
+      });
+      return;
+    }
 
-  scrollEmbedPdfToSelector({
-    selector,
-    annotation: annotationScope,
-    scroll: scroll.forDocument(documentId),
+    const annotationScope = annotation.forDocument(documentId);
+    if (
+      !findEmbedPdfAnnotationForSelector({
+        annotation: annotationScope,
+        selectorId: selector.id,
+      })
+    ) {
+      yield* attempt(() =>
+        renderEmbedPdfSelector({
+          registry: registryRef.current,
+          selector,
+          colorValue: getHighlightColorValue({
+            color: "color" in selector ? selector.color : undefined,
+            context,
+          }),
+          isAnnotationReady: (activeDocumentId) =>
+            annotationLoadedDocumentIdsRef.current.has(activeDocumentId),
+        }),
+      );
+    }
+
+    scrollEmbedPdfToSelector({
+      selector,
+      annotation: annotationScope,
+      scroll: scroll.forDocument(documentId),
+    });
   });
 }

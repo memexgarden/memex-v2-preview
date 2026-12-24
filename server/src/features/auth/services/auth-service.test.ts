@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { AuthService } from "./auth-service";
@@ -64,13 +65,13 @@ describe("AuthService", () => {
     });
     const url = "https://images.example.com/ada";
 
-    expect(await service.fetchSignupAvatar(url)).toEqual({
+    expect(await Effect.runPromise(service.fetchSignupAvatar(url))).toEqual({
       bytes: new Uint8Array([1, 2]),
       contentType: "image/jpeg",
     });
-    await expect(service.fetchSignupAvatar(url)).rejects.toThrow(
-      "Unsupported signup avatar content type: text/html",
-    );
+    await expect(
+      Effect.runPromise(service.fetchSignupAvatar(url)),
+    ).rejects.toThrow("Unsupported signup avatar content type: text/html");
     expect(requests.map((request) => request.url)).toEqual([url, url]);
   });
 });

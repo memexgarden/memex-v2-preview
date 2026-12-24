@@ -1,3 +1,6 @@
+import { trackAccount } from "@/features/core/utils/track-account";
+import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   AnnotationCapability,
   DocumentManagerCapability,
@@ -28,7 +31,10 @@ import {
 } from "./embedpdf-annotation-appearance";
 import { getHighlightColorValue } from "./pdf-highlight-colors";
 import { openPdfImageSelectorReference } from "./embedpdf-selector-reference";
-import { reportPdfViewerError } from "./pdf-viewer-error-report";
+import {
+  isLoggedDefect,
+  reportPdfViewerError,
+} from "./pdf-viewer-error-report";
 import { getPdfAnnotationSelectorId } from "./embedpdf-selector-ids";
 
 export function handlePdfViewerEvent(params: {
@@ -92,53 +98,71 @@ export function handlePdfViewerEvent(params: {
     }
 
     pendingPdfImageSelectionsRef.current.delete(event.selectionId);
-    void (async () => {
-      const render = getEmbedPdfCapability<RenderCapability>(
-        registryRef.current,
-        "render",
-      );
-      const selector = await saveEmbedPdfPaintedAnnotationSelector({
-        annotation:
-          event.color != null
-            ? applyEmbedPdfAnnotationAppearancePatch(
-                pendingSelection.annotation,
-                {
-                  color: getHighlightColorValue({
-                    color: event.color,
-                    context,
-                  }),
-                },
-              )
-            : pendingSelection.annotation,
-        render,
-        documentId: pendingSelection.documentId,
-        context,
-        resolvedDocument,
-      });
-      if (!selector) {
-        return;
-      }
+    const isSameAccount = trackAccount(() => context.globalLogic.state);
+    void runBoundaryEffect(
+      Effect.gen(function* () {
+        const render = getEmbedPdfCapability<RenderCapability>(
+          registryRef.current,
+          "render",
+        );
+        const selector = yield* Effect.tryPromise({
+          try: () =>
+            saveEmbedPdfPaintedAnnotationSelector({
+              annotation:
+                event.color != null
+                  ? applyEmbedPdfAnnotationAppearancePatch(
+                      pendingSelection.annotation,
+                      {
+                        color: getHighlightColorValue({
+                          color: event.color,
+                          context,
+                        }),
+                      },
+                    )
+                  : pendingSelection.annotation,
+              render,
+              documentId: pendingSelection.documentId,
+              context,
+              resolvedDocument,
+            }),
+          catch: (error) => error,
+        });
+        if (!selector || !isSameAccount()) {
+          return;
+        }
 
-      await openPdfImageSelectorReference({
-        selector,
-        event,
-        context,
-      });
-      context.events.emitDetached({
-        type: "highlightClicked",
-        contentId: selector.id,
-      });
-    })().catch((error) => {
-      context.services.logger.error("Failed to create PDF image selector", {
-        error,
-      });
-      reportPdfViewerError({
-        context,
-        error,
-        operation: "pdf-viewer:save-image-selector",
-        message: "Failed to save PDF highlight",
-      });
-    });
+        yield* openPdfImageSelectorReference({
+          selector,
+          event,
+          context,
+          isSameAccount,
+        });
+        if (!isSameAccount()) return;
+        context.events.emitDetached({
+          type: "highlightClicked",
+          contentId: selector.id,
+        });
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            const error = Cause.squash(cause);
+            if (!isLoggedDefect(error)) {
+              context.services.logger.error(
+                "Failed to create PDF image selector",
+                { error },
+              );
+            }
+            if (!isSameAccount()) return;
+            reportPdfViewerError({
+              context,
+              error,
+              operation: "pdf-viewer:save-image-selector",
+              message: "Failed to save PDF highlight",
+            });
+          }),
+        ),
+      ),
+    );
     return;
   }
 

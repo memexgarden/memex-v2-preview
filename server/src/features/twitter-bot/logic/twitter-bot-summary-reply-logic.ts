@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { backendLogger } from "../../core/live/backend-logger";
 import { normalizeStructuredVideoSummary } from "@app/common/features/core/utils/content/video-summary-data";
@@ -7,7 +8,12 @@ import type {
   OpenRouterBillingContext,
   OpenRouterServiceInterface,
 } from "~/features/open-router/types";
-import type { BuildSummaryRepliesResult, SummaryReplyInput } from "./types";
+import type {
+  BuildSummaryRepliesResult,
+  SummaryReplyInput,
+  TranslateRepliesInput,
+} from "./types";
+import { chat } from "../utils/bot-effects";
 import type { SummaryReplyDeps } from "../utils/twitter-bot-summary-reply-helpers";
 import {
   buildLegacyTranscriptPrompt,
@@ -31,7 +37,24 @@ const SUMMARY_HEADER =
   "Summary by Memex, the bookmarking tool for humans and agents:";
 const SUMMARY_PARSE_FAILURE_TEXT = "I couldn't format that summary right now.";
 
-async function buildLegacySummaryReplies(params: {
+function translateOrKeepReplies(
+  translateReplies: SummaryReplyDeps["translateReplies"],
+  input: TranslateRepliesInput,
+): Effect.Effect<string[]> {
+  return translateReplies(input).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        backendLogger.warn(
+          "Posting the X bot summary without its translation",
+          { outputLanguage: input.outputLanguage, error },
+        );
+        return input.replies;
+      }),
+    ),
+  );
+}
+
+function buildLegacySummaryReplies(params: {
   translateReplies: SummaryReplyDeps["translateReplies"];
   groups: TwitterVideoTranscriptGroup[];
   openRouter: OpenRouterServiceInterface;
@@ -42,7 +65,7 @@ async function buildLegacySummaryReplies(params: {
   sourceTweetContext: string;
   outputLanguage: string;
   sourceLanguage: string;
-}): Promise<string[]> {
+}): Effect.Effect<string[], unknown> {
   const summaryHeaderInstruction = `Do not repeat the heading ${JSON.stringify(
     params.summaryHeader,
   )}; it will be added separately.`;
@@ -76,47 +99,40 @@ Return ONLY a valid JSON document.
     },
   ];
 
-  let summaryText = (
-    await params.openRouter.chat({
+  const requestSummary = chat(
+    params.openRouter,
+    {
       model: createOpenRouterChatModelConfig(SUMMARY_MODEL),
       reasoning: false,
       messages: summaryMessages,
       billingContext: params.billingContext,
-    })
-  ).content.trim();
-  if (!parseSummaryDocument(summaryText)) {
-    summaryText = (
-      await params.openRouter.chat({
-        model: createOpenRouterChatModelConfig(SUMMARY_MODEL),
-        reasoning: false,
-        messages: summaryMessages,
-        billingContext: params.billingContext,
-      })
-    ).content.trim();
-  }
+    },
+    parseSummaryDocument,
+  );
 
-  const parsedSummaryDocument = parseSummaryDocument(summaryText);
-  const renderedSummary = parsedSummaryDocument
-    ? renderLegacySummaryDocument(parsedSummaryDocument)
-    : SUMMARY_PARSE_FAILURE_TEXT;
-  const replies = buildRenderedReplies({
-    renderedSummary,
-    footer: params.footer,
-    maxLength: params.maxLength,
-    summaryHeader: params.summaryHeader,
-  });
+  return Effect.gen(function* () {
+    const summary = (yield* requestSummary) ?? (yield* requestSummary);
+    const replies = buildRenderedReplies({
+      renderedSummary: summary
+        ? renderLegacySummaryDocument(summary)
+        : SUMMARY_PARSE_FAILURE_TEXT,
+      footer: params.footer,
+      maxLength: params.maxLength,
+      summaryHeader: params.summaryHeader,
+    });
 
-  return params.translateReplies({
-    replies,
-    outputLanguage: params.outputLanguage,
-    sourceLanguage: params.sourceLanguage,
-    billingContext: params.billingContext,
+    return yield* translateOrKeepReplies(params.translateReplies, {
+      replies,
+      outputLanguage: params.outputLanguage,
+      sourceLanguage: params.sourceLanguage,
+      billingContext: params.billingContext,
+    });
   });
 }
 
-async function buildSummaryReplies(
+function buildSummaryReplies(
   params: SummaryReplyInput & SummaryReplyDeps,
-): Promise<BuildSummaryRepliesResult> {
+): Effect.Effect<BuildSummaryRepliesResult, unknown> {
   const maxLength = params.maxLength ?? DEFAULT_MAX_REPLY_LENGTH;
   const trimmedSummaryHeader = params.summaryHeader?.trim();
   const summaryHeader =
@@ -133,17 +149,17 @@ async function buildSummaryReplies(
     sourceTweetText: params.sourceTweetText,
   });
 
-  let summaryData = params.existingSummaryData
+  const existingSummaryData = params.existingSummaryData
     ? normalizeStructuredVideoSummary(
         params.existingSummaryData,
         sourceLanguage,
       )
     : null;
-  let generatedSummaryData = false;
 
-  if (!summaryData) {
-    try {
-      summaryData = await generateStructuredVideoSummary({
+  return Effect.gen(function* () {
+    const summaryData =
+      existingSummaryData ??
+      (yield* generateStructuredVideoSummary({
         logTiming: params.logTiming,
         groups: params.groups,
         openRouter: params.openRouter,
@@ -151,47 +167,52 @@ async function buildSummaryReplies(
         sourceTweetText: params.sourceTweetText,
         sourceLanguage,
         billingContext: params.billingContext,
-      });
-      generatedSummaryData = true;
-    } catch {
-      const replies = await buildLegacySummaryReplies({
-        translateReplies: params.translateReplies,
-        groups: params.groups,
-        openRouter: params.openRouter,
-        footer: params.footer,
-        maxLength,
-        summaryHeader,
-        sourceTweetContext,
-        outputLanguage,
-        sourceLanguage,
-        billingContext: params.billingContext,
-      });
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            backendLogger.warn(
+              "Writing the short X bot summary because the structured summary failed",
+              { error },
+            );
+            return null;
+          }),
+        ),
+      ));
 
+    if (!summaryData) {
       return {
-        replies,
+        replies: yield* buildLegacySummaryReplies({
+          translateReplies: params.translateReplies,
+          groups: params.groups,
+          openRouter: params.openRouter,
+          footer: params.footer,
+          maxLength,
+          summaryHeader,
+          sourceTweetContext,
+          outputLanguage,
+          sourceLanguage,
+          billingContext: params.billingContext,
+        }),
         generatedSummaryData: false,
       };
     }
-  }
 
-  const replies = buildRenderedReplies({
-    renderedSummary: renderStructuredSummaryDocument(summaryData),
-    footer: params.footer,
-    maxLength,
-    summaryHeader,
+    return {
+      replies: yield* translateOrKeepReplies(params.translateReplies, {
+        replies: buildRenderedReplies({
+          renderedSummary: renderStructuredSummaryDocument(summaryData),
+          footer: params.footer,
+          maxLength,
+          summaryHeader,
+        }),
+        outputLanguage,
+        sourceLanguage: summaryData.source_language,
+        billingContext: params.billingContext,
+      }),
+      summaryData,
+      generatedSummaryData: !existingSummaryData,
+    };
   });
-  const translatedReplies = await params.translateReplies({
-    replies,
-    outputLanguage,
-    sourceLanguage: summaryData.source_language,
-    billingContext: params.billingContext,
-  });
-
-  return {
-    replies: translatedReplies,
-    summaryData,
-    generatedSummaryData,
-  };
 }
 
 type TwitterBotSummaryReplyLogicDeps = Omit<SummaryReplyDeps, "logTiming"> & {
@@ -206,7 +227,9 @@ export class TwitterBotSummaryReplyLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  execute(params: SummaryReplyInput): Promise<BuildSummaryRepliesResult> {
+  execute(
+    params: SummaryReplyInput,
+  ): Effect.Effect<BuildSummaryRepliesResult, unknown> {
     return buildSummaryReplies({
       ...params,
       ...this.deps,

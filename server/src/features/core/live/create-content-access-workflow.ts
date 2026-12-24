@@ -103,9 +103,10 @@ export function createContentAccessWorkflow({
     getPdfSearchSnippets: (input) => getPdfSearchSnippetsLogic.execute(input),
     getPdfViewerSource: (params) => pdfViewerSource.execute(params),
     patchContentEntityMetadata: (params) =>
-      patchContentEntityMetadata.execute(params),
+      runBoundaryEffect(patchContentEntityMetadata.execute(params)),
     preparePdfSourceUpload: (params) => preparePdfSourceUpload.execute(params),
     saveUserLibraryEntry: (params) => saveUserLibraryEntry.execute(params),
-    setAnnotationPrivate: (params) => setAnnotationPrivate.execute(params),
+    setAnnotationPrivate: (params) =>
+      runBoundaryEffect(setAnnotationPrivate.execute(params)),
   };
 }

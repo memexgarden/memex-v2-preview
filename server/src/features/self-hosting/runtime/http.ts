@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Effect } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 export class RequestBodyError extends Error {
   constructor(
@@ -81,6 +83,28 @@ export async function readJsonBody(
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     throw new RequestBodyError("Request body must be valid JSON", 400);
+  }
+}
+
+/**
+ * Runs the work of one request. It stops, and rejects with
+ * `RequestCancelledError`, when the client leaves before the answer is sent.
+ */
+export async function runUntilDisconnect<A>(
+  response: ServerResponse,
+  work: Effect.Effect<A, unknown>,
+): Promise<A> {
+  const disconnected = new AbortController();
+  const onResponseClose = () => {
+    if (!response.writableFinished) disconnected.abort();
+  };
+  response.once("close", onResponseClose);
+  // The client can leave while the server loads the code of the route.
+  if (response.destroyed) onResponseClose();
+  try {
+    return await runBoundaryEffect(work, { signal: disconnected.signal });
+  } finally {
+    response.off("close", onResponseClose);
   }
 }
 

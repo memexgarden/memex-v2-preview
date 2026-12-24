@@ -116,6 +116,7 @@ export class MarketingPricingLogic extends Logic<
     background: boolean,
   ): Effect.Effect<(() => void) | null> {
     return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
       const current = this.supportChat;
       if (current?.kind === "ready") return current.toggle;
       if (current?.kind === "pending") {
@@ -128,22 +129,20 @@ export class MarketingPricingLogic extends Logic<
         Effect.sync(() => {
           if (this.supportChat !== pending) return;
           this.supportChat =
-            value && !this.signal.aborted
-              ? { kind: "ready", toggle: value }
-              : null;
+            value && !signal.aborted ? { kind: "ready", toggle: value } : null;
         }).pipe(Effect.andThen(Deferred.succeed(deferred, value)));
       return yield* Effect.tryPromise({
         try: (requestSignal) =>
           this.deps.supportChat.prepare(
             this.deps.services.logger,
-            combineSignals(this.signal, requestSignal),
+            combineSignals(signal, requestSignal),
             background,
           ),
         catch: (error) => error,
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
-            if (!this.signal.aborted) {
+            if (!signal.aborted) {
               this.deps.errorHandling?.captureError(error, {
                 context: "Prepare landing page support chat",
                 errorClass: "red",
@@ -263,6 +262,7 @@ export class MarketingPricingLogic extends Logic<
 
   private openSupportChatEffect(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
       if (!this.currentInputs.preloadSupportChat) {
         yield* Effect.tryPromise({
           try: () => this.deps.supportChat.toggle(this.deps.services.logger),
@@ -270,7 +270,7 @@ export class MarketingPricingLogic extends Logic<
         }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {
-              if (this.signal.aborted) return;
+              if (signal.aborted) return;
               this.deps.errorHandling?.captureError(error, {
                 context: "Open support chat",
                 errorClass: "red",
@@ -284,7 +284,7 @@ export class MarketingPricingLogic extends Logic<
         return;
       }
       const toggle = yield* this.prepareChatEffect(false);
-      if (this.signal.aborted) return;
+      if (signal.aborted) return;
       if (toggle) toggle();
       else this.deps.supportChat.notifyUnavailable();
     });

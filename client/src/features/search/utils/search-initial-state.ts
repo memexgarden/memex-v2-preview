@@ -137,6 +137,7 @@ export function createInitialSearchState(
       ? "running"
       : (initialScopedState?.loadState ?? "pristine"),
     errorMessage: null,
+    goodMatchResultIds: undefined,
     searchQualityWarning: undefined,
     searchPaginationWarning: undefined,
     initLoadState: "pristine",
@@ -198,6 +199,7 @@ export function createInitialSearchState(
     isShareModalOpen: false,
     isExternalAgentConnectionGateOpen: false,
     externalAgentConnectionGateProvider: null,
+    isOpenRouterOfferedInAgentSetup: false,
     isExternalAgentConnectionGateSubscriptionConnected: false,
     shareCreationState: "pristine",
     shareUrl: undefined,

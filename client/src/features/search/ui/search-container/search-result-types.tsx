@@ -20,7 +20,15 @@ export type SearchResultsPromoItem = {
   listItemType: "twitter-install-promo" | "claim-twitter-account";
   renderKey: "twitter-install-promo" | "claim-twitter-account";
 };
-export type SearchResultsListItem = SearchResultEntity | SearchResultsPromoItem;
+/** One of the items that a section title takes: the grid needs one per lane. */
+export type SearchResultsSectionTitleItem = {
+  listItemType: "section-title";
+  section: "good" | "related";
+  laneItem: number;
+  renderKey: string;
+};
+export type SearchResultsListItem =
+  SearchResultEntity | SearchResultsPromoItem | SearchResultsSectionTitleItem;
 export type SelectedSearchResultEntity = SearchResultEntity & {
   selectedResultContentId?: string;
 };

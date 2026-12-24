@@ -59,14 +59,10 @@ export function createProviderVerification(
           if (attempt.expires <= Date.now()) attempts.delete(id);
         }
         const { provider, clientId, clientSecret } = parsed.data;
-        const result = yield* Effect.tryPromise({
-          try: () =>
-            authAdmin.startProviderVerification({
-              provider,
-              clientId,
-              clientSecret,
-            }),
-          catch: (error) => error,
+        const result = yield* authAdmin.startProviderVerification({
+          provider,
+          clientId,
+          clientSecret,
         });
         attempts.set(result.id, {
           provider,

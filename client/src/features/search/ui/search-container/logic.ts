@@ -171,6 +171,8 @@ export class SearchLogic extends Logic<
   closeExternalAgentConnectionGate =
     this.parts.agent.closeExternalAgentConnectionGate;
   resumeExternalAgentRequest = this.parts.agent.resumeExternalAgentRequest;
+  continueRequestWithOpenRouter =
+    this.parts.agent.continueRequestWithOpenRouter;
   addSelectedToAi() {
     return this.parts.agent.addSelectedToAi();
   }

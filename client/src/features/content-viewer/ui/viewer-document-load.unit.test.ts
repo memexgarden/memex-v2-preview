@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
@@ -188,6 +189,16 @@ describe("loading the document of the viewer", () => {
       expect.objectContaining({ sourceUrl: REMOTE_PDF.url, bytes: PDF_BYTES }),
     ]);
     expect(page.reports).toEqual([]);
+  }, 30_000);
+
+  it("shows a remote PDF when the browser cannot keep its file", async () => {
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
+    await page.files.refuseWrites();
+    await page.logic.initialize();
+    await page.whenLoaded();
+
+    expect(page.logic.state.loadState).toBe("success");
+    expect(await page.files.rows()).toEqual([]);
   });
 
   it("ends the content read when the viewer closes", async () => {
@@ -244,7 +255,9 @@ describe("loading the document of the viewer", () => {
           ? vi
               .spyOn(page.files.storage, "getFile")
               .mockImplementation((keys) =>
-                held.promise.then(() => getFile(keys)),
+                Effect.promise(() => held.promise).pipe(
+                  Effect.andThen(getFile(keys)),
+                ),
               )
           : vi
               .spyOn(file, "arrayBuffer")
