@@ -80,6 +80,13 @@ async function openApp() {
       return models;
     },
     connectionIds,
+    /** The provider runtime removes the connection of the first account. */
+    removeAiProvider: () => {
+      const { aiRuntime } = services;
+      if (!aiRuntime) throw new Error("Expected the AI runtime service");
+      aiRuntime.deleteConnection = async () => undefined;
+      return bgModules.aiExecutions.deleteConnection("first-connection");
+    },
     showSecond: () => globalLogic.acceptAuthenticatedUser(app.secondUser),
     signInSecond: async () => {
       await switchSession();
@@ -262,6 +269,20 @@ it("does not show the AI connections of an account to the next account", async (
   await app.signInSecond();
 
   expect(app.connectionIds()).toEqual([]);
+}, 30000);
+
+it("reports a failed settings refresh after the removal of an AI connection", async () => {
+  const app = await openApp();
+  await app.connectAiProvider();
+  const answer = app.holdNext("memex_get_current_user_settings");
+
+  await app.removeAiProvider();
+  await answer.reached;
+  answer.fail(new Error("offline"));
+
+  await expect
+    .poll(() => app.failures)
+    .toEqual(["refresh-user-settings-ai-provider-connections"]);
 }, 30000);
 
 it("does not report the failed settings refresh of an earlier account", async () => {
