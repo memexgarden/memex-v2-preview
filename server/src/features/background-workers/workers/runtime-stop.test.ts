@@ -50,7 +50,7 @@ function watchProcess() {
         return !before.has((original ?? listener) as NodeJS.SignalsListener);
       });
       expect(listeners).toHaveLength(1);
-      (listeners[0] as NodeJS.SignalsListener)(signal, 15);
+      (listeners[0] as NodeJS.SignalsListener)(signal);
     },
     waitForListeners: () =>
       vi.waitFor(() => expect(added("SIGTERM")).toHaveLength(1)),
@@ -302,9 +302,8 @@ describe("background workers stop", () => {
     }
     expect(poolClosed).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(
-      "ERROR",
       "[background-workers] runtime stop reached its time limit",
-      { runners: ["alpha"], runs: ["alpha"], requests: [] },
+      { runners: ["alpha"], runs: ["alpha"], openRequestCount: 0 },
     );
   });
 

@@ -17,21 +17,21 @@ export function startInstanceSchedules(deps: {
   logger: Pick<LoggerServiceInterface, "error">;
 }): { stop(): void } {
   const lifetime = new AbortController();
-  const logged = (check: Effect.Effect<void, unknown>, message: string) =>
-    check.pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => deps.logger.error(message, { error })),
+  const updates = deps.checkForUpdate.pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        deps.logger.error("Automatic Memex update check failed", { error }),
       ),
-      Effect.uninterruptible,
-    );
-  const updates = logged(
-    deps.checkForUpdate,
-    "Automatic Memex update check failed",
-  ).pipe(
+    ),
+    Effect.uninterruptible,
     Effect.repeat(Schedule.fixed(UPDATE_CHECK_INTERVAL)),
     Effect.delay(UPDATE_CHECK_DELAY),
   );
-  const backups = logged(deps.runDueBackup, "Backup check failed").pipe(
+  const backups = deps.runDueBackup.pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => deps.logger.error("Backup check failed", { error })),
+    ),
+    Effect.uninterruptible,
     Effect.repeat(Schedule.fixed(BACKUP_CHECK_INTERVAL)),
     Effect.delay(BACKUP_CHECK_INTERVAL),
   );

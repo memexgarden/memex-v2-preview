@@ -134,7 +134,7 @@ export async function startBackgroundWorkersRuntime(
   }> = [];
   const startedRunnersByName = new Map<string, BackgroundWorkerRunner>();
   const activeRuns = new Map<Promise<unknown>, string>();
-  const openRequests = new Map<Promise<void>, string>();
+  const openRequests = new Set<Promise<void>>();
   const stoppingRunners = new Set<string>();
   const runnersWithPendingWork = new Set<string>();
   let stopping = false;
@@ -362,7 +362,7 @@ export async function startBackgroundWorkersRuntime(
     const answered = answerRequest(request, response).finally(() => {
       openRequests.delete(answered);
     });
-    openRequests.set(answered, (request.url ?? "/").split("?")[0]);
+    openRequests.add(answered);
   });
 
   const stopRunner = ({ name, runner }: (typeof startedRunners)[number]) =>
@@ -399,11 +399,7 @@ export async function startBackgroundWorkersRuntime(
         discard: true,
       });
       yield* Effect.promise(() =>
-        Promise.allSettled([
-          startup,
-          ...activeRuns.keys(),
-          ...openRequests.keys(),
-        ]),
+        Promise.allSettled([startup, ...activeRuns.keys(), ...openRequests]),
       );
       yield* Effect.promise(closeDirectSearchPgPool);
       // The next process may recover what is left from here on.
@@ -416,12 +412,14 @@ export async function startBackgroundWorkersRuntime(
         // recovers the items that are not done.
         orElse: () =>
           Effect.sync(() => {
-            backendLogger.error(
+            // The logger drops these fields. Runner names hold no user data,
+            // but the path of a request can.
+            console.error(
               "[background-workers] runtime stop reached its time limit",
               {
                 runners: [...stoppingRunners],
                 runs: [...activeRuns.values()],
-                requests: [...openRequests.values()],
+                openRequestCount: openRequests.size,
               },
             );
           }),
