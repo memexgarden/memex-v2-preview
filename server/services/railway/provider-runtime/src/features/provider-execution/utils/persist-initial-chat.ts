@@ -44,3 +44,25 @@ export function persistInitialChatOnce(
   });
   return Effect.cached(save).pipe(Effect.map(Effect.uninterruptible));
 }
+
+/** Ends an execution that was not accepted, because its message is not saved. */
+export function failUnsavedExecution(
+  storage: Pick<AiRuntimeStorageInterface, "updateExecution">,
+  execution: AiExecution,
+  error: unknown,
+): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: () =>
+      storage.updateExecution({
+        userId: execution.userId,
+        executionId: execution.id,
+        status: "failed",
+        error: {
+          code: "internal_error",
+          message: error instanceof Error ? error.message : String(error),
+          retryable: false,
+        },
+      }),
+    catch: (updateError) => updateError,
+  });
+}

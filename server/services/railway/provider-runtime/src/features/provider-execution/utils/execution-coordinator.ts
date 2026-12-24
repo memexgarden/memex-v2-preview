@@ -29,7 +29,10 @@ import {
 } from "./execution-admission";
 import { ExecutionCapacity } from "./execution-capacity";
 import { ConnectionRevokedError } from "./execution-failure";
-import { persistInitialChatOnce } from "./persist-initial-chat";
+import {
+  failUnsavedExecution,
+  persistInitialChatOnce,
+} from "./persist-initial-chat";
 import type { ChatIndexingServiceInterface } from "../services/types";
 import {
   ExecutionScopeRegistry,
@@ -149,10 +152,12 @@ export class ExecutionCoordinator {
         }
         let releaseCapacity: () => void = () => undefined;
         try {
-          return await this.createAdmitted(userId, request, connection, () => {
-            releaseCapacity = this.capacity.acquire(userId, taskKind);
-            return releaseCapacity;
-          });
+          return await runRuntimeEffect(
+            this.createAdmitted(userId, request, connection, () => {
+              releaseCapacity = this.capacity.acquire(userId, taskKind);
+              return releaseCapacity;
+            }),
+          );
         } catch (error) {
           releaseCapacity();
           throw error;
@@ -185,12 +190,49 @@ export class ExecutionCoordinator {
     }
   }
 
-  private async createAdmitted(
+  private createAdmitted(
     userId: string,
     request: AiExecutionRequest,
     connection: AiRuntimeConnection,
     acquireCapacity: () => () => void,
-  ): Promise<AiExecution> {
+  ): Effect.Effect<AiExecution, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const admitted = yield* Effect.tryPromise({
+        try: () => this.admit(userId, request, connection, acquireCapacity),
+        catch: (error) => error,
+      });
+      if ("existing" in admitted) return admitted.existing;
+      const { execution, session, previousRun, releaseCapacity } = admitted;
+      const persistInitialChat = yield* persistInitialChatOnce(
+        { storage: this.storage, chatIndexing: this.chatIndexing },
+        { execution, session, previousRun },
+      );
+      if (!request.conversationRestart) {
+        // Acceptance guarantees the message ID is durable, even when a
+        // user retries before the provider finishes its answer.
+        yield* persistInitialChat.pipe(
+          Effect.tapError((error) =>
+            failUnsavedExecution(this.storage, execution, error),
+          ),
+        );
+      }
+      this.scopes.admit({
+        execution,
+        session,
+        releaseCapacity,
+        runEffect: (admission) => this.runEffect(admission, persistInitialChat),
+      });
+      this.watchConnections();
+      return execution;
+    });
+  }
+
+  private async admit(
+    userId: string,
+    request: AiExecutionRequest,
+    connection: AiRuntimeConnection,
+    acquireCapacity: () => () => void,
+  ) {
     const executionRequest: AiExecutionRequest = {
       ...request,
       sourceEffectsProtocolVersion:
@@ -216,12 +258,12 @@ export class ExecutionCoordinator {
       acquireCapacity,
     };
     const restart = executionRequest.conversationRestart;
-    const admitted = restart
-      ? await admitConversationRestart(
+    return restart
+      ? admitConversationRestart(
           { ...control, storage: this.storage, stateHomes: this.stateHomes },
           { userId, connection, request: executionRequest, restart },
         )
-      : await admitExecution(
+      : admitExecution(
           {
             ...control,
             storage: this.storage,
@@ -229,41 +271,6 @@ export class ExecutionCoordinator {
           },
           { userId, connection, request: executionRequest },
         );
-    if ("existing" in admitted) return admitted.existing;
-    const { execution, session, previousRun, releaseCapacity } = admitted;
-    const persistInitialChat = await runRuntimeEffect(
-      persistInitialChatOnce(
-        { storage: this.storage, chatIndexing: this.chatIndexing },
-        { execution, session, previousRun },
-      ),
-    );
-    if (!executionRequest.conversationRestart) {
-      try {
-        // Acceptance guarantees the message ID is durable, even when a
-        // user retries before the provider finishes its answer.
-        await runRuntimeEffect(persistInitialChat);
-      } catch (error) {
-        await this.storage.updateExecution({
-          userId,
-          executionId: execution.id,
-          status: "failed",
-          error: {
-            code: "internal_error",
-            message: error instanceof Error ? error.message : String(error),
-            retryable: false,
-          },
-        });
-        throw error;
-      }
-    }
-    this.scopes.admit({
-      execution,
-      session,
-      releaseCapacity,
-      runEffect: (admission) => this.runEffect(admission, persistInitialChat),
-    });
-    this.watchConnections();
-    return execution;
   }
 
   shutdown(): Effect.Effect<void> {
