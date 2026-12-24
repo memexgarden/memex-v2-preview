@@ -476,7 +476,8 @@ export class LinkedInPostEnrichmentLogic extends Logic<
         background: () =>
           Effect.all(
             [
-              this.ensureLinkedInProfileSaved(request, metadata),
+              // A failed profile save does not stop the avatar.
+              Effect.exit(this.ensureLinkedInProfileSaved(request, metadata)),
               this.enrichLinkedInAuthorAvatar({
                 userId: request.userId,
                 metadata,
@@ -485,10 +486,12 @@ export class LinkedInPostEnrichmentLogic extends Logic<
             ],
             { concurrency: "unbounded" },
           ).pipe(
-            Effect.map(([profileUpdated, avatarUpdated]) => ({
-              ...output,
-              updated: updated || profileUpdated || avatarUpdated,
-            })),
+            Effect.flatMap(([profileSave, avatarUpdated]) =>
+              Effect.map(profileSave, (profileUpdated) => ({
+                ...output,
+                updated: updated || profileUpdated || avatarUpdated,
+              })),
+            ),
           ),
       };
     });
