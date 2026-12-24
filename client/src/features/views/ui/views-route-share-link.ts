@@ -1,7 +1,10 @@
+import { Effect, Result } from "effect";
 import type {
   ViewListItem,
   ViewSharingLinkListItem,
 } from "@app/common/features/views/types";
+import { trackAccount } from "@/features/core/utils/track-account";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import {
   buildViewInviteUrl,
@@ -27,36 +30,38 @@ function getCurrentUserSharingDisplayName(
   return cachedPublicProfile?.name?.trim() || null;
 }
 
-async function loadCurrentUserSharingDisplayName(
+function loadCurrentUserSharingDisplayName(
   core: GlobalReaderCore,
-  signal: AbortSignal,
-): Promise<string | null> {
-  const existingDisplayName = getCurrentUserSharingDisplayName(core);
-  if (existingDisplayName) {
-    return existingDisplayName;
-  }
+): Effect.Effect<string | null, unknown> {
+  return Effect.gen(function* () {
+    const existingDisplayName = getCurrentUserSharingDisplayName(core);
+    if (existingDisplayName) {
+      return existingDisplayName;
+    }
 
-  const { globalReader, bgModules } = core.deps;
-  const userId = globalReader.state.user?.id?.trim();
-  if (!userId) {
-    return null;
-  }
+    const { globalReader, bgModules } = core.deps;
+    const userId = globalReader.state.user?.id?.trim();
+    if (!userId) {
+      return null;
+    }
 
-  const hydrate = globalReader.hydrateCurrentUserPublicProfile;
-  const publicProfile =
-    typeof hydrate === "function"
-      ? await hydrate()
-      : await bgModules.userProfile?.fetchCurrentPublicProfile?.();
-  if (signal.aborted) return null;
-  if (publicProfile) {
-    globalReader.cachePublicUserProfile?.(publicProfile);
-  }
+    const hydrate = globalReader.hydrateCurrentUserPublicProfile;
+    const publicProfile = yield* cacheRead(async () =>
+      typeof hydrate === "function"
+        ? hydrate()
+        : bgModules.userProfile?.fetchCurrentPublicProfile?.(),
+    );
+    if (globalReader.state.user?.id?.trim() !== userId) return null;
+    if (publicProfile) {
+      globalReader.cachePublicUserProfile?.(publicProfile);
+    }
 
-  return (
-    getCurrentUserSharingDisplayName(core) ||
-    publicProfile?.name?.trim() ||
-    null
-  );
+    return (
+      getCurrentUserSharingDisplayName(core) ||
+      publicProfile?.name?.trim() ||
+      null
+    );
+  });
 }
 
 function syncSharedViewLinkToLists(
@@ -125,34 +130,48 @@ type ShareLinkCore = Pick<
 
 /**
  * Creates a share link of the shared View, adds it to the lists and copies
- * it. A failure after the share modal closed shows as an error message.
+ * it. A failure after the share modal closed shows as an error message. The
+ * next account gets neither the link nor the message.
  */
 export async function createViewShareLink(core: ShareLinkCore): Promise<void> {
-  const userId = core.deps.globalReader.state.user?.id;
   const view = core.getSharingView();
   if (!view) {
     return;
   }
 
-  const signal = core.getSignal();
-  const generation = core.getShareModalGeneration();
-  const isCurrentModal = () =>
-    !signal.aborted && generation === core.getShareModalGeneration();
   core.setState({
     sharingIdentityError: null,
     deleteSharedViewLinkError: null,
   });
-  await core.executeTask("shareCreation", async () => {
-    try {
-      const result = await core.deps.bgModules.search.shareView({
-        viewId: view.id,
-        accessMode: core.getState().shareAccessMode,
-        title: view.title,
-        description: view.description,
-      });
+  await core.executeTask("shareCreation", () => shareView(core, view));
+}
+
+function shareView(
+  core: ShareLinkCore,
+  view: ViewListItem,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { bgModules, events, globalReader, services } = core.deps;
+    const signal = core.getSignal();
+    const generation = core.getShareModalGeneration();
+    const isSameAccount = trackAccount(() => globalReader.state);
+    const isCurrentModal = () =>
+      !signal.aborted && generation === core.getShareModalGeneration();
+    yield* Effect.gen(function* () {
+      const result = yield* cacheRead(() =>
+        bgModules.search.shareView({
+          viewId: view.id,
+          accessMode: core.getState().shareAccessMode,
+          title: view.title,
+          description: view.description,
+        }),
+      );
       if (!result.publicToken) {
-        throw new Error("Shared view did not return a public token");
+        return yield* Effect.fail(
+          new Error("Shared view did not return a public token"),
+        );
       }
+      if (!isSameAccount()) return;
       const link: ViewSharingLinkListItem = {
         sharedResourceId: result.sharedResourceId,
         accessMode: result.accessMode,
@@ -161,46 +180,43 @@ export async function createViewShareLink(core: ShareLinkCore): Promise<void> {
         grants: [],
       };
       const shareUrl = buildViewInviteUrl(result.publicToken, view);
-      if (core.deps.globalReader.state.user?.id === userId) {
-        syncSharedViewLinkToLists(core, {
-          viewId: view.id,
-          link,
-          signal,
-        });
-      }
-      const didCopy = await copyTextToClipboard(
-        core.deps.services.clipboard,
-        shareUrl,
-      )
-        .then(() => true)
-        .catch(() => false);
-      if (!isCurrentModal()) return;
+      syncSharedViewLinkToLists(core, { viewId: view.id, link, signal });
+      const copied = yield* cacheRead(() =>
+        copyTextToClipboard(services.clipboard, shareUrl),
+      ).pipe(Effect.result);
+      if (!isCurrentModal() || !isSameAccount()) return;
 
       core.setState({ shareUrl });
-      if (didCopy) {
+      if (Result.isSuccess(copied)) {
         core.markSharedViewLinkCopied("created-link");
       }
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's share link creation is reported also after the views page closes.
-      core.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "views:create-share-link",
-          errorClass: "red",
-        },
-      });
-      if (isCurrentModal()) {
-        throw new Error(normalizeErrorMessage(error));
-      }
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user sees the failure of the share link creation also after the share modal or the views page closed.
-      core.deps.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: `Could not create the View link: ${normalizeErrorMessage(error)}`,
-      });
-    }
-  });
+    }).pipe(
+      // A thrown error is a failed share too.
+      Effect.catchDefect((error) => Effect.fail(error)),
+      Effect.catch((error) =>
+        Effect.suspend(() => {
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "views:create-share-link",
+              errorClass: "red",
+            },
+          });
+          if (!isSameAccount()) return Effect.void;
+          if (isCurrentModal()) {
+            return Effect.fail(new Error(normalizeErrorMessage(error)));
+          }
+          events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: `Could not create the View link: ${normalizeErrorMessage(error)}`,
+          });
+          return Effect.void;
+        }),
+      ),
+    );
+  }).pipe(Effect.uninterruptible);
 }
 
 /**
@@ -210,20 +226,29 @@ export async function createViewShareLink(core: ShareLinkCore): Promise<void> {
 export async function createViewShareLinkWithDisplayNameGate(
   core: ShareLinkCore,
 ): Promise<void> {
+  const { globalReader } = core.deps;
   const hasDisplayName =
-    core.deps.globalReader.state.user == null ||
+    globalReader.state.user == null ||
     getCurrentUserSharingDisplayName(core) != null;
-  if (!hasDisplayName) {
-    core.setState({
-      shareCreationError: null,
-      deleteSharedViewLinkError: null,
-    });
-    const signal = core.getSignal();
-    await core.executeTask("sharingIdentity", async () => {
-      const displayName = await loadCurrentUserSharingDisplayName(core, signal);
-      if (signal.aborted) return;
+  if (hasDisplayName) {
+    await createViewShareLink(core);
+    return;
+  }
+
+  core.setState({
+    shareCreationError: null,
+    deleteSharedViewLinkError: null,
+  });
+  await core.executeTask("sharingIdentity", () =>
+    Effect.gen(function* () {
+      const isSameAccount = trackAccount(() => globalReader.state);
+      const generation = core.getShareModalGeneration();
+      const displayName = yield* loadCurrentUserSharingDisplayName(core);
+      // The name belongs to the account and the View that asked for a link.
+      if (!isSameAccount() || generation !== core.getShareModalGeneration())
+        return;
       if (displayName) {
-        await createViewShareLink(core);
+        yield* cacheRead(() => createViewShareLink(core));
         return;
       }
 
@@ -232,9 +257,6 @@ export async function createViewShareLinkWithDisplayNameGate(
         shareCreationState: "pristine",
         shareCreationError: null,
       });
-    });
-    return;
-  }
-
-  await createViewShareLink(core);
+    }),
+  );
 }
