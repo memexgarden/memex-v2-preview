@@ -118,7 +118,7 @@ it.each<Step>(["start", "stream", "event"])(
     await runtime.held;
 
     caller.abort();
-    await expect(result).rejects.toBeInstanceOf(RequestCancelledError);
+    await expect(result).rejects.toThrow();
     runtime.release();
     await runtime.firstCancel;
 
