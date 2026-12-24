@@ -91,6 +91,7 @@ export async function performStreamWithSession(
   request: AIChatStreamRequest,
   pendingMessages?: ChatMessageEntity[],
 ) {
+  const signal = ctx.getSignal();
   const isCurrentRequest = () => isActiveStreamSession(ctx, session);
   const currentMessages = [...(pendingMessages ?? ctx.getState().messages)];
   const streamingMessageIndex = currentMessages.length - 2;
@@ -412,10 +413,7 @@ export async function performStreamWithSession(
       if (!isCurrentRequest()) return;
       throw err;
     }
-    if (
-      (!isCurrentRequest() && !canFinalizeStoppedView) ||
-      ctx.getSignal().aborted
-    )
+    if ((!isCurrentRequest() && !canFinalizeStoppedView) || signal.aborted)
       return;
     if (!wasStoppedByUser)
       ctx.deps.services.logger.error("Failed to stream chat response", {
@@ -462,10 +460,7 @@ export async function performStreamWithSession(
         isMemexCreditError,
       });
 
-    if (
-      (!isCurrentRequest() && !canFinalizeStoppedView) ||
-      ctx.getSignal().aborted
-    )
+    if ((!isCurrentRequest() && !canFinalizeStoppedView) || signal.aborted)
       return;
     const survivingDraft = currentMessages.at(-1);
     if (
