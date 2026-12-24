@@ -129,12 +129,16 @@ function shouldInspectPdfMagicBytes(rangeHeader: string | null): boolean {
 async function readLeadingBytes(
   response: Response,
   byteCount: number,
+  signal: AbortSignal,
 ): Promise<Uint8Array> {
   if (!response.body) {
     return new Uint8Array();
   }
 
   const reader = response.body.getReader();
+  signal.addEventListener("abort", () => {
+    reader.cancel().catch(() => undefined);
+  });
   const chunks: Uint8Array[] = [];
   let totalLength = 0;
 
@@ -180,6 +184,7 @@ function startsWithPdfMagicBytes(bytes: Uint8Array): boolean {
 async function validatePdfResponse(params: {
   response: Response;
   rangeHeader: string | null;
+  signal: AbortSignal;
 }): Promise<PdfSourceFetchError | null> {
   if (!isPdfLikeContentType(params.response.headers.get("content-type"))) {
     return new PdfSourceFetchError(
@@ -204,6 +209,7 @@ async function validatePdfResponse(params: {
   const leadingBytes = await readLeadingBytes(
     params.response.clone(),
     PDF_MAGIC_BYTES.byteLength,
+    params.signal,
   );
   if (!startsWithPdfMagicBytes(leadingBytes)) {
     return new PdfSourceFetchError(415, "Upstream content is not a PDF");
@@ -215,6 +221,7 @@ async function validatePdfResponse(params: {
 async function assertPdfResponse(params: {
   response: Response;
   rangeHeader: string | null;
+  signal: AbortSignal;
 }): Promise<void> {
   const { response } = params;
   if (response.status !== 200 && response.status !== 206) {
@@ -255,13 +262,17 @@ function fetchValidatedPdfSourceResponse(params: {
     });
 
     yield* Effect.tryPromise({
-      try: () =>
-        assertPdfResponse({ response, rangeHeader: params.rangeHeader }),
+      try: (signal) =>
+        assertPdfResponse({
+          response,
+          rangeHeader: params.rangeHeader,
+          signal,
+        }),
       catch: (error) => error,
     }).pipe(
       Effect.onError(() =>
         Effect.sync(() => {
-          // The cancel settles after the check stops its own read of the body.
+          // No wait: the cancel settles only after the check releases its clone.
           response.body?.cancel().catch(() => undefined);
         }),
       ),

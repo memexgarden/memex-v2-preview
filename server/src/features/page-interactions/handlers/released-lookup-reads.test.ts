@@ -20,14 +20,14 @@ const pdf = readFileSync(
 const SOURCE = "https://arxiv.org/pdf/2406.00693v2";
 
 /** The real proxy in front of a local server that answers for the PDF source. */
-async function startPdfSource(options: { hold: boolean }) {
+async function startPdfSource(options: { hold?: "answer" | "body" }) {
   const requested = Promise.withResolvers<void>();
   const closed = Promise.withResolvers<void>();
   const server = createServer((_request, response) => {
-    requested.resolve();
     response.on("close", () => closed.resolve());
-    if (options.hold) return;
+    if (options.hold === "answer") return requested.resolve();
     response.writeHead(200, { "content-type": "application/pdf" });
+    if (options.hold === "body") return response.flushHeaders();
     response.end(pdf);
   });
   server.listen(0, "127.0.0.1");
@@ -44,8 +44,16 @@ async function startPdfSource(options: { hold: boolean }) {
       logger: backendLogger,
       firecrawl: { apiKey: "", baseUrl: "", maxConcurrency: 1 },
       // The safe transport refuses a local address, so the test replaces it.
-      fetchOutboundResponse: (_url, { headers, signal }) =>
-        fetch(origin, { headers, signal }),
+      fetchOutboundResponse: async (_url, { headers, signal }) => {
+        const response = await fetch(origin, { headers, signal });
+        // The proxy checks the first bytes of a clone.
+        const clone = response.clone.bind(response);
+        response.clone = () => {
+          requested.resolve();
+          return clone();
+        };
+        return response;
+      },
     }),
   });
   const deps = {
@@ -67,19 +75,22 @@ async function startPdfSource(options: { hold: boolean }) {
   return { run, controller, requested, closed };
 }
 
-it("closes the request to the PDF source when the caller leaves", async () => {
-  const { run, controller, requested, closed } = await startPdfSource({
-    hold: true,
-  });
-  const result = run();
-  await requested.promise;
-  controller.abort();
-  await expect(result).rejects.toBeInstanceOf(RequestCancelledError);
-  await closed.promise;
-});
+it.each(["answer", "body"] as const)(
+  "closes the request to the PDF source when the caller leaves before the %s",
+  async (hold) => {
+    const { run, controller, requested, closed } = await startPdfSource({
+      hold,
+    });
+    const result = run();
+    await requested.promise;
+    controller.abort();
+    await expect(result).rejects.toBeInstanceOf(RequestCancelledError);
+    await closed.promise;
+  },
+);
 
 it("streams the complete PDF to a caller that stays", async () => {
-  const { run } = await startPdfSource({ hold: false });
+  const { run } = await startPdfSource({});
   const response = await run();
   expect(response.status).toBe(200);
   expect(response.headers.get("x-pdf-proxy-source-url")).toBeTruthy();
