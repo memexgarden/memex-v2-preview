@@ -6,7 +6,7 @@ import {
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
@@ -14,10 +14,8 @@ import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/features/core/utils/op
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { websiteSessionBackground } from "./website-session";
-import {
-  openPricingEffect,
-  takeTwitterClaimNoticeEffect,
-} from "./web-app-accepted-steps";
+import { takeTwitterClaimNoticeEffect } from "@/features/auth/logic/take-twitter-claim-notice";
+import { openPricingLinkEffect } from "@/features/entitlements/logic/open-pricing-link";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
@@ -219,7 +217,7 @@ export class WebAppInnerLogic extends Logic<
 
     this.hasOpenedPricing = true;
     await this.executeTask("openPricing", () =>
-      openPricingEffect({
+      openPricingLinkEffect({
         search,
         globalLogic,
         bgModules,
@@ -534,19 +532,27 @@ export class WebAppInnerLogic extends Logic<
     ) {
       return;
     }
+    const { signal } = this;
     const isCurrent = () =>
-      runId === this.twitterClaimNoticeRunId && !this.signal.aborted;
-    void runBoundaryEffect(
-      takeTwitterClaimNoticeEffect({
-        auth,
-        errorHandling: bgModules.errorHandling,
-        onNotice: (notice) => {
-          if (!isCurrent() || notice == null) return;
-          globalLogic.setTwitterClaimDashboardNotice(notice);
-        },
-      }),
-    ).catch(() => {
+      runId === this.twitterClaimNoticeRunId && !signal.aborted;
+    // The next account or page starts its own read during this one, which
+    // executeTask refuses.
+    void runTask({
+      name: "takeTwitterClaimNotice",
+      signal,
+      deps: this.deps,
+      task: () =>
+        takeTwitterClaimNoticeEffect({
+          auth,
+          errorHandling: bgModules.errorHandling,
+          onNotice: (notice) => {
+            if (!isCurrent() || notice == null) return;
+            globalLogic.setTwitterClaimDashboardNotice(notice);
+          },
+        }),
+    }).then((outcome) => {
       if (!isCurrent()) return;
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
       this.setState({ twitterClaimNoticeError: true });
     });
   }

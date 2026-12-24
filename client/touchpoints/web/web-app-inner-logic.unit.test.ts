@@ -2,170 +2,273 @@
 import { expect, it, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { buildLandingDemoPricingPath } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
+import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
+import { AuthStorage } from "@/features/auth/storage/auth-storage";
+import {
+  authUser,
+  createAuthBackground,
+} from "@/features/auth/utils/test-auth-background";
+import type { CoreBackgroundModules } from "@/features/core/live/background-worker/types";
 import { setupLogicTest } from "@/features/core/tests/full-application";
+import {
+  buildTestUser,
+  setupGlobalUILogicTest,
+} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
+import {
+  OnboardingBackgroundLogic,
+  type Deps as OnboardingDeps,
+} from "@/features/onboarding/logic/onboarding-background-logic";
 import {
   WebAppInnerLogic,
   type WebAppInnerLogicInputs,
 } from "./web-app-inner-logic";
 
-const USER = { id: "user-1" } as WebAppInnerLogicInputs["user"];
-
-/** Starts the Logic for one address. Each held call ends when the test ends it. */
-async function openPage(inputs: Partial<WebAppInnerLogicInputs>) {
-  const onboarding = Promise.withResolvers<object | null>();
-  const notice = Promise.withResolvers<object | null>();
-  const viewer = Promise.withResolvers<object>();
-  const errorEvents = new EventEmitter<{
-    type: "captureError";
-    error: unknown;
-    options: { context: string };
-  }>();
-  const reports: { error: unknown; context: string }[] = [];
-  errorEvents.listen(({ error, options }) => {
-    reports.push({ error, context: options.context });
-  });
-  const globalLogic = {
-    setTwitterBotDashboardViewer: vi.fn(),
-    setTwitterClaimDashboardNotice: vi.fn(),
-    applyPricingOnboardingCompletion: vi.fn(),
-    requestUpgradeFlow: vi.fn(async () => undefined),
-  };
-  const { logic } = await setupLogicTest(
-    {},
-    () =>
-      new WebAppInnerLogic({
-        initialInputs: {
-          auth: {
-            refreshIdToken: async () => ({}),
-            consumeTwitterClaimDashboardNotice: () => notice.promise,
-            resolveTwitterBotDashboardViewer: () => viewer.promise,
-          },
-          bgModules: {
-            onboarding: {
-              completeCurrentOnboarding: () => onboarding.promise,
-            },
-            errorHandling: { events: errorEvents },
-          },
-          globalLogic,
-          hasAuthSession: true,
-          loadState: "success",
-          user: USER,
-          pathname: "/dashboard",
-          search: "",
-          twitterBotDashboardTid: null,
-          twitterBotDashboardViewer: null,
-          navigate: vi.fn(),
-          renderBeforeLoad: false,
-          ...inputs,
-        } as WebAppInnerLogicInputs,
-      }),
-  );
-  return { logic, globalLogic, reports, onboarding, notice, viewer };
-}
-
+const COMPLETE_ONBOARDING = "function.complete-onboarding";
+const NOTICE = { kind: "claimed", displayName: "Reader" } as const;
+const NOTICE_CONTEXT = "web-app:twitter-claim-dashboard-notice";
+const PRICING_CONTEXT = "open pricing from URL";
+const completedPath = {
+  ...createInitialOnboardingPath(),
+  status: "completed" as const,
+};
 const pricingSearch = new URL(
   buildLandingDemoPricingPath(),
   "https://memex.example",
 ).search;
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-it("completes the onboarding, then opens the plans", async () => {
+/** The real web app, global, auth and onboarding Logic; the fakes are outside services. */
+async function openPage(
+  inputs: Partial<WebAppInnerLogicInputs> = {},
+  prepare?: (background: ReturnType<typeof createAuthBackground>) => unknown,
+) {
+  const user = buildTestUser({
+    onboardingPath: createInitialOnboardingPath(),
+  });
+  const background = createAuthBackground({
+    signedInAs: authUser(user.id),
+    users: [user],
+  });
+  background.server.functionResults["complete-onboarding"] = {
+    path: completedPath,
+  };
+  // The app reads the account, and so caches it, before this page starts.
+  await background.logic.getCurrentUser();
+  await prepare?.(background);
+  const onboarding = new OnboardingBackgroundLogic({
+    ...background.deps,
+    skipExtensionSetup: true,
+    updateCachedCurrentUserOnboardingPath: (path, userId) =>
+      background.logic.updateCachedCurrentUserOnboardingPath(path, userId),
+  } as unknown as OnboardingDeps);
+  const { globalLogic, services, bgModules, capturedErrors } =
+    await setupGlobalUILogicTest({
+      initialUser: user,
+      modules: {
+        auth: background.logic,
+        onboarding,
+        errorHandling: { events: new EventEmitter(), remoteInterface: {} },
+      } as unknown as CoreBackgroundModules,
+    });
+  const { logic } = await setupLogicTest(
+    { skipInitialization: true },
+    () =>
+      new WebAppInnerLogic({
+        initialInputs: {
+          auth: bgModules.auth,
+          bgModules,
+          globalLogic,
+          hasAuthSession: true,
+          loadState: "success",
+          user: globalLogic.state.user,
+          pathname: "/dashboard",
+          search: "",
+          twitterBotDashboardTid: null,
+          twitterBotDashboardViewer:
+            globalLogic.state.twitterBotDashboardViewer,
+          navigate: () => {},
+          renderBeforeLoad: false,
+          ...inputs,
+        },
+      }),
+  );
+  return { logic, background, globalLogic, services, capturedErrors };
+}
+
+const waitForCall = (trace: string[], name: string) =>
+  vi.waitFor(() =>
+    expect(trace.some((entry) => entry.startsWith(name))).toBe(true),
+  );
+/** Gives work that still runs after the page closes the time to finish. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+const reportsOf = (page: Awaited<ReturnType<typeof openPage>>) =>
+  page.capturedErrors.map((event) =>
+    event.type === "captureError"
+      ? [(event.error as Error).message, event.options?.context]
+      : event,
+  );
+
+it("completes the onboarding of the account, then opens the plans", async () => {
   const page = await openPage({ search: pricingSearch });
-  const result = { status: "completed" };
-  page.onboarding.resolve(result);
+  await page.logic.initialize();
 
-  await expect.poll(() => page.logic.state.openPricingState).toBe("success");
-  expect(page.globalLogic.applyPricingOnboardingCompletion.mock.calls).toEqual([
-    [result],
-  ]);
-  expect(page.globalLogic.requestUpgradeFlow.mock.calls).toEqual([
-    [{ source: "pricing-link" }],
-  ]);
-  expect(page.reports).toEqual([]);
+  await vi.waitFor(() =>
+    expect(page.logic.state.openPricingState).toBe("success"),
+  );
+  expect(page.globalLogic.state.user?.onboardingPath).toEqual(completedPath);
+  expect(page.background.cachedUser()?.onboardingPath).toEqual(completedPath);
+  expect(page.globalLogic.fullScreenOverlayStore.getSnapshot()).toMatchObject({
+    type: "add-credits",
+  });
+  expect(page.capturedErrors).toEqual([]);
 });
 
-it("reports a failed onboarding completion once after the page closes", async () => {
+it("reports a failed onboarding completion one time after the page closes", async () => {
   const page = await openPage({ search: pricingSearch });
-  const error = new Error("onboarding failed");
+  page.background.failures.set(COMPLETE_ONBOARDING, new Error("server down"));
+  const release = page.background.hold(COMPLETE_ONBOARDING);
+  await page.logic.initialize();
+  await waitForCall(page.background.trace, COMPLETE_ONBOARDING);
   await page.logic.cleanup();
-  page.onboarding.reject(error);
-  await settle();
+  release();
 
-  expect(page.reports).toEqual([{ error, context: "open pricing from URL" }]);
-  expect(page.globalLogic.requestUpgradeFlow).not.toHaveBeenCalled();
+  await vi.waitFor(() =>
+    expect(reportsOf(page)).toEqual([["server down", PRICING_CONTEXT]]),
+  );
+  await settle();
+  expect(reportsOf(page)).toHaveLength(1);
+  expect(page.globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
 });
 
-it("opens no plans when the page closes before the onboarding completes", async () => {
+it("keeps the completed onboarding but opens no plans after the page closes", async () => {
   const page = await openPage({ search: pricingSearch });
+  const release = page.background.hold(COMPLETE_ONBOARDING);
+  await page.logic.initialize();
+  await waitForCall(page.background.trace, COMPLETE_ONBOARDING);
   await page.logic.cleanup();
-  page.onboarding.resolve(null);
-  await settle();
+  release();
 
-  expect(
-    page.globalLogic.applyPricingOnboardingCompletion,
-  ).not.toHaveBeenCalled();
-  expect(page.globalLogic.requestUpgradeFlow).not.toHaveBeenCalled();
-  expect(page.reports).toEqual([]);
+  await vi.waitFor(() =>
+    expect(page.background.cachedUser()?.onboardingPath).toEqual(completedPath),
+  );
+  await settle();
+  expect(page.globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+  expect(page.capturedErrors).toEqual([]);
 });
 
-it("shows and reports a failed upgrade request", async () => {
+it("shows and reports a failed purchase", async () => {
   const page = await openPage({ search: pricingSearch });
-  const error = new Error("checkout failed");
-  page.globalLogic.requestUpgradeFlow.mockRejectedValueOnce(error);
-  page.onboarding.resolve({ status: "completed" });
+  page.services.upgradeFlow = {
+    hasNativePurchases: () => true,
+    requestUpgradeFlow: async () => {
+      throw new Error("store closed");
+    },
+  };
+  await page.logic.initialize();
 
-  await expect.poll(() => page.logic.state.openPricingState).toBe("error");
-  expect(page.logic.state.openPricingError).toBe("checkout failed");
-  expect(page.reports).toEqual([{ error, context: "open pricing from URL" }]);
+  await vi.waitFor(() =>
+    expect(page.logic.state.openPricingState).toBe("error"),
+  );
+  expect(page.logic.state.openPricingError).toBe("store closed");
+  expect(reportsOf(page)).toEqual([["store closed", PRICING_CONTEXT]]);
 });
 
-it("reports a failed claim notice once, also after the page closes", async () => {
-  const context = "web-app:twitter-claim-dashboard-notice";
-  const error = new Error("notice failed");
-  const open = await openPage({});
-  open.notice.reject(error);
-  await expect.poll(() => open.logic.state.twitterClaimNoticeError).toBe(true);
-  expect(open.reports).toEqual([{ error, context }]);
+it("shows a stored claim notice one time", async () => {
+  const page = await openPage({}, ({ logic }) =>
+    logic.storeTwitterClaimDashboardNotice(NOTICE),
+  );
+  await page.logic.initialize();
 
-  const closed = await openPage({});
-  await closed.logic.cleanup();
-  closed.notice.reject(error);
-  await settle();
-  expect(closed.reports).toEqual([{ error, context }]);
-  expect(closed.logic.state.twitterClaimNoticeError).toBe(false);
+  await vi.waitFor(() =>
+    expect(page.globalLogic.state.twitterClaimDashboardNotice).toEqual(NOTICE),
+  );
+  await expect(
+    page.background.logic.consumeTwitterClaimDashboardNotice(),
+  ).resolves.toBeNull();
+  expect(page.logic.state.twitterClaimNoticeError).toBe(false);
+  expect(page.capturedErrors).toEqual([]);
 });
 
-it("shows a claim notice and drops one that arrives after the page closes", async () => {
-  const notice = { kind: "handle-mismatch" };
-  const open = await openPage({});
-  open.notice.resolve(notice);
-  await settle();
-  expect(open.globalLogic.setTwitterClaimDashboardNotice.mock.calls).toEqual([
-    [notice],
-  ]);
+/** Session storage of a browser that runs `onRead` at each read of the notice. */
+function setSessionStorage(
+  { deps }: ReturnType<typeof createAuthBackground>,
+  onRead: () => void,
+) {
+  const values = new Map<string, string>();
+  deps.storage.auth = new AuthStorage({
+    localStorage: null,
+    sessionStorage: {
+      getItem: (key) => {
+        onRead();
+        return values.get(key) ?? null;
+      },
+      setItem: (key, value) => void values.set(key, value),
+      removeItem: (key) => void values.delete(key),
+    },
+  });
+}
 
-  const closed = await openPage({});
-  await closed.logic.cleanup();
-  closed.notice.resolve(notice);
+it.each([
+  { page: "open", closes: false },
+  { page: "closed", closes: true },
+])(
+  "reports a claim notice that the browser cannot read one time on an $page page",
+  async ({ closes }) => {
+    const page = await openPage();
+    setSessionStorage(page.background, () => {
+      if (closes) void page.logic.cleanup();
+      throw new Error("storage blocked");
+    });
+    // A page that closes during its start rejects the start.
+    await Promise.allSettled([page.logic.initialize()]);
+
+    await vi.waitFor(() =>
+      expect(reportsOf(page)).toEqual([["storage blocked", NOTICE_CONTEXT]]),
+    );
+    await settle();
+    expect(reportsOf(page)).toHaveLength(1);
+    expect(page.logic.state.twitterClaimNoticeError).toBe(!closes);
+  },
+);
+
+it("shows no claim notice that arrives after the page closes", async () => {
+  const page = await openPage();
+  const onRead = vi.fn(() => void page.logic.cleanup());
+  setSessionStorage(page.background, onRead);
+  await page.background.logic.storeTwitterClaimDashboardNotice(NOTICE);
+  await Promise.allSettled([page.logic.initialize()]);
+  await vi.waitFor(() => expect(onRead).toHaveBeenCalledOnce());
   await settle();
-  expect(
-    closed.globalLogic.setTwitterClaimDashboardNotice,
-  ).not.toHaveBeenCalled();
+
+  expect(page.globalLogic.state.twitterClaimDashboardNotice ?? null).toBeNull();
+  expect(page.capturedErrors).toEqual([]);
 });
 
-it.each(["resolve", "reject"] as const)(
-  "changes no viewer when the lookup ends with %s after the page closes",
-  async (outcome) => {
+it.each([
+  { outcome: "succeeds", error: null },
+  { outcome: "fails", error: new Error("server down") },
+])(
+  "keeps the viewer when a lookup $outcome after the page closes",
+  async ({ error }) => {
+    const lookup = "function.resolve-twitter-bot-dashboard-viewer";
     const page = await openPage({
       hasAuthSession: false,
       user: null,
       twitterBotDashboardTid: "memexgarden",
     });
-    const viewers = page.globalLogic.setTwitterBotDashboardViewer;
-    expect(viewers).toHaveBeenCalledOnce();
+    page.background.server.functionResults[
+      "resolve-twitter-bot-dashboard-viewer"
+    ] = { status: "not-found", twitterHandle: "memexgarden", isReadOnly: true };
+    if (error) page.background.failures.set(lookup, error);
+    const release = page.background.hold(lookup);
+    await page.logic.initialize();
+    await waitForCall(page.background.trace, lookup);
     await page.logic.cleanup();
-    page.viewer[outcome]({ status: "not-found" });
+    release();
     await settle();
-    expect(viewers).toHaveBeenCalledOnce();
+
+    expect(page.globalLogic.state.twitterBotDashboardViewer).toMatchObject({
+      status: "loading",
+      requestedTid: "memexgarden",
+    });
   },
 );
