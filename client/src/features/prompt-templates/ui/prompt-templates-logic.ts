@@ -39,6 +39,7 @@ import {
   showMirrorRefreshError,
 } from "./prompt-template-error-reports";
 import { deleteStoredTemplate } from "./prompt-template-delete-operations";
+import { saveDraftEffect } from "./prompt-template-draft-operations";
 import { readTemplatesEffect } from "./prompt-template-read-operations";
 import {
   buildNewTemplateDraft,
@@ -46,7 +47,6 @@ import {
   buildTemplateDraft,
   getDraftModel,
   getDraftThinkingLevel,
-  getDraftTemplateFields,
   getInitialPromptTemplatesState,
   isTemplateListWritable,
   NO_TEMPLATE_DRAG,
@@ -420,36 +420,12 @@ export class PromptTemplatesLogic extends Logic<
     if (!editingId || !draft || !this.canWriteTemplates()) return;
 
     await this.executeTask("saveEditing", () =>
-      Effect.tryPromise({
-        try: () => this.saveDraft(editingId, draft),
-        catch: (error) => error,
-      }).pipe(
+      saveDraftEffect(this, { templateId: editingId, draft }).pipe(
         Effect.map(() => {
           if (this.state.editingId === editingId) this.closeEditor();
         }),
       ),
     );
-  }
-
-  private async saveDraft(
-    editingId: string,
-    draft: PromptTemplateDraft,
-  ): Promise<void> {
-    const template = this.state.templates.find((t) => t.id === editingId);
-    const changes = getDraftTemplateFields(draft);
-    if (!template) {
-      await this.createTemplate({
-        ...changes,
-        thinkingLevel: draft.thinkingLevel,
-      });
-      return;
-    }
-    const saved = await this.updateTemplate({
-      ...template,
-      ...changes,
-      thinkingLevel: draft.thinkingLevel ?? undefined,
-    });
-    if (!saved) throw new Error("Could not save prompt template");
   }
 
   async toggleTemplateFavorite(templateId: string): Promise<void> {
