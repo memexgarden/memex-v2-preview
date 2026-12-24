@@ -128,10 +128,22 @@ fetch, and each check gets it in `MEMEX_PUBLISH_BASE`. It selects jobs with
 the input rules of `scripts/ci-inputs.ts`, as `pr:ship` does, but it ignores
 `hostedOnly`: the app tests, the browser tests and the live start run when
 their inputs changed. It also runs Gitleaks with the version, checksum and
-options of `secret-scan.yml`, and `ci:local:project`. It stops at the first
-failure and prints each job that did not apply. `pr:ship` and `pr:push` stay
-the maintainer commands. "Build staging component artifacts" is not a
-required check and does not run.
+options of `secret-scan.yml`. It stops at the first failure and prints each
+job that did not apply.
+
+The command runs on macOS and Linux, also for a change of the mobile app. The
+fast checks have the types and lint of the app, and `test:app` has its unit
+tests. From `ci:local:project` it runs the rendering benchmark, the
+customization checks of an instance and the import check of the share receptor.
+It does not run the [local mobile review](release-pipeline-mobile.md#local-mobile-review),
+which needs a Mac with Xcode, a simulator and provider keys. When the branch
+changes an input of that review, the output says that a maintainer still runs
+it. The output also names the agent review. A new part of `ci:local:project`
+fails `scripts/pr-check.test.ts` until `pr:check` runs it or names it.
+
+`pr:ship` and `pr:push` stay the maintainer commands and run all of
+`ci:local:project`. "Build staging component artifacts" is not a required check
+and does not run.
 
 ## Pull requests from forks
 

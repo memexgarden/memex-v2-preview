@@ -54,20 +54,26 @@ Commit your change, then run:
 pnpm run pr:check
 ```
 
-It runs each local check that applies to the files of your branch: the fast
-checks (types, lint, formatting, Effect usage and the secret check), the
-script tests, Gitleaks, the app tests, the browser tests, the live start and
-the dashboard rendering benchmark. It needs no AI subscription, private
-credential or deployed app. It stops at the first failure and lists each check
-that did not apply, with the reason.
+It runs each check that applies to the files of your branch: the fast checks
+(types, lint, formatting, Effect usage and the secret check), the script tests,
+Gitleaks, the app tests, the browser tests, the live start and the dashboard
+rendering benchmark. It stops at the first failure.
 
-- In a fork, add the Memex repository as the `upstream` remote. The command
-  compares your branch with the default branch of `upstream`, or of `origin`
-  when there is no `upstream`.
-- Use macOS or Linux on arm64 or x64, with `curl` and `tar`. The command
-  downloads the Gitleaks release of CI and checks its checksum.
-- The browser tests and the benchmark install their Chromium. The benchmark's
-  Chromium needs a system that Playwright supports, such as Ubuntu 24.04.
+You need macOS or Linux on arm64 or x64, with `git`, `curl` and `tar`. You do
+not need an AI subscription, a provider key, Xcode, a simulator or a deployed
+app.
+
+- The command compares your branch with the default branch of the `upstream`
+  remote, or of `origin` when there is no `upstream`. In a fork, add the Memex
+  repository as `upstream`.
+- It downloads the Gitleaks release of CI and checks its checksum. The browser
+  tests and the benchmark install their Chromium. The benchmark's Chromium needs
+  a system that Playwright supports, such as Ubuntu 24.04. If Chromium cannot
+  start on Linux, run `pnpm exec playwright install-deps chromium`.
+- For a change of the mobile app it runs the types, lint and unit tests. The
+  native tests need a Mac and private keys, so a maintainer runs them.
+- The output lists each check that did not apply and each check that a
+  maintainer still runs, with the reason.
 
 Hosted CI runs the checks again on the pull request. A maintainer must approve
 CI for your first pull request. A maintainer must also review and approve each
