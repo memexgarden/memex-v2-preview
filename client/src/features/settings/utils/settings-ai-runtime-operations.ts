@@ -269,41 +269,63 @@ export function closeAiProviderConnection(
   });
 }
 
-export async function onAiProviderConnected(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-    | "runSettingsEffect"
-  >,
-): Promise<void> {
-  return ctx.runSettingsTask("aiProviderConnected", async () => {
-    await ctx.deps.bgModules.settings.refreshSettings({
-      afterPending: true,
-    });
-    await loadSettingsForSettingsRoute(ctx);
-    await refreshAiRuntimeSettings(ctx);
-    await refreshAiRuntimeModels(ctx, {
-      onlyMissing: true,
-    }).catch(() => undefined);
-    closeAiProviderConnection(ctx);
-  });
+/** The connection dialog shows a failure, so it also reaches the caller. */
+export function onAiProviderConnected(ctx: ModelRefreshContext): Promise<void> {
+  return ctx.runSettingsEffect("aiProviderConnected", () =>
+    showToSameAccount(
+      ctx,
+      Effect.gen(function* () {
+        yield* request(() =>
+          ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
+        );
+        yield* request(() => loadSettingsForSettingsRoute(ctx));
+        yield* request(() => refreshAiRuntimeSettings(ctx));
+        // The model choices show this failure. The provider is connected.
+        yield* Effect.ignore(
+          request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
+        );
+      }),
+      () => closeAiProviderConnection(ctx),
+    ),
+  );
 }
 
-export async function removeAiRuntimeConnection(
+/** The model choices show and the error system gets a failed removal. */
+export function removeAiRuntimeConnection(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "setState" | "runSettingsTask" | "runSettingsEffect"
+    "deps" | "setState" | "runSettingsEffect" | "runSettingsWrite"
   >,
   connectionId: string,
 ): Promise<void> {
-  return ctx.runSettingsTask("removeAiRuntimeConnection", async () => {
-    await ctx.deps.bgModules.aiExecutions.deleteConnection(connectionId);
-    await refreshAiRuntimeSettings(ctx);
-  });
+  const { bgModules, globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  return ctx
+    .runSettingsWrite("removeAiRuntimeConnection", () =>
+      Effect.gen(function* () {
+        ctx.setState({ aiRuntimeError: null });
+        yield* request(() =>
+          bgModules.aiExecutions.deleteConnection(connectionId),
+        );
+        // The next account loads its own preferences.
+        if (globalLogic.state.user?.id !== userId) return;
+        yield* request(() => refreshAiRuntimeSettings(ctx));
+      }).pipe(
+        reportActionFailure(ctx, {
+          context: "settings-ai-runtime-connection-removal-failed",
+          userId,
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
+          ),
+        ),
+        Effect.asVoid,
+      ),
+    )
+    .catch(() => {
+      // The write shows and reports its own failure.
+    });
 }
 
 type ConnectionValidationContext = Pick<

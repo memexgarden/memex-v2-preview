@@ -174,6 +174,22 @@ describe("SettingsLogic AI runtime", () => {
     expect(bgModules.aiExecutions.deleteConnection).toHaveBeenCalledWith("c1");
     expect(logic.state.removeAiRuntimeConnectionState).toBe("success");
 
+    bgModules.aiExecutions.deleteConnection.mockRejectedValueOnce(
+      new Error("The connection is in use"),
+    );
+    await logic.removeAiRuntimeConnection("c1");
+    expect(logic.state.aiRuntimeError).toBe("The connection is in use");
+    expect(
+      bgModules.errorHandling.events.emitDetached,
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        options: {
+          context: "settings-ai-runtime-connection-removal-failed",
+          errorClass: "yellow",
+        },
+      }),
+    );
+
     logic.selectAiRuntimeTaskModel("chat", null);
     logic.selectAiRuntimeTaskModel("chat", "not a selection");
     expect(bgModules.aiExecutions.updateTaskPreference).not.toHaveBeenCalled();
