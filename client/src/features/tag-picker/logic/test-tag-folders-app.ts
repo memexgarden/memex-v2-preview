@@ -65,7 +65,6 @@ export async function setupTagFoldersApp() {
     ids: { root, from, to, child, tag },
     folders,
     folder,
-    /** The folders that list the item. */
     async placesOf(id: string) {
       return (await folders())
         .filter((row) => row.members.some((member) => member.id === id))

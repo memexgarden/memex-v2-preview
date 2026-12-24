@@ -56,19 +56,6 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     ]);
   });
 
-  it("shows the failure of the write when the new load fails too", async () => {
-    const { plugin, deps, folders } = await setupLoaded();
-    folders.renameFolder.mockRejectedValue(new Error("refused"));
-    deps.loadLibraryResourcesIntoGlobalCache.mockRejectedValue(
-      new Error("offline"),
-    );
-    await plugin.renameTagOrFolder({ id: "f1", name: "Box", type: "folder" });
-    expect(deps.events.emitDetached.mock.calls).toEqual([
-      [shownError("Error loading tags: offline", "yellow")],
-      [shownError("Error renaming tag/folder: refused")],
-    ]);
-  });
-
   it("updates the data of a tag, and rejects when the write fails", async () => {
     const { plugin, deps, pageInteractions } = await setupLoaded();
     await plugin.updateTag({ tagId: "a", data: { name: "Updated" } });

@@ -5,7 +5,6 @@ import {
 } from "../logic/test-tag-folders-app";
 import { TagPickerLogic } from "./tag-picker-logic";
 
-/** The tags plugin and a tag picker of the real app with the loaded library. */
 async function setup() {
   const app = await setupTagFoldersApp();
   const { tags } = app.globalLogic.plugins;
@@ -31,7 +30,6 @@ async function setup() {
     tags,
     messages,
     reports: () => app.services.errorHandling,
-    /** The rows that show the tag, each with its folder. */
     shownTags: () =>
       picker
         .getVisibleNodes()
@@ -70,6 +68,26 @@ it("shows a tag of a stopped move in both folders until the move is repeated", a
   expect(await app.placesOf(tag)).toEqual([to]);
 });
 
+it("shows the failure of a rename when the new load fails too", async () => {
+  const app = await setup();
+  await app.refuseFolderWrite(1);
+  const load = app.holdNext("list_library_resources");
+  const renaming = app.tags.renameTagOrFolder({
+    id: app.ids.to,
+    name: "Renamed",
+    type: "folder",
+  });
+  await load.reached;
+  load.fail(new Error("offline"));
+  await renaming;
+  expect(app.messages).toEqual([
+    expect.stringContaining("offline"),
+    expect.stringMatching(
+      `^Error renaming tag/folder: .*${FOLDER_WRITE_REFUSED}`,
+    ),
+  ]);
+});
+
 it("finishes a move after the view closes, and reports a failure one time", async () => {
   const app = await setup();
   const { to, tag } = app.ids;
@@ -101,8 +119,6 @@ it("does not show the failure of a move to the next account", async () => {
   await moving;
   expect(app.messages).toEqual([]);
   expect(app.paths).not.toContain("list_library_resources");
-  expect(app.reports()).toMatchObject({
-    errors: [{ message: "Your account changed." }],
-  });
+  expect(app.reports()).toMatchObject({ errors: [] });
   expect(await app.placesOf(app.ids.tag)).toEqual([app.ids.from]);
 });

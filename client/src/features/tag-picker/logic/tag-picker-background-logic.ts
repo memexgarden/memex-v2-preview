@@ -1,7 +1,10 @@
 import { Effect } from "effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
-import { requireCurrentAccount } from "@/features/core/utils/require-current-account";
+import {
+  isAccountChangedError,
+  requireCurrentAccount,
+} from "@/features/core/utils/require-current-account";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
@@ -179,12 +182,13 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
         }),
       ).pipe(
         Effect.tapError((error) =>
-          Effect.sync(() =>
+          Effect.sync(() => {
+            if (isAccountChangedError(error)) return;
             services.errorHandling.captureError(error, {
               context,
               errorClass: "red",
-            }),
-          ),
+            });
+          }),
         ),
       ),
     );
