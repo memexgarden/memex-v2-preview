@@ -284,4 +284,19 @@ describe("SettingsViewLogic preferences", () => {
     expect(document.documentElement.dataset.hideScrollbars).toBe("true");
     expect(context.reported).toEqual(["save-hide-scrollbars"]);
   });
+
+  it("restores the scrollbars and reports a save that fails after the settings close one time", async () => {
+    const context = setupSettingsViewLogic();
+    await context.logic.initialize();
+    const saving = Promise.withResolvers<undefined>();
+    context.updateSettingConfig.mockReturnValueOnce(saving.promise);
+
+    const save = context.logic.setHideScrollbars(true);
+    await context.logic.cleanup();
+    saving.reject(new Error("offline"));
+    await save;
+
+    expect(document.documentElement.dataset.hideScrollbars).toBeUndefined();
+    expect(context.reported).toEqual(["save-hide-scrollbars"]);
+  });
 });
