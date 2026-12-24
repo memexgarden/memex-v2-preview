@@ -88,8 +88,11 @@ extension locations.
   `scripts/ci/stack.mjs` starts and deletes. A local `pnpm run test:app`
   still runs all four groups.
 - **Browser tests and live start** opens the built web app in a real browser
-  for a small set of scenarios (`test:browser`), and proves that the built
-  server starts (`test:live-start`). The name of the job has the head commit.
+  (`test:browser`), and proves that the built server starts
+  (`test:live-start`). `scripts/ci/browser-scenarios.mjs` lists the scenarios,
+  each with its reason: sign-in, saving a PDF, imports, text search, notes,
+  highlights and shared links. They use an empty backend and no provider key.
+  The name of the job has the head commit.
 - **Rendering benchmark** runs the dashboard benchmark on a pull request
   that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
   Playwright of the benchmark cannot install its Chromium on newer images. An
@@ -217,9 +220,15 @@ tool.
 
 A job of `ci.yml` gets no secrets, because it runs the code of the pull
 request. A test that needs a provider key therefore cannot run in it.
-`scripts/ci/left-out-tests.mjs` lists each test that is left out, with its
-reason. Each job prints its part of that list, and fails when an entry names a
-test that does not exist.
+`scripts/ci/left-out-tests.mjs` lists each hook and backend test that is left
+out, with its reason. Each job prints its part of that list, and fails when an
+entry names a test that does not exist.
+
+Most of the backend tests on that list save a live page by its URL. The server
+checks such a page with a model, so the save needs a provider key. A browser
+scenario that only needs a saved page uses `saveCapturedPagesFromTwoDomains`,
+which sends a recorded copy of the page and needs no key. Saving a page by its
+URL, AI search, summaries and chat stay in the full suite.
 
 The full black box suite is in `black-box-suite.yml`, which the template owns.
 `black-box-schedule.yml` runs it on a schedule and on request, not for each

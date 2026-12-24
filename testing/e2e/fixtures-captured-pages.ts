@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import {
   requireOk,
+  serviceRows,
   type TestAccount,
   userHeaders,
 } from "./fixtures-backend.ts";
@@ -45,4 +46,36 @@ export async function saveCapturedPagesFromTwoDomains(
     saved.push({ id: entity.id, url, title });
   }
   return saved as [CapturedPage, CapturedPage];
+}
+
+/**
+ * Waits until text search can find the saved pages. A search that runs before
+ * that keeps its empty result, and the app shows it again for the same words.
+ */
+export async function waitUntilSearchable(
+  pages: readonly CapturedPage[],
+): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    const rows = await serviceRows<{
+      content_id: string;
+      revision: number;
+      indexed_revision: number;
+    }>("qdrant_search_sync_queue", {
+      select: "content_id,revision,indexed_revision",
+      content_id: `in.(${pages.map((page) => page.id).join(",")})`,
+    });
+    const indexed = rows.filter(
+      (row) =>
+        Number(row.indexed_revision) > 0 &&
+        Number(row.indexed_revision) >= Number(row.revision),
+    );
+    if (indexed.length === pages.length) return;
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `The saved pages are not in the search index after 60 seconds: ${JSON.stringify(rows)}`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
 }
