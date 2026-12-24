@@ -32,12 +32,9 @@ import {
   isKindleReauthError,
   isKindleReauthMessage,
 } from "../utils/kindle-annotation-helpers";
-import { mergeFetchedBooksWithNotebookDomBooks } from "../utils/kindle-book-save-inputs";
 import type { ExtractedKindlePayload } from "../utils/kindle-library-parsing";
-import {
-  fetchKindlePayload,
-  fetchLegacyDirectPayload,
-} from "../utils/kindle-payload-fetch";
+import { fetchPayloadForNotebookDom } from "../utils/kindle-notebook-dom-payload";
+import { fetchKindlePayload } from "../utils/kindle-payload-fetch";
 import { saveKindlePayload } from "../utils/kindle-payload-save";
 import {
   createCommandBridgeMessageListener,
@@ -607,42 +604,6 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  private mergeNotebookDomPayload(
-    marketplaceDomain: string,
-    payload: KindleNotebookDomPayload,
-  ): Effect.Effect<ExtractedKindlePayload, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const directPayload = yield* fetchLegacyDirectPayload(
-        this.getPayloadFetchDeps(),
-        marketplaceDomain,
-      );
-      if (directPayload.loggedOut) {
-        return yield* Effect.fail(
-          new Error("Kindle session needs reauthentication"),
-        );
-      }
-      if (payload.annotations.length === 0) {
-        this.deps.services.logger.warn(
-          "Kindle Notebook DOM scrape returned no annotations",
-          { bookCount: payload.books.length },
-        );
-      }
-      const books = yield* Effect.try({
-        try: () =>
-          mergeFetchedBooksWithNotebookDomBooks({
-            fetchedBooks: directPayload.books,
-            notebookBooks: payload.books,
-          }),
-        catch: (error) => error,
-      });
-      return {
-        books,
-        annotations: payload.annotations,
-        diagnostics: payload.diagnostics,
-      };
-    });
-  }
-
   async manualSyncFromNotebookDom(
     input: KindleImportSyncInput & {
       payload: KindleNotebookDomPayload;
@@ -651,7 +612,10 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return this.runSync({
       input,
       loadPayload: ({ marketplaceDomain }) =>
-        this.mergeNotebookDomPayload(marketplaceDomain, input.payload),
+        fetchPayloadForNotebookDom(this.getPayloadFetchDeps(), {
+          marketplaceDomain,
+          payload: input.payload,
+        }),
     });
   }
 }
