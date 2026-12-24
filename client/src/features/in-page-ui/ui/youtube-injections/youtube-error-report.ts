@@ -1,6 +1,5 @@
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
 
-/** Reports a failed YouTube action to error tracking and to the user. */
 export function reportYoutubeError(
   ctx: Pick<YouTubeInjectionCore, "deps" | "getInputs">,
   {

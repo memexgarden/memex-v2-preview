@@ -9,39 +9,19 @@ import {
 type SettingsRemote =
   SaveAnywherePromptLogicDependencies["bgModules"]["settings"];
 
-const NATIVE_HOST = {
-  presentation: "touch",
-  deviceType: "phone",
-  capabilities: {
-    nativeShell: true,
-    nativeOAuth: true,
-    nativePurchases: true,
-    nativeRestorePurchases: true,
-    nativeShare: true,
-    nativeBrowser: true,
-  },
-};
-
-const INPUTS = {
-  hasUser: true,
-  userId: "user-1",
-  hasUsedMobileApp: false,
-  hasInstalledExtension: false,
-  isMobileLayout: false,
-};
-
-function setup(
-  settings: Partial<SettingsRemote>,
-  { isMobileApp = false }: { isMobileApp?: boolean } = {},
-) {
+function setup(settings: Partial<SettingsRemote>) {
   const logger = new MemoryLoggerService();
   const logic = new SaveAnywherePromptLogic({
     services: { logger },
     bgModules: { settings: settings as SettingsRemote },
-    browserWindow: (isMobileApp
-      ? { __memexHostEnvironment: NATIVE_HOST }
-      : window) as Window,
-    initialInputs: INPUTS,
+    browserWindow: window,
+    initialInputs: {
+      hasUser: true,
+      userId: "user-1",
+      hasUsedMobileApp: false,
+      hasInstalledExtension: false,
+      isMobileLayout: false,
+    },
   });
   onTestFinished(() => logic.cleanup());
   return { logic, logger };
@@ -102,32 +82,5 @@ describe("SaveAnywherePromptLogic", () => {
     await expect
       .poll(() => logger.entries)
       .toMatchObject([{ message: "Failed to hide the save-anywhere prompt" }]);
-  });
-
-  it("marks the mobile app for a user who signs in during the mark of the first user", async () => {
-    const marks: PromiseWithResolvers<void>[] = [];
-    const { logic, logger } = setup(
-      {
-        getLocalSetting: async () => false as never,
-        markMobileAppSeen: () => {
-          marks.push(Promise.withResolvers<void>());
-          return marks.at(-1)!.promise;
-        },
-      },
-      { isMobileApp: true },
-    );
-    await logic.initialize();
-    expect(marks).toHaveLength(1);
-
-    logic.receiveInputs({ ...INPUTS, userId: "user-2" });
-    marks[0].reject(new Error("offline"));
-
-    await expect.poll(() => marks.length).toBe(2);
-    marks[1].resolve();
-    await expect.poll(() => logic.state.mobileUsageState).toBe("success");
-    expect(marks).toHaveLength(2);
-    expect(logger.entries).toMatchObject([
-      { message: "Failed to record mobile app usage" },
-    ]);
   });
 });

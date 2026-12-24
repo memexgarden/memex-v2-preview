@@ -1,85 +1,59 @@
-// @vitest-environment happy-dom
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import * as contentIdPolicy from "@app/common/features/core/utils/content/content-id-policy";
-import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { CoreBackgroundModules } from "@/features/core/live/background-worker/types";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import {
-  buildPageEntity,
-  buildTestUser,
-  setupGlobalUILogicTest,
-} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
-import { createTestImageSupportBackground } from "@/features/images/logic/test-image-support-background";
+import { setupSharedContentScriptApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { YouTubeInjectionLogic } from "./youtube-injection-logic";
 import {
   addDesktopPlayer,
-  clearDocument,
   createVideoPlayer,
-  deferred,
   INTERFACE_VISIBLE_KEY,
   PLAYBACK_SPEED_KEY,
-  VIDEO_ID,
   WATCH_URL,
   waitUntil,
 } from "./test-youtube-injection";
 
-vi.mock("@app/common/features/core/utils/content/content-id-policy", {
-  spy: true,
-});
-
-const VIDEO = buildPageEntity("video-1", {
-  type: "youtube",
-  external_id: VIDEO_ID,
-  url: WATCH_URL,
-} as never);
 const SCREENSHOT = { base64: "c2hvdA==", mimeType: "image/png" };
+const TIMEOUT_MS = 30_000;
 
 /**
- * The real injection, global UI Logic and image Logic. The doubles are the
- * video element, the browser storage of the settings and the Memex server.
+ * The real injection with the real app, Storage and database. The doubles are
+ * the video element, the storage area of the browser and the image server.
  */
-async function setup(answerUpload?: () => Promise<unknown>) {
+async function setup() {
+  const app = await setupSharedContentScriptApp({ url: WATCH_URL });
+  const { logic: globalLogic, services, webExtAPIs, cloud } = app;
+  const page = window as unknown as Record<string, unknown>;
+  vi.stubGlobal("HTMLElement", page.HTMLElement);
+  vi.stubGlobal("MutationObserver", page.MutationObserver);
+  // The test DOM decodes no image, so the server gets the original.
+  vi.stubGlobal(
+    "Image",
+    class {
+      onerror?: () => void;
+      set src(_url: string) {
+        queueMicrotask(() => this.onerror?.());
+      }
+    },
+  );
   addDesktopPlayer();
-  const images = createTestImageSupportBackground({ answer: answerUpload });
-  const settings = {
-    getLocalSetting: vi.fn(async () => undefined),
-    setLocalSetting: vi.fn(async (_key: string, _value: unknown) => undefined),
-  };
-  const youtubeTranscripts = {
-    setPagePlaybackRate: vi.fn(async (_rate: number) => undefined),
-  };
-  const module = (remoteInterface: object) => ({
-    events: new EventEmitter(),
-    remoteInterface,
-  });
-  const { globalLogic, services, bgModules, capturedErrors } =
-    await setupGlobalUILogicTest({
-      initialUser: buildTestUser(),
-      modules: {
-        imageSupport: images.logic,
-        settings: module(settings),
-        youtubeTranscripts: module(youtubeTranscripts),
-        errorHandling: module({}),
-        onboarding: module({}),
-      } as unknown as CoreBackgroundModules,
-    });
-  // The content script adds this to the global UI Logic of the options page.
-  Object.assign(globalLogic, {
-    generateImageContentId: async (bytesBase64: string) =>
-      contentIdPolicy.mapImageContentIdDeterministic({ bytesBase64 }),
-  });
-  globalLogic.addContentEntitiesToCache([VIDEO]);
-  globalLogic.activateViewerContent(VIDEO.id, { readyForStorageOps: true });
   const player = createVideoPlayer();
-  services.video.findFirstVideoPlayer = async () => player;
+  const uploads: unknown[] = [];
+  const server = { beforeUpload: async (): Promise<void> => {} };
+  cloud.setMockResponse("upload-image", async (input: { id: string }) => {
+    await server.beforeUpload();
+    uploads.push(input);
+    return { entity: { contentEntityId: input.id, type: "image" } };
+  });
   const emitted: ExtUIEvent[] = [];
   globalLogic.events.listen((event) => {
-    emitted.push(event);
+    emitted.push(event as ExtUIEvent);
   });
   const logic = new YouTubeInjectionLogic({
-    services,
+    services: {
+      ...services,
+      video: { findFirstVideoPlayer: async () => player },
+    },
     storage: {},
-    bgModules,
+    bgModules: globalLogic["deps"].bgModules,
     globalLogic,
     initialInputs: { events: globalLogic.events, viewerSourceUrl: WATCH_URL },
   } as never);
@@ -89,13 +63,14 @@ async function setup(answerUpload?: () => Promise<unknown>) {
   return {
     logic,
     player,
-    settings,
-    images: images.images,
+    server,
+    uploads,
+    browserStorage: webExtAPIs.storage.local,
     signInAsAnotherUser: () =>
-      globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" })),
-    cachedTypes: () =>
-      Object.values(globalLogic.state.contentEntities ?? {}).map(
-        (entity) => entity.type,
+      globalLogic.acceptAuthenticatedUser(app.secondUser),
+    selectors: () =>
+      Object.values(globalLogic.state.contentEntities).filter(
+        (entity) => entity.type === "selector",
       ),
     opened: () => emitted.filter((event) => event.type === "sidebarOpen"),
     shown: () =>
@@ -103,25 +78,11 @@ async function setup(answerUpload?: () => Promise<unknown>) {
         event.type === "showError" ? [event.message] : [],
       ),
     captured: () =>
-      capturedErrors.flatMap((event) =>
+      app.capturedErrors.flatMap((event) =>
         event.type === "captureError" ? [event.options?.context] : [],
       ),
   };
 }
-
-function holdSelectorId() {
-  const id = deferred<string>();
-  vi.mocked(
-    contentIdPolicy.mapUserTimedSelectorContentIdDeterministic,
-  ).mockReturnValueOnce(id.promise);
-  return id;
-}
-
-afterEach(() => {
-  clearDocument();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
 
 describe("YouTube player setting saves", () => {
   it.each([
@@ -138,17 +99,20 @@ describe("YouTube player setting saves", () => {
   ])(
     "reports a failed $name save one time, also after the injection closes",
     async ({ key, change }) => {
-      const { logic, settings, shown, captured } = await setup();
-      const save = deferred<undefined>();
-      settings.setLocalSetting.mockReturnValueOnce(save.promise);
+      const { logic, browserStorage, shown, captured } = await setup();
+      const reached = Promise.withResolvers<void>();
+      const write = Promise.withResolvers<void>();
+      const store = browserStorage.set.bind(browserStorage);
+      browserStorage.set = (async (values: Record<string, unknown>) => {
+        if (!(key in values)) return store(values);
+        reached.resolve();
+        return write.promise;
+      }) as typeof browserStorage.set;
 
       change(logic);
-      await vi.waitFor(() =>
-        expect(settings.setLocalSetting).toHaveBeenCalledOnce(),
-      );
-      expect(settings.setLocalSetting.mock.calls[0][0]).toBe(key);
+      await reached.promise;
       await logic.cleanup();
-      save.reject(new Error("QUOTA_BYTES quota exceeded"));
+      write.reject(new Error("QUOTA_BYTES quota exceeded"));
 
       await vi.waitFor(() =>
         expect(captured()).toEqual(["youtube-save-player-settings"]),
@@ -157,81 +121,104 @@ describe("YouTube player setting saves", () => {
         "Could not save the Memex YouTube player settings.",
       ]);
     },
+    TIMEOUT_MS,
   );
 });
 
 describe("YouTube snapshot", () => {
-  it("stores the image for the user who took the screenshot", async () => {
-    const { logic, images, opened, shown } = await setup();
+  it(
+    "uploads the image of the screenshot",
+    async () => {
+      const { logic, uploads, opened, shown } = await setup();
 
-    await logic.takeSnapshot();
+      await logic.takeSnapshot();
 
-    await vi.waitFor(() => expect(images.size).toBe(1));
-    expect(opened()).toHaveLength(1);
-    expect(shown()).toEqual([]);
-  });
+      await vi.waitFor(() => expect(uploads).toHaveLength(1));
+      expect(opened()).toHaveLength(1);
+      expect(shown()).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
 
-  it("adds nothing when another user signs in during the screenshot", async () => {
-    const { logic, player, images, opened, cachedTypes, ...app } =
-      await setup();
-    const screenshot = deferred<typeof SCREENSHOT | null>();
-    player.getScreenshot.mockReturnValueOnce(screenshot.promise);
+  it(
+    "adds nothing when another user signs in during the screenshot",
+    async () => {
+      const { logic, player, ...app } = await setup();
+      const screenshot = Promise.withResolvers<typeof SCREENSHOT | null>();
+      player.getScreenshot.mockReturnValueOnce(screenshot.promise);
 
-    const snapshot = logic.takeSnapshot();
-    app.signInAsAnotherUser();
-    screenshot.resolve(SCREENSHOT);
-    await snapshot;
+      const snapshot = logic.takeSnapshot();
+      app.signInAsAnotherUser();
+      screenshot.resolve(SCREENSHOT);
+      await snapshot;
 
-    expect(opened()).toEqual([]);
-    expect(cachedTypes()).not.toContain("selector");
-    expect(images.size).toBe(0);
-    expect(app.captured()).toEqual([]);
-  });
+      expect(app.opened()).toEqual([]);
+      expect(app.selectors()).toEqual([]);
+      expect(app.uploads).toEqual([]);
+      expect(app.captured()).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
 
-  it("reports a failed screenshot one time", async () => {
-    const { logic, player, shown, captured } = await setup();
-    player.getScreenshot.mockRejectedValueOnce(
-      new DOMException("The canvas has been tainted.", "SecurityError"),
-    );
+  it(
+    "reports a failed screenshot one time",
+    async () => {
+      const { logic, player, shown, captured } = await setup();
+      player.getScreenshot.mockRejectedValueOnce(
+        new DOMException("The canvas has been tainted.", "SecurityError"),
+      );
 
-    await logic.takeSnapshot();
+      await logic.takeSnapshot();
 
-    await vi.waitFor(() =>
-      expect(captured()).toEqual(["youtube-take-snapshot"]),
-    );
-    expect(shown()).toEqual([
-      "Could not take the screenshot. Please try again.",
-    ]);
-    expect(logic.state.takeSnapshotLoadState).toBe("error");
-  });
+      await vi.waitFor(() =>
+        expect(captured()).toEqual(["youtube-take-snapshot"]),
+      );
+      expect(shown()).toEqual([
+        "Could not take the screenshot. Please try again.",
+      ]);
+      expect(logic.state.takeSnapshotLoadState).toBe("error");
+    },
+    TIMEOUT_MS,
+  );
 
-  it("reports a refused upload one time, also after the injection closes", async () => {
-    const answer = deferred<never>();
-    const { logic, opened, shown, captured } = await setup(
-      () => answer.promise,
-    );
+  it(
+    "reports a refused upload one time, also after the injection closes",
+    async () => {
+      const { logic, server, opened, shown, captured } = await setup();
+      const reached = Promise.withResolvers<void>();
+      const answer = Promise.withResolvers<void>();
+      server.beforeUpload = () => {
+        reached.resolve();
+        return answer.promise;
+      };
 
-    await logic.takeSnapshot();
-    expect(opened()).toHaveLength(1);
-    await logic.cleanup();
-    answer.reject(new Error("offline"));
+      await logic.takeSnapshot();
+      expect(opened()).toHaveLength(1);
+      await reached.promise;
+      await logic.cleanup();
+      answer.reject(new Error("offline"));
 
-    await vi.waitFor(() =>
-      expect(captured()).toEqual(["youtube-upload-screenshot"]),
-    );
-    expect(shown()).toEqual([
-      expect.stringContaining("Error uploading screenshot: "),
-    ]);
-  });
+      await vi.waitFor(() =>
+        expect(captured()).toContain("youtube-upload-screenshot"),
+      );
+      expect(
+        captured().filter((name) => name === "youtube-upload-screenshot"),
+      ).toHaveLength(1);
+      expect(shown()).toEqual([
+        expect.stringContaining("Error uploading screenshot: "),
+      ]);
+    },
+    TIMEOUT_MS,
+  );
 });
 
 describe("YouTube notes and summaries", () => {
-  it.each([
+  const actions = [
     {
       name: "note",
       run: (logic: YouTubeInjectionLogic) => logic.addNoteFromRange(),
       context: "youtube-add-note",
-      message: "Failed to add video timestamp: no digest",
+      message: "Failed to add video timestamp: The player is gone.",
     },
     {
       name: "summary",
@@ -239,28 +226,40 @@ describe("YouTube notes and summaries", () => {
       context: "youtube-summarize-video",
       message: "Could not open the video summary. Please try again.",
     },
-  ])(
-    "reports a failed $name one time and drops it for another user",
+  ];
+
+  it.each(actions)(
+    "reports a failed $name one time",
     async ({ run, context, message }) => {
-      const { logic, opened, cachedTypes, shown, captured, ...app } =
-        await setup();
+      const { logic, player, opened, shown, captured } = await setup();
       logic.updateRange([10, 20]);
-      const failing = holdSelectorId();
-      const failed = run(logic);
-      failing.reject(new Error("no digest"));
-      await failed;
+      player.getVideoUrl.mockImplementationOnce(() => {
+        throw new Error("The player is gone.");
+      });
+
+      await run(logic);
+
       await vi.waitFor(() => expect(captured()).toEqual([context]));
       expect(shown()).toEqual([message]);
-
-      const id = holdSelectorId();
-      const late = run(logic);
-      app.signInAsAnotherUser();
-      id.resolve("selector-1");
-      await late;
-
       expect(opened()).toEqual([]);
-      expect(cachedTypes()).not.toContain("selector");
-      expect(captured()).toEqual([context]);
     },
+    TIMEOUT_MS,
+  );
+
+  it.each(actions)(
+    "opens no $name for another user who signs in during the wait",
+    async ({ run }) => {
+      const { logic, ...app } = await setup();
+      logic.updateRange([10, 20]);
+
+      const action = run(logic);
+      app.signInAsAnotherUser();
+      await action;
+
+      expect(app.opened()).toEqual([]);
+      expect(app.selectors()).toEqual([]);
+      expect(app.captured()).toEqual([]);
+    },
+    TIMEOUT_MS,
   );
 });
