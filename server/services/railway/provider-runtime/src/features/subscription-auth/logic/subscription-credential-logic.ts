@@ -35,7 +35,7 @@ import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
 const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
 
 type RefreshParams = Parameters<
-  SubscriptionCredentialOwner["refreshConnectionIfNeeded"]
+  SubscriptionCredentialOwner["refreshIfNeeded"]
 >[0];
 
 interface SubscriptionCredentialLogicDeps {
@@ -80,6 +80,13 @@ export class SubscriptionCredentialLogic
     }
   }
 
+  /** `refreshIfNeeded` for the callers that work with Promises. */
+  refreshConnectionIfNeeded(
+    params: RefreshParams,
+  ): Promise<RefreshSubscriptionConnectionResult> {
+    return runRuntimeEffect(this.refreshIfNeeded(params));
+  }
+
   /**
    * Single-flight OAuth token refresh for a subscription connection.
    * Coordinates both in-process callers and concurrent runtime replicas via a
@@ -88,13 +95,7 @@ export class SubscriptionCredentialLogic
    * `keepAliveAfterMs` also refreshes a credential last persisted longer ago,
    * and is re-checked after the claim so replicas adopt each other's refresh.
    */
-  refreshConnectionIfNeeded(
-    params: RefreshParams,
-  ): Promise<RefreshSubscriptionConnectionResult> {
-    return runRuntimeEffect(this.refreshIfNeeded(params));
-  }
-
-  private refreshIfNeeded(
+  refreshIfNeeded(
     params: RefreshParams,
   ): Effect.Effect<RefreshSubscriptionConnectionResult, unknown> {
     const { userId, connectionId, keepAliveAfterMs } = params;

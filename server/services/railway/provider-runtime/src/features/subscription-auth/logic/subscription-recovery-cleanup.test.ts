@@ -351,3 +351,21 @@ it("reports a failed delete, still refreshes and deletes at the next sweep", asy
   await runFirstSweep();
   expect(await remaining(owner)).toEqual([]);
 });
+
+it("refreshes the other accounts when one refresh fails unexpectedly", async () => {
+  const accounts = [await connectClaude(), await connectClaude()];
+  const before = await Promise.all(accounts.map(storedToken));
+  const runtime = createRuntime();
+  runtime.refresh.mockImplementationOnce(() =>
+    Effect.die(new Error("Unexpected answer")),
+  );
+
+  await runFirstSweep(runtime);
+
+  const after = await Promise.all(accounts.map(storedToken));
+  expect(after.filter((token) => !before.includes(token))).toHaveLength(1);
+  expect(output).toHaveBeenCalledWith(
+    "[provider-runtime] subscription_keep_alive_failed",
+    expect.objectContaining({ reason: "Unexpected answer" }),
+  );
+});

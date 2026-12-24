@@ -28,7 +28,7 @@ interface SubscriptionKeepAliveLogicDeps {
   storage: Pick<AiRuntimeStorageInterface, "listConnectedConnections">;
   credentials: Pick<
     SubscriptionCredentialOwner,
-    "refreshConnectionIfNeeded" | "removeObsoleteRecoveryFiles"
+    "refreshIfNeeded" | "removeObsoleteRecoveryFiles"
   >;
 }
 
@@ -142,31 +142,33 @@ export class SubscriptionKeepAliveLogic extends Logic<
   ): Effect.Effect<"refreshed" | "fresh" | "failed"> {
     // Shares the single-flight map and the Postgres claim with runs,
     // which re-checks the persisted time after another replica's refresh.
-    return attempt(() =>
-      this.deps.credentials.refreshConnectionIfNeeded({
+    return this.deps.credentials
+      .refreshIfNeeded({
         userId: connection.userId,
         connectionId: connection.id,
         keepAliveAfterMs: KEEP_ALIVE_AFTER_MS,
         signal: this.abort.signal,
-      }),
-    ).pipe(
-      Effect.map((result) => (result.refreshed ? "refreshed" : "fresh")),
-      Effect.catch((error) =>
-        Effect.sync((): "failed" => {
-          if (this.abort.signal.aborted) return "failed";
-          // A rejected refresh token already marked the connection for
-          // reauthentication inside refreshConnectionIfNeeded.
-          console.warn("[provider-runtime] subscription_keep_alive_failed", {
-            connectionId: connection.id,
-            provider: connection.provider,
-            authenticationFailure: Boolean(
-              subscriptionAuthenticationFailure(error),
-            ),
-            reason: error instanceof Error ? error.message : String(error),
-          });
-          return "failed";
-        }),
-      ),
-    );
+      })
+      .pipe(
+        Effect.map((result) => (result.refreshed ? "refreshed" : "fresh")),
+        // An unexpected error of one account must not end the sweep.
+        Effect.catchCause((cause) =>
+          Effect.sync((): "failed" => {
+            if (this.abort.signal.aborted) return "failed";
+            const error = Cause.squash(cause);
+            // A rejected refresh token already marked the connection for
+            // reauthentication inside refreshIfNeeded.
+            console.warn("[provider-runtime] subscription_keep_alive_failed", {
+              connectionId: connection.id,
+              provider: connection.provider,
+              authenticationFailure: Boolean(
+                subscriptionAuthenticationFailure(error),
+              ),
+              reason: error instanceof Error ? error.message : String(error),
+            });
+            return "failed";
+          }),
+        ),
+      );
   }
 }

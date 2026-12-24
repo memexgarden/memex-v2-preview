@@ -64,7 +64,7 @@ export interface SubscriptionCredentialOwner {
     forValidation?: boolean;
     prepare?: (path: string) => Promise<void>;
   }): Promise<SubscriptionCredentialLease>;
-  refreshConnectionIfNeeded(params: {
+  refreshIfNeeded(params: {
     userId: string;
     connectionId: string;
     connectionCredential?: AiRuntimeConnectionCredential;
@@ -72,7 +72,7 @@ export interface SubscriptionCredentialOwner {
     keepAliveAfterMs?: number;
     force?: boolean;
     signal?: AbortSignal;
-  }): Promise<RefreshSubscriptionConnectionResult>;
+  }): Effect.Effect<RefreshSubscriptionConnectionResult, unknown>;
   /** Reports its failures. The next call tries them again. */
   removeObsoleteRecoveryFiles(signal: AbortSignal): Effect.Effect<void>;
   shutdown(): void;
