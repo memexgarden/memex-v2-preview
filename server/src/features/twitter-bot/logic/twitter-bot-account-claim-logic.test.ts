@@ -143,14 +143,16 @@ function createWorkflow(
       init,
     ),
   );
+  const services = { ...createTestBackendServices({ db }), authAdmin };
   const { twitterBotWorkflow } = createTestBackendWorkflows({
     db,
     storage,
-    services: { ...createTestBackendServices({ db }), authAdmin },
+    services,
     getServerTimestamp: Date.now,
   });
   return {
     storage,
+    backendSentry: services.backendSentry,
     getOrCreateUser: twitterBotWorkflow.getOrCreateUser,
     claim: (userId: string) =>
       Effect.runPromise(
@@ -164,7 +166,7 @@ async function insertRow(query: string, values: unknown[]): Promise<string> {
   return rows[0]!.id;
 }
 
-/** A post in the library of the user, with search points. */
+/** A post in the library of the user. It is not in the search index. */
 async function savePost(userId: string, text: string) {
   const contentId = await insertRow(
     `insert into public.content_entities (type, external_id, metadata)
@@ -485,6 +487,39 @@ describe("claim of an X bot account", () => {
 
     expect(overlaps).toBeGreaterThan(30);
   }, 300_000);
+
+  it("reports a search index failure after the deletion and completes", async () => {
+    const claim = await createClaim();
+    let deleted = false;
+    const workflow = createWorkflow(claim.xAccount, {
+      onWrite: (phase, { method, path }) => {
+        if (deleted && path.includes("/points/")) {
+          throw new TypeError("search is down");
+        }
+        deleted ||=
+          phase === "answered" &&
+          method === "DELETE" &&
+          path.endsWith(`/admin/users/${claim.placeholderId}`);
+      },
+    });
+    const report = vi.spyOn(workflow.backendSentry, "captureException");
+
+    const result = await workflow.claim(claim.user.id);
+
+    expect(result.claimed).toBe(true);
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        context: "claim-twitter-bot-account:qdrant-sync",
+      }),
+    );
+    expect(await readAccount(claim.user, claim.placeholderId)).toEqual(
+      claim.complete,
+    );
+    expect((await readSearchUsers(claim.starterId)).flat()).toContain(
+      claim.user.id,
+    );
+  });
 
   it("keeps a post that the bot saves during the claim", async () => {
     const claim = await createClaim();

@@ -375,7 +375,11 @@ export class TwitterBotAccountClaimLogic extends Logic<
       // The X user id is unique, so the placeholder must release it first.
       yield* linkIdentity;
       if (searchTargets) {
-        yield* this.syncSearchIndex(accounts, searchTargets);
+        // The user has all data and a retry finds no placeholder, so a failure
+        // is reported but does not fail the claim.
+        yield* this.syncSearchIndex(accounts, searchTargets).pipe(
+          Effect.ignore,
+        );
       }
     });
   }
@@ -445,7 +449,6 @@ export class TwitterBotAccountClaimLogic extends Logic<
     });
   }
 
-  /** Maps each linked tag of the placeholder to a tag that the user owns. */
   private moveTags(
     accounts: AccountPair,
     links: TwitterBotContentTagRow[],
