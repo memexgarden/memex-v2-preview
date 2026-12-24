@@ -1,11 +1,14 @@
 import { Effect, Exit } from "effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import {
+  reportActionFailure,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
 import {
   getCurrentRouteSettings,
-  loadSettingsForSettingsRoute,
-  loadSensitiveSettingHints,
+  readRouteSettings,
+  readSensitiveSettingHints,
 } from "./settings-route-operations";
 
 export async function checkInstanceAdminAccess(
@@ -234,51 +237,63 @@ export async function deleteAccount(
   window.location.assign(getMemexUrl("/auth"));
 }
 
-export async function generateMcpApiKey(
+/**
+ * The new key is stored also after the page closes. The reads that show it
+ * stop, also when another account signs in.
+ */
+export function generateMcpApiKey(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsEffect"
   >,
-) {
-  await ctx
-    .runSettingsTask("generateMcpApiKey", async () => {
-      try {
-        const { apiKey } =
-          await ctx.deps.bgModules.settings.generateMcpApiKey();
-        ctx.setState({
-          revealedMcpApiKey: apiKey,
-        });
-        await loadSensitiveSettingHints(ctx);
-        await loadSettingsForSettingsRoute(ctx);
-        const settings = getCurrentRouteSettings(ctx);
-        ctx.setState({
-          settingsForSettingsRoute: {
-            ...settings,
-            mcpServer: {
-              ...settings.mcpServer,
-              config: {
-                ...settings.mcpServer.config,
-                apiKey,
-              },
-            },
-          },
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed key generation or follow-up read is reported also when the page has closed. The follow-up reads are display work after close; tracked in memex-dgft.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
+): Promise<void> {
+  const userId = ctx.deps.globalLogic.state.user?.id;
+  return ctx
+    .runSettingsEffect("generateMcpApiKey", () =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.tryPromise({
+          try: () => ctx.deps.bgModules.settings.generateMcpApiKey(),
+          catch: (error) => error,
+        }).pipe(
+          Effect.flatMap(({ apiKey }) =>
+            restore(showMcpApiKey(ctx, { apiKey, userId })),
+          ),
+          reportActionFailure(ctx, {
             context: "settings-generate-mcp-key",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      }
-    })
+            userId,
+          }),
+        ),
+      ),
+    )
     .catch(() => {
       // The task reports the failure beside the API key.
     });
+}
+
+/** The account can change during each read, so the key shows after the reads. */
+function showMcpApiKey(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
+  { apiKey, userId }: { apiKey: string; userId: string | undefined },
+): Effect.Effect<void, unknown> {
+  const isSameAccount = () => ctx.deps.globalLogic.state.user?.id === userId;
+  return Effect.gen(function* () {
+    if (!isSameAccount()) return;
+    const hints = yield* Effect.result(readSensitiveSettingHints(ctx));
+    const settings = yield* Effect.result(readRouteSettings(ctx));
+    // The key is stored, so a failed read does not hide it.
+    if (isSameAccount()) ctx.setState({ revealedMcpApiKey: apiKey });
+    const sensitiveSettingHints = yield* Effect.fromResult(hints);
+    const settingsForSettingsRoute = yield* Effect.fromResult(settings);
+    if (!isSameAccount()) return;
+    ctx.setState({ sensitiveSettingHints, settingsForSettingsRoute });
+    const { mcpServer, ...others } = getCurrentRouteSettings(ctx);
+    ctx.setState({
+      settingsForSettingsRoute: {
+        ...others,
+        mcpServer: { ...mcpServer, config: { ...mcpServer.config, apiKey } },
+      },
+    });
+  });
 }
 
 /** Syncs once Kindle import is set up, otherwise starts the setup. */

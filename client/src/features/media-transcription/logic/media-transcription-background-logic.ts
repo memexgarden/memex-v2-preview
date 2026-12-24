@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   MediaTranscriptionBackgroundEvent,
@@ -22,6 +24,9 @@ import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/featu
 
 export type Deps = BackgroundModuleDeps;
 
+const transcriptionStep = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
   Deps,
   MediaTranscriptionBackgroundState,
@@ -41,37 +46,44 @@ export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
     super({ deps, initialState: {} });
   }
 
-  async transcribeMedia(
+  // A submitted transcription has no signal, so its result is always saved.
+  transcribeMedia(
     audioBase64: string | null,
     metadata: VideoMetadata,
     identifiers: string[],
     audioUrl?: string,
-  ) {
-    try {
-      const result =
-        await this.deps.services.cloudFunctions.call<MediaTranscription>(
-          "transcribe-media",
-          {
-            audioBase64,
-            audioUrl,
-            metadata,
-            identifiers,
-          },
+  ): Promise<MediaTranscription> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* transcriptionStep(() =>
+          this.deps.services.cloudFunctions.call<MediaTranscription>(
+            "transcribe-media",
+            {
+              audioBase64,
+              audioUrl,
+              metadata,
+              identifiers,
+            },
+          ),
         );
 
-      // The transcribe-media handler charged for this result.
-      await this.ensureContentEntity({
-        transcription: result,
-        chargeForExistingTranscript: false,
-      });
+        // The transcribe-media handler charged for this result.
+        yield* this.ensureContentEntity({
+          transcription: result,
+          chargeForExistingTranscript: false,
+        });
 
-      return result;
-    } catch (error) {
-      this.deps.services.logger.error("Video transcription failed", {
-        error,
-      });
-      throw error;
-    }
+        return result;
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.deps.services.logger.error("Video transcription failed", {
+              error,
+            }),
+          ),
+        ),
+      ),
+    );
   }
 
   async processVoiceInput(
@@ -83,99 +95,116 @@ export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async findExistingTranscription(
+  findExistingTranscription(
     identifiers: string[],
   ): Promise<MediaTranscription | null> {
-    const results = await this.withRpcReadSignal(async (signal) => {
-      signal.throwIfAborted();
-      try {
-        return await this.deps.storage.mediaTranscription.findTranscriptionByIdentifiers(
-          identifiers,
-          { signal },
+    return this.withRpcReadEffect((signal) =>
+      Effect.gen({ self: this }, function* () {
+        const results = yield* transcriptionStep(() =>
+          this.deps.storage.mediaTranscription.findTranscriptionByIdentifiers(
+            identifiers,
+            { signal },
+          ),
+        ).pipe(
+          Effect.catch((error) => {
+            if (signal.aborted) return Effect.fail(signal.reason);
+            this.deps.services.errorHandling.captureError(error, {
+              context: "MediaTranscriptionBackground.findExistingTranscription",
+              errorClass: "red",
+            });
+            return Effect.fail(error);
+          }),
         );
-      } catch (error) {
-        signal.throwIfAborted();
-        this.deps.services.errorHandling.captureError(error, {
-          context: "MediaTranscriptionBackground.findExistingTranscription",
-          errorClass: "red",
+        if (signal.aborted) {
+          return yield* Effect.fail(signal.reason);
+        }
+
+        const transcription = results[0];
+        if (!transcription) {
+          return null;
+        }
+
+        // From here the signal has no effect. The save must finish.
+        yield* this.ensureContentEntity({
+          transcription,
+          chargeForExistingTranscript: true,
         });
-        throw error;
-      }
-    });
 
-    this.rpcContext?.signal?.throwIfAborted();
-    this.signal.throwIfAborted();
-
-    if (results.length === 0) {
-      return null;
-    }
-
-    const transcription = results[0];
-    await this.ensureContentEntity({
-      transcription,
-      chargeForExistingTranscript: true,
-    });
-
-    return transcription;
+        return transcription;
+      }),
+    );
   }
 
-  private async ensureContentEntity({
+  private ensureContentEntity({
     transcription,
     chargeForExistingTranscript,
   }: {
     transcription: MediaTranscription;
     chargeForExistingTranscript: boolean;
-  }): Promise<void> {
-    const userId = (await this.deps.services.auth.getCurrentUser())?.uid ?? "";
-    if (!userId) {
-      throw new Error("User not authenticated");
-    }
-    const existingInUserStore =
-      await this.deps.storage.pageInteractions.getContentEntityByExternalId(
-        transcription.id,
-        userId,
+  }): Effect.Effect<void, unknown> {
+    const { services, storage } = this.deps;
+    return Effect.gen(function* () {
+      const user = yield* transcriptionStep(() =>
+        services.auth.getCurrentUser(),
+      );
+      const userId = user?.uid ?? "";
+      if (!userId) {
+        return yield* Effect.fail(new Error("User not authenticated"));
+      }
+      const existingInUserStore = yield* transcriptionStep(() =>
+        storage.pageInteractions.getContentEntityByExternalId(
+          transcription.id,
+          userId,
+        ),
       );
 
-    if (existingInUserStore) {
-      return;
-    }
-
-    const duration = transcription.metadata.duration || 0;
-    const usageMicros = getTranscriptionUsageMicrosForDurationSeconds(duration);
-
-    if (chargeForExistingTranscript && usageMicros > 0) {
-      const usageResult = await deductUsageBalance(this.deps.storage.user, {
-        userId,
-        usageMicros,
-        now: Date.now(),
-        metadata: {
-          action: "media_transcription",
-          details: {
-            transcriptionId: transcription.id,
-            duration,
-            identifiers: transcription.identifiers,
-          },
-        },
-      });
-
-      if (!usageResult.success) {
-        throw new Error("Insufficient Usage balance for transcription");
+      if (existingInUserStore) {
+        return;
       }
-    }
 
-    const data: Omit<
-      TranscribedMediaContentEntity,
-      "created_at" | "updated_at"
-    > = {
-      id: transcription.id,
-      type: "transcribedMedia",
-      metadata: transcription.metadata,
-      identifiers: transcription.identifiers,
-      tag_ids: [],
-    };
-    await this.deps.services.cloudFunctions.callFunction(
-      "save-content-entity",
-      { data: data as ContentEntity },
-    );
+      const duration = transcription.metadata.duration || 0;
+      const usageMicros =
+        getTranscriptionUsageMicrosForDurationSeconds(duration);
+
+      if (chargeForExistingTranscript && usageMicros > 0) {
+        const usageResult = yield* transcriptionStep(() =>
+          deductUsageBalance(storage.user, {
+            userId,
+            usageMicros,
+            now: Date.now(),
+            metadata: {
+              action: "media_transcription",
+              details: {
+                transcriptionId: transcription.id,
+                duration,
+                identifiers: transcription.identifiers,
+              },
+            },
+          }),
+        );
+
+        if (!usageResult.success) {
+          return yield* Effect.fail(
+            new Error("Insufficient Usage balance for transcription"),
+          );
+        }
+      }
+
+      const data: Omit<
+        TranscribedMediaContentEntity,
+        "created_at" | "updated_at"
+      > = {
+        id: transcription.id,
+        type: "transcribedMedia",
+        metadata: transcription.metadata,
+        identifiers: transcription.identifiers,
+        tag_ids: [],
+      };
+      yield* transcriptionStep(() =>
+        services.cloudFunctions.callFunction("save-content-entity", {
+          data: data as ContentEntity,
+        }),
+      );
+    });
   }
 }
