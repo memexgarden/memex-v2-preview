@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import type {
@@ -17,6 +18,8 @@ import type { SearchLogicDependencies } from "../search-container/search-logic-t
 import { getPublicAssetUrl } from "@app/common/features/image-support/utils/image-url";
 import { buildAnnotationCopyText } from "@/features/core/utils/annotation-export";
 import type { ClipboardServiceInterface } from "@/features/ui-environment/services/types";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { resolveEntityFromCache } from "@/features/core/utils/content-entity";
@@ -87,6 +90,7 @@ export class UniversalResultCardViewLogic extends Logic<
   UniversalResultCardViewLogicDeps,
   UniversalResultCardViewLogicState
 > {
+  private hasReportedPdfPollFailure = false;
   private lastFinishedQuoteLoadReferenceId: string | null = null;
   private fallbackContentEntityResolver: {
     globalLogic: ExtUIContextType["globalLogic"];
@@ -218,12 +222,12 @@ export class UniversalResultCardViewLogic extends Logic<
       return;
     }
     const signal = this.signal;
-    void this.executeTask("quoteLoad", async () => {
-      this.setState({ quoteLoadReferenceId: missingQuotedContent.id });
-      try {
-        const entities = await getNonPrivateContentEntitiesByIds({
-          ids: [missingQuotedContent.id],
-        });
+    void this.executeTask("quoteLoad", () =>
+      Effect.gen({ self: this }, function* () {
+        this.setState({ quoteLoadReferenceId: missingQuotedContent.id });
+        const entities = yield* cacheRead(() =>
+          getNonPrivateContentEntitiesByIds({ ids: [missingQuotedContent.id] }),
+        );
         if (signal.aborted) return;
         const loadedEntitiesById = Object.fromEntries(
           buildLoadedContentEntityCacheEntries(entities),
@@ -239,24 +243,35 @@ export class UniversalResultCardViewLogic extends Logic<
           Array.from(new Set(Object.values(loadedEntitiesById))),
         );
         this.mergeLoadedContentEntities(loadedEntitiesById);
-      } catch (error) {
-        if (signal.aborted) return;
-        this.currentInputs.errorHandling?.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "result-card:load-quoted-content",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      } finally {
-        if (!signal.aborted) {
-          this.lastFinishedQuoteLoadReferenceId = missingQuotedContent.id;
-        }
-      }
-    }).then(() => {
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.captureError(error, "result-card:load-quoted-content");
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!signal.aborted) {
+              this.lastFinishedQuoteLoadReferenceId = missingQuotedContent.id;
+            }
+          }),
+        ),
+      ),
+    ).then(() => {
       if (!signal.aborted) this.loadMissingQuotedContentOfEntity();
+    });
+  }
+
+  private captureError(
+    error: unknown,
+    context: string,
+    errorHandling = this.currentInputs.errorHandling,
+  ): void {
+    errorHandling?.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "yellow" },
     });
   }
 
@@ -292,39 +307,39 @@ export class UniversalResultCardViewLogic extends Logic<
         await params.bgModules.pageInteractions.getContentEntities({
           contentIds: [params.contentId],
         });
+      this.hasReportedPdfPollFailure = false;
       if (params.isCancelled() || updatedEntity == null) {
         return;
       }
       params.addContentEntitiesToCache?.([updatedEntity]);
       this.setPolledEntity(updatedEntity as SearchResultEntity);
     } catch (error) {
-      console.error("Failed to refresh PDF indexing status", error);
+      // The poll repeats every few seconds, so one outage gives one report.
+      if (params.isCancelled() || this.hasReportedPdfPollFailure) return;
+      this.hasReportedPdfPollFailure = true;
+      this.captureError(
+        error,
+        "result-card:refresh-pdf-status",
+        params.bgModules.errorHandling,
+      );
     }
   };
 
-  createPublicImageLinkUrl = async (params: {
+  private getPublicToken = async (params: {
     bgModules: ExtUIContextType["bgModules"] | undefined;
     contentId: string;
-    buildUrl: (publicToken: string) => string;
-  }): Promise<string | null> => {
-    try {
-      const ensureSharedLibraryEntryLink =
-        params.bgModules?.search.ensureSharedLibraryEntryLink;
-      if (!ensureSharedLibraryEntryLink) {
-        throw new Error("Image sharing is unavailable");
-      }
-      const link = await ensureSharedLibraryEntryLink({
-        contentId: params.contentId,
-        accessMode: "public_link",
-      });
-      if (!link.publicToken) {
-        throw new Error("Public image link token was not returned");
-      }
-      return params.buildUrl(link.publicToken);
-    } catch (error) {
-      console.error("Failed to create public image link", error);
-      return null;
+    unavailableMessage: string;
+  }): Promise<string | undefined> => {
+    const ensureSharedLibraryEntryLink =
+      params.bgModules?.search.ensureSharedLibraryEntryLink;
+    if (!ensureSharedLibraryEntryLink) {
+      throw new Error(params.unavailableMessage);
     }
+    const link = await ensureSharedLibraryEntryLink({
+      contentId: params.contentId,
+      accessMode: "public_link",
+    });
+    return link.publicToken;
   };
 
   getCopyResultText = async (
@@ -359,12 +374,15 @@ export class UniversalResultCardViewLogic extends Logic<
       });
     }
     if (entity.type === "image") {
-      return this.createPublicImageLinkUrl({
+      const publicToken = await this.getPublicToken({
         bgModules,
         contentId: entity.id,
-        buildUrl: (publicToken) =>
-          buildPublicImageReferenceUrl(publicToken, services.runtimeConfig),
+        unavailableMessage: "Image sharing is unavailable",
       });
+      if (!publicToken) {
+        throw new Error("Public image link token was not returned");
+      }
+      return buildPublicImageReferenceUrl(publicToken, services.runtimeConfig);
     }
     return getEntityShareUrl({
       entity,
@@ -379,90 +397,87 @@ export class UniversalResultCardViewLogic extends Logic<
     });
   };
 
-  copyResult = async (
-    params: UniversalResultCardCopyContext,
-  ): Promise<boolean> => {
-    const clipboardText = await this.getCopyResultText(params);
-    if (!clipboardText) {
-      return false;
-    }
-    return this.copyResultText({
-      clipboard: params.services?.clipboard,
-      clipboardText,
+  private writeText = (
+    clipboard: ClipboardServiceInterface | undefined,
+    text: string,
+  ): Effect.Effect<void, unknown> =>
+    Effect.tryPromise({
+      try: async () => {
+        if (!clipboard) {
+          throw new Error("Clipboard service is not configured");
+        }
+        await copyTextToClipboard(clipboard, text, {
+          allowPermissionPrompt: true,
+        });
+      },
+      catch: (error) => error,
     });
-  };
 
-  copyResultText = async (params: {
-    clipboard: ClipboardServiceInterface | undefined;
-    clipboardText: string;
-  }): Promise<boolean> => {
-    try {
-      if (!params.clipboard) {
-        throw new Error("Clipboard service is not configured");
-      }
-      await copyTextToClipboard(params.clipboard, params.clipboardText, {
-        allowPermissionPrompt: true,
-      });
-      return true;
-    } catch (error) {
-      console.error("Failed to copy result card", error);
-      return false;
-    }
-  };
+  /** Rejects when the copy fails. The copy action of the card reports it. */
+  copyResult = (params: UniversalResultCardCopyContext): Promise<boolean> =>
+    runBoundaryEffect(
+      Effect.tryPromise({
+        try: () => this.getCopyResultText(params),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap((text) =>
+          text
+            ? this.writeText(params.services?.clipboard, text).pipe(
+                Effect.as(true),
+              )
+            : Effect.succeed(false),
+        ),
+      ),
+    );
 
   copyEmbeddedNoteLink = async (params: {
     entity: AnnotationEntity;
     bgModules: ExtUIContextType["bgModules"] | undefined;
     clipboard: ClipboardServiceInterface | undefined;
   }): Promise<boolean> => {
-    const { entity } = params;
+    const { entity, bgModules } = params;
+    const signal = this.signal;
     let didCopy = false;
-    await this.executeTask("copyEmbeddedNoteLink", async () => {
-      try {
-        let key: string | undefined;
-        if (entity.private === true) {
-          const ensureSharedLibraryEntryLink =
-            params.bgModules?.search.ensureSharedLibraryEntryLink;
-          if (!ensureSharedLibraryEntryLink) {
-            throw new Error("Note sharing is unavailable");
-          }
-          const link = await ensureSharedLibraryEntryLink({
-            contentId: entity.id,
-            accessMode: "public_link",
-          });
-          key = link.publicToken;
-        }
+    await this.executeTask("copyEmbeddedNoteLink", () =>
+      Effect.gen({ self: this }, function* () {
         const url = new URL(
           getMemexUrl(`/note/${encodeURIComponent(entity.id)}`),
         );
-        if (key) {
-          url.searchParams.set("key", key);
-        }
-        if (!params.clipboard) {
-          throw new Error("Clipboard service is not configured");
-        }
-        await copyTextToClipboard(params.clipboard, url.toString(), {
-          allowPermissionPrompt: true,
-        });
-        didCopy = true;
-      } catch (error) {
-        params.bgModules?.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "result-card:copy-note-link",
-            errorClass: "yellow",
-          },
-        });
-        if (!this.signal.aborted) {
-          toastManager.add({
-            title: "Could not copy note link",
-            type: "error",
+        if (entity.private === true) {
+          const key = yield* Effect.tryPromise({
+            try: () =>
+              this.getPublicToken({
+                bgModules,
+                contentId: entity.id,
+                unavailableMessage: "Note sharing is unavailable",
+              }),
+            catch: (error) => error,
           });
+          if (key) url.searchParams.set("key", key);
         }
-        throw error;
-      }
-    });
+        yield* this.writeText(params.clipboard, url.toString());
+        didCopy = true;
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            this.captureError(
+              error,
+              "result-card:copy-note-link",
+              bgModules?.errorHandling,
+            );
+            if (!signal.aborted) {
+              toastManager.add({
+                title: "Could not copy note link",
+                type: "error",
+              });
+            }
+          }),
+        ),
+        // The link that the user asked for finishes, and reports its failure,
+        // also when the card has closed.
+        Effect.uninterruptible,
+      ),
+    );
     return didCopy;
   };
 
