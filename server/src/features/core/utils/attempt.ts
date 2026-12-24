@@ -1,4 +1,10 @@
-import { Effect } from "effect";
+import { Effect, Schedule } from "effect";
+
+/** For database steps that a short loss of the connection must not end. */
+export const DATABASE_RETRY = {
+  times: 2,
+  schedule: Schedule.exponential("500 millis"),
+};
 
 /**
  * One step of an Effect that a Promise API does. A thrown error and a

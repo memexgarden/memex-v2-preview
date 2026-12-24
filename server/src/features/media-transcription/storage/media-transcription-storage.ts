@@ -10,6 +10,7 @@ export type MediaTranscriptionProcessingRequest = {
   original_payload: unknown;
   overall_status: string;
   enrichment_status: string;
+  indexing_status: string;
   fetch_attempts: number;
   created_at: string;
 };
@@ -20,7 +21,7 @@ export type UnfinishedMediaTranscriptionRequest = Pick<
 >;
 
 const MEDIA_TRANSCRIPTION_SELECT =
-  "id,parent_request_id,user_id,content_entity_id,content_type,original_payload,overall_status,enrichment_status,fetch_attempts,created_at";
+  "id,parent_request_id,user_id,content_entity_id,content_type,original_payload,overall_status,enrichment_status,indexing_status,fetch_attempts,created_at";
 const UNFINISHED_PAGE_SIZE = 500;
 
 export interface MediaTranscriptionStorageInterface {

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   TranscriptionProvider,
   TranscriptionQuality,
@@ -114,7 +115,7 @@ export type MediaTranscriptionOperations = {
       processingRequestId: string;
       mediaKey: string;
     };
-  }) => Promise<MediaTranscriptionResponse>;
+  }) => Effect.Effect<MediaTranscriptionResponse, unknown>;
 };
 
 export type MediaTranscriptionDeps = {
@@ -140,3 +141,10 @@ export type MediaTranscriptionBilling = {
   action: string;
   details?: Record<string, unknown>;
 };
+/** The provider already did its work, so only the store can be tried again. */
+export class TranscriptStoreError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "TranscriptStoreError";
+  }
+}

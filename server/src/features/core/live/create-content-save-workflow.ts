@@ -1,4 +1,4 @@
-import { transcribeMediaUrlCandidatesWithBilling } from "~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing";
+import { transcribeMediaUrlCandidates } from "~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing";
 import { MemexV1WebHtmlFallbackLogic } from "~/features/page-interactions/logic/memex-v1-web-html-fallback-logic";
 import { ReferencedContentSaveLogic } from "~/features/page-interactions/logic/referenced-content-save-logic";
 import { SaveEnrichmentLogic } from "~/features/page-interactions/logic/save-enrichment-logic";
@@ -124,7 +124,7 @@ export function createContentSaveWorkflow({
         ...params,
         userId: deps.userId,
         transcribe: (input) =>
-          transcribeMediaUrlCandidatesWithBilling({
+          transcribeMediaUrlCandidates({
             ...input,
             deps,
             transcriptionWorkflow: deps.mediaEnrichmentWorkflow,

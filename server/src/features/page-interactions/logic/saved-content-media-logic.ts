@@ -1,8 +1,12 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import { isDurationPricedVideo } from "@app/common/features/core/utils/billing/content-save-prices";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { TranscribeSavedContentMedia } from "../../core/handlers/page-interactions-workflow-types";
+import { attempt, DATABASE_RETRY } from "../../core/utils/attempt";
+import { TranscriptStoreError } from "../../media-transcription/types";
+import type { SavedContentMediaTranscription } from "./types";
 import { mediaEntryHasStoredTranscript } from "../utils/has-stored-transcript";
 import { getMediaDurationMs } from "../utils/media-transcription-processing-queue";
 
@@ -149,7 +153,17 @@ export class SavedContentMediaLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async transcribeAndPersistContentMedia(params: {
+  /**
+   * Only the provider call can be interrupted. What follows it, the payment
+   * and the store, ends first, so a stop cannot make the user pay again.
+   */
+  transcribeAndPersistContentMedia(
+    params: Parameters<SavedContentMediaLogic["transcribeAndPersist"]>[0],
+  ): Effect.Effect<SavedContentMediaTranscription, unknown> {
+    return Effect.uninterruptible(this.transcribeAndPersist(params));
+  }
+
+  private transcribeAndPersist(params: {
     userId: string | null;
     transcribe: TranscribeSavedContentMedia;
     contentEntityId: string;
@@ -158,166 +172,169 @@ export class SavedContentMediaLogic extends Logic<
     urls: string[];
     skipBilling?: boolean;
     processingRequestId?: string;
-  }): Promise<
-    | {
-        status: "completed" | "already-completed" | "empty";
-        transcriptTextLength: number;
-        segmentCount: number;
-        usedUrl?: string;
-        language?: string | null;
-        duration?: number | null;
+  }): Effect.Effect<SavedContentMediaTranscription, unknown> {
+    const { pageInteractions } = this.deps.storage;
+    const storeMedia = (patch: Record<string, unknown>) =>
+      attempt(() =>
+        pageInteractions.patchContentEntityMediaEntry({
+          contentEntityId: params.contentEntityId,
+          mediaIndex: params.mediaIndex,
+          patch,
+        }),
+      ).pipe(
+        Effect.retry(DATABASE_RETRY),
+        Effect.mapError((error) => new TranscriptStoreError(error)),
+      );
+    return Effect.gen({ self: this }, function* () {
+      const storedEntity = yield* attempt(() =>
+        pageInteractions.getStoredContentEntity({
+          contentEntityId: params.contentEntityId,
+        }),
+      );
+      if (!storedEntity) {
+        return yield* Effect.fail(
+          new Error(`Content entity ${params.contentEntityId} not found`),
+        );
       }
-    | { status: "superseded"; reason: string }
-  > {
-    const storedEntity =
-      await this.deps.storage.pageInteractions.getStoredContentEntity({
-        contentEntityId: params.contentEntityId,
-      });
-    if (!storedEntity) {
-      throw new Error(`Content entity ${params.contentEntityId} not found`);
-    }
 
-    const metadata = getRecord(storedEntity.metadata) ?? {};
-    const media = Array.isArray(metadata.media) ? metadata.media : [];
-    const targetMedia = getRecord(media[params.mediaIndex]);
-    if (!targetMedia) {
-      return {
-        status: "superseded",
-        reason: `Content entity ${params.contentEntityId} no longer has a media item at index ${params.mediaIndex}`,
-      };
-    }
-    if (
-      !mediaMatchesQueuedTarget({
+      const metadata = getRecord(storedEntity.metadata) ?? {};
+      const media = Array.isArray(metadata.media) ? metadata.media : [];
+      const targetMedia = getRecord(media[params.mediaIndex]);
+      if (!targetMedia) {
+        return {
+          status: "superseded",
+          reason: `Content entity ${params.contentEntityId} no longer has a media item at index ${params.mediaIndex}`,
+        };
+      }
+      if (
+        !mediaMatchesQueuedTarget({
+          media: targetMedia,
+          urls: params.urls,
+        })
+      ) {
+        return {
+          status: "superseded",
+          reason: `Media item at index ${params.mediaIndex} was replaced after this transcription was queued`,
+        };
+      }
+
+      if (mediaEntryHasStoredTranscript(targetMedia)) {
+        const storedMedia = yield* attempt(() =>
+          this.deps.hydrateBodies(
+            { media: [targetMedia] },
+            { transcripts: true },
+          ),
+        );
+        const transcript = getRecord(storedMedia.media[0]?.transcript) ?? {};
+        return {
+          status: "already-completed",
+          transcriptTextLength: 0,
+          segmentCount: countTranscriptSegments(transcript),
+        };
+      }
+
+      const candidates = getTranscriptCandidateUrls({
         media: targetMedia,
         urls: params.urls,
-      })
-    ) {
-      return {
-        status: "superseded",
-        reason: `Media item at index ${params.mediaIndex} was replaced after this transcription was queued`,
-      };
-    }
-
-    if (mediaEntryHasStoredTranscript(targetMedia)) {
-      const storedMedia = await this.deps.hydrateBodies(
-        { media: [targetMedia] },
-        { transcripts: true },
-      );
-      const transcript = getRecord(storedMedia.media[0]?.transcript) ?? {};
-      return {
-        status: "already-completed",
-        transcriptTextLength: 0,
-        segmentCount: countTranscriptSegments(transcript),
-      };
-    }
-
-    const candidates = getTranscriptCandidateUrls({
-      media: targetMedia,
-      urls: params.urls,
-    });
-    // A self-hosted library has no up-front charge. Each video pays
-    // only its share of the carousel price, in media order.
-    const { selfHosted } = this.deps;
-    const otherVideoSeconds = isDurationPricedVideo(params.contentType)
-      ? media.reduce<number>((seconds, entry, index) => {
-          if (
-            index === params.mediaIndex ||
-            (selfHosted && index > params.mediaIndex) ||
-            getRecord(entry)?.type !== "video"
-          ) {
-            return seconds;
-          }
-          return seconds + (getMediaDurationMs(entry) ?? 0) / 1000;
-        }, 0)
-      : undefined;
-    const result = await params.transcribe({
-      urls: candidates,
-      billing:
-        params.skipBilling || !params.userId
-          ? undefined
-          : {
-              userId: params.userId,
-              action: "media_transcription",
-              details: {
-                contentEntityId: params.contentEntityId,
-                contentType: params.contentType,
-                mediaIndex: params.mediaIndex,
-                otherVideoSeconds,
-                processingRequestId: params.processingRequestId,
+      });
+      // A self-hosted library has no up-front charge. Each video pays
+      // only its share of the carousel price, in media order.
+      const { selfHosted } = this.deps;
+      const otherVideoSeconds = isDurationPricedVideo(params.contentType)
+        ? media.reduce<number>((seconds, entry, index) => {
+            if (
+              index === params.mediaIndex ||
+              (selfHosted && index > params.mediaIndex) ||
+              getRecord(entry)?.type !== "video"
+            ) {
+              return seconds;
+            }
+            return seconds + (getMediaDurationMs(entry) ?? 0) / 1000;
+          }, 0)
+        : undefined;
+      const result = yield* params.transcribe({
+        urls: candidates,
+        billing:
+          params.skipBilling || !params.userId
+            ? undefined
+            : {
+                userId: params.userId,
+                action: "media_transcription",
+                details: {
+                  contentEntityId: params.contentEntityId,
+                  contentType: params.contentType,
+                  mediaIndex: params.mediaIndex,
+                  otherVideoSeconds,
+                  processingRequestId: params.processingRequestId,
+                },
               },
-            },
-      mediaDurationMs: getMediaDurationMs(targetMedia),
-      transcriptionQuality:
-        params.contentType === "instagram" ? "cheap" : undefined,
-      mapResult: mapTranscriptSegments,
-    });
+        mediaDurationMs: getMediaDurationMs(targetMedia),
+        transcriptionQuality:
+          params.contentType === "instagram" ? "cheap" : undefined,
+        mapResult: mapTranscriptSegments,
+      });
 
-    if (!result) {
-      throw new Error("Media transcription had no usable candidate URLs");
-    }
+      if (!result) {
+        return yield* Effect.fail(
+          new Error("Media transcription had no usable candidate URLs"),
+        );
+      }
 
-    if (result.status === "empty") {
+      if (result.status === "empty") {
+        const durationMs =
+          getMediaDurationMs(targetMedia) ??
+          getTranscriptionDurationMs(result.transcription);
+        yield* storeMedia({
+          ...(durationMs != null ? { duration_ms: durationMs } : {}),
+          transcript_status: "empty",
+        });
+        return {
+          status: "empty",
+          transcriptTextLength: 0,
+          segmentCount: 0,
+          usedUrl: result.usedUrl,
+          language: result.transcription.transcription_info?.language ?? null,
+          duration: result.transcription.transcription_info?.duration ?? null,
+        };
+      }
+
+      const transcript = result.mappedResult;
       const durationMs =
         getMediaDurationMs(targetMedia) ??
         getTranscriptionDurationMs(result.transcription);
-      await this.deps.storage.pageInteractions.patchContentEntityMediaEntry({
-        contentEntityId: params.contentEntityId,
-        mediaIndex: params.mediaIndex,
-        patch: {
-          ...(durationMs != null ? { duration_ms: durationMs } : {}),
-          transcript_status: "empty",
-        },
-      });
-      return {
-        status: "empty",
-        transcriptTextLength: 0,
-        segmentCount: 0,
-        usedUrl: result.usedUrl,
-        language: result.transcription.transcription_info?.language ?? null,
-        duration: result.transcription.transcription_info?.duration ?? null,
-      };
-    }
-
-    const transcript = result.mappedResult;
-    const durationMs =
-      getMediaDurationMs(targetMedia) ??
-      getTranscriptionDurationMs(result.transcription);
-    await this.deps.storage.pageInteractions.patchContentEntityMediaEntry({
-      contentEntityId: params.contentEntityId,
-      mediaIndex: params.mediaIndex,
-      patch: {
+      yield* storeMedia({
         audio_url: result.usedUrl,
         ...(durationMs != null ? { duration_ms: durationMs } : {}),
         transcript,
         transcript_status: "available",
-      },
+      });
+
+      const segmentCount = Object.values(transcript).reduce(
+        (count, value) => count + (Array.isArray(value) ? value.length : 0),
+        0,
+      );
+      const transcriptTextLength = Object.values(transcript).reduce(
+        (count, value) =>
+          count +
+          (Array.isArray(value)
+            ? value.reduce(
+                (segmentCount, segment) =>
+                  segmentCount +
+                  (typeof segment.text === "string" ? segment.text.length : 0),
+                0,
+              )
+            : 0),
+        0,
+      );
+
+      return {
+        status: "completed",
+        transcriptTextLength,
+        segmentCount,
+        usedUrl: result.usedUrl,
+        language: result.transcription.transcription_info?.language ?? null,
+        duration: result.transcription.transcription_info?.duration ?? null,
+      };
     });
-
-    const segmentCount = Object.values(transcript).reduce(
-      (count, value) => count + (Array.isArray(value) ? value.length : 0),
-      0,
-    );
-    const transcriptTextLength = Object.values(transcript).reduce(
-      (count, value) =>
-        count +
-        (Array.isArray(value)
-          ? value.reduce(
-              (segmentCount, segment) =>
-                segmentCount +
-                (typeof segment.text === "string" ? segment.text.length : 0),
-              0,
-            )
-          : 0),
-      0,
-    );
-
-    return {
-      status: "completed",
-      transcriptTextLength,
-      segmentCount,
-      usedUrl: result.usedUrl,
-      language: result.transcription.transcription_info?.language ?? null,
-      duration: result.transcription.transcription_info?.duration ?? null,
-    };
   }
 }

@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { TiktokLogic } from "~/features/tiktok/logic/tiktok-logic";
 import { TiktokVideoFetchLogic } from "~/features/tiktok/logic/tiktok-video-fetch-logic";
 import type { TiktokEnrichmentWorkflow } from "~/features/tiktok/types";
@@ -58,15 +59,17 @@ export function createTiktokVideoFetchLogic(
     imageAnalysisWorkflow: workflows.imageAnalysisWorkflow,
     socialProfileAssetsWorkflow: workflows.socialProfileAssetsWorkflow,
     transcribeMediaUrl: (input) =>
-      transcribeMediaUrlWithBilling({
-        ...input,
-        deps: {
-          ...deps,
-          ...workflows,
-          // The function compiler only includes workflows it sees by name.
-          mediaEnrichmentWorkflow: workflows.mediaEnrichmentWorkflow,
-        },
-      }),
+      runBoundaryEffect(
+        transcribeMediaUrlWithBilling({
+          ...input,
+          deps: {
+            ...deps,
+            ...workflows,
+            // The function compiler only includes workflows it sees by name.
+            mediaEnrichmentWorkflow: workflows.mediaEnrichmentWorkflow,
+          },
+        }),
+      ),
     isEmulator: isEmulator(),
   });
 }

@@ -39,6 +39,7 @@ function row(id: string, mediaIndex: number, patch: Partial<Row> = {}): Row {
     },
     overall_status: "queued",
     enrichment_status: "pending",
+    indexing_status: "pending",
     fetch_attempts: 0,
     created_at: "2026-12-23T00:00:00Z",
     ...patch,
@@ -90,12 +91,16 @@ function setUp(
       return { success: true };
     },
     pageInteractionsRuntimeWorkflow: {
-      transcribeAndPersistContentMedia: async (input: {
+      transcribeAndPersistContentMedia: (input: {
         processingRequestId: string;
-      }) => {
-        transcribed.push(input.processingRequestId);
-        return transcribe(input.processingRequestId);
-      },
+      }) =>
+        Effect.tryPromise({
+          try: () => {
+            transcribed.push(input.processingRequestId);
+            return transcribe(input.processingRequestId);
+          },
+          catch: (error) => error,
+        }),
       contentProcessing: {
         markContentProcessingStageRunning: setStage("running"),
         markContentProcessingStageCompleted: setStage("completed"),
@@ -256,5 +261,40 @@ describe("MediaTranscriptionLogic", () => {
 
     expect(test.byId.get("a")!.overall_status).toBe("running");
     expect(test.captureException).not.toHaveBeenCalled();
+  });
+
+  it("gives the run back only to an interrupted request", async () => {
+    const stopped = setUp([row("a", 0)], () => new Promise(() => {}));
+    const fiber = Effect.runFork(stopped.logic.processRequests([direct("a")]));
+    await vi.waitFor(() => expect(stopped.transcribed).toEqual(["a"]));
+    expect(stopped.byId.get("a")!.fetch_attempts).toBe(1);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    expect(stopped.byId.get("a")!.fetch_attempts).toBe(0);
+
+    const refused = setUp([row("a", 0)], async () => {
+      throw new SaveInsufficientCreditsError();
+    });
+    await Effect.runPromise(refused.logic.processRequests([direct("a")]));
+    expect(refused.byId.get("a")!.fetch_attempts).toBe(1);
+  });
+
+  it("does not index again what a stopped run already indexed", async () => {
+    const test = setUp([
+      row("a", 0, {
+        parent_request_id: null,
+        overall_status: "running",
+        enrichment_status: "completed",
+        indexing_status: "completed",
+      }),
+    ]);
+
+    await Effect.runPromise(test.logic.processRequests([recovery("a")]));
+
+    expect(test.transcribed).toEqual([]);
+    expect(test.indexed).toEqual([]);
+    expect(test.byId.get("a")).toMatchObject({
+      overall_status: "completed",
+      indexing_status: "completed",
+    });
   });
 });
