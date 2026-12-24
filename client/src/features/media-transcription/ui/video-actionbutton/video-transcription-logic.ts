@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { CSContextType } from "@/features/core/live/content-script/types";
@@ -59,6 +60,7 @@ export class VideoTranscriptionLogic extends Logic<
   private scanInterval: ReturnType<typeof setInterval> | null = null;
   private overlays = new Map<HTMLVideoElement, VideoOverlay>();
   private scanFrame: number | null = null;
+  private readonly videoAction = new LatestRequest(() => this.signal);
 
   constructor(deps: VideoTranscriptionLogicDependencies) {
     super({ deps, initialState: {} });
@@ -444,7 +446,7 @@ export class VideoTranscriptionLogic extends Logic<
     });
   }
 
-  /** Runs an action of the video menu. It ends when this Logic closes. */
+  /** Runs an action of the video menu. A newer action replaces it. */
   private async runVideoAction({
     name,
     failureMessage,
@@ -454,7 +456,7 @@ export class VideoTranscriptionLogic extends Logic<
     failureMessage: string;
     action: (signal: AbortSignal) => Effect.Effect<void, unknown>;
   }): Promise<void> {
-    const signal = this.signal;
+    const signal = this.videoAction.start();
     const userId = this.deps.globalLogic.state.user?.id;
     const outcome = await runTask({
       name,

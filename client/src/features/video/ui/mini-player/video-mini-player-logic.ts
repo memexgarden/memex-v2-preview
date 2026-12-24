@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { GlobalUIReader } from "@/features/global-ui-state/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
@@ -21,6 +20,8 @@ export interface VideoMiniPlayerLogicState {
   player: YoutubeIframeApiPlayer | null;
   addTimestampState: TaskState;
   addTimestampError: string | null;
+  loadPlayerState: TaskState;
+  loadPlayerError: string | null;
 }
 
 export const MINI_PLAYER_HEADER_HEIGHT_PX = 36;
@@ -85,6 +86,8 @@ export class VideoMiniPlayerLogic extends Logic<
         player: null,
         addTimestampState: "pristine",
         addTimestampError: null,
+        loadPlayerState: "pristine",
+        loadPlayerError: null,
       },
     });
   }
@@ -353,21 +356,21 @@ export class VideoMiniPlayerLogic extends Logic<
     const element = this.playerRef.current;
     if (signal.aborted || element == null) return;
 
-    const outcome = await runTask({
-      name: "loadPlayer",
-      signal,
-      deps: this.deps,
-      task: () => this.createPlayer(element, signal),
-    });
-    if (signal.aborted) return;
-    if (outcome.kind === "error" || outcome.kind === "defect") {
-      this.reportFailure(outcome.error, "video-mini-player:load-player");
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Could not load the YouTube player.",
-      });
-    }
+    await this.executeTask("loadPlayer", () =>
+      this.createPlayer(element, signal).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.reportFailure(error, "video-mini-player:load-player");
+            this.currentInputs.events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message: "Could not load the YouTube player.",
+            });
+          }),
+        ),
+      ),
+    );
   }
 
   private createPlayer(

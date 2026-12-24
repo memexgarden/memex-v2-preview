@@ -135,6 +135,29 @@ describe("VideoTranscriptionLogic", () => {
     expect(reports).toEqual([]);
   });
 
+  it("opens only the last action when two overlap", async () => {
+    const { answers, lookups, others, reports, request } = await setup();
+    const first = Promise.withResolvers<unknown>();
+    answers.post = () => first.promise;
+    request("ask");
+    await vi.waitFor(() => expect(lookups).toHaveLength(1));
+
+    answers.post = async () => ({ page: null, unsaved: true });
+    request("note");
+    await vi.waitFor(() =>
+      expect(others()).toContainEqual(
+        expect.objectContaining({ type: "sidebarOpen", tab: "notes" }),
+      ),
+    );
+    first.resolve({ page: null, unsaved: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(others().filter(({ type }) => type === "sidebarOpen")).toHaveLength(
+      1,
+    );
+    expect(reports).toEqual([]);
+  });
+
   it("opens nothing for the next account when the first one asked", async () => {
     const { answers, cached, globalLogic, lookups, others, reports, request } =
       await setup();
