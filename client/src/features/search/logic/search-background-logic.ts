@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { createEmptySearchResultsRelatedContent } from "../utils/enrich-search-results-related-content";
+import { submitNamedEntityFeedback } from "../utils/named-entity-feedback";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
@@ -26,7 +27,6 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import { collectStreamedSearch } from "../utils/collect-streamed-search";
 import { loadSearchResultsRelatedContent } from "../utils/load-search-results-related-content";
-import { submitNamedEntityFeedback } from "../utils/named-entity-feedback";
 import {
   buildSearchFunctionInput,
   toSearchContentOutput,
