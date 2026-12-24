@@ -338,6 +338,9 @@ export interface SearchStorageInterface {
     keepSelectorContentIds: string[];
     pruneStaleSelectorRows: boolean;
   }): Promise<void>;
+  deleteContentIndexSelectors(
+    contentIds: string[],
+  ): Effect.Effect<void, unknown>;
   hasPriorContentIndexRows(params: {
     parentContentEntityId: string;
     pruneStaleSelectorRows: boolean;

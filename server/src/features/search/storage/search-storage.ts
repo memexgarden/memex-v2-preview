@@ -431,6 +431,12 @@ export class SearchStorage {
     return chunks.cleanupStaleContentIndexRows(this.deps.db, ...args);
   }
 
+  deleteContentIndexSelectors(
+    ...args: Args<typeof chunks.deleteContentIndexSelectors>
+  ) {
+    return chunks.deleteContentIndexSelectors(this.deps.db, ...args);
+  }
+
   hasPriorContentIndexRows(
     ...args: Args<typeof chunks.hasPriorContentIndexRows>
   ) {

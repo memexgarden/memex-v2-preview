@@ -396,7 +396,7 @@ Stability: stable (writes); 18 commits in 30 days, mostly realtime and storage m
 ### Workflow: saved-page-body-stored
 
 - Intent: the saved page's text/HTML is stored (reader and search work).
-- Entry point(s): save → `getHtmlFromTab` → upload to object storage.
+- Entry point(s): save → HTML of the tab → upload to object storage.
 - Acceptance: open the saved page in the web reader → body text from the live page visible; stored object exists for the entity.
 - Layer: black-box E2E (extension + web)
 - Priority: P1

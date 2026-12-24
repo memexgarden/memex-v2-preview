@@ -13,6 +13,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { CachedContentEntity, ExtGlobalUIState } from "../types";
 import { BaseGlobalUILogic } from "./base-global-ui-logic";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
 import type {
@@ -94,17 +95,23 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
   private sendUnsavedPdf(params: {
     contentId: string;
     sourceUrl: string;
+    userId: string | undefined;
+    isSameAccount: () => boolean;
   }): Effect.Effect<ContentEntity, unknown> {
-    const { contentId, sourceUrl } = params;
+    const { contentId, isSameAccount, sourceUrl, userId } = params;
     const { pageInteractions } = this.deps.bgModules;
     return Effect.gen({ self: this }, function* () {
+      // This step uploads a local PDF, so it can take a long time.
       const unsavedReference =
         yield* this.getCurrentPdfUnsavedReference(contentId);
+      if (!isSameAccount())
+        return yield* Effect.fail(new AccountChangedError());
       if (!unsavedReference) {
         return yield* attempt(() =>
           savePdfUrlToLibrary({
             url: sourceUrl,
             pageInteractions,
+            expectedUserId: userId,
           }),
         );
       }
@@ -122,6 +129,7 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
           ...(unsavedReference.pdfSourceStorage
             ? { pdfSourceStorage: unsavedReference.pdfSourceStorage }
             : {}),
+          ...(userId !== undefined && { expectedUserId: userId }),
         }),
       );
     });
@@ -130,6 +138,7 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
   private applySavedPdfCurrentPageEntity(params: {
     previousEntity: CachedContentEntity;
     savedEntity: ContentEntity;
+    isShown: boolean;
   }): void {
     const contentEntities = { ...this.state.contentEntities };
     if (params.previousEntity.id !== params.savedEntity.id) {
@@ -141,8 +150,12 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
       unsaved: false,
     };
 
-    this.currentPdfUnsavedReferenceProvider = undefined;
     this.addContentEntitiesToCache([params.savedEntity]);
+    if (!params.isShown) {
+      this.setState({ contentEntities });
+      return;
+    }
+    this.currentPdfUnsavedReferenceProvider = undefined;
     this.setState({
       contentEntities,
       currentContentEntity: params.savedEntity.id,
@@ -174,6 +187,11 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
         );
       }
 
+      const { currentContentEntity: shownId, user } = this.state;
+      const userId = user?.id;
+      // The user can still load when the save starts.
+      const isSameAccount = () =>
+        userId === undefined || this.state.user?.id === userId;
       const showUnsaved = (unsaved: boolean) =>
         this.setState({
           contentEntities: {
@@ -187,17 +205,22 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
         this.sendUnsavedPdf({
           contentId: currentContentEntity.id,
           sourceUrl,
+          userId,
+          isSameAccount,
         }),
       ).pipe(
         Effect.flatMap((savedEntity) =>
-          Effect.try({
-            try: () =>
-              this.applySavedPdfCurrentPageEntity({
-                previousEntity: currentContentEntity,
-                savedEntity,
-              }),
-            catch: (error) => error,
-          }),
+          isSameAccount()
+            ? Effect.try({
+                try: () =>
+                  this.applySavedPdfCurrentPageEntity({
+                    previousEntity: currentContentEntity,
+                    savedEntity,
+                    isShown: this.state.currentContentEntity === shownId,
+                  }),
+                catch: (error) => error,
+              })
+            : Effect.fail(new AccountChangedError()),
         ),
         Effect.tapError(() =>
           Effect.sync(() => {

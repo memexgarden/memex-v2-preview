@@ -65,6 +65,47 @@ it("deletes the thread when the caller leaves after the first delete", async () 
   );
 });
 
+it("deletes the thread with its summary when a failed delete runs again", async () => {
+  const { backend, user, failNext, run } = await setup();
+  const [threadId, summaryId] = [crypto.randomUUID(), crypto.randomUUID()];
+  const { error } = await user.client.from("content_entities").insert([
+    { id: threadId, type: "chatThread", user_id: user.id },
+    {
+      id: summaryId,
+      type: "selector",
+      user_id: user.id,
+      metadata: { selector_type: "summary" },
+    },
+  ]);
+  if (error) throw error;
+  const { error: libraryError } = await user.client
+    .from("user_content_entities")
+    .insert(
+      [threadId, summaryId].map((id) => ({ user_id: user.id, content_id: id })),
+    );
+  if (libraryError) throw libraryError;
+  const { error: linkError } = await user.client
+    .from("content_entities_relationships")
+    .insert({
+      source_id: threadId,
+      target_id: summaryId,
+      relationship_type: "selector",
+    });
+  if (linkError) throw linkError;
+  const action = { actionId: "agent.threads.delete", input: { threadId } };
+
+  failNext({ method: "DELETE", path: "/content_entities" });
+  expect((await run(action)).ok).toBe(false);
+  const repeated = await run(action);
+
+  expect(await repeated.json()).toMatchObject({ output: { deleted: true } });
+  const { rows } = await backend.db.query(
+    "select id from public.content_entities where id = any($1)",
+    [[threadId, summaryId]],
+  );
+  expect(rows).toEqual([]);
+});
+
 it("answers a failed action only after its other write is finished", async () => {
   const { backend, user, holdAnswer, run } = await setup();
   const tagId = await createTestTag(user, `Tag ${crypto.randomUUID()}`);

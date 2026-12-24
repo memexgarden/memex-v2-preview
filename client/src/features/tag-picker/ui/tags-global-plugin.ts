@@ -14,12 +14,12 @@ import type {
 } from "@/features/tag-picker/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import {
+  addTagForContentEntity,
   applyTagToContentEntityCache,
-  getContentEntityTagIndex,
   persistTagForContentEntity,
   persistTagRemovalForContentEntity,
+  removeTagForContentEntity,
   removeTagFromContentEntityCache,
-  restoreTagInContentEntityCache,
 } from "../ui/content-entity-tag-operations";
 import { saveLibraryChange, type LibraryChange } from "../ui/library-change";
 import { saveNewTagOrFolder } from "../ui/new-tag-operations";
@@ -37,6 +37,7 @@ import {
   removeFromTagFolder,
   renameInTagLibrary,
 } from "../utils/tag-library-updates";
+import { trackAccount } from "@/features/core/utils/track-account";
 
 export type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 
@@ -47,6 +48,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
   readonly reader: TagsReader = createReader(this);
 
   private loadAllTagsPromise: Promise<TagEntity[] | undefined> | null = null;
+  /** The failure of a shared load that no caller has reported yet. */
+  private unreportedLoadError: unknown;
 
   applyViewerBridgeSnapshot(update: Partial<TagsGlobalLogicPluginState>): void {
     this.setState(update);
@@ -161,19 +164,19 @@ export class TagsGlobalPlugin extends LogicPlugin<
     this.deps.captureError?.(error, context, "red");
   }
 
+  private readonly tagCache = {
+    deps: this.deps,
+    getState: () => this.state,
+    setState: (updates: Partial<TagsGlobalLogicPluginState>) =>
+      this.setState(updates),
+  };
+
   applyTagToContentEntityCache = (params: {
     contentId: string;
     tagId: string;
     tagEntity?: TagEntity;
   }): { didChange: boolean; allowed: boolean } =>
-    applyTagToContentEntityCache(
-      {
-        deps: this.deps,
-        getState: () => this.state,
-        setState: (updates) => this.setState(updates),
-      },
-      params,
-    );
+    applyTagToContentEntityCache(this.tagCache, params);
 
   removeTagFromContentEntityCache = (params: {
     contentId: string;
@@ -192,48 +195,11 @@ export class TagsGlobalPlugin extends LogicPlugin<
     tagId: string;
   }): Promise<void> => persistTagRemovalForContentEntity(this.deps, params);
 
-  addTagForContentEntity = async (
+  addTagForContentEntity = (
     params:
       | { contentId: string; tagId: string; name?: string }
       | { contentId: string; name: string; tagId?: string },
-  ) => {
-    try {
-      let finalTagId = normalizeTagId(params.tagId);
-      if (!finalTagId && params.name) {
-        finalTagId = generateUUID();
-      }
-
-      if (!finalTagId) {
-        throw new Error("No tagId or name provided");
-      }
-
-      const tagEntity =
-        params.name && !this.state.tagEntities[finalTagId]
-          ? {
-              id: finalTagId,
-              name: params.name,
-              created_at: Date.now(),
-              updated_at: Date.now(),
-            }
-          : undefined;
-      const cacheResult = this.applyTagToContentEntityCache({
-        contentId: params.contentId,
-        tagId: finalTagId,
-        tagEntity,
-      });
-      if (!cacheResult.allowed || !cacheResult.didChange) {
-        return;
-      }
-
-      return await this.persistTagForContentEntity({
-        contentId: params.contentId,
-        tagId: finalTagId,
-        name: params.name,
-      });
-    } catch (error) {
-      this.showWriteError("Error adding tag: ", error);
-    }
-  };
+  ): Promise<void> => addTagForContentEntity(this.tagCache, params);
 
   renameTagOrFolder = (params: {
     id: string;
@@ -383,7 +349,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
     );
   };
 
-  ensureTagEntitiesLoaded = async (tagIds: string[]): Promise<TagEntity[]> => {
+  ensureTagEntitiesLoaded = (tagIds: string[]): Promise<TagEntity[]> => {
     const missingIds = Array.from(
       new Set(
         tagIds
@@ -392,44 +358,72 @@ export class TagsGlobalPlugin extends LogicPlugin<
       ),
     ).filter((id) => this.state.tagEntities[id] == null);
     if (missingIds.length === 0) {
-      return [];
+      return Promise.resolve([]);
     }
     const { signal } = this;
-    try {
-      const tags = await this.deps.pageInteractions.getTagEntities({
-        tag_ids: missingIds,
-      });
-      if (tags.length > 0) {
-        this.cacheTagEntities(tags);
-      }
-      return tags;
-    } catch (error) {
-      if (isExpectedLoggedOutLoadError(error)) {
-        return [];
-      }
-      if (signal.aborted) throw error;
-      this.deps.captureError?.(
-        error,
-        "tags-plugin:hydrate-tag-entities",
-        "yellow",
-      );
-      throw error;
-    }
+    const isSameAccount = trackAccount(this.deps.getGlobalState);
+    return runCacheRead(
+      cacheRead(() =>
+        this.deps.pageInteractions.getTagEntities({ tag_ids: missingIds }),
+      ).pipe(
+        Effect.map((tags) => {
+          if (!isSameAccount()) return [];
+          if (tags.length > 0) this.cacheTagEntities(tags);
+          return tags;
+        }),
+        Effect.catch((error) => {
+          if (!isSameAccount() || isExpectedLoggedOutLoadError(error)) {
+            return Effect.succeed([]);
+          }
+          if (!signal.aborted) {
+            this.deps.captureError?.(
+              error,
+              "tags-plugin:hydrate-tag-entities",
+              "yellow",
+            );
+          }
+          return Effect.fail(error);
+        }),
+      ),
+    );
   };
 
-  loadAllTagsIntoCache = async (
+  loadAllTagsIntoCache = (
     options: { force?: boolean } = {},
   ): Promise<TagEntity[] | undefined> => {
-    if (!options.force) {
-      if (this.state.loadState === "success") {
-        return Object.values(this.state.tagEntities);
-      }
-
-      if (this.loadAllTagsPromise) {
-        return this.loadAllTagsPromise;
-      }
+    if (!options.force && this.state.loadState === "success") {
+      return Promise.resolve(Object.values(this.state.tagEntities));
     }
+    const { signal } = this;
+    const load =
+      (options.force ? null : this.loadAllTagsPromise) ??
+      this.startLoadingAllTags(options);
+    return runCacheRead(
+      cacheRead(() => load).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            // A restarted plugin can wait for the load of a closed run.
+            if (signal.aborted || this.unreportedLoadError !== error) return;
+            this.unreportedLoadError = undefined;
+            this.deps.captureError?.(
+              error,
+              "tags-plugin:load-all-tags",
+              "yellow",
+            );
+            this.deps.events.emitDetached({
+              type: "showError",
+              errorCategory: "yellow",
+              message: "Error loading tags: " + (error as Error).message,
+            });
+          }),
+        ),
+      ),
+    );
+  };
 
+  private startLoadingAllTags(options: {
+    force?: boolean;
+  }): Promise<TagEntity[] | undefined> {
     // A reload keeps loaded tags in `success` until the new ones
     // replace them.
     if (this.state.loadState !== "success") {
@@ -486,33 +480,22 @@ export class TagsGlobalPlugin extends LogicPlugin<
           loadState: "error",
           loadError: error instanceof Error ? error.message : String(error),
         });
-        // The current signal: a restarted plugin waits for this load too.
-        if (!this.signal.aborted) {
-          this.deps.captureError?.(
-            error,
-            "tags-plugin:load-all-tags",
-            "yellow",
-          );
-          this.deps.events.emitDetached({
-            type: "showError",
-            errorCategory: "yellow",
-            message: "Error loading tags: " + (error as Error).message,
-          });
-        }
+        this.unreportedLoadError = error;
         return yield* Effect.fail(error);
-      }),
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.loadAllTagsPromise === loadPromise) {
+              this.loadAllTagsPromise = null;
+            }
+          }),
+        ),
+      ),
     );
 
     this.loadAllTagsPromise = loadPromise;
-
-    try {
-      return await loadPromise;
-    } finally {
-      if (this.loadAllTagsPromise === loadPromise) {
-        this.loadAllTagsPromise = null;
-      }
-    }
-  };
+    return loadPromise;
+  }
 
   createTagOrFolder = (params: {
     name: string;
@@ -595,23 +578,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
       },
     });
 
-  removeTagForContentEntity = async (params: {
+  removeTagForContentEntity = (params: {
     contentId: string;
     tagId: string;
-  }) => {
-    const tagIndex = getContentEntityTagIndex(this.deps, params);
-    const didChange = this.removeTagFromContentEntityCache({
-      ...params,
-      emitCurrentContentEntityUpdated: true,
-    });
-
-    if (didChange) {
-      try {
-        await this.persistTagRemovalForContentEntity(params);
-      } catch (error) {
-        restoreTagInContentEntityCache(this.deps, { ...params, tagIndex });
-        throw error;
-      }
-    }
-  };
+  }): Promise<void> => removeTagForContentEntity(this.deps, params);
 }

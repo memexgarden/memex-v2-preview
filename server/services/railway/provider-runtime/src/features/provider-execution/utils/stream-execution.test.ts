@@ -6,6 +6,7 @@ import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
+import { resolveExecutionFailure } from "./execution-failure";
 import { streamExecution } from "./stream-execution";
 import { toolFreeRequest } from "./test-execution-coordinator-scenario";
 
@@ -138,4 +139,64 @@ it("replays an event that the database saves while the replay is read", async ()
       [executionId],
     ),
   ).toEqual([{ sequence: 1, event_type: "status" }]);
+});
+
+it("ends the stream of a failed run when an earlier event was not saved", async () => {
+  let failsNextSave = false;
+  const { storage, userId, executionId } = await setup((request) => {
+    if (failsNextSave && request.url.includes("append_ai_runtime_event")) {
+      failsNextSave = false;
+      return Promise.reject(new TypeError("fetch failed"));
+    }
+    return database.answer(request);
+  });
+  const execution = await runRuntimeEffect(
+    storage.getExecution(userId, executionId),
+  );
+  const publisher = new DurableEventPublisher(storage);
+  const runtime = createServer((request, response) => {
+    void runRuntimeEffect(
+      streamExecution({
+        request,
+        response,
+        userId,
+        executionId,
+        after: 0,
+        executionRequests: storage,
+        eventPublisher: publisher,
+        storage,
+      }),
+    );
+  });
+  const subscribe = vi.spyOn(publisher, "subscribe");
+  const reader = sendRequest(runtime, "GET", "/stream");
+  await vi.waitFor(() => expect(subscribe).toHaveBeenCalled(), 10_000);
+
+  failsNextSave = true;
+  publisher.appendLive({
+    execution,
+    payload: { type: "status", status: "running" },
+  });
+  const { executionError } = resolveExecutionFailure({
+    error: await publisher.flush(executionId).catch((error: unknown) => error),
+    stderrTail: "",
+    providerErrorMessage: "",
+    cancellationPending: false,
+    hasUnresolvedToolCalls: false,
+  });
+  await expect(
+    publisher.append({
+      execution,
+      payload: { type: "error", error: executionError },
+    }),
+  ).rejects.toThrow("fetch failed");
+
+  await reader.finished;
+  expect(
+    reader.chunks
+      .join("")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line).type),
+  ).toEqual(["status", "error"]);
 });

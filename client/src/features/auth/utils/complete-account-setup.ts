@@ -12,7 +12,7 @@ import {
 } from "./landing-demo-conversion";
 import {
   resolvePostAuthTarget,
-  resolvePostAuthUser,
+  resolvePostAuthUserEffect,
 } from "./post-auth-routing";
 
 const call = <A>(work: () => Promise<A>) =>
@@ -72,12 +72,10 @@ export function completeAccountSetup({
     }
     let user = params?.user ?? null;
     if (user == null || didClaimPreviewTwitterAccount) {
-      user = yield* call(() =>
-        resolvePostAuthUser({
-          auth,
-          expectOnboardingPath: params?.isNewUser === true,
-        }),
-      );
+      user = yield* resolvePostAuthUserEffect({
+        auth,
+        expectOnboardingPath: params?.isNewUser === true,
+      });
     }
     if (!user) {
       return yield* Effect.fail(

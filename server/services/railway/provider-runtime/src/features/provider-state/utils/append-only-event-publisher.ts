@@ -1,10 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
-import type {
-  AiExecution,
-  AiExecutionEvent,
-  AiExecutionEventPayload,
-} from "../../core/types";
+import type { AiExecution, AiExecutionEvent } from "../../core/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type {
   AiRuntimeStorageInterface,
   EventListener,
@@ -145,13 +142,7 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
       provider: params.execution.provider,
       ...params.payload,
     };
-    if (publishImmediately) {
-      const executionLiveEvents =
-        this.liveEvents.get(executionId) ?? new Map<number, AiExecutionEvent>();
-      executionLiveEvents.set(sequence, liveEvent);
-      this.liveEvents.set(executionId, executionLiveEvents);
-      this.publish(liveEvent);
-    }
+    if (publishImmediately) this.publishLive(liveEvent);
 
     const previous = this.persistenceTails.get(executionId);
     const queuedAt = performance.now();
@@ -164,37 +155,73 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
         });
       }
     }
-    const persistence = (previous ?? Promise.resolve(sequence - 1)).then(
-      async () => {
-        const persistenceStartedAt = performance.now();
-        const timings = this.audioDeltaPersistenceTimings.get(executionId);
-        if (timings) {
-          timings.batches += 1;
-          timings.queueWaitMs += persistenceStartedAt - queuedAt;
-        }
-        const persisted = await this.persist(params);
-        if (timings) {
-          timings.persistenceMs += performance.now() - persistenceStartedAt;
-        }
-        if (persisted.sequence !== sequence) {
-          throw new Error(
-            `AI runtime event sequence mismatch: expected ${sequence}, received ${persisted.sequence}`,
-          );
-        }
-        const currentLiveEvents = this.liveEvents.get(executionId);
-        currentLiveEvents?.delete(sequence);
-        if (currentLiveEvents?.size === 0) {
-          this.liveEvents.delete(executionId);
-        }
-        if (!publishImmediately) this.publish(persisted);
-        return persisted;
-      },
+    // The caller of a live event does not wait, so the save starts here.
+    const persisted = runRuntimeEffect(
+      this.saveEvent({
+        event: params,
+        liveEvent,
+        previous,
+        queuedAt,
+        publishImmediately,
+      }),
     );
     this.trackPersistence(
       executionId,
-      persistence.then((event) => event.sequence),
+      persisted.then((event) => event.sequence),
     );
-    return { liveEvent, persisted: persistence };
+    return { liveEvent, persisted };
+  }
+
+  /** Saves an event after the earlier events of its execution. */
+  private saveEvent(params: {
+    event: EventAppendInput;
+    liveEvent: AiExecutionEvent;
+    previous: Promise<number> | undefined;
+    queuedAt: number;
+    publishImmediately: boolean;
+  }): Effect.Effect<AiExecutionEvent, unknown> {
+    const { event, liveEvent, previous } = params;
+    const { executionId, sequence } = liveEvent;
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.tryPromise({
+        try: async () => previous,
+        catch: (error) => error,
+      });
+      const persistenceStartedAt = performance.now();
+      const timings = this.audioDeltaPersistenceTimings.get(executionId);
+      if (timings) {
+        timings.batches += 1;
+        timings.queueWaitMs += persistenceStartedAt - params.queuedAt;
+      }
+      const persisted = yield* this.persist(event);
+      if (timings) {
+        timings.persistenceMs += performance.now() - persistenceStartedAt;
+      }
+      if (persisted.sequence !== sequence) {
+        return yield* Effect.fail(
+          new Error(
+            `AI runtime event sequence mismatch: expected ${sequence}, received ${persisted.sequence}`,
+          ),
+        );
+      }
+      const currentLiveEvents = this.liveEvents.get(executionId);
+      currentLiveEvents?.delete(sequence);
+      if (currentLiveEvents?.size === 0) {
+        this.liveEvents.delete(executionId);
+      }
+      if (!params.publishImmediately) this.publish(persisted);
+      return persisted;
+    }).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          // The execution already has its failed status. Without this event,
+          // its readers would wait for an end that never comes.
+          if (event.payload.type === "error" && !params.publishImmediately) {
+            this.publishLive(liveEvent);
+          }
+        }),
+      ),
+    );
   }
 
   private trackPersistence(
@@ -212,29 +239,47 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
     });
   }
 
-  private async persist(params: {
-    execution: AiExecution;
-    payload: AiExecutionEventPayload;
-    providerEventId?: string;
-  }): Promise<AiExecutionEvent> {
-    if (params.payload.type === "approval_requested") {
-      await this.storage.createApproval({
-        execution: params.execution,
-        sessionGeneration:
-          params.execution.request.expectedStateGeneration ?? 0,
-        approval: params.payload.approval,
+  private persist(
+    event: EventAppendInput,
+  ): Effect.Effect<AiExecutionEvent, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { execution, payload, providerEventId } = event;
+      if (payload.type === "approval_requested") {
+        yield* Effect.tryPromise({
+          try: () =>
+            this.storage.createApproval({
+              execution,
+              sessionGeneration: execution.request.expectedStateGeneration ?? 0,
+              approval: payload.approval,
+            }),
+          catch: (error) => error,
+        });
+      } else if (payload.type === "artifact_created") {
+        yield* Effect.tryPromise({
+          try: () =>
+            this.storage.createArtifact({
+              execution,
+              artifact: payload.artifact,
+            }),
+          catch: (error) => error,
+        });
+      }
+      return yield* Effect.tryPromise({
+        try: () =>
+          this.storage.appendEvent({ execution, payload, providerEventId }),
+        catch: (error) => error,
       });
-    } else if (params.payload.type === "artifact_created") {
-      await this.storage.createArtifact({
-        execution: params.execution,
-        artifact: params.payload.artifact,
-      });
-    }
-    return this.storage.appendEvent({
-      execution: params.execution,
-      payload: params.payload,
-      providerEventId: params.providerEventId,
     });
+  }
+
+  /** Sends an event that the database does not have yet. */
+  private publishLive(event: AiExecutionEvent): void {
+    const unsaved =
+      this.liveEvents.get(event.executionId) ??
+      new Map<number, AiExecutionEvent>();
+    unsaved.set(event.sequence, event);
+    this.liveEvents.set(event.executionId, unsaved);
+    this.publish(event);
   }
 
   private publish(event: AiExecutionEvent): void {

@@ -5,7 +5,6 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptSync } from "../../core/utils/attempt";
 import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
 import type { AgentThreadListOptions } from "../types";
 import { invokeRead } from "../utils/action-input";
@@ -126,80 +125,6 @@ export class AgentRuntimeActionsLogic extends Logic<
           }),
         catch: (error) => error,
       });
-    });
-  }
-
-  /** The caller keeps it uninterruptible: the steps leave no half thread. */
-  deleteThread(threadId: string): Effect.Effect<{ deleted: boolean }, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const { aiChat } = this.deps.storage;
-      const userId = yield* attemptSync(() => this.userId);
-      const thread = yield* attempt(() =>
-        aiChat.getThreadEntityForUser(userId, threadId),
-      );
-      if (!thread) {
-        return { deleted: false };
-      }
-
-      const summarySelectorIds = yield* attempt(() =>
-        aiChat.getThreadSummarySelectorIds({ userId, threadId: thread.id }),
-      );
-      const contentIdsToDelete = [
-        ...new Set([thread.id, ...summarySelectorIds]),
-      ];
-
-      yield* attempt(() =>
-        aiChat.deleteUserLibraryLinksForContentIds({
-          userId,
-          contentIds: contentIdsToDelete,
-        }),
-      );
-      yield* attempt(() =>
-        aiChat.deleteRelationshipsBySourceIds(contentIdsToDelete),
-      );
-      yield* attempt(() =>
-        aiChat.deleteRelationshipsByTargetIds(contentIdsToDelete),
-      );
-
-      if (summarySelectorIds.length > 0) {
-        yield* attempt(() =>
-          aiChat.deleteSummarySelectors({
-            userId,
-            selectorIds: summarySelectorIds,
-          }),
-        );
-      }
-
-      yield* attempt(() =>
-        aiChat.deleteThreadEntity({ userId, threadId: thread.id }),
-      );
-
-      yield* Effect.forEach(
-        contentIdsToDelete,
-        (contentId) =>
-          attempt(() =>
-            this.deps.searchWorkflow.deleteSearchContentPoints({
-              deps: this.deps,
-              contentId,
-            }),
-          ),
-        { concurrency: "unbounded" },
-      ).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() =>
-            this.deps.services.backendSentry.captureException(error, {
-              context: "agent-runtime-actions:delete-thread:qdrant-sync",
-              extras: {
-                userId,
-                threadId: thread.id,
-                contentCount: contentIdsToDelete.length,
-              },
-            }),
-          ),
-        ),
-      );
-
-      return { deleted: true };
     });
   }
 }

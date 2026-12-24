@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { onTestFinished, describe, expect, it, vi } from "vitest";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
@@ -118,12 +119,20 @@ async function setup() {
     ),
     logger: app.services.logger,
   }).getCurrentWindowTabImportPreview;
-  browserPages.getPageEntityDataFromTab = async (id) => {
-    const tab = await readTab(id);
-    return { url: tab?.url, title: tab?.title, type: "web" };
+  const pageReads = {
+    getPageData: async (id: number) => {
+      const tab = await readTab(id);
+      return { url: tab?.url, title: tab?.title, type: "web" as const };
+    },
+    getPageText: async (_id: number) => ({
+      cleanedHtml: "<p>Text</p>",
+      innerText: "Text",
+    }),
   };
-  browserPages.extractPageContentFromTabId = async () =>
-    ({ cleanedHtml: "<p>Text</p>" }) as never;
+  browserPages.getPageEntityDataFromTab = (id) =>
+    Effect.promise(() => pageReads.getPageData(id));
+  browserPages.extractPageContentFromTabId = (id) =>
+    Effect.promise(() => pageReads.getPageText(id));
   const events: PageInteractionsEvent[] = [];
   pageInteractions.events.listen((event) => {
     events.push(event);
@@ -133,7 +142,7 @@ async function setup() {
     ...server,
     tabs,
     events,
-    browserPages,
+    pageReads,
   };
 }
 
@@ -232,8 +241,7 @@ const waits = [
     "the current page",
     "the page text is read",
     saveCurrentPage,
-    ({ browserPages }: TestApp) =>
-      holdAnswerOf(browserPages as never, "extractPageContentFromTabId"),
+    ({ pageReads }: TestApp) => holdAnswerOf(pageReads, "getPageText"),
   ],
   [
     "the open tabs",
@@ -246,8 +254,7 @@ const waits = [
     "the open tabs",
     "the pages are read",
     saveTabs,
-    ({ browserPages }: TestApp) =>
-      holdAnswerOf(browserPages as never, "getPageEntityDataFromTab"),
+    ({ pageReads }: TestApp) => holdAnswerOf(pageReads, "getPageData"),
   ],
   ["a post from the feed", "its tag is read", saveTweet, holdTagRead],
   ["a reel from the feed", "its tag is read", saveReel, holdTagRead],

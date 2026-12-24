@@ -10,7 +10,7 @@ import type {
   SharedResourceGrantRole,
   SharedResourceType,
 } from "@app/common/features/sharing/types";
-import { writePostgrestEffect } from "../utils/postgrest-write";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 import * as access from "./shared-resource-access-storage";
 import * as content from "./shared-content-storage";
 import * as grants from "./shared-resource-grants-storage";

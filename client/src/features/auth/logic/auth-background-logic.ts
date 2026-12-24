@@ -110,7 +110,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async initializeUserFn(
     options?: InitializeUserOptions,
   ): Promise<InitializeUserFunctionOutput> {
-    return initializeUser(this.deps.services, options);
+    return Effect.runPromise(initializeUser(this.deps.services, options));
   }
   async refreshIdToken() {
     return this.deps.services.auth.refreshIdToken();
@@ -129,10 +129,14 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     session: AuthSessionPayload,
     options?: { skipUserInitialization?: boolean },
   ) {
-    return loginWithToken(this.operationContext(), session, options);
+    return Effect.runPromise(
+      loginWithToken(this.operationContext(), session, options),
+    );
   }
   async completeOAuthFromCallbackUrl(callbackUrl: string) {
-    return completeOAuthFromCallbackUrl(this.operationContext(), callbackUrl);
+    return Effect.runPromise(
+      completeOAuthFromCallbackUrl(this.operationContext(), callbackUrl),
+    );
   }
   async claimTwitterBotAccount(
     params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
@@ -166,7 +170,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     this.plugins.extensionOAuth.resolve();
   }
   markCurrentUserFeaturebaseSignedUp = async (): Promise<UserDoc | null> =>
-    markCurrentUserFeaturebaseSignedUp(this.operationContext());
+    Effect.runPromise(
+      markCurrentUserFeaturebaseSignedUp(this.operationContext()),
+    );
   remoteInterface: AuthBackgroundRemoteInterface = this.createRemoteInterface({
     getCurrentAuthUser: this.getCurrentAuthUser,
     hydrateCurrentUserProfile: this.hydrateCurrentUserProfile,
@@ -336,7 +342,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return getCurrentAuthUser(this.operationContext());
   }
   async hydrateCurrentUserProfile(): Promise<UserDoc | null> {
-    return hydrateCurrentUserProfile(this.operationContext());
+    return Effect.runPromise(
+      hydrateCurrentUserProfile(this.operationContext()),
+    );
   }
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
     return Effect.runPromise(
@@ -357,7 +365,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return this.plugins.currentUser.readStoredUser();
   }
   async getCachedCurrentUser(): Promise<UserDoc | null> {
-    return getCachedCurrentUser(this.plugins);
+    return Effect.runPromise(getCachedCurrentUser(this.plugins));
   }
   async updateCachedCurrentUserSettings(params: {
     userId: string;
@@ -394,14 +402,13 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return Effect.runPromise(ensureAnonymousUser(this.operationContext()));
   }
   async ensureLandingDemoUser(): Promise<UserDoc> {
-    return ensureLandingDemoUser(this.operationContext());
+    return Effect.runPromise(ensureLandingDemoUser(this.operationContext()));
   }
   async startLandingDemoConversionOnboarding(params: {
     expectedUserId: string;
   }): Promise<UserDoc> {
-    return startLandingDemoConversionOnboarding(
-      this.operationContext(),
-      params,
+    return Effect.runPromise(
+      startLandingDemoConversionOnboarding(this.operationContext(), params),
     );
   }
   async ensureAnonymousUserForSharedInvite(params: { key: string }) {
@@ -457,7 +464,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     await this.deps.services.auth.updatePassword(password);
   }
   async updateAnonymousEmail(email: string) {
-    await updateAnonymousEmail(this.deps.services, email);
+    await Effect.runPromise(updateAnonymousEmail(this.deps.services, email));
   }
   async convertAnonymousUserWithEmailAndPassword(
     email: string,
@@ -502,7 +509,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       // Auth completion and user initialization happen on the callback round-trip
       // through the auth listener of startAuthSession().
     }
-    return requestExtensionOAuth(this.operationContext(), provider, options);
+    return Effect.runPromise(
+      requestExtensionOAuth(this.operationContext(), provider, options),
+    );
   }
   async linkOAuthIdentity(
     provider: OAuthProviderId,

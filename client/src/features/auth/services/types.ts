@@ -63,7 +63,14 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   ): Promise<AuthUser & { accessToken?: string }>;
   /** Records the current session as this browser's sign-in link. */
   linkExtensionSession(): Promise<void>;
-  /** Signs in with a new session from this browser's sign-in link; null without a valid link. */
+  /** The session that the callback installed, with its own account. */
+  completeOAuthFromCallbackUrl(
+    callbackUrl: string,
+  ): Promise<CompletedOAuthSessionPayload & { user: AuthUser }>;
+  /**
+   * Signs in with a new session from this browser's sign-in link. Null without
+   * a valid link, and when a sign-in or a sign-out came during the request.
+   */
   restoreLinkedExtensionSession(): Promise<AuthenticatedInstanceSession | null>;
   /** Removes this browser's sign-in link. */
   unlinkExtensionSession(): Promise<void>;
@@ -84,6 +91,23 @@ export interface MemexAuthClientServiceInterface {
     body: object,
     requireSession: boolean,
   ): Promise<{ user: MemexAuthUser; session: MemexAuthSession | null }>;
+  /**
+   * Installs the session that `request` gets, as one step of the session queue.
+   * A sign-in or a sign-out that starts later runs after it. Null when the
+   * request gives no tokens.
+   */
+  signInWith(
+    request: (
+      loadSession: Effect.Effect<MemexAuthSession | null, unknown>,
+    ) => Effect.Effect<MemexAuthTokens | null, unknown>,
+  ): Promise<MemexAuthSession | null>;
+  /**
+   * Installs the session that `request` gets, unless a session is there or the
+   * session changed meanwhile. The queue does not wait for the request.
+   */
+  signInWhenSignedOut(
+    request: Effect.Effect<MemexAuthTokens | null, unknown>,
+  ): Promise<MemexAuthSession | null>;
   exchangeCodeForSession(code: string): Promise<MemexAuthSession>;
   /** With a user ID, fails before the request when another account signed in. */
   updateUser(

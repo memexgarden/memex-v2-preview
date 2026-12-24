@@ -5,6 +5,7 @@ import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AutoTaggingBackfillQueueItem } from "@app/common/features/auto-tagging/types";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 
 const QUEUE_PAGE_SIZE = 50;
@@ -115,6 +116,9 @@ export class AutoTagBackfillQueueLogic extends Logic<
     if (signal.aborted) {
       return;
     }
+    const isSameAccount = trackAccount(
+      () => this.currentInputs.context.globalLogic.state,
+    );
     const pageIndex = this.state.pageIndex;
     this.pendingPageIndex = pageIndex;
     if (this.state.loadState === "idle") {
@@ -141,7 +145,8 @@ export class AutoTagBackfillQueueLogic extends Logic<
                 .then(({ items, hasNextPage }) => ({ items, hasNextPage })),
             catch: (error) => error,
           });
-          if (signal.aborted || !this.currentInputs.isOpen) return;
+          if (signal.aborted || !this.currentInputs.isOpen || !isSameAccount())
+            return;
           this.setState({
             ...page,
             loadState: "ready",
@@ -152,6 +157,7 @@ export class AutoTagBackfillQueueLogic extends Logic<
 
     if (!signal.aborted) {
       this.pendingPageIndex = null;
+      if (!isSameAccount()) return this.loadQueue();
     }
 
     if (
