@@ -1,73 +1,74 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import { normalizeSearchError } from "./search-workflow";
 import { warmQdrantLibrary } from "./qdrant-index-warm-up";
 
 const WARM_UP_CONNECTION_TIMEOUT_MS = 2_500;
 
-export async function warmUpSearchConnections(
+type WarmUpTarget = "postgrest" | "qdrant" | "library-index";
+
+/** One warm-up. Its failure is reported and does not stop the others. */
+const warmUpTarget = (
+  deps: FunctionHandlerDeps,
+  target: WarmUpTarget,
+  warmUp: () => Promise<void>,
+): Effect.Effect<void> =>
+  readEffect(warmUp).pipe(
+    Effect.catch((reason) =>
+      Effect.sync(() => {
+        const error =
+          reason instanceof Error
+            ? reason
+            : new Error(normalizeSearchError(reason));
+        deps.services.logger.warn("[stream-search] Warm-up failed", {
+          target,
+          error,
+        });
+        try {
+          deps.services?.backendSentry?.captureException(error, {
+            context: `stream-search:warm-up:${target}`,
+          });
+        } catch (captureError) {
+          deps.services.logger.warn(
+            "[stream-search] Failed to capture warm-up connection error",
+            { error: captureError },
+          );
+        }
+      }),
+    ),
+  );
+
+/**
+ * Opens the connections of the next search. They stay open for other requests,
+ * so a client that leaves does not end a started warm-up.
+ */
+export function warmUpSearchConnections(
   deps: FunctionHandlerDeps,
 ): Promise<void> {
-  const tasks: Array<{
-    target: "postgrest" | "qdrant" | "library-index";
-    promise: Promise<void>;
-  }> = [];
-
-  if (typeof deps.storage?.search?.warmConnection === "function") {
-    tasks.push({
-      target: "postgrest",
-      promise: deps.storage.search.warmConnection({
-        timeoutMs: WARM_UP_CONNECTION_TIMEOUT_MS,
-      }),
-    });
+  const { search, searchQdrant } = deps.storage;
+  const options = { timeoutMs: WARM_UP_CONNECTION_TIMEOUT_MS };
+  const tasks: Effect.Effect<void>[] = [];
+  if (typeof search?.warmConnection === "function") {
+    tasks.push(
+      warmUpTarget(deps, "postgrest", () => search.warmConnection(options)),
+    );
   }
-
-  if (typeof deps.storage?.searchQdrant?.warmConnection === "function") {
-    tasks.push({
-      target: "qdrant",
-      promise: deps.storage.searchQdrant.warmConnection({
-        timeoutMs: WARM_UP_CONNECTION_TIMEOUT_MS,
-      }),
-    });
-    if (deps.userId && !deps.isServiceRequest) {
-      tasks.push({
-        target: "library-index",
-        promise: warmQdrantLibrary(
-          deps.storage.searchQdrant,
-          deps.userId,
-          deps.request.signal,
+  if (typeof searchQdrant?.warmConnection === "function") {
+    tasks.push(
+      warmUpTarget(deps, "qdrant", () => searchQdrant.warmConnection(options)),
+    );
+    const { userId } = deps;
+    if (userId && !deps.isServiceRequest) {
+      tasks.push(
+        warmUpTarget(deps, "library-index", () =>
+          warmQdrantLibrary(searchQdrant, userId, deps.request.signal),
         ),
-      });
-    }
-  }
-
-  if (tasks.length === 0) {
-    return;
-  }
-
-  const results = await Promise.allSettled(tasks.map((task) => task.promise));
-  for (let index = 0; index < results.length; index += 1) {
-    const result = results[index];
-    if (result.status !== "rejected") {
-      continue;
-    }
-    const target = tasks[index].target;
-    const normalizedError =
-      result.reason instanceof Error
-        ? result.reason
-        : new Error(normalizeSearchError(result.reason));
-    deps.services.logger.warn("[stream-search] Warm-up failed", {
-      target,
-      error: normalizedError,
-    });
-    try {
-      deps.services?.backendSentry?.captureException(normalizedError, {
-        context: `stream-search:warm-up:${target}`,
-      });
-    } catch (captureError) {
-      deps.services.logger.warn(
-        "[stream-search] Failed to capture warm-up connection error",
-        { error: captureError },
       );
     }
   }
+  return runBoundaryEffect(
+    Effect.all(tasks, { concurrency: "unbounded", discard: true }),
+  );
 }
