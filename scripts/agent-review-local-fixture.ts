@@ -86,8 +86,10 @@ export async function localReview({
   env = {},
   args = [],
   answers = {},
+  script = "agent-review-local.ts",
 }: {
   repo: Setup;
+  script?: string;
   args?: string[];
   body?: string;
   claude?: Record<string, unknown>;
@@ -113,15 +115,11 @@ export async function localReview({
     ...env,
   };
   await writeFakeSettings(directory, environment);
-  const result = spawnSync(
-    process.execPath,
-    ["scripts/agent-review-local.ts", ...args],
-    {
-      cwd: directory,
-      encoding: "utf8",
-      env: environment,
-    },
-  );
+  const result = spawnSync(process.execPath, [`scripts/${script}`, ...args], {
+    cwd: directory,
+    encoding: "utf8",
+    env: environment,
+  });
   const calls = (await readFile(path.join(directory, "calls.txt"), "utf8"))
     .split("\n")
     .filter(Boolean)

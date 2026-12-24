@@ -76,10 +76,17 @@ export function plan(): void {
   } else {
     console.log(`A "${event.action}" event changes nothing for the review.`);
   }
-  const earlier = mode === "review" ? earlierReview(event) : "";
-  const signOff = mode === "review" ? localSignOff(event, earlier) : undefined;
+  let earlier = mode === "skip" ? "" : earlierReview(event);
+  // `review:sign-off` adds the label, because a comment starts no check. After
+  // a verdict on the head, the label reads the boxes of that verdict.
+  const boxes =
+    mode === "label" && unpack<EarlierReview>(earlier)?.head === pull.head.sha;
+  const signOff =
+    mode === "skip" || boxes ? undefined : localSignOff(event, earlier);
   if (signOff) {
     mode = "local";
+  } else if (mode === "label") {
+    earlier = "";
   } else if (mode === "review" && isFork(event)) {
     console.log(
       "The pull request is from a fork, so no model of CI reads it. A maintainer signs off the review.",
@@ -182,7 +189,7 @@ function localSignOff(
 
 // One request with no pages. The answer also lists the commits and the
 // files, and only the merge base is needed.
-function mergeBase({
+export function mergeBase({
   repository,
   base,
   head,

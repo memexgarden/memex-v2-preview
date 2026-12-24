@@ -103,8 +103,8 @@ its merge. The pull request that brings this workflow to a project gets no
 An admin merges it.
 
 No model of CI reads a pull request from a fork, because the job would give it
-a login. Its check fails until a maintainer
-[signs off a local review](#sign-off-of-a-local-review).
+a login. Its check fails until a maintainer reviews it
+[locally](#pull-requests-from-outside) and signs off.
 
 ## Review scope
 
@@ -137,15 +137,16 @@ latest review update count. Acceptance persists until cleared. Fixes take
 precedence.
 
 The next review applies decisions. Anyone can add `agent-review-accepted` for
-immediate reevaluation without models. The job removes the label. Missing stored
+immediate reevaluation without models. The job removes the label. The label also
+makes the check read a new sign-off. Missing stored
 details require another review. Required fixes and failed reviews still block.
 
 With owner authorization, run
-`pnpm run review:approve [--local | --pr <number>] <IDs>` with the maintainer's
+`pnpm run review:approve [--local] [--pr <number>] <IDs>` with the maintainer's
 `gh` login. For completed CI review at the head it checks boxes and applies the
 label. It saves approvals locally if local review of the head is complete and no
 CI review of that head exists. Use `--local` to select local review or `--pr` to
-select CI. Unknown, fixed or mandatory findings, unfinished reviews and
+select CI. Both together select the review of `review:local --pr`. Unknown, fixed or mandatory findings, unfinished reviews and
 unauthorized logins cause refusal without writes.
 
 ## Local review
@@ -194,13 +195,45 @@ different input runs the model again. A run in which each model succeeds
 deletes the file. A failed model still gives exit 2 and never a pass.
 
 Exit 0 means success, 1 means open findings and 2 indicates a dirty tree, model
-failure, invalid arguments or missing settings.
+failure, invalid arguments, missing settings or a request that changed during
+the review.
+
+## Pull requests from outside
+
+1. Read the title, the description and the diff. Decide first if the project
+   wants this change. No tool decides that.
+2. Run `pnpm run review:local --pr <number>` in a clean checkout of `main`. It
+   puts the head in a temporary repository and reviews it with the scripts,
+   rules and settings of your checkout. It runs no file of the pull request,
+   and it posts, approves, pushes and merges nothing. It refuses a checkout that
+   has commits of the pull request. The state is `agent-review-local/pr~<number>.json`.
+3. Edit the summary file that the command names, add your own points and post it
+   as one comment. An agent posts it only when a person asks for that. A later
+   run writes a new file and keeps your edits.
+4. After the update of the contributor, run the command again. It reads the new
+   commits and keeps the finding IDs.
+5. When no finding is open, run `pnpm run review:sign-off --pr <number>` as a
+   maintainer. It posts the [sign-off](#sign-off-of-a-local-review) and adds the
+   label, and needs no write access to the fork. It refuses when the head, the
+   merge base, the title or the description changed. The sign-off covers the
+   agent review only. A person still approves and merges.
+
+A push starts a new check, which fails without a new sign-off. A later edit of
+the text or the base branch starts no check, so look at both before the merge.
+
+To finish the work for a contributor, ask for consent in the pull request first.
+Keep the original commits, or add a `Co-authored-by` line for the contributor to
+yours. Link to the original pull request in the new one. The new branch is in
+this repository, so CI treats it as a maintainer change and cannot see where it
+came from. Say in the description that it continues work from outside. A person
+must review all of its changes before the merge, as for the original.
 
 ## Sign-off of a local review
 
 Only `pnpm run pr:ship`, `pnpm run pr:push` and Swamp `pr-ship` may post
-`agent-review-local-pass` before a ready push or before marking a draft ready. Never post it manually. The commands
-use your `gh` login. Review must pass with the request open and text unchanged.
+`agent-review-local-pass` before a ready push or before marking a draft ready.
+`pnpm run review:sign-off` posts it for a pull request from outside. Never post
+it manually. The commands use your `gh` login. Review must pass with the request open and text unchanged.
 The marker records `head`, `base`, the `text` hash and optional packed
 `approved` IDs.
 

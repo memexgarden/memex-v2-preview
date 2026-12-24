@@ -39,7 +39,8 @@ A tracked file has the name of a patient.
 
 // A `gh` that answers each GET, and each other call with an answer, from a
 // file, and writes down each call with its input. An answer with `fail` makes
-// the call fail, as an error of GitHub does.
+// the call fail, as an error of GitHub does. An answer with `sequence` gives
+// each call its next item, and the last item stays.
 const FAKE_GH = `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -56,7 +57,12 @@ if (args[0] === "secret") {
   call = "GET " + args[args.length - 1];
 }
 fs.appendFileSync(process.env.FAKE_CALLS, JSON.stringify({ call, input }) + "\\n");
-const answer = JSON.parse(fs.readFileSync(process.env.FAKE_GH_ANSWERS, "utf8"))[call];
+let answer = JSON.parse(fs.readFileSync(process.env.FAKE_GH_ANSWERS, "utf8"))[call];
+if (answer?.sequence) {
+  const calls = fs.readFileSync(process.env.FAKE_CALLS, "utf8").split("\\n").filter(Boolean);
+  const earlier = calls.filter((line) => JSON.parse(line).call === call).length - 1;
+  answer = answer.sequence[Math.min(earlier, answer.sequence.length - 1)];
+}
 if (answer?.fail) {
   console.error(answer.fail);
   process.exit(1);
