@@ -1,7 +1,6 @@
 import type { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
-  AnnotationEntity,
   ContentEntity,
   ContentEntityReference,
 } from "@app/common/features/page-interactions/types";
@@ -98,6 +97,5 @@ export interface HighlightAnchoringGlobalLogicPluginDependencies {
     emitDetached(event: HighlightAnchoringOutgoingEvent): void;
   };
   updateContentEntity(entity: ContentEntity): void;
-  deleteAnnotation(id: AnnotationEntity["id"]): Promise<void>;
   isExtensionContextInvalid(): boolean;
 }

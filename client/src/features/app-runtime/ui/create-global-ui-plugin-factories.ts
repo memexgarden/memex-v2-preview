@@ -164,7 +164,6 @@ export function createGlobalUIPluginFactories(
             },
           } as Partial<ExtGlobalUIState>);
         },
-        deleteAnnotation: (id) => getHost().deleteAnnotation(id),
         isExtensionContextInvalid: () => getHost().checkExtensionValidity(),
       }),
     onboarding: () => {

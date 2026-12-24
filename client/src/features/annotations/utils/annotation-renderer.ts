@@ -18,7 +18,10 @@ import type {
 } from "@/features/annotations/utils/selector-types";
 import { mapUserTextSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { UIServicesDeps } from "@/features/core/live/services/content-script/types";
-import { getCurrentViewerAnnotationIntegration } from "@/features/core/utils/viewer-annotation-integration";
+import {
+  getCurrentViewerAnnotationIntegration,
+  type ViewerAnnotationIntegration,
+} from "@/features/core/utils/viewer-annotation-integration";
 import { getHighlightRadius, isDOMRange } from "./geometry";
 import { bindDrawingDragHandlers } from "../utils/drawing-drag";
 import type {
@@ -129,15 +132,11 @@ export class AnnotationRenderer {
             renderedHighlights.set(selector.id, highlights);
           }
         } else if (selector.selector_type === "image") {
-          const highlights = yield* Effect.tryPromise({
-            try: () =>
-              this.renderOneImageHighlight(
-                selector as ImageSelectorEntity,
-                selector.colorValue,
-                { onPostClick: selector.onPostClick },
-              ),
-            catch: (error) => error,
-          });
+          const highlights = yield* this.renderOneImageHighlight(
+            selector as ImageSelectorEntity,
+            selector.colorValue,
+            { onPostClick: selector.onPostClick },
+          );
           if (highlights) {
             yield* this.userBubbles.bind(
               highlights,
@@ -147,19 +146,15 @@ export class AnnotationRenderer {
             renderedHighlights.set(selector.id, highlights);
           }
         } else if (selector.selector_type === "drawing") {
-          const highlights = yield* Effect.tryPromise({
-            try: () =>
-              this.renderOneDrawingHighlight(
-                selector as DrawingSelectorEntity,
-                selector.colorValue,
-                {
-                  onPostClick: selector.onPostClick,
-                  onDrawingDragStart: selector.onDrawingDragStart,
-                  onDrawingMove: selector.onDrawingMove,
-                },
-              ),
-            catch: (error) => error,
-          });
+          const highlights = yield* this.renderOneDrawingHighlight(
+            selector as DrawingSelectorEntity,
+            selector.colorValue,
+            {
+              onPostClick: selector.onPostClick,
+              onDrawingDragStart: selector.onDrawingDragStart,
+              onDrawingMove: selector.onDrawingMove,
+            },
+          );
           if (highlights) {
             yield* this.userBubbles.bind(
               highlights,
@@ -175,7 +170,7 @@ export class AnnotationRenderer {
     });
   }
 
-  private async renderOneDrawingHighlight(
+  private renderOneDrawingHighlight(
     selector: DrawingSelectorEntity,
     colorValue: string,
     options: {
@@ -183,116 +178,119 @@ export class AnnotationRenderer {
       onDrawingDragStart?: (selector: DrawingSelectorEntity) => void;
       onDrawingMove?: DrawingMoveHandler;
     } = {},
-  ): Promise<HighlightElement[] | null> {
-    const descriptors = getDrawingSelectorDescriptors(selector);
-    if (!descriptors) {
-      return null;
-    }
-
-    const pageSelector = descriptors.find(
-      (descriptor): descriptor is PageSelector =>
-        descriptor.type === "PageSelector",
-    );
-    if (!pageSelector) {
-      return null;
-    }
-
-    const root = this.renderDeps.document.body;
-    const viewerIntegration = this.resolveViewerAnnotationIntegration();
-    if (!viewerIntegration) {
-      return null;
-    }
-    const anchoringRoot =
-      viewerIntegration.resolveRoot?.({ defaultRoot: root }) ?? root;
-
-    try {
-      const anchor = await viewerIntegration.anchor({
-        root: anchoringRoot,
-        selectors: descriptors,
-      });
-      if (isDOMRange(anchor, anchoringRoot.ownerDocument)) {
+  ): Effect.Effect<HighlightElement[] | null> {
+    return Effect.gen({ self: this }, function* () {
+      const descriptors = getDrawingSelectorDescriptors(selector);
+      const pageSelector = descriptors?.find(
+        (descriptor): descriptor is PageSelector =>
+          descriptor.type === "PageSelector",
+      );
+      const viewerIntegration = this.resolveViewerAnnotationIntegration();
+      if (!descriptors || !pageSelector || !viewerIntegration) {
         return null;
       }
-      const pageView = await viewerIntegration.resolvePdfPageView?.({
-        pageIndex: pageSelector.index,
-      });
-      if (!pageView) {
-        return null;
-      }
-      const highlights = renderDrawingPath({
-        document: this.renderDeps.document,
-        pageView,
-        selector,
-        colorValue,
-        onDrawingMove: options.onDrawingMove,
-        onDrawingDragStart: options.onDrawingDragStart,
-        onPostClick: options.onPostClick,
-        bindDrawingDragHandlers: (dragParams) =>
-          bindDrawingDragHandlers({
-            ...dragParams,
-            logger: this.renderDeps.logger,
+      const shape = yield* this.anchorShape(viewerIntegration, descriptors);
+      if (!shape) return null;
+      const pageView = yield* Effect.tryPromise({
+        try: async () =>
+          viewerIntegration.resolvePdfPageView?.({
+            pageIndex: pageSelector.index,
           }),
+        catch: (error) => error,
       });
-      if (!highlights) {
-        return null;
-      }
-      this.styleHighlights(highlights, selector.id, colorValue);
-      this.bindHighlightClickHandlers(highlights, options.onPostClick);
-      return highlights;
-    } catch (error) {
-      this.renderDeps.logger.error("Failed to anchor drawing selector", {
-        selectorId: selector.id,
-        error,
+      if (!pageView) return null;
+
+      return yield* Effect.try({
+        try: () => {
+          const highlights = renderDrawingPath({
+            document: this.renderDeps.document,
+            pageView,
+            selector,
+            colorValue,
+            onDrawingMove: options.onDrawingMove,
+            onDrawingDragStart: options.onDrawingDragStart,
+            onPostClick: options.onPostClick,
+            bindDrawingDragHandlers: (dragParams) =>
+              bindDrawingDragHandlers({
+                ...dragParams,
+                logger: this.renderDeps.logger,
+              }),
+          });
+          if (!highlights) return null;
+          this.styleHighlights(highlights, selector.id, colorValue);
+          this.bindHighlightClickHandlers(highlights, options.onPostClick);
+          return highlights;
+        },
+        catch: (error) => error,
       });
-      return null;
-    }
+    }).pipe(this.logAnchorFailure(selector));
   }
 
-  private async renderOneImageHighlight(
+  private renderOneImageHighlight(
     selector: ImageSelectorEntity,
     colorValue: string,
     options: {
       onPostClick?: () => void;
     } = {},
-  ): Promise<HighlightElement[] | null> {
-    const descriptors = getImageSelectorDescriptors(selector);
-    if (!descriptors) {
-      return null;
-    }
-
-    const root = this.renderDeps.document.body;
-    const viewerIntegration = this.resolveViewerAnnotationIntegration();
-    if (!viewerIntegration) {
-      return null;
-    }
-    const anchoringRoot =
-      viewerIntegration.resolveRoot?.({ defaultRoot: root }) ?? root;
-
-    try {
-      const anchor = await viewerIntegration.anchor({
-        root: anchoringRoot,
-        selectors: descriptors,
-      });
-      if (isDOMRange(anchor, anchoringRoot.ownerDocument)) {
+  ): Effect.Effect<HighlightElement[] | null> {
+    return Effect.gen({ self: this }, function* () {
+      const descriptors = getImageSelectorDescriptors(selector);
+      const viewerIntegration = this.resolveViewerAnnotationIntegration();
+      if (!descriptors || !viewerIntegration) {
         return null;
       }
-      const highlights = this.highlighter.highlightShape(anchor, {
-        useShapeBoundsAsBorderBox: true,
+      const shape = yield* this.anchorShape(viewerIntegration, descriptors);
+      if (!shape) return null;
+
+      return yield* Effect.try({
+        try: () => {
+          const highlights = this.highlighter.highlightShape(shape, {
+            useShapeBoundsAsBorderBox: true,
+          });
+          highlights.forEach((highlight) => {
+            highlight.classList.add("memex-image-highlight");
+            highlight.style.borderRadius = getHighlightRadius();
+          });
+          this.styleHighlights(highlights, selector.id, colorValue);
+          this.bindHighlightClickHandlers(highlights, options.onPostClick);
+          return highlights;
+        },
+        catch: (error) => error,
       });
-      highlights.forEach((highlight) => {
-        highlight.classList.add("memex-image-highlight");
-        highlight.style.borderRadius = getHighlightRadius();
+    }).pipe(this.logAnchorFailure(selector));
+  }
+
+  /** Finds the shape of a selector. Null when the selector is on text. */
+  private anchorShape(
+    viewerIntegration: ViewerAnnotationIntegration,
+    selectors: Selector[],
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const defaultRoot = this.renderDeps.document.body;
+      const root =
+        viewerIntegration.resolveRoot?.({ defaultRoot }) ?? defaultRoot;
+      const anchor = yield* Effect.tryPromise({
+        try: () => viewerIntegration.anchor({ root, selectors }),
+        catch: (error) => error,
       });
-      this.styleHighlights(highlights, selector.id, colorValue);
-      this.bindHighlightClickHandlers(highlights, options.onPostClick);
-      return highlights;
-    } catch (error) {
-      this.renderDeps.logger.error("Failed to anchor image selector", {
-        selectorId: selector.id,
-        error,
-      });
-      return null;
-    }
+      return isDOMRange(anchor, root.ownerDocument) ? null : anchor;
+    });
+  }
+
+  private logAnchorFailure({
+    id: selectorId,
+    selector_type: selectorType,
+  }: ImageSelectorEntity | DrawingSelectorEntity) {
+    return Effect.catch((error: unknown) =>
+      Effect.sync(() => {
+        this.renderDeps.logger.error("Failed to anchor shape selector", {
+          selectorId,
+          selectorType,
+          error,
+        });
+        return null;
+      }),
+    );
   }
 
   renderOneHighlight(
@@ -411,85 +409,100 @@ export class AnnotationRenderer {
     );
   }
 
-  async createHighlightSelector(
+  createHighlightSelector(
     selection: Selection | Range,
     contentId: string,
     externalId: string,
     userId: string,
     color: number = 1,
-  ): Promise<TextSelectorEntity | null> {
-    let range: Range | null = null;
-    if (selection instanceof Selection) {
-      if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+  ): Effect.Effect<TextSelectorEntity | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      let range: Range | null = null;
+      if (selection instanceof Selection) {
+        if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+          return null;
+        }
+        range = selection.getRangeAt(0);
+      } else {
+        range = selection;
+      }
+
+      if (!range || range.collapsed) {
         return null;
       }
-      range = selection.getRangeAt(0);
-    } else {
-      range = selection;
-    }
 
-    if (!range || range.collapsed) {
-      return null;
-    }
+      const root = this.renderDeps.document.body;
+      const viewerIntegration = this.resolveViewerAnnotationIntegration();
+      const anchoringRoot =
+        viewerIntegration?.resolveRoot?.({ defaultRoot: root }) ?? root;
+      if (this.isMemexViewerDocument() && !viewerIntegration) {
+        return null;
+      }
 
-    const root = this.renderDeps.document.body;
-    const viewerIntegration = this.resolveViewerAnnotationIntegration();
-    const anchoringRoot =
-      viewerIntegration?.resolveRoot?.({ defaultRoot: root }) ?? root;
-    if (this.isMemexViewerDocument() && !viewerIntegration) {
-      return null;
-    }
+      const selectedRange = range;
+      const descriptors = yield* Effect.tryPromise({
+        try: async () =>
+          viewerIntegration
+            ? viewerIntegration.describe({
+                root: anchoringRoot,
+                range: selectedRange,
+              })
+            : (await import("@/features/annotations/utils/html")).describe(
+                anchoringRoot,
+                selectedRange,
+              ),
+        catch: (error) => error,
+      });
 
-    const descriptors = viewerIntegration
-      ? await viewerIntegration.describe({ root: anchoringRoot, range })
-      : (await import("@/features/annotations/utils/html")).describe(
-          anchoringRoot,
-          range,
-        );
+      const quoteSelector = descriptors.find(
+        (d) => d.type === "TextQuoteSelector",
+      ) as TextQuoteSelector | undefined;
+      const positionSelector = descriptors.find(
+        (d) => d.type === "TextPositionSelector",
+      ) as TextPositionSelector | undefined;
+      const pageSelector = descriptors.find(
+        (d) => d.type === "PageSelector",
+      ) as PageSelector | undefined;
 
-    const quoteSelector = descriptors.find(
-      (d) => d.type === "TextQuoteSelector",
-    ) as TextQuoteSelector | undefined;
-    const positionSelector = descriptors.find(
-      (d) => d.type === "TextPositionSelector",
-    ) as TextPositionSelector | undefined;
-    const pageSelector = descriptors.find((d) => d.type === "PageSelector") as
-      PageSelector | undefined;
+      if (!quoteSelector) {
+        return null;
+      }
 
-    if (!quoteSelector) {
-      return null;
-    }
+      const selectorId = yield* Effect.tryPromise({
+        try: () =>
+          mapUserTextSelectorContentIdDeterministic({
+            externalId,
+            quote: quoteSelector.exact,
+            prefix: quoteSelector.prefix,
+            suffix: quoteSelector.suffix,
+            pageNumber:
+              pageSelector?.index != null ? pageSelector.index + 1 : undefined,
+            start: positionSelector?.start,
+            end: positionSelector?.end,
+          }),
+        catch: (error) => error,
+      });
 
-    const selectorId = await mapUserTextSelectorContentIdDeterministic({
-      externalId,
-      quote: quoteSelector.exact,
-      prefix: quoteSelector.prefix,
-      suffix: quoteSelector.suffix,
-      pageNumber:
-        pageSelector?.index != null ? pageSelector.index + 1 : undefined,
-      start: positionSelector?.start,
-      end: positionSelector?.end,
+      const selector: TextSelectorEntity & { unsaved: true } = {
+        id: selectorId,
+        target_id: contentId,
+        type: "selector",
+        selector_type: "text_selector",
+        external_id: externalId,
+        quote: quoteSelector.exact,
+        prefix: quoteSelector.prefix,
+        suffix: quoteSelector.suffix,
+        start: positionSelector?.start ?? undefined,
+        end: positionSelector?.end ?? undefined,
+        page_number:
+          pageSelector?.index != null ? pageSelector.index + 1 : undefined,
+        color: color ?? 1,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+        unsaved: true,
+      };
+
+      return selector;
     });
-
-    const selector: TextSelectorEntity & { unsaved: true } = {
-      id: selectorId,
-      target_id: contentId,
-      type: "selector",
-      selector_type: "text_selector",
-      external_id: externalId,
-      quote: quoteSelector.exact,
-      prefix: quoteSelector.prefix,
-      suffix: quoteSelector.suffix,
-      start: positionSelector?.start ?? undefined,
-      end: positionSelector?.end ?? undefined,
-      page_number:
-        pageSelector?.index != null ? pageSelector.index + 1 : undefined,
-      color: color ?? 1,
-      created_at: Date.now(),
-      updated_at: Date.now(),
-      unsaved: true,
-    };
-
-    return selector;
   }
 }
