@@ -174,7 +174,7 @@ it("does not start a queued X sync or picture upload for the next account", asyn
   expect(avatars.calls).toEqual([]);
 }, 30000);
 
-it("replaces the X data, the AI choice and the open edit with those of the next account", async () => {
+it("replaces the X data and the AI choice with those of the next account", async () => {
   const page = await openProfile();
   const { cloud, services, logic } = page;
   let answers = Promise.resolve("first");
@@ -192,7 +192,6 @@ it("replaces the X data, the AI choice and the open edit with those of the next 
     estimate: logic.state.xSyncEstimate,
     credentials: logic.state.xDeveloperCredentialStatus,
     choice: logic.state.aiRuntimePreferences.chat,
-    name: logic.state.editDisplayName,
   });
   const dataOf = (owner: string) => ({
     sync: { owner },
@@ -200,16 +199,12 @@ it("replaces the X data, the AI choice and the open edit with those of the next 
     credentials: { owner },
     choice: { owner },
   });
-  logic.setEditDisplayName("Draft of the first user");
   await Promise.all([
     logic.loadXSyncImportEstimate(),
     logic.refreshXDeveloperCredentialStatus(),
     logic.refreshAiRuntimeSettings(),
   ]);
-  expect(shown()).toEqual({
-    ...dataOf("first"),
-    name: "Draft of the first user",
-  });
+  expect(shown()).toEqual(dataOf("first"));
 
   const next = Promise.withResolvers<string>();
   answers = next.promise;
@@ -219,7 +214,6 @@ it("replaces the X data, the AI choice and the open edit with those of the next 
     estimate: null,
     credentials: null,
     choice: undefined,
-    name: page.secondUser.name,
   });
 
   next.resolve("second");

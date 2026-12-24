@@ -302,10 +302,6 @@ export class SettingsLogic<
   private loadNextAccount(): void {
     const { user } = this.deps.globalLogic.state;
     void this.loadStoredSettings();
-    // An open edit still holds the profile of the previous account.
-    if (this.state.profileEditSnapshot) {
-      void this.beginUserProfileEdit(user ?? null);
-    }
     if (!user) return;
     void this.refreshAiRuntimeSettings().catch(() => undefined);
     void this.refreshXDeveloperCredentialStatus().catch(() => undefined);
