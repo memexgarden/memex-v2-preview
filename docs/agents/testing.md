@@ -246,10 +246,10 @@ describes the fields and the runner.
   React, and no commit or row measurement for 250 ms. The scroll phase settles
   after each of its 15 steps. The journey also delivers the load events of
   images one at a time. Without this, image loads and the next page of results
-  fell into different phases on each run. The mounts, unmounts, row
-  measurements and row remounts then repeat exactly. Commits, updates, layouts
-  and style recalculations can still differ a little between runs, and more on
-  a busy machine.
+  fell into different phases on each run. In 25 hosted sessions the mounts,
+  unmounts and row remounts were identical, and one session measured fewer
+  rows. Commits, layouts and style recalculations still differ a little between
+  runs, and more on a busy machine.
 - The first row must show in 12 seconds. A busy machine, or a network change
   such as a new container or VPN connection, can make a local run invalid.
 - Install Chromium with `pnpm exec playwright install --only-shell chromium`.
