@@ -139,8 +139,6 @@
           "server/src/features/media-transcription/workers/hls-streaming-groq.mjs",
           "server/src/features/media-transcription/workers/local-media-groq.mjs",
           "server/src/features/media-transcription/workers/public-remote-fetch.mjs",
-          "server/src/features/self-hosting/runtime/backup-runtime.ts",
-          "server/src/features/self-hosting/runtime/server.ts",
           "server/src/features/self-hosting/runtime/setup-runtime.ts",
           // Command-line scripts and test support.
           "scripts/build-tools/build-self-hosted-runtime.mjs",
