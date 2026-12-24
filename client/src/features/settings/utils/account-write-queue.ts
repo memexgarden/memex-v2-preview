@@ -53,7 +53,8 @@ export class AccountWriteQueue {
       }),
     );
     // A refused write ends early, but the write before it can still run.
-    this.last = Promise.allSettled([last, result]);
+    // The queue drops the results, or it would keep those of all earlier writes.
+    this.last = Promise.allSettled([last, result]).then(() => undefined);
     return result;
   }
 }
