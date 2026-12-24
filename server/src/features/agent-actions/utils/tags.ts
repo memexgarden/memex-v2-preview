@@ -27,10 +27,7 @@ export function listAvailableTags(
     });
     const { views } = deps.storage;
     const aiFilterTagIds = views
-      ? yield* Effect.tryPromise({
-          try: () => views.listAiFilterTagIds(userId),
-          catch: (error) => error,
-        })
+      ? yield* views.listAiFilterTagIds(userId)
       : new Set<string>();
     const dedupedTags = new Map<string, (typeof availableTags)[number]>();
 

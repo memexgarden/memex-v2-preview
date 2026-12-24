@@ -127,7 +127,10 @@ export const executeViewSearch = (
   input: ExecuteViewSearchInput,
   deps: FunctionHandlerDeps,
 ): Promise<ExecuteViewSearchOutput> =>
-  deps.viewsWorkflow.executeViewSearch(input, deps);
+  runHandlerEffect(
+    deps.viewsWorkflow.executeViewSearch(input, deps),
+    deps.request,
+  );
 
 export const addContentToView = (
   input: AddContentToViewInput,
