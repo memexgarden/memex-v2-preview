@@ -50,11 +50,11 @@ export function createPublicWebsiteRuntime(
         getCurrentAuthUser: async () => null,
       },
       imageSupport: {
-        fetchImage: ({ url }) =>
-          marketingImage.fetchImage({
-            url,
-            websiteUrl: window.location.href,
-          }),
+        fetchImage: ({ url }, options) =>
+          marketingImage.fetchImage(
+            { url, websiteUrl: window.location.href },
+            options,
+          ),
       },
     } as ExtUIContextType["bgModules"],
     events: new EventEmitter(),

@@ -1,3 +1,3 @@
 export interface MarketingImageServiceInterface {
-  fetchImage(url: string): Promise<Response>;
+  fetchImage(url: string, signal: AbortSignal): Promise<Response>;
 }
