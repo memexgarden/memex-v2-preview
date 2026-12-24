@@ -1,5 +1,5 @@
-import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { createOutbox } from "@/features/page-interactions/logic/test-save-outbox";
 import { setupSharedContentScriptApp } from "./test-fixtures/shared-read-app";
 
 const SAVE = "save-content-entity";
@@ -57,17 +57,14 @@ async function setup(url: string) {
   };
   vi.spyOn(cloud, "callFunction").mockImplementation(callFunction as never);
 
-  const queued: { userId: string; payload: unknown }[] = [];
-  storage.saveOutbox.enqueueSaveRequest = (params) =>
-    Effect.sync(() => {
-      queued.push({ userId: params.userId, payload: params.payload });
-      return { ...params, id: "1", createdAt: 0, updatedAt: 0 };
-    });
+  // Node has no IndexedDB, so the real outbox runs in a browser page.
+  const outbox = createOutbox();
+  storage.saveOutbox = outbox.storage;
 
   return {
     ...app,
     requests,
-    queued,
+    readQueue: outbox.rows,
     /** Runs when a request leaves the page, before the background gets it. */
     onRequest: (run: () => Promise<void>) => {
       beforeBackground.run = run;
@@ -120,7 +117,7 @@ it.each(saves)(
     await Promise.allSettled([saving]);
 
     expect(app.requests).toEqual([]);
-    expect(app.queued).toEqual([]);
+    expect(await app.readQueue()).toEqual([]);
     expect(app.capturedErrors).toMatchObject([
       { error: { message: "Your account changed." } },
     ]);
@@ -150,10 +147,11 @@ it("keeps a save that fails after an account change for its own account", async 
 
   const { id: userId } = app.first.user;
   expect(app.requests).toEqual([{ userId, url: PAGE_URL }]);
-  expect(app.queued).toMatchObject([
+  const queue = await app.readQueue();
+  expect(queue).toMatchObject([
     { userId, payload: { data: { url: PAGE_URL }, responseMode: "receipt" } },
   ]);
-  expect(app.queued[0]?.payload).not.toHaveProperty("expectedUserId");
+  expect(queue[0]?.payload).not.toHaveProperty("expectedUserId");
   expect(app.capturedErrors).toMatchObject([
     { error: { message: "Server is down" } },
   ]);
