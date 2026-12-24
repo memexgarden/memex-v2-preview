@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SteeredMessage } from "./steered-messages";
 import { withLocalReferenceDisplayTitleFallback } from "@/features/core/utils/reference-display-title";
@@ -17,6 +19,11 @@ import { cacheContentEntities } from "./ai-chat-references";
 export type AIChatAgentActivityContext = Pick<
   AIChatOperationContext,
   "getState" | "setState"
+>;
+
+type AgentApprovalContext = Pick<
+  AIChatOperationContext,
+  "deps" | "fields" | "getSignal" | "getState" | "setState"
 >;
 
 export function toggleAgentActivityHistory(
@@ -115,28 +122,24 @@ export function completeAgentActivity(
   };
 }
 
-export async function approveSelectedAgentActions(
-  ctx: Pick<
-    AIChatOperationContext,
-    "deps" | "fields" | "getState" | "setState"
-  >,
+export function approveSelectedAgentActions(
+  ctx: AgentApprovalContext,
   approval: AgentRunApproval,
 ): Promise<void> {
-  await decideAgentApproval(
-    ctx,
-    approval,
-    getSelectedApprovalActionIds(ctx, approval),
+  return runBoundaryEffect(
+    decideAgentApproval(
+      ctx,
+      approval,
+      getSelectedApprovalActionIds(ctx, approval),
+    ),
   );
 }
 
-export async function rejectAgentApproval(
-  ctx: Pick<
-    AIChatOperationContext,
-    "deps" | "fields" | "getState" | "setState"
-  >,
+export function rejectAgentApproval(
+  ctx: AgentApprovalContext,
   approval: AgentRunApproval,
 ): Promise<void> {
-  await decideAgentApproval(ctx, approval, []);
+  return runBoundaryEffect(decideAgentApproval(ctx, approval, []));
 }
 
 export function toggleAgentApprovalAction(
@@ -205,65 +208,100 @@ export function applyAgentStreamMessage(
   });
 }
 
-async function decideAgentApproval(
-  ctx: Pick<
-    AIChatOperationContext,
-    "deps" | "fields" | "getState" | "setState"
-  >,
+/** The decision has no page signal: it finishes also after the chat closes. */
+function decideAgentApproval(
+  ctx: AgentApprovalContext,
   approval: AgentRunApproval,
   approvedActionIds: string[],
-): Promise<void> {
-  if (ctx.getState().decidingApprovalIds[approval.id]) {
-    return;
-  }
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    if (ctx.getState().decidingApprovalIds[approval.id]) return Effect.void;
 
-  ctx.setState({
-    decidingApprovalIds: {
-      ...ctx.getState().decidingApprovalIds,
-      [approval.id]: true,
-    },
-  });
-
-  try {
-    const providerExecutionId = ctx.fields.providerApprovalExecutionIds.get(
+    const executionId = ctx.fields.providerApprovalExecutionIds.get(
       approval.id,
     );
-    if (providerExecutionId) {
-      await ctx.deps.bgModules.aiExecutions.decideApproval(
-        providerExecutionId,
-        approval.id,
-        {
-          decision: approvedActionIds.includes(approval.id)
-            ? "approved"
-            : "rejected",
-        },
-      );
-      ctx.fields.providerApprovalExecutionIds.delete(approval.id);
-      const { [approval.id]: _selection, ...approvalActionSelections } =
-        ctx.getState().approvalActionSelections;
+    if (!executionId) {
+      ctx.setState({
+        threadLoadError:
+          "This approval is no longer active. Start a new chat to continue.",
+      });
+      return Effect.void;
+    }
+
+    ctx.setState({
+      decidingApprovalIds: {
+        ...ctx.getState().decidingApprovalIds,
+        [approval.id]: true,
+      },
+    });
+    // The user can open another chat or close this one before the answer.
+    const isShown = () =>
+      !ctx.getSignal().aborted &&
+      ctx
+        .getState()
+        .pendingApprovals.some((pending) => isSameApproval(pending, approval));
+    const withoutDecision = () => {
       const { [approval.id]: _decision, ...decidingApprovalIds } =
         ctx.getState().decidingApprovalIds;
-      ctx.setState({
-        approvalActionSelections,
-        decidingApprovalIds,
-        connectionStatus: "streaming",
-        pendingApprovals: ctx
-          .getState()
-          .pendingApprovals.filter((pending) => pending.id !== approval.id),
-      });
-      return;
-    }
-    throw new Error(
-      "This approval is no longer active. Start a new chat to continue.",
+      return decidingApprovalIds;
+    };
+
+    return Effect.tryPromise({
+      try: () =>
+        ctx.deps.bgModules.aiExecutions.decideApproval(
+          executionId,
+          approval.id,
+          {
+            decision: approvedActionIds.includes(approval.id)
+              ? "approved"
+              : "rejected",
+          },
+        ),
+      catch: (error) => error,
+    }).pipe(
+      Effect.match({
+        onSuccess: () => {
+          ctx.fields.providerApprovalExecutionIds.delete(approval.id);
+          if (!isShown()) return;
+          const { [approval.id]: _selection, ...approvalActionSelections } =
+            ctx.getState().approvalActionSelections;
+          ctx.setState({
+            approvalActionSelections,
+            decidingApprovalIds: withoutDecision(),
+            connectionStatus: "streaming",
+            pendingApprovals: ctx
+              .getState()
+              .pendingApprovals.filter(
+                (pending) => !isSameApproval(pending, approval),
+              ),
+          });
+        },
+        onFailure: (error) => {
+          ctx.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "AI chat approval decision failed",
+              errorClass: "red",
+            },
+          });
+          if (!isShown()) return;
+          ctx.setState({
+            decidingApprovalIds: withoutDecision(),
+            threadLoadError:
+              error instanceof Error ? error.message : String(error),
+          });
+        },
+      }),
     );
-  } catch (error) {
-    const { [approval.id]: _decision, ...decidingApprovalIds } =
-      ctx.getState().decidingApprovalIds;
-    ctx.setState({
-      decidingApprovalIds,
-      threadLoadError: error instanceof Error ? error.message : String(error),
-    });
-  }
+  });
+}
+
+function isSameApproval(
+  first: AgentRunApproval,
+  second: AgentRunApproval,
+): boolean {
+  return first.id === second.id && first.agentRunId === second.agentRunId;
 }
 
 function getSelectedApprovalActionIds(
