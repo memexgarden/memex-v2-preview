@@ -132,11 +132,10 @@ const interruptedChatsExistSql = (idleMinutes: number) =>
   `
 exists (
     select 1
-    from public.content_entities
-    where type = 'chatThread'
-      and updated_at >= now() - interval '24 hours'
+    from memex.last_chat_change_at() as chats(changed_at)
+    where chats.changed_at >= now() - interval '24 hours'
       and (
-          updated_at >= now() - interval '${idleMinutes} minutes'
+          chats.changed_at >= now() - interval '${idleMinutes} minutes'
           or pg_postmaster_start_time() >= now() - interval '${idleMinutes} minutes'
       )
 )
