@@ -39,6 +39,7 @@ import {
 } from "./primary-checkout.mjs";
 import { overridesMarker } from "./namespace-env.mjs";
 import { namespaceSeedStatus, seedNamespace } from "./seed-namespace.mjs";
+import { installServiceDependencies } from "./service-dependencies.mjs";
 import {
   restoreSnapshot,
   saveSnapshot,
@@ -242,6 +243,7 @@ async function up(namespace, flags) {
     );
   }
 
+  await installServiceDependencies();
   let state = await readBuildState();
   const force = forcedParts(flags);
   if (!buildComplete(state) || force.runtime || force.web) {
