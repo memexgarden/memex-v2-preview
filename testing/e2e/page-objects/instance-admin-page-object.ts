@@ -2,8 +2,6 @@ import type { WebApp } from "@e2e-dev/web";
 import type { Locator, Screen } from "e2e";
 import { SettingsPageObject } from "./settings-page-object.ts";
 
-export type AdminSectionName = "AI search" | "Backups";
-
 /** The Admin page of the settings, which `/admin` opens. */
 export class InstanceAdminPageObject {
   readonly #app: WebApp;
@@ -44,22 +42,6 @@ export class InstanceAdminPageObject {
     return this.#settings
       .section("Health")
       .getByText("Operational", { exact: true });
-  }
-
-  /** The button of a titled section, such as "Create backup" of "Backups". */
-  button(section: AdminSectionName, name: string): Locator {
-    return this.#settings
-      .section(section)
-      .getByRole("button", { name, exact: true });
-  }
-
-  get openRouterKeyField(): Locator {
-    return this.#settings.section("AI search").getByLabel("OpenRouter API key");
-  }
-
-  /** The failure of the last action of a section. */
-  failure(section: AdminSectionName): Locator {
-    return this.#settings.section(section).getByRole("alert");
   }
 
   get #updates(): Locator {

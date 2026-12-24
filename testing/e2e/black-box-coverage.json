@@ -1568,6 +1568,11 @@
             "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts"
           ]
         },
+        "instance-admin-installation-actions": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/",
+          "note": "OpenRouter key, restart and backup need an installation with its own environment file; a test namespace runs without one, so the page offers no such action. Unit tests cover a failure after the page closes."
+        },
         "extension-pairing-link": {
           "status": "covered",
           "scenarios": [
