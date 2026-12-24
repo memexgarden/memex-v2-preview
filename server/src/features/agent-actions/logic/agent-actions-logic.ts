@@ -58,12 +58,7 @@ export class AgentActionsLogic extends Logic<
       if (isRead) {
         return yield* executeReadActionWorkflow(request, this.deps);
       }
-      // Legacy Promise-based actions include user writes, so keep them
-      // uninterruptible (Rule W) until converted individually.
-      return yield* Effect.tryPromise({
-        try: () => executeActionWorkflow(request, this.deps),
-        catch: (error) => error,
-      }).pipe(Effect.uninterruptible);
+      return yield* executeActionWorkflow(request, this.deps);
     });
     // Rule W: an accepted write also owns the checks that run before it.
     return isRead ? work : work.pipe(Effect.uninterruptible);
