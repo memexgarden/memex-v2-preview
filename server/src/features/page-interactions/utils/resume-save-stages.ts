@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { ContentProcessingRequestRow } from "../../content-processing/types";
+import { attempt } from "../../core/utils/attempt";
 import { getErrorMessage } from "../../core/utils/error-message";
 import { withForcedRetryProcessing } from "../../core/utils/with-forced-retry-processing";
 import type { SaveContentEntityWithProcessingRequestOperation } from "../logic/types";
@@ -26,10 +27,6 @@ type ResumeParams = {
   deps: FunctionHandlerDeps;
   request: ContentProcessingRequestRow;
 };
-
-function attempt<T>(work: () => Promise<T>): Effect.Effect<T, unknown> {
-  return Effect.tryPromise({ try: work, catch: (error) => error });
-}
 
 function readPayload(
   request: ContentProcessingRequestRow,
@@ -122,18 +119,16 @@ export function resumeSaveEnrichment({
       type: row.type,
       contentEntityId,
     } as SavedContentEntity;
-    const mediaTranscription = yield* attempt(() =>
-      queueSaveContentMediaTranscription({
-        entity,
-        contentType,
-        contentEntityId,
-        processingRequestId: request.id,
-        reason: "update",
-        skipBilling: payload.skipBilling,
-        authUserId: deps.userId ?? "",
-        deps,
-      }),
-    );
+    const mediaTranscription = yield* queueSaveContentMediaTranscription({
+      entity,
+      contentType,
+      contentEntityId,
+      processingRequestId: request.id,
+      reason: "update",
+      skipBilling: payload.skipBilling,
+      authUserId: deps.userId ?? "",
+      deps,
+    });
     if (
       !(payload as SaveContentInput).skipEnrichmentScheduling &&
       !isDrawingSelectorSave(entity)
@@ -150,10 +145,8 @@ export function resumeSaveEnrichment({
       return;
     }
     if (mediaTranscription.requestIds.length > 0) {
-      yield* attempt(() =>
-        mediaTranscription.completeParentEnrichment(
-          BACKGROUND_TRANSCRIPTION_WAIT,
-        ),
+      yield* mediaTranscription.completeParentEnrichment(
+        BACKGROUND_TRANSCRIPTION_WAIT,
       );
       return;
     }

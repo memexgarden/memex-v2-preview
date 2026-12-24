@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { transcribeMediaUrlCandidatesWithBilling } from "~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing";
 import { MemexV1WebHtmlFallbackLogic } from "~/features/page-interactions/logic/memex-v1-web-html-fallback-logic";
 import { ReferencedContentSaveLogic } from "~/features/page-interactions/logic/referenced-content-save-logic";
@@ -8,7 +9,7 @@ import { AnnotationSaveLogic } from "~/features/page-interactions/logic/annotati
 import { UrlSaveLogic } from "~/features/page-interactions/logic/url-save-logic";
 import { SavedContentMediaLogic } from "~/features/page-interactions/logic/saved-content-media-logic";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "~/features/memex-v1-migration/types";
-import { holdContentProcessing } from "~/features/core/utils/content-processing-ownership";
+import { holdContentProcessingEffect } from "~/features/core/utils/content-processing-ownership";
 import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
 import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
@@ -60,8 +61,10 @@ export function createContentSaveWorkflow({
   const indexSavedContent = (deps: FunctionHandlerDeps) => ({
     userId: deps.userId,
     backgroundTaskTracker: deps.backgroundTaskTracker,
-    holdRequest: <T>(requestId: string | undefined, work: () => Promise<T>) =>
-      holdContentProcessing({ deps, requestId, work }),
+    holdRequest: <A, E>(
+      requestId: string | undefined,
+      work: Effect.Effect<A, E>,
+    ) => holdContentProcessingEffect({ deps, requestId, work }),
     indexContent: (
       payload: Parameters<
         FunctionHandlerDeps["pageInteractionsRuntimeWorkflow"]["indexContent"]

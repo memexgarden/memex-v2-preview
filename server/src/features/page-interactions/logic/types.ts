@@ -67,7 +67,9 @@ export type UrlSaveOperations = {
     >,
   ) => ReturnType<ContentProcessingWorkflow["patchContentProcessingResult"]>;
   readMemexV1HtmlFallback: PageInteractionsRuntimeWorkflow["readMemexV1HtmlFallback"];
-  save: (input: SaveContentInputInternal) => Promise<CoreSaveContentOutput>;
+  save: (
+    input: SaveContentInputInternal,
+  ) => Effect.Effect<CoreSaveContentOutput, unknown>;
 };
 
 export type SaveContentInputInternal = SaveContentInput & {
@@ -186,7 +188,7 @@ export interface AnnotationSaveLogicInterface {
       AnnotationSaveOperations["resolveReferences"]
     >[0]["saveContentEntity"];
     operations: AnnotationSaveOperations;
-  }): Promise<SaveContentOutput>;
+  }): Effect.Effect<SaveContentOutput, unknown>;
 }
 
 export type AnnotationSaveOperations = {
@@ -460,10 +462,10 @@ export type SaveIndexingRuntime = {
   userId: FunctionHandlerDeps["userId"];
   backgroundTaskTracker: FunctionHandlerDeps["backgroundTaskTracker"];
   /** Marks the request as live in every process while the work runs. */
-  holdRequest: <T>(
+  holdRequest: <A, E>(
     requestId: string | undefined,
-    work: () => Promise<T>,
-  ) => Promise<T>;
+    work: Effect.Effect<A, E>,
+  ) => Effect.Effect<A, E>;
   indexContent: (
     payload: Parameters<PageInteractionsRuntimeWorkflow["indexContent"]>[0],
   ) => ReturnType<PageInteractionsRuntimeWorkflow["indexContent"]>;
@@ -526,5 +528,5 @@ export interface UrlSaveLogicInterface {
     userId: string | null;
     processingRequestId?: string;
     operations: UrlSaveOperations;
-  }): Promise<SaveContentUrlOutput>;
+  }): Effect.Effect<SaveContentUrlOutput, unknown>;
 }

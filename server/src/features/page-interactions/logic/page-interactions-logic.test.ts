@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { PageInteractionsLogic } from "./page-interactions-logic";
 import { saveContentEntityFunction } from "./save-content-entity-logic";
@@ -17,16 +18,18 @@ function setUp({ inLibrary = true, userId }: Record<string, unknown> = {}) {
     respond: {
       "storage.pageInteractions.findUserLibraryEntry": async () =>
         inLibrary ? { id: "library" } : null,
-      [SAVE_NOTE]: async ({ payload }: RecordedInput) => ({
-        success: true,
-        entity: payload!.data,
-        entities: [payload!.data],
-      }),
-      [SAVE_URL]: async () => ({
-        success: true,
-        entity: { id: PAGE_ID, type: "web" },
-        entities: [{ id: PAGE_ID, type: "web" }],
-      }),
+      [SAVE_NOTE]: ({ payload }: RecordedInput) =>
+        Effect.succeed({
+          success: true,
+          entity: payload!.data,
+          entities: [payload!.data],
+        }),
+      [SAVE_URL]: () =>
+        Effect.succeed({
+          success: true,
+          entity: { id: PAGE_ID, type: "web" },
+          entities: [{ id: PAGE_ID, type: "web" }],
+        }),
       "workflow.saveContentEntityFunction": (input: RecordedInput) =>
         saveContentEntityFunction(input as never, backend.deps),
     },
