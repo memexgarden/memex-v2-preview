@@ -2,6 +2,8 @@
  * Account changes that are interrupted at each of their requests, on the
  * isolated backend. Only Stripe and Memex Auth are test doubles.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { Effect } from "effect";
 import { createClient, type User } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -27,7 +29,19 @@ import { TestStripeService } from "../../entitlements/services/test-stripe-servi
 import { QdrantChunkIndexingLogicPlugin } from "../../search/logic/qdrant-chunk-indexing-logic-plugin";
 import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
 import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
+import { TestTwitterService } from "../../core/tests/test-twitter-services";
+import { parseTwitterProfilePayload } from "../../twitter/utils/parse-twitter-profile-payload";
+import {
+  getMemexUserAvatarAssetPath,
+  getMemexUserBannerAssetPath,
+} from "../utils/user-avatar-url";
 import { UsersService } from "../services/users-service";
+
+/** A recorded answer for a public X profile. */
+const X_PROFILE = path.join(
+  import.meta.dirname,
+  "../../twitter/testing/profile-andrewyang.json",
+);
 
 type Phase = "sent" | "answered";
 
@@ -140,6 +154,25 @@ function createUsersWorkflow(
     services: { ...createTestBackendServices({ db }), ...overrides },
     getServerTimestamp: Date.now,
   }).usersWorkflow;
+}
+
+/** The smallest PNG, with a name after its end that tells images apart. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+const png = (name: string) => Buffer.concat([PNG, Buffer.from(name)]);
+
+async function readImage(path: string): Promise<string | null> {
+  const { objectStorage } = openObjectStorage({
+    publicOrigin: backend.stack.baseUrl,
+    serviceKey: backend.stack.serviceRoleKey,
+    fetch,
+  });
+  const { data } = await objectStorage.download({ bucket: "images", path });
+  if (!data) return null;
+  const bytes = Buffer.from(await data.arrayBuffer());
+  return bytes.subarray(PNG.length).toString();
 }
 
 /** A page that two accounts saved, and a note of the first account. */
@@ -366,4 +399,71 @@ describe("account changes that are interrupted at each request", () => {
 
     expect(interruptions).toBeGreaterThan(2);
   });
+
+  it("replaces the avatar and the banner with the images of an X profile", async () => {
+    const parsed = parseTwitterProfilePayload(
+      JSON.parse(readFileSync(X_PROFILE, "utf8")),
+    );
+    const imageUrl = (type: string) =>
+      parsed.media.find((entry) => entry.type === type)!.original_url;
+    const xProfile = {
+      name: parsed.author_name,
+      username: parsed.author_handle,
+      description: parsed.description,
+      profileImageUrl: imageUrl("avatar"),
+      profileBannerUrl: imageUrl("banner"),
+    };
+    const interruptions = await interruptEachRequest(async (interrupt) => {
+      const account = await backend.createUser();
+      const downloads: string[] = [];
+      const { uploadUserAvatar, xProfileSetup } = createUsersWorkflow({
+        twitter: new TestTwitterService({
+          // One X user belongs to one account.
+          fetchPublicXUserProfileByUsername: () =>
+            send(async () => ({ ...xProfile, id: account.id })),
+          resolveTcoUrl: async (url) => url,
+        }),
+        users: new UsersService({
+          fetch: (url) =>
+            send(async () => {
+              downloads.push(String(url));
+              return new Response(png(`image ${downloads.length}`), {
+                headers: { "content-type": "image/png" },
+              });
+            }),
+        }),
+      });
+      await Effect.runPromise(
+        uploadUserAvatar.execute({
+          userId: account.id,
+          input: {
+            bytesBase64: png("own avatar").toString("base64"),
+            mimeType: "image/png",
+          },
+        }),
+      );
+
+      await interrupt(
+        xProfileSetup.apply({
+          userId: account.id,
+          twitterHandle: xProfile.username,
+        }),
+      );
+
+      const avatar = getMemexUserAvatarAssetPath(account.id);
+      const images = await Promise.all(
+        [avatar, `${avatar}_1`, getMemexUserBannerAssetPath(account.id)].map(
+          readImage,
+        ),
+      );
+      if (downloads.length === 0) {
+        expect(images).toEqual(["own avatar", null, null]);
+        return;
+      }
+      expect(downloads).toHaveLength(2);
+      expect(images).toEqual(["image 1", "own avatar", "image 2"]);
+    });
+
+    expect(interruptions).toBeGreaterThan(8);
+  }, 60_000);
 });
