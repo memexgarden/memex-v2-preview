@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
 import { composePageInteractionsStorage } from "@app/common/features/core/live/compose-page-interactions-storage";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
+import type { DeleteContentEntityInput } from "@app/common/features/page-interactions/handlers/types";
 import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import type { BackendDatabase } from "../../core/database/database";
 import { createBackendStorage } from "../../core/live/backend-storage";
@@ -70,14 +71,19 @@ function createDb(stopAfter = Infinity) {
   });
 }
 
-/** The page Storage with its Logic. */
 const createPages = (stopAfter?: number) =>
   composePageInteractionsStorage(
     new PageInteractionsStorage({ storage: createDb(stopAfter) }),
   );
 
-/** The delete of a chat, as the cloud function `delete-content-entity` runs it. */
-function deleteChat(threadId: string, stopAfter?: number) {
+/** Runs the workflow of the cloud function `delete-content-entity`. */
+function deleteContent(
+  input: DeleteContentEntityInput,
+  {
+    userId = owner.id,
+    stopAfter,
+  }: { userId?: string; stopAfter?: number } = {},
+) {
   const { stack } = backend;
   const db = createDb(stopAfter);
   const storage = createBackendStorage({
@@ -103,8 +109,8 @@ function deleteChat(threadId: string, stopAfter?: number) {
     getServerTimestamp: Date.now,
   });
   return pageInteractionsRuntimeWorkflow.deleteContentEntity({
-    input: { kind: "chatThread", threadId },
-    userId: owner.id,
+    input,
+    userId,
   });
 }
 
@@ -370,8 +376,9 @@ describe("a delete that stops after one of its writes and runs again", () => {
         library: ["page", "summary", "thread"],
         links: ["summary > page", "thread > page", "thread > summary"],
       });
-      stopped = await isStopped(deleteChat(ids.thread, stopAfter));
-      if (stopped) await deleteChat(ids.thread);
+      const input = { kind: "chatThread" as const, threadId: ids.thread };
+      stopped = await isStopped(deleteContent(input, { stopAfter }));
+      if (stopped) await deleteContent(input);
       results.push({ stopAfter, stopped, ...(await readRows(ids)) });
     }
     expect(results.length).toBeGreaterThan(2);
@@ -384,5 +391,86 @@ describe("a delete that stops after one of its writes and runs again", () => {
         links: [],
       })),
     );
+  });
+});
+
+describe("delete-content-entity", () => {
+  const nothing = {
+    deletedAnnotationContentIds: [],
+    deletedSelectorContentIds: [],
+    deletedPageContentIds: [],
+  };
+
+  it("deletes a note and returns its unused highlight", async () => {
+    const ids = await addNoteWithSharedHighlights();
+    expect(
+      await deleteContent({ kind: "annotation", annotationId: ids.note }),
+    ).toEqual({
+      ...nothing,
+      deletedAnnotationContentIds: [ids.note],
+      deletedSelectorContentIds: [ids.ownHighlight],
+    });
+    const { content } = await readRows(ids);
+    expect(content).not.toContain("note");
+    expect(content).not.toContain("ownHighlight");
+    expect(content).toHaveLength(6);
+  });
+
+  it("deletes a highlight only", async () => {
+    const ids = await addNoteWithSharedHighlights();
+    expect(
+      await deleteContent({ kind: "selector", selectorId: ids.ownHighlight }),
+    ).toEqual({ ...nothing, deletedSelectorContentIds: [ids.ownHighlight] });
+    const { content } = await readRows(ids);
+    expect(content).not.toContain("ownHighlight");
+    expect(content).toHaveLength(7);
+  });
+
+  it("deletes a page with its note and returns both", async () => {
+    const ids = await addNoteWithSharedHighlights();
+    expect(await deleteContent({ kind: "page", pageId: ids.page })).toEqual({
+      pageContentId: ids.page,
+      deletedAnnotationContentIds: [ids.note],
+      deletedSelectorContentIds: [ids.ownHighlight],
+      deletedPageContentIds: [ids.page],
+    });
+    expect((await readRows(ids)).content).toHaveLength(5);
+  });
+
+  it("removes content of another user only from the own library", async () => {
+    const ids = await addNoteWithSharedHighlights();
+    const before = await readRows(ids);
+    const deletes = [
+      { kind: "annotation", annotationId: ids.note },
+      { kind: "selector", selectorId: ids.ownHighlight },
+      { kind: "chatThread", threadId: ids.note },
+    ] as const;
+
+    for (const input of deletes) {
+      expect(await deleteContent(input, { userId: reader.id })).toEqual(
+        nothing,
+      );
+    }
+    expect(await readRows(ids)).toEqual(before);
+
+    await backend.db.query(
+      "insert into public.user_content_entities (user_id, content_id) values ($1, $2), ($1, $3)",
+      [reader.id, ids.note, ids.ownHighlight],
+    );
+    for (const input of deletes.slice(0, 2)) {
+      expect(await deleteContent(input, { userId: reader.id })).toEqual(
+        nothing,
+      );
+    }
+    expect(await readRows(ids)).toEqual(before);
+  });
+
+  it("refuses a request without an ID", async () => {
+    await expect(
+      deleteContent({ kind: "annotation", annotationId: " " }),
+    ).rejects.toThrow("annotationId is required");
+    await expect(
+      deleteContent({ kind: "chatThread", threadId: "" }),
+    ).rejects.toThrow("threadId is required");
   });
 });
