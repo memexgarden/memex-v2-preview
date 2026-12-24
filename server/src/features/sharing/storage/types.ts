@@ -28,7 +28,7 @@ export interface SharingStorageInterface {
   ): Effect.Effect<SharedResourceRow | null, unknown>;
   getPublicSharedLibraryEntryResourceByLibraryEntryId(
     libraryEntryId: string,
-  ): Promise<SharedResourceRow | null>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   createSharedResourceGrants(
     rows: TablesInsert<"shared_resource_grants">[],
   ): Promise<void>;
@@ -161,7 +161,7 @@ export interface SharingStorageInterface {
     sharedResourceId: string;
     ownerUserId: string;
     granteeUserId: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   getActiveGrantForLibraryEntryResource(params: {
     sharedResourceId: string;
     granteeUserId: string;

@@ -149,28 +149,32 @@ export class SharingLogic extends Logic<
     return { success: true };
   }
 
-  async deleteSharedResourceGrant(
+  deleteSharedResourceGrant(
     input: DeleteSharedResourceGrantInput,
-  ): Promise<DeleteSharedResourceGrantOutput> {
-    const userId = this.requireUserId();
-    const sharedResourceId = input.sharedResourceId?.trim();
-    const granteeUserId = input.granteeUserId?.trim();
-    if (!sharedResourceId || !granteeUserId) {
-      throw new Error("Shared resource ID and grantee user ID are required");
-    }
+  ): Effect.Effect<DeleteSharedResourceGrantOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* this.currentUserId();
+      const sharedResourceId = input.sharedResourceId?.trim();
+      const granteeUserId = input.granteeUserId?.trim();
+      if (!sharedResourceId || !granteeUserId) {
+        return yield* Effect.fail(
+          new Error("Shared resource ID and grantee user ID are required"),
+        );
+      }
 
-    const deleted =
-      await this.deps.storage.sharing.revokeOwnedSharedResourceGrant({
-        sharedResourceId,
-        ownerUserId: userId,
-        granteeUserId,
-      });
+      const deleted =
+        yield* this.deps.storage.sharing.revokeOwnedSharedResourceGrant({
+          sharedResourceId,
+          ownerUserId: userId,
+          granteeUserId,
+        });
 
-    if (!deleted) {
-      throw new Error("Shared grant not found");
-    }
+      if (!deleted) {
+        return yield* Effect.fail(new Error("Shared grant not found"));
+      }
 
-    return { success: true };
+      return { success: true as const };
+    });
   }
 
   async deleteSharedSearchLink(
@@ -365,11 +369,8 @@ export class SharingLogic extends Logic<
   ): Effect.Effect<ExecuteSharedSearchOutput, unknown> {
     // The search reads the request signal itself. A public link can first store
     // a grant, so wait for the search to stop and pass on a failed grant.
-    return Effect.uninterruptible(
-      Effect.tryPromise({
-        try: () => this.deps.searchWorkflow.searchContentApi(input, deps),
-        catch: (error) => error,
-      }),
+    return this.write(() =>
+      this.deps.searchWorkflow.searchContentApi(input, deps),
     ).pipe(
       Effect.flatMap((output) =>
         isSearchContentOutput(output)
@@ -381,37 +382,44 @@ export class SharingLogic extends Logic<
     );
   }
 
-  async getSharedSearchScope(
+  getSharedSearchScope(
     input: GetSharedSearchScopeInput,
-  ): Promise<GetSharedSearchScopeOutput> {
-    const { sharedResource } = await runBoundaryEffect(
-      resolveSharedSearchAccess({ input, deps: this.deps }),
-    );
+  ): Effect.Effect<GetSharedSearchScopeOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { sharing } = this.deps.storage;
+      const { userId } = this.deps;
+      const { sharedResource } = yield* resolveSharedSearchAccess({
+        input,
+        deps: this.deps,
+      });
 
-    if (this.deps.userId) {
-      await this.deps.storage.sharing.recordSharedResourceVisit({
-        userId: this.deps.userId,
+      if (userId) {
+        yield* this.write(() =>
+          sharing.recordSharedResourceVisit({
+            userId,
+            sharedResourceId: sharedResource.id,
+          }),
+        );
+      }
+
+      const tagEntities = yield* readEffect(() =>
+        sharing.getOwnerTagEntitiesByIds({
+          ownerUserId: sharedResource.owner_user_id,
+          tagIds: sharedResource.metadata.tag_ids ?? [],
+        }),
+      );
+
+      return {
+        resourceType: "search_scope" as const,
         sharedResourceId: sharedResource.id,
-      });
-    }
-
-    const tagIds = sharedResource.metadata.tag_ids ?? [];
-    const tagEntities =
-      await this.deps.storage.sharing.getOwnerTagEntitiesByIds({
         ownerUserId: sharedResource.owner_user_id,
-        tagIds,
-      });
-
-    return {
-      resourceType: "search_scope",
-      sharedResourceId: sharedResource.id,
-      ownerUserId: sharedResource.owner_user_id,
-      accessMode: sharedResource.access_mode,
-      title: sharedResource.title ?? undefined,
-      description: sharedResource.description ?? undefined,
-      definition: sharedResource.metadata,
-      tagEntities,
-    };
+        accessMode: sharedResource.access_mode,
+        title: sharedResource.title ?? undefined,
+        description: sharedResource.description ?? undefined,
+        definition: sharedResource.metadata,
+        tagEntities,
+      };
+    });
   }
 
   listSharedSearchLinks(
@@ -537,44 +545,59 @@ export class SharingLogic extends Logic<
     );
   }
 
-  async resolveSharedInvite(
+  resolveSharedInvite(
     input: ResolveSharedInviteInput,
-  ): Promise<ResolveSharedInviteOutput> {
-    const rawKey = input.key?.trim();
-    const parsedSharedLink = rawKey ? parseSharedLinkUrl(rawKey) : null;
-    const key = rawKey ? (parsedSharedLink?.inviteToken ?? rawKey) : "";
-    if (!key) {
-      throw new SharedInviteLookupError(
-        "Shared invite key is required",
-        "SHARED_INVITE_KEY_REQUIRED",
-      );
-    }
-
-    const publicResource = await resolvePublicSharedInvite({
-      publicToken: key,
-      deps: this.deps,
-      createGrantForRequester: true,
-    });
-    if (publicResource) {
-      return publicResource;
-    }
-
-    if (UUID_PATTERN.test(key)) {
-      const invite = await runBoundaryEffect(
-        this.deps.storage.sharing.getActiveSharedResourceInviteById(key),
-      );
-      if (invite) {
-        return {
-          kind: "shared_resource_invite",
-          inviteId: invite.id,
-        };
+  ): Effect.Effect<ResolveSharedInviteOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const key = yield* Effect.try({
+        try: () => {
+          const rawKey = input.key?.trim();
+          return rawKey
+            ? (parseSharedLinkUrl(rawKey)?.inviteToken ?? rawKey)
+            : "";
+        },
+        catch: (error) => error,
+      });
+      if (!key) {
+        return yield* Effect.fail(
+          new SharedInviteLookupError(
+            "Shared invite key is required",
+            "SHARED_INVITE_KEY_REQUIRED",
+          ),
+        );
       }
-    }
 
-    throw new SharedInviteLookupError(
-      "Shared invite not found",
-      "SHARED_INVITE_NOT_FOUND",
-    );
+      const publicResource = yield* this.write(() =>
+        resolvePublicSharedInvite({
+          publicToken: key,
+          deps: this.deps,
+          createGrantForRequester: true,
+        }),
+      );
+      if (publicResource) {
+        return publicResource;
+      }
+
+      if (UUID_PATTERN.test(key)) {
+        const invite =
+          yield* this.deps.storage.sharing.getActiveSharedResourceInviteById(
+            key,
+          );
+        if (invite) {
+          return {
+            kind: "shared_resource_invite" as const,
+            inviteId: invite.id,
+          };
+        }
+      }
+
+      return yield* Effect.fail(
+        new SharedInviteLookupError(
+          "Shared invite not found",
+          "SHARED_INVITE_NOT_FOUND",
+        ),
+      );
+    });
   }
 
   async getSharedResource(
@@ -585,6 +608,13 @@ export class SharingLogic extends Logic<
       deps: this.deps,
       pageInteractions: this.deps.storage.pageInteractions,
     });
+  }
+
+  /** A write that has started finishes and reports its failure. */
+  private write<T>(run: () => Promise<T>): Effect.Effect<T, unknown> {
+    return Effect.uninterruptible(
+      Effect.tryPromise({ try: run, catch: (error) => error }),
+    );
   }
 
   private currentUserId() {

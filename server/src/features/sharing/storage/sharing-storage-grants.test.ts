@@ -190,14 +190,18 @@ describe("grants", () => {
           }),
           await storage.createSharedResourceGrant({ ...grant, role: "viewer" }),
           await storage.promoteActiveSharedResourceGrant(grant),
-          await storage.revokeOwnedSharedResourceGrant({
-            ...grant,
-            ownerUserId: "owner",
-          }),
-          await storage.revokeOwnedSharedResourceGrant({
-            ...grant,
-            ownerUserId: "someone-else",
-          }),
+          await runBoundaryEffect(
+            storage.revokeOwnedSharedResourceGrant({
+              ...grant,
+              ownerUserId: "owner",
+            }),
+          ),
+          await runBoundaryEffect(
+            storage.revokeOwnedSharedResourceGrant({
+              ...grant,
+              ownerUserId: "someone-else",
+            }),
+          ),
         ],
       ),
     ).toMatchInlineSnapshot(`

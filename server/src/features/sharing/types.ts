@@ -64,7 +64,7 @@ export interface SharingLogicInterface {
   ): Promise<DeleteSharedLibraryEntryLinkOutput>;
   deleteSharedResourceGrant(
     input: DeleteSharedResourceGrantInput,
-  ): Promise<DeleteSharedResourceGrantOutput>;
+  ): Effect.Effect<DeleteSharedResourceGrantOutput, unknown>;
   deleteSharedSearchLink(
     input: DeleteSharedSearchLinkInput,
   ): Promise<DeleteSharedSearchLinkOutput>;
@@ -91,7 +91,7 @@ export interface SharingLogicInterface {
   ): Effect.Effect<ExecuteSharedSearchOutput, unknown>;
   getSharedSearchScope(
     input: GetSharedSearchScopeInput,
-  ): Promise<GetSharedSearchScopeOutput>;
+  ): Effect.Effect<GetSharedSearchScopeOutput, unknown>;
   listSharedSearchLinks(
     input: ListSharedSearchLinksInput,
   ): Effect.Effect<ListSharedSearchLinksOutput, unknown>;
@@ -109,7 +109,7 @@ export interface SharingLogicInterface {
   ): Effect.Effect<ListSharedNoteSourcesForContentOutput, unknown>;
   resolveSharedInvite(
     input: ResolveSharedInviteInput,
-  ): Promise<ResolveSharedInviteOutput>;
+  ): Effect.Effect<ResolveSharedInviteOutput, unknown>;
   getSharedResource(
     input: GetSharedResourceInput,
   ): Promise<GetSharedResourceOutput>;

@@ -80,37 +80,36 @@ export class SharingStorage {
     );
   }
 
-  async getPublicSharedLibraryEntryResourceByLibraryEntryId(
+  getPublicSharedLibraryEntryResourceByLibraryEntryId(
     libraryEntryId: string,
-  ): Promise<SharedResourceRow | null> {
-    const { data: libraryEntry, error: libraryEntryError } = await this.deps.db
-      .from("user_content_entities")
-      .select("user_id, content_id")
-      .eq("id", libraryEntryId)
-      .maybeSingle();
+  ): Effect.Effect<SharedResourceRow | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const libraryEntry = yield* readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("user_content_entities")
+          .select("user_id, content_id")
+          .eq("id", libraryEntryId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      if (!libraryEntry) {
+        return null;
+      }
 
-    if (libraryEntryError) {
-      throw libraryEntryError;
-    }
-    if (!libraryEntry) {
-      return null;
-    }
-
-    const { data, error } = await this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("owner_user_id", libraryEntry.user_id)
-      .eq("resource_type", "library_entry")
-      .eq("resource_id", libraryEntry.content_id)
-      .in("access_mode", ["public_link", "public_link_contribute"])
-      .order("created_at", { ascending: false })
-      .limit(1);
-
-    if (error) {
-      throw error;
-    }
-
-    return data[0] ?? null;
+      const sharedResources = yield* readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("shared_resources")
+          .select("*")
+          .eq("owner_user_id", libraryEntry.user_id)
+          .eq("resource_type", "library_entry")
+          .eq("resource_id", libraryEntry.content_id)
+          .in("access_mode", ["public_link", "public_link_contribute"])
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .abortSignal(signal),
+      );
+      return sharedResources[0] ?? null;
+    });
   }
 
   async createSharedResourceGrants(
@@ -514,34 +513,30 @@ export class SharingStorage {
     return data;
   }
 
-  async revokeOwnedSharedResourceGrant(params: {
+  revokeOwnedSharedResourceGrant(params: {
     sharedResourceId: string;
     ownerUserId: string;
     granteeUserId: string;
-  }): Promise<boolean> {
-    const sharedResource = await runBoundaryEffect(
-      this.getSharedResourceById(params.sharedResourceId),
-    );
-    if (
-      !sharedResource ||
-      sharedResource.owner_user_id !== params.ownerUserId
-    ) {
-      return false;
-    }
+  }): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const sharedResource = yield* this.getSharedResourceById(
+        params.sharedResourceId,
+      );
+      if (sharedResource?.owner_user_id !== params.ownerUserId) {
+        return false;
+      }
 
-    const { data, error } = await this.deps.db
-      .from("shared_resource_grants")
-      .update({ revoked_at: new Date().toISOString() })
-      .eq("shared_resource_id", params.sharedResourceId)
-      .eq("grantee_user_id", params.granteeUserId)
-      .is("revoked_at", null)
-      .select("id");
-
-    if (error) {
-      throw error;
-    }
-
-    return (data?.length ?? 0) > 0;
+      const revoked = yield* writePostgrestEffect(() =>
+        this.deps.db
+          .from("shared_resource_grants")
+          .update({ revoked_at: new Date().toISOString() })
+          .eq("shared_resource_id", params.sharedResourceId)
+          .eq("grantee_user_id", params.granteeUserId)
+          .is("revoked_at", null)
+          .select("id"),
+      );
+      return revoked.length > 0;
+    });
   }
 
   getActiveGrantForLibraryEntryResource(params: {
