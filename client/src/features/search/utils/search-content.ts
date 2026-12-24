@@ -29,7 +29,6 @@ interface SearchContentDeps {
   ) => AsyncIterable<SearchStreamEvent>;
 }
 
-/** Runs one search to its complete answer. */
 export const searchContent = (
   params: SearchBackgroundContentInput,
   deps: SearchContentDeps,
