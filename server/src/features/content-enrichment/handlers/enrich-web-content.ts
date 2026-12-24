@@ -24,8 +24,8 @@ import {
 import { extractHtmlText } from "../../core/utils/extract-html-text";
 import { reportAsyncEnrichmentIssue } from "../utils/error-reporting";
 import {
-  uploadOriginalRemoteImage,
-  uploadRemoteImageWithRailwayFallback,
+  uploadOriginalRemoteImageEffect,
+  uploadRemoteImageWithRailwayFallbackEffect,
 } from "../utils/remote-image-storage";
 import {
   RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
@@ -127,24 +127,23 @@ function extractSocialPreviewImageUrl(params: {
     : undefined;
 }
 
-async function uploadSocialPreviewImage(params: {
+function uploadSocialPreviewImage(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   sourceUrl: string;
   contentType: PageLikeContentType;
   preferOriginalUpload?: boolean;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   if (params.preferOriginalUpload) {
-    await uploadOriginalRemoteImage({
+    return uploadOriginalRemoteImageEffect({
       deps: params.deps,
       sourceUrl: params.sourceUrl,
       storagePath: getGlobalImageAssetPath(params.entityId),
       fetchFailureMessage: "Failed to fetch web social preview image",
     });
-    return;
   }
 
-  await uploadRemoteImageWithRailwayFallback({
+  return uploadRemoteImageWithRailwayFallbackEffect({
     deps: params.deps,
     entityId: params.entityId,
     sourceUrl: params.sourceUrl,
@@ -366,15 +365,13 @@ const enrichWebContentEffect = Effect.fnUntraced(function* (
       }),
     );
   const storePreviewImage = sourceUrl
-    ? attempt(() =>
-        uploadSocialPreviewImage({
-          deps,
-          entityId: row.id,
-          sourceUrl,
-          contentType,
-          preferOriginalUpload: shouldUseStoredPreviewImage,
-        }),
-      ).pipe(
+    ? uploadSocialPreviewImage({
+        deps,
+        entityId: row.id,
+        sourceUrl,
+        contentType,
+        preferOriginalUpload: shouldUseStoredPreviewImage,
+      }).pipe(
         Effect.as(true),
         Effect.catch((error) =>
           reportIssue("download-og-meta-image", error, { sourceUrl }).pipe(
