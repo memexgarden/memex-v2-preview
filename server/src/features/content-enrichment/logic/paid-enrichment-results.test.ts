@@ -8,7 +8,6 @@ import {
 import { savedContent } from "./test-saved-content";
 
 const NOTHING = { descriptions: 0, transcripts: 0, summaries: 0 };
-const YOUTUBE_REPORT = "youtube-enrichment:enrich-youtube-content";
 
 /** What each item gets from the paid providers. */
 const results = {
@@ -61,9 +60,7 @@ describe.each(providers)("the paid results of %s", (provider) => {
 
     expect(await item.readRow()).toEqual(before);
     expect(item.calls).toEqual({ ...callsFor(provider), summaries: 0 });
-    expect(item.reports()).toEqual(
-      provider === "youtube" ? [YOUTUBE_REPORT] : [],
-    );
+    expect(item.reports()).toEqual([]);
   }, 60_000);
 });
 
@@ -106,7 +103,7 @@ it.each(["facebook", "reddit"] as const)(
   60_000,
 );
 
-it("keeps the paid description when the LinkedIn author is not saved", async () => {
+it("keeps the paid description and the avatar when the LinkedIn author is not saved", async () => {
   const item = await save(await savedContent.linkedInImage(), {
     lostRequests: "linkedinProfile",
   });
@@ -117,6 +114,8 @@ it("keeps the paid description when the LinkedIn author is not saved", async () 
   expect(item.reports()).toEqual([
     "async-enrichment:linkedin:background-enrichment",
   ]);
+  const { author_handle: handle } = (await item.readRow()).metadata;
+  expect(await item.hasImage(`avatars/linkedin/${handle}`)).toBe(true);
 }, 60_000);
 
 it("keeps the paid description of an image without its file", async () => {
@@ -169,7 +168,8 @@ describe("a YouTube video", () => {
       summaries: 0,
     });
     expect((await item.readRow()).status).not.toBe("enrichment-done");
-    expect(item.reports()).toEqual([YOUTUBE_REPORT]);
+    // The caller that waits reports the failure.
+    expect(item.reports()).toEqual([]);
   }, 60_000);
 });
 

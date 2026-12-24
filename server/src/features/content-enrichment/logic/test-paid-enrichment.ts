@@ -6,6 +6,7 @@ import type { AiExecutionEvent } from "@app/common/features/ai-runtime/types";
 import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { openObjectStorage } from "../../core/live/object-storage";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import type { TestBackend } from "../../core/tests/api";
 import { describeRequest } from "../../core/tests/stop-point";
@@ -126,7 +127,7 @@ function createPaidProviders(faults: EnrichmentFaults) {
       usage: ZERO_USAGE,
     };
   });
-  const mediaTranscription = {
+  const transcription = {
     transcribeMediaUrl: async () => {
       calls.transcripts += 1;
       if (faults.refusesTranscription) {
@@ -135,7 +136,7 @@ function createPaidProviders(faults: EnrichmentFaults) {
       return transcriptionResponse;
     },
   };
-  return { calls, openRouter, mediaTranscription };
+  return { calls, openRouter, transcription };
 }
 
 /** Loses or breaks requests to the test stack, as a bad connection does. */
@@ -240,7 +241,9 @@ export async function createEnrichment({
   const services = createTestBackendServices({
     openRouter: paid.openRouter,
     overrides: {
-      mediaTranscription: paid.mediaTranscription,
+      mediaTranscription: paid.transcription,
+      // Short videos with speakers go to this provider first.
+      xaiSpeechToText: paid.transcription,
       ...saved.overrides,
     },
   });
@@ -316,6 +319,17 @@ export async function createEnrichment({
         }),
       ]);
       return result;
+    },
+    async hasImage(assetPath: string) {
+      const { objectStorage } = openObjectStorage({
+        publicOrigin: backend.stack.baseUrl,
+        serviceKey: backend.stack.serviceRoleKey,
+        fetch,
+      });
+      const path = `images/${assetPath}`;
+      const { data } = await objectStorage.download({ bucket: "images", path });
+      await objectStorage.remove({ bucket: "images", paths: [path] });
+      return data != null;
     },
     async storedResults() {
       return countPaidResults((await readRow()).metadata);

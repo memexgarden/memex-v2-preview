@@ -4,12 +4,14 @@ import { loadFacebookReelFixture } from "@app/common/features/testing/utils/face
 import { createInstagramContentDataLogic } from "../../core/live/create-instagram-content-data";
 import { TestFacebookService } from "../../core/tests/test-facebook-service";
 import { TestInstagramService } from "../../core/tests/test-instagram-service";
+import { createTestBackendServices } from "../../core/tests/test-services";
 import { getFacebookPostData } from "../../facebook/handlers/get-facebook-post-data";
 import { extractLinkedInPostSaveDataFromHtml } from "../../linkedIn/handlers/get-linkedin-post-data";
 import {
   LINKEDIN_DIMA_DURAH_POST_URL,
   LINKEDIN_IVO_BETKE_VIDEO_POST_URL,
   loadLinkedInDimaDurahPostHtmlFixture,
+  loadLinkedInDimaDurahProfileHtmlFixture,
   loadLinkedInIvoBetkeVideoObjectHtmlFixture,
 } from "../../linkedIn/testing/fixtures";
 import { loadRedditVideoFixture } from "../../reddit/testing/fixtures";
@@ -30,6 +32,27 @@ function toMetadata(entity: object): object {
     ...metadata
   } = entity as Record<string, unknown>;
   return metadata;
+}
+
+/** A LinkedIn post of an author that no other test saves. */
+function toLinkedInContent(entity: object): SavedContent {
+  const handle = `author-${randomUUID()}`;
+  const url = `https://www.linkedin.com/in/${handle}`;
+  return {
+    type: "linkedin",
+    metadata: {
+      ...toMetadata(entity),
+      author_handle: handle,
+      author_id: url,
+      author_url: url,
+    },
+    services: {
+      linkedIn: Object.assign(createTestBackendServices().linkedIn, {
+        fetchPublicPostHtml: async () =>
+          loadLinkedInDimaDurahProfileHtmlFixture(),
+      }),
+    },
+  };
 }
 
 /** Recorded posts, profiles and videos, before their enrichment. */
@@ -75,23 +98,12 @@ export const savedContent = {
     };
   },
 
-  /** A post with an image, by an author that no other test saves. */
   async linkedInImage(): Promise<SavedContent> {
     const { entity } = extractLinkedInPostSaveDataFromHtml({
       url: LINKEDIN_DIMA_DURAH_POST_URL,
       html: loadLinkedInDimaDurahPostHtmlFixture(),
     });
-    const handle = `author-${randomUUID()}`;
-    const url = `https://www.linkedin.com/in/${handle}`;
-    return {
-      type: "linkedin",
-      metadata: {
-        ...toMetadata(entity),
-        author_handle: handle,
-        author_id: url,
-        author_url: url,
-      },
-    };
+    return toLinkedInContent(entity);
   },
 
   async linkedInVideo(): Promise<SavedContent> {
@@ -99,7 +111,7 @@ export const savedContent = {
       url: LINKEDIN_IVO_BETKE_VIDEO_POST_URL,
       html: loadLinkedInIvoBetkeVideoObjectHtmlFixture(),
     });
-    return { type: "linkedin", metadata: toMetadata(entity) };
+    return toLinkedInContent(entity);
   },
 
   async tiktok(): Promise<SavedContent> {
