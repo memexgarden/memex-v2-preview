@@ -83,7 +83,10 @@ const inServer = (files) => files.map((file) => path.relative("server", file));
 
 async function runTestsWithoutBackend(clientShard) {
   await installServiceDependencies();
-  const args = clientShard ? [`--shard=${clientShard}/3`] : [];
+  // Each client file has its own process and needs no shared service. A hosted
+  // runner has four cores.
+  const args = ["--fileParallelism", "--maxWorkers=4"];
+  if (clientShard) args.push(`--shard=${clientShard}/3`);
   await run("pnpm", ["run", "test:ext", ...args]);
   if (clientShard && clientShard !== 1) return;
 
