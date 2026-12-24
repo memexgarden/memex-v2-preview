@@ -222,7 +222,13 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
         }
         this.deps.logger.warn(
           "[media-transcription] retrying upstream transcription request",
-          { attempt: attemptNumber, maxAttempts, error, status, url },
+          {
+            attempt: attemptNumber,
+            maxAttempts,
+            url,
+            // The error of an answer holds its complete body.
+            ...(status === undefined ? { error } : { status }),
+          },
         );
         return this.request({
           ...params,

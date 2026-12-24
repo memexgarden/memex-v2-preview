@@ -27,10 +27,12 @@ async function startTranscriptionServer(
     server.close();
     server.closeAllConnections();
   });
+  const logger = new MemoryLoggerService();
   return {
+    logger,
     requests: () => requests,
     service: new MediaTranscriptionService({
-      logger: new MemoryLoggerService(),
+      logger,
       serviceUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       authToken: "test",
     }),
@@ -59,6 +61,21 @@ it("asks again after a busy answer or a lost connection", async () => {
     ).resolves.toEqual(transcriptionResponse);
     expect(requests()).toBe(2);
   }
+});
+
+it("logs the status of a busy answer but not its body", async () => {
+  const { service, logger } = await startTranscriptionServer([
+    refuse(503),
+    transcribe,
+  ]);
+  await runBoundaryEffect(service.transcribeMediaUrl(mediaUrl));
+  expect(logger.entries).toEqual([
+    {
+      level: "warn",
+      message: "[media-transcription] retrying upstream transcription request",
+      fields: { attempt: 1, maxAttempts: 2, url: mediaUrl, status: 503 },
+    },
+  ]);
 });
 
 it("reports the answer after its last attempt or a refusal", async () => {
