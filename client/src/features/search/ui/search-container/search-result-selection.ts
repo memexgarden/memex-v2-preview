@@ -1,3 +1,6 @@
+import { Effect, Result } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultEntity } from "../../types";
@@ -13,11 +16,10 @@ export interface SearchResultSelectionContext extends Pick<
   readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
   readonly getNavigableResults: () => SearchResultEntity[];
   readonly deletion: () => Pick<SearchResultDeletion, "deleteResults">;
-  readonly addTag: (
+  readonly saveTags: (
     entityId: string,
-    tagId: string,
-    tagName: string,
-  ) => Promise<void>;
+    tags: Array<{ tagId: string; name?: string }>,
+  ) => Effect.Effect<void, unknown>;
 }
 
 /** Selects results by click, range and drag, and runs the actions on the selected results. */
@@ -90,37 +92,59 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       );
 
       if (missingIds.length > 0) {
-        const signal = ctx.getSignal();
-        const searchIdBefore = ctx.runtime.latestSearchId;
-        ctx.setState({ loadState: "running" });
-        try {
-          const entities =
-            await ctx.deps.bgModules.pageInteractions.getContentEntities({
-              contentIds: missingIds,
-            });
-          if (signal.aborted) {
-            return;
-          }
-          ctx.deps.globalLogic.addContentEntitiesToCache(entities);
-
-          if (searchIdBefore === ctx.runtime.latestSearchId) {
-            ctx.setState({
-              loadState: "success",
-              errorMessage: null,
-            });
-          }
-        } catch (e) {
-          if (searchIdBefore === ctx.runtime.latestSearchId) {
-            ctx.setState({
-              loadState: "error",
-              errorMessage: normalizeErrorMessage(e, "Search failed"),
-            });
-          }
-          throw e;
-        }
+        await runSearch(
+          loadSelectedEntities(missingIds),
+          ctx.getSignal(),
+          undefined,
+        );
       }
     }
   };
+
+  /** The list shows a failure. The next account gets no result of this read. */
+  const loadSelectedEntities = (contentIds: string[]): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const { globalLogic, bgModules } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const searchId = ctx.runtime.latestSearchId;
+      ctx.setState({ loadState: "running" });
+      const loaded = yield* Effect.result(
+        cacheRead((signal) =>
+          bgModules.pageInteractions.getContentEntities(
+            { contentIds },
+            { signal },
+          ),
+        ),
+      );
+      const isSameAccount = globalLogic.state.user?.id === userId;
+      if (Result.isSuccess(loaded) && isSameAccount) {
+        globalLogic.addContentEntitiesToCache(loaded.success);
+      }
+      const failure =
+        Result.isFailure(loaded) && isSameAccount ? loaded : undefined;
+      if (failure) {
+        bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error: failure.failure,
+          options: {
+            context: "search:load-selected-results-failed",
+            errorClass: "yellow",
+          },
+        });
+      }
+      if (searchId !== ctx.runtime.latestSearchId) return;
+      ctx.setState(
+        failure
+          ? {
+              loadState: "error",
+              errorMessage: normalizeErrorMessage(
+                failure.failure,
+                "Search failed",
+              ),
+            }
+          : { loadState: "success", errorMessage: null },
+      );
+    });
 
   const showSelectionView = async () => {
     if (getSelectionState().isSelectionViewActive) {
@@ -282,11 +306,27 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
     });
   };
 
-  const addTagsToSelectedEntities = async (tagId: string, tagName: string) => {
-    const ids = [...getSelectionState().selectedContentIds];
-    for (const id of ids) {
-      await ctx.addTag(id, tagId, tagName);
-    }
+  /** All the selected items get the tag, also after a close. */
+  const addTagsToSelectedEntities = (
+    tagId: string,
+    name: string,
+  ): Promise<void> => {
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return runSearch(
+      Effect.forEach(
+        [...getSelectionState().selectedContentIds],
+        (id) =>
+          Effect.suspend(() =>
+            globalLogic.state.user?.id === userId
+              ? ctx.saveTags(id, [{ tagId, name }])
+              : Effect.void,
+          ),
+        { discard: true },
+      ).pipe(Effect.uninterruptible),
+      ctx.getSignal(),
+      undefined,
+    );
   };
 
   const setDragSelection = (selection?: {

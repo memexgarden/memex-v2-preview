@@ -122,7 +122,7 @@ export function createSearchLogicParts({
     runtime: runtime,
     getNavigableResults: (...args) => nav.getNavigableResults(...args),
     deletion: () => deletion,
-    addTag: (...args) => mutations.addTag(...args),
+    saveTags: (...args) => mutations.saveTags(...args),
   });
   const deletion = createSearchResultDeletion({
     ...core,
