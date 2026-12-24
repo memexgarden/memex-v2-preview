@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { SaveContentReceiptOutput } from "@app/common/features/page-interactions/handlers/types";
 import type {
@@ -40,7 +41,7 @@ function saveReceiptFromFeed(
   ctx: TagAttachContext,
   { url, saveType }: { url: string; saveType: SpecialTagType },
 ): Promise<SaveContentReceiptOutput> {
-  return Effect.runPromise(
+  return runBoundaryEffect(
     Effect.gen(function* () {
       const { userId, tagId } = yield* readSaveOwner(ctx, saveType);
       const receipt = yield* saveContentReceiptEffect(
@@ -93,7 +94,7 @@ export function saveFacebookReelFromFeed(
   ctx: TagAttachContext,
   { url, saveType }: { url: string; saveType: FacebookReelSaveType },
 ): Promise<ContentEntity> {
-  return Effect.runPromise(
+  return runBoundaryEffect(
     Effect.gen(function* () {
       const { userId, tagId } = yield* readSaveOwner(ctx, saveType);
       const entity = yield* saveContentEntityEffect(ctx, {

@@ -120,9 +120,15 @@ export function saveContentEntity(
   input: SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
 ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput> {
   return Effect.runPromise(
-    isSaveContentReceiptInput(input)
-      ? Effect.map(submitSave(ctx, input), ({ result }) => result)
-      : saveContentEntityEffect(ctx, "data" in input ? input : { data: input }),
+    Effect.gen(function* () {
+      if (isSaveContentReceiptInput(input)) {
+        return (yield* submitSave(ctx, input)).result;
+      }
+      return yield* saveContentEntityEffect(
+        ctx,
+        "data" in input ? input : { data: input },
+      );
+    }),
   );
 }
 

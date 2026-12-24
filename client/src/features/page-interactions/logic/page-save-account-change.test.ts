@@ -1,4 +1,7 @@
 import { onTestFinished, describe, expect, it, vi } from "vitest";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { PageInteractionsService } from "../services/page-interactions-service";
@@ -25,9 +28,9 @@ async function setup() {
   // The test app lists one fixed tab, the real service reads the browser.
   browserPages.getCurrentWindowTabImportPreview = new PageInteractionsService({
     webExtAPIs: app.webExtAPIs,
-    contentScriptRpcClient: () => {
-      throw new Error("The list of tabs needs no page");
-    },
+    contentScriptRpcClient: createRpcClient<ContentScriptRemoteInterface>(
+      new DirectRpcTransport(),
+    ),
     logger: app.services.logger,
   }).getCurrentWindowTabImportPreview;
   browserPages.getPageEntityDataFromTab = async (id) => {
