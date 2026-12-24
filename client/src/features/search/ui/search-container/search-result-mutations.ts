@@ -141,30 +141,27 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
   /** The save finishes after a close; the background reports its failure. */
   const saveToLibrary = (
     contentId: string,
-  ): Effect.Effect<ContentEntity, unknown> => {
-    const { globalLogic, bgModules } = ctx.deps;
-    const userId = globalLogic.state.user?.id;
-    return Effect.tryPromise({
-      try: () =>
-        bgModules.pageInteractions.saveContentEntityToUserLibrary({
-          contentId,
-        }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.tap((savedEntity) =>
-        Effect.sync(() => {
-          if (globalLogic.state.user?.id !== userId) return;
-          globalLogic.addContentEntitiesToCache([savedEntity]);
-          ctx.setState({
-            filteredResults: ctx
-              .merges()
-              .mergeUpdatedEntityIntoResults(savedEntity),
-          });
-        }),
-      ),
-      Effect.uninterruptible,
-    );
-  };
+  ): Effect.Effect<ContentEntity, unknown> =>
+    Effect.gen(function* () {
+      const { globalLogic, bgModules } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const savedEntity = yield* Effect.tryPromise({
+        try: () =>
+          bgModules.pageInteractions.saveContentEntityToUserLibrary({
+            contentId,
+          }),
+        catch: (error) => error,
+      });
+      if (globalLogic.state.user?.id === userId) {
+        globalLogic.addContentEntitiesToCache([savedEntity]);
+        ctx.setState({
+          filteredResults: ctx
+            .merges()
+            .mergeUpdatedEntityIntoResults(savedEntity),
+        });
+      }
+      return savedEntity;
+    }).pipe(Effect.uninterruptible);
 
   const saveAnnotationToLibrary = (
     entityId: string,

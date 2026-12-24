@@ -118,6 +118,8 @@ it("does not give a result back to the next account when its delete fails", asyn
     secondUser,
     shownIds,
     cachedIds,
+    reportsOf,
+    shownErrors,
   } = await startWithResults();
   const deletes = holdCloudCalls(cloud, "delete-content-entity");
 
@@ -131,6 +133,24 @@ it("does not give a result back to the next account when its delete fails", asyn
 
   expect(cachedIds()).not.toContain(ids[1]);
   expect(shownIds()).not.toContain(ids[1]);
+  await expect
+    .poll(() => reportsOf("delete-results"))
+    .toEqual(["search:delete-results-failed"]);
+  expect(shownErrors).toEqual([]);
+}, 30_000);
+
+it("does not delete when the account changes before the confirmation", async () => {
+  const app = await startWithResults();
+  const { logic } = app;
+  const deletes = holdCloudCalls(app.cloud, "delete-content-entity");
+
+  const finished = logic.deleteEntity(ids[1]);
+  await app.switchTo(app.second);
+  app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+  logic.plugins.confirmation.confirm();
+  await finished;
+
+  expect(deletes.calls).toEqual([]);
 }, 30_000);
 
 it("reports a delete that fails after the search closes one time", async () => {

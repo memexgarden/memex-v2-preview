@@ -192,11 +192,13 @@ export function createSearchResultDeletion(ctx: SearchResultDeletionContext) {
     request: ConfirmationRequest,
   ): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
       const isConfirmed = yield* Effect.tryPromise({
         try: () => ctx.plugins.confirmation.request(request),
         catch: (error) => error,
       });
-      if (!isConfirmed) return;
+      if (!isConfirmed || globalLogic.state.user?.id !== userId) return;
       const restore = prepareRestore();
       removeEntitiesFromLocalCache(ids);
       yield* searchWrite({
