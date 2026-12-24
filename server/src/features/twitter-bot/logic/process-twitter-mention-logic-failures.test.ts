@@ -1,5 +1,6 @@
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { expect, it } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   BOT_HANDLE,
   createTestMentionWorld,
@@ -23,10 +24,12 @@ const NATIVE_VIDEO_TWEET = {
 
 async function processMention(world: TestMentionWorld, tweetId: string) {
   const logic = new ProcessTwitterMentionLogic(world.deps);
-  const result = await logic.execute({
-    payload: { tweetId },
-    context: {} as Parameters<typeof logic.execute>[0]["context"],
-  });
+  const result = await runBoundaryEffect(
+    logic.execute({
+      payload: { tweetId },
+      context: {} as Parameters<typeof logic.execute>[0]["context"],
+    }),
+  );
   await world.settleBackgroundTasks();
   return result;
 }
@@ -91,10 +94,12 @@ it("posts one reply when two runs race for the same mention", async () => {
   world.addMention({ tweet_id: "502", mention_text: `@${BOT_HANDLE}` });
   const logic = new ProcessTwitterMentionLogic(world.deps);
   const run = () =>
-    logic.execute({
-      payload: { tweetId: "502" },
-      context: {} as Parameters<typeof logic.execute>[0]["context"],
-    });
+    runBoundaryEffect(
+      logic.execute({
+        payload: { tweetId: "502" },
+        context: {} as Parameters<typeof logic.execute>[0]["context"],
+      }),
+    );
 
   const results = await Promise.all([run(), run()]);
   await world.settleBackgroundTasks();
@@ -157,4 +162,79 @@ it("uses the library row that a failed save already wrote, without a retry", asy
     world.library[0]?.id,
   );
   expect(world.sentry).toEqual([]);
+});
+
+it("posts the source transcript and reports once when the translation fails", async () => {
+  const world = createTestMentionWorld();
+  addFirstTranscriptMention(world, "505");
+  world.options.failTranslation = true;
+
+  expect(await processMention(world, "505")).toMatchObject({
+    status: "replied",
+  });
+
+  expect(world.posts[0]?.text).toContain("Hello world");
+  expect(world.sentry).toEqual([
+    {
+      context: "twitter-bot:translate-transcript",
+      error: new Error("translation failed"),
+      extras: { contentEntityId: expect.any(String), language: "English" },
+    },
+  ]);
+});
+
+it("keeps the reply and reports once when the account of a first mention fails", async () => {
+  const world = createTestMentionWorld();
+  addFirstTranscriptMention(world, "506");
+  world.options.failUserCreation = true;
+
+  expect(await processMention(world, "506")).toMatchObject({
+    status: "replied",
+  });
+
+  expect(world.posts).toHaveLength(1);
+  expect(world.mentions.get("506")).toMatchObject({
+    status: "replied",
+    user_id: null,
+  });
+  expect(world.sentry).toEqual([
+    {
+      context: "twitter-bot:post-reply-finalization",
+      error: new Error("user creation failed"),
+      extras: { tweetId: "506", mentionId: "mention-506" },
+    },
+  ]);
+});
+
+it("reports the failed account of a first mention also when the reply fails", async () => {
+  const world = createTestMentionWorld();
+  addFirstTranscriptMention(world, "507");
+  world.options.failUserCreation = true;
+  world.options.failPostNumber = 1;
+
+  expect(await processMention(world, "507")).toMatchObject({
+    status: "failed",
+  });
+
+  expect(world.sentry.map(({ context }) => context).sort()).toEqual([
+    "twitter-bot:post-reply-finalization",
+    "twitter-bot:process-mention",
+  ]);
+});
+
+it("writes the row of a first mention again until a load finds it", async () => {
+  const world = createTestMentionWorld();
+  addFirstTranscriptMention(world, "508");
+  world.options.missingMentionLoadsAfterReply = 1;
+
+  expect(await processMention(world, "508")).toMatchObject({
+    status: "replied",
+  });
+
+  expect(world.writes).toContain("mention-upsert:received");
+  expect(world.mentions.get("508")).toMatchObject({
+    status: "replied",
+    user_id: "user-author-1",
+    reply_thread_tweet_ids: ["9001"],
+  });
 });

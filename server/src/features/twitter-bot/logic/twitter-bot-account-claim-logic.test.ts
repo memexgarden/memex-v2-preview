@@ -113,7 +113,9 @@ function createWorkflow(
   return {
     storage,
     reports: backendSentry.reports,
-    getOrCreateUser: twitterBotWorkflow.getOrCreateUser,
+    getOrCreateUser: (
+      input: Parameters<typeof twitterBotWorkflow.getOrCreateUser>[0],
+    ) => Effect.runPromise(twitterBotWorkflow.getOrCreateUser(input)),
     claim: (userId: string) =>
       Effect.runPromise(
         twitterBotWorkflow.claimAccount({ payload: {}, userId }),

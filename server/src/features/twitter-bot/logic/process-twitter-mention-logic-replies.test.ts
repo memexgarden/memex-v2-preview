@@ -1,5 +1,6 @@
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { expect, it } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   BOT_HANDLE,
   createTestMentionWorld,
@@ -67,10 +68,12 @@ function addYoutubeReference(world: TestMentionWorld, tweetId: string) {
 
 async function processMention(world: TestMentionWorld, tweetId: string) {
   const logic = new ProcessTwitterMentionLogic(world.deps);
-  const result = await logic.execute({
-    payload: { tweetId },
-    context: {} as Parameters<typeof logic.execute>[0]["context"],
-  });
+  const result = await runBoundaryEffect(
+    logic.execute({
+      payload: { tweetId },
+      context: {} as Parameters<typeof logic.execute>[0]["context"],
+    }),
+  );
   await world.settleBackgroundTasks();
   return result;
 }
