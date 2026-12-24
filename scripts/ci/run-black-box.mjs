@@ -157,7 +157,7 @@ if (group === "harness") {
   // these values. The test does not sign in there.
   process.env.VITE_V1_FIREBASE_API_KEY = "not-a-key";
   process.env.VITE_V1_FIREBASE_AUTH_DOMAIN = "example.com";
-  process.env.VITE_V1_FIREBASE_PROJECT_ID = "example";
+  process.env.VITE_V1_FIREBASE_PROJECT_ID = "worldbrain-1057";
 }
 rmSync(path.join(repoRoot, outDir), { recursive: true, force: true });
 mkdirSync(path.join(repoRoot, outDir), { recursive: true });
