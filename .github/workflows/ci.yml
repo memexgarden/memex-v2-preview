@@ -219,10 +219,9 @@ jobs:
         with:
           key: ${{ needs.plan.outputs.build-key }}
 
-  # Shard 1 has the tests that need no backend. Shard 2 has the backend tests,
-  # which run against a test backend with an empty database.
+  # Shards 1 to 3 split the client suite. Only shard 4 needs the backend.
   tests:
-    name: Tests ${{ matrix.shard }} of 2
+    name: Tests ${{ matrix.shard }} of 4
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -231,7 +230,7 @@ jobs:
       # Report the failures of each shard, not only of the first one.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -245,7 +244,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Get the test build
-        if: ${{ matrix.shard == 2 }}
+        if: ${{ matrix.shard == 4 }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/e2e/_build
@@ -253,7 +252,7 @@ jobs:
 
       # The database and the other programs of the test backend.
       - name: Keep the downloaded backend programs
-        if: ${{ matrix.shard == 2 }}
+        if: ${{ matrix.shard == 4 }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/native-backend/programs
@@ -262,7 +261,7 @@ jobs:
       - name: Run tests
         env:
           MEMEX_BACKEND_TEST_WORKERS: 2
-        run: pnpm run test:app --shard=${{ matrix.shard }}/2
+        run: pnpm run test:app --shard=${{ matrix.shard }}/4
 
   browser:
     name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})

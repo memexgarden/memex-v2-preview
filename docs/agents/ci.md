@@ -76,9 +76,12 @@ extension locations.
   job fails when the hashes in the build are not the ones in the key. The steps
   are in the local action `.github/actions/test-build`, and a change to it runs
   the test jobs again.
-- **Tests 1 of 2 and 2 of 2** run `test:app`. The first shard has the tests that
-  need no backend. The second has the backend tests, against an isolated
-  backend that `scripts/ci/stack.mjs` starts and deletes.
+- **Tests 1 to 4** run `test:app`. Vitest splits the client files across the
+  first three runners. Each runner runs one file at a time. The first also
+  runs the mobile, provider and server tests that need no backend. The
+  fourth runs the remaining server tests against an isolated backend that
+  `scripts/ci/stack.mjs` starts and deletes. A local `pnpm run test:app`
+  still runs all four groups.
 - **Browser tests and live start** opens the built web app in a real browser
   for a small set of scenarios (`test:browser`), and proves that the built
   server starts (`test:live-start`). The name of the job has the head commit.
