@@ -42,33 +42,33 @@ expected 4xx errors local. For manual reporting, disable automatic capture with
 `{ init: { capture: false } }` and reuse the key for resolution. Other requests
 retain automatic reporting. Import `isReportableApiFailure` from
 `features/api/client/api-client`. It excludes 4xx and cancellations. Return the
-Effect from the task factory after the optimistic change. `Effect.tapError`
-preserves task errors.
+Effect from the task factory after the optimistic change. Wrap the submitted
+write and its resolution in `Effect.uninterruptible`, and keep the page signal
+out of the request. `Effect.tapError` preserves task errors.
 
 ```ts
 const signal = this.signal;
 return Effect.tapError(
-  Effect.gen({ self: this }, function* () {
-    yield* Effect.tryPromise({
-      try: async (request) => {
-        const response = await this.deps.api.notes[":noteId"].$put(
-          { param: { noteId: encodeApiParam(noteId) }, json: changes },
-          {
-            init: {
-              signal: AbortSignal.any([signal, request]),
-              capture: false,
-            },
-          },
-        );
-        await requireApiSuccess(response);
-      },
-      catch: (error) => error,
-    });
-    yield* Effect.tryPromise({
-      try: () => this.deps.services.errorCapture.resolve("notes:save"),
-      catch: (error) => error,
-    });
-  }),
+  // A submitted write finishes after page close so the server and local error
+  // state stay in sync. Omit the page signal from the request.
+  Effect.uninterruptible(
+    Effect.gen({ self: this }, function* () {
+      yield* Effect.tryPromise({
+        try: async () => {
+          const response = await this.deps.api.notes[":noteId"].$put(
+            { param: { noteId: encodeApiParam(noteId) }, json: changes },
+            { init: { capture: false } },
+          );
+          await requireApiSuccess(response);
+        },
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () => this.deps.services.errorCapture.resolve("notes:save"),
+        catch: (error) => error,
+      });
+    }),
+  ),
   (failure) => {
     // Restore only the state that this save changed.
     restoreChangedState();

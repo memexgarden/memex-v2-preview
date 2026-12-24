@@ -162,3 +162,18 @@ it("serves the queue in order after an upstream request fails", async () => {
     (await Promise.all([first, second])).map(({ status }) => status),
   ).toEqual([200, 200]);
 });
+
+it("closes the socket of a redirect whose body never ends", async () => {
+  const page = proxy("/moved");
+  await vi.waitFor(() => expect(reached.has("/moved")).toBe(true));
+  const redirect = reached.get("/moved")!;
+  const redirectClosed = new Promise((resolve) =>
+    redirect.once("close", resolve),
+  );
+  redirect.writeHead(302, { location: "/final" }).write("moved");
+  await vi.waitFor(() => expect(reached.has("/final")).toBe(true));
+  answer("/final");
+
+  expect((await page).body.toString()).toBe("/final");
+  await redirectClosed;
+});
