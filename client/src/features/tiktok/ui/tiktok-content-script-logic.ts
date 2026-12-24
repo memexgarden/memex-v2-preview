@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { TikTokSaveType } from "@app/common/features/content-tags/types";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
@@ -10,6 +12,7 @@ import {
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { reportFeedSaveFailureEffect } from "@/features/social-media/utils/report-feed-save-failure";
 import { isTikTokHost } from "../utils/content-script-host";
 
 const TIKTOK_HOSTNAME = "www.tiktok.com";
@@ -29,10 +32,6 @@ const LOADING_SPINNER_SIZE_PX = 20;
 // uses CSS system colours.
 const LOADING_SPINNER_BORDER_COLOR = "GrayText";
 const LOADING_SPINNER_ACTIVE_COLOR = "CanvasText";
-const INSUFFICIENT_CREDITS_ERROR_CODE = "INSUFFICIENT_CREDITS";
-const SAVE_CONTENT_INSUFFICIENT_CREDITS_ERROR_CODE =
-  "SAVE_CONTENT_INSUFFICIENT_CREDITS";
-const OUT_OF_CREDITS_PRICING_TITLE = "You're out of credits";
 
 export class TikTokContentScriptLogic extends Logic<
   ContentScriptServicesDeps,
@@ -121,7 +120,7 @@ export class TikTokContentScriptLogic extends Logic<
       ? getTikTokProfileHandleFromUrl(authorHref)
       : undefined;
 
-    void this.saveFeedVideo(
+    this.startFeedSave(
       videoId && /^\d+$/.test(videoId) && author
         ? `https://${TIKTOK_HOSTNAME}/@${author}/video/${videoId}`
         : null,
@@ -129,70 +128,97 @@ export class TikTokContentScriptLogic extends Logic<
     );
   };
 
-  private async saveFeedVideo(
+  private startFeedSave(
     videoUrl: string | null,
     saveType: TikTokSaveType,
-  ): Promise<void> {
+  ): void {
     const saveKey = videoUrl ? `${saveType}:${videoUrl}` : null;
     if (saveKey && this.pendingFeedSaves.has(saveKey)) {
       return;
     }
-
     if (saveKey) {
       this.pendingFeedSaves.add(saveKey);
     }
+    void runBoundaryEffect(
+      this.saveFeedVideoEffect(videoUrl, saveType).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (saveKey) {
+              this.pendingFeedSaves.delete(saveKey);
+            }
+          }),
+        ),
+      ),
+    );
+  }
 
+  /** The save and its result finish also after the script stops. */
+  private saveFeedVideoEffect(
+    videoUrl: string | null,
+    saveType: TikTokSaveType,
+  ): Effect.Effect<void> {
     let saveRequest: { id: string; url: string } | undefined;
-    try {
-      const settings = hydrateUserSettingsFromStorage(
-        await this.deps.bgModules.settings.getSettingsForSettingsRoute(),
-      );
-      if (
-        !settings.tiktokIntegration.config.enabledSaveTypes.includes(saveType)
-      ) {
-        return;
-      }
-
-      if (!videoUrl) {
-        throw new Error("Could not find TikTok video URL from feed card");
-      }
-
-      saveRequest = { id: generateUUID(), url: videoUrl };
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "tiktok",
-        status: "saving",
-        saveRequest,
-      });
-      const receipt =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this video, so the save must finish after a stop.
-        await this.deps.bgModules.pageInteractions.saveTikTokFromFeed({
-          url: videoUrl,
-          saveType,
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const storedSettings = yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.settings.getSettingsForSettingsRoute(),
+          catch: (error) => error,
         });
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "tiktok",
-        status: "success",
-        saveRequest: {
-          ...saveRequest,
-          processingRequestId: receipt.processingRequestId,
-        },
-      });
-      void this.trackOnboardingSave(videoUrl);
-    } catch (error) {
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "tiktok",
-        status: "error",
-        saveRequest,
-      });
-      await this.reportSaveFailure(error, "tiktok-feed-save");
-    } finally {
-      if (saveKey) {
-        this.pendingFeedSaves.delete(saveKey);
-      }
-    }
+        const settings = yield* Effect.try({
+          try: () => hydrateUserSettingsFromStorage(storedSettings),
+          catch: (error) => error,
+        });
+        if (
+          !settings.tiktokIntegration.config.enabledSaveTypes.includes(saveType)
+        ) {
+          return;
+        }
+
+        if (!videoUrl) {
+          return yield* Effect.fail(
+            new Error("Could not find TikTok video URL from feed card"),
+          );
+        }
+
+        const pendingRequest = { id: generateUUID(), url: videoUrl };
+        saveRequest = pendingRequest;
+        this.uiEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "tiktok",
+          status: "saving",
+          saveRequest: pendingRequest,
+        });
+        const receipt = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.pageInteractions.saveTikTokFromFeed({
+              url: videoUrl,
+              saveType,
+            }),
+          catch: (error) => error,
+        });
+        this.uiEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "tiktok",
+          status: "success",
+          saveRequest: {
+            ...pendingRequest,
+            processingRequestId: receipt.processingRequestId,
+          },
+        });
+        // A slow onboarding update must not hold back the next save.
+        yield* Effect.forkDetach(this.trackOnboardingSaveEffect(videoUrl));
+      }).pipe(
+        Effect.catch((error) => {
+          this.uiEvents?.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "tiktok",
+            status: "error",
+            saveRequest,
+          });
+          return this.reportSaveFailureEffect(error, "tiktok-feed-save");
+        }),
+      ),
+    );
   }
 
   private setupMutationObserver() {
@@ -288,7 +314,7 @@ export class TikTokContentScriptLogic extends Logic<
     menuItem.appendChild(iconContainer);
     menuItem.appendChild(label);
     menuItem.addEventListener("click", () => {
-      void this.handleMenuItemClick(menuItem);
+      this.handleMenuItemClick(menuItem);
     });
     menuItem.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") {
@@ -296,69 +322,92 @@ export class TikTokContentScriptLogic extends Logic<
       }
 
       event.preventDefault();
-      void this.handleMenuItemClick(menuItem);
+      this.handleMenuItemClick(menuItem);
     });
 
     this.setMenuItemState(menuItem, "pristine");
     menu.appendChild(menuItem);
   }
 
-  private async handleMenuItemClick(menuItem: HTMLElement): Promise<void> {
+  private handleMenuItemClick(menuItem: HTMLElement): void {
     if (menuItem.dataset.loadState === "running") {
       return;
     }
 
     const videoUrl = this.resolveVideoUrl(menuItem);
-    if (!videoUrl) {
-      this.setMenuItemState(menuItem, "error");
-      await this.reportSaveFailure(
-        new Error("Could not find TikTok video URL from context menu"),
-      );
-      return;
-    }
+    void runBoundaryEffect(
+      videoUrl
+        ? this.saveMenuVideoEffect(menuItem, videoUrl)
+        : this.failMenuItemEffect(
+            menuItem,
+            new Error("Could not find TikTok video URL from context menu"),
+          ),
+    );
+  }
 
-    this.dismissContextMenu(menuItem);
-    this.setMenuItemState(menuItem, "running");
+  /** The save and its result finish also after the script stops. */
+  private saveMenuVideoEffect(
+    menuItem: HTMLElement,
+    videoUrl: string,
+  ): Effect.Effect<void> {
     const saveRequest = { id: generateUUID(), url: videoUrl };
-    this.uiEvents?.emitDetached({
-      type: "showSaveNotification",
-      notificationType: "tiktok",
-      status: "saving",
-      saveRequest,
-    });
-
-    try {
-      if (!this.uiEvents) {
-        throw new Error("TikTok save events are not attached");
-      }
-
-      const receipt =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this video, so the save must finish after a stop.
-        await this.deps.bgModules.pageInteractions.saveContentEntity({
-          data: { url: videoUrl },
-          responseMode: "receipt",
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        this.dismissContextMenu(menuItem);
+        this.setMenuItemState(menuItem, "running");
+        if (!this.uiEvents) {
+          return yield* Effect.fail(
+            new Error("TikTok save events are not attached"),
+          );
+        }
+        this.uiEvents.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "tiktok",
+          status: "saving",
+          saveRequest,
         });
-      this.setMenuItemState(menuItem, "success");
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "tiktok",
-        status: "success",
-        saveRequest: {
-          ...saveRequest,
-          processingRequestId: receipt.processingRequestId,
-        },
-      });
-      void this.trackOnboardingSave(videoUrl);
-    } catch (error) {
+
+        const receipt = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.pageInteractions.saveContentEntity({
+              data: { url: videoUrl },
+              responseMode: "receipt",
+            }),
+          catch: (error) => error,
+        });
+        this.setMenuItemState(menuItem, "success");
+        this.uiEvents.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "tiktok",
+          status: "success",
+          saveRequest: {
+            ...saveRequest,
+            processingRequestId: receipt.processingRequestId,
+          },
+        });
+        yield* this.trackOnboardingSaveEffect(videoUrl);
+      }).pipe(
+        Effect.catch((error) => {
+          this.uiEvents?.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "tiktok",
+            status: "error",
+            saveRequest,
+          });
+          return this.failMenuItemEffect(menuItem, error);
+        }),
+      ),
+    );
+  }
+
+  private failMenuItemEffect(
+    menuItem: HTMLElement,
+    error: unknown,
+  ): Effect.Effect<void> {
+    return Effect.suspend(() => {
       this.setMenuItemState(menuItem, "error");
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "tiktok",
-        status: "error",
-        saveRequest,
-      });
-      await this.reportSaveFailure(error);
-    }
+      return this.reportSaveFailureEffect(error, "tiktok-context-menu-save");
+    });
   }
 
   private dismissContextMenu(menuItem: HTMLElement): void {
@@ -421,63 +470,42 @@ export class TikTokContentScriptLogic extends Logic<
       : null;
   }
 
-  private async trackOnboardingSave(videoUrl: string): Promise<void> {
-    try {
-      await this.deps.bgModules.onboarding.trackAction({
-        action: "save-page",
-        url: videoUrl,
-      });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "tiktok-onboarding-save",
-          errorClass: "yellow",
-        },
-      });
-    }
-  }
-
-  private async reportSaveFailure(
-    error: unknown,
-    source = "tiktok-context-menu-save",
-  ): Promise<void> {
-    if (this.isInsufficientCreditsError(error)) {
-      await this.deps.getServices().upgradeFlow.requestUpgradeFlow({
-        source,
-        pricingHeaderTitle: OUT_OF_CREDITS_PRICING_TITLE,
-      });
-      return;
-    }
-
-    console.error("Memex: Failed to save TikTok video:", error);
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
-    await this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: `cs-${source}`,
-        errorClass: "red",
-      },
-    });
-  }
-
-  private isInsufficientCreditsError(
-    error: unknown,
-  ): error is Error & { errorCode: string } {
-    const errorCode =
-      error instanceof Error
-        ? (error as Error & { errorCode?: unknown }).errorCode
-        : undefined;
-
-    return (
-      error instanceof Error &&
-      (errorCode === INSUFFICIENT_CREDITS_ERROR_CODE ||
-        errorCode === SAVE_CONTENT_INSUFFICIENT_CREDITS_ERROR_CODE)
+  private trackOnboardingSaveEffect(videoUrl: string): Effect.Effect<void> {
+    const { bgModules } = this.deps;
+    return Effect.tryPromise({
+      try: () =>
+        bgModules.onboarding.trackAction({
+          action: "save-page",
+          url: videoUrl,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "tiktok-onboarding-save",
+              errorClass: "yellow",
+            },
+          }),
+        ),
+      ),
     );
+  }
+
+  private reportSaveFailureEffect(
+    error: unknown,
+    source: string,
+  ): Effect.Effect<void> {
+    return reportFeedSaveFailureEffect({
+      error,
+      context: `cs-${source}`,
+      upgrade: { source },
+      deps: this.deps,
+    });
   }
 
   private setMenuItemState(menuItem: HTMLElement, state: TaskState): void {

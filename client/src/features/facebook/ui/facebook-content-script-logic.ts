@@ -1,11 +1,14 @@
+import { Effect } from "effect";
 import type { FacebookReelSaveType } from "@app/common/features/content-tags/types";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { parseFacebookUrl } from "@app/common/features/social-media/utils/facebook-url";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { reportFeedSaveFailureEffect } from "@/features/social-media/utils/report-feed-save-failure";
 
 const LIKE_SELECTOR = '[role="button"][aria-label="Like"]';
 const REACT_SELECTOR = '[role="button"][aria-label="React"]';
@@ -106,7 +109,7 @@ export class FacebookContentScriptLogic extends Logic<
       like.getAttribute("aria-disabled") !== "true" &&
       this.isReelLikeButton(like)
     ) {
-      void this.saveReel(reelUrl, "like");
+      this.startSave(reelUrl, "like");
       return;
     }
 
@@ -129,87 +132,87 @@ export class FacebookContentScriptLogic extends Logic<
       )
     ) {
       this.menuReelUrl = null;
-      void this.saveReel(reelUrl, "bookmark");
+      this.startSave(reelUrl, "bookmark");
       return;
     }
     this.menuReelUrl = null;
   };
 
-  private async saveReel(
-    url: string,
-    saveType: FacebookReelSaveType,
-  ): Promise<void> {
+  private startSave(url: string, saveType: FacebookReelSaveType): void {
     const saveKey = `${saveType}:${url}`;
     if (this.pendingSaves.has(saveKey)) {
       return;
     }
     this.pendingSaves.add(saveKey);
+    void runBoundaryEffect(
+      this.saveReelEffect(url, saveType).pipe(
+        Effect.ensuring(Effect.sync(() => this.pendingSaves.delete(saveKey))),
+      ),
+    );
+  }
 
+  /** The save and its result finish also after the script stops. */
+  private saveReelEffect(
+    url: string,
+    saveType: FacebookReelSaveType,
+  ): Effect.Effect<void> {
     let saveRequest: { id: string; url: string } | undefined;
-    try {
-      const settings = hydrateUserSettingsFromStorage(
-        await this.deps.bgModules.settings.getSettingsForSettingsRoute(),
-      );
-      if (
-        !settings.facebookReelsIntegration.config.enabledSaveTypes.includes(
-          saveType,
-        )
-      ) {
-        return;
-      }
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const storedSettings = yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.settings.getSettingsForSettingsRoute(),
+          catch: (error) => error,
+        });
+        const settings = yield* Effect.try({
+          try: () => hydrateUserSettingsFromStorage(storedSettings),
+          catch: (error) => error,
+        });
+        if (
+          !settings.facebookReelsIntegration.config.enabledSaveTypes.includes(
+            saveType,
+          )
+        ) {
+          return;
+        }
 
-      saveRequest = { id: generateUUID(), url };
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "facebook",
-        status: "saving",
-        saveRequest,
-      });
-      const entity =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this reel, so the save must finish after a stop.
-        await this.deps.bgModules.pageInteractions.saveFacebookReelFromFeed({
-          url,
-          saveType,
+        const pendingRequest = { id: generateUUID(), url };
+        saveRequest = pendingRequest;
+        this.uiEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "facebook",
+          status: "saving",
+          saveRequest: pendingRequest,
         });
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "facebook",
-        status: "success",
-        saveRequest: { ...saveRequest, entity },
-      });
-    } catch (error) {
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "facebook",
-        status: "error",
-        saveRequest,
-      });
-      const errorCode =
-        error instanceof Error
-          ? (error as Error & { errorCode?: string }).errorCode
-          : undefined;
-      if (
-        errorCode === "INSUFFICIENT_CREDITS" ||
-        errorCode === "SAVE_CONTENT_INSUFFICIENT_CREDITS"
-      ) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so the user still sees why it failed.
-        await this.deps.getServices().upgradeFlow.requestUpgradeFlow({
-          source: "facebook-reel-save",
-          pricingHeaderTitle: "You're out of credits",
+        const entity = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.pageInteractions.saveFacebookReelFromFeed({
+              url,
+              saveType,
+            }),
+          catch: (error) => error,
         });
-        return;
-      }
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
-      await this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "cs-facebook-reel-save",
-          errorClass: "red",
-        },
-      });
-    } finally {
-      this.pendingSaves.delete(saveKey);
-    }
+        this.uiEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "facebook",
+          status: "success",
+          saveRequest: { ...pendingRequest, entity },
+        });
+      }).pipe(
+        Effect.catch((error) => {
+          this.uiEvents?.emitDetached({
+            type: "showSaveNotification",
+            notificationType: "facebook",
+            status: "error",
+            saveRequest,
+          });
+          return reportFeedSaveFailureEffect({
+            error,
+            context: "cs-facebook-reel-save",
+            upgrade: { source: "facebook-reel-save" },
+            deps: this.deps,
+          });
+        }),
+      ),
+    );
   }
 }
