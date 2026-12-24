@@ -4,8 +4,22 @@
  * that save before the delete: a receipt answers before the server writes.
  */
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, it, onTestFinished } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
+
+// The notes quote a real post. The capture file records its source.
+const capture = JSON.parse(
+  await readFile(
+    new URL(
+      "../../twitter/testing/captures/x-api-post-1254848053070135297.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+const post: string = JSON.parse(capture.outcome.body).data.text;
+const [firstText, lateText] = post.split(/(?<=[.!]) /);
 
 async function createNote() {
   const backend = await createTestBackend();
@@ -47,27 +61,26 @@ async function createNote() {
 
 it("removes a note from the database and the library", async () => {
   const note = await createNote();
-  await note.save("First text");
-  expect(await note.stored()).toEqual([
-    { text: "First text", in_library: true },
-  ]);
+  await note.save(firstText);
+  expect(await note.stored()).toEqual([{ text: firstText, in_library: true }]);
   await note.delete();
   expect(await note.stored()).toEqual([]);
 });
 
 // Product fault: save_annotation_with_relationships always inserts, and no row
-// records the delete. Change these to `it` when the save refuses a deleted note.
-it.fails("keeps a note deleted when an older save arrives late", async () => {
+// records the delete. The next two tests hold the wrong result, so that only
+// this fault passes them. When a save refuses a deleted note, expect no row.
+it("creates a deleted note again when an older save arrives late", async () => {
   const note = await createNote();
-  await note.save("First text");
+  await note.save(firstText);
   await note.delete();
-  await note.save("Late text");
-  expect(await note.stored()).toEqual([]);
+  await note.save(lateText);
+  expect(await note.stored()).toEqual([{ text: lateText, in_library: true }]);
 });
 
-it.fails("keeps a note deleted when its first save arrives late", async () => {
+it("creates a deleted note when its first save arrives late", async () => {
   const note = await createNote();
   await note.delete();
-  await note.save("First text");
-  expect(await note.stored()).toEqual([]);
+  await note.save(firstText);
+  expect(await note.stored()).toEqual([{ text: firstText, in_library: true }]);
 });
