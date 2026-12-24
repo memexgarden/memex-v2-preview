@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { getNowIso } from "@app/common/features/core/database/database-helpers";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { EMBED_DIMENSIONS, EMBED_MODEL } from "./constants";
 import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
@@ -45,44 +46,50 @@ const buildSearchQueryEmbeddingHash = (
  * The embedding of a text is the same for every search, so repeated searches
  * reuse it from the indexed per-user `search_query_embeddings` cache.
  */
-export async function readReusableQueryEmbedding(params: {
-  semanticQueryText: string;
-  deps: FunctionHandlerDeps;
-}): Promise<number[] | undefined> {
-  const userId = params.deps.userId;
-  if (!userId) {
-    return undefined;
-  }
-  try {
-    const queryHash = await buildSearchQueryEmbeddingHash(
-      params.semanticQueryText,
+export const readReusableQueryEmbedding = Effect.fnUntraced(
+  function* (params: { semanticQueryText: string; deps: FunctionHandlerDeps }) {
+    const userId = params.deps.userId;
+    if (!userId) {
+      return undefined;
+    }
+    const queryHash = yield* readEffect(() =>
+      buildSearchQueryEmbeddingHash(params.semanticQueryText),
     );
-    const embedding = await params.deps.searchWorkflow.cache.getOrLoadEmbedding(
-      { userId, model: EMBED_MODEL, queryHash },
-      () =>
-        params.deps.storage.search.getSearchQueryEmbedding({
-          userId,
-          model: EMBED_MODEL,
-          queryHash,
-          nowIso: getNowIso(),
-        }),
+    // The process cache shares this read between searches, so it has no signal.
+    const embedding = yield* readEffect(() =>
+      params.deps.searchWorkflow.cache.getOrLoadEmbedding(
+        { userId, model: EMBED_MODEL, queryHash },
+        () =>
+          params.deps.storage.search.getSearchQueryEmbedding({
+            userId,
+            model: EMBED_MODEL,
+            queryHash,
+            nowIso: getNowIso(),
+          }),
+      ),
     );
     return embedding?.length === EMBED_DIMENSIONS ? embedding : undefined;
-  } catch (error) {
-    params.deps.services.logger.warn(
-      "Failed to read cached search query embedding; continuing with provider embedding",
-      { error },
-    );
-    params.deps.services.backendSentry.captureException(error, {
-      context: "search:query-embedding-cache-read-fallback",
-      extras: {
-        userId,
-        model: EMBED_MODEL,
-      },
-    });
-    return undefined;
-  }
-}
+  },
+  (read, { deps }) =>
+    read.pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          deps.services.logger.warn(
+            "Failed to read cached search query embedding; continuing with provider embedding",
+            { error },
+          );
+          deps.services.backendSentry.captureException(error, {
+            context: "search:query-embedding-cache-read-fallback",
+            extras: {
+              userId: deps.userId,
+              model: EMBED_MODEL,
+            },
+          });
+          return undefined;
+        }),
+      ),
+    ),
+);
 
 function persistSearchQueryEmbeddingEffect(params: {
   semanticQueryText: string;

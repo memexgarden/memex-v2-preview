@@ -5,8 +5,8 @@ import type {
 } from "@app/common/features/named-entities/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchAnchorGroup } from "@app/common/features/search/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
+import { readEffect } from "../../core/utils/read-effect";
 import {
   resolveQueryNamedEntities,
   type QueryNamedEntityResolutionResult,
@@ -60,10 +60,7 @@ export function resolveQueryNamedEntitiesEffect(params: {
     } = {};
     const allowModelResolution =
       params.allowModelResolution && (yield* hasJevKeyEffect(deps));
-    const findCandidates = (
-      mentions: NamedEntityQueryMention[],
-      signal: AbortSignal,
-    ) =>
+    const findCandidates = (mentions: NamedEntityQueryMention[]) =>
       Effect.gen(function* () {
         const qdrantNamedEntities = deps.storage.namedEntitiesQdrant;
         if (!qdrantNamedEntities) {
@@ -73,16 +70,13 @@ export function resolveQueryNamedEntitiesEffect(params: {
             ),
           );
         }
-        const pageInteractions = yield* Effect.try({
-          try: () => getRequestScopedPageInteractionsStorage(deps, signal),
-          catch: (error) => error,
-        });
         const scopeStartedAt = Date.now();
-        const permittedEntityIds = yield* Effect.tryPromise({
-          try: () =>
-            pageInteractions.getScopedNamedEntityIds({ userId, filters }),
-          catch: (error) => error,
-        });
+        const permittedEntityIds = yield* readEffect((signal) =>
+          getRequestScopedPageInteractionsStorage(
+            deps,
+            signal,
+          ).getScopedNamedEntityIds({ userId, filters }),
+        );
         namedEntityLookupTimings.scopeMs = Date.now() - scopeStartedAt;
         namedEntityLookupTimings.mentionCount = mentions.length;
         namedEntityLookupTimings.permittedEntityCount =
@@ -102,21 +96,22 @@ export function resolveQueryNamedEntitiesEffect(params: {
           return [];
         }
         const contextLookupStartedAt = Date.now();
-        const candidates = yield* Effect.tryPromise({
-          try: () =>
-            pageInteractions.getNamedEntityQueryCandidates({
-              userId,
-              filters,
-              candidates: matched.map((item) => ({
-                key: item.mentionKey,
-                named_entity_id: item.namedEntityId,
-                matched_alias: item.matchedAlias,
-                match_method: item.matchMethod,
-                similarity: item.similarity,
-              })),
-            }),
-          catch: (error) => error,
-        });
+        const candidates = yield* readEffect((signal) =>
+          getRequestScopedPageInteractionsStorage(
+            deps,
+            signal,
+          ).getNamedEntityQueryCandidates({
+            userId,
+            filters,
+            candidates: matched.map((item) => ({
+              key: item.mentionKey,
+              named_entity_id: item.namedEntityId,
+              matched_alias: item.matchedAlias,
+              match_method: item.matchMethod,
+              similarity: item.similarity,
+            })),
+          }),
+        );
         namedEntityLookupTimings.contextLookupMs =
           Date.now() - contextLookupStartedAt;
         return candidates.map((candidate) => ({
@@ -130,32 +125,29 @@ export function resolveQueryNamedEntitiesEffect(params: {
           description: candidate.context,
         }));
       });
-    const entityResolution = yield* Effect.tryPromise({
-      try: (signal) =>
-        resolveQueryNamedEntities(
-          {
-            findCandidates: (mentions) =>
-              runBoundaryEffect(findCandidates(mentions, signal), { signal }),
-            resolveAmbiguities: (ambiguities) =>
-              deps.searchWorkflow.resolveNamedEntityAmbiguityJev({
-                input: ambiguities,
-                billingContext:
-                  deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-                    request: deps.request,
-                    userId,
-                  }),
-                signal,
-              }),
-          },
-          {
-            query: queryText,
-            mentions: params.mentions,
-            allowModelResolution,
-            anchorGroups: params.anchorGroups,
-          },
-        ),
-      catch: (error) => error,
-    });
+    const entityResolution = yield* resolveQueryNamedEntities(
+      {
+        findCandidates,
+        resolveAmbiguities: (ambiguities) =>
+          readEffect((signal) =>
+            deps.searchWorkflow.resolveNamedEntityAmbiguityJev({
+              input: ambiguities,
+              billingContext:
+                deps.aiBillingWorkflow.getRequestUserActionBillingContext({
+                  request: deps.request,
+                  userId,
+                }),
+              signal,
+            }),
+          ),
+      },
+      {
+        query: queryText,
+        mentions: params.mentions,
+        allowModelResolution,
+        anchorGroups: params.anchorGroups,
+      },
+    );
     if (
       namedEntityLookupTimings.scopeMs != null &&
       (getEnv("NODE_ENV") !== "test" || getEnv("SEARCH_TIMING_LOGS") === "true")
