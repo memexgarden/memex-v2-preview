@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { YoutubeContentEntity } from "@app/common/features/page-interactions/types";
 import type { ContentBillingWorkflow as ContentBillingMethods } from "../../entitlements/types";
 import type {
@@ -30,7 +31,7 @@ export type McpRuntimeWorkflow = {
   shareLinkOrigin: string;
   listActiveClientSourcesForUser(
     userId: string,
-  ): Promise<McpOAuthClientSource[]>;
+  ): Effect.Effect<McpOAuthClientSource[], unknown>;
   ensureSharedLibraryEntryLink: SharedLibraryEntryLinkOperations["ensureSharedLibraryEntryLink"];
   executeAction: (
     input: ExecuteMemexActionInput,
