@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type {
   NotesListSourceContext,
@@ -604,25 +605,40 @@ export function normalizeDashboardEvent(
   return [];
 }
 
-export async function routeDashboardEventCommands(
+function runDashboardEventCommand(
+  command: DashboardEventCommand,
+  handlers: DashboardEventRouterHandlers,
+): void | Promise<void> {
+  switch (command.type) {
+    case "openRoute":
+      return handlers.openRoute(command.request);
+    case "navigateBack":
+      return handlers.navigateBack();
+    case "showNotes":
+      return handlers.showNotes(command.request);
+    case "addMention":
+      return handlers.addMention(command.request);
+    case "executeEditorCommand":
+      return handlers.executeEditorCommand(command.request);
+    case "viewNote":
+      return handlers.viewNote(command.request);
+    case "deleteNotesForSelector":
+      return handlers.deleteNotesForSelector(command.request);
+  }
+}
+
+/** Runs the commands in order. A failed command stops the ones after it. */
+export function routeDashboardEventCommands(
   commands: DashboardEventCommand[],
   handlers: DashboardEventRouterHandlers,
-): Promise<void> {
-  for (const command of commands) {
-    if (command.type === "openRoute") {
-      await handlers.openRoute(command.request);
-    } else if (command.type === "navigateBack") {
-      await handlers.navigateBack();
-    } else if (command.type === "showNotes") {
-      await handlers.showNotes(command.request);
-    } else if (command.type === "addMention") {
-      await handlers.addMention(command.request);
-    } else if (command.type === "executeEditorCommand") {
-      await handlers.executeEditorCommand(command.request);
-    } else if (command.type === "viewNote") {
-      await handlers.viewNote(command.request);
-    } else if (command.type === "deleteNotesForSelector") {
-      await handlers.deleteNotesForSelector(command.request);
-    }
-  }
+): Effect.Effect<void, unknown> {
+  return Effect.forEach(
+    commands,
+    (command) =>
+      Effect.tryPromise({
+        try: async () => runDashboardEventCommand(command, handlers),
+        catch: (error) => error,
+      }),
+    { discard: true },
+  );
 }

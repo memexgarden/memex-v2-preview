@@ -1,3 +1,5 @@
+import { Effect, Semaphore } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   BackgroundModuleDeps,
@@ -10,6 +12,9 @@ import type {
   DashboardBackgroundEvent,
   DashboardBackgroundRemoteInterface,
 } from "./types";
+
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
 export interface DashboardBackgroundState {}
 
@@ -24,7 +29,7 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
   DashboardBackgroundRemoteInterface &
     BackgroundModuleRemoteInterface<DashboardBackgroundEvent>
 > {
-  private bootSearchWrite: Promise<void> = Promise.resolve();
+  private readonly bootSearchWrites = Semaphore.makeUnsafe(1);
 
   constructor(deps: DashboardBackgroundDeps) {
     super({ deps, initialState: {} });
@@ -49,25 +54,30 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
     params: SearchBackgroundContentInput | null,
   ): Promise<void> {
     // Writes run in call order so the record always holds the last request.
-    const write = this.bootSearchWrite
-      .catch(() => undefined)
-      .then(() => this.writeBootSearchParams(params));
-    this.bootSearchWrite = write;
-    return write;
+    return runBoundaryEffect(
+      this.bootSearchWrites.withPermit(this.writeBootSearchParams(params)),
+    );
   }
 
-  private async writeBootSearchParams(
+  private writeBootSearchParams(
     params: SearchBackgroundContentInput | null,
-  ): Promise<void> {
-    const user =
-      params == null ? null : await this.deps.services.auth.getCurrentUser();
-    // Without a signed-in user the boot script has no session to send the
-    // request with, so nothing is kept.
-    await this.deps.dashboardStorage.writeBootSearchRecord(
-      params == null || user == null
-        ? null
-        : { version: 1, userId: user.uid, params },
-    );
+  ): Effect.Effect<void, unknown> {
+    const { dashboardStorage, services } = this.deps;
+    return Effect.gen(function* () {
+      const user =
+        params == null
+          ? null
+          : yield* call(() => services.auth.getCurrentUser());
+      // Without a signed-in user the boot script has no session to send the
+      // request with, so nothing is kept.
+      yield* call(() =>
+        dashboardStorage.writeBootSearchRecord(
+          params == null || user == null
+            ? null
+            : { version: 1, userId: user.uid, params },
+        ),
+      );
+    });
   }
 
   getPersistedValue(key: string): Promise<unknown> {
