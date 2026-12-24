@@ -25,10 +25,10 @@ async function startUnfinishedServer() {
   return { origin: `http://127.0.0.1:${port}`, started: started.promise };
 }
 
-it.each([
+it.each<[string, (publicOrigin: string) => Effect.Effect<unknown, unknown>]>([
   [
     "compatibility check",
-    (publicOrigin: string) =>
+    (publicOrigin) =>
       service.getCompatibility({
         publicOrigin,
         instanceId,
@@ -37,7 +37,7 @@ it.each([
   ],
   [
     "pairing exchange",
-    (publicOrigin: string) =>
+    (publicOrigin) =>
       service.exchangePairingCode({
         publicOrigin,
         instanceId,
@@ -49,7 +49,7 @@ it.each([
   "closes the connection of an interrupted %s while the answer arrives",
   async (_name, request) => {
     const { origin, started } = await startUnfinishedServer();
-    const fiber = Effect.runFork(request(origin).pipe(Effect.asVoid));
+    const fiber = Effect.runFork(request(origin));
     const response = await started;
     // The server cannot see when the client has read the headers.
     await new Promise((resolve) => setTimeout(resolve, 50));
