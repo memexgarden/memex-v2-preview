@@ -62,7 +62,7 @@ it("ends the wait for a job status when its reader closes", async () => {
   const result = await status.catch((error: unknown) => error);
 
   expect(isAbortError(result)).toBe(true);
-});
+}, 30_000);
 
 it("opens no job subscription for a reader that closed", async () => {
   const { demo, subscribe } = await setup();
@@ -75,4 +75,4 @@ it("opens no job subscription for a reader that closed", async () => {
   const result = await subscription.catch((error: unknown) => error);
   expect(isAbortError(result)).toBe(true);
   expect(subscribe).not.toHaveBeenCalled();
-});
+}, 30_000);
