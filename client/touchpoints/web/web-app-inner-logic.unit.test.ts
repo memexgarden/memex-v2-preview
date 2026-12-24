@@ -281,12 +281,15 @@ it.each([
   "shows a claim notice only to its signed-in account when it $change during the read",
   async ({ signsInAgain }) => {
     const page = await openPage();
-    setSessionStorage(page.background, () =>
+    let reads = 0;
+    setSessionStorage(page.background, () => {
+      reads += 1;
+      if (reads > 1) return;
       queueMicrotask(() => {
         page.signOut();
         if (signsInAgain) page.logic.receiveInputs(page.initialInputs);
-      }),
-    );
+      });
+    });
     await page.background.logic.storeTwitterClaimDashboardNotice(NOTICE);
     await page.logic.initialize();
     await settle();
