@@ -1,6 +1,8 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { createEmptySearchResultsRelatedContent } from "../utils/enrich-search-results-related-content";
+import { submitNamedEntityFeedback } from "../utils/named-entity-feedback";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
@@ -10,10 +12,7 @@ import {
 } from "@app/common/features/search/utils/search-constants";
 import { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type {
-  NamedEntityFeedbackType,
-  NamedEntityFilterCursor,
-} from "@app/common/features/named-entities/types";
+import type { NamedEntityFilterCursor } from "@app/common/features/named-entities/types";
 import type {
   SearchBackgroundContentInput,
   SearchBackgroundRemoteInterface,
@@ -23,23 +22,11 @@ import type {
   SearchResultNotePresenceResult,
 } from "./types";
 import { LogicWithRPC } from "../../core/utils/rpc/logic-with-rpc";
-import type {
-  SearchContentRawOutput,
-  SearchStreamEvent,
-} from "@app/common/features/cloud-functions/services/types";
-import { collectStreamedSearch } from "../utils/collect-streamed-search";
+import type { SearchStreamEvent } from "@app/common/features/cloud-functions/services/types";
 import { loadSearchResultsRelatedContent } from "../utils/load-search-results-related-content";
-import {
-  buildSearchFunctionInput,
-  toSearchContentOutput,
-} from "../utils/search-function-request";
+import { searchContent } from "../utils/search-content";
 import { createSharedLinkRequests } from "../utils/shared-link-requests";
 import { streamSearchContent } from "../utils/stream-search-content";
-import {
-  isAnonymousDashboardStreamSearch,
-  isDirectAuthenticatedLexicalSearch,
-  withExperimentalCoverageRanking,
-} from "../utils/stream-search-request";
 import { createViewRequests } from "../utils/view-requests";
 
 type Input<Name extends keyof SearchBackgroundRemoteInterface> = Parameters<
@@ -372,20 +359,10 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  async submitNamedEntityFeedback(params: {
-    contentEntityId: string;
-    namedEntityId: string;
-    feedbackType: NamedEntityFeedbackType;
-    details?: string;
-  }): Promise<void> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-    await this.deps.storage.pageInteractions.submitNamedEntityFeedback({
-      user_id: user.uid,
-      ...params,
-    });
+  submitNamedEntityFeedback(
+    params: Input<"submitNamedEntityFeedback">,
+  ): Promise<void> {
+    return runBoundaryEffect(submitNamedEntityFeedback(params, this.deps));
   }
 
   async loadSearchRelatedAnnotationsForResults(params: {
@@ -472,49 +449,17 @@ export class SearchBackgroundLogic extends LogicWithRPC<
    * Runs content search in the requested mode, including lexical-only and
    * combined full-text and vector search.
    */
-  async searchContent(
-    params: SearchBackgroundContentInput,
-  ): Promise<SearchContentRawOutput> {
-    const resolvedParams = await withExperimentalCoverageRanking(params, () =>
-      this.isCoverageRankingEnabled(),
+  searchContent(params: SearchBackgroundContentInput) {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        searchContent(params, {
+          services: this.deps.services,
+          isCoverageRankingEnabled: () => this.isCoverageRankingEnabled(),
+          streamSearchContent: (request) => this.streamSearchContent(request),
+        }),
+        signal,
+      ),
     );
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (isAnonymousDashboardStreamSearch(resolvedParams, user)) {
-      return collectStreamedSearch({
-        events: this.streamSearchContent(resolvedParams),
-        params: resolvedParams,
-      });
-    }
-    if (isDirectAuthenticatedLexicalSearch(resolvedParams, user)) {
-      return collectStreamedSearch({
-        events: this.streamSearchContent(resolvedParams),
-        params: resolvedParams,
-      });
-    }
-
-    const response = (await this.deps.services.cloudFunctions.callFunction(
-      "search",
-      buildSearchFunctionInput(params, resolvedParams),
-      {
-        skipJwtCheck: params.demoSlug != null,
-      },
-    )) as SearchContentRawOutput;
-
-    if (response.error) {
-      if (
-        params.enableRerank &&
-        response.errorCode === "INSUFFICIENT_CREDITS"
-      ) {
-        return this.searchContent({
-          ...params,
-          enableRerank: false,
-          rerankWindow: undefined,
-        });
-      }
-      throw new Error(response.error);
-    }
-
-    return toSearchContentOutput(response, user?.uid);
   }
 
   streamSearchContent(
