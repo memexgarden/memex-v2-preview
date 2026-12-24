@@ -39,7 +39,10 @@ import {
   resolveUIThemePreference,
   subscribeToSystemUIThemeChange,
 } from "@/features/ui-theme/utils/ui-theme-bootstrap";
-import { configureSidebarChunkLoader } from "./chunk-loader";
+import {
+  configureSidebarChunkLoader,
+  releaseSidebarChunkRegistry,
+} from "./chunk-loader";
 import { SidebarRuntimeCoreShell } from "./core-shell";
 import { loadPageTools } from "./load-page-tools";
 import type { MobileCoreChromeStateSource } from "./mobile-in-page-ui-logic";
@@ -65,7 +68,10 @@ async function bootSidebarRuntimeCoreOnce(
   const cleanups: (() => void | Promise<void>)[] = [];
   let cleanupPromise: Promise<void> | undefined;
   const cleanup = () => {
-    cleanupPromise ??= Promise.resolve().then(async () => {
+    if (cleanupPromise) return cleanupPromise;
+    // A core script that starts during the cleanup brings its own registry.
+    releaseSidebarChunkRegistry();
+    cleanupPromise = Promise.resolve().then(async () => {
       delete global.__memexSidebarRuntimeStage1;
       const errors: unknown[] = [];
       for (const dispose of cleanups.toReversed()) {
@@ -77,6 +83,7 @@ async function bootSidebarRuntimeCoreOnce(
       }
       global.__memexSidebarRuntimeMounted = false;
       delete global.__memexSidebarRuntimeMountedVersion;
+      delete global.__memexSidebarRuntimeClosing;
       delete global["__memex_cleanup"];
       if (errors.length > 0) {
         throw new AggregateError(
@@ -85,6 +92,7 @@ async function bootSidebarRuntimeCoreOnce(
         );
       }
     });
+    global.__memexSidebarRuntimeClosing = cleanupPromise;
     return cleanupPromise;
   };
 

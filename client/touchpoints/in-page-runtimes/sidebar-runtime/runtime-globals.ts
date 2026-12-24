@@ -24,6 +24,8 @@ export type MobileRuntimeGlobal = typeof globalThis & {
   __memexMobileSavedUrl?: string;
   __memexSidebarRuntimeConfig?: SidebarRuntimeConfig;
   __memexSidebarRuntimeBootPromise?: Promise<void>;
+  /** Set while an earlier runtime of this page still closes. */
+  __memexSidebarRuntimeClosing?: Promise<void>;
   __memexSidebarRuntimeMounted?: boolean;
   __memexSidebarRuntimeMountedVersion?: string;
   __memexSidebarRuntimeStage1?: SidebarRuntimeStage1Handoff;
@@ -122,6 +124,12 @@ export async function runSidebarRuntimeEntry(
   bootOnce: (global: MobileRuntimeGlobal) => Promise<void>,
 ): Promise<void> {
   const global = globalThis as MobileRuntimeGlobal;
+  // Back can restore a page from the back/forward cache before the runtime
+  // that closed on `pagehide` is done, because the browser froze it halfway.
+  // It still counts as mounted, but takes its UI out of the page at the end.
+  if (global.__memexSidebarRuntimeClosing) {
+    await global.__memexSidebarRuntimeClosing.catch(() => undefined);
+  }
   const requestedRuntimeVersion =
     global.__memexSidebarRuntimeConfig?.runtimeVersion;
   const shouldRestartForRuntimeVersion =
