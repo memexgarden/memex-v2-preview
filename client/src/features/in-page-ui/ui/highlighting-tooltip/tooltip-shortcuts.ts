@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { isInsideEditor } from "@/features/core/utils/editor-detection";
 import { postMobileHotkeyDiagnostic } from "@/features/core/utils/mobile-hotkey-diagnostics";
 import {
@@ -94,14 +96,13 @@ export function createTooltipShortcuts(ctx: TooltipShortcutsContext) {
     });
   };
 
-  const handleNoSelectionHighlightShortcut = async (): Promise<void> => {
+  const handleNoSelectionHighlightShortcut = (): Promise<void> | undefined => {
     const modifierKey = getShortcutPrimaryModifier(
       getSettings(),
       "createHighlight",
     );
     if (!modifierKey || !pressedModifierKeys.has(modifierKey)) {
-      await ctx.toggleTooltipSetting();
-      return;
+      return ctx.toggleTooltipSetting();
     }
 
     if (pendingNoSelectionHighlightShortcut?.modifierKey === modifierKey) {
@@ -132,6 +133,41 @@ export function createTooltipShortcuts(ctx: TooltipShortcutsContext) {
   const hasNoSelection = () =>
     !ctx.getState().pendingPdfImageSelectionId &&
     !getLiveTextSelectionRange(ctx.getOwnerWindow());
+
+  const runShortcut = (event: {
+    shortcutId: string;
+    diagnosticTraceId?: string;
+  }): Promise<void> | undefined => {
+    const { diagnosticTraceId } = event;
+    postMobileHotkeyDiagnostic({
+      stage: "tooltip-event-received",
+      runtimeId: ctx.getDiagnosticRuntimeId(),
+      traceId: diagnosticTraceId,
+      shortcutId: event.shortcutId,
+    });
+    if (ctx.deps.globalLogic.state.pageReadyForStorageOps !== true) {
+      return undefined;
+    }
+
+    switch (event.shortcutId) {
+      case "createHighlight":
+        return hasNoSelection()
+          ? handleNoSelectionHighlightShortcut()
+          : ctx.createHighlight({ diagnosticTraceId });
+      case "createAnnotation":
+        if (hasNoSelection()) {
+          handleNoSelectionAnnotationShortcut();
+          return undefined;
+        }
+        return ctx.createHighlight({ openEditor: true, diagnosticTraceId });
+      case "askAI":
+      case "askAi":
+        return ctx.askAI({ source: "shortcut" });
+      case "search":
+        return ctx.openSearchWithSelection();
+    }
+    return undefined;
+  };
 
   return {
     toggleAutoHighlightMode,
@@ -236,50 +272,18 @@ export function createTooltipShortcuts(ctx: TooltipShortcutsContext) {
         return;
       }
     },
-    handleShortcutTriggered: async (event: {
+    handleShortcutTriggered: (event: {
       shortcutId: string;
       diagnosticTraceId?: string;
-    }) => {
-      postMobileHotkeyDiagnostic({
-        stage: "tooltip-event-received",
-        runtimeId: ctx.getDiagnosticRuntimeId(),
-        traceId: event.diagnosticTraceId,
-        shortcutId: event.shortcutId,
-      });
-      if (ctx.deps.globalLogic.state.pageReadyForStorageOps !== true) {
-        return;
-      }
-
-      const { shortcutId } = event;
-
-      switch (shortcutId) {
-        case "createHighlight":
-          if (hasNoSelection()) {
-            await handleNoSelectionHighlightShortcut();
-            return;
-          }
-          await ctx.createHighlight({
-            diagnosticTraceId: event.diagnosticTraceId,
-          });
-          break;
-        case "createAnnotation":
-          if (hasNoSelection()) {
-            handleNoSelectionAnnotationShortcut();
-            return;
-          }
-          await ctx.createHighlight({
-            openEditor: true,
-            diagnosticTraceId: event.diagnosticTraceId,
-          });
-          break;
-        case "askAI":
-        case "askAi":
-          await ctx.askAI({ source: "shortcut" });
-          break;
-        case "search":
-          await ctx.openSearchWithSelection();
-          break;
-      }
-    },
+    }): Promise<void> =>
+      runBoundaryEffect(
+        Effect.tryPromise({
+          try: async () => runShortcut(event),
+          catch: (error) => error,
+        }).pipe(
+          // Each action already reported its failure, and no caller handles one.
+          Effect.ignore,
+        ),
+      ),
   };
 }
