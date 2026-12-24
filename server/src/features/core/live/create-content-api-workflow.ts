@@ -66,8 +66,10 @@ export function createContentApiWorkflow(
     recordProviderResponses: (work) =>
       Effect.tryPromise({
         try: (signal) =>
-          providerResponseTape.recordProviderResponses(provider.mode, () =>
-            runBoundaryEffect(work, { signal }),
+          providerResponseTape.recordProviderResponses(
+            provider.mode,
+            () => runBoundaryEffect(work, { signal }),
+            signal,
           ),
         catch: (error) => error,
       }),

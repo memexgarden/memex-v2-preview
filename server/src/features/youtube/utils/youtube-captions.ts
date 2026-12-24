@@ -7,6 +7,7 @@ import {
   updatePrimaryYoutubeVideoEntry,
 } from "@app/common/features/core/utils/social-media/youtube-media";
 import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
+import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   buildYoutubeNoSpeechTranscriptSegments,
@@ -43,6 +44,7 @@ export async function readYoutubeCaptions(
     ? await deps.services.youtubeTranscripts
         .fetchTranscript(params.youtubeId, normalizedLanguage)
         .catch((error) => {
+          if (error instanceof RequestCancelledError) throw error;
           // The video has no captions: an expected state, which the
           // user can resolve by generating a transcript from the audio.
           if (deps.isMissingCaptionError(error)) {

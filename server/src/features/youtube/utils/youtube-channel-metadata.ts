@@ -3,6 +3,7 @@ import type {
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { YoutubeVideoInfo } from "@app/common/features/youtube/types";
+import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   getYoutubeChannelAvatarAssetPath,
@@ -81,6 +82,7 @@ export async function resolveYoutubeChannelMetadata(
           params.youtubeId,
         );
       } catch (error) {
+        if (error instanceof RequestCancelledError) throw error;
         deps.services.logger.error(
           "Failed to fetch YouTube video metadata for channel enrichment",
           { error },
@@ -118,6 +120,7 @@ export async function resolveYoutubeChannelMetadata(
         });
       }
     } catch (error) {
+      if (error instanceof RequestCancelledError) throw error;
       deps.services.logger.error("Failed to fetch YouTube channel metadata", {
         error,
       });

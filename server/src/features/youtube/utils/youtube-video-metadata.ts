@@ -4,6 +4,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { YoutubeVideoInfo } from "@app/common/features/youtube/types";
 import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/core/utils/social-media/youtube-media";
+import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   buildYoutubeMediaEntries,
@@ -57,6 +58,7 @@ export async function readYoutubeVideoMetadata(
     try {
       return await deps.services.youtubeTranscripts.fetchVideoInfo(youtubeId);
     } catch (error) {
+      if (error instanceof RequestCancelledError) throw error;
       deps.services.logger.error(
         "Failed to fetch YouTube video metadata for save hydration",
         { error },
@@ -82,6 +84,7 @@ export async function readYoutubeVideoMetadata(
             existingChannelId!,
           );
         } catch (error) {
+          if (error instanceof RequestCancelledError) throw error;
           deps.services.logger.error(
             "Failed to fetch YouTube channel metadata",
             { error },
@@ -129,6 +132,7 @@ export async function readYoutubeVideoMetadata(
           derivedChannelId,
         );
       } catch (error) {
+        if (error instanceof RequestCancelledError) throw error;
         deps.services.logger.error("Failed to fetch YouTube channel metadata", {
           error,
         });
