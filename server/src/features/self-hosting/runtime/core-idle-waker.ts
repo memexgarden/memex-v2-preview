@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import { parseIdleSleepMinutes } from "@app/common/features/core/utils/runtime-idle-sleep";
 import { backendLogger } from "../../core/live/backend-logger";
 import { createConsoleLogger } from "../../core/live/create-console-logger";
@@ -251,26 +252,34 @@ export function startCoreIdleRestart(
 /** Each check opens its own connection, so an idle core holds none. */
 function createDueCheck(connectionString: string) {
   return (sql: string): Effect.Effect<boolean, unknown> =>
-    Effect.tryPromise({
-      try: async () => {
-        const { Client } = await import("pg");
-        const client = new Client({
-          connectionString,
-          application_name: "memex-idle-waker",
-          connectionTimeoutMillis: 10_000,
-          query_timeout: 10_000,
-        });
-        // The query that runs rejects with the same connection error.
-        client.on("error", () => undefined);
-        try {
-          await client.connect();
-          const { rows } = await client.query<Record<string, unknown>>(sql);
-          return rows[0] ? Object.values(rows[0])[0] === true : false;
-        } finally {
-          await client.end().catch(() => undefined);
-        }
-      },
-      catch: (error) => error,
+    Effect.gen(function* () {
+      const { Client } = yield* attempt(() => import("pg"));
+      return yield* Effect.acquireUseRelease(
+        attemptSync(() => {
+          const client = new Client({
+            connectionString,
+            application_name: "memex-idle-waker",
+            connectionTimeoutMillis: 10_000,
+            query_timeout: 10_000,
+          });
+          // The query that runs rejects with the same connection error.
+          client.on("error", () => undefined);
+          return client;
+        }),
+        (client) =>
+          Effect.gen(function* () {
+            yield* attempt(() => client.connect());
+            const { rows } = yield* attempt(() =>
+              client.query<Record<string, unknown>>(sql),
+            );
+            return rows[0] ? Object.values(rows[0])[0] === true : false;
+          }),
+        // A database that hangs must not hold the stop of core.
+        (client) =>
+          Effect.sync(() => {
+            void client.end().catch(() => undefined);
+          }),
+      );
     });
 }
 

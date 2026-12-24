@@ -119,17 +119,11 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     return createPerformanceRuntime({ config, storage });
   });
   const getBackupRuntime = createLazyLoader(() =>
-    Effect.runPromise(
+    runBoundaryEffect(
       Effect.all(
         [
-          Effect.tryPromise({
-            try: () => import("./backup-runtime"),
-            catch: (error) => error,
-          }),
-          Effect.tryPromise({
-            try: () => getInstanceSettingsDependencies(),
-            catch: (error) => error,
-          }),
+          attempt(() => import("./backup-runtime")),
+          attempt(() => getInstanceSettingsDependencies()),
         ],
         { concurrency: "unbounded" },
       ).pipe(

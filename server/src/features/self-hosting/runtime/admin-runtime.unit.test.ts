@@ -400,3 +400,30 @@ it.each([
     await vi.waitFor(() => expect(onStop).toHaveBeenCalledOnce());
   },
 );
+
+it.each([
+  ["PUT", "/api/admin/performance", {}, 400, "invalid_admin_request"],
+  ["PUT", "/api/admin/backups", { mode: "tape" }, 400, "admin_request_failed"],
+  ["PUT", "/api/admin/storage", undefined, 400, "admin_request_failed"],
+  [
+    "PUT",
+    "/api/admin/storage",
+    "x".repeat(17 * 1024),
+    413,
+    "admin_request_failed",
+  ],
+  ["DELETE", "/api/admin/storage", {}, 405, "method_not_allowed"],
+  ["POST", "/api/admin/unknown", {}, 405, "method_not_allowed"],
+  ["PUT", "/api/admin/memex-services", {}, 409, "admin_request_failed"],
+  ["POST", "/api/admin/restart", {}, 409, "admin_operation_failed"],
+  // These credentials cannot be removed: the call throws.
+  ["DELETE", "/api/admin/memex-services", {}, 500, "admin_features_failed"],
+])(
+  "answers %s %s with a reason when it fails",
+  async (method, pathname, body, status, error) => {
+    const { call } = await setup();
+    const response = await call(pathname, { method, body });
+    expect(await response.json()).toMatchObject({ error });
+    expect(response.status).toBe(status);
+  },
+);

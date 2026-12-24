@@ -66,11 +66,10 @@ async function receive(
       }),
       cloudFunctions: {
         invoke: () => Effect.die("Unexpected function call"),
-        callInternal: async ({ functionName, data }) => {
-          if (options.failDispatch) throw new Error("worker is down");
-          dispatched.push({ functionName, data });
-          return undefined as never;
-        },
+        callInternal: ({ functionName, data }) =>
+          options.failDispatch
+            ? Effect.fail(new Error("worker is down"))
+            : Effect.sync(() => dispatched.push({ functionName, data })),
       },
     },
     backgroundTask: { waitUntil: (task) => backgroundTasks.push(task) },

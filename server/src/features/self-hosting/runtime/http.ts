@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readRequestBody } from "../../core/utils/node-http";
 
 export class RequestBodyError extends Error {
   constructor(
@@ -55,36 +56,28 @@ export function readHeader(
   return value;
 }
 
-export async function readJsonBody(
+export const readJsonBody = Effect.fnUntraced(function* (
   request: IncomingMessage,
   maxBytes = 64 * 1024,
-): Promise<unknown> {
+): Effect.fn.Return<unknown, unknown> {
+  const tooLarge = () => new RequestBodyError("Request body is too large", 413);
   const contentLength = Number(request.headers["content-length"] ?? 0);
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw new RequestBodyError("Request body is too large", 413);
+    return yield* Effect.fail(tooLarge());
   }
 
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  for await (const chunk of request) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    bytes += buffer.byteLength;
-    if (bytes > maxBytes) {
-      throw new RequestBodyError("Request body is too large", 413);
-    }
-    chunks.push(buffer);
+  const body = yield* readRequestBody({ request, maxBytes, tooLarge });
+  if (body.byteLength === 0) {
+    return yield* Effect.fail(
+      new RequestBodyError("A JSON request body is required", 400),
+    );
   }
 
-  if (chunks.length === 0) {
-    throw new RequestBodyError("A JSON request body is required", 400);
-  }
-
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw new RequestBodyError("Request body must be valid JSON", 400);
-  }
-}
+  return yield* Effect.try({
+    try: (): unknown => JSON.parse(body.toString("utf8")),
+    catch: () => new RequestBodyError("Request body must be valid JSON", 400),
+  });
+});
 
 /**
  * Runs the work of one request. It stops, and rejects with
