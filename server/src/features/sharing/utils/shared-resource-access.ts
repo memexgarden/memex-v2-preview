@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type { SearchContentInput } from "@app/common/features/cloud-functions/services/types";
 import type {
   ExecuteSharedSearchInput,
@@ -19,11 +21,7 @@ import {
   assertSupportedSharedResource,
 } from "./shared-resource-assertions";
 import { buildSharedSearchInput } from "./shared-search-definition";
-import type {
-  SharedResourceRow,
-  SharedResourceGrantRow,
-  SharedAccessDeps,
-} from "../types";
+import type { SharedResourceRow, SharedAccessDeps } from "../types";
 
 type SharedLibraryEntryRow = {
   id: string;
@@ -31,168 +29,188 @@ type SharedLibraryEntryRow = {
   content_type: string;
 };
 
-async function loadActiveGrant(params: {
-  deps: SharedAccessDeps;
-  sharedResourceId: string;
-  granteeUserId: string;
-}): Promise<SharedResourceGrantRow | null> {
-  return runBoundaryEffect(
-    params.deps.storage.sharing.getActiveGrant({
-      sharedResourceId: params.sharedResourceId,
-      granteeUserId: params.granteeUserId,
-    }),
-  );
-}
+const attempt = <A>(run: () => A): Effect.Effect<A, unknown> =>
+  Effect.try({ try: run, catch: (error) => error });
 
-async function authorizeSharedResourceAccess(params: {
+function authorizeSharedResourceAccess(params: {
   deps: SharedAccessDeps;
   sharedResource: SharedResourceRow;
   token?: string;
   allowPublicLibraryEntryRoute?: boolean;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   const { deps, sharedResource, token } = params;
 
-  const requireActiveGrant = async (): Promise<void> => {
+  const requireActiveGrant = Effect.gen(function* () {
     if (!deps.userId) {
-      throw new Error("Authentication required for this shared search");
+      return yield* Effect.fail(
+        new Error("Authentication required for this shared search"),
+      );
     }
     if (deps.userId === sharedResource.owner_user_id) {
       return;
     }
 
-    const grant = await loadActiveGrant({
-      deps,
+    const grant = yield* deps.storage.sharing.getActiveGrant({
       sharedResourceId: sharedResource.id,
       granteeUserId: deps.userId,
     });
 
     if (!grant) {
-      throw new Error("Shared search access not granted");
+      return yield* Effect.fail(new Error("Shared search access not granted"));
+    }
+  });
+
+  // A grant that has started finishes and reports its failure.
+  const createMissingGrant = Effect.uninterruptible(
+    Effect.tryPromise({
+      try: () =>
+        createMissingPublicSharedGrantForRequester({ deps, sharedResource }),
+      catch: (error) => error,
+    }),
+  );
+
+  return Effect.gen(function* () {
+    if (sharedResource.access_mode === "granted") {
+      return yield* requireActiveGrant;
     }
 
-    return;
-  };
+    if (params.allowPublicLibraryEntryRoute) {
+      yield* createMissingGrant;
+      return;
+    }
 
-  if (sharedResource.access_mode === "granted") {
-    await requireActiveGrant();
-    return;
-  }
+    if (!token) {
+      return yield* requireActiveGrant;
+    }
 
-  if (params.allowPublicLibraryEntryRoute) {
-    await createMissingPublicSharedGrantForRequester({
-      deps,
-      sharedResource,
-    });
-    return;
-  }
+    const tokenHash = yield* readEffect(() =>
+      hashSecretToken(deps.services.crypto, token),
+    );
+    if (
+      !sharedResource.public_token_hash ||
+      tokenHash !== sharedResource.public_token_hash
+    ) {
+      return yield* Effect.fail(new Error("Invalid shared search token"));
+    }
 
-  if (!token) {
-    await requireActiveGrant();
-    return;
-  }
-
-  const tokenHash = await hashSecretToken(deps.services.crypto, token);
-  if (
-    !sharedResource.public_token_hash ||
-    tokenHash !== sharedResource.public_token_hash
-  ) {
-    throw new Error("Invalid shared search token");
-  }
-
-  await createMissingPublicSharedGrantForRequester({
-    deps,
-    sharedResource,
+    yield* createMissingGrant;
   });
 }
 
-export async function resolveSharedResourceAccess(params: {
+function findSharedResource(params: {
   input: GetSharedResourceInput;
   deps: SharedAccessDeps;
-}): Promise<{
-  sharedResource: SharedResourceRow & {
-    resource_type: SharedResourceType;
-    access_mode: SharedResourceAccessMode;
-  };
-  ownerUserId: string;
-}> {
-  let sharedResource: SharedResourceRow | null = null;
+}): Effect.Effect<SharedResourceRow | null, unknown> {
+  const { sharing } = params.deps.storage;
+  const { sharedResourceId, token, libraryEntryId } = params.input;
 
-  if (params.input.sharedResourceId) {
-    sharedResource = await runBoundaryEffect(
-      params.deps.storage.sharing.getSharedResourceById(
-        params.input.sharedResourceId,
+  if (sharedResourceId) {
+    return sharing.getSharedResourceById(sharedResourceId);
+  }
+  if (token) {
+    return readEffect(() =>
+      hashSecretToken(params.deps.services.crypto, token),
+    ).pipe(
+      Effect.flatMap((tokenHash) =>
+        sharing.getSharedResourceByPublicTokenHash(tokenHash),
       ),
     );
-  } else if (params.input.token) {
-    const tokenHash = await hashSecretToken(
-      params.deps.services.crypto,
-      params.input.token,
+  }
+  if (libraryEntryId) {
+    return readEffect(() =>
+      sharing.getPublicSharedLibraryEntryResourceByLibraryEntryId(
+        libraryEntryId,
+      ),
     );
-    sharedResource = await runBoundaryEffect(
-      params.deps.storage.sharing.getSharedResourceByPublicTokenHash(tokenHash),
-    );
-  } else if (params.input.libraryEntryId) {
-    sharedResource =
-      await params.deps.storage.sharing.getPublicSharedLibraryEntryResourceByLibraryEntryId(
-        params.input.libraryEntryId,
-      );
-  } else {
-    throw new Error(
+  }
+  return Effect.fail(
+    new Error(
       "A shared resource identifier, library entry, or token is required",
-    );
-  }
-
-  if (!sharedResource) {
-    if (params.input.token && !params.input.sharedResourceId) {
-      throw new Error("Invalid shared resource token");
-    }
-    throw new Error("Shared resource not found");
-  }
-
-  assertSupportedSharedResource(sharedResource);
-  await authorizeSharedResourceAccess({
-    deps: params.deps,
-    sharedResource,
-    token: params.input.token,
-    allowPublicLibraryEntryRoute:
-      params.input.libraryEntryId != null &&
-      params.input.sharedResourceId == null &&
-      params.input.token == null,
-  });
-
-  return {
-    sharedResource,
-    ownerUserId: sharedResource.owner_user_id,
-  };
+    ),
+  );
 }
 
-export async function resolveSharedSearchAccess(params: {
+export function resolveSharedResourceAccess(params: {
+  input: GetSharedResourceInput;
+  deps: SharedAccessDeps;
+}): Effect.Effect<
+  {
+    sharedResource: SharedResourceRow & {
+      resource_type: SharedResourceType;
+      access_mode: SharedResourceAccessMode;
+    };
+    ownerUserId: string;
+  },
+  unknown
+> {
+  const { input, deps } = params;
+  return Effect.gen(function* () {
+    const found = yield* findSharedResource(params);
+    if (!found) {
+      return yield* Effect.fail(
+        new Error(
+          input.token && !input.sharedResourceId
+            ? "Invalid shared resource token"
+            : "Shared resource not found",
+        ),
+      );
+    }
+
+    const sharedResource = yield* attempt(() => {
+      assertSupportedSharedResource(found);
+      return found;
+    });
+    yield* authorizeSharedResourceAccess({
+      deps,
+      sharedResource,
+      token: input.token,
+      allowPublicLibraryEntryRoute:
+        input.libraryEntryId != null &&
+        input.sharedResourceId == null &&
+        input.token == null,
+    });
+
+    return {
+      sharedResource,
+      ownerUserId: sharedResource.owner_user_id,
+    };
+  });
+}
+
+export function resolveSharedSearchAccess(params: {
   input: ExecuteSharedSearchInput | GetSharedSearchScopeInput;
   deps: SharedAccessDeps;
-}): Promise<{
-  sharedResource: SharedResourceRow & {
-    resource_type: "search_scope";
-    access_mode: SharedResourceAccessMode;
-    metadata: SharedSearchScopeDefinition;
-  };
-  searchInput: SearchContentInput;
-  ownerUserId: string;
-}> {
-  const { sharedResource, ownerUserId } = await resolveSharedResourceAccess({
-    input: params.input,
-    deps: params.deps,
-  });
-  assertSharedSearchResource(sharedResource);
+}): Effect.Effect<
+  {
+    sharedResource: SharedResourceRow & {
+      resource_type: "search_scope";
+      access_mode: SharedResourceAccessMode;
+      metadata: SharedSearchScopeDefinition;
+    };
+    searchInput: SearchContentInput;
+    ownerUserId: string;
+  },
+  unknown
+> {
+  return Effect.gen(function* () {
+    const { sharedResource, ownerUserId } = yield* resolveSharedResourceAccess({
+      input: params.input,
+      deps: params.deps,
+    });
 
-  return {
-    sharedResource,
-    ownerUserId,
-    searchInput: buildSharedSearchInput({
-      definition: sharedResource.metadata,
-      refinement:
-        "refinement" in params.input ? params.input.refinement : undefined,
-    }),
-  };
+    return yield* attempt(() => {
+      assertSharedSearchResource(sharedResource);
+      return {
+        sharedResource,
+        ownerUserId,
+        searchInput: buildSharedSearchInput({
+          definition: sharedResource.metadata,
+          refinement:
+            "refinement" in params.input ? params.input.refinement : undefined,
+        }),
+      };
+    });
+  });
 }
 
 export async function resolveSharedLibraryEntryAccess(params: {
@@ -209,10 +227,9 @@ export async function resolveSharedLibraryEntryAccess(params: {
   libraryEntry: SharedLibraryEntryRow;
   contentType: SharedLibraryEntryContentType;
 }> {
-  const { sharedResource, ownerUserId } = await resolveSharedResourceAccess({
-    input: params.input,
-    deps: params.deps,
-  });
+  const { sharedResource, ownerUserId } = await runBoundaryEffect(
+    resolveSharedResourceAccess({ input: params.input, deps: params.deps }),
+  );
   assertSharedLibraryEntryResource(sharedResource);
 
   const contentEntity = await runBoundaryEffect(
