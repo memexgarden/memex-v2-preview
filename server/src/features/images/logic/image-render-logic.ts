@@ -1,10 +1,18 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
 import { createHash } from "node:crypto";
 import sharp, { type Metadata, type ResizeOptions, type Sharp } from "sharp";
 import {
   ImageRenderSourceFetchError,
+  type ImageRenderSourceFetchResult,
   type ImageRenderSourceServiceInterface,
 } from "../services/types";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import { ImageRenderError } from "../types";
 
 const IMAGE_SIZE_LIMITS = { min: 1, max: 2000 } as const;
@@ -526,142 +534,89 @@ export class ImageRenderLogic extends Logic<
       deps.maxAnimatedTotalPixels ?? MAX_ANIMATED_TOTAL_PIXELS;
   }
 
+  /** The image worker takes a Promise. */
   async render(
     payload: unknown,
     options: { signal?: AbortSignal } = {},
   ): Promise<ImageRenderResult> {
-    const request = parseImageRenderRequest(payload);
-    const canNegotiateWebp = request.transform.format === undefined;
-    const autoWebp = canNegotiateWebp && acceptsWebp(request.accept);
-    const vary = canNegotiateWebp ? "Accept" : undefined;
-
-    if (request.sourceETag) {
-      const precomputedETag = computeRenditionETag({
-        sourceETag: request.sourceETag,
-        transform: request.transform,
-        autoWebp,
-      });
-      if (ifNoneMatchMatches(request.ifNoneMatch, precomputedETag)) {
-        return {
-          kind: "not-modified",
-          etag: precomputedETag,
-          vary,
-          lastModified: request.sourceLastModified,
-        };
-      }
-    }
-
-    let source;
     try {
-      source = await this.deps.source.fetchSourceImage({
-        sourceUrl: request.sourceUrl,
-        maxBytes: this.maxSourceBytes,
-        timeoutMs: this.sourceFetchTimeoutMs,
-        signal: options.signal,
-      });
+      return await runBoundaryEffect(this.renderEffect(payload), options);
     } catch (error) {
-      if (error instanceof ImageRenderSourceFetchError) {
-        throw new ImageRenderError(error.httpStatus, error.code, error.message);
-      }
-      throw error;
+      if (!(error instanceof RequestCancelledError)) throw error;
+      throw new ImageRenderError(
+        499,
+        "RequestAborted",
+        "Image render request was aborted",
+      );
     }
+  }
 
-    const effectiveSourceETag = request.sourceETag ?? source.etag ?? undefined;
-    const effectiveLastModified =
-      request.sourceLastModified ?? source.lastModified ?? undefined;
+  private renderEffect(
+    payload: unknown,
+  ): Effect.Effect<ImageRenderResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const request = yield* attemptSync(() =>
+        parseImageRenderRequest(payload),
+      );
+      const canNegotiateWebp = request.transform.format === undefined;
+      const autoWebp = canNegotiateWebp && acceptsWebp(request.accept);
+      const vary = canNegotiateWebp ? "Accept" : undefined;
 
-    if (!request.sourceETag && effectiveSourceETag) {
-      const derivedETag = computeRenditionETag({
-        sourceETag: effectiveSourceETag,
-        transform: request.transform,
-        autoWebp,
-      });
-      if (ifNoneMatchMatches(request.ifNoneMatch, derivedETag)) {
-        return {
-          kind: "not-modified",
-          etag: derivedETag,
-          vary,
-          lastModified: effectiveLastModified,
-        };
-      }
-    }
-
-    try {
-      const probeImage = sharp(source.bytes, {
-        limitInputPixels: this.maxSrcResolutionPixels,
-      });
-      const metadata = await probeImage.metadata();
-      const frameDimensions = resolveFrameDimensions(metadata);
-
-      if (
-        frameDimensions.width * frameDimensions.height >
-        this.maxSrcResolutionPixels
-      ) {
-        throw new ImageRenderError(
-          422,
-          "SourceResolutionExceeded",
-          `Source image resolution exceeds ${MAX_SRC_RESOLUTION_MEGAPIXELS} MP limit`,
-        );
-      }
-
-      const outputFormat = resolveOutputFormat({
-        requestedFormat: request.transform.format,
-        autoWebp,
-        sourceFormat: metadata.format,
-        hasAlpha: Boolean(metadata.hasAlpha),
-      });
-
-      const sourceFormat = metadata.format?.toLowerCase();
-      const pageCount = metadata.pages ?? 1;
-      const isAnimatedInput =
-        pageCount > 1 &&
-        sourceFormat !== undefined &&
-        ANIMATED_INPUT_FORMATS.has(sourceFormat);
-      const preserveAnimation =
-        isAnimatedInput && ANIMATED_OUTPUT_FORMATS.has(outputFormat);
-
-      if (preserveAnimation) {
-        const totalAnimatedPixels =
-          frameDimensions.width * frameDimensions.height * pageCount;
-        if (totalAnimatedPixels > this.maxAnimatedTotalPixels) {
-          throw new ImageRenderError(
-            422,
-            "SourceResolutionExceeded",
-            `Animated image total resolution exceeds ${MAX_ANIMATED_TOTAL_MEGAPIXELS} MP limit across frames`,
-          );
+      if (request.sourceETag) {
+        const precomputedETag = computeRenditionETag({
+          sourceETag: request.sourceETag,
+          transform: request.transform,
+          autoWebp,
+        });
+        if (ifNoneMatchMatches(request.ifNoneMatch, precomputedETag)) {
+          return {
+            kind: "not-modified",
+            etag: precomputedETag,
+            vary,
+            lastModified: request.sourceLastModified,
+          };
         }
       }
 
-      // When the output preserves animation, use raw frame dimensions
-      // and skip EXIF auto-orientation. Single-frame output uses .rotate().
-      const { width: sourceWidth, height: sourceHeight } = preserveAnimation
-        ? frameDimensions
-        : resolveOrientedDimensions(metadata);
-
-      const image = preserveAnimation
-        ? sharp(source.bytes, {
-            animated: true,
-            limitInputPixels: this.maxAnimatedTotalPixels,
-          })
-        : probeImage;
-
-      let pipeline = preserveAnimation ? image : image.rotate();
-      const resizeOptions = buildSharpResizeOptions({
-        transform: request.transform,
-        sourceWidth,
-        sourceHeight,
-      });
-      if (resizeOptions) {
-        pipeline = pipeline.resize(resizeOptions);
-      }
-
-      pipeline = applyOutputFormat(
-        pipeline,
-        outputFormat,
-        request.transform.quality,
+      const source = yield* readEffect((signal) =>
+        this.deps.source.fetchSourceImage({
+          sourceUrl: request.sourceUrl,
+          maxBytes: this.maxSourceBytes,
+          timeoutMs: this.sourceFetchTimeoutMs,
+          signal,
+        }),
+      ).pipe(
+        Effect.mapError((error) =>
+          error instanceof ImageRenderSourceFetchError
+            ? new ImageRenderError(error.httpStatus, error.code, error.message)
+            : error,
+        ),
       );
 
-      const bytes = await pipeline.toBuffer();
+      const effectiveSourceETag =
+        request.sourceETag ?? source.etag ?? undefined;
+      const effectiveLastModified =
+        request.sourceLastModified ?? source.lastModified ?? undefined;
+
+      if (!request.sourceETag && effectiveSourceETag) {
+        const derivedETag = computeRenditionETag({
+          sourceETag: effectiveSourceETag,
+          transform: request.transform,
+          autoWebp,
+        });
+        if (ifNoneMatchMatches(request.ifNoneMatch, derivedETag)) {
+          return {
+            kind: "not-modified",
+            etag: derivedETag,
+            vary,
+            lastModified: effectiveLastModified,
+          };
+        }
+      }
+
+      const { bytes, contentType } = yield* attempt(() =>
+        this.transformSource(source, request, autoWebp),
+      ).pipe(Effect.mapError(classifySharpError));
       const etag = effectiveSourceETag
         ? computeRenditionETag({
             sourceETag: effectiveSourceETag,
@@ -682,13 +637,96 @@ export class ImageRenderLogic extends Logic<
       return {
         kind: "rendered",
         bytes,
-        contentType: FORMAT_TO_CONTENT_TYPE[outputFormat],
+        contentType,
         etag,
         vary,
         lastModified: effectiveLastModified,
       };
-    } catch (error) {
-      throw classifySharpError(error);
+    });
+  }
+
+  private async transformSource(
+    source: ImageRenderSourceFetchResult,
+    request: ImageRenderRequest,
+    autoWebp: boolean,
+  ): Promise<{ bytes: Buffer; contentType: string }> {
+    const probeImage = sharp(source.bytes, {
+      limitInputPixels: this.maxSrcResolutionPixels,
+    });
+    const metadata = await probeImage.metadata();
+    const frameDimensions = resolveFrameDimensions(metadata);
+
+    if (
+      frameDimensions.width * frameDimensions.height >
+      this.maxSrcResolutionPixels
+    ) {
+      throw new ImageRenderError(
+        422,
+        "SourceResolutionExceeded",
+        `Source image resolution exceeds ${MAX_SRC_RESOLUTION_MEGAPIXELS} MP limit`,
+      );
     }
+
+    const outputFormat = resolveOutputFormat({
+      requestedFormat: request.transform.format,
+      autoWebp,
+      sourceFormat: metadata.format,
+      hasAlpha: Boolean(metadata.hasAlpha),
+    });
+
+    const sourceFormat = metadata.format?.toLowerCase();
+    const pageCount = metadata.pages ?? 1;
+    const isAnimatedInput =
+      pageCount > 1 &&
+      sourceFormat !== undefined &&
+      ANIMATED_INPUT_FORMATS.has(sourceFormat);
+    const preserveAnimation =
+      isAnimatedInput && ANIMATED_OUTPUT_FORMATS.has(outputFormat);
+
+    if (preserveAnimation) {
+      const totalAnimatedPixels =
+        frameDimensions.width * frameDimensions.height * pageCount;
+      if (totalAnimatedPixels > this.maxAnimatedTotalPixels) {
+        throw new ImageRenderError(
+          422,
+          "SourceResolutionExceeded",
+          `Animated image total resolution exceeds ${MAX_ANIMATED_TOTAL_MEGAPIXELS} MP limit across frames`,
+        );
+      }
+    }
+
+    // When the output preserves animation, use raw frame dimensions
+    // and skip EXIF auto-orientation. Single-frame output uses .rotate().
+    const { width: sourceWidth, height: sourceHeight } = preserveAnimation
+      ? frameDimensions
+      : resolveOrientedDimensions(metadata);
+
+    const image = preserveAnimation
+      ? sharp(source.bytes, {
+          animated: true,
+          limitInputPixels: this.maxAnimatedTotalPixels,
+        })
+      : probeImage;
+
+    let pipeline = preserveAnimation ? image : image.rotate();
+    const resizeOptions = buildSharpResizeOptions({
+      transform: request.transform,
+      sourceWidth,
+      sourceHeight,
+    });
+    if (resizeOptions) {
+      pipeline = pipeline.resize(resizeOptions);
+    }
+
+    pipeline = applyOutputFormat(
+      pipeline,
+      outputFormat,
+      request.transform.quality,
+    );
+
+    return {
+      bytes: await pipeline.toBuffer(),
+      contentType: FORMAT_TO_CONTENT_TYPE[outputFormat],
+    };
   }
 }
