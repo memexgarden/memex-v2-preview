@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SharingStorage } from "./sharing-storage";
 import { createScriptedDatabase } from "./test-sharing-database";
@@ -67,7 +68,9 @@ describe("visits", () => {
       await run(
         [[{ id: "visit-1" }], [{ id: "visit-1" }], [], [{ id: "visit-1" }], []],
         async (storage) => [
-          await storage.listSharedResourceVisitsForUser("guest"),
+          await runBoundaryEffect(
+            storage.listSharedResourceVisitsForUser("guest"),
+          ),
           await storage.updateSharedResourceVisitAlias({
             ...visit,
             alias: " Mine ",
@@ -109,11 +112,17 @@ describe("grants", () => {
   test("reads the active grants of one or more resources", async () => {
     expect(
       await run([[viewer], [writer], [viewer], [writer]], async (storage) => [
-        await storage.listActiveGrantsForResource("resource-1"),
-        await storage.listActiveWriterGrantsForResource("resource-1"),
-        await storage.listActiveGrantsForResources([" a ", "a", "", "b"]),
+        await runBoundaryEffect(
+          storage.listActiveGrantsForResource("resource-1"),
+        ),
+        await runBoundaryEffect(
+          storage.listActiveWriterGrantsForResource("resource-1"),
+        ),
+        await runBoundaryEffect(
+          storage.listActiveGrantsForResources([" a ", "a", "", "b"]),
+        ),
         await storage.listActiveWriterGrantsForResources([" a ", "a", "b"]),
-        await storage.listActiveGrantsForResources([" "]),
+        await runBoundaryEffect(storage.listActiveGrantsForResources([" "])),
         await storage.listActiveWriterGrantsForResources([]),
       ]),
     ).toMatchInlineSnapshot(`
@@ -217,7 +226,7 @@ describe("grants", () => {
     const grant = { sharedResourceId: "resource-1", granteeUserId: "guest" };
     expect(
       await run([viewer, null], async (storage) => [
-        await storage.getActiveGrant(grant),
+        await runBoundaryEffect(storage.getActiveGrant(grant)),
         await storage.getSharedResourceGrant(grant),
       ]),
     ).toMatchInlineSnapshot(`

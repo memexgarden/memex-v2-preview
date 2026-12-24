@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntityFilterCursor,
   NamedEntityFilterOptionsPage,
@@ -101,7 +102,7 @@ export interface SearchNamedEntityFilterOptionsParams {
 export interface SearchNamedEntityFilterOptionsLogicInterface {
   execute(
     params: SearchNamedEntityFilterOptionsParams,
-  ): Promise<NamedEntityFilterOptionsPage>;
+  ): Effect.Effect<NamedEntityFilterOptionsPage, unknown>;
 }
 
 export interface QdrantAliasPointPayload {

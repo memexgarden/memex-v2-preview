@@ -1,3 +1,4 @@
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   ListSharedNoteSourcesForContentInput,
   ListSharedNoteSourcesForContentOutput,
@@ -17,5 +18,8 @@ export async function listSharedNoteSourcesForContent(
   deps: FunctionHandlerDeps,
 ): Promise<ListSharedNoteSourcesForContentOutput> {
   const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.listSharedNoteSourcesForContent(input);
+  return runHandlerEffect(
+    sharing.listSharedNoteSourcesForContent(input),
+    deps.request,
+  );
 }

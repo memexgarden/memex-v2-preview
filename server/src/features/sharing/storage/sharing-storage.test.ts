@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SharingStorage } from "./sharing-storage";
 import { createScriptedDatabase } from "./test-sharing-database";
@@ -49,10 +50,12 @@ describe("shared resource lists", () => {
           ],
         ],
         (storage) =>
-          storage.listGrantedLibraryEntryResourcesForContent({
-            granteeUserId: "guest",
-            contentId: "content-1",
-          }),
+          runBoundaryEffect(
+            storage.listGrantedLibraryEntryResourcesForContent({
+              granteeUserId: "guest",
+              contentId: "content-1",
+            }),
+          ),
       ),
     ).toMatchInlineSnapshot(`
       {
@@ -104,10 +107,12 @@ describe("shared resource lists", () => {
           ],
         ],
         (storage) =>
-          storage.listGrantedLibraryEntryResourcesForExternalId({
-            granteeUserId: "guest",
-            externalId: "external-1",
-          }),
+          runBoundaryEffect(
+            storage.listGrantedLibraryEntryResourcesForExternalId({
+              granteeUserId: "guest",
+              externalId: "external-1",
+            }),
+          ),
       ),
     ).toMatchInlineSnapshot(`
       {
@@ -158,7 +163,9 @@ describe("shared resource lists", () => {
           ],
         ],
         (storage) =>
-          storage.listGrantedViewResources({ granteeUserId: "guest" }),
+          runBoundaryEffect(
+            storage.listGrantedViewResources({ granteeUserId: "guest" }),
+          ),
       ),
     ).toMatchInlineSnapshot(`
       {
@@ -194,15 +201,21 @@ describe("shared resource lists", () => {
   test("lists owned resources by content, external ID and view", async () => {
     expect(
       await run([[resource], null, [resource]], async (storage) => [
-        await storage.listOwnedLibraryEntryResourcesForContent({
-          ownerUserId: "owner",
-          contentId: "content-1",
-        }),
-        await storage.listOwnedLibraryEntryResourcesForExternalId({
-          ownerUserId: "owner",
-          externalId: "external-1",
-        }),
-        await storage.listOwnedViewResources({ ownerUserId: "owner" }),
+        await runBoundaryEffect(
+          storage.listOwnedLibraryEntryResourcesForContent({
+            ownerUserId: "owner",
+            contentId: "content-1",
+          }),
+        ),
+        await runBoundaryEffect(
+          storage.listOwnedLibraryEntryResourcesForExternalId({
+            ownerUserId: "owner",
+            externalId: "external-1",
+          }),
+        ),
+        await runBoundaryEffect(
+          storage.listOwnedViewResources({ ownerUserId: "owner" }),
+        ),
       ]),
     ).toMatchInlineSnapshot(`
       {
@@ -301,10 +314,18 @@ describe("shared content", () => {
           null,
         ],
         async (storage) => [
-          await storage.getShareableContentEntityById(params),
-          await storage.getShareableContentEntityById(params),
-          await storage.getShareableContentEntityById(params),
-          await storage.getShareableContentEntityById(params),
+          await runBoundaryEffect(
+            storage.getShareableContentEntityById(params),
+          ),
+          await runBoundaryEffect(
+            storage.getShareableContentEntityById(params),
+          ),
+          await runBoundaryEffect(
+            storage.getShareableContentEntityById(params),
+          ),
+          await runBoundaryEffect(
+            storage.getShareableContentEntityById(params),
+          ),
         ],
       ),
     ).toMatchInlineSnapshot(`
@@ -342,12 +363,18 @@ describe("shared content", () => {
           { id: "entry" },
         ],
         async (storage) => [
-          await storage.getContentEntityExternalId("content-1"),
-          await storage.getContentEntityExternalId("content-1"),
-          await storage.getUserLibraryEntryIdForContentId({
-            userId: "owner",
-            contentEntityId: "content-1",
-          }),
+          await runBoundaryEffect(
+            storage.getContentEntityExternalId("content-1"),
+          ),
+          await runBoundaryEffect(
+            storage.getContentEntityExternalId("content-1"),
+          ),
+          await runBoundaryEffect(
+            storage.getUserLibraryEntryIdForContentId({
+              userId: "owner",
+              contentEntityId: "content-1",
+            }),
+          ),
         ],
       ),
     ).toMatchInlineSnapshot(`
@@ -382,10 +409,10 @@ describe("shared content", () => {
           { ...annotation, user_id: null },
         ],
         async (storage) => [
-          await storage.getPublicAnnotationById("note"),
-          await storage.getPublicAnnotationById("note"),
-          await storage.getPublicAnnotationById("note"),
-          await storage.getPublicAnnotationById("note"),
+          await runBoundaryEffect(storage.getPublicAnnotationById("note")),
+          await runBoundaryEffect(storage.getPublicAnnotationById("note")),
+          await runBoundaryEffect(storage.getPublicAnnotationById("note")),
+          await runBoundaryEffect(storage.getPublicAnnotationById("note")),
         ],
       ),
     ).toMatchInlineSnapshot(`
@@ -424,12 +451,16 @@ describe("shared content", () => {
           [],
         ],
         async (storage) => [
-          await storage.getContentEntityReferenceContentIds({
-            contentEntityId: "thread",
-          }),
-          await storage.getContentEntityReferenceContentIds({
-            contentEntityId: "thread",
-          }),
+          await runBoundaryEffect(
+            storage.getContentEntityReferenceContentIds({
+              contentEntityId: "thread",
+            }),
+          ),
+          await runBoundaryEffect(
+            storage.getContentEntityReferenceContentIds({
+              contentEntityId: "thread",
+            }),
+          ),
         ],
       ),
     ).toMatchInlineSnapshot(`
@@ -494,14 +525,24 @@ describe("shared content", () => {
 test.each<[string, (storage: SharingStorage) => Promise<unknown>]>([
   [
     "granted resources",
-    (s) => s.listGrantedViewResources({ granteeUserId: "guest" }),
+    (s) =>
+      runBoundaryEffect(s.listGrantedViewResources({ granteeUserId: "guest" })),
   ],
   [
     "references",
-    (s) => s.getContentEntityReferenceContentIds({ contentEntityId: "x" }),
+    (s) =>
+      runBoundaryEffect(
+        s.getContentEntityReferenceContentIds({ contentEntityId: "x" }),
+      ),
   ],
-  ["visits", (s) => s.listSharedResourceVisitsForUser("guest")],
-  ["grants", (s) => s.listActiveGrantsForResource("resource-1")],
+  [
+    "visits",
+    (s) => runBoundaryEffect(s.listSharedResourceVisitsForUser("guest")),
+  ],
+  [
+    "grants",
+    (s) => runBoundaryEffect(s.listActiveGrantsForResource("resource-1")),
+  ],
 ])("fails when the database refuses to read the %s", async (_name, read) => {
   await expect(run([new Error("no access")], read)).rejects.toMatchObject({
     message: "no access",

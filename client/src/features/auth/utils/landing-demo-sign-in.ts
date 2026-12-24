@@ -65,7 +65,7 @@ export async function ensureLandingDemoUser(
 export async function startLandingDemoConversionOnboarding(
   context: Pick<
     AuthOperationContext,
-    "auth" | "userStorage" | "currentUser" | "events"
+    "auth" | "authSession" | "userStorage" | "currentUser" | "events"
   >,
   params: {
     expectedUserId: string;

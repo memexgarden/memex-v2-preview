@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   TablesInsert,
   TablesUpdate,
@@ -19,10 +20,12 @@ export interface SharingStorageInterface {
     row: TablesInsert<"shared_resources">,
   ): Promise<SharedResourceRow>;
   deleteSharedResource(id: string): Promise<void>;
-  getSharedResourceById(id: string): Promise<SharedResourceRow | null>;
+  getSharedResourceById(
+    id: string,
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   getSharedResourceByPublicTokenHash(
     publicTokenHash: string,
-  ): Promise<SharedResourceRow | null>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   getPublicSharedLibraryEntryResourceByLibraryEntryId(
     libraryEntryId: string,
   ): Promise<SharedResourceRow | null>;
@@ -41,30 +44,32 @@ export interface SharingStorageInterface {
   getActiveGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<SharedResourceGrantRow | null>;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
   listGrantedLibraryEntryResourcesForContent(params: {
     granteeUserId: string;
     contentId: string;
-  }): Promise<GrantedSharedResource[]>;
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
   listGrantedLibraryEntryResourcesForExternalId(params: {
     granteeUserId: string;
     externalId: string;
-  }): Promise<GrantedSharedResource[]>;
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
   listOwnedLibraryEntryResourcesForContent(params: {
     ownerUserId: string;
     contentId: string;
-  }): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
   listOwnedLibraryEntryResourcesForExternalId(params: {
     ownerUserId: string;
     externalId: string;
-  }): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
   listOwnedViewResources(params: {
     ownerUserId: string;
-  }): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
   listGrantedViewResources(params: {
     granteeUserId: string;
-  }): Promise<GrantedSharedResource[]>;
-  getContentEntityExternalId(contentId: string): Promise<string | null>;
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
+  getContentEntityExternalId(
+    contentId: string,
+  ): Effect.Effect<string | null, unknown>;
   getSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -97,46 +102,56 @@ export interface SharingStorageInterface {
     ownerUserId: string;
     resourceType?: SharedResourceType;
     includeGranted?: boolean;
-  }): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
   getShareableContentEntityById(params: {
     ownerUserId: string;
     contentEntityId: string;
-  }): Promise<{
-    id: string;
-    content_type: string;
-    external_id: string | null;
-  } | null>;
+  }): Effect.Effect<
+    {
+      id: string;
+      content_type: string;
+      external_id: string | null;
+    } | null,
+    unknown
+  >;
   getUserLibraryEntryIdForContentId(params: {
     userId: string;
     contentEntityId: string;
-  }): Promise<string | null>;
-  getPublicAnnotationById(contentEntityId: string): Promise<{
-    id: string;
-    content_type: "annotation";
-    owner_user_id: string;
-  } | null>;
+  }): Effect.Effect<string | null, unknown>;
+  getPublicAnnotationById(contentEntityId: string): Effect.Effect<
+    {
+      id: string;
+      content_type: "annotation";
+      owner_user_id: string;
+    } | null,
+    unknown
+  >;
   getOwnedPublicSharedLibraryEntryResourceByContentId(params: {
     ownerUserId: string;
     contentEntityId: string;
-  }): Promise<SharedResourceRow | null>;
+  }): Effect.Effect<SharedResourceRow | null, unknown>;
   getContentEntityReferenceContentIds(params: {
     contentEntityId: string;
-  }): Promise<string[]>;
-  listPrivateAnnotationIds(contentEntityIds: string[]): Promise<string[]>;
-  listSharedResourcesByIds(ids: string[]): Promise<SharedResourceRow[]>;
+  }): Effect.Effect<string[], unknown>;
+  listPrivateAnnotationIds(
+    contentEntityIds: string[],
+  ): Effect.Effect<string[], unknown>;
+  listSharedResourcesByIds(
+    ids: string[],
+  ): Effect.Effect<SharedResourceRow[], unknown>;
   listSharedResourceGrants(): Promise<SharedResourceGrantRow[]>;
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   listActiveWriterGrantsForResources(
     sharedResourceIds: string[],
   ): Promise<SharedResourceGrantRow[]>;
   listActiveGrantsForResources(
     sharedResourceIds: string[],
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   listActiveGrantsForResource(
     sharedResourceId: string,
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   updateOwnedPublicLibraryEntryAccessMode(params: {
     sharedResourceId: string;
     ownerUserId: string;
@@ -169,7 +184,7 @@ export interface SharingStorageInterface {
   }): Promise<void>;
   listSharedResourceVisitsForUser(
     userId: string,
-  ): Promise<SharedResourceVisitRow[]>;
+  ): Effect.Effect<SharedResourceVisitRow[], unknown>;
   deleteSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;

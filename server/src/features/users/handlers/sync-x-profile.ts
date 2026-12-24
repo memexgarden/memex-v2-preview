@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   SyncXProfileInput,
   SyncXProfileOutput,
@@ -7,10 +8,10 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 
-export async function syncXProfile(
+export function syncXProfile(
   input: SyncXProfileInput,
   deps: FunctionHandlerDeps,
-): Promise<SyncXProfileOutput> {
+): Effect.Effect<SyncXProfileOutput, unknown> {
   return deps.usersWorkflow.xProfileSetup.sync({
     input,
     userId: deps.userId,

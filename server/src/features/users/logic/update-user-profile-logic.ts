@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   UpdateUserProfileInput,
   UpdateUserProfileOutput,
@@ -95,50 +96,62 @@ export class UpdateUserProfileLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute({
+  execute({
     input,
     userId,
   }: {
     input: UpdateUserProfileInput;
     userId: string | null;
-  }): Promise<UpdateUserProfileOutput> {
-    const { storage } = this.deps;
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
+  }): Effect.Effect<UpdateUserProfileOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { storage } = this.deps;
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
+      }
 
-    const updates: Partial<UserDoc> = {};
-    if (Object.prototype.hasOwnProperty.call(input, "displayName")) {
-      updates.name = normalizeDisplayName(input.displayName);
-    }
-    if (Object.prototype.hasOwnProperty.call(input, "bio")) {
-      updates.bio = normalizeBio(input.bio);
-    }
-    if (Object.prototype.hasOwnProperty.call(input, "memexHandle")) {
-      const memexHandle = normalizeNullableString(input.memexHandle);
-      const currentProfile =
-        await storage.user.getUserWithPublicProfile(userId);
-      validateMemexHandleForProfileUpdate(memexHandle, currentProfile);
-      updates.memexHandle = memexHandle;
-    }
-    if (Object.prototype.hasOwnProperty.call(input, "socialLinks")) {
-      updates.socialLinks = normalizeSocialLinks(input.socialLinks);
-    }
+      const readProfile = Effect.tryPromise({
+        try: () => storage.user.getUserWithPublicProfile(userId),
+        catch: (error) => error,
+      });
+      const updates: Partial<UserDoc> = {};
+      if (Object.prototype.hasOwnProperty.call(input, "displayName")) {
+        updates.name = normalizeDisplayName(input.displayName);
+      }
+      if (Object.prototype.hasOwnProperty.call(input, "bio")) {
+        updates.bio = normalizeBio(input.bio);
+      }
+      if (Object.prototype.hasOwnProperty.call(input, "memexHandle")) {
+        const memexHandle = normalizeNullableString(input.memexHandle);
+        const currentProfile = yield* readProfile;
+        yield* Effect.try({
+          try: () =>
+            validateMemexHandleForProfileUpdate(memexHandle, currentProfile),
+          catch: (error) => error,
+        });
+        updates.memexHandle = memexHandle;
+      }
+      if (Object.prototype.hasOwnProperty.call(input, "socialLinks")) {
+        updates.socialLinks = normalizeSocialLinks(input.socialLinks);
+      }
 
-    await storage.user.updateUser(userId, updates);
+      yield* Effect.tryPromise({
+        try: () => storage.user.updateUser(userId, updates),
+        catch: (error) => error,
+      }).pipe(Effect.uninterruptible);
 
-    const profile = await storage.user.getUserWithPublicProfile(userId);
-    if (!profile) {
-      throw new Error("Updated user profile not found");
-    }
+      const profile = yield* readProfile;
+      if (!profile) {
+        return yield* Effect.fail(new Error("Updated user profile not found"));
+      }
 
-    return {
-      profile: {
-        name: profile.name,
-        bio: profile.bio ?? null,
-        memexHandle: profile.memexHandle ?? null,
-        socialLinks: profile.socialLinks ?? DEFAULT_USER_PROFILE_SOCIAL_LINKS,
-      },
-    };
+      return {
+        profile: {
+          name: profile.name,
+          bio: profile.bio ?? null,
+          memexHandle: profile.memexHandle ?? null,
+          socialLinks: profile.socialLinks ?? DEFAULT_USER_PROFILE_SOCIAL_LINKS,
+        },
+      };
+    });
   }
 }
