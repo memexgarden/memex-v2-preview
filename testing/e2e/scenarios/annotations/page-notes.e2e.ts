@@ -12,6 +12,7 @@ import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts"
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { NotesSidebarPageObject } from "../../page-objects/notes-sidebar-page-object.ts";
 
+const NOTE_SAVE_FUNCTION = "**/api/v1/functions/save-content-entity";
 const NOTE_DELETE_FUNCTION = "**/api/v1/functions/delete-content-entity";
 
 interface AnnotationLink {
@@ -83,6 +84,7 @@ describe("notes on a saved page", () => {
 
     await notes.openNote(note.text);
     await notes.replaceEditedText(note.text, "Bake at 250 degrees with steam");
+    const saveFinished = browser.waitForResponse(NOTE_SAVE_FUNCTION);
     await notes.saveEditedNote();
 
     await expect(notes.note("Bake at 250 degrees with steam")).toBeVisible();
@@ -91,6 +93,12 @@ describe("notes on a saved page", () => {
       .poll(async () => noteText(backend, account, note.id))
       .toContain("Bake at 250 degrees with steam");
     expect(await noteIdsOf(backend, account, page.id)).toEqual([note.id]);
+    // Until the app has the backend's answer, leaving the page asks first.
+    await saveFinished;
+    await notes.noteCard("Bake at 250 degrees with steam").hover();
+    await expect(
+      notes.noteSavedAge("Bake at 250 degrees with steam"),
+    ).toBeVisible();
     await browser.reload();
     await expect(appShell.accountMenuButton).toBeEnabled();
     await library.openCardNotes(page.title);
