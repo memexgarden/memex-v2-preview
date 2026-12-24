@@ -1,5 +1,4 @@
 import { Effect, Semaphore } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import {
   DASHBOARD_BOOT_SEARCH_STORAGE_KEY,
@@ -47,7 +46,9 @@ export class DashboardStorage {
   }
 
   /** Merges the patch into the stored cache. The patches run in the order of the calls. */
-  writeStateCachePatch(patch: DashboardStateCachePatch): Promise<void> {
+  writeStateCachePatch(
+    patch: DashboardStateCachePatch,
+  ): Effect.Effect<void, unknown> {
     const { storageArea } = this.deps;
     let writes = DashboardStorage.stateCacheWrites.get(storageArea);
     if (!writes) {
@@ -74,6 +75,6 @@ export class DashboardStorage {
         }),
       ),
     );
-    return runBoundaryEffect(writes.withPermit(write));
+    return writes.withPermit(write);
   }
 }

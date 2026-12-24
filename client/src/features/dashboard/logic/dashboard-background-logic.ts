@@ -47,7 +47,9 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
   protected async onInitialize(): Promise<void> {}
 
   persistStateCachePatch(patch: DashboardStateCachePatch): Promise<void> {
-    return this.deps.dashboardStorage.writeStateCachePatch(patch);
+    return runBoundaryEffect(
+      this.deps.dashboardStorage.writeStateCachePatch(patch),
+    );
   }
 
   persistBootSearchParams(

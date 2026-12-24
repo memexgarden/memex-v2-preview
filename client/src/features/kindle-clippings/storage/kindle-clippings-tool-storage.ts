@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
@@ -19,10 +18,10 @@ export interface KindleClippingsToolStorageInterface {
   getLastImportState(): Effect.Effect<StoredKindleClippingsImportState | null>;
   saveLastImportState(
     state: Omit<StoredKindleClippingsImportState, "id">,
-  ): Promise<void>;
-  deleteLastImportState(): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  deleteLastImportState(): Effect.Effect<void, unknown>;
   getLastManualImportStartedAt(): Effect.Effect<number | null>;
-  saveLastManualImportStartedAt(startedAt: number): Promise<void>;
+  saveLastManualImportStartedAt(startedAt: number): Effect.Effect<void>;
 }
 
 export class KindleClippingsToolStorage implements KindleClippingsToolStorageInterface {
@@ -103,30 +102,24 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
 
   saveLastImportState(
     state: Omit<StoredKindleClippingsImportState, "id">,
-  ): Promise<void> {
-    return runBoundaryEffect(
-      this.write(
-        (error) =>
-          this.deps.logger.error(
-            "Failed to save Kindle clipping import state",
-            { error },
-          ),
-        () =>
-          this.db.put(this.storeName, { ...state, id: LAST_IMPORT_STATE_ID }),
-      ),
+  ): Effect.Effect<void, unknown> {
+    return this.write(
+      (error) =>
+        this.deps.logger.error("Failed to save Kindle clipping import state", {
+          error,
+        }),
+      () => this.db.put(this.storeName, { ...state, id: LAST_IMPORT_STATE_ID }),
     );
   }
 
-  deleteLastImportState(): Promise<void> {
-    return runBoundaryEffect(
-      this.write(
-        (error) =>
-          this.deps.logger.error(
-            "Failed to delete Kindle clipping import state",
-            { error },
-          ),
-        () => this.db.delete(this.storeName, LAST_IMPORT_STATE_ID),
-      ),
+  deleteLastImportState(): Effect.Effect<void, unknown> {
+    return this.write(
+      (error) =>
+        this.deps.logger.error(
+          "Failed to delete Kindle clipping import state",
+          { error },
+        ),
+      () => this.db.delete(this.storeName, LAST_IMPORT_STATE_ID),
     );
   }
 
@@ -141,20 +134,18 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
   }
 
   /** The import itself is saved at this point, so a failure is only logged. */
-  saveLastManualImportStartedAt(startedAt: number): Promise<void> {
-    return runBoundaryEffect(
-      this.write(
-        (error) =>
-          this.deps.logger.error(
-            "Failed to save Kindle clipping manual import watermark",
-            { error },
-          ),
-        () =>
-          this.db.put(this.storeName, {
-            id: LAST_MANUAL_IMPORT_STARTED_AT_ID,
-            startedAt,
-          }),
-      ).pipe(Effect.ignore),
-    );
+  saveLastManualImportStartedAt(startedAt: number): Effect.Effect<void> {
+    return this.write(
+      (error) =>
+        this.deps.logger.error(
+          "Failed to save Kindle clipping manual import watermark",
+          { error },
+        ),
+      () =>
+        this.db.put(this.storeName, {
+          id: LAST_MANUAL_IMPORT_STARTED_AT_ID,
+          startedAt,
+        }),
+    ).pipe(Effect.ignore);
   }
 }
