@@ -1,26 +1,20 @@
 import { Effect } from "effect";
-import { getAuthSessionLockName } from "@/features/core/utils/auth-session-lock";
-
-/** A sign-in that still runs after this time is not waited for. */
-const SESSION_LOCK_TIMEOUT_MS = 10_000;
+import { requestAuthSessionLock } from "@/features/core/utils/auth-session-lock";
 
 /**
  * Keeps every auth client of the extension from writing this session, until
- * the extension reloads or the returned function runs.
+ * the extension reloads or the returned function runs. A sign-in that does
+ * not end in time is not waited for.
  */
-export function holdSession(
-  authStorageKey: string,
-): Effect.Effect<() => void, never> {
+export function holdSession(storageKey: string): Effect.Effect<() => void> {
   return Effect.callback((resume) => {
-    navigator.locks
-      .request(
-        getAuthSessionLockName(authStorageKey),
-        { signal: AbortSignal.timeout(SESSION_LOCK_TIMEOUT_MS) },
-        () =>
-          new Promise<void>((release) => {
-            resume(Effect.succeed(release));
-          }),
-      )
-      .catch(() => resume(Effect.succeed(() => undefined)));
+    requestAuthSessionLock({
+      lock: navigator.locks,
+      storageKey,
+      run: () =>
+        new Promise<void>((release) => {
+          resume(Effect.succeed(release));
+        }),
+    }).catch(() => resume(Effect.succeed(() => undefined)));
   });
 }
