@@ -14,11 +14,13 @@ test("refuses main and a dirty working tree", (t) => {
   writeFileSync(path.join(x.root, "dirty"), "x");
   assert.equal(x.run("merge").status, 1);
 });
-test("merges origin/main and keeps conflicts for the person to resolve", (t) => {
+test("merge keeps the branch when main moved without a conflict, and keeps conflicts for the person to resolve", (t) => {
   const x = setup(t);
+  const before = x.git(x.root, "rev-parse", "HEAD");
   x.commit(x.upstream, "new", "new");
   x.git(x.upstream, "push", "origin", "main");
   assert.equal(x.run("merge").status, 0);
+  assert.equal(x.git(x.root, "rev-parse", "HEAD"), before);
   x.commit(x.root, "file.txt", "feature\n");
   x.commit(x.upstream, "file.txt", "main\n");
   x.git(x.upstream, "push", "origin", "main");
