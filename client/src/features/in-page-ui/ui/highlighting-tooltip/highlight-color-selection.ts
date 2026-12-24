@@ -1,4 +1,5 @@
 import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { DEFAULT_HIGHLIGHT_COLORS } from "@app/common/features/users/types";
 import {
   getHighlightColorValue,
@@ -166,7 +167,7 @@ export function selectHighlightColor(
   ctx: ColorSelectionContext,
   colorId: number,
 ): Promise<void> {
-  return Effect.runPromise(selectHighlightColorEffect(ctx, colorId));
+  return runBoundaryEffect(selectHighlightColorEffect(ctx, colorId));
 }
 
 /** Selects the colour at the index of the colour list, for the 1 to 9 keys. */

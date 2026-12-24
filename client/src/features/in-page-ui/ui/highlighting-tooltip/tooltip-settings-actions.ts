@@ -1,4 +1,5 @@
 import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { isMemexGetStartedPage } from "@/features/core/utils/memex-url-utils";
 import { getHighlightTooltipSetting } from "../../utils/highlight-tooltip-settings";
 import { resolveCurrentContentEntity } from "./contracts";
@@ -86,7 +87,7 @@ export function toggleHighlightTooltipSetting(
     )?.config?.enabled ?? false
   );
 
-  return Effect.runPromise(
+  return runBoundaryEffect(
     saveTooltipSettingEffect(ctx, { enabled: nextEnabled }).pipe(
       Effect.map(() => {
         if (signal.aborted) {

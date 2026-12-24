@@ -1,4 +1,5 @@
 import { Cause, Effect, Exit, Fiber } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { HighlightHistoryItem } from "./floating-style-types";
@@ -240,14 +241,22 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
       executePendingDeletes();
     },
     /** Deletes the pending highlights at once, without the countdown. */
-    flushPendingDeletes: async () => {
-      // A closed Logic starts no Effect task, so the deletes have their own
-      // fiber. The task only shows their state.
-      const deleting = Effect.runFork(flushPendingDeletesEffect());
-      await ctx.executeTask("flushPendingHighlights", () =>
-        Fiber.join(deleting),
-      );
-      await Effect.runPromise(Fiber.await(deleting));
-    },
+    flushPendingDeletes: () =>
+      runBoundaryEffect(
+        Effect.gen(function* () {
+          // A closed Logic starts no Effect task, so the deletes have their own
+          // fiber. The task only shows their state.
+          const deleting = yield* Effect.forkDetach(
+            flushPendingDeletesEffect(),
+            { startImmediately: true },
+          );
+          yield* Effect.promise(() =>
+            ctx.executeTask("flushPendingHighlights", () =>
+              Fiber.join(deleting),
+            ),
+          );
+          yield* Fiber.await(deleting);
+        }),
+      ),
   };
 }
