@@ -23,6 +23,7 @@ import type {
   PageInteractionsEvent,
   SaveContentBatchForCurrentAccount,
   SaveContentForCurrentAccount,
+  SaveContentReceiptForCurrentAccount,
   SavedContentEntityWithJob,
 } from "../logic/types";
 import type { SupportedCurrentWindowTabImportPreview } from "../services/types";
@@ -100,7 +101,7 @@ function submitSave<Input extends SaveContentFunctionInput>(
 
 export function saveContentEntity(
   ctx: SaveContext,
-  params: SaveContentReceiptInput,
+  params: SaveContentReceiptForCurrentAccount,
 ): Promise<SaveContentReceiptOutput>;
 export function saveContentEntity(
   ctx: SaveContext,
@@ -112,16 +113,25 @@ export function saveContentEntity(
 ): Promise<SavedContentEntityWithJob>;
 export function saveContentEntity(
   ctx: SaveContext,
-  input: SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
+  input:
+    | SaveContentReceiptForCurrentAccount
+    | SaveContentForCurrentAccount
+    | ContentEntity,
 ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput>;
 export function saveContentEntity(
   ctx: SaveContext,
-  input: SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
+  input:
+    | SaveContentReceiptForCurrentAccount
+    | SaveContentForCurrentAccount
+    | ContentEntity,
 ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput> {
   return Effect.runPromise(
     Effect.gen(function* () {
       if (isSaveContentReceiptInput(input)) {
-        return (yield* submitSave(ctx, input)).result;
+        const { expectedUserId, ...receipt } = input;
+        return expectedUserId === undefined
+          ? (yield* submitSave(ctx, receipt)).result
+          : yield* saveContentReceiptEffect(ctx, receipt, expectedUserId);
       }
       return yield* saveContentEntityEffect(
         ctx,
@@ -154,22 +164,29 @@ export function saveContentEntityEffect(
   });
 }
 
-/** Saves for one account. After an account change it gives no receipt. */
+/**
+ * Saves for one account. After an account change it gives no receipt. A save
+ * that fails stays in the outbox of its account.
+ */
 export function saveContentReceiptEffect(
   ctx: SaveContext,
   input: SaveContentReceiptInput,
   expectedUserId: string,
 ): Effect.Effect<SaveContentReceiptOutput, unknown> {
   return Effect.gen(function* () {
-    const { result } = yield* submitSave(ctx, input, { expectedUserId });
+    const { result } = yield* submitSave(ctx, input, {
+      expectedUserId,
+      retryPayload: input,
+    });
     yield* tryAsync(() => requireCurrentUserId(ctx.deps, expectedUserId));
     return result;
   });
 }
 
 function isSaveContentReceiptInput(
-  input: SaveContentReceiptInput | SaveContentItemInput | ContentEntity,
-): input is SaveContentReceiptInput {
+  input:
+    SaveContentReceiptForCurrentAccount | SaveContentItemInput | ContentEntity,
+): input is SaveContentReceiptForCurrentAccount {
   return "data" in input && input.responseMode === "receipt";
 }
 

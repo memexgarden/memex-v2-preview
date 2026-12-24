@@ -60,6 +60,10 @@ export type SaveContentForCurrentAccount = SaveContentItemInput & {
   expectedUserId?: string;
 };
 
+export type SaveContentReceiptForCurrentAccount = SaveContentReceiptInput & {
+  expectedUserId?: string;
+};
+
 export type SaveContentBatchForCurrentAccount = SaveContentBatchInput & {
   expectedUserId?: string;
 };
@@ -302,9 +306,10 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     data: Partial<ContentEntity> & { url: string };
     html?: string;
     failureFallbackSource?: FailedUrlInboxEntry["source"];
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   saveContentEntity(
-    params: SaveContentReceiptInput,
+    params: SaveContentReceiptForCurrentAccount,
   ): Promise<SaveContentReceiptOutput>;
   saveContentEntity(
     params: SaveContentForCurrentAccount,
