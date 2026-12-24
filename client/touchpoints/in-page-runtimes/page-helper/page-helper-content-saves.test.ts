@@ -5,7 +5,7 @@ import { openPageHelper, PAGE_URL } from "./test-fixtures/page-helper-app";
 /** The page helper of a page, with the save requests that the app sends to the server. */
 async function openSavingPageHelper() {
   const page = await openPageHelper();
-  const sentTypes: string[] = [];
+  const sentTypes: (string | undefined)[] = [];
   page.app.cloud.setMockResponse(
     "save-content-entity",
     async (input: SaveContentInput | { items: SaveContentInput[] }) => {
