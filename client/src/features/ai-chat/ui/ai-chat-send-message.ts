@@ -473,7 +473,7 @@ async function executeSendMessage(
     }
     preparedReferenceContext = preparedContextResult.value;
   } catch (error) {
-    if (!isActiveStreamSession(ctx, session) || ctx.getSignal().aborted) {
+    if (!isActiveStreamSession(ctx, session) || signal.aborted) {
       disposeSession(ctx, session);
       return;
     }
