@@ -1,5 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { Effect } from "effect";
+import { Effect, type Fiber } from "effect";
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -27,11 +27,15 @@ import type {
 import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
 import {
   attempt,
-  awaitWithSignal,
+  joinWithSignal,
 } from "../utils/subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
 
 const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
+
+type RefreshParams = Parameters<
+  SubscriptionCredentialOwner["refreshConnectionIfNeeded"]
+>[0];
 
 interface SubscriptionCredentialLogicDeps {
   storage: Pick<
@@ -54,7 +58,7 @@ export class SubscriptionCredentialLogic
   private readonly active = new Set<AbortController>();
   private readonly inFlightRefreshes = new Map<
     string,
-    Promise<RefreshSubscriptionConnectionResult>
+    Fiber.Fiber<RefreshSubscriptionConnectionResult, unknown>
   >();
 
   constructor(deps: SubscriptionCredentialLogicDeps) {
@@ -82,82 +86,86 @@ export class SubscriptionCredentialLogic
    * `keepAliveAfterMs` also refreshes a credential last persisted longer ago,
    * and is re-checked after the claim so replicas adopt each other's refresh.
    */
-  async refreshConnectionIfNeeded(params: {
-    userId: string;
-    connectionId: string;
-    connectionCredential?: AiRuntimeConnectionCredential;
-    refreshLeadMs?: number;
-    keepAliveAfterMs?: number;
-    force?: boolean;
-    signal?: AbortSignal;
-  }): Promise<RefreshSubscriptionConnectionResult> {
-    this.shutdownController.signal.throwIfAborted();
-    params.signal?.throwIfAborted();
-    const leadMs = params.refreshLeadMs ?? DEFAULT_PRE_CLI_REFRESH_LEAD_MS;
-    const initial =
-      params.connectionCredential ??
-      (await this.deps.storage.getConnectionCredential(
-        params.userId,
-        params.connectionId,
-      ));
-    if (
-      initial.connection.userId !== params.userId ||
-      initial.connection.id !== params.connectionId
-    ) {
-      throw new Error("Subscription credential account mismatch");
-    }
-    if (
-      !needsSubscriptionRefresh(initial, {
-        leadMs,
-        keepAliveAfterMs: params.keepAliveAfterMs,
-        force: params.force === true,
-      })
-    ) {
-      return { credential: initial, refreshed: false };
-    }
+  refreshConnectionIfNeeded(
+    params: RefreshParams,
+  ): Promise<RefreshSubscriptionConnectionResult> {
+    return runRuntimeEffect(this.refreshIfNeeded(params));
+  }
 
-    while (true) {
-      this.shutdownController.signal.throwIfAborted();
-      params.signal?.throwIfAborted();
-      const existing = this.inFlightRefreshes.get(params.connectionId);
-      if (existing) {
-        const result = await awaitWithSignal(existing, params.signal);
-        if (
-          !params.force ||
-          result.refreshed ||
-          !needsSubscriptionRefresh(result.credential, {
-            leadMs,
-            keepAliveAfterMs: params.keepAliveAfterMs,
-            force: false,
-          })
-        ) {
-          return result;
-        }
-        continue;
+  private refreshIfNeeded(
+    params: RefreshParams,
+  ): Effect.Effect<RefreshSubscriptionConnectionResult, unknown> {
+    const { userId, connectionId, keepAliveAfterMs } = params;
+    const force = params.force === true;
+    const leadMs = params.refreshLeadMs ?? DEFAULT_PRE_CLI_REFRESH_LEAD_MS;
+    const checkActive = Effect.try({
+      try: () => {
+        this.shutdownController.signal.throwIfAborted();
+        params.signal?.throwIfAborted();
+      },
+      catch: (error) => error,
+    });
+    return Effect.gen({ self: this }, function* () {
+      yield* checkActive;
+      const initial =
+        params.connectionCredential ??
+        (yield* attempt(() =>
+          this.deps.storage.getConnectionCredential(userId, connectionId),
+        ));
+      if (
+        initial.connection.userId !== userId ||
+        initial.connection.id !== connectionId
+      ) {
+        return yield* Effect.fail(
+          new Error("Subscription credential account mismatch"),
+        );
       }
-      const flight = runRuntimeEffect(
-        runLockedSubscriptionRefresh({
-          storage: this.deps.storage,
-          files: this.deps.files,
-          refresher: this.deps.refresher,
-          shutdownSignal: this.shutdownController.signal,
-          userId: params.userId,
-          connectionId: params.connectionId,
-          leadMs,
-          keepAliveAfterMs: params.keepAliveAfterMs,
-          force: params.force === true,
-        }),
-      ).finally(() => {
-        if (this.inFlightRefreshes.get(params.connectionId) === flight) {
-          this.inFlightRefreshes.delete(params.connectionId);
+      if (
+        !needsSubscriptionRefresh(initial, { leadMs, keepAliveAfterMs, force })
+      ) {
+        return { credential: initial, refreshed: false };
+      }
+
+      while (true) {
+        yield* checkActive;
+        const existing = this.inFlightRefreshes.get(connectionId);
+        if (existing) {
+          const result = yield* joinWithSignal(existing, params.signal);
+          if (
+            !force ||
+            result.refreshed ||
+            !needsSubscriptionRefresh(result.credential, {
+              leadMs,
+              keepAliveAfterMs,
+              force: false,
+            })
+          ) {
+            return result;
+          }
+          continue;
         }
-      });
-      // Avoid unhandled rejections if the initiating caller aborts before
-      // the shared single-flight refresh settles.
-      void flight.catch(() => undefined);
-      this.inFlightRefreshes.set(params.connectionId, flight);
-      return awaitWithSignal(flight, params.signal);
-    }
+        // Detached, because the first caller can leave before the others.
+        const flight = yield* Effect.forkDetach(
+          runLockedSubscriptionRefresh({
+            storage: this.deps.storage,
+            files: this.deps.files,
+            refresher: this.deps.refresher,
+            shutdownSignal: this.shutdownController.signal,
+            userId,
+            connectionId,
+            leadMs,
+            keepAliveAfterMs,
+            force,
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => this.inFlightRefreshes.delete(connectionId)),
+            ),
+          ),
+        );
+        this.inFlightRefreshes.set(connectionId, flight);
+        return yield* joinWithSignal(flight, params.signal);
+      }
+    });
   }
 
   async acquire(params: {
