@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
+import { requireCurrentAccount } from "@/features/core/utils/require-current-account";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
@@ -10,14 +11,13 @@ import type {
   TagPickerBackgroundRemoteInterface,
   TagPickerEvent,
   TagFolder,
-  FolderMember,
+  FolderMemberType,
   SearchUserTagsParams,
   SearchUserTagsResult,
 } from "../types";
 import { DEFAULT_SPACE_BETWEEN } from "../utils/item-order";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
-import { TaskQueue } from "@/features/core/utils/tasks";
-import { sleep } from "@/features/core/utils/sleep";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import type { TagPickerPreferencesStorage } from "../storage/tag-picker-preferences-storage";
 
@@ -25,6 +25,34 @@ export interface TagPickerBackgroundState {}
 
 export interface Deps extends BackgroundModuleDeps {
   preferencesStorage: TagPickerPreferencesStorage;
+  /** The locks that all tabs of this origin share. */
+  folderLocks: LockManager;
+}
+
+type FolderStorage = Deps["storage"]["tagPicker"];
+
+/** One request of a folder change, for the account that asked for the change. */
+type FolderStep = <A>(
+  request: (storage: FolderStorage, userId: string) => Promise<A>,
+) => Effect.Effect<A, unknown>;
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+function getRootFolderId(folders: TagFolder[]): string | undefined {
+  const rootFolder =
+    folders.find(
+      (folder) =>
+        typeof folder.name === "string" && folder.name.toLowerCase() === "root",
+    ) ?? folders.find((folder) => !folder.parent_id);
+  return rootFolder?.id;
+}
+
+function getNextPosition(folder: TagFolder): number {
+  return folder.members.length > 0
+    ? Math.max(...folder.members.map((member) => member.position)) +
+        DEFAULT_SPACE_BETWEEN
+    : DEFAULT_SPACE_BETWEEN;
 }
 
 export class TagPickerBackgroundLogic extends LogicWithRPC<
@@ -37,8 +65,6 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
   constructor(deps: Deps) {
     super({ deps, initialState: {} });
   }
-
-  private storageQueue = new TaskQueue();
 
   private normalizeId = (id?: string | null): string | undefined => {
     if (!id) {
@@ -120,128 +146,120 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     return this.deps.preferencesStorage.writeRecentTagIds(params.tagIds);
   }
 
-  private async ensureRootExists() {
-    return;
-  }
-
-  private async getFolder(
-    userId: string,
-    folderId: string,
-  ): Promise<TagFolder | null> {
-    const folder = await this.deps.storage.tagPicker.getFolder(
-      userId,
-      folderId,
+  /**
+   * Runs one change of the folders of the account that asks for it. A folder
+   * stores its members as one value, so the changes of an account wait for each
+   * other, also those of its other tabs.
+   *
+   * Rule W: the change finishes after its caller closes. Its failure is
+   * reported here, so a caller only shows it.
+   */
+  private changeFolders<A>(
+    context: string,
+    change: (step: FolderStep) => Effect.Effect<A, unknown>,
+  ): Promise<A> {
+    const { services, storage, folderLocks } = this.deps;
+    return runBoundaryEffect(
+      Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const userId = yield* attempt(() => this.requireCurrentUserId());
+          yield* Effect.try({
+            try: () => assertUserCanWrite(userId),
+            catch: (error) => error,
+          });
+          const step: FolderStep = (request) =>
+            requireCurrentAccount(services.auth, userId).pipe(
+              Effect.andThen(attempt(() => request(storage.tagPicker, userId))),
+            );
+          return yield* attempt(() =>
+            folderLocks.request(`tag-folders:${userId}`, () =>
+              runBoundaryEffect(change(step)),
+            ),
+          );
+        }),
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            services.errorHandling.captureError(error, {
+              context,
+              errorClass: "red",
+            }),
+          ),
+        ),
+      ),
     );
-    return folder;
   }
 
-  async createFolder(
+  createFolder(
     name: string,
     parent_id: string,
     id?: string,
     position?: number,
   ): Promise<string> {
-    return this.storageQueue.run(async () => {
-      const userId = await this.requireCurrentUserId();
-      const tagId = this.normalizeId(id) ?? generateUUID();
-      assertUserCanWrite(userId);
-
-      const now = Date.now();
-
-      await this.deps.storage.tagPicker.createFolder(userId, {
-        id: tagId,
-        name,
-        parent_id: parent_id,
-        members: [],
-        created_at: now,
-        updated_at: now,
-      });
-
-      if (parent_id) {
-        const parent = await this.getFolder(userId, parent_id);
+    const folderId = this.normalizeId(id) ?? generateUUID();
+    return this.changeFolders("tag-picker:create-folder", (step) =>
+      Effect.gen(function* () {
+        const parent = parent_id
+          ? yield* step((folders, userId) =>
+              folders.getFolder(userId, parent_id),
+            )
+          : null;
+        const now = Date.now();
+        yield* step((folders, userId) =>
+          folders.createFolder(userId, {
+            id: folderId,
+            name,
+            parent_id,
+            members: [],
+            created_at: now,
+            updated_at: now,
+          }),
+        );
         if (parent) {
-          const nextPosition =
-            position ??
-            (parent.members.length > 0
-              ? Math.max(...parent.members.map((c) => c.position)) +
-                DEFAULT_SPACE_BETWEEN
-              : DEFAULT_SPACE_BETWEEN);
-
-          await this.deps.storage.tagPicker.addFolderMember(userId, parent_id, {
-            id: tagId,
-            type: "folder",
-            position: nextPosition,
-          });
-          await this.deps.storage.tagPicker.updateFolder(userId, parent_id, {
-            updated_at: now,
-          });
-        }
-      }
-
-      return tagId;
-    });
-  }
-
-  async renameFolder(id: string, name: string): Promise<void> {
-    return this.storageQueue.run(async () => {
-      const userId = await this.requireCurrentUserId();
-      assertUserCanWrite(userId);
-
-      const now = Date.now();
-      await this.deps.storage.tagPicker.updateFolder(userId, id, {
-        name,
-        updated_at: now,
-      });
-    });
-  }
-
-  async deleteFolder(id: string): Promise<void> {
-    return this.storageQueue.run(async () => {
-      const userId = await this.requireCurrentUserId();
-      assertUserCanWrite(userId);
-
-      const folderToDelete = await this.getFolder(userId, id);
-      if (!folderToDelete) {
-        throw new Error("Folder not found");
-      }
-
-      const parentFolder = folderToDelete.parent_id
-        ? await this.getFolder(userId, folderToDelete.parent_id)
-        : null;
-      const now = Date.now();
-
-      if (parentFolder) {
-        await this.deps.storage.tagPicker.updateFolder(
-          userId,
-          parentFolder.id,
-          {
-            members: parentFolder.members.filter((member) => member.id !== id),
-            updated_at: now,
-          },
-        );
-      }
-
-      await Promise.all(
-        folderToDelete.members
-          .filter((member) => member.type === "folder")
-          .map((member) =>
-            this.deps.storage.tagPicker.updateFolder(userId, member.id, {
-              parent_id: "",
-              updated_at: now,
+          yield* step((folders, userId) =>
+            folders.addFolderMember(userId, parent_id, {
+              id: folderId,
+              type: "folder",
+              position: position ?? getNextPosition(parent),
             }),
-          ),
-      );
+          );
+        }
+        return folderId;
+      }),
+    );
+  }
 
-      await this.deps.storage.tagPicker.deleteFolder(userId, id);
+  renameFolder(id: string, name: string): Promise<void> {
+    return this.changeFolders("tag-picker:rename-folder", (step) =>
+      step((folders, userId) =>
+        folders.updateFolder(userId, id, { name, updated_at: Date.now() }),
+      ),
+    );
+  }
 
-      if (folderToDelete.parent_id && !parentFolder) {
-        await this.deps.storage.tagPicker.deleteFolderMember(
-          userId,
-          folderToDelete.parent_id,
-          id,
+  /**
+   * The database frees the child folders in the same statement that deletes the
+   * folder. The folder leaves the lists after that: a stop leaves an ID that no
+   * view shows, never a folder that no list has.
+   */
+  deleteFolder(id: string): Promise<void> {
+    return this.changeFolders("tag-picker:delete-folder", (step) =>
+      Effect.gen(function* () {
+        const all = yield* step((folders, userId) => folders.getAll(userId));
+        const listedIn = all.filter((folder) =>
+          folder.members.some((member) => member.id === id),
         );
-      }
-    });
+        if (listedIn.length === 0 && !all.some((folder) => folder.id === id)) {
+          return yield* Effect.fail(new Error("Folder not found"));
+        }
+        yield* step((folders, userId) => folders.deleteFolder(userId, id));
+        for (const folder of listedIn) {
+          yield* step((folders, userId) =>
+            folders.deleteFolderMember(userId, folder.id, id),
+          );
+        }
+      }),
+    );
   }
 
   getTagFolders(): Promise<TagFolder[]> {
@@ -307,165 +325,123 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  private async getRootFolderId(userId: string): Promise<string> {
-    const folders = await this.deps.storage.tagPicker.getAll(userId);
-    const rootFolder =
-      folders.find(
-        (folder) =>
-          typeof folder.name === "string" &&
-          folder.name.toLowerCase() === "root",
-      ) ?? folders.find((folder) => !folder.parent_id);
-    return rootFolder?.id || "";
-  }
-
-  async reorderFolderChild(params: {
+  /**
+   * A move adds the item to the target before it leaves the source. A stop
+   * between them leaves the item in both folders, and the same move again
+   * completes it.
+   */
+  reorderFolderChild(params: {
     sourceLocationId: string | undefined;
     targetLocationId: string | undefined;
     reorderedEntity: {
       id: string;
-      type: "folder" | "tag";
+      type: FolderMemberType;
       newOrder: number;
     };
     isCopy?: boolean;
   }): Promise<void> {
-    return this.storageQueue.run(async () => {
-      const userId = await this.requireCurrentUserId();
-      assertUserCanWrite(userId);
-
-      const { sourceLocationId, targetLocationId, reorderedEntity, isCopy } =
-        params;
-
-      const normalizedSourceId = this.normalizeId(sourceLocationId);
-      const normalizedTargetId = this.normalizeId(targetLocationId);
-
-      const rootId = !normalizedTargetId
-        ? await this.getRootFolderId(userId)
-        : undefined;
-      const sourceId = normalizedSourceId ?? normalizedTargetId ?? rootId;
-      const targetId = normalizedTargetId ?? rootId;
-      const now = Date.now();
-
-      if (!sourceId || !targetId) {
-        throw new Error("Root folder not found for reorder operation");
-      }
-
-      const shouldCopy = isCopy ?? !normalizedSourceId;
-
-      const targetFolder = await this.getFolder(userId, targetId);
-      let sourceFolder: TagFolder | null = null;
-      if (!shouldCopy && sourceId !== targetId) {
-        sourceFolder = await this.getFolder(userId, sourceId);
-      }
-
-      const actualTargetFolder = targetFolder;
-
-      if (!actualTargetFolder) {
-        throw new Error(`Target folder ${targetId} not found`);
-      }
-
-      if (!shouldCopy && sourceId !== targetId) {
-        if (!sourceFolder) {
-          throw new Error(`Source folder ${sourceId} not found`);
-        }
-        const tagPicker = this.deps.storage.tagPicker;
-        await tagPicker.deleteFolderMember(
-          userId,
-          sourceId,
-          reorderedEntity.id,
-        );
-        await tagPicker.addFolderMember(userId, targetId, {
-          id: reorderedEntity.id,
-          type: reorderedEntity.type,
-          position: reorderedEntity.newOrder,
-        });
-        if (reorderedEntity.type === "folder") {
-          await tagPicker.updateFolder(userId, reorderedEntity.id, {
-            parent_id: targetId,
-            updated_at: now,
-          });
-        }
-        await Promise.all([
-          this.deps.storage.tagPicker.updateFolder(userId, sourceId, {
-            updated_at: now,
-          }),
-          this.deps.storage.tagPicker.updateFolder(userId, targetId, {
-            updated_at: now,
-          }),
-        ]);
-      } else {
-        await this.deps.storage.tagPicker.addFolderMember(userId, targetId, {
-          id: reorderedEntity.id,
-          type: reorderedEntity.type,
-          position: reorderedEntity.newOrder,
-        });
-        await this.deps.storage.tagPicker.updateFolder(userId, targetId, {
-          updated_at: now,
-        });
-
-        // 5. Update parent_id in moved document (if it's a folder and we're moving it into a different parent)
-        // This covers the isCopy case where sourceId !== targetId
-        if (reorderedEntity.type === "folder" && sourceId !== targetId) {
-          await this.deps.storage.tagPicker.updateFolder(
-            userId,
-            reorderedEntity.id,
-            {
-              parent_id: targetId,
-              updated_at: now,
-            },
+    const { id, type, newOrder } = params.reorderedEntity;
+    const askedSourceId = this.normalizeId(params.sourceLocationId);
+    const askedTargetId = this.normalizeId(params.targetLocationId);
+    return this.changeFolders("tag-picker:move-folder-member", (step) =>
+      Effect.gen(function* () {
+        const targetId =
+          askedTargetId ??
+          getRootFolderId(
+            yield* step((folders, userId) => folders.getAll(userId)),
+          );
+        const sourceId = askedSourceId ?? targetId;
+        if (!sourceId || !targetId) {
+          return yield* Effect.fail(
+            new Error("Root folder not found for reorder operation"),
           );
         }
-      }
-    });
+        const readTarget = step((folders, userId) =>
+          folders.getFolder(userId, targetId),
+        );
+        if (!(yield* readTarget)) {
+          return yield* Effect.fail(
+            new Error(`Target folder ${targetId} not found`),
+          );
+        }
+        const leavesSource =
+          !(params.isCopy ?? !askedSourceId) && sourceId !== targetId;
+        if (
+          leavesSource &&
+          !(yield* step((folders, userId) =>
+            folders.getFolder(userId, sourceId),
+          ))
+        ) {
+          return yield* Effect.fail(
+            new Error(`Source folder ${sourceId} not found`),
+          );
+        }
+
+        yield* step((folders, userId) =>
+          folders.addFolderMember(userId, targetId, {
+            id,
+            type,
+            position: newOrder,
+          }),
+        );
+        if (type === "folder" && sourceId !== targetId) {
+          yield* step((folders, userId) =>
+            folders.updateFolder(userId, id, {
+              parent_id: targetId,
+              updated_at: Date.now(),
+            }),
+          );
+        }
+        if (!leavesSource) return;
+
+        // An update of a folder that another device deleted gives no error.
+        const target = yield* readTarget;
+        if (!target?.members.some((member) => member.id === id)) {
+          return yield* Effect.fail(
+            new Error(`Target folder ${targetId} did not keep the moved item`),
+          );
+        }
+        yield* step((folders, userId) =>
+          folders.deleteFolderMember(userId, sourceId, id),
+        );
+      }),
+    );
   }
 
-  async removeFolderMember(params: {
+  removeFolderMember(params: {
     folderId: string;
     memberId: string;
   }): Promise<void> {
-    return this.storageQueue.run(async () => {
-      const userId = await this.requireCurrentUserId();
-      assertUserCanWrite(userId);
-
-      const { folderId, memberId } = params;
-      await this.deps.storage.tagPicker.deleteFolderMember(
-        userId,
-        folderId,
-        memberId,
-      );
-      await this.deps.storage.tagPicker.updateFolder(userId, folderId, {
-        updated_at: Date.now(),
-      });
-    });
+    return this.changeFolders("tag-picker:remove-folder-member", (step) =>
+      step((folders, userId) =>
+        folders.deleteFolderMember(userId, params.folderId, params.memberId),
+      ),
+    );
   }
 
-  async addViewToFolder(params: {
+  addViewToFolder(params: {
     folderId: string;
     viewId: string;
     position?: number;
   }): Promise<void> {
-    return this.storageQueue.run(async () => {
-      const userId = await this.requireCurrentUserId();
-      assertUserCanWrite(userId);
-
-      const targetFolder = await this.getFolder(userId, params.folderId);
-      if (!targetFolder) {
-        throw new Error(`Target folder ${params.folderId} not found`);
-      }
-      const position =
-        params.position ??
-        (targetFolder.members.length > 0
-          ? Math.max(...targetFolder.members.map((member) => member.position)) +
-            DEFAULT_SPACE_BETWEEN
-          : DEFAULT_SPACE_BETWEEN);
-      const now = Date.now();
-      await this.deps.storage.tagPicker.addFolderMember(
-        userId,
-        params.folderId,
-        { id: params.viewId, type: "view", position },
-      );
-      await this.deps.storage.tagPicker.updateFolder(userId, params.folderId, {
-        updated_at: now,
-      });
-    });
+    return this.changeFolders("tag-picker:add-view-to-folder", (step) =>
+      Effect.gen(function* () {
+        const target = yield* step((folders, userId) =>
+          folders.getFolder(userId, params.folderId),
+        );
+        if (!target) {
+          return yield* Effect.fail(
+            new Error(`Target folder ${params.folderId} not found`),
+          );
+        }
+        yield* step((folders, userId) =>
+          folders.addFolderMember(userId, params.folderId, {
+            id: params.viewId,
+            type: "view",
+            position: params.position ?? getNextPosition(target),
+          }),
+        );
+      }),
+    );
   }
 }

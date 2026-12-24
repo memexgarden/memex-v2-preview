@@ -293,6 +293,7 @@ export function setupCoreBackgroundModules(
           ]);
         return new TagPickerBackgroundLogic({
           ...deps,
+          folderLocks: navigator.locks,
           preferencesStorage: new TagPickerPreferencesStorage({
             storage: deps.webExtAPIs.storage.local,
           }),
