@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { AutoTaggingStorage } from "./auto-tagging-storage";
 import {
@@ -114,14 +115,18 @@ describe("AutoTaggingStorage rules", () => {
       ],
     });
     expect(
-      await storage.getEnabledRulesByIds({ userId: "u1", ruleIds: [" "] }),
+      await Effect.runPromise(
+        storage.getEnabledRulesByIds({ userId: "u1", ruleIds: [" "] }),
+      ),
     ).toEqual([]);
     expect(takeQueries()).toEqual([]);
     expect(
-      await storage.getEnabledRulesByIds({
-        userId: "u1",
-        ruleIds: [" r1 ", "r1"],
-      }),
+      await Effect.runPromise(
+        storage.getEnabledRulesByIds({
+          userId: "u1",
+          ruleIds: [" r1 ", "r1"],
+        }),
+      ),
     ).toEqual([]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
@@ -151,10 +156,12 @@ describe("AutoTaggingStorage tags", () => {
       'user_content_entity_tags | select(user_library_id, tag_id) | in(user_library_id, ["l0"])',
     ]);
     expect(
-      await storage.getTagIdsByContentEntityIds({
-        userId: "u1",
-        contentEntityIds: ids(501),
-      }),
+      await Effect.runPromise(
+        storage.getTagIdsByContentEntityIds({
+          userId: "u1",
+          contentEntityIds: ids(501),
+        }),
+      ),
     ).toEqual(new Map([["c0", new Set(["t1", "t2"])]]));
     const queries = takeQueries();
     expect(queries).toHaveLength(2);
@@ -209,10 +216,12 @@ describe("AutoTaggingStorage tags", () => {
       ]),
     );
     expect(
-      await storage.getRelevanceClassificationsByContentEntityIds({
-        ruleId: "r1",
-        contentEntityIds: ["c1"],
-      }),
+      await Effect.runPromise(
+        storage.getRelevanceClassificationsByContentEntityIds({
+          ruleId: "r1",
+          contentEntityIds: ["c1"],
+        }),
+      ),
     ).toEqual(new Map([["c1", { revision: 3, relevanceScore: 2 }]]));
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
@@ -305,29 +314,37 @@ describe("AutoTaggingStorage backfill targets", () => {
         { content_id: "c1" },
       ],
     });
-    expect(await storage.listBackfillFolderRows(["f1", "f2"])).toEqual([
+    expect(
+      await Effect.runPromise(storage.listBackfillFolderRows(["f1", "f2"])),
+    ).toEqual([
       { id: "f1", userId: "u1", members: [{ id: "t1" }] },
       { id: "f2", userId: null, members: [] },
     ]);
-    expect(await storage.getBackfillView("v1")).toEqual({
+    expect(await Effect.runPromise(storage.getBackfillView("v1"))).toEqual({
       id: "v1",
       userId: "u1",
       expression: { a: 1 },
     });
-    expect(await storage.getSharedViewResourceId("v1")).toBe("s1");
+    expect(await Effect.runPromise(storage.getSharedViewResourceId("v1"))).toBe(
+      "s1",
+    );
     expect(
-      await storage.hasActiveSharedViewGrant({
-        userId: "u2",
-        sharedResourceId: "s1",
-      }),
+      await Effect.runPromise(
+        storage.hasActiveSharedViewGrant({
+          userId: "u2",
+          sharedResourceId: "s1",
+        }),
+      ),
     ).toBe(true);
     expect(
-      await storage.listViewExpressionContentEntityIds({
-        expression: { a: 1 },
-        viewOwnerId: "u1",
-        tagUserIds: ["u1", " u2 ", "u1"],
-        universeContentEntityIds: ["c1", "c1"],
-      }),
+      await Effect.runPromise(
+        storage.listViewExpressionContentEntityIds({
+          expression: { a: 1 },
+          viewOwnerId: "u1",
+          tagUserIds: ["u1", " u2 ", "u1"],
+          universeContentEntityIds: ["c1", "c1"],
+        }),
+      ),
     ).toEqual(["c1"]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
@@ -342,13 +359,17 @@ describe("AutoTaggingStorage backfill targets", () => {
 
   it("gives null or false for a missing view, share or grant", async () => {
     const { storage } = storageWith({});
-    expect(await storage.getBackfillView("v1")).toBeNull();
-    expect(await storage.getSharedViewResourceId("v1")).toBeNull();
+    expect(await Effect.runPromise(storage.getBackfillView("v1"))).toBeNull();
     expect(
-      await storage.hasActiveSharedViewGrant({
-        userId: "u2",
-        sharedResourceId: "s1",
-      }),
+      await Effect.runPromise(storage.getSharedViewResourceId("v1")),
+    ).toBeNull();
+    expect(
+      await Effect.runPromise(
+        storage.hasActiveSharedViewGrant({
+          userId: "u2",
+          sharedResourceId: "s1",
+        }),
+      ),
     ).toBe(false);
   });
 
@@ -363,10 +384,12 @@ describe("AutoTaggingStorage backfill targets", () => {
       user_content_entity_tags: pages(2, row),
       ai_runtime_connections: pages(1, row),
     });
-    const content = await storage.listTagTargetContentEntityIds({
-      userId: "u1",
-      tagIds: ["t1"],
-    });
+    const content = await Effect.runPromise(
+      storage.listTagTargetContentEntityIds({
+        userId: "u1",
+        tagIds: ["t1"],
+      }),
+    );
     expect(content).toHaveLength(1002);
     const connections = await storage.listConnectedAiRuntimeConnections({
       userId: "u1",

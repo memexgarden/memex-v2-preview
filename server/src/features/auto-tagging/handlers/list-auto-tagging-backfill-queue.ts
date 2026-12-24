@@ -7,7 +7,6 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { readEffect } from "../../core/utils/read-effect";
 import * as backfill from "../utils/backfill";
 
 export const listAutoTaggingBackfillQueueOptions: FunctionHandlerOptions = {
@@ -19,8 +18,6 @@ export const listAutoTaggingBackfillQueue = (
   deps: FunctionHandlerDeps,
 ): Promise<ListAutoTaggingBackfillQueueOutput> =>
   runHandlerEffect(
-    readEffect((signal) =>
-      backfill.listAutoTaggingBackfillQueue(input, deps, signal),
-    ),
+    backfill.listAutoTaggingBackfillQueue(input, deps),
     deps.request,
   );

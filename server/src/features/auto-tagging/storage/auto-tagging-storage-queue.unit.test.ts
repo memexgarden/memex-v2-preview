@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { AutoTaggingStorage } from "./auto-tagging-storage";
 import {
@@ -132,12 +133,14 @@ describe("AutoTaggingStorage backfill queue", () => {
         { id: "t2", name: "Night" },
       ],
     });
-    const items = await storage.listBackfillQueue({
-      userId: "u1",
-      limit: 10,
-      offset: 20,
-      includeCompleted: false,
-    });
+    const items = await Effect.runPromise(
+      storage.listBackfillQueue({
+        userId: "u1",
+        limit: 10,
+        offset: 20,
+        includeCompleted: false,
+      }),
+    );
     expect(items).toEqual([
       {
         requestId: "q1",
@@ -176,12 +179,14 @@ describe("AutoTaggingStorage backfill queue", () => {
       queries.find((query) => query.startsWith("user_auto_tagging_rules")),
     ).not.toContain("enabled");
 
-    await storage.listBackfillQueue({
-      userId: "u1",
-      limit: 10,
-      offset: 0,
-      includeCompleted: true,
-    });
+    await Effect.runPromise(
+      storage.listBackfillQueue({
+        userId: "u1",
+        limit: 10,
+        offset: 0,
+        includeCompleted: true,
+      }),
+    );
     expect(takeQueries()[0]).not.toContain("neq");
   });
 

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 /** An input value whose fields a test reads by name. */
@@ -19,7 +20,7 @@ const nothing = async () => undefined;
 
 /** The answers of a backend that has no stored content yet. */
 const defaultResponses: Record<string, Responder> = {
-  "storage.autoTagging.getContentEntityRow": async () => null,
+  "storage.autoTagging.getContentEntityRow": () => Effect.succeed(null),
   "storage.books.findBookContentIdByAliasKeys": async () => null,
   "storage.books.upsertBookIdentityAliases": nothing,
   "storage.pageInteractions.assignContentOwnerIfUnownedOrMatching": async () =>

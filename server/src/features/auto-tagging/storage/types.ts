@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AutoTaggingConditionExpression,
   RelevanceRubric,
@@ -102,39 +103,32 @@ export type AutoTaggingContentChunkRow = {
   text: string;
 };
 
-/** A read with a `signal` stops with the caller that owns the signal. */
 export interface AutoTaggingStorageInterface {
   getContentType(contentEntityId: string): Promise<string | null>;
   getActiveRules(userId: string): Promise<AutoTagRuleRow[]>;
-  getEnabledRulesByIds(
-    params: {
-      userId: string;
-      ruleIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<AutoTagRuleRow[]>;
+  getEnabledRulesByIds(params: {
+    userId: string;
+    ruleIds: string[];
+  }): Effect.Effect<AutoTagRuleRow[], unknown>;
   getTagIdsByUserLibraryIds(
     userLibraryIds: string[],
   ): Promise<Map<string, Set<string>>>;
-  getTagIdsByContentEntityIds(
-    params: {
-      userId: string;
-      contentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<Map<string, Set<string>>>;
+  getTagIdsByContentEntityIds(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<Map<string, Set<string>>, unknown>;
   getTagClassificationRevisionsByContentEntityIds(params: {
     userId: string;
     contentEntityIds: string[];
     tagIds: string[];
   }): Promise<Map<string, Map<string, number | null>>>;
-  getRelevanceClassificationsByContentEntityIds(
-    params: {
-      ruleId: string;
-      contentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<Map<string, { revision: number; relevanceScore: number | null }>>;
+  getRelevanceClassificationsByContentEntityIds(params: {
+    ruleId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<
+    Map<string, { revision: number; relevanceScore: number | null }>,
+    unknown
+  >;
   upsertRelevanceClassifications(params: {
     userId: string;
     contentEntityId: string;
@@ -159,80 +153,55 @@ export interface AutoTaggingStorageInterface {
     batchId: string;
     candidates: AutoTaggingBackfillCandidate[];
   }): Promise<AutoTaggingBackfillQueueUpsertResult>;
-  listBackfillQueue(
-    params: {
-      userId: string;
-      limit: number;
-      offset: number;
-      includeCompleted: boolean;
-    },
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingBackfillQueueItem[]>;
+  listBackfillQueue(params: {
+    userId: string;
+    limit: number;
+    offset: number;
+    includeCompleted: boolean;
+  }): Effect.Effect<AutoTaggingBackfillQueueItem[], unknown>;
   claimBackfillRequests(params: {
     limit: number;
     staleAfterMinutes: number;
   }): Promise<AutoTaggingBackfillClaim[]>;
-  listSavedBackfillRows(
-    params: {
-      userId: string;
-      contentEntityIds?: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingBackfillRow[]>;
+  listSavedBackfillRows(params: {
+    userId: string;
+    contentEntityIds?: string[];
+  }): Effect.Effect<AutoTaggingBackfillRow[], unknown>;
   /** The subset of ids the user may read. Owning a rule grants no content. */
-  listReadableContentEntityIds(
-    params: {
-      userId: string;
-      contentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<string[]>;
-  listContentEntityBackfillRows(
-    params: {
-      userId: string;
-      contentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingBackfillRow[]>;
+  listReadableContentEntityIds(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<string[], unknown>;
+  listContentEntityBackfillRows(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<AutoTaggingBackfillRow[], unknown>;
   listBackfillFolderRows(
     folderIds: string[],
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingFolderRow[]>;
-  listTagTargetContentEntityIds(
-    params: {
-      userId: string;
-      tagIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<string[]>;
+  ): Effect.Effect<AutoTaggingFolderRow[], unknown>;
+  listTagTargetContentEntityIds(params: {
+    userId: string;
+    tagIds: string[];
+  }): Effect.Effect<string[], unknown>;
   getBackfillView(
     viewId: string,
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingViewRow | null>;
+  ): Effect.Effect<AutoTaggingViewRow | null, unknown>;
   getSharedViewResourceId(
     viewId: string,
-    signal?: AbortSignal,
-  ): Promise<string | null>;
-  hasActiveSharedViewGrant(
-    params: {
-      userId: string;
-      sharedResourceId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<boolean>;
-  listViewExpressionContentEntityIds(
-    params: {
-      expression: unknown;
-      viewOwnerId: string;
-      tagUserIds: string[];
-      universeContentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<string[]>;
+  ): Effect.Effect<string | null, unknown>;
+  hasActiveSharedViewGrant(params: {
+    userId: string;
+    sharedResourceId: string;
+  }): Effect.Effect<boolean, unknown>;
+  listViewExpressionContentEntityIds(params: {
+    expression: unknown;
+    viewOwnerId: string;
+    tagUserIds: string[];
+    universeContentEntityIds: string[];
+  }): Effect.Effect<string[], unknown>;
   listUserLibraryContentEntityIds(
     userId: string,
-    signal?: AbortSignal,
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
   listFailedAutoTaggingRows(params: {
     userId: string;
     failedSince?: string;
@@ -256,32 +225,21 @@ export interface AutoTaggingStorageInterface {
   }): Promise<string[]>;
   getContentEntityRow(
     contentEntityId: string,
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingContentEntityRow | null>;
+  ): Effect.Effect<AutoTaggingContentEntityRow | null, unknown>;
   listContentEntityRows(
     contentEntityIds: string[],
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingContentEntityRow[]>;
+  ): Effect.Effect<AutoTaggingContentEntityRow[], unknown>;
   listIndexedChunkRows(
     contentEntityIds: string[],
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingContentChunkRow[]>;
+  ): Effect.Effect<AutoTaggingContentChunkRow[], unknown>;
   listAnnotationReferenceTargetIds(
     contentEntityId: string,
-    signal?: AbortSignal,
-  ): Promise<string[]>;
-  listSelectorIds(
-    contentEntityIds: string[],
-    signal?: AbortSignal,
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
+  listSelectorIds(contentEntityIds: string[]): Effect.Effect<string[], unknown>;
   listRelationshipTargetIds(
     sourceIds: string[],
-    signal?: AbortSignal,
-  ): Promise<string[]>;
-  listPdfPageTexts(
-    contentEntityId: string,
-    signal?: AbortSignal,
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
+  listPdfPageTexts(contentEntityId: string): Effect.Effect<string[], unknown>;
   getSavedUserIdsForContentEntity(contentEntityId: string): Promise<string[]>;
   addTagsToContentEntity(params: {
     userId: string;

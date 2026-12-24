@@ -13,6 +13,7 @@ import type {
   AutoTaggingAiServiceInterface,
 } from "../types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { needsRequiredMediaEnrichment } from "../../core/utils/required-media-ready";
 import {
   buildFullMatchText,
@@ -60,17 +61,21 @@ export class AutoTaggingLogic extends Logic<
 
     const [rules, context] = await Promise.all([
       input.ruleIds
-        ? this.deps.storage.getEnabledRulesByIds({
-            userId,
-            ruleIds: input.ruleIds,
-          })
+        ? runBoundaryEffect(
+            this.deps.storage.getEnabledRulesByIds({
+              userId,
+              ruleIds: input.ruleIds,
+            }),
+          )
         : this.deps.storage.getActiveRules(userId),
-      getAutoTagContentContext({
-        storage: this.deps.storage,
-        contentBodies: this.deps.contentBodies,
-        userId,
-        contentEntityId: input.contentEntityId,
-      }),
+      runBoundaryEffect(
+        getAutoTagContentContext({
+          storage: this.deps.storage,
+          contentBodies: this.deps.contentBodies,
+          userId,
+          contentEntityId: input.contentEntityId,
+        }),
+      ),
     ]);
 
     if (rules.length === 0) {
@@ -111,10 +116,12 @@ export class AutoTaggingLogic extends Logic<
           [
             userId,
             input.ruleIds
-              ? await this.deps.storage.getEnabledRulesByIds({
-                  userId,
-                  ruleIds: input.ruleIds,
-                })
+              ? await runBoundaryEffect(
+                  this.deps.storage.getEnabledRulesByIds({
+                    userId,
+                    ruleIds: input.ruleIds,
+                  }),
+                )
               : await this.deps.storage.getActiveRules(userId),
           ] as const,
       ),
@@ -123,12 +130,14 @@ export class AutoTaggingLogic extends Logic<
     const appliedTagIdsByUserId: Record<string, string[]> = {};
     const skippedAiReasonsByUserId: Record<string, string> = {};
     for (const [userId, rules] of rulesByUserIdEntries) {
-      const context = await getAutoTagContentContext({
-        storage: this.deps.storage,
-        contentBodies: this.deps.contentBodies,
-        userId,
-        contentEntityId: input.contentEntityId,
-      });
+      const context = await runBoundaryEffect(
+        getAutoTagContentContext({
+          storage: this.deps.storage,
+          contentBodies: this.deps.contentBodies,
+          userId,
+          contentEntityId: input.contentEntityId,
+        }),
+      );
       if (!context) continue;
       const result = await this.applyRulesForUser({
         userId,

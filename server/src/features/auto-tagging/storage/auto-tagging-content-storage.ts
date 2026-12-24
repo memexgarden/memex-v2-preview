@@ -1,5 +1,6 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { withReadSignal } from "../../core/storage/backend-read-query";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import {
   toRecord,
@@ -32,454 +33,430 @@ export async function getContentType(
   return data?.type ?? null;
 }
 
-export async function listSavedBackfillRows(
+export function listSavedBackfillRows(
   db: BackendDatabaseClient,
   params: {
     userId: string;
     contentEntityIds?: string[];
   },
-  signal?: AbortSignal,
-): Promise<AutoTaggingBackfillRow[]> {
-  const contentEntityIds =
-    params.contentEntityIds == null
-      ? undefined
-      : normalizeStringIds(params.contentEntityIds);
-  if (contentEntityIds && contentEntityIds.length === 0) {
-    return [];
-  }
+): Effect.Effect<AutoTaggingBackfillRow[], unknown> {
+  return Effect.gen(function* () {
+    const contentEntityIds =
+      params.contentEntityIds == null
+        ? undefined
+        : normalizeStringIds(params.contentEntityIds);
+    if (contentEntityIds && contentEntityIds.length === 0) {
+      return [];
+    }
 
-  const rows: unknown[] = [];
-  if (!contentEntityIds) {
-    let offset = 0;
-    while (true) {
-      const { data, error } = await withReadSignal(
+    const rows: unknown[] = [];
+    if (!contentEntityIds) {
+      let offset = 0;
+      while (true) {
+        const data = yield* readPostgrestEffect((signal) =>
+          db
+            .from("user_content_entities")
+            .select(
+              "id, content_id, content_entities!inner(id, type, metadata)",
+            )
+            .eq("user_id", params.userId)
+            .order("id")
+            .range(offset, offset + BACKFILL_PAGE_SIZE - 1)
+            .abortSignal(signal),
+        );
+
+        rows.push(...(data ?? []));
+        if ((data ?? []).length < BACKFILL_PAGE_SIZE) {
+          break;
+        }
+        offset += BACKFILL_PAGE_SIZE;
+      }
+    } else {
+      for (const chunk of chunkArray(
+        contentEntityIds,
+        BACKFILL_IN_FILTER_CHUNK_SIZE,
+      )) {
+        const data = yield* readPostgrestEffect((signal) =>
+          db
+            .from("user_content_entities")
+            .select(
+              "id, content_id, content_entities!inner(id, type, metadata)",
+            )
+            .eq("user_id", params.userId)
+            .in("content_id", chunk)
+            .abortSignal(signal),
+        );
+        rows.push(...(data ?? []));
+      }
+    }
+
+    return mapSavedBackfillRows(rows);
+  });
+}
+
+/** The subset of ids the user may read. Owning a rule grants no content. */
+export function listReadableContentEntityIds(
+  db: BackendDatabaseClient,
+  params: {
+    userId: string;
+    contentEntityIds: string[];
+  },
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const readableIds: string[] = [];
+    for (const chunk of chunkArray(
+      normalizeStringIds(params.contentEntityIds),
+      BACKFILL_IN_FILTER_CHUNK_SIZE,
+    )) {
+      const data = yield* readPostgrestEffect((signal) =>
+        db
+          .rpc("memex_accessible_content_ids", {
+            p_user_id: params.userId,
+            p_content_ids: chunk,
+          })
+          .abortSignal(signal),
+      );
+      readableIds.push(...(data ?? []));
+    }
+    return readableIds;
+  });
+}
+
+export function listContentEntityBackfillRows(
+  db: BackendDatabaseClient,
+  params: {
+    userId: string;
+    contentEntityIds: string[];
+  },
+): Effect.Effect<AutoTaggingBackfillRow[], unknown> {
+  return Effect.gen(function* () {
+    const contentEntityIds = normalizeStringIds(
+      yield* listReadableContentEntityIds(db, params),
+    );
+    if (contentEntityIds.length === 0) {
+      return [];
+    }
+
+    const [contentRows, userLibraryIdsByContentId] = yield* Effect.all(
+      [
+        listContentEntityRows(db, contentEntityIds),
+        getUserLibraryIdsByContentIds(db, {
+          userId: params.userId,
+          contentEntityIds,
+        }),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const contentRowsById = new Map(
+      contentRows.map((contentRow) => [contentRow.id, contentRow]),
+    );
+    return contentEntityIds.flatMap((contentEntityId) => {
+      const contentRow = contentRowsById.get(contentEntityId);
+      if (!contentRow) {
+        return [];
+      }
+      return [
+        {
+          userLibraryId: userLibraryIdsByContentId.get(contentEntityId) ?? null,
+          contentEntityId,
+          contentType: contentRow.type,
+          contentTitle: pickContentTitle({
+            metadata: contentRow.metadata,
+            contentType: contentRow.type,
+          }),
+        },
+      ];
+    });
+  });
+}
+
+function getUserLibraryIdsByContentIds(
+  db: BackendDatabaseClient,
+  params: {
+    userId: string;
+    contentEntityIds: string[];
+  },
+): Effect.Effect<Map<string, string>, unknown> {
+  return Effect.gen(function* () {
+    const result = new Map<string, string>();
+    const contentEntityIds = normalizeStringIds(params.contentEntityIds);
+    if (contentEntityIds.length === 0) {
+      return result;
+    }
+
+    for (const chunk of chunkArray(
+      contentEntityIds,
+      BACKFILL_IN_FILTER_CHUNK_SIZE,
+    )) {
+      const data = yield* readPostgrestEffect((signal) =>
         db
           .from("user_content_entities")
-          .select("id, content_id, content_entities!inner(id, type, metadata)")
+          .select("id, content_id")
           .eq("user_id", params.userId)
-          .order("id")
-          .range(offset, offset + BACKFILL_PAGE_SIZE - 1),
-        signal,
+          .in("content_id", chunk)
+          .abortSignal(signal),
       );
 
-      if (error) {
-        throw error;
+      for (const row of data ?? []) {
+        if (typeof row.content_id === "string" && typeof row.id === "string") {
+          result.set(row.content_id, row.id);
+        }
       }
+    }
 
-      rows.push(...(data ?? []));
+    return result;
+  });
+}
+
+export function listUserLibraryContentEntityIds(
+  db: BackendDatabaseClient,
+  userId: string,
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const ids: string[] = [];
+    let offset = 0;
+    while (true) {
+      const data = yield* readPostgrestEffect((signal) =>
+        db
+          .from("user_content_entities")
+          .select("content_id")
+          .eq("user_id", userId)
+          .order("id")
+          .range(offset, offset + BACKFILL_PAGE_SIZE - 1)
+          .abortSignal(signal),
+      );
+
+      ids.push(
+        ...(data ?? [])
+          .map((row) => row.content_id)
+          .filter((id): id is string => typeof id === "string"),
+      );
       if ((data ?? []).length < BACKFILL_PAGE_SIZE) {
         break;
       }
       offset += BACKFILL_PAGE_SIZE;
     }
-  } else {
-    for (const chunk of chunkArray(
-      contentEntityIds,
-      BACKFILL_IN_FILTER_CHUNK_SIZE,
-    )) {
-      const { data, error } = await withReadSignal(
-        db
-          .from("user_content_entities")
-          .select("id, content_id, content_entities!inner(id, type, metadata)")
-          .eq("user_id", params.userId)
-          .in("content_id", chunk),
-        signal,
-      );
 
-      if (error) {
-        throw error;
-      }
-      rows.push(...(data ?? []));
-    }
-  }
-
-  return mapSavedBackfillRows(rows);
-}
-
-/** The subset of ids the user may read. Owning a rule grants no content. */
-export async function listReadableContentEntityIds(
-  db: BackendDatabaseClient,
-  params: {
-    userId: string;
-    contentEntityIds: string[];
-  },
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const readableIds: string[] = [];
-  for (const chunk of chunkArray(
-    normalizeStringIds(params.contentEntityIds),
-    BACKFILL_IN_FILTER_CHUNK_SIZE,
-  )) {
-    const { data, error } = await withReadSignal(
-      db.rpc("memex_accessible_content_ids", {
-        p_user_id: params.userId,
-        p_content_ids: chunk,
-      }),
-      signal,
-    );
-
-    if (error) {
-      throw error;
-    }
-    readableIds.push(...(data ?? []));
-  }
-  return readableIds;
-}
-
-export async function listContentEntityBackfillRows(
-  db: BackendDatabaseClient,
-  params: {
-    userId: string;
-    contentEntityIds: string[];
-  },
-  signal?: AbortSignal,
-): Promise<AutoTaggingBackfillRow[]> {
-  const contentEntityIds = normalizeStringIds(
-    await listReadableContentEntityIds(db, params, signal),
-  );
-  if (contentEntityIds.length === 0) {
-    return [];
-  }
-
-  const [contentRows, userLibraryIdsByContentId] = await Promise.all([
-    listContentEntityRows(db, contentEntityIds, signal),
-    getUserLibraryIdsByContentIds(
-      db,
-      {
-        userId: params.userId,
-        contentEntityIds,
-      },
-      signal,
-    ),
-  ]);
-  const contentRowsById = new Map(
-    contentRows.map((contentRow) => [contentRow.id, contentRow]),
-  );
-  return contentEntityIds.flatMap((contentEntityId) => {
-    const contentRow = contentRowsById.get(contentEntityId);
-    if (!contentRow) {
-      return [];
-    }
-    return [
-      {
-        userLibraryId: userLibraryIdsByContentId.get(contentEntityId) ?? null,
-        contentEntityId,
-        contentType: contentRow.type,
-        contentTitle: pickContentTitle({
-          metadata: contentRow.metadata,
-          contentType: contentRow.type,
-        }),
-      },
-    ];
+    return normalizeStringIds(ids);
   });
 }
 
-async function getUserLibraryIdsByContentIds(
+export function getContentRowsById(
   db: BackendDatabaseClient,
-  params: {
-    userId: string;
-    contentEntityIds: string[];
-  },
-  signal?: AbortSignal,
-): Promise<Map<string, string>> {
-  const result = new Map<string, string>();
-  const contentEntityIds = normalizeStringIds(params.contentEntityIds);
-  if (contentEntityIds.length === 0) {
-    return result;
-  }
-
-  for (const chunk of chunkArray(
-    contentEntityIds,
-    BACKFILL_IN_FILTER_CHUNK_SIZE,
-  )) {
-    const { data, error } = await withReadSignal(
-      db
-        .from("user_content_entities")
-        .select("id, content_id")
-        .eq("user_id", params.userId)
-        .in("content_id", chunk),
-      signal,
-    );
-
-    if (error) {
-      throw error;
+  contentEntityIds: string[],
+): Effect.Effect<Map<string, { type: string; contentTitle: string }>, unknown> {
+  return Effect.gen(function* () {
+    const rowsById = new Map<string, { type: string; contentTitle: string }>();
+    const normalizedIds = normalizeStringIds(contentEntityIds);
+    if (normalizedIds.length === 0) {
+      return rowsById;
     }
 
-    for (const row of data ?? []) {
-      if (typeof row.content_id === "string" && typeof row.id === "string") {
-        result.set(row.content_id, row.id);
+    for (const chunk of chunkArray(
+      normalizedIds,
+      BACKFILL_IN_FILTER_CHUNK_SIZE,
+    )) {
+      const data = yield* readPostgrestEffect((signal) =>
+        db
+          .from("content_entities")
+          .select("id, type, metadata")
+          .in("id", chunk)
+          .abortSignal(signal),
+      );
+
+      for (const row of data ?? []) {
+        rowsById.set(row.id, {
+          type: row.type,
+          contentTitle: pickContentTitle({
+            metadata: toRecord(row.metadata),
+            contentType: row.type,
+          }),
+        });
       }
     }
-  }
 
-  return result;
+    return rowsById;
+  });
 }
 
-export async function listUserLibraryContentEntityIds(
+export function getContentEntityRow(
   db: BackendDatabaseClient,
-  userId: string,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const ids: string[] = [];
-  let offset = 0;
-  while (true) {
-    const { data, error } = await withReadSignal(
+  contentEntityId: string,
+): Effect.Effect<AutoTaggingContentEntityRow | null, unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
       db
-        .from("user_content_entities")
-        .select("content_id")
-        .eq("user_id", userId)
-        .order("id")
-        .range(offset, offset + BACKFILL_PAGE_SIZE - 1),
-      signal,
+        .from("content_entities")
+        .select("id, type, metadata")
+        .eq("id", contentEntityId)
+        .abortSignal(signal)
+        .maybeSingle(),
     );
+    return data
+      ? {
+          id: data.id,
+          type: data.type,
+          metadata: toRecord(data.metadata),
+        }
+      : null;
+  });
+}
 
-    if (error) {
-      throw error;
+export function listContentEntityRows(
+  db: BackendDatabaseClient,
+  contentEntityIds: string[],
+): Effect.Effect<AutoTaggingContentEntityRow[], unknown> {
+  return Effect.gen(function* () {
+    const ids = normalizeStringIds(contentEntityIds);
+    if (ids.length === 0) {
+      return [];
     }
 
-    ids.push(
-      ...(data ?? [])
-        .map((row) => row.content_id)
+    const rows: AutoTaggingContentEntityRow[] = [];
+    for (const chunk of chunkArray(ids, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
+      const data = yield* readPostgrestEffect((signal) =>
+        db
+          .from("content_entities")
+          .select("id, type, metadata")
+          .in("id", chunk)
+          .abortSignal(signal),
+      );
+      rows.push(
+        ...(data ?? []).map((row) => ({
+          id: row.id,
+          type: row.type,
+          metadata: toRecord(row.metadata),
+        })),
+      );
+    }
+    return rows;
+  });
+}
+
+export function listIndexedChunkRows(
+  db: BackendDatabaseClient,
+  contentEntityIds: string[],
+): Effect.Effect<AutoTaggingContentChunkRow[], unknown> {
+  return Effect.gen(function* () {
+    const ids = normalizeStringIds(contentEntityIds);
+    if (ids.length === 0) {
+      return [];
+    }
+    const rows: AutoTaggingContentChunkRow[] = [];
+    for (const chunk of chunkArray(ids, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
+      const data = yield* readPostgrestEffect((signal) =>
+        db
+          .from("content_search_chunks")
+          .select("content_entity_id, text:chunk_text, ordinal")
+          .in("content_entity_id", chunk)
+          .not("chunk_type", "like", "%summary%")
+          .order("ordinal", { ascending: true })
+          .abortSignal(signal),
+      );
+      rows.push(
+        ...(yield* Effect.try({
+          try: () =>
+            (data ?? []).flatMap((row) =>
+              row.content_entity_id
+                ? [
+                    {
+                      contentEntityId: row.content_entity_id,
+                      text: requireSearchChunkText(row).trim(),
+                    },
+                  ]
+                : [],
+            ),
+          catch: (error) => error,
+        })),
+      );
+    }
+    return rows;
+  });
+}
+
+export function listAnnotationReferenceTargetIds(
+  db: BackendDatabaseClient,
+  contentEntityId: string,
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("content_entities_relationships")
+        .select("target_id, relationship_type")
+        .eq("source_id", contentEntityId)
+        .or("relationship_type.eq.reference,relationship_type.is.null")
+        .abortSignal(signal),
+    );
+    return normalizeStringIds(
+      (data ?? [])
+        .map((row) => row.target_id)
         .filter((id): id is string => typeof id === "string"),
     );
-    if ((data ?? []).length < BACKFILL_PAGE_SIZE) {
-      break;
-    }
-    offset += BACKFILL_PAGE_SIZE;
-  }
-
-  return normalizeStringIds(ids);
+  });
 }
 
-export async function getContentRowsById(
+export function listSelectorIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
-  signal?: AbortSignal,
-): Promise<Map<string, { type: string; contentTitle: string }>> {
-  const rowsById = new Map<string, { type: string; contentTitle: string }>();
-  const normalizedIds = normalizeStringIds(contentEntityIds);
-  if (normalizedIds.length === 0) {
-    return rowsById;
-  }
-
-  for (const chunk of chunkArray(
-    normalizedIds,
-    BACKFILL_IN_FILTER_CHUNK_SIZE,
-  )) {
-    const { data, error } = await withReadSignal(
-      db.from("content_entities").select("id, type, metadata").in("id", chunk),
-      signal,
-    );
-
-    if (error) {
-      throw error;
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const ids = normalizeStringIds(contentEntityIds);
+    if (ids.length === 0) {
+      return [];
     }
-
-    for (const row of data ?? []) {
-      rowsById.set(row.id, {
-        type: row.type,
-        contentTitle: pickContentTitle({
-          metadata: toRecord(row.metadata),
-          contentType: row.type,
-        }),
-      });
-    }
-  }
-
-  return rowsById;
-}
-
-export async function getContentEntityRow(
-  db: BackendDatabaseClient,
-  contentEntityId: string,
-  signal?: AbortSignal,
-): Promise<AutoTaggingContentEntityRow | null> {
-  const { data, error } = await withReadSignal(
-    db
-      .from("content_entities")
-      .select("id, type, metadata")
-      .eq("id", contentEntityId),
-    signal,
-  ).maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-  return data
-    ? {
-        id: data.id,
-        type: data.type,
-        metadata: toRecord(data.metadata),
-      }
-    : null;
-}
-
-export async function listContentEntityRows(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-  signal?: AbortSignal,
-): Promise<AutoTaggingContentEntityRow[]> {
-  const ids = normalizeStringIds(contentEntityIds);
-  if (ids.length === 0) {
-    return [];
-  }
-
-  const rows: AutoTaggingContentEntityRow[] = [];
-  for (const chunk of chunkArray(ids, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
-    const { data, error } = await withReadSignal(
-      db.from("content_entities").select("id, type, metadata").in("id", chunk),
-      signal,
-    );
-
-    if (error) {
-      throw error;
-    }
-    rows.push(
-      ...(data ?? []).map((row) => ({
-        id: row.id,
-        type: row.type,
-        metadata: toRecord(row.metadata),
-      })),
-    );
-  }
-  return rows;
-}
-
-export async function listIndexedChunkRows(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-  signal?: AbortSignal,
-): Promise<AutoTaggingContentChunkRow[]> {
-  const ids = normalizeStringIds(contentEntityIds);
-  if (ids.length === 0) {
-    return [];
-  }
-  const rows: AutoTaggingContentChunkRow[] = [];
-  for (const chunk of chunkArray(ids, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
-    const { data, error } = await withReadSignal(
+    const data = yield* readPostgrestEffect((signal) =>
       db
-        .from("content_search_chunks")
-        .select("content_entity_id, text:chunk_text, ordinal")
-        .in("content_entity_id", chunk)
-        .not("chunk_type", "like", "%summary%")
-        .order("ordinal", { ascending: true }),
-      signal,
+        .from("content_entities")
+        .select("id")
+        .eq("type", "selector")
+        .in("id", ids)
+        .abortSignal(signal),
     );
-
-    if (error) {
-      throw error;
-    }
-    rows.push(
-      ...(data ?? []).flatMap((row) =>
-        row.content_entity_id
-          ? [
-              {
-                contentEntityId: row.content_entity_id,
-                text: requireSearchChunkText(row).trim(),
-              },
-            ]
-          : [],
-      ),
-    );
-  }
-  return rows;
+    return (data ?? [])
+      .map((row) => row.id)
+      .filter((id): id is string => typeof id === "string");
+  });
 }
 
-export async function listAnnotationReferenceTargetIds(
-  db: BackendDatabaseClient,
-  contentEntityId: string,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const { data, error } = await withReadSignal(
-    db
-      .from("content_entities_relationships")
-      .select("target_id, relationship_type")
-      .eq("source_id", contentEntityId)
-      .or("relationship_type.eq.reference,relationship_type.is.null"),
-    signal,
-  );
-
-  if (error) {
-    throw error;
-  }
-  return normalizeStringIds(
-    (data ?? [])
-      .map((row) => row.target_id)
-      .filter((id): id is string => typeof id === "string"),
-  );
-}
-
-export async function listSelectorIds(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const ids = normalizeStringIds(contentEntityIds);
-  if (ids.length === 0) {
-    return [];
-  }
-  const { data, error } = await withReadSignal(
-    db
-      .from("content_entities")
-      .select("id")
-      .eq("type", "selector")
-      .in("id", ids),
-    signal,
-  );
-
-  if (error) {
-    throw error;
-  }
-  return (data ?? [])
-    .map((row) => row.id)
-    .filter((id): id is string => typeof id === "string");
-}
-
-export async function listRelationshipTargetIds(
+export function listRelationshipTargetIds(
   db: BackendDatabaseClient,
   sourceIds: string[],
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const ids = normalizeStringIds(sourceIds);
-  if (ids.length === 0) {
-    return [];
-  }
-  const { data, error } = await withReadSignal(
-    db
-      .from("content_entities_relationships")
-      .select("target_id")
-      .in("source_id", ids),
-    signal,
-  );
-
-  if (error) {
-    throw error;
-  }
-  return normalizeStringIds(
-    (data ?? [])
-      .map((row) => row.target_id)
-      .filter((id): id is string => typeof id === "string"),
-  );
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const ids = normalizeStringIds(sourceIds);
+    if (ids.length === 0) {
+      return [];
+    }
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("content_entities_relationships")
+        .select("target_id")
+        .in("source_id", ids)
+        .abortSignal(signal),
+    );
+    return normalizeStringIds(
+      (data ?? [])
+        .map((row) => row.target_id)
+        .filter((id): id is string => typeof id === "string"),
+    );
+  });
 }
 
-export async function listPdfPageTexts(
+export function listPdfPageTexts(
   db: BackendDatabaseClient,
   contentEntityId: string,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const { data, error } = await withReadSignal(
-    db
-      .from("pdf_document_pages")
-      .select("text, page_number")
-      .eq("content_entity_id", contentEntityId)
-      .order("page_number", { ascending: true }),
-    signal,
-  );
-
-  if (error) {
-    throw error;
-  }
-  return (data ?? []).map((row) => row.text?.trim() ?? "");
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("pdf_document_pages")
+        .select("text, page_number")
+        .eq("content_entity_id", contentEntityId)
+        .order("page_number", { ascending: true })
+        .abortSignal(signal),
+    );
+    return (data ?? []).map((row) => row.text?.trim() ?? "");
+  });
 }
 
 export async function getSavedUserIdsForContentEntity(

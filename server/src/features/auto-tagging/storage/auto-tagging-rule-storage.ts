@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { withReadSignal } from "../../core/storage/backend-read-query";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   type RelevanceRubric,
   isAutoTaggingConditionExpression,
@@ -11,6 +13,17 @@ import {
   normalizeStringIds,
 } from "../utils/auto-tagging-storage-helpers";
 import type { AutoTagRuleRow } from "./types";
+
+type StoredRuleRow = {
+  id: string;
+  user_id: string;
+  tag_id: string | null;
+  add_tag_ids: string[] | null;
+  text_queries: string[] | null;
+  ai_prompt: string | null;
+  content_types: string[] | null;
+  condition_expression: unknown;
+};
 
 export async function getActiveRules(
   db: BackendDatabaseClient,
@@ -28,106 +41,115 @@ export async function getActiveRules(
     throw error;
   }
 
-  return attachTagNames(db, data ?? []);
+  return runBoundaryEffect(attachTagNames(db, data ?? []));
 }
 
-export async function getRulesByIdsForUser(
+export function getRulesByIdsForUser(
   db: BackendDatabaseClient,
   params: {
     userId: string;
     ruleIds: string[];
     enabledOnly: boolean;
   },
-  signal?: AbortSignal,
-): Promise<AutoTagRuleRow[]> {
-  const ruleIds = normalizeStringIds(params.ruleIds);
-  if (ruleIds.length === 0) {
-    return [];
-  }
+): Effect.Effect<AutoTagRuleRow[], unknown> {
+  return Effect.gen(function* () {
+    const ruleIds = normalizeStringIds(params.ruleIds);
+    if (ruleIds.length === 0) {
+      return [];
+    }
 
-  let query = db
-    .from("user_auto_tagging_rules")
-    .select(
-      "id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression",
-    )
-    .eq("user_id", params.userId)
-    .in("id", ruleIds);
+    let query = db
+      .from("user_auto_tagging_rules")
+      .select(
+        "id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression",
+      )
+      .eq("user_id", params.userId)
+      .in("id", ruleIds);
 
-  if (params.enabledOnly) {
-    query = query.eq("enabled", true);
-  }
+    if (params.enabledOnly) {
+      query = query.eq("enabled", true);
+    }
 
-  const { data, error } = await withReadSignal(query, signal);
-  if (error) {
-    throw error;
-  }
+    const data = yield* readPostgrestEffect((signal) =>
+      query.abortSignal(signal),
+    );
 
-  return attachTagNames(db, data ?? [], signal);
+    return yield* attachTagNames(db, data ?? []);
+  });
 }
 
-async function attachTagNames(
+function attachTagNames(
   db: BackendDatabaseClient,
-  rules: Array<{
-    id: string;
-    user_id: string;
-    tag_id: string | null;
-    add_tag_ids: string[] | null;
-    text_queries: string[] | null;
-    ai_prompt: string | null;
-    content_types: string[] | null;
-    condition_expression: unknown;
-  }>,
-  signal?: AbortSignal,
-): Promise<AutoTagRuleRow[]> {
-  const tagIds = [
-    ...new Set(
-      rules.flatMap((row) => [
-        ...(row.tag_id ? [row.tag_id] : []),
-        ...(Array.isArray(row.add_tag_ids) ? row.add_tag_ids : []),
-      ]),
-    ),
-  ];
-  if (tagIds.length === 0) {
-    return [];
-  }
+  rules: StoredRuleRow[],
+): Effect.Effect<AutoTagRuleRow[], unknown> {
+  return Effect.gen(function* () {
+    const tagIds = [
+      ...new Set(
+        rules.flatMap((row) => [
+          ...(row.tag_id ? [row.tag_id] : []),
+          ...(Array.isArray(row.add_tag_ids) ? row.add_tag_ids : []),
+        ]),
+      ),
+    ];
+    if (tagIds.length === 0) {
+      return [];
+    }
 
-  const { data: tagRows, error: tagError } = await withReadSignal(
-    db.from("user_tags").select("id, name").in("id", tagIds),
-    signal,
-  );
+    const tagRows = yield* readPostgrestEffect((signal) =>
+      db
+        .from("user_tags")
+        .select("id, name")
+        .in("id", tagIds)
+        .abortSignal(signal),
+    );
 
-  if (tagError) {
-    throw tagError;
-  }
+    const ruleIds = rules.map((rule) => rule.id);
+    const artifactRows = yield* readPostgrestEffect((signal) =>
+      db
+        .from("view_ai_filter_artifacts")
+        .select("auto_tagging_rule_id, view_id, ai_filter_id")
+        .in("auto_tagging_rule_id", ruleIds)
+        .abortSignal(signal),
+    );
+    const viewIds = [
+      ...new Set((artifactRows ?? []).map((artifact) => artifact.view_id)),
+    ];
+    const viewRows = viewIds.length
+      ? yield* readPostgrestEffect((signal) =>
+          db
+            .from("views")
+            .select("id, revision, ai_filters")
+            .in("id", viewIds)
+            .abortSignal(signal),
+        )
+      : [];
+    return yield* Effect.try({
+      try: () =>
+        buildRuleRows({
+          rules,
+          tagRows: tagRows ?? [],
+          artifactRows: artifactRows ?? [],
+          viewRows: viewRows ?? [],
+        }),
+      catch: (error) => error,
+    });
+  });
+}
 
-  const tagNamesById = new Map(
-    (tagRows ?? []).map((row) => [row.id, row.name]),
-  );
-
-  const ruleIds = rules.map((rule) => rule.id);
-  const { data: artifactRows, error: artifactError } = await withReadSignal(
-    db
-      .from("view_ai_filter_artifacts")
-      .select("auto_tagging_rule_id, view_id, ai_filter_id")
-      .in("auto_tagging_rule_id", ruleIds),
-    signal,
-  );
-  if (artifactError) {
-    throw artifactError;
-  }
-  const viewIds = [
-    ...new Set((artifactRows ?? []).map((artifact) => artifact.view_id)),
-  ];
-  const { data: viewRows, error: viewError } = viewIds.length
-    ? await withReadSignal(
-        db.from("views").select("id, revision, ai_filters").in("id", viewIds),
-        signal,
-      )
-    : { data: [], error: null };
-  if (viewError) {
-    throw viewError;
-  }
-  const viewsById = new Map((viewRows ?? []).map((view) => [view.id, view]));
+/** Throws for a relevance rubric that is not valid. */
+function buildRuleRows(params: {
+  rules: StoredRuleRow[];
+  tagRows: Array<{ id: string; name: string }>;
+  artifactRows: Array<{
+    auto_tagging_rule_id: string;
+    view_id: string;
+    ai_filter_id: string;
+  }>;
+  viewRows: Array<{ id: string; revision: number; ai_filters: unknown }>;
+}): AutoTagRuleRow[] {
+  const { rules, tagRows, artifactRows, viewRows } = params;
+  const tagNamesById = new Map(tagRows.map((row) => [row.id, row.name]));
+  const viewsById = new Map(viewRows.map((view) => [view.id, view]));
   const relevanceByRuleId = new Map<
     string,
     {
@@ -137,7 +159,7 @@ async function attachTagNames(
       aiFilterId: string;
     }
   >();
-  for (const artifact of artifactRows ?? []) {
+  for (const artifact of artifactRows) {
     const view = viewsById.get(artifact.view_id);
     if (!view || !Array.isArray(view.ai_filters)) continue;
     const filter = view.ai_filters

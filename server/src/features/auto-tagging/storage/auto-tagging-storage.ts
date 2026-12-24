@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   AutoTaggingBackfillQueueItem,
@@ -80,18 +81,11 @@ export class AutoTaggingStorage {
     return getActiveRules(this.deps.db, userId);
   }
 
-  getEnabledRulesByIds(
-    params: {
-      userId: string;
-      ruleIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<AutoTagRuleRow[]> {
-    return getRulesByIdsForUser(
-      this.deps.db,
-      { ...params, enabledOnly: true },
-      signal,
-    );
+  getEnabledRulesByIds(params: {
+    userId: string;
+    ruleIds: string[];
+  }): Effect.Effect<AutoTagRuleRow[], unknown> {
+    return getRulesByIdsForUser(this.deps.db, { ...params, enabledOnly: true });
   }
 
   getTagIdsByUserLibraryIds(
@@ -100,14 +94,11 @@ export class AutoTaggingStorage {
     return getTagIdsByUserLibraryIds(this.deps.db, userLibraryIds);
   }
 
-  getTagIdsByContentEntityIds(
-    params: {
-      userId: string;
-      contentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<Map<string, Set<string>>> {
-    return getTagIdsByContentEntityIds(this.deps.db, params, signal);
+  getTagIdsByContentEntityIds(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<Map<string, Set<string>>, unknown> {
+    return getTagIdsByContentEntityIds(this.deps.db, params);
   }
 
   getTagClassificationRevisionsByContentEntityIds(params: {
@@ -121,18 +112,14 @@ export class AutoTaggingStorage {
     );
   }
 
-  getRelevanceClassificationsByContentEntityIds(
-    params: {
-      ruleId: string;
-      contentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<Map<string, { revision: number; relevanceScore: number | null }>> {
-    return getRelevanceClassificationsByContentEntityIds(
-      this.deps.db,
-      params,
-      signal,
-    );
+  getRelevanceClassificationsByContentEntityIds(params: {
+    ruleId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<
+    Map<string, { revision: number; relevanceScore: number | null }>,
+    unknown
+  > {
+    return getRelevanceClassificationsByContentEntityIds(this.deps.db, params);
   }
 
   upsertRelevanceClassifications(params: {
@@ -168,16 +155,13 @@ export class AutoTaggingStorage {
     return upsertBackfillQueueRows(this.deps.db, params);
   }
 
-  listBackfillQueue(
-    params: {
-      userId: string;
-      limit: number;
-      offset: number;
-      includeCompleted: boolean;
-    },
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingBackfillQueueItem[]> {
-    return listBackfillQueue(this.deps.db, params, signal);
+  listBackfillQueue(params: {
+    userId: string;
+    limit: number;
+    offset: number;
+    includeCompleted: boolean;
+  }): Effect.Effect<AutoTaggingBackfillQueueItem[], unknown> {
+    return listBackfillQueue(this.deps.db, params);
   }
 
   claimBackfillRequests(params: {
@@ -187,95 +171,73 @@ export class AutoTaggingStorage {
     return claimBackfillRequests(this.deps.db, params);
   }
 
-  listSavedBackfillRows(
-    params: {
-      userId: string;
-      contentEntityIds?: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingBackfillRow[]> {
-    return listSavedBackfillRows(this.deps.db, params, signal);
+  listSavedBackfillRows(params: {
+    userId: string;
+    contentEntityIds?: string[];
+  }): Effect.Effect<AutoTaggingBackfillRow[], unknown> {
+    return listSavedBackfillRows(this.deps.db, params);
   }
 
   /** The subset of ids the user may read. Owning a rule grants no content. */
-  listReadableContentEntityIds(
-    params: {
-      userId: string;
-      contentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    return listReadableContentEntityIds(this.deps.db, params, signal);
+  listReadableContentEntityIds(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<string[], unknown> {
+    return listReadableContentEntityIds(this.deps.db, params);
   }
 
-  listContentEntityBackfillRows(
-    params: {
-      userId: string;
-      contentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingBackfillRow[]> {
-    return listContentEntityBackfillRows(this.deps.db, params, signal);
+  listContentEntityBackfillRows(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<AutoTaggingBackfillRow[], unknown> {
+    return listContentEntityBackfillRows(this.deps.db, params);
   }
 
   listBackfillFolderRows(
     folderIds: string[],
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingFolderRow[]> {
-    return listBackfillFolderRows(this.deps.db, folderIds, signal);
+  ): Effect.Effect<AutoTaggingFolderRow[], unknown> {
+    return listBackfillFolderRows(this.deps.db, folderIds);
   }
 
-  listTagTargetContentEntityIds(
-    params: {
-      userId: string;
-      tagIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    return listTagTargetContentEntityIds(this.deps.db, params, signal);
+  listTagTargetContentEntityIds(params: {
+    userId: string;
+    tagIds: string[];
+  }): Effect.Effect<string[], unknown> {
+    return listTagTargetContentEntityIds(this.deps.db, params);
   }
 
   getBackfillView(
     viewId: string,
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingViewRow | null> {
-    return getBackfillView(this.deps.db, viewId, signal);
+  ): Effect.Effect<AutoTaggingViewRow | null, unknown> {
+    return getBackfillView(this.deps.db, viewId);
   }
 
   getSharedViewResourceId(
     viewId: string,
-    signal?: AbortSignal,
-  ): Promise<string | null> {
-    return getSharedViewResourceId(this.deps.db, viewId, signal);
+  ): Effect.Effect<string | null, unknown> {
+    return getSharedViewResourceId(this.deps.db, viewId);
   }
 
-  hasActiveSharedViewGrant(
-    params: {
-      userId: string;
-      sharedResourceId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<boolean> {
-    return hasActiveSharedViewGrant(this.deps.db, params, signal);
+  hasActiveSharedViewGrant(params: {
+    userId: string;
+    sharedResourceId: string;
+  }): Effect.Effect<boolean, unknown> {
+    return hasActiveSharedViewGrant(this.deps.db, params);
   }
 
-  listViewExpressionContentEntityIds(
-    params: {
-      expression: unknown;
-      viewOwnerId: string;
-      tagUserIds: string[];
-      universeContentEntityIds: string[];
-    },
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    return listViewExpressionContentEntityIds(this.deps.db, params, signal);
+  listViewExpressionContentEntityIds(params: {
+    expression: unknown;
+    viewOwnerId: string;
+    tagUserIds: string[];
+    universeContentEntityIds: string[];
+  }): Effect.Effect<string[], unknown> {
+    return listViewExpressionContentEntityIds(this.deps.db, params);
   }
 
   listUserLibraryContentEntityIds(
     userId: string,
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    return listUserLibraryContentEntityIds(this.deps.db, userId, signal);
+  ): Effect.Effect<string[], unknown> {
+    return listUserLibraryContentEntityIds(this.deps.db, userId);
   }
 
   listFailedAutoTaggingRows(params: {
@@ -313,55 +275,42 @@ export class AutoTaggingStorage {
 
   getContentEntityRow(
     contentEntityId: string,
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingContentEntityRow | null> {
-    return getContentEntityRow(this.deps.db, contentEntityId, signal);
+  ): Effect.Effect<AutoTaggingContentEntityRow | null, unknown> {
+    return getContentEntityRow(this.deps.db, contentEntityId);
   }
 
   listContentEntityRows(
     contentEntityIds: string[],
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingContentEntityRow[]> {
-    return listContentEntityRows(this.deps.db, contentEntityIds, signal);
+  ): Effect.Effect<AutoTaggingContentEntityRow[], unknown> {
+    return listContentEntityRows(this.deps.db, contentEntityIds);
   }
 
   listIndexedChunkRows(
     contentEntityIds: string[],
-    signal?: AbortSignal,
-  ): Promise<AutoTaggingContentChunkRow[]> {
-    return listIndexedChunkRows(this.deps.db, contentEntityIds, signal);
+  ): Effect.Effect<AutoTaggingContentChunkRow[], unknown> {
+    return listIndexedChunkRows(this.deps.db, contentEntityIds);
   }
 
   listAnnotationReferenceTargetIds(
     contentEntityId: string,
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    return listAnnotationReferenceTargetIds(
-      this.deps.db,
-      contentEntityId,
-      signal,
-    );
+  ): Effect.Effect<string[], unknown> {
+    return listAnnotationReferenceTargetIds(this.deps.db, contentEntityId);
   }
 
   listSelectorIds(
     contentEntityIds: string[],
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    return listSelectorIds(this.deps.db, contentEntityIds, signal);
+  ): Effect.Effect<string[], unknown> {
+    return listSelectorIds(this.deps.db, contentEntityIds);
   }
 
   listRelationshipTargetIds(
     sourceIds: string[],
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    return listRelationshipTargetIds(this.deps.db, sourceIds, signal);
+  ): Effect.Effect<string[], unknown> {
+    return listRelationshipTargetIds(this.deps.db, sourceIds);
   }
 
-  listPdfPageTexts(
-    contentEntityId: string,
-    signal?: AbortSignal,
-  ): Promise<string[]> {
-    return listPdfPageTexts(this.deps.db, contentEntityId, signal);
+  listPdfPageTexts(contentEntityId: string): Effect.Effect<string[], unknown> {
+    return listPdfPageTexts(this.deps.db, contentEntityId);
   }
 
   getSavedUserIdsForContentEntity(contentEntityId: string): Promise<string[]> {

@@ -1,6 +1,7 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { needsRequiredMediaEnrichment } from "../../core/utils/required-media-ready";
 import type { AutoTaggingStorageInterface } from "../storage/types";
 import type { AutoTaggingAiEvaluation } from "../types";
@@ -137,13 +138,16 @@ export async function runAutoTaggingForContentEntity(params: {
       return { appliedTagIds: [], skippedReason: "missing-user" };
     }
 
-    const [readableContentEntityId] =
-      await storage.listReadableContentEntityIds({
+    const [readableContentEntityId] = await runBoundaryEffect(
+      storage.listReadableContentEntityIds({
         userId,
         contentEntityIds: [params.contentEntityId],
-      });
+      }),
+    );
     const entity = readableContentEntityId
-      ? await storage.getContentEntityRow(readableContentEntityId)
+      ? await runBoundaryEffect(
+          storage.getContentEntityRow(readableContentEntityId),
+        )
       : null;
     if (!entity) {
       throw new Error("Auto-tagging content could not be loaded");
