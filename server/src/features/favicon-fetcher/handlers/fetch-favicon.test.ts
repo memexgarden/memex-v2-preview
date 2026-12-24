@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 import { FaviconDiscoveryService } from "@app/common/features/favicons/services/favicon-discovery-service";
 import { FaviconStorage } from "@app/common/features/favicons/storage/favicon-storage";
@@ -67,7 +68,7 @@ async function startSite(options: {
     await backend.close();
   });
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const warn = vi.fn();
+  const logger = new MemoryLoggerService();
   const logic = new FaviconFetcherLogic({
     storage: new FaviconStorage({
       uploadObject: async (upload) => {
@@ -75,7 +76,7 @@ async function startSite(options: {
         return objects.upload(upload);
       },
     }),
-    logger: { warn } as never,
+    logger,
     discovery: new FaviconDiscoveryService({
       fetchFn: (url, init) => fetch(origin + new URL(url).pathname, init),
     }),
@@ -98,7 +99,7 @@ async function startSite(options: {
     controller,
     requested,
     allClosed,
-    warn,
+    logger,
     storedIcon: () => objects.download(asset),
   };
 }
@@ -111,7 +112,7 @@ it("closes the discovery requests when the caller leaves", async () => {
   await expect(site.result).rejects.toBeInstanceOf(RequestCancelledError);
   await site.allClosed.promise;
   expect((await site.storedIcon()).error).toMatchObject({ status: 404 });
-  expect(site.warn).not.toHaveBeenCalled();
+  expect(site.logger.entries).toEqual([]);
 });
 
 it("finishes a started save when the caller leaves", async () => {
@@ -140,5 +141,7 @@ it("reports a refused save as an error status and not as a crash", async () => {
     domain: "example.com",
     status: "error",
   });
-  expect(site.warn).toHaveBeenCalledOnce();
+  expect(site.logger.entries).toMatchObject([
+    { level: "warn", message: "Error fetching favicon" },
+  ]);
 });
