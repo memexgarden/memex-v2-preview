@@ -29,6 +29,14 @@ export async function openIsolatedDatabase() {
     options: { server: { disableFallback: true } },
   });
   await app.init();
+  // Two requests at one time would share a transaction and its role, because
+  // the database has one connection.
+  let last: Promise<unknown> = Promise.resolve();
+  const inOrder = <Result>(work: () => Promise<Result>): Promise<Result> => {
+    const result = last.then(work);
+    last = result.catch(() => {});
+    return result;
+  };
   const answer: Send = async (request) => {
     const url = new URL(request.url);
     const select = url.searchParams.get("select");
@@ -42,7 +50,7 @@ export async function openIsolatedDatabase() {
           "ai_runtime_connections!connection_id(",
         ),
       );
-    return app.fetch(new Request(url, request));
+    return inOrder(async () => app.fetch(new Request(url, request)));
   };
   /** A client of the runtime. A test can hold a request in `send`. */
   const connect = (send: Send = answer): SupabaseClient =>
@@ -51,7 +59,7 @@ export async function openIsolatedDatabase() {
       global: { fetch: (input, init) => send(new Request(input, init)) },
     });
   const query = async <Row>(sql: string, values: unknown[]): Promise<Row[]> =>
-    (await connection.driver.query<Row>(sql, values)).rows;
+    (await inOrder(() => connection.driver.query<Row>(sql, values))).rows;
   const createUser = async (): Promise<string> => {
     const userId = randomUUID();
     const email = `${userId}@example.com`;

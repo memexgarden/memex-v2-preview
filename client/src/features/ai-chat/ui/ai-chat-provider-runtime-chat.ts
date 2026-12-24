@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { extractHttpUrls } from "@/features/ai-chat/utils/extract-http-urls";
 import { extractReferencesFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
@@ -88,7 +89,7 @@ export async function runAgentChat(
     name: "aiChatResolveProviderConnection",
     signal: session.viewSignal,
     deps: ctx.deps,
-    work: () => resolveProviderRuntimeConnectionId(ctx),
+    work: () => runBoundaryEffect(resolveProviderRuntimeConnectionId(ctx)),
   });
   if (connectionWait.kind === "interrupted") {
     if (readStreamTermination(session) === "explicit-stop") {

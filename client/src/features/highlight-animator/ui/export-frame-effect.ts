@@ -13,11 +13,12 @@ export const loadExportModule = Effect.tryPromise({
   catch: (error) => error,
 });
 
+/** Captures the frame, makes its file and downloads it. */
 export function exportFrameEffect(params: {
   format: HighlightAnimatorExportFormat;
   sourceUrl: string;
   onStart: () => void;
-  captureFrame: () => Promise<HighlightAnimatorFrameCapture>;
+  captureFrame: () => Effect.Effect<HighlightAnimatorFrameCapture, unknown>;
   getSettings: () => Pick<
     HighlightAnimatorLogicState,
     "color" | "textColor" | "style" | "speedDurationMs"
@@ -27,41 +28,33 @@ export function exportFrameEffect(params: {
   return Effect.gen(function* () {
     params.onStart();
     const { exportHighlightAnimation } = yield* loadExportModule;
-    const capture = yield* Effect.tryPromise({
-      try: params.captureFrame,
-      catch: (error) => error,
-    });
+    const capture = yield* params.captureFrame();
     if (!capture.text || capture.rects.length === 0) {
       return yield* Effect.fail(
         new Error("Select text inside the export frame before exporting."),
       );
     }
     const { color, textColor, style, speedDurationMs } = params.getSettings();
-    const result = yield* Effect.tryPromise({
-      try: () =>
-        exportHighlightAnimation(
-          {
-            format: params.format,
-            frameImageDataUrl: capture.dataUrl,
-            highlightRects: capture.rects,
-            sourceUrl: params.sourceUrl,
-            color,
-            textColor,
-            style,
-            width: capture.width,
-            height: capture.height,
-            durationMs: speedDurationMs,
-            fps: DEFAULT_FPS,
-          },
-          params.exportMedia,
-        ),
-      catch: (error) => error,
-    });
-    yield* Effect.try({
-      try: () => downloadBlob(result.blob, result.filename),
-      catch: (error) => error,
-    });
+    const { blob, filename } = yield* exportHighlightAnimation(
+      {
+        format: params.format,
+        frameImageDataUrl: capture.dataUrl,
+        highlightRects: capture.rects,
+        sourceUrl: params.sourceUrl,
+        color,
+        textColor,
+        style,
+        width: capture.width,
+        height: capture.height,
+        durationMs: speedDurationMs,
+        fps: DEFAULT_FPS,
+      },
+      params.exportMedia,
+    );
+    downloadBlob(blob, filename);
   }).pipe(
+    // A canvas or recorder call that throws also shows its message.
+    Effect.catchDefect((defect) => Effect.fail(defect)),
     Effect.mapError(
       (error) =>
         new Error(

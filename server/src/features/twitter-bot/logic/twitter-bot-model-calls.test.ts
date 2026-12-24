@@ -146,6 +146,7 @@ it("stops the summary windows and reports why it writes the short summary", asyn
   const caller = new AbortController();
   const logic = new TwitterBotSummaryReplyLogic({
     openRouter: model.openRouter,
+    backendSentry: { captureException: () => undefined },
     logTiming: false,
     translateReplies: (input) => Effect.succeed(input.replies),
   });
@@ -174,12 +175,16 @@ it("stops the summary windows and reports why it writes the short summary", asyn
   expect(model.signals).toHaveLength(31);
 });
 
-it("posts the summary in its source language when the translation fails", async () => {
+it("posts the summary in its source language and reports the failed translation", async () => {
+  const failure = new TwitterBotTranslationError("model unavailable");
+  const reports: unknown[] = [];
   const logic = new TwitterBotSummaryReplyLogic({
     openRouter: createOpenModel().openRouter,
+    backendSentry: {
+      captureException: (...report) => void reports.push(report),
+    },
     logTiming: false,
-    translateReplies: () =>
-      Effect.fail(new TwitterBotTranslationError("model unavailable")),
+    translateReplies: () => Effect.fail(failure),
   });
 
   const result = await withExpectedConsoleCalls({
@@ -219,4 +224,13 @@ it("posts the summary in its source language when the translation fails", async 
   });
 
   expect(result.replies.join("\n")).toContain("The overview");
+  expect(reports).toEqual([
+    [
+      failure,
+      {
+        context: "twitter-bot:translate-summary",
+        extras: { language: "German" },
+      },
+    ],
+  ]);
 });

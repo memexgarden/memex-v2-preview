@@ -19,6 +19,7 @@ import {
   createTestBackendServices,
   type TestBackendServiceOverrides,
 } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { TestBackendSentryService } from "../../error-handling/services/test-backend-sentry-service";
 import { loadTiktokFixture } from "../../tiktok/testing/fixtures";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
@@ -278,11 +279,16 @@ export async function createEnrichment({
     },
     fetch: createFaultyFetch(id, faults),
   });
+  const backgroundWork: Promise<unknown>[] = [];
   const deps = {
     ...context,
     userId: user.id,
     request: new Request("https://memex.test/enrich-content"),
     invokeRegisteredFunction: async () => ({ success: true, updated: false }),
+    backgroundTaskTracker: {
+      track: ({ promise }: { promise: Promise<unknown> }) =>
+        backgroundWork.push(promise),
+    },
   } as unknown as FunctionHandlerDeps;
 
   async function readRow() {
@@ -310,14 +316,17 @@ export async function createEnrichment({
     /** Waits for both parts of the enrichment, without the indexing. */
     async enrich() {
       const [result] = await Promise.allSettled([
-        new ContentEnrichmentLogic(deps).enrichContent({
-          entity_id: id,
-          type: saved.type,
-          waitForEnrichment: true,
-          waitForIndexing: true,
-          deferIndexing: true,
-        }),
+        runBoundaryEffect(
+          new ContentEnrichmentLogic(deps).enrichContent({
+            entity_id: id,
+            type: saved.type,
+            waitForEnrichment: true,
+            waitForIndexing: true,
+            deferIndexing: true,
+          }),
+        ),
       ]);
+      await Promise.allSettled(backgroundWork);
       return result;
     },
     async hasImage(assetPath: string) {

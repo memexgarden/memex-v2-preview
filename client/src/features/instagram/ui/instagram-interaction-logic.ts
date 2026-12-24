@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
   isInstagramSaveType,
@@ -15,7 +17,7 @@ import type { ExtUIEvent } from "@/features/core/live/ui/types";
 export interface InstagramInteractionLogicDependencies {
   bgModules: Pick<
     BackgroundModuleRemoteInterfaces,
-    "pageInteractions" | "settings"
+    "errorHandling" | "pageInteractions" | "settings"
   >;
 }
 
@@ -55,54 +57,86 @@ export class InstagramInteractionLogic extends Logic<
     return Array.from(new Set(enabledSaveTypes.filter(isInstagramSaveType)));
   }
 
-  async saveInstagramViaInteraction(params: {
+  saveInstagramViaInteraction(params: {
     url: string;
     saveType: InstagramSaveType;
   }): Promise<void> {
-    const enabledSaveTypes = this.resolveEnabledSaveTypes(
-      await this.deps.bgModules.settings.getSettingsForSettingsRoute(),
+    return runBoundaryEffect(this.saveInteractionEffect(params));
+  }
+
+  /** The user saved this post on Instagram, so the save finishes after a stop. */
+  private saveInteractionEffect(params: {
+    url: string;
+    saveType: InstagramSaveType;
+  }): Effect.Effect<void, unknown> {
+    const { bgModules } = this.deps;
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const settings = yield* Effect.tryPromise({
+          try: () => bgModules.settings.getSettingsForSettingsRoute(),
+          catch: (error) => error,
+        });
+        if (!this.resolveEnabledSaveTypes(settings).includes(params.saveType)) {
+          return;
+        }
+
+        const saveRequest = { id: generateUUID(), url: params.url };
+        this.notificationEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "instagram",
+          status: "saving",
+          saveRequest,
+        });
+        const entity = yield* Effect.tryPromise({
+          try: () =>
+            bgModules.pageInteractions.saveContentEntity({
+              data: { url: params.url },
+            }),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => this.showSaveFailure(error, params, saveRequest)),
+          ),
+        );
+        this.notificationEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "instagram",
+          status: "success",
+          saveRequest: { ...saveRequest, entity },
+        });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "save-instagram-via-interaction",
+                errorClass: "red",
+              },
+            }),
+          ),
+        ),
+      ),
     );
+  }
 
-    if (!enabledSaveTypes.includes(params.saveType)) {
-      return;
-    }
-
-    const saveRequest = { id: generateUUID(), url: params.url };
+  private showSaveFailure(
+    error: unknown,
+    { saveType }: { saveType: InstagramSaveType },
+    saveRequest: { id: string; url: string },
+  ): void {
+    const message = error instanceof Error ? error.message : String(error);
     this.notificationEvents?.emitDetached({
       type: "showSaveNotification",
       notificationType: "instagram",
-      status: "saving",
+      status: "error",
       saveRequest,
     });
-
-    try {
-      const entity =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saved this post on Instagram, so the save finishes after cleanup.
-        await this.deps.bgModules.pageInteractions.saveContentEntity({
-          data: {
-            url: params.url,
-          },
-        });
-      this.notificationEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "instagram",
-        status: "success",
-        saveRequest: { ...saveRequest, entity },
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.notificationEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "instagram",
-        status: "error",
-        saveRequest,
-      });
-      this.notificationEvents?.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: `Error saving Instagram post (${params.saveType}): ${message}`,
-      });
-      throw error;
-    }
+    this.notificationEvents?.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message: `Error saving Instagram post (${saveType}): ${message}`,
+    });
   }
 }

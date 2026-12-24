@@ -252,7 +252,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentProcessing.trackSavedContentProcessing(...args),
     upsertUnsavedAnnotationSaveEntry: (...args) =>
       parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
-    withTabBlocking: (...args) => parts.tabGuards.withTabBlocking(...args),
+    withTabBlockingEffect: (...args) =>
+      parts.tabGuards.withTabBlockingEffect(...args),
   };
   const deps = {
     ...host,

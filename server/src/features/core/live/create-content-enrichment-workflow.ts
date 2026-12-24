@@ -112,9 +112,8 @@ export function createContentEnrichmentWorkflow({
     enrichYoutubeChannelContent: (payload, deps) =>
       runBoundaryEffect(createYoutubeChannelLogic(deps).enrich(payload)),
     enrichTwitterContent: enrichTweet,
-    enrichTwitterProfileContent: twitterProfileEnrichment.enrich.bind(
-      twitterProfileEnrichment,
-    ),
+    enrichTwitterProfileContent: (payload, userId) =>
+      runBoundaryEffect(twitterProfileEnrichment.enrich(payload, userId)),
     enrichLinkedInContent: (payload, deps) =>
       runEnrichment(
         linkedInEnrichment.post.enrichLinkedInContent(payload, {

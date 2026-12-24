@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildSharedAskPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
@@ -33,42 +35,71 @@ export function buildPublicSharedThreadUrl(
     : getMemexUrl(`/invite?key=${encodeURIComponent(token)}`);
 }
 
-export async function loadSharedThreadLinks(
+export function releaseSharedThreadLinks(
+  ctx: Pick<AIChatOperationContext, "fields" | "getState" | "setState">,
+): void {
+  ctx.fields.sharedThreadLinksRequest.cancel();
+  if (ctx.getState().sharedThreadLinksLoadState !== "running") return;
+  ctx.setState({
+    sharedThreadLinks: [],
+    sharedThreadLinksLoadState: "success",
+  });
+}
+
+export function loadSharedThreadLinks(
   ctx: Pick<
     AIChatOperationContext,
     "deps" | "fields" | "getState" | "setState"
   >,
 ): Promise<void> {
-  const signal = ctx.fields.sharedThreadLinksRequest.start();
-  ctx.setState({
-    sharedThreadLinksLoadState: "running",
-    sharedThreadLinksLoadError: null,
-  });
-  try {
-    const result = await ctx.deps.bgModules.search.listSharedLibraryEntryLinks({
-      accessMode: "public_link",
-      ...(ctx.getState().threadId
-        ? { contentId: ctx.getState().threadId }
-        : {}),
-      contentType: "chatThread",
+  return runBoundaryEffect(
+    readSharedThreadLinks(ctx, ctx.fields.sharedThreadLinksRequest.start()),
+  );
+}
+
+function readSharedThreadLinks(
+  ctx: Pick<AIChatOperationContext, "deps" | "getState" | "setState">,
+  signal: AbortSignal,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    ctx.setState({
+      sharedThreadLinksLoadState: "running",
+      sharedThreadLinksLoadError: null,
+    });
+    const { threadId } = ctx.getState();
+    const result = yield* Effect.tryPromise({
+      try: () =>
+        ctx.deps.bgModules.search.listSharedLibraryEntryLinks(
+          {
+            accessMode: "public_link",
+            ...(threadId ? { contentId: threadId } : {}),
+            contentType: "chatThread",
+          },
+          { signal },
+        ),
+      catch: (error) => error,
     });
     if (signal.aborted) return;
     ctx.setState({
       sharedThreadLinks: result.links.filter(
         (link) => link.accessMode === "public_link",
       ),
+      sharedThreadLinksLoadState: "success",
     });
-    ctx.setState({ sharedThreadLinksLoadState: "success" });
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.setState({
-      sharedThreadLinksLoadState: "error",
-      sharedThreadLinksLoadError:
-        error instanceof Error
-          ? error.message
-          : "Failed to load shared thread links",
-    });
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
+        ctx.setState({
+          sharedThreadLinksLoadState: "error",
+          sharedThreadLinksLoadError:
+            error instanceof Error
+              ? error.message
+              : "Failed to load shared thread links",
+        });
+      }),
+    ),
+  );
 }
 
 export function createSharedThreadLink(

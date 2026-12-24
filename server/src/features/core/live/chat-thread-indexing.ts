@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { createDirectWork, type DirectWork } from "../utils/direct-work";
 import { ChatThreadIndexingLogic } from "~/features/search/logic/chat-thread-indexing-logic";
 import type { FunctionHandlerDeps } from "../handlers/types";
-import { runBoundaryEffect } from "../utils/boundary-effect";
+import { attempt } from "../utils/attempt";
 
 const CONCURRENT_THREADS = 4;
 
@@ -24,13 +24,19 @@ function createLogic(deps: FunctionHandlerDeps): ChatThreadIndexingLogic {
       logger: deps.services.logger,
       workOwnership: deps.services.workOwnership,
     },
-    indexThread: async (threadId) => {
-      const { indexContent } =
-        await import("~/features/search/utils/index-content-worker.js");
-      // Without `force`, a second save within 30 seconds would leave its new
-      // passages without embeddings.
-      return indexContent({ content_entity_id: threadId, force: true }, deps);
-    },
+    indexThread: (threadId) =>
+      attempt(
+        () => import("~/features/search/utils/index-content-worker.js"),
+      ).pipe(
+        Effect.flatMap(({ indexContentEffect }) =>
+          // Without `force`, a second save within 30 seconds would leave its
+          // new passages without embeddings.
+          indexContentEffect(
+            { content_entity_id: threadId, force: true },
+            deps,
+          ),
+        ),
+      ),
     onIndexed: async (threadId) => {
       await failureInbox.clearAsyncIngestionFailure({ entityId: threadId });
       await deps.storage.pageInteractions.setContentEntityMetadataStatus({
@@ -74,16 +80,11 @@ export function startChatThreadIndexing(
   deps.services.edgeRuntime.getWaitUntil()?.(promise);
 }
 
-/** Call once when the process that serves `save-chat-thread` starts. */
+/** Run once when the process that serves `save-chat-thread` starts. */
 export function resumeInterruptedChatThreadIndexing(
   deps: FunctionHandlerDeps,
-): Promise<{ resumed: number; failed: number }> {
-  return runBoundaryEffect(
-    createLogic(deps).resumeInterrupted((threadId) =>
-      Effect.tryPromise({
-        try: () => submit({ threadId, deps }),
-        catch: (error) => error,
-      }),
-    ),
+): Effect.Effect<{ resumed: number; failed: number }, unknown> {
+  return createLogic(deps).resumeInterrupted((threadId) =>
+    attempt(() => submit({ threadId, deps })),
   );
 }

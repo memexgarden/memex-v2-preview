@@ -1,4 +1,3 @@
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { ContentEntityPersistenceLogic } from "~/features/page-interactions/logic/content-entity-persistence-logic";
 import { InstagramEnrichmentLogic } from "~/features/instagram/logic/instagram-enrichment-logic";
 import type { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
@@ -60,9 +59,7 @@ export function createTwitterProfileEnrichmentLogic({
     },
     pageInteractions: contentEntityPersistence,
     analyzeRemoteImageForIndexing: (sourceUrl) =>
-      runBoundaryEffect(
-        imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
-      ),
+      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
     hasStoredImageAssetPath: social.hasStoredImageAssetPath.bind(social),
     buildUnavatarUrl: (handle) =>
       buildUnavatarUrl({ network: "twitter", handle }),

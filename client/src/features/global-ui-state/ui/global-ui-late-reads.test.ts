@@ -7,6 +7,7 @@ import {
 } from "./test-fixtures/shared-read-app";
 
 const ENTITIES = "get_content_entities";
+const BOOT_BUNDLE = "memex_get_current_user_boot_bundle";
 
 /** A loaded global UI with a page of the first user in the database. */
 async function setup() {
@@ -108,7 +109,7 @@ it("reports a failed load after a changed session one time", async () => {
   const app = await setup();
   // The server does not answer, and this device has a profile of the second
   // user without settings.
-  const profile = app.holdNext("memex_get_current_user_boot_bundle");
+  const profile = app.holdNext(BOOT_BUNDLE);
   void profile.reached.then(() => profile.fail(new Error("Unavailable")));
   app.cloud.setMockResponse("get-current-user-settings", async () => {
     throw new Error("Unavailable");
@@ -167,4 +168,26 @@ it("keeps a theme that the person chooses during a read of the stored one", asyn
 
   expect(globalLogic.state.colorTheme).toBe("light");
   expect(globalLogic.state.colorThemePreference).toBe("light");
+});
+
+it("loads one time after a close that dropped a queued refresh", async () => {
+  const app = await setupSharedReadApp();
+  const { globalLogic } = app;
+  const bundle = app.holdNext(BOOT_BUNDLE);
+  const load = globalLogic.refreshGlobalState();
+  await bundle.reached;
+  await globalLogic.refreshGlobalState({ force: true });
+
+  await globalLogic.cleanup();
+  bundle.release();
+  await load;
+  await globalLogic.initialize();
+  const loadStates: string[] = [];
+  globalLogic.subscribe(() => {
+    const { loadState } = globalLogic.state;
+    if (loadStates.at(-1) !== loadState) loadStates.push(loadState);
+  });
+  await globalLogic.refreshGlobalState();
+
+  expect(loadStates).toEqual(["running", "success"]);
 });

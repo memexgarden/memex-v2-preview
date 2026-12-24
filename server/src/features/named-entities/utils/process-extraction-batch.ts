@@ -53,7 +53,7 @@ export function processExtractionBatch({
     );
     yield* fromPromise(() => storage.clearStagedMentions(batchJob.id));
 
-    const mentions = yield* fromPromise((signal) =>
+    const extraction = fromPromise((signal) =>
       extractNamedEntityBatch({
         openRouter,
         contentType,
@@ -83,16 +83,28 @@ export function processExtractionBatch({
       ),
     );
 
-    const rows = buildStagedMentionRows({ job, batchJob, units, mentions });
-    if (rows.length > 0) {
-      yield* fromPromise(() => storage.insertStagedMentions(rows));
-    }
-    yield* fromPromise(() =>
-      storage.updateExtractionBatchJob(batchJob.id, {
-        status: "completed",
-        finished_at: new Date().toISOString(),
-        last_error: null,
-        next_retry_at: null,
+    // A stop gives up the request, but an answer costs credits: it is stored.
+    const mentions = yield* Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        const extracted = yield* restore(extraction);
+        const rows = buildStagedMentionRows({
+          job,
+          batchJob,
+          units,
+          mentions: extracted,
+        });
+        if (rows.length > 0) {
+          yield* fromPromise(() => storage.insertStagedMentions(rows));
+        }
+        yield* fromPromise(() =>
+          storage.updateExtractionBatchJob(batchJob.id, {
+            status: "completed",
+            finished_at: new Date().toISOString(),
+            last_error: null,
+            next_retry_at: null,
+          }),
+        );
+        return extracted;
       }),
     );
     logExtractionBatchTiming({

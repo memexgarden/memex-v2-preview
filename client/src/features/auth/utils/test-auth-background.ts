@@ -100,6 +100,8 @@ export type AuthBackgroundTestOptions = {
   tabs?: TestTab[];
   getActiveBackendProfile?: Deps["getActiveBackendProfile"];
   tabMethods?: AuthBrowserTabMethod[];
+  /** The user storage of a test database. Without it, a Map has `users`. */
+  userStorage?: Deps["storage"]["user"];
 };
 
 /**
@@ -334,7 +336,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
           options.hasSessionStorage === false ? null : sessionStorage,
         localStorage: null,
       }),
-      user: {
+      user: options.userStorage ?? {
         getUser: async (userId: string) => {
           await call("user.get", userId);
           return readUser(userId);

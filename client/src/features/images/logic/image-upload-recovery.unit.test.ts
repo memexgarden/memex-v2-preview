@@ -4,7 +4,7 @@ import { createTestImageSupportBackground } from "./test-image-support-backgroun
 import type { ImageSupportEvent } from "./types";
 
 const image = {
-  id: "image-1",
+  id: "5d3f2f0e-6f0b-4c5b-9a43-0d6a6f6f1c11",
   bytes: "aW1hZ2U=",
   mimeType: "image/png",
   isReference: true,
@@ -13,45 +13,44 @@ const image = {
 } as const;
 
 /** The real image Logic and the real outbox in its own browser page. */
-function setup(answer?: () => Promise<unknown>) {
+async function setup(failure?: Error) {
   const outbox = createOutbox();
-  const background = createTestImageSupportBackground({
-    answer,
-    saveOutbox: outbox.storage,
-  });
+  const background = await createTestImageSupportBackground(outbox.storage);
+  const upload = background.holdUpload();
+  if (failure) void upload.reached.then(() => upload.fail(failure));
   const events: ImageSupportEvent[] = [];
   background.logic.events.listen((event) => void events.push(event));
   const failures = () =>
     background.captureError.mock.calls
-      .filter(([, options]) => !options.context.includes("local-compression"))
+      .filter(([, options]) => !options?.context?.includes("local-compression"))
       .map(([error, options]) => ({ error, ...options }));
-  return { ...background, events, failures, outbox };
+  return { ...background, events, failures, outbox, upload };
 }
 
 describe("upload of a reference image", () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("answers after the queue has the image and before the server has it", async () => {
-    const reply = Promise.withResolvers<void>();
-    const { images, logic, outbox } = setup(() => reply.promise);
+    const { files, logic, outbox, pathOf, savedTypes, upload } = await setup();
 
     await expect(logic.uploadImage(image)).resolves.toEqual({ staged: true });
     expect(await outbox.rows()).toHaveLength(1);
-    expect(images.size).toBe(0);
+    expect(files.size).toBe(0);
 
     await logic.cleanup();
-    reply.resolve();
+    upload.release();
     await vi.waitFor(async () => expect(await outbox.rows()).toEqual([]));
-    expect(images.get(image.id)).toMatchObject({ bytesBase64: image.bytes });
+    expect([...files]).toEqual([
+      [pathOf(image.id), { bytes: image.bytes, mimeType: image.mimeType }],
+    ]);
+    expect(await savedTypes()).toEqual([]);
   });
 
   it("keeps the queued image when the connection fails", async () => {
     const error = new Error("offline");
-    const { events, failures, logic, outbox } = setup(() =>
-      Promise.reject(error),
-    );
+    const { events, failures, files, logic, outbox } = await setup(error);
 
     await logic.uploadImage(image);
 
@@ -70,13 +69,14 @@ describe("upload of a reference image", () => {
       },
     ]);
     expect(await outbox.rows()).toHaveLength(1);
+    expect(files.size).toBe(0);
   });
 
   it("drops a refused image from the queue", async () => {
     const refused = new Error("image refused", {
       cause: { context: new Response(null, { status: 400 }) },
     });
-    const { failures, logic, outbox } = setup(() => Promise.reject(refused));
+    const { failures, logic, outbox } = await setup(refused);
 
     await expect(logic.uploadImage(image)).resolves.toEqual({ staged: true });
 
@@ -95,9 +95,7 @@ describe("upload of a reference image", () => {
     const refused = new Error("image refused", {
       cause: { context: new Response(null, { status: 400 }) },
     });
-    const { events, failures, logic, outbox } = setup(() =>
-      Promise.reject(refused),
-    );
+    const { events, failures, logic, outbox } = await setup(refused);
     await outbox.refuseDeletes();
 
     await logic.uploadImage(image);

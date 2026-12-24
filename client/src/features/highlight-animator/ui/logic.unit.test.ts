@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
+import { HighlightProxyService } from "../services/highlight-proxy-service";
 import { HighlightAnimatorLogic } from "./logic";
 
 async function createLogic(
@@ -8,10 +9,7 @@ async function createLogic(
   const logic = new HighlightAnimatorLogic({
     initialInputs: {
       publicOrigin: "https://memex.test",
-      proxy: {
-        fetchResource: vi.fn(async () => new Response("")),
-        fetchFrameHtml,
-      },
+      proxy: new HighlightProxyService({ fetch: fetchFrameHtml }),
       exportMedia: {
         getSupportedVideoMimeType: (format) =>
           format === "webm" ? "video/webm" : null,

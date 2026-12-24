@@ -1,8 +1,10 @@
-import { Effect, Exit, Result, Semaphore } from "effect";
+import { Effect, Result, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
+import { DATABASE_RETRY } from "../../core/utils/attempt";
 import { getErrorMessage } from "../../core/utils/error-message";
+import { onStop, stopWithin } from "../../core/utils/stop-within";
 import type { NamedEntityIndexingJobUpdate } from "../storage/types";
 import type {
   NamedEntityBatchLimits,
@@ -35,6 +37,9 @@ import { loadStagedMentions } from "../utils/staged-mentions";
 
 const RETRY_BASE_DELAY_MS = 1_000;
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1_000;
+// The watchdog of the launcher kills the worker 10 seconds after it asked it
+// to stop.
+const STOP_LIMIT = "8 seconds";
 
 type NamedEntityIndexingLogicProps = BackendLogicProps<
   "namedEntitiesIndexing",
@@ -79,6 +84,19 @@ export class NamedEntityIndexingLogic extends Logic<
 
   /** Extracts and resolves the entities of one item. Repeating it is safe. */
   indexJob(
+    jobId: string,
+  ): Effect.Effect<JobOutcome | "already_ended", unknown> {
+    return stopWithin(this.runJob(jobId), {
+      limit: STOP_LIMIT,
+      onLimit: () =>
+        this.deps.services.logger.warn(
+          "Named entity indexing stopped before a write ended",
+          { jobId },
+        ),
+    });
+  }
+
+  private runJob(
     jobId: string,
   ): Effect.Effect<JobOutcome | "already_ended", unknown> {
     return Effect.gen({ self: this }, function* () {
@@ -128,30 +146,49 @@ export class NamedEntityIndexingLogic extends Logic<
     job: NamedEntityIndexingJobRow,
   ): Effect.Effect<JobOutcome, unknown> {
     const now = new Date().toISOString();
-    return Effect.acquireUseRelease(
-      this.updateJob(job, {
-        status: "extracting",
-        attempts: job.attempts,
-        finished_at: null,
-        next_retry_at: null,
-        ...(job.attempts === 1
-          ? { started_at: now, extraction_started_at: now }
-          : {}),
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.gen({ self: this }, function* () {
+        const isUnfinished = yield* this.updateJob(job, {
+          status: "extracting",
+          attempts: job.attempts,
+          finished_at: null,
+          next_retry_at: null,
+          ...(job.attempts === 1
+            ? { started_at: now, extraction_started_at: now }
+            : {}),
+        });
+        if (!isUnfinished) return "cancelled";
+        return yield* onStop(restore(this.extractAndResolve(job)), () =>
+          this.giveAttemptBack(job),
+        );
       }),
-      (isUnfinished): Effect.Effect<JobOutcome, unknown> =>
-        isUnfinished
-          ? Effect.gen({ self: this }, function* () {
-              const isExtracted = yield* this.extract(job);
-              return isExtracted
-                ? yield* this.resolutionSlot.withPermit(this.resolve(job))
-                : "cancelled";
-            })
-          : Effect.succeed("cancelled"),
-      (_isUnfinished, exit) =>
-        Exit.hasInterrupts(exit)
-          ? this.updateJob(job, { attempts: job.attempts - 1 })
-          : Effect.void,
     );
+  }
+
+  private giveAttemptBack(job: NamedEntityIndexingJobRow): Effect.Effect<void> {
+    return this.updateJob(job, { attempts: job.attempts - 1 }).pipe(
+      Effect.retry(DATABASE_RETRY),
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          this.deps.services.logger.warn(
+            "Named entity indexing could not give the attempt back",
+            { jobId: job.id, error },
+          ),
+        ),
+      ),
+    );
+  }
+
+  private extractAndResolve(
+    job: NamedEntityIndexingJobRow,
+  ): Effect.Effect<JobOutcome, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const isExtracted = yield* this.extract(job);
+      return isExtracted
+        ? yield* this.resolutionSlot.withPermit(this.resolve(job))
+        : "cancelled";
+    });
   }
 
   private extract(
@@ -167,9 +204,7 @@ export class NamedEntityIndexingLogic extends Logic<
         named_entity_status: "extracting",
         named_entity_error: null,
       });
-      yield* fromPromise(() =>
-        this.ensureExtractionBatchJobs({ job, contentEntity }),
-      );
+      yield* this.ensureExtractionBatchJobs({ job, contentEntity });
 
       const batches = yield* loadUnfinishedExtractionBatches({ storage, job });
       const errors = yield* Effect.forEach(
@@ -301,57 +336,59 @@ export class NamedEntityIndexingLogic extends Logic<
     });
   }
 
-  private async ensureExtractionBatchJobs({
+  private ensureExtractionBatchJobs({
     job,
     contentEntity,
   }: {
     job: NamedEntityIndexingJobRow;
     contentEntity: ContentEntityRow;
-  }): Promise<void> {
+  }): Effect.Effect<void, unknown> {
     const storage = this.deps.storage.namedEntitiesIndexing;
-    if (await storage.hasExtractionBatchJobs(job.id)) {
-      return;
-    }
+    return Effect.gen({ self: this }, function* () {
+      if (yield* fromPromise(() => storage.hasExtractionBatchJobs(job.id))) {
+        return;
+      }
 
-    const chunks = await loadSearchChunks({
-      storage,
-      entityId: job.entity_id,
-    });
-    const contentRow = buildContentRow(contentEntity);
-    const plan = buildNamedEntityExtractionPlan({
-      batchLimits: this.deps.batchLimits,
-      contentRow,
-      chunks,
-    });
+      const chunks = yield* fromPromise(() =>
+        loadSearchChunks({ storage, entityId: job.entity_id }),
+      );
+      const plan = buildNamedEntityExtractionPlan({
+        batchLimits: this.deps.batchLimits,
+        contentRow: buildContentRow(contentEntity),
+        chunks,
+      });
 
-    this.deps.services.logger.warn("Named entity extraction prepared", {
-      contentEntityId: job.entity_id,
-      extractionClass: plan.extractionClass,
-      chunkCount: plan.chunkCount,
-      charCount: plan.totalChars,
-      batchCount: plan.batches.length,
-      selectedUnitCount: plan.selectedUnits.length,
-      selectedCharCount: plan.selectedChars,
-      prefilterSkippedUnits: plan.prefilterSkippedUnits,
-      prefilterSkipReasons: plan.prefilterSkipReasons,
-    });
-
-    if (plan.batches.length === 0) {
-      return;
-    }
-
-    await storage.insertExtractionBatchJobs(
-      plan.batches.map((batch, index) => ({
-        parentJobId: job.id,
+      this.deps.services.logger.warn("Named entity extraction prepared", {
         contentEntityId: job.entity_id,
-        userId: job.user_id,
-        batchIndex: index,
-        units: batch.map(serializeUnit),
-        status: "pending",
-        attempts: 0,
-        maxAttempts: job.max_attempts,
-      })),
-    );
+        extractionClass: plan.extractionClass,
+        chunkCount: plan.chunkCount,
+        charCount: plan.totalChars,
+        batchCount: plan.batches.length,
+        selectedUnitCount: plan.selectedUnits.length,
+        selectedCharCount: plan.selectedChars,
+        prefilterSkippedUnits: plan.prefilterSkippedUnits,
+        prefilterSkipReasons: plan.prefilterSkipReasons,
+      });
+
+      if (plan.batches.length === 0) {
+        return;
+      }
+
+      yield* fromPromise(() =>
+        storage.insertExtractionBatchJobs(
+          plan.batches.map((batch, index) => ({
+            parentJobId: job.id,
+            contentEntityId: job.entity_id,
+            userId: job.user_id,
+            batchIndex: index,
+            units: batch.map(serializeUnit),
+            status: "pending",
+            attempts: 0,
+            maxAttempts: job.max_attempts,
+          })),
+        ),
+      ).pipe(Effect.uninterruptible);
+    });
   }
 
   /** Cancels the job and returns null when a newer generation replaced it. */

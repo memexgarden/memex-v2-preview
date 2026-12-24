@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { attempt } from "../../core/utils/attempt";
 import { createDirectWork } from "../../core/utils/direct-work";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { IndexContentResult } from "../indexing/shared/types";
@@ -47,10 +48,11 @@ function setUp(
             : work.pipe(Effect.map((result) => ({ acquired: true, result }))),
       } as never,
     },
-    indexThread: async (id) => {
-      runs.push(id);
-      return (await options.index?.(id, runs.length)) ?? DONE;
-    },
+    indexThread: (id) =>
+      attempt(async () => {
+        runs.push(id);
+        return (await options.index?.(id, runs.length)) ?? DONE;
+      }),
     onIndexed: async (id) => void indexed.push(id),
     onFailed: async (_id, message) => void failed.push(message),
     retryDelayMs: 1,

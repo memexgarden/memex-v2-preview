@@ -7,9 +7,7 @@ import {
   type PendingCacheRead,
 } from "@/features/core/utils/cache-read";
 import { combinePageNotes, loadPageNoteSourcesEffect } from "./page-note-load";
-import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
-  AnnotationEntity,
   ContentReferences,
   ContentEntityReference,
 } from "@app/common/features/page-interactions/types";
@@ -47,8 +45,8 @@ type GlobalUINotesLoadControllerDeps = Pick<
 >;
 
 /**
- * Loads the notes of a content entity and the replies of its notes into the
- * cache, also for a shared resource.
+ * Loads the notes of a content entity into the cache, also for a shared
+ * resource.
  */
 export class GlobalUINotesLoadController {
   constructor(private readonly deps: GlobalUINotesLoadControllerDeps) {}
@@ -484,131 +482,5 @@ export class GlobalUINotesLoadController {
       .finally(() => scope.reads.delete(readKey));
     scope.reads.set(readKey, { promise, cancel: read.cancel });
     return promise;
-  };
-
-  loadAnnotationRepliesForContentIds = async (
-    annotationsOrIds: Array<string | AnnotationEntity>,
-    force?: boolean,
-    sourceContext?: {
-      publicToken?: string;
-      sharedResourceId?: string;
-    },
-  ): Promise<Record<string, ContentReferences> | void> => {
-    const uniqueAnnotationIds = [
-      ...new Set(
-        annotationsOrIds.map((item) =>
-          typeof item === "string" ? item : item.id,
-        ),
-      ),
-    ]
-      .map((id) => id.trim())
-      .filter((id) => id.length > 0);
-    if (uniqueAnnotationIds.length === 0) {
-      return;
-    }
-
-    if (!this.deps.ensureValidContext()) {
-      return;
-    }
-
-    const idsToLoad = uniqueAnnotationIds.filter((annotationId) => {
-      const currentStatus =
-        this.state.notesLoadStateByContentEntityId[annotationId];
-      return (
-        force || (currentStatus !== "running" && currentStatus !== "success")
-      );
-    });
-    if (idsToLoad.length === 0) {
-      return;
-    }
-
-    this.deps.setSharedState({
-      notesLoadStateByContentEntityId: {
-        ...this.state.notesLoadStateByContentEntityId,
-        ...Object.fromEntries(
-          idsToLoad.map((annotationId) => [
-            annotationId,
-            "running" as TaskState,
-          ]),
-        ),
-      },
-    });
-
-    const signal = this.signal;
-    try {
-      const publicToken =
-        sourceContext?.publicToken ??
-        this.state.publicTokenByContentEntityId[idsToLoad[0]];
-      const shouldUseCloudFunctionPerAnnotation =
-        publicToken != null ||
-        (this.state.user == null && sourceContext?.sharedResourceId != null);
-
-      if (shouldUseCloudFunctionPerAnnotation) {
-        const relationshipReferences = await Promise.all(
-          idsToLoad.map((annotationId) =>
-            this.deps.bgModules.pageInteractions.getReferencesForContentId({
-              contentId: annotationId,
-              publicToken:
-                sourceContext?.publicToken ??
-                this.state.publicTokenByContentEntityId[annotationId],
-              sharedResourceId: sourceContext?.sharedResourceId,
-              mode: "annotation-relationships",
-            }),
-          ),
-        );
-
-        const repliesByAnnotationId: Record<string, ContentReferences> = {};
-        for (let index = 0; index < relationshipReferences.length; index += 1) {
-          const annotationId = idsToLoad[index];
-          const references = relationshipReferences[index];
-          this.deps.mergeContentReferencesIntoCache({
-            references,
-            loadStateKeys: [annotationId],
-          });
-          repliesByAnnotationId[annotationId] = references;
-        }
-
-        return repliesByAnnotationId;
-      }
-
-      if (signal.aborted) return;
-      const references =
-        await this.deps.bgModules.pageInteractions.getReferencesForContentId({
-          contentId: idsToLoad[0],
-          contentIds: idsToLoad,
-          publicToken,
-          sharedResourceId: sourceContext?.sharedResourceId,
-          mode: "annotation-relationships",
-        });
-
-      this.deps.mergeContentReferencesIntoCache({
-        references,
-        loadStateKeys: idsToLoad,
-      });
-
-      return Object.fromEntries(
-        idsToLoad.map((annotationId) => [annotationId, references]),
-      );
-    } catch (error) {
-      this.deps.setSharedState({
-        notesLoadStateByContentEntityId: {
-          ...this.state.notesLoadStateByContentEntityId,
-          ...Object.fromEntries(
-            idsToLoad.map((annotationId) => [
-              annotationId,
-              "error" as TaskState,
-            ]),
-          ),
-        },
-      });
-      emitErrorToContentScript({
-        logger: this.deps.services.logger,
-        // The host gives the Logic event emitter with a narrower type.
-        events: this.deps.events as EventEmitter<ExtUIEvent>,
-        message:
-          "Error loading annotation replies: " + (error as Error).message,
-      });
-      throw error;
-    }
   };
 }

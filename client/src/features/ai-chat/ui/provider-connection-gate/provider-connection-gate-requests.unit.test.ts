@@ -28,11 +28,12 @@ async function setup() {
       reportedContexts.push(event.options?.context);
   });
   const onConnected = vi.fn(async () => {});
+  const bgModules: Partial<
+    ProviderConnectionGateLogicIdentityDependencies["bgModules"]
+  > = { aiExecutions: rpcClient.aiExecutions, errorHandling: { events } };
   const logic = new ProviderConnectionGateLogic({
-    bgModules: {
-      aiExecutions: rpcClient.aiExecutions,
-      errorHandling: { events },
-    } as ProviderConnectionGateLogicIdentityDependencies["bgModules"],
+    bgModules:
+      bgModules as ProviderConnectionGateLogicIdentityDependencies["bgModules"],
     services: {} as ProviderConnectionGateLogicIdentityDependencies["services"],
     initialInputs: { onConnected },
   });

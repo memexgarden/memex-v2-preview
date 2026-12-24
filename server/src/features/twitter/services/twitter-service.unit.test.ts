@@ -238,4 +238,30 @@ describe("TwitterService", () => {
     );
     expect(imageSignal?.aborted).toBe(true);
   });
+
+  it("stops an image download that gets no answer", async () => {
+    vi.useFakeTimers();
+    let imageSignal: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", (_url: string, init?: RequestInit) => {
+      imageSignal = init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        imageSignal?.addEventListener("abort", () =>
+          reject(imageSignal?.reason),
+        );
+      });
+    });
+    let outcome: unknown = "still waiting";
+    void Effect.runPromise(
+      new TwitterService({}).fetchRemoteImageAssetEffect(
+        "https://pbs.twimg.com/media/slow.png",
+      ),
+    ).catch((error: unknown) => (outcome = error));
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(outcome).toEqual(
+      new Error("Twitter image request timed out after 15000ms"),
+    );
+    expect(imageSignal?.aborted).toBe(true);
+  });
 });

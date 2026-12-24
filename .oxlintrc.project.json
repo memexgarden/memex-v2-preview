@@ -56,12 +56,10 @@
           "client/src/features/global-ui-state/ui/global-ui-bulk-import-cache-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-entitlements-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-note-actions-controller.ts",
-          "client/src/features/global-ui-state/ui/global-ui-note-save-request-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-page-save-controller.ts",
           "client/src/features/help/utils/open-featurebase-chat.ts",
           "client/src/features/images/utils/cached-image-fetcher.ts",
           "client/src/features/in-page-ui/ui/highlighting-tooltip/logic.ts",
-          "client/src/features/keyboard-shortcuts/ui/web-app-route-keyboard-shortcuts-logic.ts",
           "client/src/features/landing-page/utils/card-preview.ts",
           "client/src/features/linkedin/ui/post-tag-picker-bridge-logic.ts",
           "client/src/features/mobile-sidebar-page/utils/page-bridge/scoped-settings-module.ts",
@@ -110,7 +108,6 @@
           "client/touchpoints/in-page-runtimes/sidebar-runtime/load-page-tools.ts",
           // To convert: a Promise operation runs one Effect in its middle. Make the
           // full operation an Effect, then remove the entry.
-          "client/src/features/ai-chat/ui/ai-chat-provider-models.ts",
           "client/src/features/notes-list/ui/notes-list-export.ts",
           "client/src/features/settings/utils/settings-config-mutation.ts",
           "client/src/features/settings/utils/settings-route-operations.ts",

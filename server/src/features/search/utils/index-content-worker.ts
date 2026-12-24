@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import type {
   IndexContentPayload,
   IndexContentResult,
@@ -140,16 +140,18 @@ function refuseEmbeddingsAfterStop(
   return { ...deps, services };
 }
 
+/**
+ * An interruption ends the work after the running write or embedding batch.
+ * The signal does not interrupt. It refuses new embeddings, so that the run
+ * still records a final state.
+ */
 export function indexContentEffect(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
   options?: { signal?: AbortSignal },
 ): Effect.Effect<IndexContentResult, unknown> {
   const signal = options?.signal;
-  const failWhenStopped = Effect.try({
-    try: () => signal?.throwIfAborted(),
-    catch: (error) => error,
-  });
+  const failWhenStopped = attemptSync(() => signal?.throwIfAborted());
   return Effect.gen(function* () {
     const normalizedRequest = normalizeIndexContentPayload(payload);
     const entityId = normalizedRequest.entityId;
@@ -160,48 +162,38 @@ export function indexContentEffect(
       };
     }
 
-    const fetchedRow = yield* Effect.tryPromise({
-      try: () => fetchIndexingRow(deps, entityId),
-      catch: (error) => error,
-    });
+    const fetchedRow = yield* attempt(() => fetchIndexingRow(deps, entityId));
     if (!fetchedRow) {
       return { success: true, message: "Content not found" };
     }
     let row = fetchedRow;
 
     const effectiveType = normalizedRequest.type || row.type;
-    const handler = yield* Effect.tryPromise({
-      try: () => loadHandler(effectiveType),
-      catch: (error) => error,
-    });
+    const handler = yield* attempt(() => loadHandler(effectiveType));
     if (!handler) {
       return { success: true, message: `Unknown type: ${effectiveType}` };
     }
 
     // Extractors and the summary fallback read the stored page HTML, legacy
     // full text and media transcripts; they are loaded once per entity.
-    const hydratedMetadata = yield* Effect.tryPromise({
-      try: () =>
-        deps.storage.contentBodies.hydrateBodies(
-          (row.metadata ?? {}) as Record<string, unknown>,
-          { html: true, transcripts: true },
-        ),
-      catch: (error) => error,
-    });
+    const hydratedMetadata = yield* attempt(() =>
+      deps.storage.contentBodies.hydrateBodies(
+        (row.metadata ?? {}) as Record<string, unknown>,
+        { html: true, transcripts: true },
+      ),
+    );
     row = {
       ...row,
       metadata: hydratedMetadata,
     };
 
-    const effectiveUserId = yield* Effect.tryPromise({
-      try: () =>
-        resolveEffectiveUserId({
-          deps,
-          row,
-          payloadUserId: normalizedRequest.payloadUserId,
-        }),
-      catch: (error) => error,
-    });
+    const effectiveUserId = yield* attempt(() =>
+      resolveEffectiveUserId({
+        deps,
+        row,
+        payloadUserId: normalizedRequest.payloadUserId,
+      }),
+    );
     const processingUserId =
       row.user_id == null
         ? effectiveUserId
@@ -210,21 +202,16 @@ export function indexContentEffect(
     const supportsEmbeddings = yield* deps.services.openRouter
       .supportsEmbeddingsEffect
       ? deps.services.openRouter.supportsEmbeddingsEffect()
-      : Effect.tryPromise({
-          try: () => deps.services.openRouter.supportsEmbeddings(),
-          catch: (error) => error,
-        });
+      : attempt(() => deps.services.openRouter.supportsEmbeddings());
     const skipEmbedding =
       supportsEmbeddings &&
-      (yield* Effect.tryPromise({
-        try: () =>
-          shouldDebounceEmbeddings({
-            deps,
-            entityId: row.id,
-            force: normalizedRequest.force,
-          }),
-        catch: (error) => error,
-      }));
+      (yield* attempt(() =>
+        shouldDebounceEmbeddings({
+          deps,
+          entityId: row.id,
+          force: normalizedRequest.force,
+        }),
+      ));
     const contentEmbeddingsDisabled = areContentEmbeddingsDisabled();
     if (contentEmbeddingsDisabled) {
       logContentEmbeddingsDisabledOnce({
@@ -236,15 +223,13 @@ export function indexContentEffect(
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
     yield* failWhenStopped;
-    const defaultSummary = yield* Effect.tryPromise({
-      try: () =>
-        deps.contentSummaryWorkflow.enrichDefaultContentSummary({
-          row,
-          userId: processingUserId,
-          processingRequestId: normalizedRequest.processingRequestId,
-        }),
-      catch: (error) => error,
-    });
+    const defaultSummary = yield* attempt(() =>
+      deps.contentSummaryWorkflow.enrichDefaultContentSummary({
+        row,
+        userId: processingUserId,
+        processingRequestId: normalizedRequest.processingRequestId,
+      }),
+    );
     if (defaultSummary) {
       row = {
         ...row,
@@ -262,31 +247,23 @@ export function indexContentEffect(
     };
 
     yield* failWhenStopped;
-    // The next run of a chat thread skips the chunks that exist, so it would
-    // not embed the chunks that a stopped run left without a vector.
-    const handlerDeps =
-      signal && effectiveType !== "chatThread"
-        ? refuseEmbeddingsAfterStop(deps, signal)
-        : deps;
-    const handlerResult = yield* Effect.tryPromise({
-      try: () =>
-        handler({
-          deps: handlerDeps,
-          row,
-          contentRow,
-          effectiveType,
-          effectiveUserId,
-          processingUserId,
-          force: normalizedRequest.force,
-          processingRequestId: normalizedRequest.processingRequestId,
-          preserveStaleSelectorRowsRequested:
-            normalizedRequest.preserveStaleSelectorRowsRequested,
-          skipEmbedding,
-          skipEmbeddingsRequested,
-          supportsEmbeddings,
-        }),
-      catch: (error) => error,
-    });
+    const handlerResult = yield* attemptSync(() =>
+      handler({
+        deps: signal ? refuseEmbeddingsAfterStop(deps, signal) : deps,
+        row,
+        contentRow,
+        effectiveType,
+        effectiveUserId,
+        processingUserId,
+        force: normalizedRequest.force,
+        processingRequestId: normalizedRequest.processingRequestId,
+        preserveStaleSelectorRowsRequested:
+          normalizedRequest.preserveStaleSelectorRowsRequested,
+        skipEmbedding,
+        skipEmbeddingsRequested,
+        supportsEmbeddings,
+      }),
+    ).pipe(Effect.flatten);
 
     return buildIndexContentResult({
       ftsUpdated: handlerResult.ftsUpdated,
@@ -297,14 +274,4 @@ export function indexContentEffect(
       embeddingIssue: handlerResult.embeddingIssue,
     });
   });
-}
-
-export function indexContent(
-  payload: IndexContentPayload,
-  deps: FunctionHandlerDeps,
-  options?: { signal?: AbortSignal },
-): Promise<IndexContentResult> {
-  // The signal does not interrupt the Effect. A chunk write that started must
-  // reach the search index, and a stopped run records its failed embeddings.
-  return runBoundaryEffect(indexContentEffect(payload, deps, options));
 }

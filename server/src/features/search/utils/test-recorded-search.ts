@@ -9,6 +9,7 @@ import { loadTweetYoutubeReferenceFixture } from "../../twitter/testing/fixtures
 import { parseTweetPayload } from "../../twitter/utils/parse-tweet-payload";
 import { loadYoutubeTweetReferenceFixture } from "../../youtube/testing/fixtures";
 import { buildCanonicalChunkSpecsForIndexing } from "../indexing/shared/canonical-chunks";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { persistSelectorChunks } from "../indexing/shared/selector-chunks";
 import { PostgrestSearchService } from "../services/postgrest-search-service";
 import { SearchContentApiLogic } from "../logic/search-content-api-logic";
@@ -134,22 +135,24 @@ export async function createRecordedSearch(
        values ($1, $2) returning id`,
       [user.id, id],
     );
-    await persistSelectorChunks({
-      deps,
-      userId: user.id,
-      parentContentEntityId: id,
-      parentLibraryId: rows[0].id,
-      parentContentType: type,
-      skipStaleCleanup: true,
-      selectorChunks: await buildCanonicalChunkSpecsForIndexing({
+    await runBoundaryEffect(
+      persistSelectorChunks({
         deps,
-        contentEntityId: id,
-        contentType: type,
-        externalId: null,
-        row: { id, type, ...text },
         userId: user.id,
+        parentContentEntityId: id,
+        parentLibraryId: rows[0].id,
+        parentContentType: type,
+        skipStaleCleanup: true,
+        selectorChunks: await buildCanonicalChunkSpecsForIndexing({
+          deps,
+          contentEntityId: id,
+          contentType: type,
+          externalId: null,
+          row: { id, type, ...text },
+          userId: user.id,
+        }),
       }),
-    });
+    );
     await deps.searchWorkflow.syncSearchContentChunks({
       entityId: id,
       chunks: await deps.storage.search.getSearchChunks({

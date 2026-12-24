@@ -1,6 +1,6 @@
 import type { DetachedWindowAPI } from "happy-dom";
 import { vi } from "vitest";
-import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
+import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { ToolWebPlatform } from "../../types";
 
@@ -27,7 +27,7 @@ export async function openToolPage(path: string) {
     },
   );
   const app = await setupSharedReadApp({ signedOut: true });
-  const { cloud, services, sql } = app;
+  const { cloud, services } = app;
   const userId = app.first.user.id;
 
   const { getCurrentUser } = services.auth;
@@ -45,26 +45,7 @@ export async function openToolPage(path: string) {
     temporaryUploadId: crypto.randomUUID(),
     storagePath: "uploads/source.pdf",
   });
-  // The server stores what the client sends and answers with the stored page.
-  cloud.setMockResponse(
-    "save-content-entity",
-    async ({ data }: SaveContentItemInput) => {
-      const { rows } = await sql.query<{ id: string; type: string }>(
-        "insert into public.content_entities (type, external_id, metadata) values ($1, $2, $3::jsonb) returning id, type",
-        [
-          "type" in data ? data.type : "web",
-          crypto.randomUUID(),
-          JSON.stringify(data),
-        ],
-      );
-      await sql.query(
-        "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $2, $3)",
-        [userId, rows[0].id, rows[0].type],
-      );
-      const entity = { ...data, ...rows[0], created_at: 1, updated_at: 1 };
-      return { entity, entities: [entity], isNew: true };
-    },
-  );
+  const { saved } = serveContentSaves(app);
 
   // A page change sets the address, but loads nothing.
   const { happyDOM } = window as typeof window & {
@@ -85,16 +66,11 @@ export async function openToolPage(path: string) {
       pdfResponse = answer;
     },
     /** The library of the visitor, as the database has it. */
-    library: async () => {
-      const { rows } = await sql.query<{
-        id: string;
-        type: string;
-        url: string;
-      }>(
-        "select entry.id, content.type, content.metadata->>'url' as url from public.user_content_entities entry join public.content_entities content on content.id = entry.content_id where entry.user_id = $1",
-        [userId],
-      );
-      return rows;
-    },
+    library: async () =>
+      (await saved(userId)).map(({ entryId, type, metadata }) => ({
+        id: entryId,
+        type,
+        url: metadata.url,
+      })),
   };
 }

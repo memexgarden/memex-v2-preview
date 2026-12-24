@@ -4,10 +4,13 @@ import type {
   BannerMediaEntry,
   TwitterProfileMediaEntry,
 } from "@app/common/features/page-interactions/types";
+import { Effect } from "effect";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentEntityPersistence } from "../../page-interactions/types";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
 import {
   getTwitterProfileAvatarAssetPath,
@@ -31,7 +34,7 @@ type TwitterProfileEnrichmentLogicProps = BackendLogicProps<
     >;
     analyzeRemoteImageForIndexing(
       sourceUrl: string,
-    ): Promise<string | undefined>;
+    ): Effect.Effect<string | undefined, unknown>;
     hasStoredImageAssetPath(params: { assetPath: string }): Promise<boolean>;
     buildUnavatarUrl(handle: string): string;
     uploadRemoteAvatar(params: {
@@ -43,6 +46,13 @@ type TwitterProfileEnrichmentLogicProps = BackendLogicProps<
 export type EnrichTwitterProfileContentInput = {
   entity_id?: string;
   waitForEnrichment?: boolean;
+};
+
+type ProfileMediaParams = {
+  userId: string | null;
+  authorHandle: string;
+  entityId: string;
+  media: TwitterProfileMediaEntry[];
 };
 
 function toTwitterProfileMetadata(
@@ -86,230 +96,228 @@ export class TwitterProfileEnrichmentLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async enrich(
+  enrich(
     payload: EnrichTwitterProfileContentInput,
     userId: string | null,
-  ): Promise<EnrichContentResult> {
-    const entityId = payload.entity_id?.trim();
-    if (!entityId) {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: missing entity_id",
-      };
-    }
-
-    const row =
-      await this.deps.storage.twitter.getTwitterProfileContentEntity(entityId);
-
-    if (!row || row.type !== "twitterProfile") {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: Twitter profile entity not found",
-      };
-    }
-
-    const metadata = toTwitterProfileMetadata(row.metadata);
-    const authorHandle = metadata.author_handle?.trim();
-    const profileMedia = (
-      Array.isArray(metadata.media) ? metadata.media : []
-    ).filter(
-      (entry): entry is AvatarMediaEntry | BannerMediaEntry =>
-        entry.type === "avatar" || entry.type === "banner",
-    );
-
-    if (!authorHandle || profileMedia.length === 0) {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: twitter profile already enriched",
-      };
-    }
-
-    const analysis = await this.analyzeTwitterProfileMedia({
-      userId,
-      media: profileMedia,
-      authorHandle,
-      entityId: row.id,
-    });
-
-    const awaitedMetadata: Partial<TwitterProfileContentEntity> = {
-      ...metadata,
-      media: analysis.media,
-    };
-    const requiredOutput = buildTwitterProfileOutput({
-      rowId: row.id,
-      metadata: awaitedMetadata,
-      updated: analysis.updated,
-      message: analysis.updated
-        ? undefined
-        : "No-op: twitter profile already enriched",
-      includeEntity: payload.waitForEnrichment,
-    });
-
-    const requiredPromise = (async (): Promise<EnrichContentOutput> => {
-      if (analysis.updated) {
-        await this.deps.pageInteractions.patchContentEntityMetadata({
-          contentEntityId: row.id,
-          patch: {
-            media: analysis.media,
-          },
-        });
+  ): Effect.Effect<EnrichContentResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const entityId = payload.entity_id?.trim();
+      if (!entityId) {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: missing entity_id",
+        };
       }
 
-      return requiredOutput;
-    })();
+      const row = yield* attempt(() =>
+        this.deps.storage.twitter.getTwitterProfileContentEntity(entityId),
+      );
 
-    const backgroundPromise = (async (): Promise<EnrichContentOutput> => {
-      const uploaded = await this.persistTwitterProfileMedia({
-        media: analysis.media,
-        authorHandle,
-        entityId: row.id,
+      if (!row || row.type !== "twitterProfile") {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: Twitter profile entity not found",
+        };
+      }
+
+      const metadata = toTwitterProfileMetadata(row.metadata);
+      const authorHandle = metadata.author_handle?.trim();
+      const profileMedia = (
+        Array.isArray(metadata.media) ? metadata.media : []
+      ).filter(
+        (entry): entry is AvatarMediaEntry | BannerMediaEntry =>
+          entry.type === "avatar" || entry.type === "banner",
+      );
+
+      if (!authorHandle || profileMedia.length === 0) {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: twitter profile already enriched",
+        };
+      }
+
+      const profile = { userId, authorHandle, entityId: row.id };
+      const analysis = yield* this.analyzeTwitterProfileMedia({
+        ...profile,
+        media: profileMedia,
       });
-      await requiredPromise;
+      const { media } = analysis;
 
-      return buildTwitterProfileOutput({
-        rowId: row.id,
-        metadata: awaitedMetadata,
-        updated: analysis.updated || uploaded,
-        message:
-          analysis.updated || uploaded
+      const buildOutput = (updated: boolean, includeEntity?: boolean) =>
+        buildTwitterProfileOutput({
+          rowId: row.id,
+          metadata: { ...metadata, media },
+          updated,
+          message: updated
             ? undefined
             : "No-op: twitter profile already enriched",
+          includeEntity,
+        });
+      const storeDescriptions = (
+        analysis.updated
+          ? attempt(() =>
+              this.deps.pageInteractions.patchContentEntityMetadata({
+                contentEntityId: row.id,
+                patch: { media },
+              }),
+            )
+          : Effect.void
+      ).pipe(
+        Effect.as(buildOutput(analysis.updated, payload.waitForEnrichment)),
+      );
+      // The uploads end before a failure of the descriptions counts.
+      const storeAll = (descriptions: Effect.Effect<unknown, unknown>) =>
+        Effect.gen({ self: this }, function* () {
+          const [stored, uploaded] = yield* Effect.all(
+            [
+              Effect.exit(descriptions),
+              this.persistTwitterProfileMedia({ ...profile, media }),
+            ],
+            { concurrency: "unbounded" },
+          );
+          yield* stored;
+          return buildOutput(analysis.updated || uploaded);
+        });
+
+      if (!payload.waitForEnrichment) {
+        return yield* storeAll(storeDescriptions);
+      }
+
+      const requiredResult = runBoundaryEffect(storeDescriptions);
+      return this.deps.createDeferredEnrichContentResult({
+        requiredResult,
+        backgroundResult: runBoundaryEffect(
+          storeAll(attempt(() => requiredResult)),
+        ),
       });
-    })();
-
-    if (!payload.waitForEnrichment) {
-      return backgroundPromise;
-    }
-
-    return this.deps.createDeferredEnrichContentResult({
-      requiredResult: requiredPromise,
-      backgroundResult: backgroundPromise,
     });
   }
 
-  private async analyzeTwitterProfileMedia(params: {
-    userId: string | null;
-    media: TwitterProfileMediaEntry[];
-    authorHandle: string;
-    entityId: string;
-  }): Promise<{
-    media: TwitterProfileMediaEntry[];
-    updated: boolean;
-  }> {
+  private analyzeTwitterProfileMedia(
+    params: ProfileMediaParams,
+  ): Effect.Effect<{ media: TwitterProfileMediaEntry[]; updated: boolean }> {
     if (!this.deps.services.openRouter) {
-      return {
-        media: params.media,
-        updated: false,
-      };
+      return Effect.succeed({ media: params.media, updated: false });
     }
 
-    let updated = false;
-
-    const media = await Promise.all(
-      params.media.map(async (entry) => {
+    return Effect.forEach(
+      params.media,
+      (entry) => {
         if (entry.description?.trim().length || !entry.original_url?.trim()) {
-          return entry;
+          return Effect.succeed(entry);
         }
 
-        try {
-          const description = await this.deps.analyzeRemoteImageForIndexing(
-            entry.original_url,
-          );
-
-          if (!description) {
-            return entry;
-          }
-
-          updated = true;
-          return {
-            ...entry,
-            description,
-          };
-        } catch (error) {
-          this.deps.services.logger.error(
-            "Failed to analyze Twitter profile image",
-            {
-              imageType: entry.type,
-              authorHandle: params.authorHandle,
+        return this.deps.analyzeRemoteImageForIndexing(entry.original_url).pipe(
+          Effect.map((description) =>
+            description ? { ...entry, description } : entry,
+          ),
+          Effect.catch((error) =>
+            this.reportImageFailure({
+              ...params,
+              entry,
               error,
-            },
-          );
-          this.deps.reportAsyncEnrichmentIssue({
-            backendSentry: this.deps.services.backendSentry,
-            error,
-            contentType: "twitterProfile",
-            stage: "analyze-image",
-            entityId: params.entityId,
-            userId: params.userId,
-            extras: {
-              authorHandle: params.authorHandle,
-              mediaType: entry.type,
-            },
-          });
-          return entry;
-        }
-      }),
+              stage: "analyze-image",
+            }).pipe(Effect.as(entry)),
+          ),
+        );
+      },
+      { concurrency: "unbounded" },
+    ).pipe(
+      Effect.map((media) => ({
+        media,
+        updated: media.some((entry, index) => entry !== params.media[index]),
+      })),
     );
-
-    return { media, updated };
   }
 
-  private async persistTwitterProfileMedia(params: {
-    media: TwitterProfileMediaEntry[];
-    authorHandle: string;
-    entityId: string;
-  }): Promise<boolean> {
-    let uploaded = false;
+  private persistTwitterProfileMedia(
+    params: ProfileMediaParams,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.forEach(
+      params.media,
+      (entry) => this.persistProfileImage(entry, params),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((uploads) => uploads.some(Boolean)));
+  }
 
-    await Promise.all(
-      params.media.map(async (media) => {
-        const assetPath =
-          media.type === "avatar"
-            ? getTwitterProfileAvatarAssetPath(params.entityId)
-            : getTwitterProfileBannerAssetPath(params.entityId);
+  /** Whether the image was missing and is stored now. */
+  private persistProfileImage(
+    entry: TwitterProfileMediaEntry,
+    params: ProfileMediaParams,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const assetPath =
+        entry.type === "avatar"
+          ? getTwitterProfileAvatarAssetPath(params.entityId)
+          : getTwitterProfileBannerAssetPath(params.entityId);
 
-        const assetExists = await this.deps.hasStoredImageAssetPath({
-          assetPath,
-        });
-        if (assetExists) {
-          return;
-        }
-        if (media.type === "banner" && !media.original_url?.trim()) {
-          return;
-        }
+      const assetExists = yield* attempt(() =>
+        this.deps.hasStoredImageAssetPath({ assetPath }),
+      );
+      if (
+        assetExists ||
+        (entry.type === "banner" && !entry.original_url?.trim())
+      ) {
+        return false;
+      }
 
-        try {
-          if (media.type === "avatar") {
-            await this.deps.uploadRemoteAvatar({
+      return yield* attempt<unknown>(() =>
+        entry.type === "avatar"
+          ? this.deps.uploadRemoteAvatar({
               sourceUrls: [
-                media.original_url,
+                entry.original_url,
                 this.deps.buildUnavatarUrl(params.authorHandle),
               ],
               assetPath,
-            });
-          } else {
-            await this.deps.uploadTwitterProfileImageAsset({
-              media,
+            })
+          : this.deps.uploadTwitterProfileImageAsset({
+              media: entry,
               assetPath,
-            });
-          }
-          uploaded = true;
-        } catch (uploadError) {
-          this.deps.services.logger.error(
-            "Failed to upload Twitter profile image",
-            {
-              imageType: media.type,
-              authorHandle: params.authorHandle,
-              error: uploadError,
-            },
-          );
-        }
-      }),
-    );
+            }),
+      ).pipe(
+        Effect.as(true),
+        Effect.catch((error) =>
+          this.reportImageFailure({
+            ...params,
+            entry,
+            error,
+            stage: "upload-image",
+          }).pipe(Effect.as(false)),
+        ),
+      );
+    });
+  }
 
-    return uploaded;
+  private reportImageFailure(
+    params: ProfileMediaParams & {
+      entry: TwitterProfileMediaEntry;
+      error: unknown;
+      stage: "analyze-image" | "upload-image";
+    },
+  ): Effect.Effect<void> {
+    return Effect.sync(() => {
+      const { authorHandle, entry, error, stage } = params;
+      this.deps.services.logger.error(
+        "Failed to enrich Twitter profile image",
+        {
+          stage,
+          imageType: entry.type,
+          authorHandle,
+          error,
+        },
+      );
+      this.deps.reportAsyncEnrichmentIssue({
+        backendSentry: this.deps.services.backendSentry,
+        error,
+        contentType: "twitterProfile",
+        stage,
+        entityId: params.entityId,
+        userId: params.userId,
+        extras: { authorHandle, mediaType: entry.type },
+      });
+    });
   }
 }

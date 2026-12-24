@@ -23,6 +23,7 @@ import {
   shouldCancelHandlerOnDisconnect,
   type FunctionHandlerReturn,
 } from "~/features/core/handlers/handler-effect.ts";
+import { readFunctionInput } from "~/features/core/handlers/function-input.ts";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types.ts";
 import {
   bindSearchHandlerWorkflows,
@@ -491,14 +492,13 @@ export function createFunctionHandler<Input = unknown, Output = unknown>(
 
       if (options.demoAccess !== "read") assertUserCanWrite(userId);
 
-      let payload: Input;
-      if (options.skipBodyParsing) {
-        payload = undefined as Input;
-      } else if (request.method === "POST") {
-        payload = (await request.json().catch(() => ({}))) as Input;
-      } else {
-        payload = {} as Input;
-      }
+      const payload = (
+        options.skipBodyParsing
+          ? undefined
+          : request.method === "POST"
+            ? await readFunctionInput(request)
+            : {}
+      ) as Input;
 
       const deps: WrapperDeps = {
         ...baseDeps,
