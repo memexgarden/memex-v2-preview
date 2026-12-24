@@ -150,7 +150,9 @@ function requestUpstreamHop(params: {
         const statusCode = upstreamResponse.statusCode ?? 502;
         if (statusCode >= 300 && statusCode < 400) {
           clearTimeout(timeout);
-          upstreamResponse.resume();
+          // The body is not read, and it can be endless. The socket serves no other
+          // request.
+          upstreamResponse.destroy();
           resolve({
             statusCode,
             statusMessage: upstreamResponse.statusMessage,

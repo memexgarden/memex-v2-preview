@@ -215,7 +215,6 @@ export class SettingsLogic<
   private readonly ctx: SettingsOperationContext = {
     deps: this.deps,
     runtime: this.runtime,
-    instanceAdminAccessRequest: this.instanceAdminAccessRequest,
     getSignal: () => this.signal,
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
@@ -302,7 +301,8 @@ export class SettingsLogic<
     });
   }
   private handleUIEvent = bindOp(this.ctx, handleUIEvent);
-  checkInstanceAdminAccess = bindOp(this.ctx, checkInstanceAdminAccess);
+  checkInstanceAdminAccess = (): Promise<void> =>
+    checkInstanceAdminAccess(this.ctx, this.instanceAdminAccessRequest.start());
   refreshAiRuntimeSettings = bindOp(this.ctx, refreshAiRuntimeSettings);
   refreshAiRuntimeModels = bindOp(this.ctx, refreshAiRuntimeModels);
   openAiProviderConnection = bindOp(this.ctx, openAiProviderConnection);
