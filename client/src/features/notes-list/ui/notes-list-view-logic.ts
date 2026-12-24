@@ -154,6 +154,7 @@ export class NotesListViewLogic extends Logic<
             getSignal: () => this.signal,
             getInputs: () => this.currentInputs,
             globalLogic: deps.globalLogic,
+            errorHandling: deps.bgModules.errorHandling,
             search: deps.bgModules.search,
             clipboard: deps.services.clipboard,
           }),

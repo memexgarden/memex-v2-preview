@@ -1,4 +1,5 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type {
   SharedLibraryEntryLinkListItem,
@@ -166,6 +167,7 @@ interface NotesSharePluginDeps {
     "share" | "shouldShowNamedEntitiesOption"
   >;
   globalLogic: { readonly state: ExtUIContextType["globalLogic"]["state"] };
+  errorHandling: ExtUIContextType["bgModules"]["errorHandling"];
   search: ExtUIContextType["bgModules"]["search"];
   clipboard: ExtUIContextType["services"]["clipboard"];
 }
@@ -263,35 +265,59 @@ export class NotesSharePlugin extends LogicPlugin<
   }
 
   openShareDropdown = (): void => {
-    const { view } = this.deps;
-    const signal = this.deps.getSignal();
-    view.setShareDropdownOpen(true);
+    this.deps.view.setShareDropdownOpen(true);
+    void runBoundaryEffect(this.createNamedShareLink());
+  };
 
-    void (async () => {
-      if (
-        this.deps.globalLogic.state.user != null &&
-        !this.getCurrentUserSharingDisplayName()
-      ) {
-        view.setState({ shareState: "running" });
-        view.setState({ shareError: null });
+  /** Makes the link, or asks a user without a name for one first. */
+  private createNamedShareLink(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { errorHandling, globalLogic, view } = this.deps;
+      const signal = this.deps.getSignal();
+      const userId = globalLogic.state.user?.id;
+      if (userId != null && !this.getCurrentUserSharingDisplayName()) {
+        view.setState({ shareState: "running", shareError: null });
 
-        const currentPublicProfile =
-          await view.hydrateCurrentUserPublicProfile();
-        if (signal.aborted) return;
+        const profile = yield* cacheRead(() =>
+          view.hydrateCurrentUserPublicProfile(),
+        ).pipe(Effect.result);
+        // The link must not belong to the next account.
+        if (signal.aborted || globalLogic.state.user?.id !== userId) return;
+        if (Result.isFailure(profile)) {
+          const error = profile.failure;
+          errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "notes-list:load-share-name-failed",
+              errorClass: "yellow",
+            },
+          });
+          view.setState({
+            shareState: "error",
+            shareError:
+              error instanceof Error
+                ? error.message
+                : "Failed to load your profile",
+          });
+          return;
+        }
 
         if (
           !this.getCurrentUserSharingDisplayName() &&
-          !currentPublicProfile?.name?.trim()
+          !profile.success?.name?.trim()
         ) {
-          view.setState({ shareState: "idle" });
-          view.setState({ isShareDisplayNameGateOpen: true });
+          view.setState({
+            shareState: "idle",
+            isShareDisplayNameGateOpen: true,
+          });
           return;
         }
       }
 
-      await this.ensureViewerShareLink();
-    })();
-  };
+      yield* cacheRead(() => this.ensureViewerShareLink());
+    });
+  }
 
   createShareLinkAfterDisplayNameGate = async (): Promise<void> => {
     this.deps.view.setState({ isShareDisplayNameGateOpen: false });

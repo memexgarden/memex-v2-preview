@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type { SharedResourceGrantListItem } from "@app/common/features/sharing/types";
 import {
   buildSavedPage,
@@ -403,5 +403,44 @@ it("shows a new title and a new access that both ended while the list was closed
     shareLink: { title: "New title", accessMode: "granted" },
     shareTitleInput: "New title",
     sharePermission: "invite_required",
+  });
+}, 30_000);
+
+/** The user of the open dropdown has no display name in the cache. */
+function removeName({ globalLogic, firstUser }: ShareApp) {
+  globalLogic.acceptAuthenticatedUser({ ...firstUser, name: "" });
+  globalLogic.clearPublicUserProfileCache();
+}
+
+it("makes no link for an account that signs in during the name read", async () => {
+  const app = await openShareDropdown();
+  removeName(app);
+  const links = holdCloudCalls(app.cloud, "ensure-shared-library-entry-link");
+  const names = app.holdNext("user_public_profiles");
+  app.share.openShareDropdown();
+  await names.reached;
+
+  await app.signInSecondUser();
+  names.release();
+  await app.globalLogic.hydrateCurrentUserPublicProfile();
+
+  expect(links.calls).toEqual([]);
+  expect(app.view.state.isShareDisplayNameGateOpen).toBe(false);
+}, 30_000);
+
+it("shows and reports a failed name read one time", async () => {
+  const app = await openShareDropdown();
+  removeName(app);
+  vi.spyOn(
+    app.globalLogic,
+    "hydrateCurrentUserPublicProfile",
+  ).mockRejectedValue(new Error("Connection closed"));
+
+  app.share.openShareDropdown();
+
+  await expect.poll(app.reports).toEqual(["notes-list:load-share-name-failed"]);
+  expect(app.view.state).toMatchObject({
+    shareState: "error",
+    shareError: "Connection closed",
   });
 }, 30_000);
