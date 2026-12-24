@@ -4,5 +4,9 @@ import type {
 } from "@app/common/features/favicons/types";
 
 export interface FaviconFetcherLogicInterface {
-  fetch(params: FetchFaviconInput): Promise<FetchFaviconOutput>;
+  /** A caller that leaves stops the discovery. A started save finishes. */
+  fetch(
+    params: FetchFaviconInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<FetchFaviconOutput>;
 }

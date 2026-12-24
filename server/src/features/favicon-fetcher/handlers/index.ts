@@ -12,7 +12,7 @@ export async function fetchFavicon(
   deps: FunctionHandlerDeps,
 ): Promise<FetchFaviconOutput> {
   const favicons = await deps.faviconWorkflow.createLogic(deps);
-  return favicons.fetch(params);
+  return favicons.fetch(params, { signal: deps.request?.signal });
 }
 
 export const fetchFaviconOptions: FunctionHandlerOptions = {
