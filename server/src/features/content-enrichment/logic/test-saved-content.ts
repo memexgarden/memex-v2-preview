@@ -1,0 +1,174 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { loadFacebookReelFixture } from "@app/common/features/testing/utils/facebook-fixtures";
+import { createInstagramContentDataLogic } from "../../core/live/create-instagram-content-data";
+import { TestFacebookService } from "../../core/tests/test-facebook-service";
+import { TestInstagramService } from "../../core/tests/test-instagram-service";
+import { getFacebookPostData } from "../../facebook/handlers/get-facebook-post-data";
+import { extractLinkedInPostSaveDataFromHtml } from "../../linkedIn/handlers/get-linkedin-post-data";
+import {
+  LINKEDIN_DIMA_DURAH_POST_URL,
+  LINKEDIN_IVO_BETKE_VIDEO_POST_URL,
+  loadLinkedInDimaDurahPostHtmlFixture,
+  loadLinkedInIvoBetkeVideoObjectHtmlFixture,
+} from "../../linkedIn/testing/fixtures";
+import { loadRedditVideoFixture } from "../../reddit/testing/fixtures";
+import { mapReddit3PostToEntity } from "../../reddit/utils/reddit-post-mapping";
+import { loadTiktokFixture } from "../../tiktok/testing/fixtures";
+import {
+  loadYoutubeChannelAboutFixture,
+  loadYoutubeTweetReferenceFixture,
+} from "../../youtube/testing/fixtures";
+import type { SavedContent } from "./test-paid-enrichment";
+
+/** A row keeps the identity of the content in its own columns. */
+function toMetadata(entity: object): object {
+  const {
+    id: _id,
+    type: _type,
+    external_id: _externalId,
+    ...metadata
+  } = entity as Record<string, unknown>;
+  return metadata;
+}
+
+/** Recorded posts, profiles and videos, before their enrichment. */
+export const savedContent = {
+  async facebook(): Promise<SavedContent> {
+    const reel = await getFacebookPostData({
+      deps: { services: { facebook: new TestFacebookService() } },
+      sourceUrl: loadFacebookReelFixture().url,
+    });
+    return { type: "facebook", metadata: toMetadata(reel) };
+  },
+
+  async reddit(): Promise<SavedContent> {
+    const post = mapReddit3PostToEntity(loadRedditVideoFixture().rawBody);
+    return { type: "reddit", metadata: toMetadata(post) };
+  },
+
+  async instagram(): Promise<SavedContent> {
+    const recorded: unknown = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../../../common/src/features/testing/instagram-post-DaOJhJIklSi.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    const post = await createInstagramContentDataLogic({
+      instagram: new TestInstagramService({
+        fetchContent: async () => recorded,
+      }),
+    }).getInstagramPostData({
+      sourceUrl: "https://www.instagram.com/p/DaOJhJIklSi/",
+    });
+    return { type: "instagram", metadata: toMetadata(post) };
+  },
+
+  async instagramProfile(): Promise<SavedContent> {
+    return {
+      type: "instagramProfile",
+      externalId: `reader_${randomUUID().slice(0, 8)}`,
+      metadata: {},
+    };
+  },
+
+  /** A post with an image, by an author that no other test saves. */
+  async linkedInImage(): Promise<SavedContent> {
+    const { entity } = extractLinkedInPostSaveDataFromHtml({
+      url: LINKEDIN_DIMA_DURAH_POST_URL,
+      html: loadLinkedInDimaDurahPostHtmlFixture(),
+    });
+    const handle = `author-${randomUUID()}`;
+    const url = `https://www.linkedin.com/in/${handle}`;
+    return {
+      type: "linkedin",
+      metadata: {
+        ...toMetadata(entity),
+        author_handle: handle,
+        author_id: url,
+        author_url: url,
+      },
+    };
+  },
+
+  async linkedInVideo(): Promise<SavedContent> {
+    const { entity } = extractLinkedInPostSaveDataFromHtml({
+      url: LINKEDIN_IVO_BETKE_VIDEO_POST_URL,
+      html: loadLinkedInIvoBetkeVideoObjectHtmlFixture(),
+    });
+    return { type: "linkedin", metadata: toMetadata(entity) };
+  },
+
+  async tiktok(): Promise<SavedContent> {
+    const { mockedPayload } = loadTiktokFixture();
+    return {
+      type: "tiktok",
+      metadata: {},
+      overrides: { tiktok: { fetchPostDetail: async () => mockedPayload } },
+    };
+  },
+
+  async image(): Promise<SavedContent> {
+    const { rawPayload } = loadTiktokFixture();
+    const original_url = rawPayload.itemInfo.itemStruct.video.originCover;
+    return { type: "image", metadata: { original_url } };
+  },
+
+  /** A video of a channel that no other test saves. */
+  async youtube(): Promise<SavedContent> {
+    const { transcriptSegments, videoInfo } =
+      loadYoutubeTweetReferenceFixture();
+    const recorded = { ...videoInfo, channel_id: `UC${randomUUID()}` };
+    return {
+      type: "youtube",
+      metadata: {},
+      overrides: {
+        youtubeTranscripts: {
+          fetchVideoInfo: async () => recorded,
+          fetchTranscript: async () => transcriptSegments,
+        },
+      },
+    };
+  },
+
+  async youtubeChannel(): Promise<SavedContent> {
+    const { channelInfo } = loadYoutubeChannelAboutFixture();
+    return {
+      type: "youtubeChannel",
+      metadata: {},
+      overrides: {
+        youtubeChannels: { fetchChannelInfo: async () => channelInfo },
+      },
+    };
+  },
+
+  /** A video of a channel that no other test saves. */
+  async rumble(): Promise<SavedContent> {
+    const channelPath = `c/channel-${randomUUID()}`;
+    const url = `https://rumble.com/${channelPath}`;
+    const original_url = "https://rumble.example/picture.jpg";
+    return {
+      type: "rumble",
+      metadata: {
+        author_url: url,
+        media: [{ type: "video", thumbnail: { type: "image", original_url } }],
+      },
+      services: {
+        rumble: {
+          fetchChannel: async () => ({
+            channelPath,
+            url,
+            title: "Channel",
+            avatarUrl: original_url,
+          }),
+          fetchVideo: async () => {
+            throw new Error("The video is stored already");
+          },
+        },
+      },
+    };
+  },
+};

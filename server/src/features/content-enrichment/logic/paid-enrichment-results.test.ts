@@ -1,0 +1,233 @@
+import { describe, expect, it } from "vitest";
+import { createEnrichment } from "./test-paid-enrichment";
+import { savedContent } from "./test-saved-content";
+
+const NOTHING = { descriptions: 0, transcripts: 0, summaries: 0 };
+const YOUTUBE_REPORT = "youtube-enrichment:enrich-youtube-content";
+
+/** What each item gets from the paid providers. */
+const results = {
+  facebook: { descriptions: 1, transcripts: 1, summaries: 1 },
+  reddit: { descriptions: 1, transcripts: 1, summaries: 1 },
+  instagram: { ...NOTHING, descriptions: 4 },
+  instagramProfile: { ...NOTHING, descriptions: 1 },
+  linkedInImage: { ...NOTHING, descriptions: 1 },
+  linkedInVideo: { ...NOTHING, transcripts: 1 },
+  tiktok: { descriptions: 1, transcripts: 1, summaries: 1 },
+  image: { ...NOTHING, descriptions: 1 },
+  youtube: { descriptions: 1, transcripts: 1, summaries: 1 },
+};
+const providers = Object.keys(results) as (keyof typeof results)[];
+/** The captions of a YouTube video cost no transcription. */
+const callsFor = (provider: keyof typeof results) =>
+  provider === "youtube"
+    ? { ...results.youtube, transcripts: 0 }
+    : results[provider];
+
+describe.each(providers)("the paid results of %s", (provider) => {
+  it("are stored after one lost write, without a second call", async () => {
+    const item = await createEnrichment(await savedContent[provider](), {
+      lostWrites: 1,
+    });
+
+    await item.enrich();
+
+    expect(await item.storedResults()).toEqual(results[provider]);
+    expect(item.calls).toEqual(callsFor(provider));
+    expect(item.reports()).toEqual([]);
+  }, 60_000);
+
+  it("fail one time when no write arrives", async () => {
+    const item = await createEnrichment(await savedContent[provider](), {
+      lostWrites: Infinity,
+    });
+    const before = await item.readRow();
+
+    expect(await item.enrich()).toMatchObject({
+      status: "rejected",
+      reason: { message: expect.stringContaining("fetch failed") },
+    });
+
+    expect(await item.readRow()).toEqual(before);
+    expect(item.calls).toEqual({ ...callsFor(provider), summaries: 0 });
+    expect(item.reports()).toEqual(
+      provider === "youtube" ? [YOUTUBE_REPORT] : [],
+    );
+  }, 60_000);
+});
+
+it.each([
+  ["facebook", ["facebook:upload-avatar", "facebook:upload-image"]],
+  ["reddit", ["reddit:upload-image", "reddit:upload-video"]],
+  ["instagram", Array(4).fill("instagram:upload-image")],
+  ["instagramProfile", ["instagramProfile:upload-image"]],
+  ["linkedInVideo", ["linkedin:download-linkedin-video-thumbnail"]],
+  ["tiktok", ["tiktok:upload-image"]],
+] as const)(
+  "keeps the paid results of %s when no stored image can be read",
+  async (provider, reports) => {
+    const item = await createEnrichment(await savedContent[provider](), {
+      breaksImageReads: true,
+    });
+
+    await item.enrich();
+
+    expect(await item.storedResults()).toEqual(results[provider]);
+    expect(item.reports().toSorted()).toEqual(
+      reports.map((report) => `async-enrichment:${report}`),
+    );
+  },
+  60_000,
+);
+
+it.each(["facebook", "reddit"] as const)(
+  "keeps the paid transcript of %s when the speakers have no names",
+  async (provider) => {
+    const item = await createEnrichment(await savedContent[provider](), {
+      speakers: "I do not know them",
+    });
+
+    await item.enrich();
+
+    expect(await item.storedResults()).toEqual(results[provider]);
+    expect(item.reports()).toEqual(["speaker-identification-json-parse"]);
+  },
+  60_000,
+);
+
+it("keeps the paid description when the LinkedIn author is not saved", async () => {
+  const item = await createEnrichment(await savedContent.linkedInImage(), {
+    lostRequests: "linkedinProfile",
+  });
+
+  await item.enrich();
+
+  expect(await item.storedResults()).toEqual(results.linkedInImage);
+  expect(item.reports()).toEqual([
+    "async-enrichment:linkedin:background-enrichment",
+  ]);
+}, 60_000);
+
+it("keeps the paid description of an image without its file", async () => {
+  const image = await savedContent.image();
+  const page = new TextEncoder().encode("<!doctype html>");
+  const item = await createEnrichment(image, { imageFile: page });
+
+  await item.enrich();
+
+  expect(await item.storedResults()).toEqual(results.image);
+  expect(item.reports()).toEqual([
+    "async-enrichment:image:background-enrichment",
+  ]);
+}, 60_000);
+
+it("uses the subtitles when both TikTok transcriptions fail", async () => {
+  const item = await createEnrichment(await savedContent.tiktok(), {
+    refusesTranscription: true,
+  });
+
+  await item.enrich();
+
+  expect(item.calls.transcripts).toBe(2);
+  expect(await item.storedResults()).toEqual(results.tiktok);
+}, 60_000);
+
+describe("a YouTube video", () => {
+  it("keeps its thumbnail text without a summary", async () => {
+    const item = await createEnrichment(await savedContent.youtube(), {
+      refusesSummaries: true,
+    });
+
+    await item.enrich();
+
+    expect(await item.storedResults()).toEqual({
+      ...results.youtube,
+      summaries: 0,
+    });
+  }, 60_000);
+
+  it("keeps its results and stays open when its channel is not saved", async () => {
+    const item = await createEnrichment(await savedContent.youtube(), {
+      lostRequests: "youtubeChannel",
+    });
+
+    expect(await item.enrich()).toMatchObject({ status: "rejected" });
+
+    expect(await item.storedResults()).toEqual({
+      ...results.youtube,
+      summaries: 0,
+    });
+    expect((await item.readRow()).status).not.toBe("enrichment-done");
+    expect(item.reports()).toEqual([YOUTUBE_REPORT]);
+  }, 60_000);
+});
+
+describe("a YouTube channel", () => {
+  it("keeps its data when no stored image can be read", async () => {
+    const channel = await savedContent.youtubeChannel();
+    const item = await createEnrichment(channel, { breaksImageReads: true });
+
+    expect(await item.enrich()).toMatchObject({ status: "rejected" });
+
+    expect((await item.readRow()).metadata).toMatchObject({
+      title: "Money & Macro",
+      media: [{ type: "avatar" }, { type: "banner" }],
+    });
+  }, 60_000);
+
+  it("stays as it is when the provider gives no data", async () => {
+    const item = await createEnrichment({
+      type: "youtubeChannel",
+      metadata: {},
+      overrides: {
+        youtubeChannels: {
+          fetchChannelInfo: async () => {
+            throw new Error("No channel");
+          },
+        },
+      },
+    });
+    const before = await item.readRow();
+
+    expect(await item.enrich()).toMatchObject({
+      reason: { message: "No channel" },
+    });
+
+    expect(await item.readRow()).toEqual(before);
+  }, 60_000);
+});
+
+describe("a Rumble video", () => {
+  it("links its saved channel when no stored image can be read", async () => {
+    const item = await createEnrichment(await savedContent.rumble(), {
+      breaksImageReads: true,
+    });
+
+    await item.enrich();
+
+    const { metadata } = await item.readRow();
+    const { rows } = await item.backend.db.query(
+      "select type from public.content_entities where id = $1",
+      [metadata.channel_content_id],
+    );
+    expect(rows).toEqual([{ type: "rumbleChannel" }]);
+    expect(item.reports().toSorted()).toEqual([
+      "async-enrichment:rumble:download-rumble-thumbnail",
+      "async-enrichment:rumbleChannel:download-rumble-channel-avatar",
+    ]);
+  }, 60_000);
+
+  it("reports a channel that is not saved one time", async () => {
+    const item = await createEnrichment(await savedContent.rumble(), {
+      lostRequests: "rumbleChannel",
+    });
+
+    await item.enrich();
+
+    const { metadata } = await item.readRow();
+    expect(metadata).not.toHaveProperty("channel_content_id");
+    expect(item.reports()).toEqual([
+      "async-enrichment:rumble:save-rumble-channel",
+    ]);
+  }, 60_000);
+});

@@ -3,10 +3,6 @@ import {
   createRecordedDeps,
   type RecordedCall,
 } from "../../social-content/utils/test-recorded-deps";
-import {
-  failOnce,
-  FAILED_ONCE,
-} from "../../social-content/utils/test-enrichment-workflow";
 import { settleEnrichment } from "../../social-content/utils/test-settle-enrichment";
 import { buildYoutubeNoSpeechTranscriptSegments } from "../utils/get-transcript-data";
 import { EnrichYoutubeContentLogic } from "./enrich-youtube-content-logic";
@@ -461,74 +457,4 @@ it("does nothing without a video", async () => {
     (await enrich(world, { entity_id: "" })).background.message,
     (await enrich(world)).background.message,
   ]).toEqual(["No-op: missing entity_id", "No-op: YouTube entity not found"]);
-});
-
-const PATCH = "storage.pageInteractions.patchContentEntityMetadata";
-const RECORD =
-  "pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure";
-const paidVideo = {
-  transcript: captions,
-  thumbnail: { description: "A thumbnail" },
-};
-
-/** Runs the video as a save does, and waits for both of its parts. */
-async function enrichInParts({ logic }: ReturnType<typeof createWorld>) {
-  const result = await logic.execute(
-    { entity_id: "youtube-row", waitForEnrichment: true },
-    { userId: "reader" } as never,
-  );
-  if (!("requiredResult" in result)) throw new Error("One part only");
-  return Promise.allSettled([result.requiredResult, result.backgroundResult]);
-}
-
-it("stores the paid thumbnail text without a summary", async () => {
-  const world = createWorld({
-    "youtubeTranscriptWorkflow.summarizeTranscript": refuse("summary failed"),
-  });
-
-  await enrichInParts(world);
-
-  expect(patchesOf(world)).toMatchObject([{ media: [paidVideo] }]);
-});
-
-it("stores paid results after a short failure of the database", async () => {
-  const world = createWorld({ [PATCH]: failOnce() });
-
-  const [required] = await enrichInParts(world);
-
-  expect(required).toMatchObject({ status: "fulfilled" });
-  expect(world.inputs("youtubeTranscriptWorkflow.getCaptions")).toHaveLength(1);
-});
-
-it("keeps the paid results when the channel cannot be saved", async () => {
-  const world = createWorld({
-    "sharingRuntimeWorkflow.saveContentEntity": refuse("no channel"),
-  });
-
-  expect(await enrichInParts(world)).toMatchObject(FAILED_ONCE);
-
-  expect(patchesOf(world)).toMatchObject([{ media: [paidVideo] }]);
-  // A later run saves the channel, so the video is not done.
-  expect(
-    world.inputs("storage.pageInteractions.setContentEntityMetadataStatus"),
-  ).toEqual([]);
-  expect(contextsOf(world)).toEqual([
-    "youtube-enrichment:enrich-youtube-content",
-  ]);
-});
-
-it("records a video that cannot be stored one time", async () => {
-  const world = createWorld({
-    [PATCH]: refuse("no database"),
-    [RECORD]: refuse("no inbox"),
-  });
-
-  const [required, background] = await enrichInParts(world);
-
-  expect([required, background]).toMatchObject(FAILED_ONCE);
-  expect(required).toMatchObject({ reason: { message: "no database" } });
-  expect(world.inputs(RECORD)).toHaveLength(1);
-  expect(contextsOf(world)).toEqual([
-    "youtube-enrichment:enrich-youtube-content",
-  ]);
 });
