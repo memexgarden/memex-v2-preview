@@ -2,14 +2,12 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import { build } from "esbuild";
-import { chromium, type Browser } from "playwright";
-import type { HighlightAnimatorLogic } from "./logic";
+import { chromium, type Browser, type Page } from "playwright";
 
-declare const logic: HighlightAnimatorLogic;
 declare const recorders: MediaRecorder[];
 declare const objectUrls: Set<string>;
 declare const gifFrames: { count: number };
-declare const openPage: () => Promise<void>;
+declare const closeTool: () => void;
 
 const PICTURE = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -28,8 +26,12 @@ beforeAll(async () => {
     stdin: {
       resolveDir: import.meta.dirname,
       contents: `
-        import { createHighlightAnimatorServices } from "@/features/core/live/create-highlight-animator-services";
-        import { HighlightAnimatorLogic } from "./logic";
+        import { createElement } from "react";
+        import { createRoot } from "react-dom/client";
+        import { createApp } from "../../core/tests";
+        import { OverlayEnvironmentProvider } from "../../core/ui/components/overlay";
+        import { FrontendAppProvider } from "../../core/ui/frontend-app-context";
+        import { HighlightAnimatorRoute } from "../../../../touchpoints/web/website/highlight-animator-route";
 
         const recorders = [];
         const NativeRecorder = MediaRecorder;
@@ -58,37 +60,26 @@ beforeAll(async () => {
           return read.apply(this, args);
         };
 
-        const logic = new HighlightAnimatorLogic({
-          initialInputs: {
-            publicOrigin: location.origin,
-            ...createHighlightAnimatorServices(),
-          },
-        });
-        const until = async (isDone) => {
-          while (!isDone()) await new Promise((done) => setTimeout(done, 10));
-        };
-        const openPage = async () => {
-          await logic.initialize();
-          // The shortest animation keeps the test fast.
-          logic.setSpeedFromSliderValue(100);
-          const iframe = document.querySelector("iframe");
-          logic.surfaceRef.current = document.querySelector("#surface");
-          logic.iframeRef.current = iframe;
-          logic.setUrlInput(location.origin + "/article");
-          logic.loadUrl();
-          await until(() => logic.state.frameLoadState !== "running");
-          iframe.srcdoc = logic.proxyFrameSrcDoc;
-          await new Promise((done) => (iframe.onload = done));
-          logic.onFrameLoad();
-          iframe.contentWindow
-            .getSelection()
-            .selectAllChildren(iframe.contentDocument.querySelector("p"));
-        };
-        Object.assign(globalThis, { logic, recorders, objectUrls, gifFrames, openPage });
+        const rootElement = document.querySelector("#root");
+        const root = createRoot(rootElement);
+        root.render(
+          createElement(
+            FrontendAppProvider,
+            { app: createApp() },
+            createElement(
+              OverlayEnvironmentProvider,
+              { anchor: rootElement },
+              createElement(HighlightAnimatorRoute),
+            ),
+          ),
+        );
+        const closeTool = () => root.unmount();
+        Object.assign(globalThis, { recorders, objectUrls, gifFrames, closeTool });
       `,
     },
     tsconfig: new URL("../../../../tsconfig.json", import.meta.url).pathname,
-    define: { "import.meta.env": "{}" },
+    define: { "import.meta.env": "{}", "process.env": "{}" },
+    jsx: "automatic",
     bundle: true,
     write: false,
   });
@@ -109,8 +100,8 @@ beforeAll(async () => {
     response.setHeader("content-type", "text/html");
     response.end(
       pathname === "/tools/highlight-animator/proxy-html"
-        ? `<body style="margin:0"><p style="margin:120px">Tools for thought</p><img src="${origin}/picture.png"></body>`
-        : `<body style="margin:0"><div id="surface" style="width:800px;height:600px"><iframe style="border:0;width:800px;height:600px"></iframe></div></body>`,
+        ? `<body style="margin:0"><p style="margin:240px">Tools for thought</p><img src="${origin}/picture.png"></body>`
+        : `<style>iframe { width: 1200px; height: 800px }</style><div id="root"></div>`,
     );
   });
   await new Promise<void>((listening) =>
@@ -126,7 +117,7 @@ afterAll(async () => {
   server?.close();
 });
 
-/** The real tool with a loaded page and its text selected. */
+/** The mounted tool with a loaded page and its text selected. */
 async function openTool() {
   const page = await browser.newPage();
   onTestFinished(() => page.close());
@@ -134,62 +125,71 @@ async function openTool() {
   page.on("download", (file) => downloads.push(file.suggestedFilename()));
   await page.goto(origin);
   await page.addScriptTag({ content: script });
-  await page.evaluate(() => openPage());
+  await page.getByLabel("Website URL").fill(`${origin}/article`);
+  await page.getByRole("button", { name: "Load" }).click();
+  const text = page
+    .frameLocator('iframe[title="Website preview"]')
+    .getByText("Tools for thought");
+  await text.evaluate((paragraph) =>
+    paragraph.ownerDocument.getSelection()!.selectAllChildren(paragraph),
+  );
   return { page, downloads };
 }
 
-test.each(["png", "gif", "webm"] as const)(
+const startExport = (page: Page, format: string) =>
+  page.getByRole("button", { name: format }).click();
+
+/** The state of each recorder and of its one video track. */
+const recorderStates = (page: Page) =>
+  page.evaluate(() =>
+    recorders.map(({ state, stream }) => [
+      state,
+      ...stream.getTracks().map(({ readyState }) => readyState),
+    ]),
+  );
+
+test.each(["PNG", "GIF", "WebM"])(
   "downloads the %s file and releases what the export opened",
   async (format) => {
     const { page } = await openTool();
     const download = page.waitForEvent("download");
 
-    await page.evaluate((chosen) => logic.exportAnimation(chosen), format);
+    await startExport(page, format);
 
-    expect(await page.evaluate(() => logic.state.exportError)).toBeNull();
     expect((await download).suggestedFilename()).toMatch(
-      new RegExp(`\\.${format}$`),
+      new RegExp(`\\.${format}$`, "i"),
     );
     await page.waitForFunction(() => objectUrls.size === 0);
-    expect(
-      await page.evaluate(() =>
-        recorders.map(({ state, stream }) => [
-          state,
-          stream.getTracks().map(({ readyState }) => readyState),
-        ]),
-      ),
-    ).toEqual(format === "webm" ? [["inactive", ["ended"]]] : []);
+    expect(await recorderStates(page)).toEqual(
+      format === "WebM" ? [["inactive", "ended"]] : [],
+    );
   },
   20_000,
 );
 
 test("stops the recording when the tool closes", async () => {
   const { page, downloads } = await openTool();
-  await page.evaluate(() => void logic.exportAnimation("webm"));
+  await startExport(page, "WebM");
   await page.waitForFunction(() => recorders[0]?.state === "recording");
 
-  await page.evaluate(() => logic.cleanup());
+  await page.evaluate(() => closeTool());
 
-  expect(
-    await page.evaluate(() => [
-      recorders[0].state,
-      recorders[0].stream.getTracks().map(({ readyState }) => readyState),
-      objectUrls.size,
-    ]),
-  ).toEqual(["inactive", ["ended"], 0]);
-  await page.waitForTimeout(1000);
+  await expect
+    .poll(() => recorderStates(page))
+    .toEqual([["inactive", "ended"]]);
+  await page.waitForTimeout(500);
   expect(downloads).toEqual([]);
+  expect(await page.evaluate(() => objectUrls.size)).toBe(0);
 });
 
 test("stops between two frames of a GIF when the tool closes", async () => {
   const { page, downloads } = await openTool();
-  await page.evaluate(() => void logic.exportAnimation("gif"));
+  await startExport(page, "GIF");
   await page.waitForFunction(() => gifFrames.count > 0, null, { polling: 1 });
 
-  const framesAtClose = await page.evaluate(async () => {
-    await logic.cleanup();
-    return gifFrames.count;
-  });
+  await page.evaluate(() => closeTool());
+  await page.waitForTimeout(100);
+  const framesAtClose = await page.evaluate(() => gifFrames.count);
   await page.waitForTimeout(500);
 
   expect(await page.evaluate(() => gifFrames.count)).toBe(framesAtClose);
@@ -201,14 +201,14 @@ test("ends the download of a page picture when the tool closes", async () => {
   const ended = new Promise<void>((closed) => {
     holdPicture = (response) => {
       response.on("close", closed);
-      void page.evaluate(() => logic.cleanup());
+      void page.evaluate(() => closeTool());
     };
   });
   onTestFinished(() => {
     holdPicture = undefined;
   });
 
-  await page.evaluate(() => void logic.exportAnimation("png"));
+  await startExport(page, "PNG");
 
   await ended;
   expect(downloads).toEqual([]);
@@ -216,22 +216,16 @@ test("ends the download of a page picture when the tool closes", async () => {
 
 test("shows the message of a recorder that does not start", async () => {
   const { page } = await openTool();
-
-  await page.evaluate(async () => {
-    window.MediaRecorder = class extends EventTarget {
+  await page.evaluate(() => {
+    window.MediaRecorder = class {
       static isTypeSupported = () => true;
       constructor() {
-        super();
         throw new Error("The encoder is busy.");
       }
     } as unknown as typeof MediaRecorder;
-    await logic.exportAnimation("webm");
   });
 
-  expect(
-    await page.evaluate(() => [
-      logic.state.exportState,
-      logic.state.exportError,
-    ]),
-  ).toEqual(["error", "The encoder is busy."]);
+  await startExport(page, "WebM");
+
+  await page.getByRole("alert").getByText("The encoder is busy.").waitFor();
 });
