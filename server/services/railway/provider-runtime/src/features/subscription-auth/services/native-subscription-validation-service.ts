@@ -3,7 +3,7 @@ import { subscriptionAuthenticationFailure } from "../../core/utils/subscription
 import { MuseHost, museCommandId } from "../../core/utils/muse-host";
 import { getRecord, getString } from "../../core/utils/record-fields";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
-import { readProcessOutput } from "../../provider-models/utils/model-discovery-process";
+import { readProcessOutput } from "../../core/utils/process-output";
 
 import type {
   SubscriptionConnectionValidationServiceInterface,

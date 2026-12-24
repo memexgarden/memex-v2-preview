@@ -1,10 +1,7 @@
 import { Effect } from "effect";
 import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
-import {
-  asString,
-  discoverWithProcess,
-  readProcessOutput,
-} from "./model-discovery-process";
+import { readProcessOutput } from "../../core/utils/process-output";
+import { asString, discoverWithProcess } from "./model-discovery-process";
 import { asRecord, type JsonRecord } from "./provider-model-catalog-helpers";
 import type {
   ProcessExecutor,
