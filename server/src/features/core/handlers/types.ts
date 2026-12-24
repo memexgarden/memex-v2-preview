@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { EntitlementsFunctionWorkflowDeps } from "./entitlements-workflow-types";
 import type {
   ContentBillingWorkflow as ContentBillingMethods,
@@ -247,7 +248,7 @@ export type LinkedInWorkflow = {
 };
 
 export type OnboardingWorkflow = {
-  complete(userId: string): Promise<CompleteOnboardingOutput>;
+  complete(userId: string): Effect.Effect<CompleteOnboardingOutput, unknown>;
 };
 
 export interface NonStreamingChatRequest extends AIChatNonStreamingOptions {

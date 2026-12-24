@@ -1,9 +1,11 @@
+import { Effect } from "effect";
 import type { Database } from "@app/common/features/core/database/database.types";
 import type {
   NamedEntityExtractionCertainty,
   NamedEntityKind,
 } from "@app/common/features/named-entities/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import type {
   NamedEntityFilterOptionRow,
   NamedEntityCandidateRecord,
@@ -63,35 +65,34 @@ function mapCandidateRow(row: {
 export class NamedEntitiesStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
-  async getUserNamedEntityIds(userId: string): Promise<string[]> {
-    const ids: string[] = [];
-    let from = 0;
-    while (true) {
-      const { data, error } = await this.deps.db
-        .from("user_named_entities")
-        .select("named_entity_id")
-        .eq("user_id", userId)
-        .gt("saved_content_count", 0)
-        .order("named_entity_id", { ascending: true })
-        .range(from, from + USER_ENTITY_PAGE_SIZE - 1);
-      if (error) {
-        throw error;
-      }
-      const rows = data ?? [];
-      for (const row of rows) {
-        if (row.named_entity_id) {
-          ids.push(row.named_entity_id);
+  getUserNamedEntityIds(userId: string): Effect.Effect<string[], unknown> {
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      const ids: string[] = [];
+      for (let from = 0; ; from += USER_ENTITY_PAGE_SIZE) {
+        const rows = yield* readPostgrestEffect((signal) =>
+          db
+            .from("user_named_entities")
+            .select("named_entity_id")
+            .eq("user_id", userId)
+            .gt("saved_content_count", 0)
+            .order("named_entity_id", { ascending: true })
+            .range(from, from + USER_ENTITY_PAGE_SIZE - 1)
+            .abortSignal(signal),
+        );
+        for (const row of rows) {
+          if (row.named_entity_id) {
+            ids.push(row.named_entity_id);
+          }
+        }
+        if (rows.length < USER_ENTITY_PAGE_SIZE) {
+          return ids;
         }
       }
-      if (rows.length < USER_ENTITY_PAGE_SIZE) {
-        break;
-      }
-      from += USER_ENTITY_PAGE_SIZE;
-    }
-    return ids;
+    });
   }
 
-  async getFilterOptions(params: {
+  getFilterOptions(params: {
     userId: string;
     limit: number;
     namedEntityIds?: string[] | null;
@@ -99,7 +100,7 @@ export class NamedEntitiesStorage {
       associationCount: number;
       namedEntityId: string;
     } | null;
-  }): Promise<NamedEntityFilterOptionRow[]> {
+  }): Effect.Effect<NamedEntityFilterOptionRow[], unknown> {
     const rpcArgs: Record<string, unknown> = {
       p_user_id: params.userId,
       p_query: "",
@@ -108,21 +109,22 @@ export class NamedEntitiesStorage {
       p_cursor_named_entity_id: params.cursor?.namedEntityId ?? null,
       p_named_entity_ids: params.namedEntityIds ?? null,
     };
-    const { data, error } = await (
-      this.deps.db as unknown as {
-        rpc: (
-          fn: string,
-          args: Record<string, unknown>,
-        ) => Promise<{
-          data: NamedEntityFilterOptionRow[] | null;
-          error: unknown;
-        }>;
-      }
-    ).rpc("search_named_entity_filter_options", rpcArgs);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+    const db = this.deps.db as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => {
+        abortSignal: (
+          signal: AbortSignal,
+        ) => PromiseLike<
+          | { data: NamedEntityFilterOptionRow[] | null; error: null }
+          | { data: null; error: object }
+        >;
+      };
+    };
+    return readPostgrestEffect((signal) =>
+      db.rpc("search_named_entity_filter_options", rpcArgs).abortSignal(signal),
+    ).pipe(Effect.map((rows) => rows ?? []));
   }
 
   async findCandidatesByAliases(

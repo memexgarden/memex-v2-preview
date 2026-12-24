@@ -486,7 +486,7 @@ Stability: stable; Integrations X sync and Kindle parts are unstable (flagged fe
 
 ## entitlements (client/src/features/entitlements)
 
-Surfaces: web/mobile Settings → Billing (`settings/ui/pages/billing.tsx`), account menu credits row → Add Credits view (`entitlements/ui/add-credits/`), pricing overlay (`entitlements/ui/pricing-table/`), web `/checkout` and `/upgradeSuccessful` (`client/src/features/entitlements/`), mobile RevenueCat purchase and iOS restore (`client/touchpoints/mobile/src/features/entitlements/services/`).
+Surfaces: web/mobile Settings → Billing (`settings/ui/pages/billing.tsx`), account menu credits row → Add Credits view (`entitlements/ui/add-credits/`), web `/checkout` and `/upgradeSuccessful` (`client/src/features/entitlements/`), mobile RevenueCat purchase and iOS restore (`client/touchpoints/mobile/src/features/entitlements/services/`).
 Stability: unstable for pricing/plans (credits-only pricing planned Nov 2026, not built); stable for billing overview and Add Credits.
 
 Localhost-testable: billing overview with credits granted by fixture; Add Credits up to the Stripe Checkout page (test key, network); Stripe webhook handling as a backend entry test with a real captured test-mode event signed with the local secret. Not localhost-testable: completing Stripe Checkout end to end (needs Stripe hosted page plus `stripe listen` forwarding), saved-card off-session purchase, billing portal, RevenueCat/App Store purchases and restore.
@@ -539,9 +539,9 @@ Localhost-testable: billing overview with credits granted by fixture; Add Credit
 - Layer: black-box up to the Stripe portal URL.
 - Priority: P2
 
-### Workflow: pricing-overlay-and-checkout-route
+### Workflow: pricing-page-and-checkout-route
 
-- Intent: see plans and upgrade (pricing overlay, `/checkout`, `/upgradeSuccessful`).
+- Intent: see plans and upgrade (website pricing, `/checkout`, `/upgradeSuccessful`).
 - Layer: black-box E2E (web) up to Stripe.
 - Blockers: pricing model about to change.
 - Priority: P2 (unstable)

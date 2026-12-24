@@ -702,7 +702,7 @@
           "issue": "testing/e2e/coverage-plan/",
           "note": "not written yet (P2)"
         },
-        "pricing-overlay-and-checkout-route": {
+        "pricing-page-and-checkout-route": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
           "note": "credits-only pricing rework pending"
@@ -1461,7 +1461,10 @@
         },
         "ai-search": {
           "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/search/ai-search.e2e.ts"]
+          "scenarios": [
+            "testing/e2e/scenarios/search/ai-search.e2e.ts",
+            "testing/e2e/scenarios/search/cut-search-stream.e2e.ts"
+          ]
         },
         "filter-by-content-type": {
           "status": "covered",
@@ -1499,7 +1502,10 @@
         },
         "card-actions": {
           "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/search/card-actions.e2e.ts"]
+          "scenarios": [
+            "testing/e2e/scenarios/search/card-actions.e2e.ts",
+            "testing/e2e/scenarios/search/failed-delete.e2e.ts"
+          ]
         },
         "bulk-select-and-act": {
           "status": "covered",
@@ -1534,7 +1540,7 @@
         "share-search-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written; overlaps sharing area."
+          "note": "Not reachable: the Share button of the search is hidden."
         },
         "import-url-from-search-bar": {
           "status": "covered",
@@ -1569,14 +1575,21 @@
     "self-hosting": {
       "workflows": {
         "instance-admin-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts"
+          ]
+        },
+        "instance-admin-installation-actions": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "scenario written, marked fail: web app redirects /admin to /dashboard (product bug)"
+          "note": "OpenRouter key, restart and backup need an installation with its own environment file; a test namespace runs without one, so the page offers no such action. Unit tests cover a failure after the page closes."
         },
         "extension-pairing-link": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/",
-          "note": "scenario written, marked fail: web app redirects /auth/extension-pairing to /dashboard (product bug)"
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts"
+          ]
         },
         "extension-add-self-hosted-server": {
           "status": "unstable",
@@ -1652,6 +1665,12 @@
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
           "note": "AI runtime area; real subscription accounts"
+        },
+        "connect-x-failure": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/connect-x-failure.e2e.ts"
+          ]
         },
         "x-sync-and-developer-credentials": {
           "status": "unstable",

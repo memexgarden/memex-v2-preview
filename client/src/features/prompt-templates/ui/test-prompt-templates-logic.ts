@@ -48,7 +48,10 @@ export async function setupTemplates(
   };
   const captureError = vi.fn();
   const logic = new PromptTemplatesLogic({
-    globalLogic: { plugins: { settings: { state: { settings: null } } } },
+    globalLogic: {
+      state: { user: { id: "user" } },
+      plugins: { settings: { state: { settings: null } } },
+    },
     bgModules: {
       promptTemplates,
       errorHandling: { events: { emitDetached: captureError } },

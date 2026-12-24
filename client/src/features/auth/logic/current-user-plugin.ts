@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { UserDoc } from "@app/common/features/users/types";
@@ -66,13 +67,17 @@ export class CurrentUserPlugin extends LogicPlugin<
     return cached && isCacheableUser(cached.user) ? cached.user : null;
   }
 
-  async restore(authUser: AuthUser): Promise<UserDoc | null> {
-    const user = await this.readStoredUser().catch(() => null);
-    if (user?.id !== authUser.uid) {
-      return null;
-    }
-    this.setUser(user);
-    return user;
+  restore(
+    authUser: AuthUser,
+    signal: AbortSignal,
+  ): Effect.Effect<UserDoc | null> {
+    return Effect.promise(() => this.readStoredUser().catch(() => null)).pipe(
+      Effect.map((user) => {
+        if (signal.aborted || user?.id !== authUser.uid) return null;
+        this.setUser(user);
+        return user;
+      }),
+    );
   }
 
   get pendingHydration(): Promise<UserDoc | null> | null {

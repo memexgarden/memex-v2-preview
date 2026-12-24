@@ -50,20 +50,24 @@ function setUp(
           }),
       },
       sharing: {
-        getPublicAnnotationById: async () => world.publicNote ?? null,
-        getSharedResourceById: async () => ({
-          id: "share",
-          resource_type: world.resourceType ?? "library_entry",
-          resource_id: "page",
-          owner_user_id: "owner",
-          access_mode: world.accessMode ?? "private",
-        }),
-        getActiveGrant: async (params: { granteeUserId: string }) =>
-          world.granted && params.granteeUserId === "reader" ? {} : null,
-        getShareableContentEntityById: async () => ({
-          id: "page",
-          content_type: "web",
-        }),
+        getPublicAnnotationById: () => Effect.succeed(world.publicNote ?? null),
+        getSharedResourceById: () =>
+          Effect.succeed({
+            id: "share",
+            resource_type: world.resourceType ?? "library_entry",
+            resource_id: "page",
+            owner_user_id: "owner",
+            access_mode: world.accessMode ?? "private",
+          }),
+        getActiveGrant: (params: { granteeUserId: string }) =>
+          Effect.succeed(
+            world.granted && params.granteeUserId === "reader" ? {} : null,
+          ),
+        getShareableContentEntityById: () =>
+          Effect.succeed({
+            id: "page",
+            content_type: "web",
+          }),
       },
     },
     sharingAccessWorkflow: {

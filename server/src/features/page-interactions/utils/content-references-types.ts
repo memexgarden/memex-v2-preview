@@ -14,17 +14,3 @@ export type GetContentReferencesDeps = {
 
 export type GetContentReferencesContext = GetContentReferencesDeps &
   Pick<FunctionHandlerDeps, "userId">;
-
-export type SharedResourceRow = NonNullable<
-  Awaited<
-    ReturnType<
-      FunctionHandlerDeps["storage"]["sharing"]["getSharedResourceById"]
-    >
-  >
->;
-
-export type SharedGrantRow = NonNullable<
-  Awaited<
-    ReturnType<FunctionHandlerDeps["storage"]["sharing"]["getActiveGrant"]>
-  >
->;

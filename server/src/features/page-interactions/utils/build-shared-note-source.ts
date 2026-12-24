@@ -1,30 +1,35 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { ContentReferenceSharedNoteSource } from "@app/common/features/page-interactions/types";
 import { getEffectiveSharedResourceGrantRole } from "../../core/utils/sharing-access";
 import type {
-  GetContentReferencesContext,
-  SharedGrantRow,
+  SharedResourceGrantRow,
   SharedResourceRow,
-} from "./content-references-types";
+} from "../../sharing/types";
+import type { GetContentReferencesContext } from "./content-references-types";
 
 export async function listEffectiveWriterGrants(params: {
   deps: GetContentReferencesContext;
   sharedResource: SharedResourceRow;
-}): Promise<SharedGrantRow[]> {
+}): Promise<SharedResourceGrantRow[]> {
   if (params.sharedResource.access_mode === "public_link_contribute") {
-    return params.deps.storage.sharing.listActiveGrantsForResource(
-      params.sharedResource.id,
+    return runBoundaryEffect(
+      params.deps.storage.sharing.listActiveGrantsForResource(
+        params.sharedResource.id,
+      ),
     );
   }
 
-  return params.deps.storage.sharing.listActiveWriterGrantsForResource(
-    params.sharedResource.id,
+  return runBoundaryEffect(
+    params.deps.storage.sharing.listActiveWriterGrantsForResource(
+      params.sharedResource.id,
+    ),
   );
 }
 
 export async function buildSharedNoteSourceForContext(params: {
   deps: GetContentReferencesContext;
   sharedResource: SharedResourceRow;
-  currentUserGrant?: SharedGrantRow | null;
+  currentUserGrant?: SharedResourceGrantRow | null;
 }): Promise<ContentReferenceSharedNoteSource | undefined> {
   if (
     params.sharedResource.resource_type !== "library_entry" &&
