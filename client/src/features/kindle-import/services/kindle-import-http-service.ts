@@ -34,14 +34,17 @@ export function isKindleMarketplaceDomain(domain: string): boolean {
   return KINDLE_MARKETPLACE_DOMAINS.has(normalizeMarketplaceDomain(domain));
 }
 
-async function readPage(response: Response): Promise<string> {
+function readPage(response: Response): Effect.Effect<string, unknown> {
   if (response.status === 401 || response.status === 403) {
-    throw new Error("Kindle session is not authorized");
+    return Effect.fail(new Error("Kindle session is not authorized"));
   }
   if (!response.ok) {
-    throw new Error(`Kindle request failed (${response.status})`);
+    return Effect.fail(new Error(`Kindle request failed (${response.status})`));
   }
-  return response.text();
+  return Effect.tryPromise({
+    try: () => response.text(),
+    catch: (error) => error,
+  });
 }
 
 export class KindleImportHttpService implements KindleImportHttpServiceInterface {
@@ -94,18 +97,22 @@ export class KindleImportHttpService implements KindleImportHttpServiceInterface
 
   /** The time limit covers the body too, and ends the request. */
   private fetchText(url: string): Effect.Effect<string, unknown> {
-    return Effect.tryPromise({
-      try: async (signal) =>
-        readPage(
-          await this.deps.fetch(url, {
+    return Effect.suspend(() => {
+      const request = new AbortController();
+      return Effect.tryPromise({
+        try: () =>
+          this.deps.fetch(url, {
             credentials: "include",
-            signal,
+            signal: request.signal,
             headers: {
               accept: "text/html,application/json;q=0.9,*/*;q=0.8",
             },
           }),
-        ),
-      catch: (error) => error,
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap(readPage),
+        Effect.onInterrupt(() => Effect.sync(() => request.abort())),
+      );
     }).pipe(
       Effect.timeoutOrElse({
         duration: FETCH_TIMEOUT_MS,
