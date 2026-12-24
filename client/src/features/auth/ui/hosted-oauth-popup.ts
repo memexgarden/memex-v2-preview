@@ -24,7 +24,6 @@ function notifyHostedOAuthOpener(
   }
 }
 
-/** Sends the session to the page that opened this popup, then closes the popup. */
 export function relaySessionToOpenerEffect({
   auth,
   browserWindow,

@@ -80,7 +80,6 @@ function postMobileAuthSessionSync(params: {
   bridge.postMessage(payload);
 }
 
-/** Gives the session of the signed-in user to the native app. */
 export function syncMobileAuthSessionEffect({
   auth,
   windowObject,
