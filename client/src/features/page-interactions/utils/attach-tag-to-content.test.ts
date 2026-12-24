@@ -114,7 +114,7 @@ it("does not repeat a stored tag write when tag usage cannot be stored", async (
 it("does not save a tagged page in an account that signs in while its tab is read", async () => {
   const app = await setup();
   const pageSaves: unknown[] = [];
-  app.cloud.setMockResponse("save-content-entity", async (input) => {
+  app.cloud.setMockResponse("save-content-entity", async (input: unknown) => {
     pageSaves.push(input);
     throw new Error("No page save is expected");
   });
