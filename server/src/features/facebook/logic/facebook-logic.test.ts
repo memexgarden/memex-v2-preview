@@ -531,3 +531,89 @@ it("stops before the work without an entity id or credits", async () => {
     "imageAnalysisWorkflow.analyzeRemoteImageForIndexing",
   );
 });
+
+const patchPath = "storage.pageInteractions.patchContentEntityMetadata";
+
+it("stores paid results after a short failure of the database", async () => {
+  let writes = 0;
+  const world = createWorld({
+    [patchPath]: () => {
+      writes += 1;
+      if (writes === 1) throw new Error("connection lost");
+    },
+  });
+
+  const result = enrich(world, { waitForEnrichment: true });
+  const settled = expect(result).resolves.toMatchObject({
+    required: { success: true, updated: true },
+  });
+  await vi.runAllTimersAsync();
+  await settled;
+
+  expect(
+    world.world.inputs("imageAnalysisWorkflow.analyzeRemoteImageForIndexing"),
+  ).toHaveLength(2);
+  expect(
+    world.world.inputs("transcribeMediaUrlCandidatesWithBilling"),
+  ).toHaveLength(1);
+});
+
+it("fails one time when the paid results cannot be stored", async () => {
+  const world = createWorld({ [patchPath]: refuse("write") });
+
+  const result = await enrichFacebookContent(
+    { entity_id: "facebook-row", waitForEnrichment: true },
+    world.world.deps,
+    world.enrichment.deps,
+  );
+  if (!("requiredResult" in result)) throw new Error("No required result");
+  const settled = Promise.allSettled([
+    result.requiredResult,
+    result.backgroundResult,
+  ]);
+  await vi.runAllTimersAsync();
+
+  expect(await settled).toEqual([
+    { status: "rejected", reason: new Error("write failed") },
+    {
+      status: "fulfilled",
+      value: expect.objectContaining({ success: false, updated: false }),
+    },
+  ]);
+  expect(world.world.names()).not.toContain("enrichVideoMediaSummaries");
+});
+
+it("stores a paid summary before the assets", async () => {
+  const world = createWorld({
+    "socialProfileAssetsWorkflow.hasStoredImageAssetPath":
+      refuse("asset check"),
+    enrichVideoMediaSummaries: async ({ media }: { media: unknown[] }) => ({
+      media: media.map((item) => ({ ...(item as object), summary: "Paid" })),
+      updated: true,
+      missingSummaries: false,
+    }),
+  });
+
+  const result = await enrich(world, { waitForEnrichment: true });
+
+  expect(patchesOf(world).at(-1)?.patch.media).toContainEqual(
+    expect.objectContaining({ summary: "Paid" }),
+  );
+  expect(result.background.recoverableError?.message).toContain(
+    "asset check failed",
+  );
+});
+
+it("keeps a paid transcript when the speakers cannot be named", async () => {
+  const world = createWorld({
+    identifyTranscriptSpeakerIds: refuse("speaker names"),
+  });
+
+  const result = await enrich(world, { waitForEnrichment: true });
+
+  expect(result.background.recoverableError).toBeUndefined();
+  expect(issuesOf(world)).toEqual([]);
+  expect(patchesOf(world)[0]?.patch.media[2]).toMatchObject({
+    transcript: { en: [{ text: "Hello" }] },
+  });
+});
