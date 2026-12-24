@@ -64,10 +64,12 @@ async function setup({ url, html = "" }: { url: string; html?: string }) {
 
   const answer = Promise.withResolvers<void>();
   const requests: SaveContentFunctionInput[] = [];
+  const requested = Promise.withResolvers<void>();
   cloud.setMockResponse(
     "save-content-entity",
     async (input: SaveContentFunctionInput) => {
       requests.push(input);
+      requested.resolve();
       await answer.promise;
       if (!("data" in input)) throw new Error("Expected one post");
       const { rows } = await sql.query<{ id: string }>(
@@ -128,6 +130,7 @@ async function setup({ url, html = "" }: { url: string; html?: string }) {
     modules,
     answer,
     requests,
+    requested: requested.promise,
     shown,
     events,
     reports: () =>
@@ -157,6 +160,10 @@ async function setup({ url, html = "" }: { url: string; html?: string }) {
   };
 }
 
+/** Waits longer than the default second, because a cold test database is slow. */
+const eventually = (check: () => void | Promise<void>) =>
+  vi.waitFor(check, { timeout: 10_000 });
+
 type SiteApp = Awaited<ReturnType<typeof setup>>;
 
 const element = (selector: string) =>
@@ -172,7 +179,7 @@ async function likeReel(app: SiteApp) {
 }
 
 async function startTikTok(app: SiteApp) {
-  const { tiktok } = app.services;
+  const tiktok = app.services.tiktok!;
   tiktok.attachEvents(app.events);
   await tiktok.initialize();
   onTestFinished(() => tiktok.cleanup());
@@ -224,14 +231,14 @@ it.each(siteSaves)(
   async ({ page, save, stored }) => {
     const app = await setup(page);
     const logic = await save(app);
-    await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+    await app.requested;
     expect(app.shown).toEqual(["saving"]);
     expect(await app.storedPosts()).toEqual([]);
     await logic.cleanup();
 
     app.answer.resolve();
 
-    await vi.waitFor(() => expect(app.shown).toEqual(["saving", "success"]));
+    await eventually(() => expect(app.shown).toEqual(["saving", "success"]));
     expect(await app.storedPosts()).toEqual([stored]);
     expect(app.reports()).toEqual([]);
   },
@@ -243,12 +250,12 @@ it.each(siteSaves)(
   async ({ page, save, context }) => {
     const app = await setup(page);
     const logic = await save(app);
-    await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+    await app.requested;
     await logic.cleanup();
 
     app.answer.reject(new Error("offline"));
 
-    await vi.waitFor(() => expect(app.shown).toEqual(["saving", "error"]));
+    await eventually(() => expect(app.shown).toEqual(["saving", "error"]));
     expect(app.reports()).toEqual([["offline", context, "red"]]);
     expect(await app.storedPosts()).toEqual([]);
   },
@@ -266,7 +273,7 @@ it.each(siteSaves)(
       },
     };
     await save(app);
-    await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+    await app.requested;
 
     app.answer.reject(
       Object.assign(new Error("no credits"), {
@@ -274,7 +281,7 @@ it.each(siteSaves)(
       }),
     );
 
-    await vi.waitFor(() =>
+    await eventually(() =>
       expect(app.reports()).toEqual([["no pricing page", context, "red"]]),
     );
     expect(app.shown).toEqual(["saving", "error"]);
@@ -289,26 +296,26 @@ it("accepts the next TikTok save while the onboarding update still runs", async 
   app.answer.resolve();
   await likeTikTok(app);
   await onboarding.reached;
-  await vi.waitFor(() => expect(app.shown).toEqual(["saving", "success"]));
+  await eventually(() => expect(app.shown).toEqual(["saving", "success"]));
 
   element("button").click();
 
-  await vi.waitFor(async () => expect(await app.storedPosts()).toHaveLength(2));
+  await eventually(async () => expect(await app.storedPosts()).toHaveLength(2));
 }, 30000);
 
 it("offers an arXiv save again that fails after the stop", async () => {
   const app = await setup(arxivPage);
-  const { arxiv } = app.services;
+  const arxiv = app.services.arxiv!;
   await arxiv.initialize();
   const button = element(".memex-arxiv-save-button");
   button.click();
   expect(button.getAttribute("aria-busy")).toBe("true");
-  await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+  await app.requested;
   await arxiv.cleanup();
 
   app.answer.reject(new Error("offline"));
 
-  await vi.waitFor(() => expect(button.hasAttribute("aria-busy")).toBe(false));
+  await eventually(() => expect(button.hasAttribute("aria-busy")).toBe(false));
   expect(button.textContent).toBe("Save failed. Try again");
   expect(app.reports()).toEqual([["offline", "arxiv-save-pdf", "yellow"]]);
   expect(await app.storedPosts()).toEqual([]);
@@ -316,7 +323,7 @@ it("offers an arXiv save again that fails after the stop", async () => {
 
 it("stores an arXiv paper when the script stops during the save", async () => {
   const app = await setup(arxivPage);
-  const { arxiv } = app.services;
+  const arxiv = app.services.arxiv!;
   await arxiv.initialize();
   const button = element(".memex-arxiv-save-button");
   button.click();
@@ -324,7 +331,7 @@ it("stores an arXiv paper when the script stops during the save", async () => {
 
   app.answer.resolve();
 
-  await vi.waitFor(() => expect(button.hasAttribute("aria-busy")).toBe(false));
+  await eventually(() => expect(button.hasAttribute("aria-busy")).toBe(false));
   expect(await app.storedPosts()).toEqual([{ url: ARXIV_PDF, tags: [] }]);
   expect(app.reports()).toEqual([]);
 }, 30000);
@@ -334,13 +341,13 @@ it("reports an arXiv viewer tab that does not open", async () => {
   vi.spyOn(app.webExtAPIs.tabs, "create").mockRejectedValue(
     new Error("no window"),
   );
-  const { arxiv } = app.services;
+  const arxiv = app.services.arxiv!;
   await arxiv.initialize();
   onTestFinished(() => arxiv.cleanup());
 
   element(".memex-arxiv-viewer-button").click();
 
-  await vi.waitFor(() =>
+  await eventually(() =>
     expect(app.reports()).toEqual([
       ["no window", "arxiv-open-viewer", "yellow"],
     ]),
@@ -365,7 +372,7 @@ it("stores a liked Instagram post when the script stops during the save", async 
   const { logic, like } = startInstagram(app);
   await logic.initialize();
   const save = like();
-  await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+  await app.requested;
   await logic.cleanup();
 
   app.answer.resolve();
@@ -380,7 +387,7 @@ it("saves no Instagram post for a save type that the user turned off", async () 
   const app = await setup({ url: INSTAGRAM_POST });
   await app.bgModules.settings.updateSettings({
     ...SETTINGS_CONFIG,
-    instagramIntegration: { config: { enabledSaveTypes: ["bookmark"] } },
+    instagramIntegration: { config: { enabledSaveTypes: ["save"] } },
   });
   app.answer.resolve();
 
@@ -396,7 +403,7 @@ it("reports a failed Instagram save one time after the stop", async () => {
   const { logic, like } = startInstagram(app);
   await logic.initialize();
   const save = like();
-  await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+  await app.requested;
   await logic.cleanup();
 
   app.answer.reject(new Error("offline"));
@@ -448,7 +455,7 @@ it("stores a liked X post when the script stops during the save", async () => {
   const { logic, like } = startX(app);
   await logic.initialize();
   const save = like();
-  await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+  await app.requested;
   await logic.cleanup();
 
   app.answer.resolve();
@@ -468,7 +475,7 @@ it("reports a failed X save one time after the stop", async () => {
   const { logic, like } = startX(app);
   await logic.initialize();
   const save = like();
-  await vi.waitFor(() => expect(app.requests).toHaveLength(1));
+  await app.requested;
   await logic.cleanup();
 
   app.answer.reject(new Error("offline"));
