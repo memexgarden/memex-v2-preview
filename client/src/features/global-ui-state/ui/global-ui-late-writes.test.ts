@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import {
   buildSavedPage,
@@ -408,4 +408,35 @@ it("stores a tag that was chosen before the user finished loading", async () => 
 
   await expect.poll(app.shownTags).toEqual([app.tags[0].id]);
   expect(app.reports()).toEqual([]);
+});
+
+it("tells the user one time that the chosen theme was not stored", async () => {
+  const app = await setup();
+  const { globalLogic, webExtAPIs } = app;
+  const { local } = webExtAPIs.storage;
+  const write = vi.spyOn(local, "set");
+  write.mockRejectedValueOnce(new Error("Storage is full") as never);
+  const errors: unknown[] = [];
+  globalLogic.events.listen((event) => {
+    if (event.type === "showError") errors.push(event);
+  });
+
+  await globalLogic.setColorThemePreference("light");
+
+  expect(globalLogic.state.colorTheme).toBe("light");
+  await expect.poll(app.reports).toEqual(["save-theme-preference"]);
+  // The page shows only red errors.
+  expect(errors).toEqual([
+    {
+      type: "showError",
+      errorCategory: "red",
+      message: "Could not save the theme preference.",
+    },
+  ]);
+
+  await globalLogic.setColorThemePreference("dark");
+
+  await expect(local.get("ui-theme")).resolves.toEqual({ "ui-theme": "dark" });
+  expect(app.reports()).toHaveLength(1);
+  expect(errors).toHaveLength(1);
 });

@@ -298,7 +298,7 @@ export class GlobalUIPreferencesController {
       );
   }
 
-  toggleColorTheme = async () => {
+  toggleColorTheme = async (): Promise<void> => {
     const nextTheme = this.state.colorTheme === "light" ? "dark" : "light";
     this.themeChoices += 1;
 
@@ -314,25 +314,51 @@ export class GlobalUIPreferencesController {
     await this.setColorThemePreference(nextTheme);
   };
 
-  setColorThemePreference = async (themePreference: UIThemePreference) => {
-    this.themeChoices += 1;
-    const normalizedThemePreference =
-      this.normalizeThemePreference(themePreference);
-    const resolvedTheme = this.resolveThemePreference(
-      normalizedThemePreference,
-    );
+  /** The theme shows at once. The write also ends after the page closes. */
+  setColorThemePreference = (
+    themePreference: UIThemePreference,
+  ): Promise<void> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const choice = ++this.themeChoices;
+        const normalizedThemePreference =
+          this.normalizeThemePreference(themePreference);
+        const resolvedTheme = this.resolveThemePreference(
+          normalizedThemePreference,
+        );
 
-    this.applyTheme(resolvedTheme);
-    this.deps.setSharedState({
-      colorTheme: resolvedTheme,
-      colorThemePreference: normalizedThemePreference,
-    });
-    this.syncMobileThemeToNative(resolvedTheme, normalizedThemePreference);
-    await this.deps.bgModules.settings.setLocalSetting(
-      "ui-theme",
-      normalizedThemePreference,
+        this.applyTheme(resolvedTheme);
+        this.deps.setSharedState({
+          colorTheme: resolvedTheme,
+          colorThemePreference: normalizedThemePreference,
+        });
+        this.syncMobileThemeToNative(resolvedTheme, normalizedThemePreference);
+        yield* Effect.tryPromise({
+          try: () =>
+            this.deps.bgModules.settings.setLocalSetting(
+              "ui-theme",
+              normalizedThemePreference,
+            ),
+          catch: (error) => error,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              this.deps.reportContentProcessingError(
+                error,
+                "save-theme-preference",
+              );
+              // A newer choice has its own write.
+              if (this.themeChoices !== choice) return;
+              this.deps.emitSharedEvent({
+                type: "showError",
+                errorCategory: "red",
+                message: "Could not save the theme preference.",
+              });
+            }),
+          ),
+        );
+      }),
     );
-  };
 
   isAskAiDebugEnabled(): boolean {
     return (
