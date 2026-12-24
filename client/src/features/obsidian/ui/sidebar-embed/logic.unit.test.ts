@@ -1,23 +1,34 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import {
+  authUser,
+  createAuthBackground,
+  session,
+  userDoc,
+} from "@/features/auth/utils/test-auth-background";
+import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { MemexSidebarHostMessage } from "../../utils/sidebar-iframe-bridge";
 import { ObsidianSidebarLogic } from "./logic";
 
-const SESSION: AuthSessionPayload = {
-  accessToken: "access",
-  refreshToken: "refresh",
-  expiresAt: null,
-  tokenType: "bearer",
-  providerToken: null,
-  providerRefreshToken: null,
-};
+type HostSession = Extract<
+  MemexSidebarHostMessage,
+  { type: "memex:host:auth-session" }
+>["session"];
 
-/** The sidebar with a host and an account service that the test controls. */
+/** The sidebar on the real auth background. Only the host and the account server are doubles. */
 async function openSidebar() {
+  const auth = createAuthBackground({
+    signedInAs: authUser("previous"),
+    users: [userDoc("next")],
+    isObsidian: true,
+  });
+  auth.server.signInAs = authUser("next");
+  const errors: ErrorHandlingBackgroundEvent[] = [];
+  const errorEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
+  errorEvents.listen((event) => {
+    errors.push(event);
+  });
   let send!: (message: MemexSidebarHostMessage) => void;
-  const logins: PromiseWithResolvers<void>[] = [];
-  const signOut = vi.fn(async () => {});
-  const emitDetached = vi.fn();
   const logic = new ObsidianSidebarLogic({
     initialInputs: {
       bridgeService: {
@@ -31,15 +42,8 @@ async function openSidebar() {
       },
       context: {
         bgModules: {
-          auth: {
-            signOut,
-            loginWithToken: () => {
-              const login = Promise.withResolvers<void>();
-              logins.push(login);
-              return login.promise;
-            },
-          },
-          errorHandling: { events: { emitDetached } },
+          auth: auth.logic,
+          errorHandling: { events: errorEvents },
         },
       } as never,
     },
@@ -48,40 +52,49 @@ async function openSidebar() {
   await logic.initialize();
   return {
     logic,
-    logins,
-    signOut,
-    emitDetached,
-    sendSession: (session: AuthSessionPayload | null) =>
-      send({ type: "memex:host:auth-session", bridgeVersion: 1, session }),
+    auth,
+    errors,
+    signedInUser: () => auth.server.authUser?.uid ?? null,
+    sendSession: (hostSession: HostSession) =>
+      send({
+        type: "memex:host:auth-session",
+        bridgeVersion: 1,
+        session: hostSession,
+      }),
   };
 }
 
 it("applies the sessions of the host in order, also after the sidebar closes", async () => {
-  const { logic, logins, signOut, sendSession } = await openSidebar();
-  sendSession(SESSION);
+  const { logic, auth, signedInUser, sendSession } = await openSidebar();
+  const finishSignIn = auth.hold("auth.loginWithCustomToken");
+  sendSession(session());
   sendSession(null);
-  await vi.waitFor(() => expect(logins).toHaveLength(1));
+  await vi.waitFor(() =>
+    expect(auth.trace).toContain("auth.loginWithCustomToken access"),
+  );
 
   await logic.cleanup();
-  expect(signOut).not.toHaveBeenCalled();
-  logins[0].resolve();
+  expect(signedInUser()).toBe("previous");
+  finishSignIn();
 
-  await vi.waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(signedInUser()).toBeNull());
 });
 
 it("reports a failed session once and tries the same session again", async () => {
-  const { logic, logins, emitDetached, sendSession } = await openSidebar();
-  sendSession(SESSION);
-  await vi.waitFor(() => expect(logins).toHaveLength(1));
-  logins[0].reject(new Error("offline"));
+  const { logic, auth, errors, signedInUser, sendSession } =
+    await openSidebar();
+  auth.failures.set("auth.loginWithCustomToken", new Error("offline"));
+  sendSession(session());
   await vi.waitFor(() => expect(logic.state.authSessionState).toBe("error"));
   expect(logic.state.authSessionError).toBe(
     "Could not sync the Obsidian sign-in session.",
   );
-  expect(emitDetached).toHaveBeenCalledOnce();
+  expect(errors).toHaveLength(1);
+  expect(signedInUser()).toBe("previous");
 
-  sendSession(SESSION);
-  await vi.waitFor(() => expect(logins).toHaveLength(2));
-  logins[1].resolve();
+  auth.failures.clear();
+  sendSession(session());
   await vi.waitFor(() => expect(logic.state.authSessionState).toBe("success"));
+  expect(signedInUser()).toBe("next");
+  expect(errors).toHaveLength(1);
 });
