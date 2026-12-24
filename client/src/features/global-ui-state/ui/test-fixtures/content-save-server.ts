@@ -1,13 +1,18 @@
 import { onTestFinished, vi } from "vitest";
+import { detectContentType } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { setupSharedReadApp } from "./shared-read-app";
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 type SavedData = Record<string, unknown> & {
   id?: string;
-  type: string;
+  type?: string;
+  url?: string;
   external_id?: string;
 };
-type SaveInput = { data: SavedData } | { items: { data: SavedData }[] };
+type SaveInput =
+  | { data: SavedData; responseMode?: "receipt" }
+  | { items: { data: SavedData }[] }
+  | { action: string; processingRequestId: string };
 type CloudCall = (
   name: string,
   input: unknown,
@@ -31,14 +36,15 @@ export function serveContentSaves({
 
   const store = async (userId: string, data: SavedData) => {
     const id = data.id ?? crypto.randomUUID();
-    const isOwned = data.type === "annotation" || data.type === "selector";
+    const type = data.type ?? detectContentType(data.url ?? "");
+    const isOwned = type === "annotation" || type === "selector";
     // The tests of a file share one database, so the content can exist.
     await sql.query(
       "insert into public.content_entities(id,user_id,type,external_id,metadata) values ($1,$2,$3,$4,$5) on conflict do nothing",
       [
         id,
         isOwned ? userId : null,
-        data.type,
+        type,
         data.external_id ?? null,
         JSON.stringify({ title: data.title, url: data.url }),
       ],
@@ -47,16 +53,30 @@ export function serveContentSaves({
       "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
       [userId, id],
     );
-    return { ...data, id, created_at: 1, updated_at: 1 };
+    return { ...data, type, id, created_at: 1, updated_at: 1 };
   };
-  const save = async (input: SaveInput, accessToken?: string) => {
+  const save = async (
+    input: SaveInput,
+    accessToken?: string,
+  ): Promise<unknown> => {
     const owner = accessToken
       ? [first, second].find((one) => one.access_token === accessToken)?.user.id
       : (await services.auth.getCurrentUser())?.uid;
     if (!owner) throw new Error("The save request has no known account");
+    if ("action" in input) {
+      const { rows } = await sql.query<{ original_payload: SaveInput }>(
+        "select original_payload from public.content_processing_requests where id = $1 and user_id = $2",
+        [input.processingRequestId, owner],
+      );
+      if (!rows[0])
+        throw new Error("Failed save request is no longer retryable");
+      return save(rows[0].original_payload, accessToken);
+    }
     if ("data" in input) {
       const entity = await store(owner, input.data);
-      return { entity, entities: [entity], isNew: true };
+      return input.responseMode === "receipt"
+        ? { ok: true, processingRequestId: crypto.randomUUID() }
+        : { entity, entities: [entity], isNew: true };
     }
     const results: unknown[] = [];
     for (const { data } of input.items)
