@@ -7,7 +7,6 @@ const { scripts } = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ) as { scripts: Record<string, string> };
 
-/** The `check:*` scripts that the regex of `ci:checks:fast` does not select. */
 function notRun(names: string[]): string[] {
   const [, pattern] = /"\/(.+)\/"/.exec(scripts["ci:checks:fast"] ?? "") ?? [];
   assert.ok(pattern, "ci:checks:fast has no script regex");
