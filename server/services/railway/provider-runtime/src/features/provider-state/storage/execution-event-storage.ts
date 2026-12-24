@@ -11,7 +11,6 @@ import { requiredData, mapEvent } from "../utils/ai-runtime-rows";
 
 const EVENT_PAGE_SIZE = 500;
 
-/** The signal cancels the database requests. */
 export function listEvents(
   db: SupabaseClient,
   userId: string,

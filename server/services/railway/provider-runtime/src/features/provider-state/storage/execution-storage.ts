@@ -68,7 +68,6 @@ export async function createExecution(
   return { ...execution, createdAt: execution.createdAt || now };
 }
 
-/** The signal cancels the database requests. */
 export function getExecution(
   db: SupabaseClient,
   userId: string,
