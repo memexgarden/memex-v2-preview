@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
@@ -11,6 +11,7 @@ import type {
   SharedResourceGrantRole,
   SharedResourceType,
 } from "@app/common/features/sharing/types";
+import { writePostgrestEffect } from "../utils/postgrest-write";
 import * as access from "./shared-resource-access-storage";
 import * as content from "./shared-content-storage";
 import * as grants from "./shared-resource-grants-storage";
@@ -144,21 +145,18 @@ export class SharingStorage {
     return data;
   }
 
-  async getActiveSharedResourceInviteById(
+  getActiveSharedResourceInviteById(
     inviteId: string,
-  ): Promise<SharedResourceInviteRow | null> {
-    const { data, error } = await this.deps.db
-      .from("shared_resource_invites")
-      .select("*")
-      .eq("id", inviteId)
-      .is("revoked_at", null)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  ): Effect.Effect<SharedResourceInviteRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("shared_resource_invites")
+        .select("*")
+        .eq("id", inviteId)
+        .is("revoked_at", null)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
   async listActiveSharedResourceInvitesForResource(
@@ -353,21 +351,25 @@ export class SharingStorage {
     }
   }
 
-  async markSharedResourceInviteAccepted(params: {
+  /** False when the invite is revoked or belongs to another account. */
+  acceptSharedResourceInvite(params: {
     inviteId: string;
     acceptedByUserId: string;
-  }): Promise<void> {
-    const { error } = await this.deps.db
-      .from("shared_resource_invites")
-      .update({
-        accepted_by_user_id: params.acceptedByUserId,
-        accepted_at: new Date().toISOString(),
-      })
-      .eq("id", params.inviteId);
-
-    if (error) {
-      throw error;
-    }
+  }): Effect.Effect<boolean, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("shared_resource_invites")
+        .update({
+          accepted_by_user_id: params.acceptedByUserId,
+          accepted_at: new Date().toISOString(),
+        })
+        .eq("id", params.inviteId)
+        .is("revoked_at", null)
+        .or(
+          `accepted_by_user_id.is.null,accepted_by_user_id.eq.${params.acceptedByUserId}`,
+        )
+        .select("id"),
+    ).pipe(Effect.map((rows) => rows.length > 0));
   }
 
   async listSharedResources(): Promise<SharedResourceRow[]> {

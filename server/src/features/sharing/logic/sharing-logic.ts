@@ -589,8 +589,9 @@ export class SharingLogic extends Logic<
     }
 
     if (UUID_PATTERN.test(key)) {
-      const invite =
-        await this.deps.storage.sharing.getActiveSharedResourceInviteById(key);
+      const invite = await runBoundaryEffect(
+        this.deps.storage.sharing.getActiveSharedResourceInviteById(key),
+      );
       if (invite) {
         return {
           kind: "shared_resource_invite",

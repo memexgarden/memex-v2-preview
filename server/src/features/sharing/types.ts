@@ -119,7 +119,7 @@ export interface ClaimSharedResourceInviteLogicInterface {
   execute(params: {
     input: ClaimSharedResourceInviteInput;
     userId: string;
-  }): Promise<ClaimSharedResourceInviteOutput>;
+  }): Effect.Effect<ClaimSharedResourceInviteOutput, unknown>;
 }
 
 export type SharedResourceRow =

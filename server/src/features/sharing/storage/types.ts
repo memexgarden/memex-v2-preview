@@ -37,7 +37,7 @@ export interface SharingStorageInterface {
   ): Promise<SharedResourceInviteRow>;
   getActiveSharedResourceInviteById(
     inviteId: string,
-  ): Promise<SharedResourceInviteRow | null>;
+  ): Effect.Effect<SharedResourceInviteRow | null, unknown>;
   listActiveSharedResourceInvitesForResource(
     sharedResourceId: string,
   ): Promise<SharedResourceInviteRow[]>;
@@ -93,10 +93,10 @@ export interface SharingStorageInterface {
     granteeUserId: string;
     role: TablesInsert<"shared_resource_grants">["role"];
   }): Promise<void>;
-  markSharedResourceInviteAccepted(params: {
+  acceptSharedResourceInvite(params: {
     inviteId: string;
     acceptedByUserId: string;
-  }): Promise<void>;
+  }): Effect.Effect<boolean, unknown>;
   listSharedResources(): Promise<SharedResourceRow[]>;
   listOwnedPublicSharedResources(params: {
     ownerUserId: string;
