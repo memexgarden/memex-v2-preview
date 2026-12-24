@@ -1,4 +1,8 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import { applyOAuthRelayProviderToken } from "../utils/oauth-relay-provider-token";
+
+const POPUP_CLOSE_DELAY_MS = 1_000;
 
 export interface HostedOAuthTokenMessage {
   type: "MEMEX_AUTH_TOKEN";
@@ -6,7 +10,7 @@ export interface HostedOAuthTokenMessage {
   session: AuthSessionPayload;
 }
 
-export function notifyHostedOAuthOpener(
+function notifyHostedOAuthOpener(
   browserWindow: Window,
   message: HostedOAuthTokenMessage,
 ): void {
@@ -18,6 +22,35 @@ export function notifyHostedOAuthOpener(
   if (/^[a-p]{32}$/.test(extensionId)) {
     opener.postMessage(message, `chrome-extension://${extensionId}`);
   }
+}
+
+/** Sends the session to the page that opened this popup, then closes the popup. */
+export function relaySessionToOpenerEffect({
+  auth,
+  browserWindow,
+  requestId,
+}: {
+  auth: { refreshIdToken(): Promise<AuthSessionPayload> };
+  browserWindow: Window;
+  requestId: string;
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const session = yield* Effect.tryPromise({
+      try: () => auth.refreshIdToken(),
+      catch: (error) => error,
+    });
+    yield* Effect.try({
+      try: () =>
+        notifyHostedOAuthOpener(browserWindow, {
+          type: "MEMEX_AUTH_TOKEN",
+          requestId,
+          session: applyOAuthRelayProviderToken(session, requestId),
+        }),
+      catch: (error) => error,
+    });
+    yield* Effect.sleep(POPUP_CLOSE_DELAY_MS);
+    yield* Effect.sync(() => browserWindow.close());
+  });
 }
 
 export function isTrustedHostedOAuthTokenMessage(params: {
