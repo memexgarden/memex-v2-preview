@@ -2,28 +2,22 @@ import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
-
-interface SearchShareModalLogicDependencies {
-  onUpdateExistingLink: (params: {
-    link: SharedSearchLinkListItem;
-    title?: string;
-    description?: string;
-  }) => Promise<void> | void;
-}
+import type { SearchShareModalProps } from "../types";
 
 export interface SearchShareModalLogicState {
   editingTitleLinkId: string | null;
   editingDescriptionLinkId: string | null;
   titleDraft: string;
   descriptionDraft: string;
-  savingTitleLinkId: string | null;
-  savingDescriptionLinkId: string | null;
 }
 
 type LinkText = { title?: string; description?: string };
 
 export type SearchShareModalLogicDeps = Record<never, never>;
-export type SearchShareModalLogicProps = SearchShareModalLogicDependencies;
+export type SearchShareModalLogicProps = Pick<
+  SearchShareModalProps,
+  "onUpdateExistingLink"
+>;
 
 export class SearchShareModalLogic extends Logic<
   SearchShareModalLogicDeps & {
@@ -33,11 +27,8 @@ export class SearchShareModalLogic extends Logic<
   never,
   { saves: KeyedSavesPlugin }
 > {
-  /** The newest text of each link that has open saves. */
-  private readonly openTexts = new Map<
-    string,
-    { text: LinkText; saves: number }
-  >();
+  /** The last text of each link that this window saved. */
+  private readonly savedTexts = new Map<string, LinkText>();
 
   constructor(
     deps: SearchShareModalLogicDeps & {
@@ -51,8 +42,6 @@ export class SearchShareModalLogic extends Logic<
         editingDescriptionLinkId: null,
         titleDraft: "",
         descriptionDraft: "",
-        savingTitleLinkId: null,
-        savingDescriptionLinkId: null,
       },
       plugins: { saves: () => new KeyedSavesPlugin() },
     });
@@ -91,98 +80,68 @@ export class SearchShareModalLogic extends Logic<
     this.setState({ descriptionDraft });
   };
 
-  saveTitle = (link: SharedSearchLinkListItem): Promise<void> => {
-    const id = link.sharedResourceId;
+  saveTitle = (link: SharedSearchLinkListItem): Promise<boolean> => {
     const title = this.state.titleDraft;
-    this.setState({ savingTitleLinkId: id });
     return this.saveText({
       link,
       change: { title },
       onSaved: () => {
         const { editingTitleLinkId, titleDraft } = this.state;
-        if (editingTitleLinkId === id && titleDraft === title) {
+        if (
+          editingTitleLinkId === link.sharedResourceId &&
+          titleDraft === title
+        ) {
           this.cancelEditingTitle();
-        }
-      },
-      onEnd: () => {
-        if (this.state.savingTitleLinkId === id) {
-          this.setState({ savingTitleLinkId: null });
         }
       },
     });
   };
 
-  saveDescription = (link: SharedSearchLinkListItem): Promise<void> => {
-    const id = link.sharedResourceId;
+  saveDescription = (link: SharedSearchLinkListItem): Promise<boolean> => {
     const description = this.state.descriptionDraft;
-    this.setState({ savingDescriptionLinkId: id });
     return this.saveText({
       link,
       change: { description },
       onSaved: () => {
         const { editingDescriptionLinkId, descriptionDraft } = this.state;
         if (
-          editingDescriptionLinkId === id &&
+          editingDescriptionLinkId === link.sharedResourceId &&
           descriptionDraft === description
         ) {
           this.cancelEditingDescription();
-        }
-      },
-      onEnd: () => {
-        if (this.state.savingDescriptionLinkId === id) {
-          this.setState({ savingDescriptionLinkId: null });
         }
       },
     });
   };
 
   /**
-   * The server always replaces the title and the description. So the saves of
-   * a link run one after the other, and each one sends the text that the last
-   * one saved. The plugin skips the saves that wait for a failed one, but a
-   * failed title must not drop the description. So the caller gets the failure.
+   * The server always replaces the title and the description. So a save that
+   * waited must send the text that the save before it stored, because `link`
+   * still has the older text.
    */
-  private async saveText(options: {
+  private saveText(options: {
     link: SharedSearchLinkListItem;
     change: LinkText;
     onSaved: () => void;
-    onEnd: () => void;
-  }): Promise<void> {
-    const { link, change, onSaved, onEnd } = options;
+  }): Promise<boolean> {
+    const { link, change, onSaved } = options;
+    const { saves } = this.plugins;
     const id = link.sharedResourceId;
-    const open = this.openTexts.get(id) ?? {
-      text: { title: link.title, description: link.description },
-      saves: 0,
-    };
-    open.saves += 1;
-    this.openTexts.set(id, open);
-    let failure: { error: unknown } | undefined;
-    await this.plugins.saves.save(id, () => {
-      const text = { ...open.text, ...change };
-      return Effect.tryPromise({
-        try: async () =>
-          this.currentInputs.onUpdateExistingLink({ link, ...text }),
-        catch: (error) => error,
-      }).pipe(
-        Effect.match({
-          onSuccess: () => {
-            open.text = text;
-            onSaved();
-          },
-          onFailure: (error) => {
-            failure = { error };
-          },
+    if (!saves.state.pendingByKey[id]) this.savedTexts.delete(id);
+    return saves.save(id, () => {
+      const text = {
+        title: link.title,
+        description: link.description,
+        ...this.savedTexts.get(id),
+        ...change,
+      };
+      return this.currentInputs.onUpdateExistingLink({ link, ...text }).pipe(
+        Effect.map(() => {
+          this.savedTexts.set(id, text);
+          onSaved();
         }),
-        Effect.ensuring(
-          Effect.sync(() => {
-            open.saves -= 1;
-            if (open.saves === 0) this.openTexts.delete(id);
-            onEnd();
-          }),
-        ),
       );
     });
-    if (failure) throw failure.error;
   }
 
   handleTitleKeyDown = (

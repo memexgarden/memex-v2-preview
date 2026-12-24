@@ -17,6 +17,7 @@ import {
   DialogFooter,
 } from "@/features/core/ui/coss/dialog";
 import type { FC } from "react";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { SearchShareModalProps } from "../types";
 import { SearchShareModalLogic } from "./search-share-modal-logic";
@@ -60,9 +61,8 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
     editingDescriptionLinkId,
     titleDraft,
     descriptionDraft,
-    savingTitleLinkId,
-    savingDescriptionLinkId,
   } = state;
+  const { pendingByKey } = useLogicState(logic.plugins.saves);
   const dialogOverlay0 = useOverlay({
     kind: "dialog",
     isOpen,
@@ -218,8 +218,7 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                           titleField={{
                             isEditing:
                               editingTitleLinkId === link.sharedResourceId,
-                            isSaving:
-                              savingTitleLinkId === link.sharedResourceId,
+                            isSaving: link.sharedResourceId in pendingByKey,
                             draft: titleDraft,
                             onDraftChange: logic.setTitleDraft,
                             onKeyDown: (event) =>
@@ -232,8 +231,7 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                             isEditing:
                               editingDescriptionLinkId ===
                               link.sharedResourceId,
-                            isSaving:
-                              savingDescriptionLinkId === link.sharedResourceId,
+                            isSaving: link.sharedResourceId in pendingByKey,
                             draft: descriptionDraft,
                             onDraftChange: logic.setDescriptionDraft,
                             onKeyDown: (event) =>

@@ -315,29 +315,45 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
   ): Promise<void> =>
     runSearch(revokeSharedSearchLink(link), ctx.getSignal(), undefined);
 
-  const updateExistingSharedSearchLink = async (params: {
+  /** A failure also goes to the caller, which keeps the editor open. */
+  const updateExistingSharedSearchLink = ({
+    link,
+    title,
+    description,
+  }: {
     link: SharedSearchLinkListItem;
     title?: string;
     description?: string;
-  }) => {
-    await ctx.deps.bgModules.search.updateSharedSearchLinkMetadata({
-      sharedResourceId: params.link.sharedResourceId,
-      title: params.title,
-      description: params.description,
-    });
-
-    ctx.setState({
-      sharedLinks: ctx.getState().sharedLinks.map((link) =>
-        link.sharedResourceId === params.link.sharedResourceId
-          ? {
-              ...link,
-              title: params.title?.trim() || undefined,
-              description: params.description?.trim() || undefined,
-            }
-          : link,
+  }): Effect.Effect<void, unknown> =>
+    searchWrite({
+      deps: ctx.deps,
+      context: "search:update-shared-link-failed",
+      message: "Could not save the text of the shared link.",
+      write: Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.search.updateSharedSearchLinkMetadata({
+            sharedResourceId: link.sharedResourceId,
+            title,
+            description,
+          }),
+        catch: (error) => error,
+      }),
+    }).pipe(
+      Effect.flatMap(Effect.fromResult),
+      Effect.map(() =>
+        ctx.setState({
+          sharedLinks: ctx.getState().sharedLinks.map((current) =>
+            current.sharedResourceId === link.sharedResourceId
+              ? {
+                  ...current,
+                  title: title?.trim() || undefined,
+                  description: description?.trim() || undefined,
+                }
+              : current,
+          ),
+        }),
       ),
-    });
-  };
+    );
 
   const loadVisitedSharedSearchLinks = async () => {
     const signal = ctx.getSignal();

@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { Effect } from "effect";
 import { afterEach, expect, test } from "vitest";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay/context";
@@ -63,7 +64,7 @@ async function renderModal(options: {
         }
         onUpdateExistingLink={({ link, ...changes }) => {
           calls.push(["update", link.sharedResourceId, changes]);
-          return options.onUpdate?.();
+          return Effect.promise(async () => options.onUpdate?.());
         }}
       />
     </OverlayEnvironmentProvider>,
