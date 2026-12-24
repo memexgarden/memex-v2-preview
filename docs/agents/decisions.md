@@ -42,7 +42,8 @@ from it. A person approves each change to an entry.
 - **The agent review runs on the author's computer.** `pnpm run pr:ship` runs
   both models and posts a sign-off, and CI then starts no model for that head.
   [Agent review](agent-review.md) describes the sign-off.
-- **CI runs tests for ready pull requests only, not for drafts**, because each
-  run costs GitHub minutes. [CI](ci.md) has the jobs.
+- **Run [CI](ci.md) on ready pull requests and drafts labelled
+  `remote-babysit`.** Standard GitHub runners are free for public repositories.
+  The label keeps unfinished drafts out of the full test queue.
 - **Memex lints with oxlint, as the template does**, so that the template's
   review rules and documents are true for Memex too.

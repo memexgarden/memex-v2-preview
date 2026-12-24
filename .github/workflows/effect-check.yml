@@ -1,7 +1,6 @@
 name: Effect check
 
-# Drafts skip ci.yml. Ready pull requests and pushes to main already run
-# check:effect through ci:checks:fast.
+# Drafts without remote-babysit still need check:effect because they skip ci.yml.
 on:
   pull_request:
     types: [opened, synchronize, reopened, converted_to_draft]
