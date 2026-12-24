@@ -61,7 +61,11 @@ import type {
   SearchRewriteMetadata,
 } from "../logic/types";
 
-function prepareLexicalSearchRequestEffect(
+/**
+ * The preparation of a keyword-mode search, which skips query rewriting and
+ * embeddings but still looks up the keyword rules of saved views in Qdrant.
+ */
+export function prepareLexicalSearchRequest(
   input: SearchContentInput,
   deps: FunctionHandlerDeps,
   userId: string,
@@ -96,27 +100,6 @@ function prepareLexicalSearchRequestEffect(
   });
 }
 
-/**
- * The preparation of a keyword-mode search, which skips query rewriting and
- * embeddings but still looks up the keyword rules of saved views in Qdrant.
- */
-export function prepareLexicalSearchRequest(
-  input: SearchContentInput,
-  deps: FunctionHandlerDeps,
-  userId: string,
-  namedEntityIndexingEnabled: boolean | undefined,
-): Promise<PreparedSearchRequest> {
-  return runBoundaryEffect(
-    prepareLexicalSearchRequestEffect(
-      input,
-      deps,
-      userId,
-      namedEntityIndexingEnabled,
-    ),
-    { signal: deps.request?.signal },
-  );
-}
-
 type PrepareSearchRequestOptions = {
   deferUncertainRewrite?: boolean;
   namedEntityIndexingEnabled?: boolean;
@@ -126,7 +109,7 @@ type PrepareSearchRequestOptions = {
   onPreparationTimings?: SearchPreparationTimingsCallback;
 };
 
-function prepareSearchRequestEffect(
+export function prepareSearchRequestEffect(
   input: SearchContentInput,
   deps: FunctionHandlerDeps,
   options?: PrepareSearchRequestOptions,
