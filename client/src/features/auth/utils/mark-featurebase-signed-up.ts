@@ -1,32 +1,48 @@
+import { Effect } from "effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { AuthOperationContext } from "./operation-context";
-import { readUserDoc } from "./read-user-doc";
+import { readUserDocEffect } from "./read-user-doc";
+
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
 /** The mark on the server counts, also when this device cannot store it. */
-export async function markCurrentUserFeaturebaseSignedUp(
+export function markCurrentUserFeaturebaseSignedUp(
   context: Pick<
     AuthOperationContext,
-    "auth" | "userStorage" | "currentUser" | "events"
+    "auth" | "authSession" | "userStorage" | "currentUser" | "events" | "logger"
   >,
-): Promise<UserDoc | null> {
-  const { auth, userStorage, currentUser, events } = context;
-  const authUser = await auth.getCurrentUser();
-  if (!authUser) {
-    throw new Error("Unauthorized");
-  }
-  await userStorage.updateUser(authUser.uid, {
-    featurebaseSignedUp: true,
+): Effect.Effect<UserDoc | null, unknown> {
+  const { auth, authSession, userStorage, currentUser, events, logger } =
+    context;
+  return Effect.gen(function* () {
+    const authUser = yield* call(() => auth.getCurrentUser());
+    if (!authUser) {
+      return yield* Effect.fail(new Error("Unauthorized"));
+    }
+    const signal = authSession.profileSignal(authUser.uid);
+    yield* call(() =>
+      userStorage.updateUser(authUser.uid, { featurebaseSignedUp: true }),
+    );
+    const user = yield* readUserDocEffect(context, authUser);
+    // Another account that took the session keeps its own profile.
+    if (!user || signal.aborted) return null;
+    currentUser.setUser(user);
+    yield* call(() => currentUser.persist()).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          logger.error("Failed to store the current user on this device", {
+            error,
+          }),
+        ),
+      ),
+    );
+    if (signal.aborted) return null;
+    events.emitDetached({
+      type: "authStateChanged",
+      user,
+      hasAuthSession: true,
+    });
+    return user;
   });
-  const user = await readUserDoc(context, authUser);
-  if (!user) {
-    return null;
-  }
-  currentUser.setUser(user);
-  await currentUser.persist().catch(() => undefined);
-  events.emitDetached({
-    type: "authStateChanged",
-    user,
-    hasAuthSession: true,
-  });
-  return user;
 }

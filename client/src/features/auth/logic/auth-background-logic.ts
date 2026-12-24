@@ -170,7 +170,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     this.plugins.extensionOAuth.resolve();
   }
   markCurrentUserFeaturebaseSignedUp = async (): Promise<UserDoc | null> =>
-    markCurrentUserFeaturebaseSignedUp(this.operationContext());
+    Effect.runPromise(
+      markCurrentUserFeaturebaseSignedUp(this.operationContext()),
+    );
   remoteInterface: AuthBackgroundRemoteInterface = this.createRemoteInterface({
     getCurrentAuthUser: this.getCurrentAuthUser,
     hydrateCurrentUserProfile: this.hydrateCurrentUserProfile,
@@ -400,14 +402,13 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return Effect.runPromise(ensureAnonymousUser(this.operationContext()));
   }
   async ensureLandingDemoUser(): Promise<UserDoc> {
-    return ensureLandingDemoUser(this.operationContext());
+    return Effect.runPromise(ensureLandingDemoUser(this.operationContext()));
   }
   async startLandingDemoConversionOnboarding(params: {
     expectedUserId: string;
   }): Promise<UserDoc> {
-    return startLandingDemoConversionOnboarding(
-      this.operationContext(),
-      params,
+    return Effect.runPromise(
+      startLandingDemoConversionOnboarding(this.operationContext(), params),
     );
   }
   async ensureAnonymousUserForSharedInvite(params: { key: string }) {

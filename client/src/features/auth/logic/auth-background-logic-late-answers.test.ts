@@ -1,7 +1,8 @@
 import type { Session } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import {
+  holdProfileRead,
   ORIGIN,
   PASSWORD,
   settled,
@@ -12,6 +13,9 @@ import { session, settle } from "../utils/test-auth-background";
 
 // The first test starts the database.
 const TIMEOUT = { timeout: 30_000 };
+const FAILED_STORE =
+  "log.error Failed to store the current user on this device";
+
 const tokensOf = (account: Session) =>
   session({
     accessToken: account.access_token,
@@ -172,5 +176,68 @@ describe("AuthBackgroundLogic with a late sign-in link", TIMEOUT, () => {
     await t.logic.waitForSync();
     await settle();
     expect(await t.usedAccounts()).toMatchObject(signedOut);
+  });
+});
+
+describe("AuthBackgroundLogic landing demo", TIMEOUT, () => {
+  it("does not replace an account that signs in during the demo request", async () => {
+    const t = await setupAuthAccounts();
+    t.outside.server.functionResults["create-landing-demo-session"] = {
+      session: tokensOf(t.first),
+    };
+    const request = "function.create-landing-demo-session";
+    const release = t.outside.hold(request);
+    const demo = settled(t.logic.ensureLandingDemoUser());
+    await vi.waitFor(() => expect(t.outside.trace.join()).toContain(request));
+    await t.signIn(t.second);
+    release();
+    const result = await demo;
+    await t.expectAccount(t.second.user.id);
+    expect(result).toBeInstanceOf(AccountChangedError);
+  });
+
+  it("does not continue the onboarding of an account that left", async () => {
+    const t = await setupAuthAccounts();
+    await t.signIn(t.first);
+    await settle();
+    const gate = holdProfileRead(t);
+    const conversion = settled(
+      t.logic.startLandingDemoConversionOnboarding({
+        expectedUserId: t.first.user.id,
+      }),
+    );
+    await gate.reached;
+    await t.signIn(t.second);
+    gate.release();
+    const result = await conversion;
+    await t.expectAccount(t.second.user.id);
+    expect(result).toBeInstanceOf(AccountChangedError);
+  });
+});
+
+describe("AuthBackgroundLogic Featurebase mark", TIMEOUT, () => {
+  it("does not announce an account that left", async () => {
+    const t = await setupAuthAccounts();
+    await t.signIn(t.first);
+    await settle();
+    const gate = t.holdProfileRow("memex_get_page_user_profile");
+    const mark = t.logic.markCurrentUserFeaturebaseSignedUp();
+    await gate.reached;
+    await t.signIn(t.second);
+    gate.release();
+    await expect(mark).resolves.toBeNull();
+    await t.expectAccount(t.second.user.id);
+  });
+
+  it("reports a failed store and keeps the mark", async () => {
+    const t = await setupAuthAccounts();
+    await t.signIn(t.first);
+    await settle();
+    vi.spyOn(t.pageStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("The storage is full.", "QuotaExceededError");
+    });
+    const user = await t.logic.markCurrentUserFeaturebaseSignedUp();
+    expect(user).toMatchObject({ id: t.first.user.id });
+    expect(t.outside.trace).toContain(FAILED_STORE);
   });
 });
