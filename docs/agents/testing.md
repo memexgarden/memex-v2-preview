@@ -241,7 +241,8 @@ describes the fields and the runner.
   the inputs are the same.
 - Hosted runs are on. The "Rendering benchmark" job of `ci.yml` runs on GitHub's
   Ubuntu 24.04 when a pull request in [CI](ci.md) changes a rendering input.
-  Its `REVIEW` flags are notes.
+  Its `REVIEW` flags are notes, until about a week of ordinary pull requests
+  has shown that unchanged code gives none.
 - A phase ends when the page has settled: no open request, no render work of
   React, and no commit or row measurement for 250 ms. The scroll phase settles
   after each of its 15 steps. The journey also delivers the load events of
