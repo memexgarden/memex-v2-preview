@@ -12,6 +12,10 @@ import { createTestBackendServices } from "../../core/tests/test-services";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
 import { parseTweetPayload } from "../../twitter/utils/parse-tweet-payload";
+import {
+  indexContent,
+  type IndexContentPayload,
+} from "../../search/handlers/index-content";
 import { MediaTranscriptionStorage } from "../storage/media-transcription-storage";
 import { MediaTranscriptionLogic } from "./media-transcription-logic";
 
@@ -27,7 +31,12 @@ const STORE = "/rpc/patch_content_entity_media_entry";
  * that store the transcript, as a lost connection does.
  */
 async function queueRecordedVideo(
-  params: { lostStores?: number; failedProviderCalls?: number } = {},
+  params: {
+    lostStores?: number;
+    failedProviderCalls?: number;
+    /** Nothing else waits for the request, so it also indexes the video. */
+    isOwnRequest?: boolean;
+  } = {},
 ) {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
@@ -70,22 +79,34 @@ async function queueRecordedVideo(
         }
       }
       await stopPoint.reach(request);
-      return fetch(input, init);
+      const response = await fetch(input, init);
+      await stopPoint.reach(`answer to ${request}`);
+      return response;
     },
   });
-  const createFunctionDeps = (userId: string | null) =>
-    ({
+  const createFunctionDeps = (userId: string | null) => {
+    const deps = {
       ...context,
       userId,
       request: new Request("https://memex.test/media-transcription"),
-    }) as FunctionHandlerDeps;
+      invokeRegisteredFunction: (_name: string, payload: unknown) =>
+        indexContent(payload as IndexContentPayload, deps),
+    } as FunctionHandlerDeps;
+    return deps;
+  };
 
   const contentEntityId = randomUUID();
   const [video] = extractTwitterVideoMediaEntries(tweet);
   await backend.db.query(
     `insert into public.content_entities (id, type, external_id, user_id, metadata)
        values ($1, 'twitter', $2, $3, $4)`,
-    [contentEntityId, contentEntityId, user.id, { media: [video] }],
+    [
+      contentEntityId,
+      contentEntityId,
+      user.id,
+      // With a summary, indexing asks no model for one.
+      { media: [video], summary: tweet.text },
+    ],
   );
   onTestFinished(async () => {
     await backend.db.query(
@@ -120,6 +141,14 @@ async function queueRecordedVideo(
     },
   );
 
+  if (params.isOwnRequest) {
+    await backend.db.query(
+      `update public.content_processing_requests
+          set parent_request_id = null where id = $1`,
+      [requestIds[0]],
+    );
+  }
+
   const logic = new MediaTranscriptionLogic({
     storage: new MediaTranscriptionStorage({ db: context.db }),
     createFunctionDeps,
@@ -141,7 +170,26 @@ async function queueRecordedVideo(
     recover: () => Effect.runPromise(work(true)),
     /** Stops the worker at the first request to `path`. */
     runUntil: (path: string) =>
-      stopPoint.runUntil(work(false), (request) => request.includes(path)),
+      stopPoint.runUntil(work(false), (point) => point.includes(path)),
+    /** Stops the worker when the database has done a request with `text`. */
+    runUntilDone: (text: string) =>
+      stopPoint.runUntil(
+        work(false),
+        (point) => point.startsWith("answer to") && point.includes(text),
+      ),
+    async indexing() {
+      const { rows } = await backend.db.query<{
+        overall: string;
+        status: string;
+        finishedAt: Date | null;
+      }>(
+        `select overall_status as overall, indexing_status as status,
+                indexing_finished_at as "finishedAt"
+           from public.content_processing_requests where id = $1`,
+        [requestIds[0]],
+      );
+      return rows[0];
+    },
     async stored() {
       const { rows } = await backend.db.query<{
         status: string;
@@ -235,6 +283,7 @@ it("fails the request after one payment when no store succeeds", async () => {
   await expect(job.stored()).resolves.toMatchObject({
     status: "failed",
     error: expect.stringContaining("fetch failed"),
+    attempts: 1,
     transcript: null,
     credits: credits - job.price,
   });
@@ -264,4 +313,23 @@ it("asks the provider again after a failed attempt and charges one time", async 
     transcript: "available",
     credits: credits - job.price,
   });
+}, 60_000);
+
+it("does not index again what a stopped run already indexed", async () => {
+  const job = await queueRecordedVideo({ isOwnRequest: true });
+
+  await job.runUntilDone('"indexing_status":"completed"');
+  const stopped = await job.indexing();
+  expect(stopped).toEqual({
+    overall: "running",
+    status: "completed",
+    finishedAt: expect.any(Date),
+  });
+
+  await expect(job.recover()).resolves.toMatchObject({ completed: 1 });
+  await expect(job.indexing()).resolves.toEqual({
+    ...stopped,
+    overall: "completed",
+  });
+  expect(job.providerCalls()).toBe(1);
 }, 60_000);

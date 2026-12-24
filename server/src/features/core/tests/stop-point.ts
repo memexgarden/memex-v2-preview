@@ -41,7 +41,6 @@ export function createStopPoint() {
   };
 }
 
-/** Names a request by its method, its URL and its text body. */
 export function describeRequest(
   input: RequestInfo | URL,
   init?: RequestInit,

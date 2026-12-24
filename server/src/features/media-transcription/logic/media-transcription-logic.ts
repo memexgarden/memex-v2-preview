@@ -358,19 +358,17 @@ export class MediaTranscriptionLogic extends Logic<
   ): Effect.Effect<void, unknown> {
     const { contentProcessing } = functionDeps.pageInteractionsRuntimeWorkflow;
     return Effect.gen({ self: this }, function* () {
-      // The save that owns the request indexes and tags after all its videos.
-      if (indexed) {
-        // Nothing is left to do for this stage.
-      } else if (enrichmentStatus === "completed" && !row.parent_request_id) {
-        yield* this.indexContent({ functionDeps, row });
-      } else {
-        yield* write(() =>
-          contentProcessing.markContentProcessingStageSkipped({
-            deps: functionDeps,
-            requestId: row.id,
-            stage: "indexing",
-          }),
-        );
+      if (!indexed) {
+        // The save that owns the request indexes and tags after all its videos.
+        yield* enrichmentStatus === "completed" && !row.parent_request_id
+          ? this.indexContent({ functionDeps, row })
+          : write(() =>
+              contentProcessing.markContentProcessingStageSkipped({
+                deps: functionDeps,
+                requestId: row.id,
+                stage: "indexing",
+              }),
+            );
       }
       yield* write(() =>
         contentProcessing.markContentProcessingStageSkipped({
