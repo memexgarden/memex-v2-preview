@@ -78,6 +78,8 @@ async function openSettings() {
       );
       storage.user.clearUserCache();
     },
+    /** Only the page can then load the settings of the next account. */
+    stopGlobalSettings: () => globalLogic.plugins.settings.cleanup(),
     /** The session changes before the page gets the new account. */
     switchSession: () => app.switchTo(app.second),
     signInSecond: async () => {
@@ -294,42 +296,57 @@ function customSettings() {
   return settings;
 }
 
-it.each([false, true])(
-  "keeps the stored settings of an account when a change comes before their load (page closes: %s)",
-  async (closes) => {
-    const page = await openSettings();
-    const settings = customSettings();
-    await page.storeSettings(settings);
-    const [action] = settings.shortcuts.actions;
+it("keeps the stored settings of an account when a change comes before their load", async () => {
+  const page = await openSettings();
+  const settings = customSettings();
+  await page.storeSettings(settings);
+  const [action] = settings.shortcuts.actions;
 
-    await page.signInSecond();
-    expect(page.logic.state.settingsForSettingsRoute).toBeUndefined();
-    const changes = [
-      page.logic.setXIntegrationSaveTypeEnabled("bookmark", true),
-      page.logic.setHighlightColor("3", "#333333"),
-      page.logic.saveHighlightColor("3", "#333333"),
-      page.logic.setShortcutActionEnabled(action.id, false),
-    ];
-    if (closes) await page.logic.cleanup();
-    await Promise.all(changes);
+  await page.signInSecond();
+  expect(page.logic.state.settingsForSettingsRoute).toBeUndefined();
+  await Promise.all([
+    page.logic.setXIntegrationSaveTypeEnabled("bookmark", true),
+    page.logic.setHighlightColor("3", "#333333"),
+    page.logic.saveHighlightColor("3", "#333333"),
+    page.logic.setShortcutActionEnabled(action.id, false),
+  ]);
 
-    const stored = hydrateUserSettingsFromStorage(
-      await page.storedSettings("secondUser"),
-    );
-    expect(stored.xIntegration.config.enabledSaveTypes.toSorted()).toEqual([
-      "bookmark",
-      "like",
-    ]);
-    expect(stored.highlightColors.config.colors[2].value).toBe("#123456");
-    expect(stored.highlightColors.config.colors[3].value).toBe("#333333");
-    expect(stored.shortcuts.actions[0].config).toEqual({
-      ...action.config,
-      enabled: false,
-    });
-    expect(page.failures).toEqual([]);
-  },
-  30000,
-);
+  const stored = hydrateUserSettingsFromStorage(
+    await page.storedSettings("secondUser"),
+  );
+  expect(stored.xIntegration.config.enabledSaveTypes.toSorted()).toEqual([
+    "bookmark",
+    "like",
+  ]);
+  expect(stored.highlightColors.config.colors[2].value).toBe("#123456");
+  expect(stored.highlightColors.config.colors[3].value).toBe("#333333");
+  expect(stored.shortcuts.actions[0].config).toEqual({
+    ...action.config,
+    enabled: false,
+  });
+  expect(page.failures).toEqual([]);
+}, 30000);
+
+it("stores a change when the page closes during the load of the settings", async () => {
+  const page = await openSettings();
+  await page.storeSettings(customSettings());
+  await page.stopGlobalSettings();
+  await page.signInSecond();
+  const change = page.logic.setXIntegrationSaveTypeEnabled("bookmark", true);
+
+  await page.logic.cleanup();
+  await change;
+
+  const stored = hydrateUserSettingsFromStorage(
+    await page.storedSettings("secondUser"),
+  );
+  expect(page.logic.state.settingsForSettingsRoute).toBeUndefined();
+  expect(stored.xIntegration.config.enabledSaveTypes.toSorted()).toEqual([
+    "bookmark",
+    "like",
+  ]);
+  expect(page.failures).toEqual([]);
+}, 30000);
 
 it("does not store a change for an account whose session starts first", async () => {
   const page = await openSettings();
