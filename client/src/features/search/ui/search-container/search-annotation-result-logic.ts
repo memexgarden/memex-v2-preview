@@ -1,5 +1,4 @@
 import { Effect, Result } from "effect";
-import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
@@ -148,6 +147,9 @@ interface SearchAnnotationResultLogicDependencies {
   replyParentContentEntityId?: ContentEntity["id"];
 }
 
+const readErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 const isEmptyTrailingTextBlock = (node: JSONContent | undefined): boolean => {
   if (!node) {
     return false;
@@ -200,7 +202,7 @@ export class SearchAnnotationResultLogic extends Logic<
   SearchAnnotationResultLogicDeps,
   SearchAnnotationResultLogicState
 > {
-  private readonly saveRequest = new LatestRequest(() => this.signal);
+  private newestEdit = 0;
 
   constructor(deps: SearchAnnotationResultLogicDeps) {
     super({
@@ -229,17 +231,24 @@ export class SearchAnnotationResultLogic extends Logic<
     content: JSONContent,
     options?: { saveAsPrivate?: boolean },
   ): Promise<void> => {
-    const request = this.saveRequest.start();
+    const edit = ++this.newestEdit;
+    const signal = this.signal;
     const { globalLogic } = this.deps;
     const userId = globalLogic.state.user?.id;
     return runBoundaryEffect(
       this.saveAnnotation(content, options).pipe(
         Effect.result,
         Effect.map((saved) => {
-          if (request.aborted || globalLogic.state.user?.id !== userId) return;
+          if (
+            signal.aborted ||
+            edit !== this.newestEdit ||
+            globalLogic.state.user?.id !== userId
+          ) {
+            return;
+          }
           this.setState({
             saveAnnotationError: Result.isFailure(saved)
-              ? String(saved.failure)
+              ? readErrorMessage(saved.failure)
               : null,
           });
         }),
