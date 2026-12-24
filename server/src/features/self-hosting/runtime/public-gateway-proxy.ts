@@ -161,7 +161,7 @@ export function proxyHttpRequest(params: {
 }): Effect.Effect<void, unknown> {
   const { request, response, incomingUrl, target } = params;
 
-  /** Writes the answer to the client, or returns the redirect to follow. */
+  // A redirect goes back to the caller, so an interruption also stops the next hop.
   const sendOnce = (upstreamUrl: URL): Effect.Effect<string | void, unknown> =>
     Effect.callback((resume) => {
       const reject = (error: unknown) => resume(Effect.fail(error));
