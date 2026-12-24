@@ -94,7 +94,6 @@ export async function confirmRename(
   );
 }
 
-/** Creates a tag or folder and adds a new tag to the contents of the picker. */
 function saveNewEntry(
   ctx: TagPickerEntryOperationsDeps,
   entry: {

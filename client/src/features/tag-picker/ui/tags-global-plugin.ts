@@ -349,7 +349,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
     );
   };
 
-  ensureTagEntitiesLoaded = async (tagIds: string[]): Promise<TagEntity[]> => {
+  ensureTagEntitiesLoaded = (tagIds: string[]): Promise<TagEntity[]> => {
     const missingIds = Array.from(
       new Set(
         tagIds
@@ -358,55 +358,67 @@ export class TagsGlobalPlugin extends LogicPlugin<
       ),
     ).filter((id) => this.state.tagEntities[id] == null);
     if (missingIds.length === 0) {
-      return [];
+      return Promise.resolve([]);
     }
     const { signal } = this;
     const isSameAccount = trackAccount(this.deps.getGlobalState);
-    try {
-      const tags = await this.deps.pageInteractions.getTagEntities({
-        tag_ids: missingIds,
-      });
-      if (!isSameAccount()) return [];
-      if (tags.length > 0) {
-        this.cacheTagEntities(tags);
-      }
-      return tags;
-    } catch (error) {
-      if (!isSameAccount() || isExpectedLoggedOutLoadError(error)) {
-        return [];
-      }
-      if (signal.aborted) throw error;
-      this.deps.captureError?.(
-        error,
-        "tags-plugin:hydrate-tag-entities",
-        "yellow",
-      );
-      throw error;
-    }
+    return runCacheRead(
+      cacheRead(() =>
+        this.deps.pageInteractions.getTagEntities({ tag_ids: missingIds }),
+      ).pipe(
+        Effect.map((tags) => {
+          if (!isSameAccount()) return [];
+          if (tags.length > 0) this.cacheTagEntities(tags);
+          return tags;
+        }),
+        Effect.catch((error) => {
+          if (!isSameAccount() || isExpectedLoggedOutLoadError(error)) {
+            return Effect.succeed([]);
+          }
+          if (!signal.aborted) {
+            this.deps.captureError?.(
+              error,
+              "tags-plugin:hydrate-tag-entities",
+              "yellow",
+            );
+          }
+          return Effect.fail(error);
+        }),
+      ),
+    );
   };
 
-  loadAllTagsIntoCache = async (
+  loadAllTagsIntoCache = (
     options: { force?: boolean } = {},
   ): Promise<TagEntity[] | undefined> => {
     if (!options.force && this.state.loadState === "success") {
-      return Object.values(this.state.tagEntities);
+      return Promise.resolve(Object.values(this.state.tagEntities));
     }
     const { signal } = this;
-    const shared = options.force ? null : this.loadAllTagsPromise;
-    try {
-      return await (shared ?? this.startLoadingAllTags(options));
-    } catch (error) {
-      // A restarted plugin can wait for the load of a closed run.
-      if (signal.aborted || this.unreportedLoadError !== error) throw error;
-      this.unreportedLoadError = undefined;
-      this.deps.captureError?.(error, "tags-plugin:load-all-tags", "yellow");
-      this.deps.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Error loading tags: " + (error as Error).message,
-      });
-      throw error;
-    }
+    const load =
+      (options.force ? null : this.loadAllTagsPromise) ??
+      this.startLoadingAllTags(options);
+    return runCacheRead(
+      cacheRead(() => load).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            // A restarted plugin can wait for the load of a closed run.
+            if (signal.aborted || this.unreportedLoadError !== error) return;
+            this.unreportedLoadError = undefined;
+            this.deps.captureError?.(
+              error,
+              "tags-plugin:load-all-tags",
+              "yellow",
+            );
+            this.deps.events.emitDetached({
+              type: "showError",
+              errorCategory: "yellow",
+              message: "Error loading tags: " + (error as Error).message,
+            });
+          }),
+        ),
+      ),
+    );
   };
 
   private startLoadingAllTags(options: {
