@@ -6,7 +6,9 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { startGatedProxy } from "../../named-entities/utils/test-named-entity-library";
+import { SearchViewKeywordsStorage } from "../storage/search-view-keywords-storage";
 
 const { text: postText } = loadFacebookTomBilyeuPostFixture().expected;
 
@@ -186,3 +188,44 @@ it.each([
     expect(library.requests).not.toContain("lexical_search_v2");
   },
 );
+
+it("reads a library and its tags over all pages and tag batches", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const user = await backend.createUser();
+  // One more than a page of rows and one more than a batch of tags.
+  const contentIds = Array.from({ length: 1_001 }, () => crypto.randomUUID());
+  const tagIds = Array.from({ length: 51 }, () => crypto.randomUUID());
+  await backend.db.query(
+    `insert into public.content_entities (id, type, user_id, metadata)
+     select unnest($1::uuid[]), 'web', $2, '{}'::jsonb`,
+    [contentIds, user.id],
+  );
+  await backend.db.query(
+    `insert into public.user_content_entities (user_id, content_id)
+     select $2, unnest($1::uuid[]) on conflict do nothing`,
+    [contentIds, user.id],
+  );
+  await backend.db.query(
+    `insert into public.user_tags (id, user_id, name)
+     select id, $2, id::text from unnest($1::uuid[]) as id`,
+    [tagIds, user.id],
+  );
+  await backend.db.query(
+    `insert into public.user_content_entity_tags
+       (user_id, content_entity_id, tag_id)
+     select $1, content_id, ($3::uuid[])[case when position = 1 then 51 else 1 end]
+       from unnest($2::uuid[]) with ordinality as page (content_id, position)`,
+    [user.id, contentIds, tagIds],
+  );
+
+  const storage = new SearchViewKeywordsStorage({ db: backend.serviceClient });
+  const library = await runBoundaryEffect(
+    storage.listUserLibraryContentIds(user.id),
+  );
+  expect(library.toSorted()).toEqual(contentIds.toSorted());
+  const tagged = await runBoundaryEffect(
+    storage.listContentIdsByPositiveTagIds(tagIds),
+  );
+  expect(tagged.toSorted()).toEqual(contentIds.toSorted());
+});

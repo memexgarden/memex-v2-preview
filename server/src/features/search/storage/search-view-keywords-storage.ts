@@ -1,9 +1,8 @@
 import { Effect } from "effect";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
-import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
+import { DEFAULT_IN_FILTER_BATCH_SIZE } from "@app/common/features/core/utils/in-filter";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
-import { readEffect } from "../../core/utils/read-effect";
 import type { ViewExpressionLookupRow } from "./types";
 
 const PAGE_SIZE = 1_000;
@@ -18,22 +17,17 @@ function normalizeIds(ids: readonly string[]): string[] {
   return [...new Set(ids.map((id) => id.trim()).filter((id) => id.length > 0))];
 }
 
-/** Reads every page of an ordered query, one after the other. */
-async function readAllPages<Row>(
-  readPage: (
-    from: number,
-    to: number,
-  ) => PromiseLike<{ data: Row[] | null; error: unknown }>,
-): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await readPage(offset, offset + PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = data ?? [];
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) return rows;
-  }
-}
+const readAllPages = <Row>(
+  readPage: (from: number, to: number) => Effect.Effect<Row[], unknown>,
+): Effect.Effect<Row[], unknown> =>
+  Effect.gen(function* () {
+    const rows: Row[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const page = yield* readPage(from, from + PAGE_SIZE - 1);
+      rows.push(...page);
+      if (page.length < PAGE_SIZE) return rows;
+    }
+  });
 
 /**
  * Persistence helpers for resolving saved views that contain keyword (`query`)
@@ -136,8 +130,8 @@ export class SearchViewKeywordsStorage {
   }
 
   listUserLibraryContentIds(userId: string): Effect.Effect<string[], unknown> {
-    return readEffect((signal) =>
-      readAllPages((from, to) =>
+    return readAllPages((from, to) =>
+      readPostgrestEffect((signal) =>
         this.deps.db
           .from("user_content_entities")
           .select("content_id")
@@ -154,12 +148,15 @@ export class SearchViewKeywordsStorage {
   listContentIdsByPositiveTagIds(
     tagIds: string[],
   ): Effect.Effect<string[], unknown> {
-    return readEffect((signal) =>
-      fetchWithInFilter({
-        ids: normalizeIds(tagIds),
-        fetchByIds: (batch) =>
-          readAllPages((from, to) =>
-            this.deps.db
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      const ids = normalizeIds(tagIds);
+      const contentIds: string[] = [];
+      for (let i = 0; i < ids.length; i += DEFAULT_IN_FILTER_BATCH_SIZE) {
+        const batch = ids.slice(i, i + DEFAULT_IN_FILTER_BATCH_SIZE);
+        const rows = yield* readAllPages((from, to) =>
+          readPostgrestEffect((signal) =>
+            db
               .from("user_content_entity_tags")
               .select("content_entity_id")
               .in("tag_id", batch)
@@ -167,12 +164,11 @@ export class SearchViewKeywordsStorage {
               .range(from, to)
               .abortSignal(signal),
           ),
-      }),
-    ).pipe(
-      Effect.map((rows) =>
-        normalizeIds(rows.map((row) => row.content_entity_id)),
-      ),
-    );
+        );
+        contentIds.push(...rows.map((row) => row.content_entity_id));
+      }
+      return normalizeIds(contentIds);
+    });
   }
 
   isContentEntityInLibrary(params: {
