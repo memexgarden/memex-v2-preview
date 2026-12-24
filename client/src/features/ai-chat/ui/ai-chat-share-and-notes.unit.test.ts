@@ -137,6 +137,75 @@ describe("AIChatLogic share link", () => {
     `);
   });
 
+  it("copies the link of its own thread when a new chat opens first", async () => {
+    const ensure = Promise.withResolvers<SharedLibraryEntryLinkListItem>();
+    const { logic, services } = await setup({
+      sharedLinks: { ensure: () => ensure.promise },
+    });
+    const copyText = vi
+      .spyOn(services.clipboard, "copyText")
+      .mockResolvedValue(undefined);
+    await logic.loadThread(THREAD_ID);
+
+    logic.createSharedThreadLink();
+    await logic.createNewThread();
+    ensure.resolve(sharedLink({ publicToken: "late-token" }));
+    await vi.waitFor(() =>
+      expect(logic.state.shareCreationState).toBe("success"),
+    );
+
+    expect(copyText.mock.calls.map(([text]) => text)).toEqual([
+      logic.buildPublicSharedThreadUrl("late-token", THREAD_ID),
+    ]);
+    expect(logic.state.shareUrl).toBeUndefined();
+    expect(logic.state.sharedThreadLinks).toEqual([]);
+  });
+
+  it("reports a failed link of a thread that is no longer open", async () => {
+    const ensure = Promise.withResolvers<SharedLibraryEntryLinkListItem>();
+    const { logic, capturedErrors } = await setup({
+      sharedLinks: { ensure: () => ensure.promise },
+    });
+    await logic.loadThread(THREAD_ID);
+
+    logic.createSharedThreadLink();
+    await logic.createNewThread();
+    const failure = new Error("Sharing is off");
+    ensure.reject(failure);
+
+    await vi.waitFor(() => expect(capturedErrors).toHaveLength(1));
+    expect(capturedErrors[0]).toEqual({
+      type: "captureError",
+      error: failure,
+      options: {
+        context: "AI chat share link creation failed",
+        errorClass: "red",
+      },
+    });
+    expect(logic.state.shareCreationError).toBeNull();
+  });
+
+  it("finishes the link when the chat closes", async () => {
+    const ensure = Promise.withResolvers<SharedLibraryEntryLinkListItem>();
+    const { logic, services } = await setup({
+      sharedLinks: { ensure: () => ensure.promise },
+    });
+    const copyText = vi
+      .spyOn(services.clipboard, "copyText")
+      .mockResolvedValue(undefined);
+    await logic.loadThread(THREAD_ID);
+
+    logic.createSharedThreadLink();
+    await logic.cleanup();
+    ensure.resolve(sharedLink({ publicToken: "late-token" }));
+
+    await vi.waitFor(() =>
+      expect(copyText.mock.calls.map(([text]) => text)).toEqual([
+        logic.buildPublicSharedThreadUrl("late-token", THREAD_ID),
+      ]),
+    );
+  });
+
   it("shows a failed link creation and a failed link list", async () => {
     const { logic } = await setup({
       sharedLinks: {
