@@ -193,9 +193,10 @@ function uploadPageFavicon(params: {
       return null;
     }
 
+    const bytes = yield* attemptSync(() => base64ToBytes(faviconData));
     const icon = {
       storagePath: assetPath,
-      bytes: base64ToBytes(faviconData),
+      bytes,
       contentType: inferMimeTypeFromUrl(faviconUrl) ?? "image/png",
     };
     yield* Effect.uninterruptible(
@@ -282,10 +283,10 @@ function buildOutput(params: {
   };
 }
 
-export async function enrichWebContent(
+const enrichWebContentEffect = Effect.fnUntraced(function* (
   payload: EnrichWebContentInput,
   deps: FunctionHandlerDeps,
-): Promise<EnrichContentResult> {
+): Effect.fn.Return<EnrichContentResult, unknown> {
   const entityId = payload.entity_id?.trim();
   if (!entityId) {
     return {
@@ -295,7 +296,9 @@ export async function enrichWebContent(
     };
   }
 
-  const row = await deps.storage.contentEnrichment.getContentEntity(entityId);
+  const row = yield* attempt(() =>
+    deps.storage.contentEnrichment.getContentEntity(entityId),
+  );
 
   if (!row) {
     return {
@@ -316,9 +319,11 @@ export async function enrichWebContent(
   const contentType = row.type as PageLikeContentType;
   // The preview image fallback and the summary read the stored page HTML.
   const metadata = toPageMetadata(
-    await deps.storage.contentBodies.hydrateBodies(
-      toPageMetadata(row.metadata) as Record<string, unknown>,
-      { html: true },
+    yield* attempt(() =>
+      deps.storage.contentBodies.hydrateBodies(
+        toPageMetadata(row.metadata) as Record<string, unknown>,
+        { html: true },
+      ),
     ),
   );
   const pageUrl =
@@ -344,60 +349,56 @@ export async function enrichWebContent(
   const messages: string[] = [];
   let updated = false;
 
-  const previewImagePromise = sourceUrl
-    ? uploadSocialPreviewImage({
-        deps,
-        entityId: row.id,
-        sourceUrl,
+  const reportIssue = (
+    stage: string,
+    error: unknown,
+    extras: Record<string, string>,
+  ) =>
+    Effect.sync(() =>
+      reportAsyncEnrichmentIssue({
+        backendSentry: deps.services.backendSentry,
+        error,
         contentType,
-        preferOriginalUpload: shouldUseStoredPreviewImage,
-      })
-        .then(() => true)
-        .catch((error) => {
-          reportAsyncEnrichmentIssue({
-            backendSentry: deps.services.backendSentry,
-            error,
-            contentType,
-            stage: "download-og-meta-image",
-            entityId: row.id,
-            userId: deps.userId,
-            extras: {
-              sourceUrl,
-            },
-          });
-          return false;
-        })
-    : Promise.resolve(undefined);
-  const faviconPromise =
+        stage,
+        entityId: row.id,
+        userId: deps.userId,
+        extras,
+      }),
+    );
+  const storePreviewImage = sourceUrl
+    ? attempt(() =>
+        uploadSocialPreviewImage({
+          deps,
+          entityId: row.id,
+          sourceUrl,
+          contentType,
+          preferOriginalUpload: shouldUseStoredPreviewImage,
+        }),
+      ).pipe(
+        Effect.as(true),
+        Effect.catch((error) =>
+          reportIssue("download-og-meta-image", error, { sourceUrl }).pipe(
+            Effect.as(false),
+          ),
+        ),
+      )
+    : Effect.succeed(undefined);
+  const storeFavicon =
     pageUrl && (!storedFaviconUrl || faviconSourceUrl)
-      ? runBoundaryEffect(
-          uploadPageFavicon({
-            deps,
-            pageUrl,
-            sourceUrl: faviconSourceUrl,
-          }),
+      ? uploadPageFavicon({ deps, pageUrl, sourceUrl: faviconSourceUrl }).pipe(
+          Effect.map((favicon) => ({ favicon, failed: false })),
+          Effect.catch((error) =>
+            reportIssue("download-favicon", error, { pageUrl }).pipe(
+              Effect.as({ favicon: null, failed: true }),
+            ),
+          ),
         )
-          .then((favicon) => ({ favicon, failed: false }))
-          .catch((error) => {
-            reportAsyncEnrichmentIssue({
-              backendSentry: deps.services.backendSentry,
-              error,
-              contentType,
-              stage: "download-favicon",
-              entityId: row.id,
-              userId: deps.userId,
-              extras: {
-                pageUrl,
-              },
-            });
-            return { favicon: null, failed: true };
-          })
-      : Promise.resolve(undefined);
+      : Effect.succeed(undefined);
 
-  const [previewImageStored, faviconResult] = await Promise.all([
-    previewImagePromise,
-    faviconPromise,
-  ]);
+  const [previewImageStored, faviconResult] = yield* Effect.all(
+    [storePreviewImage, storeFavicon],
+    { concurrency: "unbounded" },
+  );
 
   if (previewImageStored === true && sourceUrl) {
     updated = true;
@@ -427,10 +428,12 @@ export async function enrichWebContent(
   }
 
   if (Object.keys(metadataPatch).length > 0) {
-    await deps.storage.pageInteractions.patchContentEntityMetadata({
-      contentEntityId: row.id,
-      patch: metadataPatch,
-    });
+    yield* attempt(() =>
+      deps.storage.pageInteractions.patchContentEntityMetadata({
+        contentEntityId: row.id,
+        patch: metadataPatch,
+      }),
+    );
   }
 
   const requiredResult = buildOutput({
@@ -467,4 +470,11 @@ export async function enrichWebContent(
     requiredResult,
     backgroundResult: summaryPromise,
   });
+});
+
+export function enrichWebContent(
+  payload: EnrichWebContentInput,
+  deps: FunctionHandlerDeps,
+): Promise<EnrichContentResult> {
+  return runBoundaryEffect(enrichWebContentEffect(payload, deps));
 }

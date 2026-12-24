@@ -59,12 +59,12 @@ function replaceFile(
   }).pipe(Effect.uninterruptible);
 }
 
-// Two settings that are saved at the same time change the same env file.
+// Two settings that are saved at the same time change the same env file, so
+// one save covers the read and the write.
 const envFileWrites = Semaphore.makeUnsafe(1);
 
 type Environment = Record<string, string | undefined>;
 
-/** Reads the instance env file, changes these values and writes it. */
 export function updateEnvFile(
   envPath: string,
   getValues: (current: Environment) => Record<string, string>,
