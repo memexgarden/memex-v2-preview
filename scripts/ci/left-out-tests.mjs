@@ -11,9 +11,6 @@ const NO_AGENT_HOOK_CONFIG =
 const OPENROUTER =
   "needs OPENROUTER_API_KEY: saving a page by its URL validates the content with a model, and indexing needs embeddings. Pull request jobs get no secrets";
 
-const ACCOUNTING_REMOVED =
-  "tests the per-invocation AI accounting that migration 20261213120000 removed";
-
 export const leftOutTests = {
   hooks: [
     {
@@ -91,17 +88,6 @@ export const leftOutTests = {
       reason:
         "needs a Stripe test-mode key and webhook secret. Pull request jobs get no secrets",
     })),
-    {
-      file: "server/src/features/ai-billing/handlers/gateway-billing.test.ts",
-      reason: `${ACCOUNTING_REMOVED}, and needs OPENROUTER_API_KEY`,
-    },
-    {
-      file: "server/src/features/ai-billing/handlers/billing-rpc-access.test.ts",
-      tests: [
-        "two parallel reservations that together exceed the balance cannot both succeed",
-      ],
-      reason: ACCOUNTING_REMOVED,
-    },
     {
       file: "server/src/features/storage-quota/handlers/upload-api.test.ts",
       reason:
