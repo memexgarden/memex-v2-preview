@@ -4,6 +4,9 @@ Start with the [repository instructions](../../../AGENTS.md). Load development
 and testing, then follow the repository's change workflow for setup and
 publication. Apply project instructions only for the differences they add.
 
+When the person asks for fast mode or to harden a feature, also follow
+[fast mode](fast-mode.md). Otherwise do every step below.
+
 ## Start
 
 1. Describe what the person should be able to do and how to verify it.
