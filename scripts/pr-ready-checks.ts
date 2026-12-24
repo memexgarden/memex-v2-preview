@@ -288,16 +288,11 @@ function ownChangesSince(root: string, since: string): string[] | undefined {
   return changed.filter((file) => ownFiles.has(file) || !mergedFiles.has(file));
 }
 
+// The base of the branch, not the tip of origin/main: a change that only main
+// got after the base must not make a job of this branch run.
 function baseInputHashes(root: string): CiInputHashes | undefined {
-  const check = git({
-    root,
-    args: ["rev-parse", "-q", "--verify", "origin/main^{tree}"],
-    allowFailure: true,
-  });
-  if (check.status !== 0) {
-    return undefined;
-  }
-  return computeRepoInputHashes(root, "origin/main");
+  const base = names(root, "merge-base", "HEAD", "origin/main")?.[0];
+  return base ? computeRepoInputHashes(root, base) : undefined;
 }
 
 function planLocalCi({
