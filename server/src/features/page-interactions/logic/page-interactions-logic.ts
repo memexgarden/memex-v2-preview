@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   AddNoteElement,
@@ -22,8 +21,6 @@ import { extractTextFromTiptapJSON } from "@app/common/features/annotations/type
 import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptSync } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 type InlineMark = NonNullable<JSONContent["marks"]>[number];
 
@@ -94,13 +91,6 @@ function assertUrl(value: string, fieldName: string): string {
   } catch {
     throw new Error(`${fieldName} must be a valid URL`);
   }
-}
-
-function assertContentId(value: string): string {
-  if (!isUuidString(value)) {
-    throw new Error("content_id must be a valid content entity UUID");
-  }
-  return value;
 }
 
 function getReturnedContentEntityId(entity: ContentEntity): string {
@@ -379,8 +369,8 @@ function assertReferenceElement(
   }
   return {
     type: "reference",
-    ...(url ? { url: assertUrl(url, "url") } : {}),
-    ...(contentId ? { content_id: assertContentId(contentId) } : {}),
+    ...(url ? { url } : {}),
+    ...(contentId ? { content_id: contentId } : {}),
   };
 }
 
@@ -409,214 +399,204 @@ function assertNoteElements(note: unknown): AddNoteElement[] {
   });
 }
 
-type NoteTarget = { url: string } | { contentId: string };
-
-/** Checks the whole request, so that a refused note saves no page. */
-function parseNoteRequest(input: AddNoteToContentInput): {
-  target: NoteTarget;
-  note: string | AddNoteElement[];
-} {
-  const url = nonEmptyString(input.url);
-  const contentId = nonEmptyString(input.content_id);
-  if (url && contentId) {
-    throw new Error("Provide only one of url or content_id");
-  }
-  if (!url && !contentId) {
-    throw new Error("One of url or content_id must be provided");
-  }
-  return {
-    target: contentId
-      ? { contentId: assertContentId(contentId) }
-      : { url: assertUrl(url as string, "url") },
-    note:
-      typeof input.note === "string"
-        ? input.note
-        : assertNoteElements(input.note),
-  };
-}
-
-function assertUserHasContent(params: {
+async function assertUserHasContent(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   contentId: string;
-}): Effect.Effect<void, unknown> {
-  return attempt(() =>
-    params.deps.storage.pageInteractions.findUserLibraryEntry({
+}): Promise<void> {
+  if (!isUuidString(params.contentId)) {
+    throw new Error("content_id must be a valid content entity UUID");
+  }
+
+  const libraryEntry =
+    await params.deps.storage.pageInteractions.findUserLibraryEntry({
       userId: params.userId,
       contentEntityId: params.contentId,
-    }),
-  ).pipe(
-    Effect.flatMap((libraryEntry) =>
-      libraryEntry
-        ? Effect.void
-        : Effect.fail(
-            new Error(`Content entry not found for id: ${params.contentId}`),
-          ),
-    ),
-  );
+    });
+  if (!libraryEntry) {
+    throw new Error(`Content entry not found for id: ${params.contentId}`);
+  }
 }
 
-function saveUrlTarget(params: {
+async function saveUrlTarget(params: {
   deps: FunctionHandlerDeps;
   url: string;
   waitForIndexing?: boolean;
-}): Effect.Effect<ResolvedTarget, unknown> {
-  return Effect.gen(function* () {
-    const input: SaveContentUrlInput = { data: { url: params.url } };
-    if (params.waitForIndexing !== undefined) {
-      input.waitForIndexing = params.waitForIndexing;
-    }
-    const result = yield* attempt(() =>
-      params.deps.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
-        input,
-        params.deps,
-      ),
+}): Promise<ResolvedTarget> {
+  const input: SaveContentUrlInput = {
+    data: {
+      url: assertUrl(params.url, "url"),
+    },
+  };
+  if (params.waitForIndexing !== undefined) {
+    input.waitForIndexing = params.waitForIndexing;
+  }
+  const result =
+    await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
+      input,
+      params.deps,
     );
-    return {
-      contentId: yield* attemptSync(() =>
-        getReturnedContentEntityId(result.entity),
-      ),
-      entity: result.entity,
-    };
+  return {
+    contentId: getReturnedContentEntityId(result.entity),
+    entity: result.entity,
+  };
+}
+
+async function resolveTarget(params: {
+  deps: FunctionHandlerDeps;
+  userId: string;
+  url?: string;
+  contentId?: string;
+  waitForIndexing?: boolean;
+}): Promise<ResolvedTarget> {
+  if (params.url && params.contentId) {
+    throw new Error("Provide only one of url or content_id");
+  }
+  if (!params.url && !params.contentId) {
+    throw new Error("One of url or content_id must be provided");
+  }
+
+  if (params.contentId) {
+    await assertUserHasContent({
+      deps: params.deps,
+      userId: params.userId,
+      contentId: params.contentId,
+    });
+    return { contentId: params.contentId };
+  }
+
+  return saveUrlTarget({
+    deps: params.deps,
+    url: params.url as string,
+    waitForIndexing: params.waitForIndexing,
   });
 }
 
-function resolveTarget(params: {
-  deps: FunctionHandlerDeps;
-  userId: string;
-  target: NoteTarget;
-  waitForIndexing?: boolean;
-}): Effect.Effect<ResolvedTarget, unknown> {
-  const { deps, userId, target, waitForIndexing } = params;
-  return "url" in target
-    ? saveUrlTarget({ deps, url: target.url, waitForIndexing })
-    : Effect.as(
-        assertUserHasContent({ deps, userId, contentId: target.contentId }),
-        target,
-      );
-}
-
-function resolveReferenceContentId(params: {
+async function resolveReferenceContentId(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   reference: AddNoteReferenceElement;
   fallbackContentId: string;
-}): Effect.Effect<string, unknown> {
-  const { deps, userId, reference } = params;
-  if (reference.content_id) {
-    const contentId = reference.content_id;
-    return Effect.as(
-      assertUserHasContent({ deps, userId, contentId }),
-      contentId,
-    );
+}): Promise<string> {
+  if (params.reference.content_id) {
+    await assertUserHasContent({
+      deps: params.deps,
+      userId: params.userId,
+      contentId: params.reference.content_id,
+    });
+    return params.reference.content_id;
   }
-  if (reference.url) {
-    return Effect.map(
-      saveUrlTarget({ deps, url: reference.url }),
-      (saved) => saved.contentId,
-    );
+
+  if (params.reference.url) {
+    return (
+      await saveUrlTarget({
+        deps: params.deps,
+        url: params.reference.url,
+      })
+    ).contentId;
   }
-  return Effect.succeed(params.fallbackContentId);
+
+  return params.fallbackContentId;
 }
 
-function buildAnnotationPayload(params: {
+async function buildAnnotationPayload(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   targetContentId: string;
-  note: string | AddNoteElement[];
-}): Effect.Effect<BuildAnnotationPayloadResult, unknown> {
-  return Effect.gen(function* () {
-    const relatedContentIds = new Set<string>([params.targetContentId]);
-    const unsavedReferences: SaveContentUnsavedReference[] = [];
+  note: AddNoteToContentInput["note"];
+}): Promise<BuildAnnotationPayloadResult> {
+  const relatedContentIds = new Set<string>([params.targetContentId]);
+  const unsavedReferences: SaveContentUnsavedReference[] = [];
 
-    if (typeof params.note === "string") {
-      return {
-        content: {
-          type: "doc",
-          content: markdownToTiptapBlocks(params.note),
-        },
-        relatedContentIds: [...relatedContentIds],
-        unsavedReferences,
-      };
-    }
-
-    const content: JSONContent[] = [];
-    for (const element of params.note) {
-      switch (element.type) {
-        case "paragraph": {
-          content.push(...markdownToTiptapBlocks(element.text));
-          break;
-        }
-        case "text_selector": {
-          const clientReferenceId = generateUUID();
-          const selector: Partial<SelectorEntity> & {
-            type: "selector";
-            selector_type: "text_selector";
-            target_id: string;
-            quote: string;
-            unsaved: true;
-          } = {
-            type: "selector",
-            selector_type: "text_selector",
-            target_id: params.targetContentId,
-            quote: element.text,
-            unsaved: true,
-          };
-          unsavedReferences.push({
-            clientReferenceId,
-            entity: selector,
-          });
-          content.push(memexReferenceNode(clientReferenceId));
-          break;
-        }
-        case "media_range": {
-          const clientReferenceId = generateUUID();
-          const selector: Partial<SelectorEntity> & {
-            type: "selector";
-            selector_type: "media_range";
-            target_id: string;
-            start_time: number;
-            end_time: number;
-            unsaved: true;
-          } = {
-            type: "selector",
-            selector_type: "media_range",
-            target_id: params.targetContentId,
-            start_time: element.start_time,
-            end_time: element.end_time,
-            ...(element.text ? { text: element.text } : {}),
-            unsaved: true,
-          };
-          unsavedReferences.push({
-            clientReferenceId,
-            entity: selector,
-          });
-          content.push(memexReferenceNode(clientReferenceId));
-          break;
-        }
-        case "reference": {
-          const contentId = yield* resolveReferenceContentId({
-            deps: params.deps,
-            userId: params.userId,
-            reference: element,
-            fallbackContentId: params.targetContentId,
-          });
-          relatedContentIds.add(contentId);
-          content.push(memexReferenceNode(contentId));
-          break;
-        }
-      }
-    }
-
+  if (typeof params.note === "string") {
     return {
       content: {
         type: "doc",
-        content: content.length > 0 ? content : [{ type: "paragraph" }],
+        content: markdownToTiptapBlocks(params.note),
       },
       relatedContentIds: [...relatedContentIds],
       unsavedReferences,
     };
-  });
+  }
+
+  const content: JSONContent[] = [];
+  const elements = assertNoteElements(params.note);
+
+  for (const element of elements) {
+    switch (element.type) {
+      case "paragraph": {
+        content.push(...markdownToTiptapBlocks(element.text));
+        break;
+      }
+      case "text_selector": {
+        const clientReferenceId = generateUUID();
+        const selector: Partial<SelectorEntity> & {
+          type: "selector";
+          selector_type: "text_selector";
+          target_id: string;
+          quote: string;
+          unsaved: true;
+        } = {
+          type: "selector",
+          selector_type: "text_selector",
+          target_id: params.targetContentId,
+          quote: element.text,
+          unsaved: true,
+        };
+        unsavedReferences.push({
+          clientReferenceId,
+          entity: selector,
+        });
+        content.push(memexReferenceNode(clientReferenceId));
+        break;
+      }
+      case "media_range": {
+        const clientReferenceId = generateUUID();
+        const selector: Partial<SelectorEntity> & {
+          type: "selector";
+          selector_type: "media_range";
+          target_id: string;
+          start_time: number;
+          end_time: number;
+          unsaved: true;
+        } = {
+          type: "selector",
+          selector_type: "media_range",
+          target_id: params.targetContentId,
+          start_time: element.start_time,
+          end_time: element.end_time,
+          ...(element.text ? { text: element.text } : {}),
+          unsaved: true,
+        };
+        unsavedReferences.push({
+          clientReferenceId,
+          entity: selector,
+        });
+        content.push(memexReferenceNode(clientReferenceId));
+        break;
+      }
+      case "reference": {
+        const contentId = await resolveReferenceContentId({
+          deps: params.deps,
+          userId: params.userId,
+          reference: element,
+          fallbackContentId: params.targetContentId,
+        });
+        relatedContentIds.add(contentId);
+        content.push(memexReferenceNode(contentId));
+        break;
+      }
+    }
+  }
+
+  return {
+    content: {
+      type: "doc",
+      content: content.length > 0 ? content : [{ type: "paragraph" }],
+    },
+    relatedContentIds: [...relatedContentIds],
+    unsavedReferences,
+  };
 }
 
 export class PageInteractionsLogic extends Logic<
@@ -627,88 +607,81 @@ export class PageInteractionsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  addNoteToContent(
+  async addNoteToContent(
     input: AddNoteToContentInput,
   ): Promise<AddNoteToContentOutput> {
-    return runBoundaryEffect(this.addNoteEffect(input));
-  }
+    const deps = this.deps;
+    const userId = deps.userId;
+    if (!userId) {
+      throw new Error("Authentication required");
+    }
 
-  private addNoteEffect(
-    input: AddNoteToContentInput,
-  ): Effect.Effect<AddNoteToContentOutput, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const deps = this.deps;
-      const userId = deps.userId;
-      if (!userId) {
-        return yield* Effect.fail(new Error("Authentication required"));
-      }
-
-      const request = yield* attemptSync(() => parseNoteRequest(input));
-      const target = yield* resolveTarget({
-        deps,
-        userId,
-        target: request.target,
-        waitForIndexing: input.waitForIndexing,
-      });
-      const annotationPayload = yield* buildAnnotationPayload({
-        deps,
-        userId,
-        targetContentId: target.contentId,
-        note: request.note,
-      });
-      const contentText = extractTextFromTiptapJSON({
-        content: annotationPayload.content,
-      }).trim();
-      const annotation: Partial<AnnotationEntity> & {
-        id: string;
-        type: "annotation";
-        content: JSONContent;
-        text: string;
-      } = {
-        id: generateUUID(),
-        type: "annotation",
-        content: annotationPayload.content,
-        text: contentText,
-      };
-      const saveInput: SaveContentInput = {
-        data: annotation,
-        relatedContentIds: annotationPayload.relatedContentIds,
-      };
-      if (annotationPayload.unsavedReferences.length > 0) {
-        saveInput.unsavedReferences = annotationPayload.unsavedReferences;
-      }
-      if (input.waitForEnrichment !== undefined) {
-        saveInput.waitForEnrichment = input.waitForEnrichment;
-      }
-      if (input.waitForIndexing !== undefined) {
-        saveInput.waitForIndexing = input.waitForIndexing;
-      }
-
-      const result = yield* attempt(() =>
-        deps.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
-          saveInput,
-          deps,
-        ),
-      );
-      const entityIds = new Set<string>();
-      const entities = [...result.entities];
-      for (const entity of entities) {
-        if (typeof entity.id === "string") {
-          entityIds.add(entity.id);
-        }
-      }
-      if (
-        target.entity &&
-        typeof target.entity.id === "string" &&
-        !entityIds.has(target.entity.id)
-      ) {
-        entities.push(target.entity);
-      }
-
-      return {
-        ...result,
-        entities,
-      };
+    const url = nonEmptyString(input.url);
+    const contentId = nonEmptyString(input.content_id);
+    const target = await resolveTarget({
+      deps,
+      userId,
+      url,
+      contentId,
+      waitForIndexing: input.waitForIndexing,
     });
+    const annotationPayload = await buildAnnotationPayload({
+      deps,
+      userId,
+      targetContentId: target.contentId,
+      note: input.note,
+    });
+    const contentText = extractTextFromTiptapJSON({
+      content: annotationPayload.content,
+    }).trim();
+    const annotation: Partial<AnnotationEntity> & {
+      id: string;
+      type: "annotation";
+      content: JSONContent;
+      text: string;
+    } = {
+      id: generateUUID(),
+      type: "annotation",
+      content: annotationPayload.content,
+      text: contentText,
+    };
+    const saveInput: SaveContentInput = {
+      data: annotation,
+      relatedContentIds: annotationPayload.relatedContentIds,
+    };
+    if (annotationPayload.unsavedReferences.length > 0) {
+      saveInput.unsavedReferences = annotationPayload.unsavedReferences;
+    }
+    if (input.waitForEnrichment !== undefined) {
+      saveInput.waitForEnrichment = input.waitForEnrichment;
+    }
+    if (input.waitForIndexing !== undefined) {
+      saveInput.waitForIndexing = input.waitForIndexing;
+    }
+
+    const result =
+      await deps.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
+        saveInput,
+        deps,
+      );
+    const entityIds = new Set<string>();
+    const entities = [...result.entities];
+    for (const entity of entities) {
+      if (typeof entity.id === "string") {
+        entityIds.add(entity.id);
+      }
+    }
+    if (
+      target.entity &&
+      typeof target.entity.id === "string" &&
+      !entityIds.has(target.entity.id)
+    ) {
+      entities.push(target.entity);
+    }
+
+    return {
+      ...result,
+      entities,
+    };
   }
 }

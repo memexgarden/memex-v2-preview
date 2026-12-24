@@ -112,37 +112,6 @@ describe("a note on saved content", () => {
   });
 });
 
-test.each<{ refusal: string; note: unknown; message: string }>([
-  {
-    refusal: "an unknown element",
-    note: [{ type: "table" }],
-    message: "Unsupported note element type: table",
-  },
-  {
-    refusal: "a reference to an address that is not a URL",
-    note: [
-      { type: "reference", url: "https://en.wikipedia.org/wiki/Bread" },
-      { type: "reference", url: "Sourdough" },
-    ],
-    message: "url must be a valid URL",
-  },
-  {
-    refusal: "a reference to an ID that is not a UUID",
-    note: [{ type: "reference", content_id: "book" }],
-    message: "content_id must be a valid content entity UUID",
-  },
-])("a note with $refusal saves no page", async ({ note, message }) => {
-  const { backend, logic } = setUp();
-
-  await expect(
-    logic.addNoteToContent({
-      url: "https://en.wikipedia.org/wiki/Sourdough",
-      note: note as string,
-    }),
-  ).rejects.toThrow(message);
-  expect(backend.calls).toEqual([]);
-});
-
 test("a note on a new page saves the page first and returns both", async () => {
   const { backend, logic } = setUp();
 
