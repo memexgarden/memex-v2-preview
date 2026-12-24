@@ -104,7 +104,13 @@ it.each([{ closed: true }, { closed: false }])(
     claim.reply.reject(new Error("offline"));
 
     await expect.poll(() => capturedErrors).toHaveLength(1);
-    if (!closed) await expect.poll(() => logic.state.errorMessage).toBeTruthy();
+    if (!closed) {
+      await expect.poll(() => logic.state.errorMessage).toBeTruthy();
+      expect(logic.state).toMatchObject({
+        claimState: "error",
+        claimError: "offline",
+      });
+    }
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(capturedErrors).toHaveLength(1);
     expect(requests().filter((name) => name === CLAIM)).toHaveLength(1);
