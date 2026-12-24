@@ -1,8 +1,29 @@
 // @vitest-environment happy-dom
-import { Effect } from "effect";
+import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type {
+  CommonDatabase,
+  CommonDatabaseClient,
+} from "@app/common/features/core/database/database-client-types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { createPageInteractionsBackground } from "@/features/core/live/create-page-interactions-background";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
+import { setupStorage } from "@/features/core/live/storage";
+import { createDatabaseService } from "@/features/core/live/storage/database-service";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
+import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
+import { installFakeChromeRuntime } from "@/features/web-extension-rpc/utils/test-fixtures/chrome-ports";
+import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { PdfSourceService } from "../services/pdf-source-service";
 import { openTestContentViewerFilesStorage } from "../storage/open-test-content-viewer-files-storage";
 import type { PdfViewerDocument } from "../utils/pdf-resolve";
 import { ContentViewerPageLogic } from "./content-viewer-page-logic";
@@ -12,6 +33,7 @@ import {
   createTestEntity,
 } from "./test-content-viewer-page";
 
+const API_URL = "http://127.0.0.1:54321";
 const PDF_BYTES = new TextEncoder().encode("%PDF-1.7");
 const REMOTE_PDF = createTestEntity("pdf", {
   type: "pdf",
@@ -19,37 +41,118 @@ const REMOTE_PDF = createTestEntity("pdf", {
 });
 const LOCAL_PDF = createTestEntity("pdf", {
   type: "pdf",
+  title: "paper.pdf",
   url: "file:///home/me/paper.pdf",
 });
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The late reply passes the background and the RPC. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+let databases = 0;
 
-/** The real page Logic and file Storage. The background and the network are doubles. */
+/** The real page background behind the RPC of the extension. */
+function setupBackground() {
+  const db: CommonDatabaseClient = createClient<CommonDatabase>(
+    API_URL,
+    "local-anon-key",
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: `viewer-document-load-${++databases}`,
+      },
+      global: { fetch: async () => Response.json([]) },
+    },
+  );
+  const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: API_URL });
+  const { connections } = installFakeChromeRuntime();
+  const server = new WebExtensionRpcTransport({ defaultTimeoutMs: 0 });
+  const client = new WebExtensionRpcTransport({ defaultTimeoutMs: 0 });
+  const rpc = {
+    contentScriptRpcClient:
+      createRpcClient<ContentScriptRemoteInterface>(server),
+    optionsScriptRpcClient:
+      createRpcClient<OptionsScriptRemoteInterface>(server),
+  };
+  const services = setupBackgroundTestServices({
+    webExtAPIs,
+    db,
+    getPublishableKey: () => "local-anon-key",
+    getApiUrl: () => API_URL,
+    getFunctionsUrl: () => API_URL,
+    ...rpc,
+  });
+  const cloud = new TestCloudFunctionsService();
+  services.cloudFunctions = cloud;
+  vi.spyOn(services.auth, "getCurrentUser").mockResolvedValue({
+    uid: "me",
+    isAnonymous: false,
+    email: null,
+    displayName: null,
+    photoURL: null,
+    created_at: null,
+  });
+  const pageInteractions = createPageInteractionsBackground({
+    webExtAPIs,
+    services,
+    storage: setupStorage({ database: createDatabaseService(db) }),
+    annotationBackups: new GlobalUIStorage({
+      storage: webExtAPIs.storage.local,
+      locks: navigator.locks,
+    }),
+    ...rpc,
+  });
+  const unregister = createRpcServer(server, { pageInteractions });
+  onTestFinished(async () => {
+    unregister();
+    client.destroy();
+    server.destroy();
+    await pageInteractions.cleanup();
+    vi.unstubAllGlobals();
+  });
+  return {
+    cloud,
+    connections,
+    rpcClient: createRpcClient<{
+      pageInteractions: PageInteractionsBackgroundRemoteInterface;
+    }>(client),
+  };
+}
+
+/** Everything is real but the replies of the server and the error reports. */
 async function setup({
   entity,
   ...inputs
 }: Partial<ContentViewerPageInputs> & { entity?: ContentEntity }) {
   const page = createTestContentViewerInputs(inputs);
   const files = await openTestContentViewerFilesStorage();
-  const contentReads: RpcCallOptions[] = [];
+  const { cloud, connections, rpcClient } = setupBackground();
+  const requests: string[] = [];
   const answers = {
     content: async (): Promise<ContentEntity[]> => (entity ? [entity] : []),
     sourceUrl: async (): Promise<{ sourceUrl: string | null }> => ({
       sourceUrl: null,
     }),
-    download: (): Effect.Effect<Uint8Array, unknown> =>
-      Effect.succeed(PDF_BYTES),
+    download: async () => new Response(PDF_BYTES),
   };
+  const reply = (name: string, answer: () => Promise<unknown>) =>
+    cloud.setMockResponse(name, () => {
+      requests.push(name);
+      return answer();
+    });
+  reply("get-content-entities", () => answers.content());
+  reply("get-pdf-viewer-source", () => answers.sourceUrl());
   const { context } = page.initialInputs;
-  Object.assign(context.bgModules.pageInteractions, {
-    getContentEntities: (_params: unknown, options: RpcCallOptions) => {
-      contentReads.push(options);
-      return answers.content();
-    },
-    getPdfViewerSourceUrl: () => answers.sourceUrl(),
-  });
   Object.assign(context, { storage: { contentViewerFiles: files.storage } });
+  Object.assign(context.bgModules, {
+    pageInteractions: rpcClient.pageInteractions,
+  });
   Object.assign(context.services, {
-    pdfSource: { fetchPdfSource: () => answers.download() },
+    runtimeConfig: createAppRuntimeConfig(),
+    pdfSource: new PdfSourceService({
+      fetch: () => answers.download(),
+      functionsUrl: API_URL,
+      apiUrl: API_URL,
+    }),
   });
   const logic = new ContentViewerPageLogic({
     initialInputs: page.initialInputs,
@@ -57,7 +160,17 @@ async function setup({
   onTestFinished(() => logic.cleanup());
   const whenLoaded = () =>
     vi.waitFor(() => expect(logic.state.loadState).not.toBe("running"));
-  return { ...page, answers, contentReads, files, logic, whenLoaded };
+  const whenRequested = (name: string) =>
+    vi.waitFor(() => expect(requests).toContain(name));
+  return {
+    ...page,
+    answers,
+    connections,
+    files,
+    logic,
+    whenLoaded,
+    whenRequested,
+  };
 }
 
 describe("loading the document of the viewer", () => {
@@ -70,7 +183,7 @@ describe("loading the document of the viewer", () => {
     expect(page.logic.state.loadState).toBe("success");
     expect(resolved?.entity).toEqual(REMOTE_PDF);
     const document = resolved?.document as PdfViewerDocument;
-    expect(await document.getBytes()).toBe(PDF_BYTES);
+    expect(await document.getBytes()).toEqual(PDF_BYTES);
     expect(await page.files.rows()).toEqual([
       expect.objectContaining({ sourceUrl: REMOTE_PDF.url, bytes: PDF_BYTES }),
     ]);
@@ -81,23 +194,22 @@ describe("loading the document of the viewer", () => {
     const page = await setup({ contentId: "pdf" });
     page.answers.content = () => new Promise(() => undefined);
     await page.logic.initialize();
-    await vi.waitFor(() => expect(page.contentReads).toHaveLength(1));
-    const [options] = page.contentReads;
-    expect(options?.signal?.aborted).toBe(false);
+    await page.whenRequested("get-content-entities");
+    const [read] = page.connections;
+    expect(read?.isClosed()).toBe(false);
 
     await page.logic.cleanup();
 
-    expect(options?.signal?.aborted).toBe(true);
+    expect(read?.isClosed()).toBe(true);
     expect(page.reports).toEqual([]);
   });
 
   it("starts no later step after the viewer closes", async () => {
     const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
     const source = Promise.withResolvers<{ sourceUrl: string }>();
-    const asked = vi.fn(() => source.promise);
-    page.answers.sourceUrl = asked;
+    page.answers.sourceUrl = () => source.promise;
     await page.logic.initialize();
-    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await page.whenRequested("get-pdf-viewer-source");
 
     await page.logic.cleanup();
     source.resolve({ sourceUrl: "https://files.example.com/paper.pdf" });
@@ -154,13 +266,48 @@ describe("loading the document of the viewer", () => {
           }),
         ]),
       );
+      // The title belongs to a later step.
+      await settle();
+      const [row] = await page.files.rows();
+      expect(row?.metadataTitle).toBeUndefined();
     },
   );
+
+  it("shows a chosen local PDF and keeps its title", async () => {
+    const page = await setup({ contentId: "pdf", entity: LOCAL_PDF });
+    await page.logic.initialize();
+    await page.whenLoaded();
+    page.logic.setSelectedLocalFile(new File([PDF_BYTES], "paper.pdf"));
+    await vi.waitFor(() => expect(page.logic.state.loadState).toBe("success"));
+
+    expect(page.logic.state.resolution?.resolvedDocument.entity).toEqual(
+      LOCAL_PDF,
+    );
+    expect(await page.files.rows()).toEqual([
+      expect.objectContaining({ bytes: PDF_BYTES, metadataTitle: "paper.pdf" }),
+    ]);
+  });
+
+  it.each([
+    { url: "https://example.com/paper.pdf", type: "pdf" },
+    { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", type: "youtube" },
+    { url: "https://example.com/story", type: "web" },
+  ])("opens the unsaved $type address", async ({ url, type }) => {
+    const page = await setup({ url });
+    await page.logic.initialize();
+    await page.whenLoaded();
+
+    expect(page.logic.state.resolution?.resolvedDocument).toMatchObject({
+      entity: { type, url, unsaved: true },
+      sourceUrl: url,
+    });
+    expect(page.reports).toEqual([]);
+  });
 
   it("shows and reports a failed download once", async () => {
     const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
     const error = new Error("download is broken");
-    page.answers.download = () => Effect.fail(error);
+    page.answers.download = () => Promise.reject(error);
     await page.logic.initialize();
     await page.whenLoaded();
 

@@ -398,37 +398,41 @@ function buildNewlySavedWebViewerDocument(
   };
 }
 
-async function buildUnsavedWebViewerDocument(
+function resolveUnsavedWebViewerDocument(
   params: WebViewerResolveParams,
   sourceUrl: string,
   userId: string,
-): Promise<WebViewerDocumentResolution> {
-  const staticDemoHtml = getStaticDemoWebViewerHtml({
-    contentId: params.contentId,
-    demoId: params.demoId,
-    sourceUrl,
-  });
-  const metadata =
-    staticDemoHtml == null
-      ? null
-      : extractLiveWebViewerMetadata({
-          html: staticDemoHtml,
+): Effect.Effect<WebViewerDocumentResolution, unknown> {
+  return Effect.gen(function* () {
+    const { staticDemoHtml, metadata } = yield* Effect.try({
+      try: () => {
+        const html = getStaticDemoWebViewerHtml({
+          contentId: params.contentId,
+          demoId: params.demoId,
           sourceUrl,
-          runtimeConfig: params.runtimeConfig,
         });
+        return {
+          staticDemoHtml: html,
+          metadata:
+            html == null
+              ? null
+              : extractLiveWebViewerMetadata({
+                  html,
+                  sourceUrl,
+                  runtimeConfig: params.runtimeConfig,
+                }),
+        };
+      },
+      catch: (error) => error,
+    });
 
-  const entity = await buildUnsavedWebViewerEntity({
-    sourceUrl,
-    userId,
-    metadata,
-  });
+    const entity = yield* Effect.tryPromise({
+      try: () => buildUnsavedWebViewerEntity({ sourceUrl, userId, metadata }),
+      catch: (error) => error,
+    });
 
-  return {
-    status: "resolved",
-    resolvedDocument: {
-      entity,
-      sourceUrl,
-      document:
+    const document = yield* Effect.try({
+      try: () =>
         staticDemoHtml == null
           ? buildLiveProxyDocument({
               sourceUrl,
@@ -436,8 +440,13 @@ async function buildUnsavedWebViewerDocument(
               metadata,
             })
           : buildSnapshotDocument(staticDemoHtml),
-    },
-  };
+      catch: (error) => error,
+    });
+    return {
+      status: "resolved",
+      resolvedDocument: { entity, sourceUrl, document },
+    };
+  });
 }
 
 export function resolveWebViewerDocument(
@@ -487,9 +496,6 @@ export function resolveWebViewerDocument(
         new Error("Web viewer requires a user session for raw web URLs"),
       );
     }
-    return yield* Effect.tryPromise({
-      try: () => buildUnsavedWebViewerDocument(params, sourceUrl, userId),
-      catch: (error) => error,
-    });
+    return yield* resolveUnsavedWebViewerDocument(params, sourceUrl, userId);
   });
 }
