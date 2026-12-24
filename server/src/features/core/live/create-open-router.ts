@@ -91,10 +91,10 @@ export function createLazyOpenRouter(
       getOpenRouter().evaluateChatSearchNeed(input, billingContext),
     planChatSearchQueries: (query, billingContext) =>
       getOpenRouter().planChatSearchQueries(query, billingContext),
-    rewriteSearchQuery: (query, billingContext) =>
-      getOpenRouter().rewriteSearchQuery(query, billingContext),
-    translateQuery: (query, billingContext) =>
-      getOpenRouter().translateQuery(query, billingContext),
+    rewriteSearchQuery: (query, billingContext, options) =>
+      getOpenRouter().rewriteSearchQuery(query, billingContext, options),
+    translateQuery: (query, billingContext, options) =>
+      getOpenRouter().translateQuery(query, billingContext, options),
   };
 }
 
@@ -252,10 +252,22 @@ export function createOpenRouter(params: {
     planChatSearchQueries: (
       ...args: Parameters<typeof chat.planChatSearchQueries>
     ) => runBoundaryEffect(chat.planChatSearchQueries(...args)),
-    rewriteSearchQuery: (...args: Parameters<typeof chat.rewriteSearchQuery>) =>
-      runBoundaryEffect(chat.rewriteSearchQuery(...args)),
-    translateQuery: (...args: Parameters<typeof chat.translateQuery>) =>
-      runBoundaryEffect(chat.translateQuery(...args)),
+    rewriteSearchQuery: (
+      query: string,
+      billingContext: OpenRouterBillingContext,
+      options?: OpenRouterCallOptions,
+    ) =>
+      runBoundaryEffect(chat.rewriteSearchQuery(query, billingContext), {
+        signal: options?.signal,
+      }),
+    translateQuery: (
+      query: string,
+      billingContext: OpenRouterBillingContext,
+      options?: OpenRouterCallOptions,
+    ) =>
+      runBoundaryEffect(chat.translateQuery(query, billingContext), {
+        signal: options?.signal,
+      }),
     supportsEmbeddings: () =>
       runBoundaryEffect(embeddings.supportsEmbeddings()),
     supportsEmbeddingsEffect: () => embeddings.supportsEmbeddings(),
