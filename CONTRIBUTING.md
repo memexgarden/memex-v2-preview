@@ -68,8 +68,10 @@ pnpm run pr:check
 
 It runs each check that applies to the files of your branch: the fast checks
 (types, lint, formatting, Effect usage and the secret check), the script tests,
-Gitleaks, the app tests, the browser tests, the live start and the dashboard
-rendering benchmark. It stops at the first failure.
+Gitleaks, the app tests, the browser tests, the live start, the dashboard
+rendering benchmark, and the builds of the extension, mobile JavaScript,
+Obsidian plugin, provider runtime, SDK and agent plugins. It stops at the first
+failure.
 
 You need macOS or Linux on arm64 or x64, with `git`, `curl` and `tar`. You do
 not need an AI subscription, a provider key, Xcode, a simulator or a deployed
@@ -82,7 +84,9 @@ app.
   installs Chromium for the app tests, the browser tests and the benchmark. Chromium needs
   a system that Playwright supports, such as Ubuntu 24.04. If Chromium cannot
   start on Linux, run `pnpm exec playwright install-deps chromium`.
-- For a change of the mobile app it runs the types, lint and unit tests. The
+- When your change affects the provider runtime, its build downloads about
+  330 MB.
+- For a change of the mobile app it runs the types, lint, unit tests and JavaScript builds. The
   native tests need a Mac and private keys, so a maintainer runs them.
 - The output lists each check that did not apply and each check that a
   maintainer still runs, with the reason.

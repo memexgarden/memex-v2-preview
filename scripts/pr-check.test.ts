@@ -351,7 +351,7 @@ test("each command of the hosted CI jobs runs in the contributor check", (contex
   for (const command of hosted) {
     assert.ok(ran.includes(command), `${command}\n${ran.join("\n")}`);
   }
-  // The distribution job and the contributor check start the same script.
+  // The pattern above finds only `run: pnpm` lines, and this job runs `node`.
   assert.match(
     read("../.github/actions/distribution-builds/action.yml"),
     /run: node scripts\/ci\/build-distributions\.mjs --targets /,
