@@ -2,6 +2,7 @@ import { Effect, Result } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import { needsRequiredMediaEnrichment } from "../../core/utils/required-media-ready";
 import type { AutoTaggingAiEvaluation } from "../types";
 
@@ -27,18 +28,13 @@ type RunAutoTaggingParams = {
   stageAlreadyRunning?: boolean;
 };
 
-/** A step without a signal: a write that has started is not cancelled. */
-function step<A>(run: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: run, catch: (error) => error });
-}
-
 function resolveContentType(
   params: RunAutoTaggingParams,
 ): Effect.Effect<string | null, unknown> {
   const { contentType, contentEntityId } = params;
   return contentType != null
     ? Effect.succeed(contentType)
-    : step(() =>
+    : attempt(() =>
         params.deps.storage.autoTagging.getContentType(contentEntityId),
       );
 }
@@ -48,7 +44,7 @@ function markAutoTaggingSkipped(
   reason: string,
   options: { completeOverall?: boolean } = {},
 ): Effect.Effect<RunAutoTaggingResult, unknown> {
-  return step(() =>
+  return attempt(() =>
     deps.contentProcessingWorkflow.markContentProcessingStageSkipped({
       deps,
       requestId: processingRequestId,
@@ -66,8 +62,8 @@ function claimAutoTaggingRequest(params: {
   const { deps, requestId } = params;
   const { contentProcessing } = deps.storage;
   return Effect.gen(function* () {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const request = yield* step(() =>
+    for (let round = 0; round < 5; round += 1) {
+      const request = yield* attempt(() =>
         contentProcessing.loadRequest(requestId),
       );
       if (
@@ -77,7 +73,7 @@ function claimAutoTaggingRequest(params: {
       ) {
         return false;
       }
-      const claimed = yield* step(() =>
+      const claimed = yield* attempt(() =>
         contentProcessing.updateRequestIfUnchanged({
           requestId,
           updatedAt: request.updated_at,
@@ -91,7 +87,7 @@ function claimAutoTaggingRequest(params: {
         }),
       );
       if (claimed) {
-        yield* step(() =>
+        yield* attempt(() =>
           deps.contentProcessingWorkflow.reconcileContentProcessingRequest({
             deps,
             requestId,
@@ -145,7 +141,7 @@ function tagContentEntity(
       } as Partial<ContentEntity>)
     ) {
       if (processingRequestId && !params.stageAlreadyRunning) {
-        const request = yield* step(() =>
+        const request = yield* attempt(() =>
           deps.storage.contentProcessing.loadRequest(processingRequestId),
         );
         if (
@@ -178,7 +174,7 @@ function tagContentEntity(
         return { appliedTagIds: [], skippedReason: "already-dispatched" };
       }
     } else if (!params.stageAlreadyRunning) {
-      yield* step(() =>
+      yield* attempt(() =>
         deps.contentProcessingWorkflow.markContentProcessingStageRunning({
           deps,
           requestId: processingRequestId,
@@ -187,7 +183,7 @@ function tagContentEntity(
       );
     }
 
-    const autoTagging = yield* step(() =>
+    const autoTagging = yield* attempt(() =>
       deps.autoTaggingWorkflow.createLogic(deps),
     );
     const result = yield* autoTagging.applyAutoTagging({
@@ -196,7 +192,7 @@ function tagContentEntity(
       ruleIds: params.ruleIds,
     });
 
-    yield* step(() =>
+    yield* databaseStep(() =>
       deps.contentProcessingWorkflow.markContentProcessingStageCompleted({
         deps,
         requestId: processingRequestId,
@@ -242,7 +238,7 @@ function recordAutoTaggingFailure(
       error,
     });
 
-    yield* step(() =>
+    yield* attempt(() =>
       deps.contentProcessingWorkflow.recordAiConnectionUnavailable(failure),
     ).pipe(
       Effect.catch((recordError) =>
@@ -254,12 +250,12 @@ function recordAutoTaggingFailure(
         ),
       ),
     );
-    yield* step(() =>
+    yield* attempt(() =>
       deps.contentProcessingWorkflow.markContentProcessingStageFailed(failure),
     ).pipe(
       Effect.catch((markError) =>
         Effect.gen(function* () {
-          yield* step(() =>
+          yield* attempt(() =>
             captureBackendSentryException(markError, {
               context: "auto-tagging:record-processing-failure",
               extras,
@@ -282,8 +278,8 @@ function recordAutoTaggingFailure(
 }
 
 /**
- * Records its own failure and then succeeds. When the workers stop, it ends
- * between two steps and leaves the stage running, so that recovery resumes it.
+ * Records its own failure and then succeeds. A stop ends it only during the AI
+ * call, and leaves the stage running, so that recovery resumes it.
  */
 export function runAutoTaggingForContentEntity(
   params: RunAutoTaggingParams,
@@ -300,5 +296,5 @@ export function runAutoTaggingForContentEntity(
       Effect.catchDefect((defect) => Effect.fail(defect)),
       Effect.catch((error) => recordAutoTaggingFailure(params, error)),
     );
-  });
+  }).pipe(Effect.uninterruptible);
 }

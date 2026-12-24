@@ -34,7 +34,7 @@ export type AutoTagClassificationResult = Array<{
 export interface AutoTaggingAiServiceInterface {
   classifyTags(
     input: AutoTagClassificationInput,
-  ): Promise<AutoTagClassificationResult>;
+  ): Effect.Effect<AutoTagClassificationResult, unknown>;
 }
 
 export type AutoTaggingBackfillRunnerTriggerInput = { batchId: string };

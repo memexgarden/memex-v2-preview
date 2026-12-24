@@ -159,6 +159,7 @@ export function createAiPromptRulesKit(backend: TestBackend) {
   function inProcessDeps(params: {
     user: TestUser;
     providerRuntime: ScriptedProviderRuntimeService;
+    fetch?: typeof globalThis.fetch;
   }) {
     const sentry = new RecordingSentryService();
     const backfillRunner = new TestAutoTaggingBackfillRunnerService();
@@ -170,6 +171,7 @@ export function createAiPromptRulesKit(backend: TestBackend) {
         providerRuntime: params.providerRuntime,
         backendSentry: sentry,
       },
+      fetch: params.fetch,
     });
     const deps: FunctionHandlerDeps = {
       ...context,
@@ -282,12 +284,13 @@ export function createAiPromptRulesKit(backend: TestBackend) {
       content_entity_id: string;
       overall_status: string;
       auto_tagging_status: string;
+      auto_tagging_attempts: number;
       auto_tagging_error: string | null;
       last_error_stage: string | null;
       last_error_message: string | null;
     }>(
       `select id, content_entity_id, overall_status, auto_tagging_status,
-                    auto_tagging_error, last_error_stage, last_error_message
+                    auto_tagging_attempts, auto_tagging_error, last_error_stage, last_error_message
                from public.content_processing_requests
               where user_id = $1 and source = 'auto-tagging-backfill'
               order by content_entity_id`,
