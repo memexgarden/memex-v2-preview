@@ -24,31 +24,41 @@ type YoutubeChannelMetadataDeps = {
   storage: Pick<YoutubeTranscriptDataDeps["storage"], "youtube">;
 };
 
-async function uploadYoutubeChannelAvatar(
+function uploadYoutubeChannelAvatar(
   deps: YoutubeChannelMetadataDeps,
   params: {
     channelId: string;
     avatarUrl: string;
   },
-): Promise<string | undefined> {
-  try {
-    const avatar = await deps.services.youtube.fetchChannelAvatar(
-      params.avatarUrl,
+): Effect.Effect<string | undefined> {
+  return Effect.gen(function* () {
+    const avatar = yield* readEffect(async () =>
+      deps.services.youtube.fetchChannelAvatar(params.avatarUrl),
     );
-    const assetPath = getYoutubeChannelAvatarAssetPath(params.channelId);
-    await deps.storage.youtube.uploadImageAsset({
-      assetPath,
-      bytes: avatar.bytes,
-      contentType: avatar.contentType,
-    });
-
-    return assetPath;
-  } catch (error) {
-    deps.services.logger.error("Failed to upload YouTube channel avatar", {
-      error,
-    });
-    return undefined;
-  }
+    return yield* Effect.uninterruptible(
+      Effect.tryPromise({
+        try: async () => {
+          const assetPath = getYoutubeChannelAvatarAssetPath(params.channelId);
+          await deps.storage.youtube.uploadImageAsset({
+            assetPath,
+            bytes: avatar.bytes,
+            contentType: avatar.contentType,
+          });
+          return assetPath;
+        },
+        catch: (error) => error,
+      }),
+    );
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.logger.error("Failed to upload YouTube channel avatar", {
+          error,
+        });
+        return undefined;
+      }),
+    ),
+  );
 }
 
 export function resolveYoutubeChannelMetadata(
@@ -118,14 +128,10 @@ export function resolveYoutubeChannelMetadata(
 
         const { avatarUrl } = channelInfo;
         if (params.persistAvatar !== false && !channelAvatarPath && avatarUrl) {
-          channelAvatarPath = yield* Effect.uninterruptible(
-            Effect.promise(() =>
-              uploadYoutubeChannelAvatar(deps, {
-                channelId: requestedChannelId,
-                avatarUrl,
-              }),
-            ),
-          );
+          channelAvatarPath = yield* uploadYoutubeChannelAvatar(deps, {
+            channelId: requestedChannelId,
+            avatarUrl,
+          });
         }
       }).pipe(
         Effect.catch((error) =>

@@ -155,21 +155,13 @@ export function readYoutubeVideoMetadata(
       const uploadedThumbnailAssetId =
         options.persistAssets === false
           ? undefined
-          : yield* Effect.uninterruptible(
-              Effect.tryPromise({
-                try: () =>
-                  ensureYoutubeThumbnailAsset(deps, {
-                    userId,
-                    youtubeId,
-                    assetId:
-                      thumbnailContentEntityId ??
-                      existingThumbnailAssetId ??
-                      "",
-                    thumbnailUrl: videoInfo.thumbnail_url,
-                  }),
-                catch: (error) => error,
-              }),
-            );
+          : yield* ensureYoutubeThumbnailAsset(deps, {
+              userId,
+              youtubeId,
+              assetId:
+                thumbnailContentEntityId ?? existingThumbnailAssetId ?? "",
+              thumbnailUrl: videoInfo.thumbnail_url,
+            });
       const thumbnailAssetId =
         uploadedThumbnailAssetId ?? existingThumbnailAssetId;
 
@@ -230,7 +222,7 @@ export function readYoutubeVideoMetadata(
   });
 }
 
-export async function readYoutubeCoreMetadataForSave(
+export function readYoutubeCoreMetadataForSave(
   deps: YoutubeThumbnailAssetDeps,
   params: {
     userId: string | null;
@@ -238,46 +230,52 @@ export async function readYoutubeCoreMetadataForSave(
     contentEntityId: string;
     currentEntity?: Partial<YoutubeVideoLikeContentEntity>;
   },
-): Promise<Partial<YoutubeContentEntity>> {
-  const videoInfo = await deps.services.youtubeTranscripts.fetchVideoInfo(
-    params.youtubeId,
-  );
-  const title =
-    normalizeNonEmptyString(videoInfo.title) ??
-    normalizeNonEmptyString(params.currentEntity?.title);
-
-  if (!title) {
-    throw new Error(
-      `YouTube video metadata missing a title for video ${params.youtubeId}`,
+): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
+  return Effect.gen(function* () {
+    const videoInfo = yield* readEffect(() =>
+      deps.services.youtubeTranscripts.fetchVideoInfo(params.youtubeId),
     );
-  }
+    const title =
+      normalizeNonEmptyString(videoInfo.title) ??
+      normalizeNonEmptyString(params.currentEntity?.title);
 
-  const thumbnailContentEntityId = getYoutubeThumbnailAssetId(
-    params.contentEntityId,
-  );
-  const existingThumbnailAssetId = normalizeNonEmptyString(
-    extractPrimaryYoutubeVideoEntry(params.currentEntity)?.thumbnail?.asset_id,
-  );
-  const uploadedThumbnailAssetId = thumbnailContentEntityId
-    ? await ensureYoutubeThumbnailAsset(deps, {
-        userId: params.userId,
-        youtubeId: params.youtubeId,
-        assetId: thumbnailContentEntityId,
-        thumbnailUrl: videoInfo.thumbnail_url,
-      })
-    : undefined;
-  const thumbnailAssetId = uploadedThumbnailAssetId ?? existingThumbnailAssetId;
-  const metadata: Partial<YoutubeContentEntity> = {
-    title,
-    description:
-      videoInfo.description ?? params.currentEntity?.description ?? "",
-    published_at: normalizePublishedAt(videoInfo.publish_date),
-    channel_id: normalizeNonEmptyString(videoInfo.channel_id),
-    channel_title: normalizeNonEmptyString(videoInfo.channel_title),
-    media: buildYoutubeMediaEntries(videoInfo, {
-      thumbnailAssetId,
-      existingEntity: params.currentEntity,
-    }),
-  };
-  return metadata;
+    if (!title) {
+      return yield* Effect.fail(
+        new Error(
+          `YouTube video metadata missing a title for video ${params.youtubeId}`,
+        ),
+      );
+    }
+
+    const thumbnailContentEntityId = getYoutubeThumbnailAssetId(
+      params.contentEntityId,
+    );
+    const existingThumbnailAssetId = normalizeNonEmptyString(
+      extractPrimaryYoutubeVideoEntry(params.currentEntity)?.thumbnail
+        ?.asset_id,
+    );
+    const uploadedThumbnailAssetId = thumbnailContentEntityId
+      ? yield* ensureYoutubeThumbnailAsset(deps, {
+          userId: params.userId,
+          youtubeId: params.youtubeId,
+          assetId: thumbnailContentEntityId,
+          thumbnailUrl: videoInfo.thumbnail_url,
+        })
+      : undefined;
+    const thumbnailAssetId =
+      uploadedThumbnailAssetId ?? existingThumbnailAssetId;
+    const metadata: Partial<YoutubeContentEntity> = {
+      title,
+      description:
+        videoInfo.description ?? params.currentEntity?.description ?? "",
+      published_at: normalizePublishedAt(videoInfo.publish_date),
+      channel_id: normalizeNonEmptyString(videoInfo.channel_id),
+      channel_title: normalizeNonEmptyString(videoInfo.channel_title),
+      media: buildYoutubeMediaEntries(videoInfo, {
+        thumbnailAssetId,
+        existingEntity: params.currentEntity,
+      }),
+    };
+    return metadata;
+  });
 }
