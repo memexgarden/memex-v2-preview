@@ -21,6 +21,19 @@ export function sendJson(
   response.end(JSON.stringify(body));
 }
 
+/** The caller may send the request again: the next process takes it. */
+export function sendStopping({
+  response,
+  requestId,
+}: Pick<BackgroundWorkerRequest, "response" | "requestId">) {
+  sendJson(
+    response,
+    503,
+    { error: "Background workers are stopping" },
+    { "x-request-id": requestId },
+  );
+}
+
 export function isAuthorizedBearer(
   request: http.IncomingMessage,
   expectedToken: string,

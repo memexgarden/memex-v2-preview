@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ModelCatalogRefreshParams } from "../../ai-model-catalog/types";
 import type { CaptureBackgroundWorkerException } from "../types";
@@ -34,20 +35,21 @@ async function loadModelCatalogRefresh(
   });
   const lock = createWorkerLockService("memex-model-catalog-refresh-lock");
   return (params) =>
-    lock.runExclusive({
-      lockName: LOCK_NAME,
-      onClientError: (error) =>
-        void captureException(error, {
-          context: "background-workers.model-catalog-refresh.lock",
-        }),
-      job: () =>
-        runBoundaryEffect(
+    runBoundaryEffect(
+      lock.runExclusive({
+        lockName: LOCK_NAME,
+        onClientError: (error) =>
+          void captureException(error, {
+            context: "background-workers.model-catalog-refresh.lock",
+          }),
+        job: Effect.suspend(() =>
           deps.aiModelCatalogWorkflow.refreshCatalogs({
             ...params,
             refreshedAt: new Date(deps.getServerTimestamp()).toISOString(),
           }),
         ),
-    });
+      }),
+    );
 }
 
 /** Answers `POST /internal/model-catalog/refresh` when the refresh has ended. */

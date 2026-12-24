@@ -134,7 +134,6 @@
           "server/launcher/state-dirs.mjs",
           "server/launcher/supervisor.mjs",
           "server/launcher/watchdog.mjs",
-          "server/src/features/background-workers/workers/runners/user-data-migration.ts",
           "server/src/features/media-transcription/workers/groq-chunk-retry.mjs",
           "server/src/features/media-transcription/workers/hls-segment-download.mjs",
           "server/src/features/media-transcription/workers/hls-streaming-groq.mjs",
