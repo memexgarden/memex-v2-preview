@@ -127,11 +127,11 @@ describe("HighlightingTooltipLogic writes that outlive the tooltip", () => {
       context: "highlighting-tooltip:create-highlight",
     },
     {
-      shortcutId: "askAI",
+      shortcutId: "askAi",
       message: "Could not ask AI about the selection. Please try again.",
       context: "highlighting-tooltip:ask-ai",
     },
-  ])(
+  ] as const)(
     "reports a failed $shortcutId shortcut one time",
     async ({ shortcutId, message, context }) => {
       const app = await setupTooltipApp();
