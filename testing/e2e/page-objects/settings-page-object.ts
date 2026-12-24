@@ -232,6 +232,22 @@ export class SettingsPageObject {
     });
   }
 
+  /** Only the phone app offers it. */
+  get restorePurchaseButton(): Locator {
+    return this.buttonNamed("Restore purchase", "Plan");
+  }
+
+  /** The same button while a restore runs. */
+  get restoringPurchaseButton(): Locator {
+    return this.buttonNamed("Restoring...", "Plan");
+  }
+
+  get restorePurchaseFailure(): Locator {
+    return this.section("Plan").getByText("Restore purchase failed.", {
+      exact: true,
+    });
+  }
+
   get creditPricesTable(): Locator {
     return this.section("What credits buy").getByRole("table", {
       name: "Credit prices",

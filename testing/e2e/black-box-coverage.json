@@ -712,6 +712,12 @@
           "issue": "testing/e2e/coverage-plan/",
           "note": "credits-only pricing rework pending"
         },
+        "restore-purchase-without-an-answer": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/entitlements/restore-purchase.e2e.ts"
+          ]
+        },
         "mobile-in-app-purchase-and-restore": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
