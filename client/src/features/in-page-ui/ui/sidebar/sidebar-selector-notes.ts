@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   getContentEntityReferenceIds,
   type AnnotationEntity,
@@ -11,7 +12,7 @@ import {
   isOwnAnnotation,
 } from "../../utils/selector-annotation-order";
 import {
-  emitSidebarDashboardEvents,
+  emitSidebarDashboardEventsEffect,
   type SidebarDashboardEventDeps,
 } from "./sidebar-dashboard-events";
 
@@ -58,47 +59,52 @@ const getOwnSelectorAnnotations = (
     )
     .sort(compareNewestFirst);
 
-const resolveExistingSelectorNote = async (
+const resolveExistingSelectorNoteEffect = (
   deps: Pick<SidebarSelectorNoteDeps, "signal" | "globalLogic" | "bgModules">,
   selectorId: string,
-): Promise<AnnotationEntity | undefined> => {
-  const { signal } = deps;
-  const cachedAnnotation = getOwnSelectorAnnotations(
-    deps.globalLogic,
-    selectorId,
-  )[0];
-  if (cachedAnnotation != null) {
-    return cachedAnnotation;
-  }
+): Effect.Effect<AnnotationEntity | undefined> =>
+  Effect.gen(function* () {
+    const cachedAnnotation = getOwnSelectorAnnotations(
+      deps.globalLogic,
+      selectorId,
+    )[0];
+    if (cachedAnnotation != null) {
+      return cachedAnnotation;
+    }
 
-  const selector = getCachedContentEntity(deps.globalLogic, selectorId);
-  if (selector?.type !== "selector") {
-    return undefined;
-  }
-
-  try {
-    await deps.globalLogic.loadNotesForContentId(
-      (selector as SelectorEntity).target_id,
-      true,
-    );
-  } catch (error) {
-    if (signal.aborted) {
+    const selector = getCachedContentEntity(deps.globalLogic, selectorId);
+    if (selector?.type !== "selector") {
       return undefined;
     }
-    // The lookup only finds a note to reopen. A new note still works.
-    deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "sidebar:resolve-existing-selector-note",
-        errorClass: "yellow",
-      },
-    });
-    return undefined;
-  }
 
-  return getOwnSelectorAnnotations(deps.globalLogic, selectorId)[0];
-};
+    return yield* Effect.tryPromise({
+      try: () =>
+        deps.globalLogic.loadNotesForContentId(
+          (selector as SelectorEntity).target_id,
+          true,
+        ),
+      catch: (error) => error,
+    }).pipe(
+      Effect.match({
+        onSuccess: () =>
+          getOwnSelectorAnnotations(deps.globalLogic, selectorId)[0],
+        onFailure: (error) => {
+          // The lookup only finds a note to reopen. A new note still works.
+          if (!deps.signal.aborted) {
+            deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "sidebar:resolve-existing-selector-note",
+                errorClass: "yellow",
+              },
+            });
+          }
+          return undefined;
+        },
+      }),
+    );
+  });
 
 const resolveSelectorNotesContentId = (
   globalLogic: Pick<GlobalLogic, "state">,
@@ -119,48 +125,50 @@ const resolveSelectorNotesContentId = (
  * Adds a highlight to a note: a new note opens the newest own note of the
  * highlight when there is one, otherwise the highlight goes to the editor.
  */
-export async function addSelectorReference(
+export function addSelectorReferenceEffect(
   deps: SidebarSelectorNoteDeps,
   event: Extract<ExtUIEvent, { type: "selectorReferenceAddRequested" }>,
-) {
-  const routing =
-    event.shiftKey === true ? "last-active-editor" : event.routing;
-  const existingSelectorNote =
-    routing === "new-note"
-      ? await resolveExistingSelectorNote(deps, event.selectorId)
-      : undefined;
-  if (deps.signal.aborted) {
-    return;
-  }
-  if (existingSelectorNote != null) {
-    await emitSidebarDashboardEvents(deps, {
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const routing =
+      event.shiftKey === true ? "last-active-editor" : event.routing;
+    const existingSelectorNote =
+      routing === "new-note"
+        ? yield* resolveExistingSelectorNoteEffect(deps, event.selectorId)
+        : undefined;
+    if (deps.signal.aborted) {
+      return;
+    }
+    if (existingSelectorNote != null) {
+      yield* emitSidebarDashboardEventsEffect(deps, {
+        dashboardEvents: [
+          {
+            type: "showNotes",
+            contentEntityId: resolveSelectorNotesContentId(
+              deps.globalLogic,
+              event.selectorId,
+              existingSelectorNote,
+            ),
+            initialEditNoteId: existingSelectorNote.id,
+          } as ExtUIEvent,
+        ],
+      });
+      return;
+    }
+
+    yield* emitSidebarDashboardEventsEffect(deps, {
       dashboardEvents: [
         {
-          type: "showNotes",
-          contentEntityId: resolveSelectorNotesContentId(
+          type: "dashboardMentionRequested",
+          target: "notes",
+          contentEntityId: event.selectorId,
+          contentEntity: getCachedContentEntity(
             deps.globalLogic,
             event.selectorId,
-            existingSelectorNote,
           ),
-          initialEditNoteId: existingSelectorNote.id,
+          routing,
         } as ExtUIEvent,
       ],
     });
-    return;
-  }
-
-  await emitSidebarDashboardEvents(deps, {
-    dashboardEvents: [
-      {
-        type: "dashboardMentionRequested",
-        target: "notes",
-        contentEntityId: event.selectorId,
-        contentEntity: getCachedContentEntity(
-          deps.globalLogic,
-          event.selectorId,
-        ),
-        routing,
-      } as ExtUIEvent,
-    ],
   });
 }
