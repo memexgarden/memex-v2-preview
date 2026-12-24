@@ -10,11 +10,7 @@ import {
   readDevToolsEndpoint,
   waitFor,
 } from "./cdp.ts";
-import {
-  keptProfileMarker,
-  MEMEX_EXTENSION_ID,
-  type ExtensionNamespace,
-} from "./namespace.ts";
+import { MEMEX_EXTENSION_ID, type ExtensionNamespace } from "./namespace.ts";
 
 /**
  * Launches a headless Chrome for Testing with the namespace's extension build
@@ -26,8 +22,7 @@ import {
  * In `shared` profile mode every attempt reuses one profile directory, so the
  * extension's sign-in (chrome.storage.local) carries over from one scenario to
  * the next, as it does for a person. In `fresh` mode the profile is wiped
- * before each launch: every attempt meets a newly installed extension, except
- * after `ExtensionHarness.keepProfileForRestart()`. Only
+ * before each launch: every attempt meets a newly installed extension. Only
  * one browser can hold a profile, so each profile runs with one worker; a
  * split signed-in suite gives every shard its own profile (namespace.ts).
  */
@@ -46,11 +41,9 @@ export function extensionChrome(
           `No extension build in ${namespace.extensionDir}. Run \`pnpm run test:e2e:extension\`, which builds it first.`,
         );
       }
-      const keepProfile = keptProfileMarker(namespace);
-      if (namespace.profileMode === "fresh" && !existsSync(keepProfile)) {
+      if (namespace.profileMode === "fresh") {
         await rm(namespace.profileDir, { recursive: true, force: true });
       }
-      await rm(keepProfile, { force: true });
       await mkdir(namespace.profileDir, { recursive: true });
       // A stale file from a killed browser would point at a dead port.
       await rm(join(namespace.profileDir, "DevToolsActivePort"), {

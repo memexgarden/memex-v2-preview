@@ -13,6 +13,7 @@ import { expect } from "e2e";
 import { Pool } from "pg";
 import { evidenceFixture, type Evidence } from "../evidence.ts";
 import { ExtensionHarness } from "./helpers.ts";
+import { RestartedBrowser } from "./restarted-browser.ts";
 import { SecondServer } from "./second-server.ts";
 import { ExtensionSignInPageObject } from "../page-objects/extension-sign-in-page-object.ts";
 import {
@@ -407,12 +408,14 @@ export const test = base.extend<
     extension: ExtensionHarness;
     signedInExtension: ExtensionTestUser;
     evidence: Evidence;
+    secondServer: SecondServer;
+    /** Starts a second browser on a copy of the profile, as a restart does. */
+    restartBrowser: () => Promise<RestartedBrowser>;
   },
   {
     extensionNamespace: ExtensionNamespace;
     extensionUser: ExtensionTestUser;
     extensionDb: ExtensionDatabase;
-    secondServer: SecondServer;
   }
 >({
   extensionNamespace: [
@@ -458,17 +461,26 @@ export const test = base.extend<
     },
     { scope: "worker" },
   ],
-  secondServer: [
-    async ({ extensionNamespace }, use) => {
-      const server = await SecondServer.start(extensionNamespace.serverOrigin);
-      try {
-        await use(server);
-      } finally {
-        await server.close();
-      }
-    },
-    { scope: "worker" },
-  ],
+  secondServer: async ({ extensionNamespace }, use) => {
+    const server = await SecondServer.start(extensionNamespace.serverOrigin);
+    try {
+      await use(server);
+    } finally {
+      await server.close();
+    }
+  },
+  restartBrowser: async ({ extensionNamespace }, use) => {
+    const started: RestartedBrowser[] = [];
+    try {
+      await use(async () => {
+        const restarted = await RestartedBrowser.start(extensionNamespace);
+        started.push(restarted);
+        return restarted;
+      });
+    } finally {
+      for (const restarted of started) await restarted.close();
+    }
+  },
   extension: async ({ extensionNamespace }, use) => {
     await use(new ExtensionHarness(extensionNamespace));
   },

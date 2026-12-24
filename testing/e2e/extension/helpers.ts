@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Browser } from "@e2e-dev/web";
 import {
@@ -10,12 +9,9 @@ import {
   waitFor,
   type CdpTargetInfo,
 } from "./cdp.ts";
+import { stopAllWorkers } from "./background-restart.ts";
 import { ExtensionRibbonPageObject } from "../page-objects/extension-ribbon-page-object.ts";
-import {
-  keptProfileMarker,
-  MEMEX_EXTENSION_ID,
-  type ExtensionNamespace,
-} from "./namespace.ts";
+import { MEMEX_EXTENSION_ID, type ExtensionNamespace } from "./namespace.ts";
 
 /** The element the content script mounts the in-page UI (sidebar, tooltip, ribbon) into, with an open shadow root. */
 const IN_PAGE_UI_HOST_SELECTOR = "#memex-in-page-ui-host";
@@ -195,20 +191,8 @@ export class ExtensionHarness {
    */
   async stopServiceWorker(): Promise<void> {
     const port = await this.devToolsPort();
+    await stopAllWorkers(port);
     const backgroundUrl = this.url("background.js");
-    const page = (await listTargets(port)).find(
-      (target) => target.type === "page",
-    );
-    if (!page) {
-      throw new Error("No page target to stop the service worker from");
-    }
-    const session = await CdpConnection.open(page.webSocketDebuggerUrl);
-    try {
-      await session.send("ServiceWorker.enable");
-      await session.send("ServiceWorker.stopAllWorkers");
-    } finally {
-      session.close();
-    }
     await waitFor(
       "the extension service worker to stop",
       async () =>
@@ -260,12 +244,8 @@ export class ExtensionHarness {
     return result.value;
   }
 
-  /**
-   * Waits until the extension's own reload unloaded it, then keeps the profile
-   * for the next test. Chrome for Testing loads the extension again only at a
-   * browser start.
-   */
-  async waitForUnloadBeforeRestart(): Promise<void> {
+  /** Waits until the extension's own reload unloaded it from this browser. */
+  async waitForUnload(): Promise<void> {
     const port = await this.devToolsPort();
     await waitFor(
       "the extension to unload",
@@ -277,15 +257,6 @@ export class ExtensionHarness {
           : true,
       30_000,
     );
-    await this.keepProfileForRestart();
-  }
-
-  /**
-   * Lets the next test start the browser on this profile (fresh mode wipes it
-   * otherwise). Call it last, so a failed test never hands its profile on.
-   */
-  async keepProfileForRestart(): Promise<void> {
-    await writeFile(keptProfileMarker(this.namespace), "");
   }
 
   /**

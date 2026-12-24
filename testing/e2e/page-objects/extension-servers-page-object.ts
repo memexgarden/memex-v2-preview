@@ -18,8 +18,6 @@ export class ExtensionServersPageObject {
   readonly updateServer: Locator;
   readonly updateRequired: Locator;
   readonly updating: Locator;
-  /** Shown once after the extension followed an update to its end. */
-  readonly updated: Locator;
   /** The refusal shown when a server cannot be added. */
   readonly error: Locator;
 
@@ -41,7 +39,6 @@ export class ExtensionServersPageObject {
       exact: true,
     });
     this.updating = screen.getByText("Updating the server", { exact: true });
-    this.updated = screen.getByText("Server updated", { exact: true });
     this.error = screen.getByRole("main").getByRole("alert");
   }
 
