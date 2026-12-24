@@ -14,6 +14,7 @@ import type { SearchSessionSnapshotPayloadV2 } from "./types";
 
 const RANK_SCORE_K = 60;
 const DIAGNOSTIC_RANK_LIMIT = 30;
+const MAX_LOOSE_RESULTS_AFTER_GOOD_MATCHES = 10;
 
 export type MatchEvidenceRanking = {
   results: ContentEntity[];
@@ -172,6 +173,28 @@ export const hasOnlyGoodMatches = (
     ({ goodMatchResultIds, baseResultIds }) =>
       goodMatchResultIds?.length === baseResultIds.length,
   );
+
+/**
+ * Ends a list with good matches after a few loosely related results. Expects
+ * the good matches first.
+ */
+export function limitLooseResults<T extends { id: string }>(params: {
+  results: T[];
+  goodMatchResultIds: ReadonlySet<string>;
+  /** Every result before these is a good match. */
+  followsGoodMatches: boolean;
+}): { results: T[]; endsList: boolean } {
+  const { results, goodMatchResultIds, followsGoodMatches } = params;
+  const goodCount = results.filter(({ id }) =>
+    goodMatchResultIds.has(id),
+  ).length;
+  if (goodCount === results.length || (goodCount === 0 && !followsGoodMatches))
+    return { results, endsList: false };
+  return {
+    results: results.slice(0, goodCount + MAX_LOOSE_RESULTS_AFTER_GOOD_MATCHES),
+    endsList: true,
+  };
+}
 
 export function putGoodMatchesFirst<T extends { id: string }>(
   results: T[],

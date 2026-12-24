@@ -128,7 +128,9 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
           localOffset,
           localOffset + requestedLimit,
         ),
-        hasMore: !consumed || block.candidateIds.length === blockWidth,
+        hasMore:
+          !consumed ||
+          (!block.endsList && block.candidateIds.length === blockWidth),
         nextOffset: consumed
           ? candidateBlockStart + block.candidateIds.length
           : requestedOffset + requestedLimit,

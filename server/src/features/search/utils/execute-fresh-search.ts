@@ -102,6 +102,9 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
   });
   const { baseResults, basePagedResults, savedLibraryPage } = candidates;
   const pageOffsetInBlock = requestedOffset - candidateBlockStart;
+  const followsBlock = candidateBlockStart > 0;
+  const followsGoodMatches =
+    followsBlock && hasOnlyGoodMatches(extendingSession?.payload);
   const page = yield* rankAndHydrateSearchPage({
     context,
     deps: effectiveDeps,
@@ -112,8 +115,9 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
     executedSearch,
     candidates,
     goodMatchResultIds: search.rankedSearch.goodMatchResultIds,
-    followsLooseResults:
-      candidateBlockStart > 0 && !hasOnlyGoodMatches(extendingSession?.payload),
+    followsLooseResults: followsBlock && !followsGoodMatches,
+    followsGoodMatches,
+    shouldLimitLooseResults: options.limitLooseResults === true,
     pageOffsetInBlock,
   });
   const { hydratedPageSearch, rerankedPage } = page;
@@ -328,12 +332,15 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
       ...(broadRerank
         ? {
             hasMore: consumedBlock
-              ? basePagedResults.length ===
-                candidateBlockEnd - candidateBlockStart
+              ? !rerankedPage.endsList &&
+                basePagedResults.length ===
+                  candidateBlockEnd - candidateBlockStart
               : true,
             nextOffset: nextCandidateOffset,
           }
-        : {}),
+        : rerankedPage.endsList
+          ? { hasMore: false }
+          : {}),
     },
   };
 });

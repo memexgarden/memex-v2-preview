@@ -189,6 +189,8 @@ export type SearchSessionSnapshotPayloadV2 = {
     start: number;
     candidateIds: string[];
     rerankApplied: boolean;
+    /** No results follow this block, though the search found more. */
+    endsList: boolean;
   };
   earlierCandidateIds?: string[];
   followingBlocks?: Record<string, SearchSessionSnapshotPayloadV2>;
