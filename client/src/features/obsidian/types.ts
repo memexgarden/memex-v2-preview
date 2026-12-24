@@ -6,7 +6,6 @@ import type { buildObsidianResultCardTransferData } from "./utils/result-card-fo
 
 export type BuildObsidianResultCardTransferData =
   typeof buildObsidianResultCardTransferData;
-export type { MemexResultCardTransferData } from "./utils/result-card-format";
 export type { ResultTemplateEditorProps } from "./ui/result-template-editor";
 
 export interface ObsidianSidebarBridgeOptions {

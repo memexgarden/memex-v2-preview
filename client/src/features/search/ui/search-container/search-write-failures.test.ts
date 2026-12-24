@@ -7,34 +7,12 @@ import videoFixture from "@/features/testing/fixtures/content-types/youtube-vide
 import webPageFixture from "@/features/testing/fixtures/content-types/web.json";
 import { NamedEntityAssociationsPanelLogic } from "@/features/notes-list/ui/named-entity-associations-panel-logic";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
-import { setupSearchApp } from "./test-search-app";
+import { setupSearchApp, startWithResults } from "./test-search-app";
 import { fixtureResults, ids } from "./test-search-logic";
 
 const fixtureChannel = videoFixture.videoInfo.channel_title;
 
 const failure = () => new Error("Server unavailable");
-
-async function startWithResults() {
-  const app = await setupSearchApp();
-  const meta = { returnedCount: fixtureResults.length, hasMore: false };
-  await app.logic.initialize();
-  app.cloud.setMockResponse("stream-search", [
-    { type: "results", results: fixtureResults, meta },
-    { type: "complete", meta },
-  ]);
-  app.logic.setSearchMode("hybrid");
-  app.logic.setQuery("why we forget what we read");
-  await app.logic.submitQuery();
-  await expect.poll(() => app.logic.state.loadState).toBe("success");
-  app.globalLogic.addContentEntitiesToCache(fixtureResults);
-  app.logic.plugins.confirmation.mountDialog();
-  return {
-    ...app,
-    shownIds: () => app.logic.state.filteredResults.map(({ id }) => id),
-    cachedIds: () =>
-      ids.filter((id) => app.globalLogic.state.contentEntities[id]),
-  };
-}
 
 type App = Awaited<ReturnType<typeof startWithResults>>;
 

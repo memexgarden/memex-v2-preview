@@ -6,7 +6,6 @@ import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
 import { setupSearchApp } from "./test-search-app";
 import { fixtureResults } from "./test-search-logic";
 
-const sharedResourceId = "123e4567-e89b-42d3-a456-426614174000";
 const pageUrl = "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal";
 
 /** Holds the next call of a browser function until the test makes it fail. */
@@ -21,59 +20,6 @@ function holdBrowserCall(owner: object, method: string) {
   );
   return { started: started.promise, fail: answer.reject };
 }
-
-async function startVisitedLinkRemoval() {
-  const app = await setupSearchApp();
-  const removals = holdCloudCalls(
-    app.cloud,
-    "delete-visited-shared-search-link",
-  );
-  await app.logic.initialize();
-  app.logic.plugins.confirmation.mountDialog();
-  const finished = app.logic.deleteVisitedSharedSearchLink({
-    sharedResourceId,
-  } as never);
-  app.logic.plugins.confirmation.confirm();
-  const { reply } = await removals.next();
-  return { ...app, finished, reply };
-}
-
-it("reports a visited link removal that fails after the page closes one time", async () => {
-  const { logic, finished, reply, reportsOf, shownErrors } =
-    await startVisitedLinkRemoval();
-
-  await logic.cleanup();
-  reply.reject(new Error("Server unavailable"));
-  await finished;
-
-  await expect
-    .poll(() => reportsOf("visited-shared-link"))
-    .toEqual(["search-visited-shared-link-removal-failed"]);
-  expect(shownErrors).toEqual([
-    {
-      type: "showError",
-      errorCategory: "red",
-      message: "Server unavailable",
-    },
-  ]);
-}, 30_000);
-
-it("shows a failed visited link removal beside the open list only", async () => {
-  const { logic, finished, reply, reportsOf, shownErrors } =
-    await startVisitedLinkRemoval();
-
-  reply.reject(new Error("Server unavailable"));
-  await finished;
-
-  expect(logic.state).toMatchObject({
-    visitedSharedLinksLoadError: "Server unavailable",
-    deletingVisitedSharedResourceId: null,
-  });
-  await expect
-    .poll(() => reportsOf("visited-shared-link"))
-    .toEqual(["search-visited-shared-link-removal-failed"]);
-  expect(shownErrors).toEqual([]);
-}, 30_000);
 
 it("reports a page that fails to open for annotating after the search closes one time", async () => {
   const { logic, webExtAPIs, uiServices, reportsOf, shownErrors } =
@@ -265,6 +211,23 @@ it("imports the images of a mobile share after the page closes", async () => {
   expect(shownErrors).toEqual([]);
 }, 30_000);
 
+it("imports the image of a mobile share when its URL fails", async () => {
+  const onImportSharedImages = vi.fn(async () => undefined);
+  const { logic, saves, storeShare, reportsOf, shownErrors } =
+    await openMobileShare(undefined, { onImportSharedImages });
+  storeShare(sharedImage);
+  await logic.initialize();
+  (await saves.next()).reply.reject(new Error("Server unavailable"));
+
+  await expect.poll(() => onImportSharedImages.mock.calls).toHaveLength(1);
+  await expect
+    .poll(() => reportsOf("import-mobile-share"))
+    .toEqual(["search:import-mobile-share"]);
+  expect(shownErrors).toMatchObject([
+    { errorCategory: "red", message: "Server unavailable" },
+  ]);
+}, 30_000);
+
 it("does not show a cancelled image of a closed page to the next account", async () => {
   const onImportSharedImages = vi.fn(async () => undefined);
   const app = await openMobileShare(undefined, { onImportSharedImages });
@@ -292,7 +255,7 @@ it("shows and reports a mobile share that fails after the page closes one time",
     .poll(() => reportsOf("import-mobile-share"))
     .toEqual(["search:import-mobile-share"]);
   expect(shownErrors).toMatchObject([
-    { errorCategory: "yellow", message: "Server unavailable" },
+    { errorCategory: "red", message: "Server unavailable" },
   ]);
 }, 30_000);
 

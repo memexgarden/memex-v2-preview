@@ -17,7 +17,7 @@ import type { FailedUrlInboxEntry } from "@app/common/features/page-interactions
 /** What the mobile share import reads and changes in the SearchLogic. */
 export interface SearchMobileShareContext extends Pick<
   SearchLogicCore,
-  "deps" | "executeTask" | "getInputs" | "getSignal" | "getState" | "setState"
+  "deps" | "getInputs" | "getSignal" | "getState" | "setState"
 > {
   readonly inbox: () => Pick<SearchFailedUrlInbox, "loadFailedUrlInboxEntries">;
 }
@@ -44,7 +44,7 @@ function reportFailedImport({
   if (!isShown) return;
   events.emitDetached({
     type: "showError",
-    errorCategory: "yellow",
+    errorCategory: "red",
     message: normalizeErrorMessage(error, "Could not import the share."),
   });
 }
@@ -52,65 +52,34 @@ function reportFailedImport({
 /** Imports the URLs and images that the mobile app shared, and records URL ingestion results. */
 export function createSearchMobileShare(ctx: SearchMobileShareContext) {
   let lastProcessedSharedImportKey: string | null = null;
-  let pendingMobileShareRead: Promise<void> = Promise.resolve();
-  let pendingMobileShareRemoval: Promise<void> = Promise.resolve();
 
-  const getPendingMobileSharePayload = async (): Promise<
-    string | null | undefined
-  > => {
-    const signal = ctx.getSignal();
-    let payload: string | null | undefined;
-    const readPromise = pendingMobileShareRead.then(async () => {
-      if (signal.aborted) return;
-      await ctx.executeTask("readMobileShare", async () => {
-        try {
-          payload =
-            await ctx.deps.bgModules.searchPersistence.getPendingMobileSharePayload();
-        } catch (error) {
-          if (!signal.aborted) {
-            ctx.deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "search:read-mobile-share",
-                errorClass: "yellow",
-              },
-            });
-            ctx.getInputs().events.emitDetached({
-              type: "showError",
-              errorCategory: "yellow",
-              message: "Could not read the pending share.",
-            });
-          }
-          throw error;
-        }
-      });
-    });
-    pendingMobileShareRead = readPromise;
-    await readPromise;
-    return signal.aborted ? undefined : payload;
-  };
-
-  const removePendingMobileSharePayload = async (): Promise<void> => {
-    let failure: { error: unknown } | undefined;
-    const removePromise = pendingMobileShareRemoval.then(async () => {
-      const removal =
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the consumed share is removed also when the page has closed, or it is imported again.
-        ctx.deps.bgModules.searchPersistence.removePendingMobileSharePayload();
-      await ctx.executeTask("removeMobileShare", async () => {
-        await removal;
-      });
-      try {
-        await removal;
-      } catch (error) {
-        failure = { error };
-      }
-    });
-    pendingMobileShareRemoval = removePromise;
-    await removePromise;
-    if (failure != null) {
-      throw failure.error;
-    }
+  /** Undefined when the read failed. */
+  const readPendingShare = (): Effect.Effect<string | null | undefined> => {
+    const { errorHandling, searchPersistence } = ctx.deps.bgModules;
+    const { events } = ctx.getInputs();
+    return Effect.tryPromise({
+      try: () => searchPersistence.getPendingMobileSharePayload(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search:read-mobile-share",
+              errorClass: "yellow",
+            },
+          });
+          events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Could not read the pending share.",
+          });
+          return undefined;
+        }),
+      ),
+    );
   };
 
   /** The account of a share that names its recipient, while the profile loads. */
@@ -169,42 +138,37 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
           : (user?.id ?? recipientBeforeProfileLoad);
       };
       const ownerId = getCurrentUserId();
-      return Effect.tryPromise({
-        try: () =>
-          dispatchMobileSharedImports({
-            items,
-            importSharedUrl: (url, expectedUserId) =>
-              importSharedUrl(url, [], expectedUserId),
-            importSharedImages: onImportSharedImages,
-            importSharedImagePlaceholder: (item) => {
-              events.emitDetached({
-                type: "dashboardMobileImageFetchStarted",
-                tempId: item.id,
-                fileName: item.fileName,
-                createdAt: Date.now(),
-              });
-            },
-            finishSharedImagePlaceholder: (id) => {
-              events.emitDetached({
-                type: "dashboardMobileImageFetchFinished",
-                tempId: id,
-              });
-            },
-            getCurrentUserId,
-            onSharedImageCancelled: () => {
-              if (signal.aborted) return;
-              events.emitDetached({
-                type: "showError",
-                errorCategory: "yellow",
-                message:
-                  "Your account or server changed. Share the image again.",
-              });
-            },
-          }),
-        catch: (error) => error,
+      return dispatchMobileSharedImports({
+        items,
+        importSharedUrl: (url, expectedUserId) =>
+          importSharedUrl(url, [], expectedUserId),
+        importSharedImages: onImportSharedImages,
+        importSharedImagePlaceholder: (item) => {
+          events.emitDetached({
+            type: "dashboardMobileImageFetchStarted",
+            tempId: item.id,
+            fileName: item.fileName,
+            createdAt: Date.now(),
+          });
+        },
+        finishSharedImagePlaceholder: (id) => {
+          events.emitDetached({
+            type: "dashboardMobileImageFetchFinished",
+            tempId: id,
+          });
+        },
+        getCurrentUserId,
+        onSharedImageCancelled: () => {
+          if (signal.aborted) return;
+          events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Your account or server changed. Share the image again.",
+          });
+        },
       }).pipe(
-        Effect.catch((error) =>
-          Effect.sync(() =>
+        Effect.map((failures) =>
+          failures.forEach((error) =>
             reportFailedImport({
               error,
               errorHandling,
@@ -254,8 +218,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
         MOBILE_SHARE_WINDOW_KEY
       ];
       getMobileSharedItemsFromPayload(globalPayload).forEach(pushSharedItem);
-      const rawPayload = yield* Effect.promise(getPendingMobileSharePayload);
-      if (signal.aborted) return;
+      const rawPayload = yield* readPendingShare();
       if (rawPayload) {
         const parsed = parsePersistedMobileSharePayload(rawPayload);
         if (typeof parsed === "string") {
@@ -330,7 +293,8 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
           rawPayload === undefined
             ? Effect.void
             : Effect.tryPromise({
-                try: removePendingMobileSharePayload,
+                try: () =>
+                  ctx.deps.bgModules.searchPersistence.removePendingMobileSharePayload(),
                 catch: (error) => error,
               }),
         ],
@@ -393,7 +357,6 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
   };
 
   return {
-    removePendingMobileSharePayload,
     consumeMobileSharedUrls,
     recordUrlIngestionFailure,
     recordUrlIngestionSuccess,
