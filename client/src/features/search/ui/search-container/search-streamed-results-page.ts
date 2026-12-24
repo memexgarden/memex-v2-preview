@@ -84,12 +84,13 @@ export function applyStreamedResultsPage(input: {
           ...deps.getState().filteredResults,
           ...dedupedResults,
         ],
-        goodMatchResultIds: meta?.goodMatchResultIds
+        // Good matches come first, so a later page only continues them.
+        goodMatchResultIds: deps.getState().goodMatchResultIds?.length
           ? [
               ...(deps.getState().goodMatchResultIds ?? []),
-              ...meta.goodMatchResultIds,
+              ...(meta?.goodMatchResultIds ?? []),
             ]
-          : deps.getState().goodMatchResultIds,
+          : undefined,
         snippets: {
           ...deps.getState().snippets,
           ...processed.snippets,

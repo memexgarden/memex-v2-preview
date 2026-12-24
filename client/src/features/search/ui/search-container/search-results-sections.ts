@@ -3,7 +3,13 @@ import type {
   SearchResultsSectionTitleItem,
 } from "./search-result-types";
 
-export const SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX = 28;
+type SectionName = SearchResultsSectionTitleItem["section"];
+
+/** The second title has space above it that keeps it with its own results. */
+export const SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX: Record<
+  SectionName,
+  number
+> = { good: 24, related: 40 };
 /**
  * Makes the lanes below a title differ by less than a pixel, so that the
  * virtualizer, which fills the shortest lane first, fills them from the left.
@@ -20,24 +26,26 @@ export const isSearchResultsSectionTitle = (
 /**
  * Puts the section titles before the good matches and before the results that
  * are only loosely related. A title takes one item per grid lane. Without a
- * good match the list has no sections.
+ * good match that the list shows, it has no sections.
  */
 export function insertSearchResultsSectionTitles(
   items: SearchResultsListItem[],
   goodMatchResultIds: string[] | undefined,
   laneCount: number,
+  isHidden: (item: SearchResultsListItem) => boolean = () => false,
 ): SearchResultsListItem[] {
   if (!goodMatchResultIds?.length) return items;
   const goodIds = new Set(goodMatchResultIds);
+  const isShownResult = (item: SearchResultsListItem) =>
+    !("listItemType" in item) && !isHidden(item);
   const isGood = (item: SearchResultsListItem) =>
-    !("listItemType" in item) && goodIds.has(item.id);
+    !("listItemType" in item) && isShownResult(item) && goodIds.has(item.id);
   const firstGood = items.findIndex(isGood);
   if (firstGood < 0) return items;
   // Everything after the first related result stays below its title, also when
   // a later page brings a good match.
   const firstRelated = items.findIndex(
-    (item, index) =>
-      index > firstGood && !("listItemType" in item) && !isGood(item),
+    (item, index) => index > firstGood && isShownResult(item) && !isGood(item),
   );
   const titles = (
     section: SearchResultsSectionTitleItem["section"],
@@ -79,6 +87,7 @@ function sectionTitleSize(
   laneEnds: ReadonlyMap<number, PlacedItem>,
   lane: number,
   gapPx: number,
+  section: SectionName,
 ): number {
   const startOf = (end: number | undefined) => (end == null ? 0 : end + gapPx);
   const line = Math.max(
@@ -87,7 +96,7 @@ function sectionTitleSize(
   );
   return (
     line +
-    SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX +
+    SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX[section] +
     lane * LANE_ORDER_OFFSET_PX -
     startOf(laneEnds.get(lane)?.end)
   );
@@ -119,7 +128,7 @@ export function estimateSectionTitleHeight(params: {
         : undefined;
     const lane = shortest?.lane ?? current % laneCount;
     const size = isTitle
-      ? sectionTitleSize(aboveTitle, lane, gapPx)
+      ? sectionTitleSize(aboveTitle, lane, gapPx, item.section)
       : params.estimateSize(current);
     if (current === index) return size;
     laneEnds.set(lane, {
@@ -128,7 +137,7 @@ export function estimateSectionTitleHeight(params: {
       end: (shortest == null ? 0 : shortest.end + gapPx) + size,
     });
   }
-  return SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX;
+  throw new Error(`No item at index ${index}`);
 }
 
 /**
@@ -151,7 +160,12 @@ export function getSectionTitleResizes(params: {
     const item = items[index];
     if (isSearchResultsSectionTitle(item)) {
       if (item.laneItem === 0) aboveTitle = new Map(laneEnds);
-      const size = sectionTitleSize(aboveTitle, measurement.lane, gapPx);
+      const size = sectionTitleSize(
+        aboveTitle,
+        measurement.lane,
+        gapPx,
+        item.section,
+      );
       if (Math.abs(size - measurement.size) > 0.5)
         resizes.push({ index, size });
     }

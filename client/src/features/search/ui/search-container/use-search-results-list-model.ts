@@ -11,6 +11,10 @@ import type {
   SelectedSearchResultEntity,
 } from "./search-result-types";
 import {
+  hidesAnnotationResults,
+  isAnnotationResult,
+} from "./search-results-hidden-items";
+import {
   CLAIM_TWITTER_ACCOUNT_RENDER_KEY,
   TWITTER_INSTALL_PROMO_RENDER_KEY,
   insertInlinePromoIntoSearchResults,
@@ -153,6 +157,12 @@ export const useSearchResultsListModel = ({
           ? undefined
           : state.goodMatchResultIds,
         actualNumColumns,
+        hidesAnnotationResults({
+          displayContext: props.displayContext,
+          resultsViewMode,
+        })
+          ? isAnnotationResult
+          : undefined,
       ),
     );
   const currentPageEntity = isOverlaySelect

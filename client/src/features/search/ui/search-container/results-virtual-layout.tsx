@@ -300,11 +300,15 @@ export function useSearchResultsVirtualLayout(
   // Effect: keeps the lanes above a section title on one line after a card above it got another height, before the browser paints.
   useLayoutEffect(() => {
     if (resultsViewMode !== "grid") return;
+    // The card already moved the scroll position by its own change. The titles
+    // of the other lanes would each move it by that change again.
+    resultVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
     getSectionTitleResizes({
       items: listItems,
       measurements: resultVirtualizer.measurementsCache,
       gapPx: params.gapPx,
     }).forEach(({ index, size }) => resultVirtualizer.resizeItem(index, size));
+    resultVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = undefined;
   });
   const mountedVirtualItems = selectMountedVirtualItems({
     virtualItems,
@@ -327,15 +331,15 @@ export function useSearchResultsVirtualLayout(
     virtualListItems,
     getResultsListItemKey,
   });
-  const estimatedVirtualResultsListHeight = virtualListItems.reduce(
-    (totalHeight, _item, index) =>
-      totalHeight +
-      estimateVirtualItemSize(index) +
-      (index > 0 ? params.gapPx : 0),
-    0,
-  );
   const virtualResultsListHeight =
-    resultVirtualizer.getTotalSize() || estimatedVirtualResultsListHeight;
+    resultVirtualizer.getTotalSize() ||
+    virtualListItems.reduce(
+      (totalHeight, _item, index) =>
+        totalHeight +
+        estimateVirtualItemSize(index) +
+        (index > 0 ? params.gapPx : 0),
+      0,
+    );
   const gridNavigationItems =
     resultsViewMode !== "grid"
       ? []

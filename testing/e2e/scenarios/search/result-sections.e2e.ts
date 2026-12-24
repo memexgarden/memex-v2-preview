@@ -44,6 +44,18 @@ describe("search result sections", () => {
       await topOf(library.card(lichen)),
     );
 
+    // A phone has only one layout and no button for the other one.
+    if ((await browser.evaluate(() => window.innerWidth)) > 390) {
+      await library.scrollToStartOfResults();
+      await library.layoutButton("Grid").click();
+      await expect(library.layoutButton("List")).toBeVisible();
+      await expect(related).toBeVisible();
+      await evidence.capture("sections-other-layout", good, { layout: true });
+      expect(await topOf(library.card(moss))).toBeLessThan(
+        await topOf(related),
+      );
+    }
+
     // Sorted by date, a good match is no longer first, so nothing is grouped.
     await library.sortBy("Newest");
 

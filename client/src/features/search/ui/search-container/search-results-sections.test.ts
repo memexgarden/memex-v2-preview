@@ -99,6 +99,25 @@ describe("insertSearchResultsSectionTitles", () => {
     expect(insertSearchResultsSectionTitles(items, ["gone"], 1)).toBe(items);
   });
 
+  it("gives no title to a group whose results the list hides", () => {
+    const items = results("note", "a", "b");
+    const isNote = (item: SearchResultsListItem) =>
+      "id" in item && item.id === "note";
+    expect(insertSearchResultsSectionTitles(items, ["note"], 1, isNote)).toBe(
+      items,
+    );
+    expect(
+      names(
+        insertSearchResultsSectionTitles(
+          results("a", "note", "b"),
+          ["a", "b"],
+          1,
+          isNote,
+        ),
+      ),
+    ).toEqual(["[good]", "a", "note", "b"]);
+  });
+
   it("leaves items that are not results where they are", () => {
     const promo: SearchResultsListItem = {
       listItemType: "twitter-install-promo",
@@ -144,7 +163,7 @@ describe("section titles in the grid", () => {
     expect(cards("a", "b", "c").map(({ lane }) => lane)).toEqual([0, 1, 2]);
     for (const { start } of cards("a", "b", "c"))
       expect(start).toBeCloseTo(
-        SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX + GAP_PX,
+        SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX.good + GAP_PX,
         1,
       );
 
@@ -157,7 +176,7 @@ describe("section titles in the grid", () => {
       expect(start).toBeCloseTo(
         lowestGoodCard +
           GAP_PX +
-          SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX +
+          SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX.related +
           GAP_PX,
         1,
       );

@@ -8,13 +8,13 @@ const SECTION_TITLES: Record<SearchResultsSectionTitleItem["section"], string> =
 /** The title of a group of results, at the bottom of the space it is given. */
 export const SearchResultsSectionTitle = ({
   section,
-  heightPx = SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX,
+  heightPx = SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX[section],
 }: {
   section: SearchResultsSectionTitleItem["section"];
   heightPx?: number;
 }) => (
   <div
-    className="flex h-(--section-title-height) items-end px-2 pb-1"
+    className="flex h-(--section-title-height) items-end"
     style={{ "--section-title-height": `${heightPx}px` } as CSSProperties}
   >
     <h2 className="text-sm font-semibold">{SECTION_TITLES[section]}</h2>
