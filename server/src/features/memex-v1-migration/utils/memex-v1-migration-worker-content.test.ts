@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
 import {
@@ -26,7 +27,9 @@ it("processes the oldest pending pages first and leaves out the attempted ones",
   const { backend, worker } = createWorker();
 
   expect(
-    await worker.runFocusedPendingContentItems(TEST_RUN_ID, 2),
+    await Effect.runPromise(
+      worker.runFocusedPendingContentItems(TEST_RUN_ID, 2),
+    ),
   ).toMatchObject({
     requestedLimit: 2,
     selected: 2,
@@ -47,9 +50,11 @@ it("processes the oldest pending pages first and leaves out the attempted ones",
   ).toEqual([WEB_CONTENT_ID]);
 
   expect(
-    await worker.runFocusedPendingContentItems(TEST_RUN_ID, 300, {
-      excludeAttemptedSince: "2020-01-01T00:00:00.000Z",
-    }),
+    await Effect.runPromise(
+      worker.runFocusedPendingContentItems(TEST_RUN_ID, 300, {
+        excludeAttemptedSince: "2020-01-01T00:00:00.000Z",
+      }),
+    ),
   ).toMatchObject({
     excludedPreviouslyAttempted: 2,
     selected: 1,
@@ -57,9 +62,11 @@ it("processes the oldest pending pages first and leaves out the attempted ones",
     contentTypes: { pdf: 1 },
   });
   await expect(
-    worker.runFocusedPendingContentItems(TEST_RUN_ID, 1, {
-      excludeAttemptedSince: "yesterday",
-    }),
+    Effect.runPromise(
+      worker.runFocusedPendingContentItems(TEST_RUN_ID, 1, {
+        excludeAttemptedSince: "yesterday",
+      }),
+    ),
   ).rejects.toThrow("excludeAttemptedSince must be an ISO timestamp");
 });
 
@@ -67,7 +74,9 @@ it("imports a stored PDF from its V1 upload", async () => {
   const { backend, worker } = createWorker();
 
   expect(
-    await worker.migrateStoredPdfContent(TEST_RUN_ID, { dryRun: true }),
+    await Effect.runPromise(
+      worker.migrateStoredPdfContent(TEST_RUN_ID, { dryRun: true }),
+    ),
   ).toEqual({
     runId: TEST_RUN_ID,
     dryRun: true,
@@ -79,7 +88,9 @@ it("imports a stored PDF from its V1 upload", async () => {
   });
   expect(backend.rows("content_processing_requests")).toEqual([]);
 
-  expect(await worker.migrateStoredPdfContent(TEST_RUN_ID)).toMatchObject({
+  expect(
+    await Effect.runPromise(worker.migrateStoredPdfContent(TEST_RUN_ID)),
+  ).toMatchObject({
     dryRun: false,
     selected: 1,
     succeeded: 1,
@@ -105,7 +116,7 @@ it("imports a stored PDF from its V1 upload", async () => {
 
 it("retries the failed pages of the requested content type", async () => {
   const { backend, worker } = createWorker();
-  await worker.runFocusedPendingContentItems(TEST_RUN_ID, 3);
+  await Effect.runPromise(worker.runFocusedPendingContentItems(TEST_RUN_ID, 3));
   await waitForQuietBackend(backend);
   const requests = backend.rows("content_processing_requests");
   for (const row of requests)
@@ -116,10 +127,12 @@ it("retries the failed pages of the requested content type", async () => {
     });
 
   expect(
-    await worker.retryFailedContentItems(TEST_RUN_ID, {
-      dryRun: true,
-      includeItems: true,
-    }),
+    await Effect.runPromise(
+      worker.retryFailedContentItems(TEST_RUN_ID, {
+        dryRun: true,
+        includeItems: true,
+      }),
+    ),
   ).toMatchObject({
     dryRun: true,
     recordedFailures: 3,
@@ -132,9 +145,11 @@ it("retries the failed pages of the requested content type", async () => {
   });
 
   expect(
-    await worker.retryFailedContentItems(TEST_RUN_ID, {
-      contentTypes: ["web"],
-    }),
+    await Effect.runPromise(
+      worker.retryFailedContentItems(TEST_RUN_ID, {
+        contentTypes: ["web"],
+      }),
+    ),
   ).toMatchObject({
     retryableContent: 1,
     succeeded: 1,
@@ -163,23 +178,26 @@ it("refuses an operation that does not fit the state of the run", async () => {
   const { backend, worker } = createWorker({ stage: "v1_tags" });
   const operations: Array<[() => Promise<unknown>, string]> = [
     [
-      () => worker.retryFailedContentItems(TEST_RUN_ID),
+      () => Effect.runPromise(worker.retryFailedContentItems(TEST_RUN_ID)),
       "requires a paused migration",
     ],
     [
-      () => worker.migrateStoredPdfContent(TEST_RUN_ID),
+      () => Effect.runPromise(worker.migrateStoredPdfContent(TEST_RUN_ID)),
       "requires a paused, item-failed, or completed migration",
     ],
     [
-      () => worker.runFocusedPendingContentItems(TEST_RUN_ID),
+      () =>
+        Effect.runPromise(worker.runFocusedPendingContentItems(TEST_RUN_ID)),
       "requires a paused or item-failed migration",
     ],
     [
-      () => worker.runRepresentativeContentSample(TEST_RUN_ID),
+      () =>
+        Effect.runPromise(worker.runRepresentativeContentSample(TEST_RUN_ID)),
       "Sample migration requires a terminal migration run",
     ],
     [
-      () => worker.repairMissingAnnotationParents(TEST_RUN_ID),
+      () =>
+        Effect.runPromise(worker.repairMissingAnnotationParents(TEST_RUN_ID)),
       "requires a completed migration run",
     ],
   ];
@@ -194,7 +212,9 @@ it("imports one page of each type with an annotation as a sample", async () => {
     stage: "completed",
   });
 
-  const sample = await worker.runRepresentativeContentSample(TEST_RUN_ID);
+  const sample = await Effect.runPromise(
+    worker.runRepresentativeContentSample(TEST_RUN_ID),
+  );
 
   expect(sample.availableContentTypes).toEqual(["pdf", "web", "youtube"]);
   expect(sample.importedContent).toMatchObject([

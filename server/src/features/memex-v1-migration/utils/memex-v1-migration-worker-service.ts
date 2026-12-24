@@ -1,6 +1,5 @@
 import { Cause, type Duration, Effect, Exit, Schedule } from "effect";
 import { attempt } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   JOB_STOP_LIMIT,
   onStop,
@@ -106,56 +105,44 @@ export class MemexV1MigrationWorkerService {
   retryFailedContentItems(
     runId: string,
     options?: MemexV1FailedContentRetryOptions,
-  ): Promise<MemexV1FailedContentRetryResult> {
-    return runBoundaryEffect(
-      retryFailedContentItems(this.context, runId, options),
-    );
+  ): Effect.Effect<MemexV1FailedContentRetryResult, unknown> {
+    return retryFailedContentItems(this.context, runId, options);
   }
 
   migrateStoredPdfContent(
     runId: string,
     options?: MemexV1StoredPdfMigrationOptions,
-  ): Promise<MemexV1StoredPdfMigrationResult> {
-    return runBoundaryEffect(
-      migrateStoredPdfContent(this.context, runId, options),
-    );
+  ): Effect.Effect<MemexV1StoredPdfMigrationResult, unknown> {
+    return migrateStoredPdfContent(this.context, runId, options);
   }
 
   runFocusedPendingContentItems(
     runId: string,
     limit = 300,
     options?: MemexV1FocusedContentOptions,
-  ): Promise<MemexV1FocusedContentResult> {
-    return runBoundaryEffect(
-      runFocusedPendingContentItems(this.context, runId, limit, options),
-    );
+  ): Effect.Effect<MemexV1FocusedContentResult, unknown> {
+    return runFocusedPendingContentItems(this.context, runId, limit, options);
   }
 
   runRepresentativeContentSample(
     runId: string,
     options?: MemexV1SampleMigrationOptions,
-  ): Promise<MemexV1SampleMigrationResult> {
-    return runBoundaryEffect(
-      runRepresentativeContentSample(this.context, runId, options),
-    );
+  ): Effect.Effect<MemexV1SampleMigrationResult, unknown> {
+    return runRepresentativeContentSample(this.context, runId, options);
   }
 
   repairMissingAnnotationParents(
     runId: string,
     options?: MemexV1MissingAnnotationParentRepairOptions,
-  ): Promise<MemexV1MissingAnnotationParentRepairResult> {
-    return runBoundaryEffect(
-      repairMissingAnnotationParents(this.context, runId, options),
-    );
+  ): Effect.Effect<MemexV1MissingAnnotationParentRepairResult, unknown> {
+    return repairMissingAnnotationParents(this.context, runId, options);
   }
 
   repairImportedAnnotations(
     runId: string,
     options?: MemexV1AnnotationRepairOptions,
-  ): Promise<MemexV1AnnotationRepairResult> {
-    return runBoundaryEffect(
-      repairImportedAnnotations(this.context, runId, options),
-    );
+  ): Effect.Effect<MemexV1AnnotationRepairResult, unknown> {
+    return repairImportedAnnotations(this.context, runId, options);
   }
 
   /**

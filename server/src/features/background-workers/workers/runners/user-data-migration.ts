@@ -128,7 +128,10 @@ export function createUserDataMigrationRunner({
   /** Keeps an admin operation away from a run that is still being imported. */
   function operate<Result>(
     payload: unknown,
-    operation: (logic: MigrationLogic, runId: string) => Promise<Result>,
+    operation: (
+      logic: MigrationLogic,
+      runId: string,
+    ) => Effect.Effect<Result, unknown>,
   ): Promise<Result> {
     return runBoundaryEffect(
       Effect.gen(function* () {
@@ -140,10 +143,7 @@ export function createUserDataMigrationRunner({
           ownershipKey(runId),
           Effect.gen(function* () {
             const logic = yield* createMigrationLogic();
-            return yield* Effect.tryPromise({
-              try: () => operation(logic, runId),
-              catch: (error) => error,
-            });
+            return yield* operation(logic, runId);
           }),
         );
         if (outcome.acquired) return outcome.result;

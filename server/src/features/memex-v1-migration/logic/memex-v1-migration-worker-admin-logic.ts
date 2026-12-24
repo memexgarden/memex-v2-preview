@@ -1,6 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { timingSafeEqual } from "node:crypto";
+import type { Effect } from "effect";
 
 import type {
   MigrationAdminOperation,
@@ -10,25 +11,27 @@ import type {
 import type { MigrationAdminCredentialsStorageInterface } from "../storage/migration-admin-credentials-storage";
 import type { MemexV1MigrationWorkerService } from "../utils/memex-v1-migration-worker-service";
 
+type OperationResult<
+  Name extends Exclude<keyof MemexV1MigrationWorkerService, "importRun">,
+> = Promise<Effect.Success<ReturnType<MemexV1MigrationWorkerService[Name]>>>;
+
 interface MigrationAdministrationRunner {
   startRun(runId: string): void;
   migrateStoredPdfs(
     payload?: unknown,
-  ): ReturnType<MemexV1MigrationWorkerService["migrateStoredPdfContent"]>;
+  ): OperationResult<"migrateStoredPdfContent">;
   retryFailedContent(
     payload?: unknown,
-  ): ReturnType<MemexV1MigrationWorkerService["retryFailedContentItems"]>;
+  ): OperationResult<"retryFailedContentItems">;
   repairAnnotationImages(
     payload?: unknown,
-  ): ReturnType<MemexV1MigrationWorkerService["repairImportedAnnotations"]>;
+  ): OperationResult<"repairImportedAnnotations">;
   repairMissingAnnotationParents(
     payload?: unknown,
-  ): ReturnType<
-    MemexV1MigrationWorkerService["repairMissingAnnotationParents"]
-  >;
+  ): OperationResult<"repairMissingAnnotationParents">;
   runFocusedPendingContent(
     payload?: unknown,
-  ): ReturnType<MemexV1MigrationWorkerService["runFocusedPendingContentItems"]>;
+  ): OperationResult<"runFocusedPendingContentItems">;
 }
 
 type AuthenticationMode = "service-role" | "one-time-retry";
