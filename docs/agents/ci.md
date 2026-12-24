@@ -101,7 +101,7 @@ extension locations.
   before. The test build covers the web app and the backend, and the release
   workflows build the native iOS and Android apps.
 - **Tests 1 to 4** run `test:app`. Vitest splits the client files across the
-  first three runners. Each runner runs one file at a time. The first also
+  first three runners. Each runner runs four files at a time. The first also
   runs the mobile, provider and server tests that need no backend. The
   fourth runs the remaining server tests against an isolated backend that
   `scripts/ci/stack.mjs` starts and deletes. A local `pnpm run test:app`

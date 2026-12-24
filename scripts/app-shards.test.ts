@@ -73,7 +73,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
   const hosted = groups.flat();
   const client = (args: string[]) => args[1] === "test:ext";
   assert.deepEqual(
-    hosted.filter(client).map((args) => args[2]),
+    hosted.filter(client).map((args) => args.at(-1)),
     ["--shard=1/3", "--shard=2/3", "--shard=3/3"],
   );
   assert.deepEqual(
@@ -81,7 +81,9 @@ test("the hosted shards cover the local app suite once and start one backend", (
     [false, false, false, true],
   );
   const local = commands();
-  assert.deepEqual(local.filter(client), [["run", "test:ext"]]);
+  assert.deepEqual(local.filter(client), [
+    ["run", "test:ext", "--fileParallelism", "--maxWorkers=4"],
+  ]);
   assert.deepEqual(
     hosted.filter((args) => !client(args)),
     local.filter((args) => !client(args)),
