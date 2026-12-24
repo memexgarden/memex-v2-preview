@@ -405,7 +405,7 @@ describe("account changes that are interrupted at each request", () => {
       JSON.parse(readFileSync(X_PROFILE, "utf8")),
     );
     const imageUrl = (type: string) =>
-      parsed.media.find((entry) => entry.type === type)!.original_url;
+      parsed.media.find((entry) => entry.type === type)!.original_url!;
     const xProfile = {
       name: parsed.author_name,
       username: parsed.author_handle,
