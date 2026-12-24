@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ExecuteViewSearchInput,
   ExecuteViewSearchOutput,
@@ -8,6 +9,7 @@ import type {
   SearchResultEntity,
 } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type { ViewSearchContext } from "../types";
 import { searchViewContent } from "./search-view-content";
 import type { ViewAccess } from "./view-read-access-cache";
@@ -19,8 +21,26 @@ import {
 } from "./view-helpers";
 import { buildRequestedTagScopeExpression } from "./views-helpers";
 
+/** Checks the filters of the caller and gives the expression that they select. */
+function resolveRequestedTagScope(
+  executableScope: ViewAccess["executableScope"],
+  tagIds: ExecuteViewSearchInput["tagIds"],
+) {
+  assertCompiledViewExpression(executableScope.expression);
+  const requestedTagIds = normalizeStringArray(tagIds);
+  if (requestedTagIds) {
+    const allowedTagIds = new Set(
+      collectViewExpressionTagIds(executableScope.expression),
+    );
+    if (requestedTagIds.some((tagId) => !allowedTagIds.has(tagId))) {
+      throw new Error("View tag filters must stay within the view");
+    }
+  }
+  return buildRequestedTagScopeExpression(requestedTagIds);
+}
+
 /** Searches a view that the caller may read, and orders its results by relevance. */
-export async function searchWithinView({
+export const searchWithinView = Effect.fn("Views.searchWithinView")(function* ({
   input,
   access: { view, executableScope },
   context,
@@ -32,18 +52,11 @@ export async function searchWithinView({
   context: ViewSearchContext;
   viewsStorage: FunctionHandlerDeps["storage"]["views"];
   resolveViewExpressionContentEntityIds: FunctionHandlerDeps["searchWorkflow"]["resolveViewExpressionContentEntityIds"];
-}): Promise<ExecuteViewSearchOutput> {
-  assertCompiledViewExpression(executableScope.expression);
-  const scopeTagIds = collectViewExpressionTagIds(executableScope.expression);
-  const requestedTagIds = normalizeStringArray(input.tagIds);
-  if (requestedTagIds) {
-    const allowedTagIds = new Set(scopeTagIds);
-    if (requestedTagIds.some((tagId) => !allowedTagIds.has(tagId))) {
-      throw new Error("View tag filters must stay within the view");
-    }
-  }
-  const requestedTagScopeExpression =
-    buildRequestedTagScopeExpression(requestedTagIds);
+}): Effect.fn.Return<ExecuteViewSearchOutput, unknown> {
+  const requestedTagScopeExpression = yield* Effect.try({
+    try: () => resolveRequestedTagScope(executableScope, input.tagIds),
+    catch: (error) => error,
+  });
 
   // Search runs as the view owner, so other readers must not get the
   // owner's private notes.
@@ -58,7 +71,7 @@ export async function searchWithinView({
     (filter) => filter.relevanceRubric != null,
   );
   if (!relevanceFilter) {
-    return searchViewContent(context.search, {
+    return yield* searchViewContent(context.search, {
       userId: view.userId,
       viewIds: [view.id],
       includeUserLibrary: false,
@@ -78,12 +91,15 @@ export async function searchWithinView({
     });
   }
 
-  let finalContentEntityIds = await resolveViewExpressionContentEntityIds({
-    viewId: view.id,
-    viewOwnerId: view.userId,
-    expression: executableScope.expression,
-    refinementExpression: requestedTagScopeExpression,
-  });
+  let finalContentEntityIds = yield* readEffect((signal) =>
+    resolveViewExpressionContentEntityIds({
+      viewId: view.id,
+      viewOwnerId: view.userId,
+      expression: executableScope.expression,
+      refinementExpression: requestedTagScopeExpression,
+      signal,
+    }),
+  );
   if (finalContentEntityIds.length === 0) {
     return {
       ...EMPTY_VIEW_SEARCH_RESULT,
@@ -95,15 +111,18 @@ export async function searchWithinView({
     };
   }
 
-  const relevanceClassifications = await requireViewsStorage(
-    viewsStorage,
-  ).listCurrentRelevanceClassifications({
-    userId: view.userId,
-    viewId: view.id,
-    aiFilterId: relevanceFilter.id,
-    revision: relevanceFilter.relevanceRevision ?? view.revision,
-    contentEntityIds: finalContentEntityIds,
+  const views = yield* Effect.try({
+    try: () => requireViewsStorage(viewsStorage),
+    catch: (error) => error,
   });
+  const relevanceClassifications =
+    yield* views.listCurrentRelevanceClassifications({
+      userId: view.userId,
+      viewId: view.id,
+      aiFilterId: relevanceFilter.id,
+      revision: relevanceFilter.relevanceRevision ?? view.revision,
+      contentEntityIds: finalContentEntityIds,
+    });
   finalContentEntityIds = finalContentEntityIds.filter(
     (contentEntityId) =>
       relevanceClassifications.get(contentEntityId)?.relevanceScore != null,
@@ -153,7 +172,7 @@ export async function searchWithinView({
     };
   }
 
-  const searchOutput = await searchViewContent(context.search, {
+  const searchOutput = yield* searchViewContent(context.search, {
     userId: view.userId,
     query: input.query?.trim() || undefined,
     rewriteQuery: input.rewriteQuery,
@@ -207,4 +226,4 @@ export async function searchWithinView({
       ...(hasMore ? { nextOffset } : { nextOffset: undefined }),
     },
   };
-}
+});

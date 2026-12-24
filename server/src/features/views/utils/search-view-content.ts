@@ -1,12 +1,15 @@
+import { Effect } from "effect";
 import type {
   ExecuteViewSearchInput,
   ExecuteViewSearchOutput,
   ViewExpression,
 } from "@app/common/features/views/types";
 import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type { ViewSearchContext } from "../types";
 
-export async function searchViewContent(
+/** Runs one search over the content of a view. */
+export function searchViewContent(
   search: ViewSearchContext["search"],
   params: {
     userId: string;
@@ -28,31 +31,32 @@ export async function searchViewContent(
     includeChunkContext?: boolean;
     includeNotes?: SearchIncludeNotesOption;
   },
-): Promise<ExecuteViewSearchOutput> {
-  const searchOutput = await search(
-    {
-      raw: true,
-      query: params.query,
-      rewriteQuery: params.rewriteQuery,
-      forceFullQueryProcessing: params.forceFullQueryProcessing,
-      viewIds: params.viewIds,
-      includeUserLibrary: params.includeUserLibrary,
-      scopeExpression: params.scopeExpression,
-      contentEntityIds: params.contentEntityIds,
-      tag_ids: params.tagIds,
-      tagMatchStrategy: params.tagIds ? "OR" : undefined,
-      contentTypes: params.contentTypes,
-      timeRange: params.timeRange,
-      sortBy: params.sortBy,
-      offset: params.offset,
-      limit: params.limit,
-      enableRerank: params.enableRerank,
-      rerankWindow: params.rerankWindow,
-      includeChunkContext: params.includeChunkContext,
-      includeTags: true,
-      includeNotes: params.includeNotes,
-    },
-    params.userId,
-  );
-  return searchOutput as ExecuteViewSearchOutput;
+): Effect.Effect<ExecuteViewSearchOutput, unknown> {
+  return readEffect(() =>
+    search(
+      {
+        raw: true,
+        query: params.query,
+        rewriteQuery: params.rewriteQuery,
+        forceFullQueryProcessing: params.forceFullQueryProcessing,
+        viewIds: params.viewIds,
+        includeUserLibrary: params.includeUserLibrary,
+        scopeExpression: params.scopeExpression,
+        contentEntityIds: params.contentEntityIds,
+        tag_ids: params.tagIds,
+        tagMatchStrategy: params.tagIds ? "OR" : undefined,
+        contentTypes: params.contentTypes,
+        timeRange: params.timeRange,
+        sortBy: params.sortBy,
+        offset: params.offset,
+        limit: params.limit,
+        enableRerank: params.enableRerank,
+        rerankWindow: params.rerankWindow,
+        includeChunkContext: params.includeChunkContext,
+        includeTags: true,
+        includeNotes: params.includeNotes,
+      },
+      params.userId,
+    ),
+  ).pipe(Effect.map((output) => output as ExecuteViewSearchOutput));
 }

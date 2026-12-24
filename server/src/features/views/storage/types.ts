@@ -13,7 +13,7 @@ export interface ViewsStorageInterface {
     aiFilterId: string;
     revision: number;
     contentEntityIds: string[];
-  }): Promise<Map<string, ViewRelevanceClassification>>;
+  }): Effect.Effect<Map<string, ViewRelevanceClassification>, unknown>;
   createViewWithAi(params: {
     userId: string;
     title: string;
@@ -44,7 +44,7 @@ export interface ViewsStorageInterface {
     viewId: string;
   }): Promise<string[]>;
   listAiFilterRuleIds(userId: string): Promise<Set<string>>;
-  listAiFilterTagIds(userId: string): Promise<Set<string>>;
+  listAiFilterTagIds(userId: string): Effect.Effect<Set<string>, unknown>;
   listGrantedViewResources(userId: string): Effect.Effect<
     Array<{
       view: ViewRow;
