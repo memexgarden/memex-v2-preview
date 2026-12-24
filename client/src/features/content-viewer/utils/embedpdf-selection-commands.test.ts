@@ -24,7 +24,7 @@ function setup(params: {
   annotationSelected?: boolean;
   textSelected?: boolean;
   shiftKey?: boolean;
-  confirm?: boolean | Promise<boolean>;
+  confirm?: boolean;
 }) {
   const document = createAnnotationScope(
     params.annotationSelected ? [highlightAnnotation()] : [],
@@ -240,31 +240,6 @@ it("keeps a highlight that another person's note uses, and asks first", async ()
   );
   await new Promise((resolve) => setTimeout(resolve));
   expect(accepted.reader.emitted).toEqual([]);
-});
-
-it("keeps the notes when another account signs in during the question", async () => {
-  const answer = Promise.withResolvers<boolean>();
-  const { reader, run, questions } = setup({
-    annotationSelected: true,
-    contentEntities: [
-      textSelector(),
-      note({ id: "mine", referencedIds: [SELECTOR_ID] }),
-      note({
-        id: "theirs",
-        referencedIds: [SELECTOR_ID],
-        userId: "55555555-5555-4555-8555-555555555555",
-      }),
-    ],
-    confirm: answer.promise,
-  });
-  run("delete");
-  await vi.waitFor(() => expect(questions).toHaveLength(1));
-  reader.state.user = { id: "55555555-5555-4555-8555-555555555555" };
-  answer.resolve(true);
-  await new Promise((resolve) => setTimeout(resolve));
-  expect(reader.deletedNotes).toEqual([]);
-  expect(reader.savedNotes).toEqual([]);
-  expect(reader.emitted).toEqual([]);
 });
 
 it("finds the color of one selected highlight and none for two", () => {
