@@ -28,10 +28,13 @@ type PageInteractionsStorage =
 
 const YOUTUBE_SELECTOR_TYPES = new Set(["media_range", "video_screenshot"]);
 
-function toSharedChatThread(thread: ChatThreadEntity): ChatThreadEntity {
+function toSharedChatThread(
+  thread: ContentEntity,
+  messages: ChatThreadEntity["messages"],
+): ChatThreadEntity {
   return {
-    ...thread,
-    messages: thread.messages
+    ...(thread as ChatThreadEntity),
+    messages: messages
       .filter(isChatMessageConversationVisible)
       .map((message) => {
         const memex = getChatMessageMemexMetadata(message);
@@ -137,6 +140,15 @@ export async function openSharedResource({
   }
 
   if (contentType === "chatThread") {
+    // The direct read has no messages, because they have their own table. The
+    // complete entity also has the tags of the owner, so take only its messages.
+    const [completeThread] = await pageInteractions.getContentEntitiesByIds(
+      [libraryEntry.content_id],
+      { user_id: ownerUserId },
+    );
+    if (!completeThread) {
+      throw new Error("Shared library entry not found");
+    }
     const referenceEntities =
       await getHydrationReferenceEntitiesForSharedThread({
         sharing: deps.storage.sharing,
@@ -154,7 +166,10 @@ export async function openSharedResource({
       description: libraryResource.description ?? undefined,
       contentType: "chatThread",
       entities: [
-        toSharedChatThread(rootEntity as ChatThreadEntity),
+        toSharedChatThread(
+          rootEntity,
+          (completeThread as ChatThreadEntity).messages,
+        ),
         ...referenceEntities.filter(
           (entity): entity is ContentEntity => entity.id !== rootEntity.id,
         ),

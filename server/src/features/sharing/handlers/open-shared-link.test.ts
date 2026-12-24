@@ -1,3 +1,4 @@
+import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
 import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
 import { beforeAll, expect, it } from "vitest";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
@@ -17,6 +18,17 @@ import {
   type QueryStep,
 } from "./test-sharing-caller";
 
+/** One finished turn from `testing/e2e/captures/agent-chat-completed-turn.json`. */
+const chatTurn = {
+  title: "Name one animal that can survive in outer space. One sentence.",
+  question: "Name one animal that can survive in outer space. One sentence.",
+  answer:
+    "Tardigrades, or water bears, can survive the vacuum and radiation of outer space.",
+};
+
+const hashToken = (token: string) =>
+  hashSecretToken(new CryptoService(globalThis.crypto), token);
+
 let backend: TestBackend;
 
 beforeAll(async () => {
@@ -35,13 +47,7 @@ async function createSharedSearch(accessMode: "public_link" | "granted") {
        (id, owner_user_id, resource_type, access_mode, public_token,
         public_token_hash, metadata)
      values ($1, $2, 'search_scope', $3, $4, $5, '{}')`,
-    [
-      sharedResourceId,
-      owner.id,
-      accessMode,
-      token,
-      await hashSecretToken(new CryptoService(globalThis.crypto), token),
-    ],
+    [sharedResourceId, owner.id, accessMode, token, await hashToken(token)],
   );
   const openAs = (userId: string, step?: QueryStep) =>
     createSharingCaller({ backend, userId, step });
@@ -110,4 +116,83 @@ it("does not open a search when the access cannot be read", async () => {
   ).rejects.toMatchObject({ code: "57014" });
   await expect(open()).rejects.toThrow("Shared search access not granted");
   expect(await readVisits()).toEqual([]);
+});
+
+it("shows a stored chat thread without its internal messages and metadata", async () => {
+  const owner = await backend.createUser();
+  const guest = await backend.createUser();
+  const threadId = crypto.randomUUID();
+  const runId = crypto.randomUUID();
+  const token = crypto.randomUUID();
+  const createdAt = "2026-12-08T10:18:15.812Z";
+  const aiChat = new AIChatStorage({ storage: owner.client });
+  await aiChat.persistThreadState({
+    userId: owner.id,
+    threadId,
+    metadata: { title: chatTurn.title, agent_state: { revision: 0 } },
+    expectedRevision: 0,
+    createdAt,
+    idempotencyKey: runId,
+  });
+  const message = (role: "user" | "assistant" | "signal", text: string) => ({
+    id: `${runId}:${role}`,
+    role,
+    type: role === "signal" ? "signal" : "text",
+    createdAt,
+    content: {
+      format: 2,
+      parts: [{ type: "text", text }],
+      metadata: {
+        memex: {
+          visibility: role === "signal" ? "internal" : "conversation",
+          agent_run_id: runId,
+          llm_message: { role, content: text },
+          reference_content_entity_ids: [],
+        },
+      },
+    },
+  });
+  await aiChat.persistThreadMessages({
+    userId: owner.id,
+    threadId,
+    messages: [
+      message("user", chatTurn.question),
+      message("signal", ""),
+      message("assistant", chatTurn.answer),
+    ],
+  });
+  await backend.db.query(
+    `insert into public.shared_resources
+       (owner_user_id, resource_type, resource_id, access_mode, public_token,
+        public_token_hash, metadata)
+     values ($1, 'library_entry', $2, 'public_link', $3, $4, '{}')`,
+    [owner.id, threadId, token, await hashToken(token)],
+  );
+
+  const shown = (text: string) => ({
+    format: 2,
+    parts: [{ type: "text", text }],
+    metadata: {
+      memex: { visibility: "conversation", reference_content_entity_ids: [] },
+    },
+  });
+  for (const userId of [guest.id, null]) {
+    const opened = await createSharingCaller({ backend, userId }).call(
+      getSharedResource,
+      { token },
+      getSharedResourceOptions,
+    );
+    expect(opened).toMatchObject({
+      contentType: "chatThread",
+      entities: [{ id: threadId, title: chatTurn.title, tag_ids: [] }],
+    });
+    const [thread] = "entities" in opened ? opened.entities : [];
+    expect(thread).toMatchObject({
+      messages: [
+        { role: "user", content: shown(chatTurn.question) },
+        { role: "assistant", content: shown(chatTurn.answer) },
+      ],
+    });
+    expect(JSON.stringify(opened)).not.toMatch(/llm_message|agent_run_id/);
+  }
 });
