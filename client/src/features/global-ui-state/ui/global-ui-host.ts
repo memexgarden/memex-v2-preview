@@ -1,6 +1,7 @@
 import type { Effect } from "effect";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
+import type { ClosedViewUpdates } from "@/features/core/logic/closed-view-updates";
 import type { ExtGlobalUIState } from "../types";
 import type { BaseGlobalUILogic } from "./base-global-ui-logic";
 import type {
@@ -173,4 +174,8 @@ export type GlobalUILinks = {
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */
-export type GlobalUIPartDeps = GlobalUIHost & GlobalUILinks;
+export type GlobalUIPartDeps = GlobalUIHost &
+  GlobalUILinks & {
+    /** For the result of a write that can end while the Logic is closed. */
+    closedViewUpdates: ClosedViewUpdates;
+  };

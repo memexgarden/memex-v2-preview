@@ -1,3 +1,4 @@
+import { ClosedViewUpdates } from "@/features/core/logic/closed-view-updates";
 import type { GlobalUIHost, GlobalUILinks } from "./global-ui-host";
 import { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
@@ -253,7 +254,14 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
     withTabBlocking: (...args) => parts.tabGuards.withTabBlocking(...args),
   };
-  const deps = { ...host, ...links };
+  const deps = {
+    ...host,
+    ...links,
+    closedViewUpdates: new ClosedViewUpdates({
+      isClosed: () => host.getSignal().aborted,
+      getUserId: () => host.getState().user?.id,
+    }),
+  };
   const parts: GlobalUIParts = {
     overlays: new GlobalUIOverlayController(deps),
     saveNotification: new GlobalUISaveNotificationController(deps),

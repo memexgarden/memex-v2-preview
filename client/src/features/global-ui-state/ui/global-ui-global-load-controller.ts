@@ -5,6 +5,7 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 type GlobalUIGlobalLoadControllerDeps = Pick<
   GlobalUIPartDeps,
   | "bootstrapCurrentUserState"
+  | "closedViewUpdates"
   | "executeTask"
   | "getSignal"
   | "getState"
@@ -52,6 +53,7 @@ export class GlobalUIGlobalLoadController {
     options: { force?: boolean } = {},
   ): Promise<void> => {
     if (this.signal.aborted) return;
+    this.deps.closedViewUpdates.applyWaiting();
     if (this.state.loadState === "running") {
       if (options.force) this.globalRefreshQueued = true;
       return;
