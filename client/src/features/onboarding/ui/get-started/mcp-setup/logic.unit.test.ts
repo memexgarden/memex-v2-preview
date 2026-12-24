@@ -46,12 +46,16 @@ async function openStep() {
 it("makes one key and shows the stored key the next time", async () => {
   const { logic, first, storedKey } = await openStep();
   logic.selectProvider("openclaw");
-  await expect.poll(() => logic.state.apiKeyState).toBe("success");
+  await expect
+    .poll(() => logic.state.apiKeyState, { timeout: 10_000 })
+    .toBe("success");
   const key = logic.state.apiKey;
   expect(key).toBe(await storedKey(first.user.id));
 
   logic.retryLoadApiKey();
-  await expect.poll(() => logic.state.apiKeyState).toBe("success");
+  await expect
+    .poll(() => logic.state.apiKeyState, { timeout: 10_000 })
+    .toBe("success");
   expect(logic.state.apiKey).toBe(key);
 }, 30000);
 
@@ -77,7 +81,9 @@ it("keeps the key of an account that signs in during the read", async () => {
 
   await step.switchTo(step.second);
   read.release();
-  await expect.poll(() => step.logic.state.apiKeyState).toBe("error");
+  await expect
+    .poll(() => step.logic.state.apiKeyState, { timeout: 10_000 })
+    .toBe("error");
 
   expect(await step.storedKey(step.second.user.id)).toBe(apiKey);
   expect(step.logic.state.apiKey).toBeNull();

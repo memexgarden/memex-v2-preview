@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
@@ -38,6 +40,7 @@ import {
 import {
   loadMissingProviderRuntimeModels,
   loadXSyncStatus,
+  showLoadedSettingsEffect,
 } from "../utils/settings-plugin-load-operations";
 import type { SettingsGlobalLogicPluginState, SettingsReader } from "../types";
 import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
@@ -91,7 +94,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   }
 
   async loadSettings(): Promise<void> {
-    const run = this.runLoadSettings();
+    const run = runCacheRead(this.loadSettingsEffect());
     this.activeLoadSettingsPromise = run;
     try {
       await run;
@@ -101,97 +104,82 @@ export class SettingsGlobalPlugin extends LogicPlugin<
       }
     }
   }
-  private async runLoadSettings(): Promise<void> {
-    const signal = this.signal;
-    if (signal.aborted) return;
-    const shouldRefreshImmediately = this.deferredSettingsRefreshRequested;
-    this.deferredSettingsRefreshRequested = false;
-    this.releaseSettingsBindings();
-    const user = this.deps.getUser() ?? null;
-    this.setState({
-      settingsLoadState: "running",
-      settingsLoadError: null,
-      aiProviderConnectionsLoadState: !user
-        ? "success"
-        : user.settings && !shouldRefreshImmediately
-          ? "pristine"
-          : "running",
-      aiProviderConnectionsLoadError: null,
-    });
-    if (user) {
-      this.unsubscribeSettingsListener = listenToUserSettingsChanges({
-        deps: this.deps,
-        onSettingsChanged: (eventSettings) => {
-          const { backfilledSettings, settings } = getSettingsFromChangedEvent(
-            eventSettings,
-            this.state.settings,
-          );
-          this.rebindShortcutsForNextState(backfilledSettings);
-          this.syncParentUserSettings(settings);
-          this.setState({ settings });
-        },
+  private loadSettingsEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const signal = this.signal;
+      if (signal.aborted) return;
+      const shouldRefreshImmediately = this.deferredSettingsRefreshRequested;
+      this.deferredSettingsRefreshRequested = false;
+      this.releaseSettingsBindings();
+      const user = this.deps.getUser() ?? null;
+      this.setState({
+        settingsLoadState: "running",
+        settingsLoadError: null,
+        aiProviderConnectionsLoadState: !user
+          ? "success"
+          : user.settings && !shouldRefreshImmediately
+            ? "pristine"
+            : "running",
+        aiProviderConnectionsLoadError: null,
       });
-      this.unsubscribeAiExecutionsListener =
-        listenToAiProviderConnectionChanges({
+      if (user) {
+        this.unsubscribeSettingsListener = listenToUserSettingsChanges({
           deps: this.deps,
-          onConnectionChanged: (connection) => {
-            this.aiProviderConnectionsRevision++;
-            this.upsertAiProviderConnection(connection);
-            void this.refreshSettingsAfterConnectionChange();
-          },
-          onConnectionDeleted: (connectionId) => {
-            this.aiProviderConnectionsRevision++;
-            this.removeAiProviderConnection(connectionId);
-            void this.refreshSettingsAfterConnectionChange();
+          onSettingsChanged: (eventSettings) => {
+            const { backfilledSettings, settings } =
+              getSettingsFromChangedEvent(eventSettings, this.state.settings);
+            this.rebindShortcutsForNextState(backfilledSettings);
+            this.syncParentUserSettings(settings);
+            this.setState({ settings });
           },
         });
-    }
-    const settingsRefreshAttempt = ++this.settingsRefreshAttempt;
-    this.deferredSettingsRefresh = null;
-    // Settings in the profile (boot bundle or cache) are enough to render.
-    // The refresh, which adds the live AI provider connections, waits
-    // until an AI surface asks for it in refreshDeferredSettings.
-    if (user?.settings) {
-      this.deferredSettingsRefresh = shouldRefreshImmediately
-        ? {
-            attempt: settingsRefreshAttempt,
-            promise: this.runSettingsRefresh(settingsRefreshAttempt),
-          }
-        : { attempt: settingsRefreshAttempt };
-    }
-    // Without profile settings the read below needs the refresh anyway;
-    // starting it first lets getSettings share the same request.
-    if (user && !user.settings) {
-      this.deferredSettingsRefresh = {
-        attempt: settingsRefreshAttempt,
-        promise: this.runSettingsRefresh(settingsRefreshAttempt),
-      };
-    }
-    try {
-      const settings =
-        user && !user.settings ? await this.deps.settings.getSettings() : null;
-      // A later load replaced this one, for example after an account change.
-      if (
-        signal.aborted ||
-        settingsRefreshAttempt !== this.settingsRefreshAttempt
-      ) {
-        return;
+        this.unsubscribeAiExecutionsListener =
+          listenToAiProviderConnectionChanges({
+            deps: this.deps,
+            onConnectionChanged: (connection) => {
+              this.aiProviderConnectionsRevision++;
+              this.upsertAiProviderConnection(connection);
+              void this.refreshSettingsAfterConnectionChange();
+            },
+            onConnectionDeleted: (connectionId) => {
+              this.aiProviderConnectionsRevision++;
+              this.removeAiProviderConnection(connectionId);
+              void this.refreshSettingsAfterConnectionChange();
+            },
+          });
       }
-      await this.syncFromUserProfile(
+      const settingsRefreshAttempt = ++this.settingsRefreshAttempt;
+      this.deferredSettingsRefresh = null;
+      // Settings in the profile (boot bundle or cache) are enough to render.
+      // The refresh, which adds the live AI provider connections, waits
+      // until an AI surface asks for it in refreshDeferredSettings.
+      if (user?.settings) {
+        this.deferredSettingsRefresh = shouldRefreshImmediately
+          ? {
+              attempt: settingsRefreshAttempt,
+              promise: this.runSettingsRefresh(settingsRefreshAttempt),
+            }
+          : { attempt: settingsRefreshAttempt };
+      }
+      // Without profile settings the read below needs the refresh anyway;
+      // starting it first lets getSettings share the same request.
+      if (user && !user.settings) {
+        this.deferredSettingsRefresh = {
+          attempt: settingsRefreshAttempt,
+          promise: this.runSettingsRefresh(settingsRefreshAttempt),
+        };
+      }
+      yield* showLoadedSettingsEffect({
+        deps: this.deps,
         user,
-        user?.settings ? undefined : settings,
-      );
-    } catch (error) {
-      if (settingsRefreshAttempt !== this.settingsRefreshAttempt) return;
-      if (!signal.aborted) {
-        this.setState({
-          settingsLoadState: "error",
-          settingsLoadError:
-            error instanceof Error ? error.message : String(error),
-        });
-      }
-      throw error;
-    }
+        signal,
+        // For example after an account change.
+        isReplaced: () =>
+          settingsRefreshAttempt !== this.settingsRefreshAttempt,
+        showSettings: (settings) => this.syncFromUserProfile(user, settings),
+        setState: (update) => this.setState(update),
+      });
+    });
   }
   /**
    * Runs the settings refresh that loadSettings deferred, once per load.

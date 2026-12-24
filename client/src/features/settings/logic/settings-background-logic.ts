@@ -471,29 +471,37 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
   async getLocalSetting(key: string): Promise<unknown> {
     return this.deps.localSettingsStorage.get(key);
   }
-  async generateMcpApiKey(options?: { expectedUserId: string }): Promise<{
+  /** An accepted key is stored also when its caller goes away. */
+  generateMcpApiKey(options?: { expectedUserId: string }): Promise<{
     apiKey: string;
   }> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
-    }
-    if (options && options.expectedUserId !== user.uid) {
-      throw new Error("The account changed before the new MCP API key.");
-    }
-    const apiKey = generateUUID();
-    const settings =
-      (await this.getSettingsForSettingsRoute()) ?? SETTINGS_CONFIG;
-    await this.updateSettingsForSettingsRoute({
-      ...settings,
-      mcpServer: {
-        ...settings.mcpServer,
-        config: { ...settings.mcpServer.config, apiKey },
-      },
-    });
-    return {
-      apiKey,
-    };
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const user = yield* cacheRead(() =>
+          this.deps.services.auth.getCurrentUser(),
+        );
+        if (!user) return yield* Effect.fail(new Error("No current user"));
+        if (options && options.expectedUserId !== user.uid) {
+          return yield* Effect.fail(
+            new Error("The account changed before the new MCP API key."),
+          );
+        }
+        const apiKey = generateUUID();
+        const settings =
+          (yield* cacheRead(() => this.getSettingsForSettingsRoute())) ??
+          SETTINGS_CONFIG;
+        yield* cacheRead(() =>
+          this.updateSettingsForSettingsRoute({
+            ...settings,
+            mcpServer: {
+              ...settings.mcpServer,
+              config: { ...settings.mcpServer.config, apiKey },
+            },
+          }),
+        );
+        return { apiKey };
+      }),
+    );
   }
   async markMobileAppSeen(): Promise<void> {
     const user = await this.deps.services.auth.getCurrentUser();
