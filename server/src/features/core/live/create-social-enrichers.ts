@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { ContentEntityPersistenceLogic } from "~/features/page-interactions/logic/content-entity-persistence-logic";
 import { InstagramEnrichmentLogic } from "~/features/instagram/logic/instagram-enrichment-logic";
 import type { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
@@ -59,7 +60,9 @@ export function createTwitterProfileEnrichmentLogic({
     },
     pageInteractions: contentEntityPersistence,
     analyzeRemoteImageForIndexing: (sourceUrl) =>
-      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
+      runBoundaryEffect(
+        imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
+      ),
     hasStoredImageAssetPath: social.hasStoredImageAssetPath.bind(social),
     buildUnavatarUrl: (handle) =>
       buildUnavatarUrl({ network: "twitter", handle }),
@@ -107,7 +110,9 @@ export function createInstagramEnrichmentLogic({
     persistInstagramImages: (params) =>
       instagramAssets.persistInstagramImages(params),
     analyzeRemoteImage: (sourceUrl) =>
-      imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
+      runBoundaryEffect(
+        imageAnalysis.analyzeRemoteImageForIndexing({ sourceUrl }),
+      ),
     hasUsageBalanceToStartStep: (userId, requiredUsageMicros) =>
       hasUsageBalanceToStartStep(storage, userId, requiredUsageMicros),
     insufficientCreditsMessage: PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
@@ -161,10 +166,12 @@ export function createLinkedInEnrichmentLogics({
       ...appDeps,
       ...linkedInProfileImageOperations,
       analyzeStoredImage: (path) =>
-        imageAnalysis.analyzeTransformedStorageImage({
-          path,
-          profile: "analysis",
-        }),
+        runBoundaryEffect(
+          imageAnalysis.analyzeTransformedStorageImage({
+            path,
+            profile: "analysis",
+          }),
+        ),
     }),
   };
 }

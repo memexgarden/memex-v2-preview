@@ -111,7 +111,9 @@ export class ImageAnalysisPlugin extends LogicPlugin<
     super({ deps, initialState: {} });
   }
 
-  async analyzeImage(input: ImageAnalysisInput): Promise<ImageAnalysisResult> {
+  analyzeImage(
+    input: ImageAnalysisInput,
+  ): Effect.Effect<ImageAnalysisResult, unknown> {
     const model = "qwen/qwen3.5-flash-02-23"; // Using a confirmed working model
     const prompt = `Extract all visible text from this image. Then provide a brief, search-oriented visual description for vector indexing.
 The description should help retrieval, not read like prose.
@@ -132,38 +134,57 @@ Format your response exactly as:
 Text: [Extracted text (only if text available, else omit this section)]
 Description: [Brief comma-separated keywords or short phrases]`;
 
-    const result = await this.deps.services.openRouter.chat({
-      model: createOpenRouterChatModelConfig(model),
-      messages: [
-        {
-          role: "user",
-          content: [
+    return Effect.tryPromise({
+      try: (signal) =>
+        this.deps.services.openRouter.chat({
+          model: createOpenRouterChatModelConfig(model),
+          messages: [
             {
-              type: "text",
-              text: prompt,
-            },
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:${input.mimeType};base64,${input.bytesBase64}`,
-              },
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: prompt,
+                },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: `data:${input.mimeType};base64,${input.bytesBase64}`,
+                  },
+                },
+              ],
             },
           ],
+          billingContext: getContentProcessingBillingContext({
+            processingJobId: crypto.randomUUID(),
+          }),
+          signal,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((result) => ({
+        content: result.content,
+        usageMetadata: result.usage || {
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          total_tokens: 0,
         },
-      ],
-      billingContext: getContentProcessingBillingContext({
-        processingJobId: crypto.randomUUID(),
-      }),
-    });
+      })),
+    );
+  }
 
-    return {
-      content: result.content,
-      usageMetadata: result.usage || {
-        prompt_tokens: 0,
-        completion_tokens: 0,
-        total_tokens: 0,
-      },
-    };
+  /** The text for the search index, or undefined when the model gives none. */
+  describeImage(
+    input: ImageAnalysisInput,
+  ): Effect.Effect<string | undefined, unknown> {
+    return this.analyzeImage(input).pipe(
+      Effect.flatMap(({ content }) =>
+        Effect.try({
+          try: () => content.trim() || undefined,
+          catch: (error) => error,
+        }),
+      ),
+    );
   }
 
   downloadTransformedStorageImage(params: {
@@ -188,10 +209,11 @@ Description: [Brief comma-separated keywords or short phrases]`;
 
       for (const sourceUrl of candidateUrls) {
         const result = yield* Effect.tryPromise({
-          try: () =>
+          try: (signal) =>
             this.deps.services.images.tryFetchTransformedImageAsset({
               sourceUrl,
               timeoutMs,
+              signal,
             }),
           catch: (error) => error,
         }).pipe(Effect.catch(() => Effect.succeed(null)));
@@ -232,25 +254,21 @@ Description: [Brief comma-separated keywords or short phrases]`;
     path: string;
     profile?: ImageRenderProfileId;
   }): Effect.Effect<string | undefined, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const image = yield* this.downloadTransformedStorageImage(params);
-      const { content } = yield* Effect.tryPromise({
-        try: () => this.analyzeImage(image),
-        catch: (error) => error,
-      });
-      const normalized = content.trim();
-      return normalized.length > 0 ? normalized : undefined;
-    });
+    return this.downloadTransformedStorageImage(params).pipe(
+      Effect.flatMap((image) => this.describeImage(image)),
+    );
   }
 
-  async analyzeRemoteImageForIndexing(params: {
+  analyzeRemoteImageForIndexing(params: {
     sourceUrl: string;
-  }): Promise<string | undefined> {
-    const asset = await this.deps.services.images.fetchRemoteImageForAnalysis(
-      params.sourceUrl,
-    );
-    const { content } = await this.analyzeImage(asset);
-    const normalized = content.trim();
-    return normalized.length > 0 ? normalized : undefined;
+  }): Effect.Effect<string | undefined, unknown> {
+    return Effect.tryPromise({
+      try: (signal) =>
+        this.deps.services.images.fetchRemoteImageForAnalysis(
+          params.sourceUrl,
+          signal,
+        ),
+      catch: (error) => error,
+    }).pipe(Effect.flatMap((image) => this.describeImage(image)));
   }
 }

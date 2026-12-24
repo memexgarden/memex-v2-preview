@@ -1,20 +1,16 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ImageAnalysisWorkflow } from "../types";
 import {
   ImageAnalysisPlugin,
   type ImageAnalysisDeps,
 } from "./image-analysis-plugin";
 
-export class ImageAnalysisLogic
-  extends Logic<
-    ImageAnalysisDeps,
-    Record<string, never>,
-    never,
-    { analysis: ImageAnalysisPlugin }
-  >
-  implements ImageAnalysisWorkflow
-{
+export class ImageAnalysisLogic extends Logic<
+  ImageAnalysisDeps,
+  Record<string, never>,
+  never,
+  { analysis: ImageAnalysisPlugin }
+> {
   constructor(deps: ImageAnalysisDeps) {
     super({
       deps,
@@ -42,9 +38,7 @@ export class ImageAnalysisLogic
       ImageAnalysisWorkflow["analyzeTransformedStorageImage"]
     >[0],
   ) {
-    return runBoundaryEffect(
-      this.plugins.analysis.analyzeTransformedStorageImage(input),
-    );
+    return this.plugins.analysis.analyzeTransformedStorageImage(input);
   }
 
   downloadTransformedStorageImage(
@@ -52,8 +46,6 @@ export class ImageAnalysisLogic
       ImageAnalysisWorkflow["downloadTransformedStorageImage"]
     >[0],
   ) {
-    return runBoundaryEffect(
-      this.plugins.analysis.downloadTransformedStorageImage(input),
-    );
+    return this.plugins.analysis.downloadTransformedStorageImage(input);
   }
 }

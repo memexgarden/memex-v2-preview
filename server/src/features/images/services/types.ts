@@ -32,9 +32,11 @@ export interface ImagesServiceInterface {
   tryFetchTransformedImageAsset(params: {
     sourceUrl: string;
     timeoutMs: number;
+    signal?: AbortSignal;
   }): Promise<ImagesFetchAttempt>;
   fetchRemoteImageForAnalysis(
     sourceUrl: string,
+    signal?: AbortSignal,
   ): Promise<ImagesFetchedBase64Asset>;
 }
 

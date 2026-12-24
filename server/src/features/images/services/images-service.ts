@@ -94,10 +94,14 @@ export class ImagesService implements ImagesServiceInterface {
   async tryFetchTransformedImageAsset(params: {
     sourceUrl: string;
     timeoutMs: number;
+    signal?: AbortSignal;
   }): Promise<ImagesFetchAttempt> {
+    const deadline = AbortSignal.timeout(params.timeoutMs);
     const response = await this.deps.fetch(params.sourceUrl, {
       headers: { Accept: IMAGE_ACCEPT_HEADER },
-      signal: AbortSignal.timeout(params.timeoutMs),
+      signal: params.signal
+        ? AbortSignal.any([deadline, params.signal])
+        : deadline,
     });
     if (!response.ok) {
       return { ok: false, status: response.status };
@@ -115,9 +119,11 @@ export class ImagesService implements ImagesServiceInterface {
 
   async fetchRemoteImageForAnalysis(
     sourceUrl: string,
+    signal?: AbortSignal,
   ): Promise<ImagesFetchedBase64Asset> {
     const response = await this.fetchPublicImageResponse(sourceUrl, {
       maxResponseBytes: REMOTE_IMAGE_MAX_BYTES,
+      signal,
     });
     if (!response.ok) {
       throw new Error(
