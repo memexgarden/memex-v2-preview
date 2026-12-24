@@ -59,17 +59,13 @@ export function createAutoTaggingRequestLogic(): FunctionHandlerDeps["autoTaggin
           import("~/features/auto-tagging/logic/auto-tagging-logic"),
           import("~/features/auto-tagging/logic/provider-runtime-auto-tagging-logic"),
         ]);
-      const logic = new AutoTaggingLogic({
+      return new AutoTaggingLogic({
         storage: storage.autoTagging,
         contentBodies: storage.contentBodies,
         getAiServiceForUser: (userId) =>
           new ProviderRuntimeAutoTaggingLogic({ aiRuntimeWorkflow, userId }),
         billingStorage: storage,
       });
-      return {
-        applyAutoTagging: (input) =>
-          runBoundaryEffect(logic.applyAutoTagging(input)),
-      };
     },
   };
 }

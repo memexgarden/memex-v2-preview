@@ -8,12 +8,13 @@ import type {
   ListAutoTaggingBackfillQueueOutput,
 } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { readEffect } from "../../core/utils/read-effect";
+import type { AutoTaggingStorageInterface } from "../storage/types";
 import {
   clampPositiveInteger,
   getBatchId,
   requireUserId,
+  type BackfillSelection,
 } from "./backfill-helpers";
 import {
   estimateUsageMicros,
@@ -21,26 +22,17 @@ import {
 } from "./backfill-selection";
 import { startAutoTaggingBackfill } from "./backfill-start";
 
-export function getAutoTaggingBackfillEstimate(
-  input: GetAutoTaggingBackfillEstimateInput,
+/** Prices the selection against the remaining usage of the user. */
+function estimateSelection(
+  selection: BackfillSelection,
+  userId: string,
   deps: FunctionHandlerDeps,
 ): Effect.Effect<GetAutoTaggingBackfillEstimateOutput, unknown> {
   return Effect.gen(function* () {
-    const userId = yield* Effect.try({
-      try: () => requireUserId(deps),
-      catch: (error) => error,
-    });
-    const storage = deps.storage.autoTagging;
-    const selection = yield* resolveBackfillSelection({
-      storage,
-      userId,
-      input,
-      qdrant: deps.storage.searchQdrant,
-    });
     const [estimate, remainingUsageMicros] = yield* Effect.all(
       [
         estimateUsageMicros({
-          storage,
+          storage: deps.storage.autoTagging,
           contentBodies: deps.storage.contentBodies,
           userId,
           rule: selection.rule,
@@ -54,7 +46,6 @@ export function getAutoTaggingBackfillEstimate(
       ],
       { concurrency: "unbounded" },
     );
-
     return {
       nonSelectorCount: selection.nonSelectorCount,
       eligibleCount: selection.eligibleCandidates.length,
@@ -68,69 +59,78 @@ export function getAutoTaggingBackfillEstimate(
   });
 }
 
-export async function enqueueAutoTaggingBackfill(
+function queueRows(
+  storage: AutoTaggingStorageInterface,
+  rows: Parameters<AutoTaggingStorageInterface["upsertBackfillQueueRows"]>[0],
+) {
+  return Effect.tryPromise({
+    try: () => storage.upsertBackfillQueueRows(rows),
+    catch: (error) => error,
+  });
+}
+
+export function getAutoTaggingBackfillEstimate(
+  input: GetAutoTaggingBackfillEstimateInput,
+  deps: FunctionHandlerDeps,
+): Effect.Effect<GetAutoTaggingBackfillEstimateOutput, unknown> {
+  return Effect.gen(function* () {
+    const userId = yield* Effect.try({
+      try: () => requireUserId(deps),
+      catch: (error) => error,
+    });
+    const selection = yield* resolveBackfillSelection({
+      storage: deps.storage.autoTagging,
+      userId,
+      input,
+      qdrant: deps.storage.searchQdrant,
+    });
+    return yield* estimateSelection(selection, userId, deps);
+  });
+}
+
+export function enqueueAutoTaggingBackfill(
   input: EnqueueAutoTaggingBackfillInput,
   deps: FunctionHandlerDeps,
-): Promise<EnqueueAutoTaggingBackfillOutput> {
-  const userId = requireUserId(deps);
-  const storage = deps.storage.autoTagging;
-  const estimateInput: GetAutoTaggingBackfillEstimateInput = {
-    rule_id: input.rule_id,
-    target: input.target,
-  };
-  const selection = await runBoundaryEffect(
-    resolveBackfillSelection({
+): Effect.Effect<EnqueueAutoTaggingBackfillOutput, unknown> {
+  return Effect.gen(function* () {
+    const userId = yield* Effect.try({
+      try: () => requireUserId(deps),
+      catch: (error) => error,
+    });
+    const storage = deps.storage.autoTagging;
+    const selection = yield* resolveBackfillSelection({
       storage,
       userId,
-      input: estimateInput,
+      input: { rule_id: input.rule_id, target: input.target },
       qdrant: deps.storage.searchQdrant,
-    }),
-  );
-  if (!selection.rule) {
-    throw new Error("Auto-tagging rule is required");
-  }
+    });
+    const { rule } = selection;
+    if (!rule) {
+      return yield* Effect.fail(new Error("Auto-tagging rule is required"));
+    }
 
-  const [estimate, remainingUsageMicros] = await Promise.all([
-    runBoundaryEffect(
-      estimateUsageMicros({
-        storage,
-        contentBodies: deps.storage.contentBodies,
-        userId,
-        rule: selection.rule,
-        candidates: selection.eligibleCandidates,
-      }),
-    ),
-    deps.contentBillingWorkflow.getTotalRemainingUsageBalanceMicros(userId),
-  ]);
-  const batchId = getBatchId();
-  const queueResult = await storage.upsertBackfillQueueRows({
-    userId,
-    ruleId: selection.rule.id,
-    target: selection.target,
-    batchId,
-    candidates: selection.eligibleCandidates,
+    const estimate = yield* estimateSelection(selection, userId, deps);
+    const batchId = getBatchId();
+    const { queuedCount, updatedCount } = yield* queueRows(storage, {
+      userId,
+      ruleId: rule.id,
+      target: selection.target,
+      batchId,
+      candidates: selection.eligibleCandidates,
+    });
+    const isStarted =
+      queuedCount + updatedCount === 0 ||
+      (yield* startAutoTaggingBackfill({ deps, batchId }));
+
+    return {
+      success: isStarted,
+      batchId,
+      queuedCount,
+      updatedCount,
+      skippedAlreadyTaggedCount: selection.alreadyTaggedCount,
+      estimate,
+    };
   });
-  const isStarted =
-    queueResult.queuedCount + queueResult.updatedCount === 0 ||
-    (await runBoundaryEffect(startAutoTaggingBackfill({ deps, batchId })));
-
-  return {
-    success: isStarted,
-    batchId,
-    queuedCount: queueResult.queuedCount,
-    updatedCount: queueResult.updatedCount,
-    skippedAlreadyTaggedCount: selection.alreadyTaggedCount,
-    estimate: {
-      nonSelectorCount: selection.nonSelectorCount,
-      eligibleCount: selection.eligibleCandidates.length,
-      alreadyTaggedCount: selection.alreadyTaggedCount,
-      estimatedUsageMicros: estimate.estimatedUsageMicros,
-      estimateKind: estimate.estimateKind,
-      remainingUsageMicros,
-      hasEnoughUsageBalance:
-        remainingUsageMicros >= estimate.estimatedUsageMicros,
-    },
-  };
 }
 
 /**
@@ -138,69 +138,71 @@ export async function enqueueAutoTaggingBackfill(
  * A relevance rule can still queue an item with all its tags when the
  * classification is missing or has a different revision.
  */
-export async function enqueueAutoTaggingBackfillForContentEntities(params: {
+export function enqueueAutoTaggingBackfillForContentEntities(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   contentEntityIds: string[];
-}): Promise<{
-  ruleCount: number;
-  eligibleCount: number;
-  queuedCount: number;
-  updatedCount: number;
-  skippedAlreadyTaggedCount: number;
-}> {
-  const storage = params.deps.storage.autoTagging;
-  const result = {
-    ruleCount: 0,
-    eligibleCount: 0,
-    queuedCount: 0,
-    updatedCount: 0,
-    skippedAlreadyTaggedCount: 0,
-  };
-  if (params.contentEntityIds.length === 0) {
-    return result;
-  }
+}): Effect.Effect<
+  {
+    ruleCount: number;
+    eligibleCount: number;
+    queuedCount: number;
+    updatedCount: number;
+    skippedAlreadyTaggedCount: number;
+  },
+  unknown
+> {
+  const { deps, userId, contentEntityIds } = params;
+  const storage = deps.storage.autoTagging;
+  return Effect.gen(function* () {
+    const result = {
+      ruleCount: 0,
+      eligibleCount: 0,
+      queuedCount: 0,
+      updatedCount: 0,
+      skippedAlreadyTaggedCount: 0,
+    };
+    if (contentEntityIds.length === 0) {
+      return result;
+    }
 
-  const rules = await runBoundaryEffect(storage.getActiveRules(params.userId));
-  result.ruleCount = rules.length;
-  for (const rule of rules) {
-    const selection = await runBoundaryEffect(
-      resolveBackfillSelection({
+    const rules = yield* storage.getActiveRules(userId);
+    result.ruleCount = rules.length;
+    for (const rule of rules) {
+      const selection = yield* resolveBackfillSelection({
         storage,
-        userId: params.userId,
+        userId,
         input: {
           rule_id: rule.id,
           target: {
             type: "content_entities",
-            content_entity_ids: params.contentEntityIds,
+            content_entity_ids: contentEntityIds,
           },
         },
-        qdrant: params.deps.storage.searchQdrant,
-      }),
-    );
-    if (!selection.rule) {
-      continue;
+        qdrant: deps.storage.searchQdrant,
+      });
+      if (!selection.rule) {
+        continue;
+      }
+      result.eligibleCount += selection.eligibleCandidates.length;
+      result.skippedAlreadyTaggedCount += selection.alreadyTaggedCount;
+      const batchId = getBatchId();
+      const { queuedCount, updatedCount } = yield* queueRows(storage, {
+        userId,
+        ruleId: selection.rule.id,
+        target: selection.target,
+        batchId,
+        candidates: selection.eligibleCandidates,
+      });
+      result.queuedCount += queuedCount;
+      result.updatedCount += updatedCount;
+      if (queuedCount + updatedCount > 0) {
+        yield* startAutoTaggingBackfill({ deps, batchId });
+      }
     }
-    result.eligibleCount += selection.eligibleCandidates.length;
-    result.skippedAlreadyTaggedCount += selection.alreadyTaggedCount;
-    const batchId = getBatchId();
-    const queueResult = await storage.upsertBackfillQueueRows({
-      userId: params.userId,
-      ruleId: selection.rule.id,
-      target: selection.target,
-      batchId,
-      candidates: selection.eligibleCandidates,
-    });
-    result.queuedCount += queueResult.queuedCount;
-    result.updatedCount += queueResult.updatedCount;
-    if (queueResult.queuedCount + queueResult.updatedCount > 0) {
-      await runBoundaryEffect(
-        startAutoTaggingBackfill({ deps: params.deps, batchId }),
-      );
-    }
-  }
 
-  return result;
+    return result;
+  });
 }
 
 export function listAutoTaggingBackfillQueue(

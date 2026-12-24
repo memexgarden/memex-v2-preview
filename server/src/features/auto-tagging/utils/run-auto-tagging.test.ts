@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { runAutoTaggingForContentEntity } from "./run-auto-tagging";
@@ -15,29 +15,31 @@ const reel = {
 function tagReel(enrichmentStatus: string) {
   const markSkipped = vi.fn(async () => undefined);
   const markFailed = vi.fn(async () => undefined);
-  const result = runAutoTaggingForContentEntity({
-    userId: "user",
-    contentEntityId: reel.id,
-    contentType: reel.type,
-    processingRequestId: "request",
-    deps: {
-      storage: {
-        autoTagging: {
-          listReadableContentEntityIds: () => Effect.succeed([reel.id]),
-          getContentEntityRow: () => Effect.succeed(reel),
+  const result = Effect.runPromise(
+    runAutoTaggingForContentEntity({
+      userId: "user",
+      contentEntityId: reel.id,
+      contentType: reel.type,
+      processingRequestId: "request",
+      deps: {
+        storage: {
+          autoTagging: {
+            listReadableContentEntityIds: () => Effect.succeed([reel.id]),
+            getContentEntityRow: () => Effect.succeed(reel),
+          },
+          contentProcessing: {
+            loadRequest: async () => ({ enrichment_status: enrichmentStatus }),
+          },
         },
-        contentProcessing: {
-          loadRequest: async () => ({ enrichment_status: enrichmentStatus }),
+        services: { backendSentry: { captureException: vi.fn() } },
+        contentProcessingWorkflow: {
+          markContentProcessingStageSkipped: markSkipped,
+          markContentProcessingStageFailed: markFailed,
+          recordAiConnectionUnavailable: async () => undefined,
         },
-      },
-      services: { backendSentry: { captureException: vi.fn() } },
-      contentProcessingWorkflow: {
-        markContentProcessingStageSkipped: markSkipped,
-        markContentProcessingStageFailed: markFailed,
-        recordAiConnectionUnavailable: async () => undefined,
-      },
-    } as never,
-  });
+      } as never,
+    }),
+  );
   return { result, markSkipped, markFailed };
 }
 
@@ -95,5 +97,80 @@ describe("tagging of content whose media is missing", () => {
       errorMessage: "Auto-tagging requires completed media enrichment",
     });
     expect(markFailed).toHaveBeenCalledOnce();
+  });
+});
+
+describe("tagging that a worker does", () => {
+  function tagPage(applyAutoTagging: () => Effect.Effect<never, unknown>) {
+    const captureException = vi.fn();
+    const markCompleted = vi.fn(async () => undefined);
+    const markFailed = vi.fn(async () => undefined);
+    const work = runAutoTaggingForContentEntity({
+      userId: "user",
+      contentEntityId: "page",
+      contentType: "web",
+      processingRequestId: "request",
+      stageAlreadyRunning: true,
+      deps: {
+        storage: {
+          autoTagging: {
+            listReadableContentEntityIds: () => Effect.succeed(["page"]),
+            getContentEntityRow: () =>
+              Effect.succeed({ id: "page", type: "web", metadata: {} }),
+          },
+        },
+        services: { backendSentry: { captureException } },
+        autoTaggingWorkflow: {
+          createLogic: async () => ({ applyAutoTagging }),
+        },
+        contentProcessingWorkflow: {
+          markContentProcessingStageCompleted: markCompleted,
+          markContentProcessingStageFailed: markFailed,
+          recordAiConnectionUnavailable: async () => undefined,
+        },
+      } as never,
+    });
+    return { work, captureException, markCompleted, markFailed };
+  }
+
+  test("fails the stage when a rule throws", async () => {
+    const { work, captureException, markFailed } = tagPage(() =>
+      Effect.sync(() => {
+        throw new Error("The stored rule is not valid");
+      }),
+    );
+
+    const result = await withExpectedConsoleCalls({
+      expectations: [
+        {
+          method: "warn",
+          messageIncludes:
+            "Auto-tagging failed without blocking save processing",
+        },
+      ],
+      run: () => Effect.runPromise(work),
+    });
+
+    expect(result).toEqual({
+      appliedTagIds: [],
+      errorMessage: "The stored rule is not valid",
+    });
+    expect(captureException).toHaveBeenCalledOnce();
+    expect(markFailed).toHaveBeenCalledOnce();
+  });
+
+  test("leaves the stage open for recovery when the worker stops", async () => {
+    const started = Promise.withResolvers<void>();
+    const { work, captureException, markCompleted, markFailed } = tagPage(() =>
+      Effect.sync(() => started.resolve()).pipe(Effect.andThen(Effect.never)),
+    );
+
+    const running = Effect.runFork(work);
+    await started.promise;
+    await Effect.runPromise(Fiber.interrupt(running));
+
+    expect(markCompleted).not.toHaveBeenCalled();
+    expect(markFailed).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
   });
 });

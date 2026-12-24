@@ -84,7 +84,7 @@ export type ApplyAutoTaggingResult = {
 export interface AutoTaggingLogicInterface {
   applyAutoTagging(
     input: ApplyAutoTaggingInput,
-  ): Promise<ApplyAutoTaggingResult>;
+  ): Effect.Effect<ApplyAutoTaggingResult, unknown>;
 }
 
 export interface AutoTaggingRulesLogicInterface {

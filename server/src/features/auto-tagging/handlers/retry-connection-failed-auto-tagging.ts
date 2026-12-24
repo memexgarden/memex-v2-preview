@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -12,19 +13,25 @@ export async function retryConnectionFailedAutoTaggingForUser(
   deps: FunctionHandlerDeps,
 ): Promise<{ queuedCount: number }> {
   const userId = requireUserId(deps);
-  // The retried pages need the model classes to choose their model.
-  await runHandlerEffect(
-    deps.aiModelCatalogWorkflow.requestClassRefresh({ userId }),
-  ).catch((error: unknown) => {
-    deps.services.logger.error("Refreshing the model classes failed", {
-      error,
-    });
-    deps.services.backendSentry.captureException(error, {
-      context: "ai-model-catalog:classes",
-    });
-  });
-  const result = await retryConnectionFailedAutoTagging({ userId }, deps);
-  return { queuedCount: result.queuedCount + result.updatedCount };
+  const { logger, backendSentry } = deps.services;
+  return runHandlerEffect(
+    Effect.gen(function* () {
+      // The retried pages need the model classes to choose their model.
+      yield* deps.aiModelCatalogWorkflow.requestClassRefresh({ userId }).pipe(
+        Effect.catchDefect((defect) => Effect.fail(defect)),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            logger.error("Refreshing the model classes failed", { error });
+            backendSentry.captureException(error, {
+              context: "ai-model-catalog:classes",
+            });
+          }),
+        ),
+      );
+      const result = yield* retryConnectionFailedAutoTagging({ userId }, deps);
+      return { queuedCount: result.queuedCount + result.updatedCount };
+    }),
+  );
 }
 
 export const retryConnectionFailedAutoTaggingOptions: FunctionHandlerOptions = {
