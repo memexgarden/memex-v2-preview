@@ -50,16 +50,23 @@ afterAll(() => backend.close());
 
 /**
  * The page Storage with its Logic, as a cloud function has it, or as the app
- * of `user` has it. No request leaves after `stopAfter` writes.
+ * of `user` has it. No request leaves after `stopAfter` writes. A delete
+ * request waits for `beforeDelete`.
  */
 function createPages({
   user,
   stopAfter = Infinity,
-}: { user?: TestUser; stopAfter?: number } = {}) {
+  beforeDelete,
+}: {
+  user?: TestUser;
+  stopAfter?: number;
+  beforeDelete?: () => Promise<void>;
+} = {}) {
   const { stack } = backend;
   let writes = 0;
   const stoppingFetch: typeof fetch = async (input, init) => {
     if (writes >= stopAfter) throw new Error(STOP_MESSAGE);
+    if (init?.method === "DELETE") await beforeDelete?.();
     const response = await fetch(input, init);
     if (init?.method !== "GET") writes += 1;
     return response;
@@ -84,7 +91,7 @@ function createPages({
 
 type Pages = ReturnType<typeof createPages>;
 
-/** Runs `operation` and tells if the stop ended it. */
+/** Any failure other than the stop is a fault of the operation, and fails the test. */
 async function isStopped(operation: Promise<unknown>): Promise<boolean> {
   try {
     await operation;
@@ -387,6 +394,32 @@ describe("a change of a highlight", () => {
       if (stopped) await move(createPages({ user: owner }));
       expect(await readPages(selector.id)).toEqual([nextPage]);
     }
+  });
+
+  it("keeps a page when two moves to different pages overlap", async () => {
+    const { page, selector } = await addScreenshotHighlight();
+    const nextPages = [await addPage(), await addPage()];
+    // Neither move deletes a link before both have written their new one.
+    let waiting = 0;
+    const bothWritten = Promise.withResolvers<void>();
+    const beforeDelete = () => {
+      waiting += 1;
+      if (waiting === nextPages.length) bothWritten.resolve();
+      return bothWritten.promise;
+    };
+
+    await Promise.all(
+      nextPages.map((target_id) =>
+        createPages({ user: owner, beforeDelete }).updateSelector({
+          userId: owner.id,
+          selector: { ...selector, target_id },
+        }),
+      ),
+    );
+
+    const pages = await readPages(selector.id);
+    expect(pages).not.toEqual([]);
+    expect(pages).not.toContain(page);
   });
 
   it("keeps the image description that the server added after the client read the highlight", async () => {

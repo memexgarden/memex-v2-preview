@@ -76,31 +76,27 @@ export async function setUserSelectorColor(
 
 export function deleteSelectorOutgoingRelationships(
   db: CommonDataClient,
-  params: {
-    selectorId: string;
-    except?: {
-      targetContentId: string;
-      relationshipType: "chunks" | "selector";
-    };
-  },
+  params: { selectorId: string },
 ): Effect.Effect<void> {
-  const { selectorId, except } = params;
   return Effect.gen(function* () {
-    const { error } = yield* Effect.promise(() => {
-      const query = db
+    const { error } = yield* Effect.promise(() =>
+      db
         .from("content_entities_relationships")
         .delete()
-        .eq("source_id", selectorId);
-      return except
-        ? query.or(
-            `target_id.neq.${except.targetContentId},relationship_type.is.null,relationship_type.neq.${except.relationshipType}`,
-          )
-        : query;
-    });
+        .eq("source_id", params.selectorId),
+    );
     if (error) return yield* Effect.die(error);
   });
 }
 
+/**
+ * Links the selector to its target instead of its earlier targets.
+ *
+ * The new link is written before the earlier ones are deleted, so a stop never
+ * leaves the selector without a page. Only links that existed before the write
+ * are deleted. Otherwise two changes at the same time could delete the new
+ * link of each other.
+ */
 export function writeSelectorTargetRelationship(
   db: CommonDataClient,
   params: {
@@ -109,16 +105,38 @@ export function writeSelectorTargetRelationship(
     relationshipType: "chunks" | "selector";
   },
 ): Effect.Effect<void> {
+  const { selectorId, targetContentId, relationshipType } = params;
   return Effect.gen(function* () {
-    const { error } = yield* Effect.promise(() =>
+    const earlier = yield* Effect.promise(() =>
+      db
+        .from("content_entities_relationships")
+        .select("id, target_id, relationship_type")
+        .eq("source_id", selectorId),
+    );
+    if (earlier.error) return yield* Effect.die(earlier.error);
+
+    const written = yield* Effect.promise(() =>
       db.from("content_entities_relationships").upsert(
         {
-          source_id: params.selectorId,
-          target_id: params.targetContentId,
-          relationship_type: params.relationshipType,
+          source_id: selectorId,
+          target_id: targetContentId,
+          relationship_type: relationshipType,
         },
         { onConflict: "source_id,target_id,relationship_type" },
       ),
+    );
+    if (written.error) return yield* Effect.die(written.error);
+
+    const replacedIds = earlier.data
+      .filter(
+        (link) =>
+          link.target_id !== targetContentId ||
+          link.relationship_type !== relationshipType,
+      )
+      .map((link) => link.id);
+    if (replacedIds.length === 0) return;
+    const { error } = yield* Effect.promise(() =>
+      db.from("content_entities_relationships").delete().in("id", replacedIds),
     );
     if (error) return yield* Effect.die(error);
   });
