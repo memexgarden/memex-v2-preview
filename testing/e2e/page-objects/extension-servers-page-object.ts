@@ -10,6 +10,8 @@ export class ExtensionServersPageObject {
   readonly address: Locator;
   readonly addServer: Locator;
   readonly check: Locator;
+  /** Opens the pairing page of the listed self-hosted server. */
+  readonly signIn: Locator;
   /** The refusal shown when a server cannot be added. */
   readonly error: Locator;
 
@@ -18,6 +20,7 @@ export class ExtensionServersPageObject {
     this.address = screen.getByRole("textbox", "Self-hosted Memex address");
     this.addServer = screen.getByRole("button", "Add server");
     this.check = screen.getByRole("button", { name: "Check", exact: true });
+    this.signIn = screen.getByRole("button", { name: "Sign in", exact: true });
     this.error = screen.getByRole("main").getByRole("alert");
   }
 

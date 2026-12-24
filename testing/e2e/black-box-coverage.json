@@ -1631,7 +1631,8 @@
         "extension-pairing-link": {
           "status": "covered",
           "scenarios": [
-            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts"
+            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts",
+            "testing/e2e/scenarios/extension/signed-in/newest-server-sign-in.e2e.ts"
           ]
         },
         "extension-add-self-hosted-server": {

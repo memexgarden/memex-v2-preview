@@ -204,6 +204,26 @@ export class ExtensionHarness {
     );
   }
 
+  /** Whether the extension's storage keeps a server sign-in that no page finished (evidence only). */
+  async hasPendingServerSignIn(): Promise<boolean> {
+    const worker = await this.serviceWorker();
+    const { result } = await cdpSend<{ result: { value?: boolean } }>(
+      worker.webSocketDebuggerUrl,
+      "Runtime.evaluate",
+      {
+        expression: `chrome.storage.local
+          .get("memex-self-hosting:pending-pairing:v1")
+          .then((items) => Object.keys(items).length > 0)`,
+        awaitPromise: true,
+        returnByValue: true,
+      },
+    );
+    if (result.value === undefined) {
+      throw new Error("The extension storage did not answer");
+    }
+    return result.value;
+  }
+
   async clickToolbarButton(browser: Browser): Promise<void> {
     const url = await browser.url();
     const endpoint = await readDevToolsEndpoint(this.namespace.profileDir);
