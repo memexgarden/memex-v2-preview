@@ -274,6 +274,30 @@ it.each([
   },
 );
 
+it.each([
+  { change: "signs out", signsInAgain: false },
+  { change: "signs out and in again", signsInAgain: true },
+])(
+  "shows a claim notice only to its signed-in account when it $change during the read",
+  async ({ signsInAgain }) => {
+    const page = await openPage();
+    setSessionStorage(page.background, () =>
+      queueMicrotask(() => {
+        page.signOut();
+        if (signsInAgain) page.logic.receiveInputs(page.initialInputs);
+      }),
+    );
+    await page.background.logic.storeTwitterClaimDashboardNotice(NOTICE);
+    await page.logic.initialize();
+    await settle();
+
+    expect(page.globalLogic.state.twitterClaimDashboardNotice ?? null).toEqual(
+      signsInAgain ? NOTICE : null,
+    );
+    expect(page.logic.state.twitterClaimNoticeError).toBe(false);
+  },
+);
+
 it("shows no claim notice that arrives after the page closes", async () => {
   const page = await openPage();
   const onRead = vi.fn(() => void page.logic.cleanup());
