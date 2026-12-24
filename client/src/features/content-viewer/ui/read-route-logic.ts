@@ -4,6 +4,7 @@ import { Cause, Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { buildReaderEntryPath } from "../utils/reader-entry-path";
 import {
@@ -46,7 +47,9 @@ interface ReadRouteDeps {
  */
 export class ReadRouteLogic extends Logic<
   ReadRouteDeps,
-  { resolution: ReadRouteResolution | null }
+  { resolution: ReadRouteResolution | null },
+  never,
+  { imports: KeyedSavesPlugin }
 > {
   private readonly targetRequest = new LatestRequest(() => this.signal);
   private readonly lookupRequest = new LatestRequest(() => this.signal);
@@ -58,6 +61,7 @@ export class ReadRouteLogic extends Logic<
     const inputs = deps.initialInputs;
     super({
       deps,
+      plugins: { imports: () => new KeyedSavesPlugin() },
       initialState: {
         resolution:
           inputs.targetKind === "externalUrl"
@@ -238,7 +242,8 @@ export class ReadRouteLogic extends Logic<
     }
 
     const { loadImportUrlToLibrary } = this.deps;
-    void Effect.runPromiseExit(
+    // Each import has its own key, so an import of another URL does not wait.
+    void this.plugins.imports.save(String(runId), () =>
       Effect.gen({ self: this }, function* () {
         const { importUrlToLibrary } = yield* Effect.tryPromise({
           try: () => loadImportUrlToLibrary(),
@@ -256,6 +261,7 @@ export class ReadRouteLogic extends Logic<
             this.captureFailure(Cause.squash(cause), "Import reader URL"),
           ),
         ),
+        Effect.uninterruptible,
       ),
     );
   }
