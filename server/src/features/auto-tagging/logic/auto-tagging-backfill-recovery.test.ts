@@ -22,7 +22,6 @@ beforeAll(async () => {
   return () => backend.close();
 });
 
-/** An AI provider that takes the task and does not answer. */
 class SilentProviderRuntimeService extends ScriptedProviderRuntimeService {
   private readonly asked = Promise.withResolvers<void>();
   readonly firstTask = this.asked.promise;
@@ -45,7 +44,6 @@ const breadProvider = () =>
     results: tasks.map(() => ({ confidence: 90, reason: "About bread." })),
   }));
 
-/** One saved page in the queue of a backfill. */
 async function queuePage() {
   const user = await backend.createUser();
   const pageId = await kit.addPage(user, "Sourdough");
@@ -66,7 +64,6 @@ async function queuePage() {
     deps,
   );
 
-  /** The work of one background worker process. */
   const startWorker = (
     providerRuntime: ScriptedProviderRuntimeService,
     recovery: boolean,
