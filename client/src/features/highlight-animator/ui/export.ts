@@ -442,8 +442,6 @@ function exportGif(
     writeUint16(bytes, 0);
     bytes.push(0);
     for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
-      // The page can close the tool only between two frames.
-      yield* Effect.yieldNow;
       const progress = frameIndex / (frameCount - 1);
       drawFrame({
         canvas,

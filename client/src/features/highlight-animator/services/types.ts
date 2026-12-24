@@ -11,7 +11,7 @@ export interface HighlightProxyServiceInterface {
 export interface HighlightExportMediaServiceInterface {
   getSupportedVideoMimeType(format: "webm" | "mp4"): string | null;
   loadImage(dataUrl: string): Effect.Effect<HTMLImageElement, Error>;
-  /** Records the frames as a video. A stop releases the recorder and its stream. */
+  /** Records the frames as a video, and releases the recorder and its stream. */
   recordCanvas(params: {
     canvas: HTMLCanvasElement;
     mimeType: string;

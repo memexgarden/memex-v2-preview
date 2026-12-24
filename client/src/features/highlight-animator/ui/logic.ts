@@ -430,17 +430,20 @@ export class HighlightAnimatorLogic extends Logic<
       return;
     }
     await this.executeTask("export", () =>
-      exportFrameEffect({
-        format,
-        sourceUrl,
-        onStart: () => this.setState({ exportFormat: format }),
-        captureFrame: () =>
-          this.requestFrameCapture(
-            getFrameExportSize(surface, this.state.frame),
-          ),
-        getSettings: () => this.state,
-        exportMedia: this.currentInputs.exportMedia,
-      }),
+      // A started export still downloads its file after the page closes.
+      Effect.uninterruptible(
+        exportFrameEffect({
+          format,
+          sourceUrl,
+          onStart: () => this.setState({ exportFormat: format }),
+          captureFrame: () =>
+            this.requestFrameCapture(
+              getFrameExportSize(surface, this.state.frame),
+            ),
+          getSettings: () => this.state,
+          exportMedia: this.currentInputs.exportMedia,
+        }),
+      ),
     );
   };
   private clearLivePreview(): void {

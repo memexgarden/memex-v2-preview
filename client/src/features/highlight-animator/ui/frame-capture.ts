@@ -144,10 +144,10 @@ function serializeFrameDocumentToSvg(params: {
       clone.querySelector("head")?.prepend(base);
     }
     const baseUrl = frameDocument.baseURI || frameDocument.location.href;
-    yield* inlineCloneResourcesForCanvasExport(clone, baseUrl, params.proxy);
-    const serializedDocument = new XMLSerializer().serializeToString(clone);
     const cropDocumentX = frameWindow.scrollX + crop.x;
     const cropDocumentY = frameWindow.scrollY + crop.y;
+    yield* inlineCloneResourcesForCanvasExport(clone, baseUrl, params.proxy);
+    const serializedDocument = new XMLSerializer().serializeToString(clone);
     const scaleX = output.width / crop.width;
     const scaleY = output.height / crop.height;
     return `<?xml version="1.0" encoding="UTF-8"?>
@@ -238,6 +238,12 @@ export function captureFrameFromSameOriginIframe(params: {
     const effectiveSelection = cloneHighlightAnimatorSelection(
       selection.text ? selection : params.fallbackSelection,
     );
+    // Drawn first, because the page is gone when the tool closes during the downloads.
+    const safeCanvas = renderSafeDomCanvas({
+      frameDocument,
+      crop: params.crop,
+      output,
+    });
     const svg = yield* serializeFrameDocumentToSvg({
       frameDocument,
       frameWindow,
@@ -245,7 +251,7 @@ export function captureFrameFromSameOriginIframe(params: {
       output,
       proxy: params.proxy,
     });
-    let canvas = yield* renderSvgToCanvas({
+    const canvas = yield* renderSvgToCanvas({
       svg,
       output,
     });
@@ -272,12 +278,7 @@ export function captureFrameFromSameOriginIframe(params: {
       if (!(error instanceof DOMException) || error.name !== "SecurityError") {
         throw new Error("Could not export this page frame.");
       }
-      canvas = renderSafeDomCanvas({
-        frameDocument,
-        crop: params.crop,
-        output,
-      });
-      dataUrl = canvas.toDataURL("image/png");
+      dataUrl = safeCanvas.toDataURL("image/png");
     }
     return {
       dataUrl,

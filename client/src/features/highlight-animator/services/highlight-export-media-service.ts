@@ -44,9 +44,12 @@ function recordFrames(
     }
     recorder.stop();
   });
-  return Effect.all([video, drawFrames], { concurrency: "unbounded" }).pipe(
-    Effect.map(([blob]) => blob),
-  );
+  // Interruptible, so that a frame that fails ends the wait for the video. A
+  // close of the tool does not reach the two parts of a started export.
+  return Effect.all(
+    [Effect.interruptible(video), Effect.interruptible(drawFrames)],
+    { concurrency: "unbounded" },
+  ).pipe(Effect.map(([blob]) => blob));
 }
 
 export class HighlightExportMediaService implements HighlightExportMediaServiceInterface {

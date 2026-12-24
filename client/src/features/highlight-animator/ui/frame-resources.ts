@@ -6,6 +6,9 @@ import {
   XLINK_NAMESPACE,
 } from "./frame-proxy";
 
+/** An export goes on without a resource that needs more time. */
+const RESOURCE_TIME_LIMIT_MS = 30_000;
+
 function blobToDataUrl(blob: Blob): Effect.Effect<string, Error> {
   return Effect.callback((resume) => {
     const reader = new FileReader();
@@ -24,24 +27,35 @@ function blobToDataUrl(blob: Blob): Effect.Effect<string, Error> {
   });
 }
 
+/** Gives null when the proxy refuses the resource or needs too much time. */
+function fetchResource(
+  resourceUrl: string,
+  proxy: HighlightProxyServiceInterface,
+): Effect.Effect<Blob | null, unknown> {
+  return proxy.fetchResource(buildProxyResourceFetchUrl(resourceUrl)).pipe(
+    Effect.timeoutOrElse({
+      duration: RESOURCE_TIME_LIMIT_MS,
+      orElse: () => Effect.succeed(null),
+    }),
+  );
+}
+
 function fetchResourceAsDataUrl(
   resourceUrl: string,
   proxy: HighlightProxyServiceInterface,
 ): Effect.Effect<string | null, unknown> {
-  return proxy
-    .fetchResource(buildProxyResourceFetchUrl(resourceUrl))
-    .pipe(
-      Effect.flatMap((blob) =>
-        blob ? blobToDataUrl(blob) : Effect.succeed(null),
-      ),
-    );
+  return fetchResource(resourceUrl, proxy).pipe(
+    Effect.flatMap((blob) =>
+      blob ? blobToDataUrl(blob) : Effect.succeed(null),
+    ),
+  );
 }
 
 function fetchResourceText(
   resourceUrl: string,
   proxy: HighlightProxyServiceInterface,
 ): Effect.Effect<string | null, unknown> {
-  return proxy.fetchResource(buildProxyResourceFetchUrl(resourceUrl)).pipe(
+  return fetchResource(resourceUrl, proxy).pipe(
     Effect.flatMap((blob) =>
       blob
         ? Effect.tryPromise({
@@ -263,10 +277,13 @@ export function inlineCloneResourcesForCanvasExport(
       selector: string,
       inline: (node: Element) => Effect.Effect<void, unknown>,
     ) =>
-      Effect.forEach(clone.querySelectorAll(selector), inline, {
-        concurrency: "unbounded",
-        discard: true,
-      });
+      // Interruptible, so that one failed resource ends the others. A close of
+      // the tool does not reach the resources of a started export.
+      Effect.forEach(
+        clone.querySelectorAll(selector),
+        (node) => Effect.interruptible(inline(node)),
+        { concurrency: "unbounded", discard: true },
+      );
     yield* inlineEach(
       'img[src], image, source[srcset], input[type="image"][src], video[poster]',
       (node) =>

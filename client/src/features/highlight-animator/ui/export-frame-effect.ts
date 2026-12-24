@@ -13,7 +13,7 @@ export const loadExportModule = Effect.tryPromise({
   catch: (error) => error,
 });
 
-/** Captures the frame, makes its file and downloads it. A stop ends each step. */
+/** Captures the frame, makes its file and downloads it. */
 export function exportFrameEffect(params: {
   format: HighlightAnimatorExportFormat;
   sourceUrl: string;

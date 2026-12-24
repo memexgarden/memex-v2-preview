@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
@@ -6,7 +7,6 @@ import { chromium, type Browser, type Page } from "playwright";
 
 declare const recorders: MediaRecorder[];
 declare const objectUrls: Set<string>;
-declare const gifFrames: { count: number };
 declare const closeTool: () => void;
 
 const PICTURE = Buffer.from(
@@ -53,13 +53,6 @@ beforeAll(async () => {
           objectUrls.delete(url);
           revoke(url);
         };
-        const gifFrames = { count: 0 };
-        const read = CanvasRenderingContext2D.prototype.getImageData;
-        CanvasRenderingContext2D.prototype.getImageData = function (...args) {
-          gifFrames.count += 1;
-          return read.apply(this, args);
-        };
-
         const rootElement = document.querySelector("#root");
         const root = createRoot(rootElement);
         root.render(
@@ -74,7 +67,7 @@ beforeAll(async () => {
           ),
         );
         const closeTool = () => root.unmount();
-        Object.assign(globalThis, { recorders, objectUrls, gifFrames, closeTool });
+        Object.assign(globalThis, { recorders, objectUrls, closeTool });
       `,
     },
     tsconfig: new URL("../../../../tsconfig.json", import.meta.url).pathname,
@@ -100,7 +93,7 @@ beforeAll(async () => {
     response.setHeader("content-type", "text/html");
     response.end(
       pathname === "/tools/highlight-animator/proxy-html"
-        ? `<body style="margin:0"><p style="margin:240px">Tools for thought</p><img src="${origin}/picture.png"></body>`
+        ? `<body style="margin:0"><p style="margin:240px 240px 2000px;color:white;background:navy">Tools for thought</p><img src="${origin}/picture.png"><img src="${origin}/picture.png?2"></body>`
         : `<style>iframe { width: 1200px; height: 800px }</style><div id="root"></div>`,
     );
   });
@@ -118,11 +111,10 @@ afterAll(async () => {
 });
 
 /** The mounted tool with a loaded page and its text selected. */
-async function openTool() {
+async function openTool({ controlClock = false } = {}) {
   const page = await browser.newPage();
   onTestFinished(() => page.close());
-  const downloads: string[] = [];
-  page.on("download", (file) => downloads.push(file.suggestedFilename()));
+  if (controlClock) await page.clock.install();
   await page.goto(origin);
   await page.addScriptTag({ content: script });
   await page.getByLabel("Website URL").fill(`${origin}/article`);
@@ -130,10 +122,20 @@ async function openTool() {
   const text = page
     .frameLocator('iframe[title="Website preview"]')
     .getByText("Tools for thought");
-  await text.evaluate((paragraph) =>
-    paragraph.ownerDocument.getSelection()!.selectAllChildren(paragraph),
-  );
-  return { page, downloads };
+  await text.evaluate((paragraph) => {
+    const { defaultView } = paragraph.ownerDocument;
+    defaultView!.scrollTo(0, 100);
+    defaultView!.getSelection()!.selectAllChildren(paragraph);
+  });
+  return { page };
+}
+
+/** Keeps the body of each picture that an export downloads open. */
+function holdPictures(hold: (response: ServerResponse) => void) {
+  holdPicture = hold;
+  onTestFinished(() => {
+    holdPicture = undefined;
+  });
 }
 
 const startExport = (page: Page, format: string) =>
@@ -167,51 +169,90 @@ test.each(["PNG", "GIF", "WebM"])(
   20_000,
 );
 
-test("stops the recording when the tool closes", async () => {
-  const { page, downloads } = await openTool();
+test.each(["PNG", "GIF"])(
+  "downloads the same %s file when the tool closes during the export",
+  async (format) => {
+    const { page } = await openTool();
+    const exportFile = async () => {
+      const download = page.waitForEvent("download");
+      await startExport(page, format);
+      return readFile(await (await download).path());
+    };
+    const file = await exportFile();
+    holdPictures((response) => {
+      void page
+        .evaluate(() => closeTool())
+        .then(() => response.end(PICTURE.subarray(8)));
+    });
+
+    const fileAfterClose = await exportFile();
+
+    expect(await page.locator("#root").innerHTML()).toBe("");
+    expect(fileAfterClose.equals(file)).toBe(true);
+    await page.waitForFunction(() => objectUrls.size === 0);
+  },
+  20_000,
+);
+
+test("finishes a started recording when the tool closes", async () => {
+  const { page } = await openTool();
+  const download = page.waitForEvent("download");
   await startExport(page, "WebM");
   await page.waitForFunction(() => recorders[0]?.state === "recording");
 
   await page.evaluate(() => closeTool());
 
-  await expect
-    .poll(() => recorderStates(page))
-    .toEqual([["inactive", "ended"]]);
-  await page.waitForTimeout(500);
-  expect(downloads).toEqual([]);
-  expect(await page.evaluate(() => objectUrls.size)).toBe(0);
-});
+  expect(await recorderStates(page)).toEqual([["recording", "live"]]);
+  await download;
+  expect(await recorderStates(page)).toEqual([["inactive", "ended"]]);
+  await page.waitForFunction(() => objectUrls.size === 0);
+}, 20_000);
 
-test("stops between two frames of a GIF when the tool closes", async () => {
-  const { page, downloads } = await openTool();
-  await startExport(page, "GIF");
-  await page.waitForFunction(() => gifFrames.count > 0, null, { polling: 1 });
-
-  await page.evaluate(() => closeTool());
-  await page.waitForTimeout(100);
-  const framesAtClose = await page.evaluate(() => gifFrames.count);
-  await page.waitForTimeout(500);
-
-  expect(await page.evaluate(() => gifFrames.count)).toBe(framesAtClose);
-  expect(downloads).toEqual([]);
-});
-
-test("ends the download of a page picture when the tool closes", async () => {
-  const { page, downloads } = await openTool();
-  const ended = new Promise<void>((closed) => {
-    holdPicture = (response) => {
-      response.on("close", closed);
-      void page.evaluate(() => closeTool());
-    };
+test("downloads the file without a picture that does not arrive", async () => {
+  const { page } = await openTool({ controlClock: true });
+  let ended = false;
+  const held = new Promise<void>((resolve) => {
+    holdPictures((response) => {
+      response.on("close", () => (ended = true));
+      resolve();
+    });
   });
-  onTestFinished(() => {
-    holdPicture = undefined;
+  const download = page.waitForEvent("download");
+  await startExport(page, "PNG");
+  await held;
+
+  await page.clock.fastForward(30_000);
+
+  await download;
+  await expect.poll(() => ended).toBe(true);
+});
+
+test("shows a lost picture while another one is on its way", async () => {
+  const { page } = await openTool();
+  const held: ServerResponse[] = [];
+  holdPictures((response) => {
+    if (held.push(response) > 1) response.destroy();
   });
 
   await startExport(page, "PNG");
 
-  await ended;
-  expect(downloads).toEqual([]);
+  await page.getByRole("alert").waitFor();
+  await expect.poll(() => held[0].destroyed).toBe(true);
+});
+
+test("releases the recorder when a frame cannot be drawn", async () => {
+  const { page } = await openTool();
+  await startExport(page, "WebM");
+  await page.waitForFunction(() => recorders[0]?.state === "recording");
+
+  await page.evaluate(() => {
+    CanvasRenderingContext2D.prototype.drawImage = () => {
+      throw new Error("The canvas is lost.");
+    };
+  });
+
+  await page.getByRole("alert").getByText("The canvas is lost.").waitFor();
+  expect(await recorderStates(page)).toEqual([["inactive", "ended"]]);
 });
 
 test("shows the message of a recorder that does not start", async () => {

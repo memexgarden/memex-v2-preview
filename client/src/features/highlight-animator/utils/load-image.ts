@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 
-/** Loads a picture. A stop ends the load. */
 export function loadImage({
   src,
   errorMessage,
@@ -14,10 +13,5 @@ export function loadImage({
     image.onload = () => resume(Effect.succeed(image));
     image.onerror = () => resume(Effect.fail(new Error(errorMessage)));
     image.src = src;
-    return Effect.sync(() => {
-      image.onload = null;
-      image.onerror = null;
-      image.removeAttribute("src");
-    });
   });
 }
