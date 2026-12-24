@@ -564,7 +564,7 @@ export class SharingStorage {
   getSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<SharedResourceVisitRow | null> {
+  }): Effect.Effect<SharedResourceVisitRow | null, unknown> {
     return visits.getSharedResourceVisit(this.deps.db, params);
   }
 
@@ -572,7 +572,9 @@ export class SharingStorage {
     userId: string;
     sharedResourceId: string;
   }): Promise<void> {
-    return visits.recordSharedResourceVisit(this.deps.db, params);
+    return runBoundaryEffect(
+      visits.recordSharedResourceVisit(this.deps.db, params),
+    );
   }
 
   listSharedResourceVisitsForUser(

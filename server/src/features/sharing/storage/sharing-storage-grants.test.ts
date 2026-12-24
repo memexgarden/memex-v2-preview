@@ -44,7 +44,12 @@ describe("visits", () => {
   test("creates the first visit and counts a later one", async () => {
     expect(
       await run(
-        [null, null, { id: "visit-1", view_count: 4 }, null],
+        [
+          null,
+          [{ id: "visit-1" }],
+          { id: "visit-1", view_count: 4 },
+          [{ id: "visit-1" }],
+        ],
         async (storage) => {
           await storage.recordSharedResourceVisit(visit);
           await storage.recordSharedResourceVisit(visit);
@@ -54,9 +59,9 @@ describe("visits", () => {
       {
         "requests": [
           "GET shared_resource_visits?select=*&user_id=eq.guest&shared_resource_id=eq.resource-1",
-          "POST shared_resource_visits | {"user_id":"guest","shared_resource_id":"resource-1","view_count":1}",
+          "POST shared_resource_visits?on_conflict=user_id,shared_resource_id&select=id | {"user_id":"guest","shared_resource_id":"resource-1","view_count":1} | resolution=ignore-duplicates, return=representation",
           "GET shared_resource_visits?select=*&user_id=eq.guest&shared_resource_id=eq.resource-1",
-          "PATCH shared_resource_visits?id=eq.visit-1 | {"last_viewed_at":"2026-03-01T00:00:00.000Z","view_count":5}",
+          "PATCH shared_resource_visits?id=eq.visit-1&view_count=eq.4&select=id | {"last_viewed_at":"2026-03-01T00:00:00.000Z","view_count":5} | return=representation",
         ],
         "result": undefined,
       }

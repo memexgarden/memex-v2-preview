@@ -177,7 +177,7 @@ export interface SharingStorageInterface {
   getSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<SharedResourceVisitRow | null>;
+  }): Effect.Effect<SharedResourceVisitRow | null, unknown>;
   recordSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
