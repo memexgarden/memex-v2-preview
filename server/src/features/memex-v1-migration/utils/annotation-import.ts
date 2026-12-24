@@ -443,14 +443,18 @@ function readImage(
   image: MemexV1AnnotationImage,
   deps: FunctionHandlerDeps,
 ): Effect.Effect<ImageAsset, unknown> {
-  return attempt(async () => {
-    const asset = image.sourceUrl
-      ? await deps.services.images.fetchRemoteImageAsset(image.sourceUrl)
-      : await context.source.readAnnotationImage(image.sourceId);
-    return asset.contentType === "image/svg+xml"
-      ? convertSvgAnnotationImageToWebp(asset)
-      : asset;
-  });
+  const { sourceUrl } = image;
+  return attempt((): Promise<ImageAsset> =>
+    sourceUrl
+      ? deps.services.images.fetchRemoteImageAsset(sourceUrl)
+      : context.source.readAnnotationImage(image.sourceId),
+  ).pipe(
+    Effect.flatMap((asset) =>
+      asset.contentType === "image/svg+xml"
+        ? attempt(() => convertSvgAnnotationImageToWebp(asset))
+        : Effect.succeed(asset),
+    ),
+  );
 }
 
 /** Removes the references that an earlier save of the annotation left. */
