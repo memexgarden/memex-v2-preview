@@ -356,6 +356,40 @@ it("does not store a waiting tag for the next account", async () => {
   expect(app.paths).toEqual([]);
 });
 
+const image = { imageId: "image-1", base64String: "aW1hZ2U=" };
+
+it("removes an image whose upload fails during a close", async () => {
+  const app = await setup();
+  const requests = app.hold("upload-image");
+  const upload = app.globalLogic.uploadImage(image);
+  const { reply } = await requests.next();
+  expect(app.globalLogic.state.contentEntities).toHaveProperty(image.imageId);
+
+  await app.close();
+  reply.reject(new Error("Server unavailable"));
+  await expect(upload).rejects.toThrow("Server unavailable");
+  await app.open();
+
+  expect(app.globalLogic.state.contentEntities).not.toHaveProperty(
+    image.imageId,
+  );
+  await expect.poll(app.reports).toContain("upload-image");
+});
+
+it("shows no failed image upload to the next account", async () => {
+  const app = await setup();
+  const requests = app.hold("upload-image");
+  const upload = app.globalLogic.uploadImage(image);
+  const { reply } = await requests.next();
+
+  await app.signInSecondUser();
+  reply.reject(new Error("Server unavailable"));
+  await expect(upload).rejects.toThrow("Server unavailable");
+
+  await expect.poll(app.reports).toContain("upload-image");
+  expect(app.messages).toEqual([]);
+});
+
 it("stores a tag that was chosen before the user finished loading", async () => {
   const app = await setupFeedSave({ signedOut: true });
   app.globalLogic.acceptAuthenticatedUser(app.firstUser);
