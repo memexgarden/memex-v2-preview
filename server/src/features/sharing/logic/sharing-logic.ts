@@ -306,17 +306,24 @@ export class SharingLogic extends Logic<
     return { success: true };
   }
 
-  async ensureSharedLibraryEntryLink(
+  ensureSharedLibraryEntryLink(
     input: EnsureSharedLibraryEntryLinkInput,
-  ): Promise<EnsureSharedLibraryEntryLinkOutput> {
-    return ensureSharedLibraryEntryLink({
-      input,
-      userId: this.requireUserId(),
-      sharing: this.deps.storage.sharing,
-      crypto: this.deps.services.crypto,
-      saveContentEntity: (entity) =>
-        this.deps.sharingRuntimeWorkflow.saveContentEntity(entity, this.deps),
-    });
+  ): Effect.Effect<EnsureSharedLibraryEntryLinkOutput, unknown> {
+    return this.currentUserId().pipe(
+      Effect.flatMap((userId) =>
+        ensureSharedLibraryEntryLink({
+          input,
+          userId,
+          sharing: this.deps.storage.sharing,
+          crypto: this.deps.services.crypto,
+          saveContentEntity: (entity) =>
+            this.deps.sharingRuntimeWorkflow.saveContentEntity(
+              entity,
+              this.deps,
+            ),
+        }),
+      ),
+    );
   }
 
   sendSharedResourceInvites(

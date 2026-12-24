@@ -85,7 +85,7 @@ export interface SharingLogicInterface {
   ): Promise<UpdateVisitedSharedSearchLinkAliasOutput>;
   ensureSharedLibraryEntryLink(
     input: EnsureSharedLibraryEntryLinkInput,
-  ): Promise<EnsureSharedLibraryEntryLinkOutput>;
+  ): Effect.Effect<EnsureSharedLibraryEntryLinkOutput, unknown>;
   executeSharedSearch(
     input: ExecuteSharedSearchInput,
   ): Effect.Effect<ExecuteSharedSearchOutput, unknown>;

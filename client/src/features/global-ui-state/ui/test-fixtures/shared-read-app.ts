@@ -181,6 +181,10 @@ async function setupSharedBackground(options?: {
       created_at: session.user.created_at,
       isAnonymous: false,
     });
+    override getCurrentUserWithAccessToken = async () => ({
+      ...(await this.getCurrentUser()),
+      accessToken: session.access_token,
+    });
     override onAuthStateChanged: AuthService["onAuthStateChanged"] = (
       listener,
     ) => {

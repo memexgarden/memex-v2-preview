@@ -21,6 +21,7 @@ import {
 export type QueryStep = (
   query: string,
   send: () => Promise<Response>,
+  request: Request,
 ) => Promise<Response>;
 
 function createSteppedDatabase(
@@ -32,9 +33,13 @@ function createSteppedDatabase(
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: (input, init) => {
-        const { method, url } = new Request(input, init);
-        const table = new URL(url).pathname.split("/").at(-1);
-        return step(`${method} ${table}`, () => gateway(input, init));
+        const request = new Request(input, init);
+        const table = new URL(request.url).pathname.split("/").at(-1);
+        return step(
+          `${request.method} ${table}`,
+          () => gateway(input, init),
+          request,
+        );
       },
     },
   });

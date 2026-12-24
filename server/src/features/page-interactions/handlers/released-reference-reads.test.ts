@@ -7,7 +7,7 @@ import { createCaller } from "../../core/tests/leaving-caller";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { SharingStorage } from "../../sharing/storage/sharing-storage";
-import { resolvePublicSharedAccessContext } from "../../sharing/utils/sharing-utils";
+import { createSharingAccessWorkflow } from "../../sharing/utils/access";
 import {
   getContentReferencesOptions,
   GetContentReferencesLogic,
@@ -99,7 +99,7 @@ async function createSharedPage() {
             user: new UsersStorage({ storage: db }),
           } as never,
           services: { crypto: tokenCrypto },
-          sharingAccessWorkflow: { resolvePublicSharedAccessContext },
+          sharingAccessWorkflow: createSharingAccessWorkflow(),
         });
         return {
           pageInteractionsRuntimeWorkflow: {
