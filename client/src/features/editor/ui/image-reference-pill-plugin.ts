@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ImageUrlRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
@@ -170,6 +171,6 @@ export class ImageReferencePillPlugin extends LogicPlugin<
     }
   };
 
-  runScreenshotRetry = (action: () => Promise<void>) =>
+  runScreenshotRetry = (action: () => Effect.Effect<void, unknown>) =>
     this.executeTask("retryScreenshot", action);
 }

@@ -122,6 +122,26 @@ test("check after a merge of main runs again only the jobs that the branch's own
   assert.equal(readFileSync(x.calls, "utf8"), all);
 });
 
+test("check does not run a job for a change that only main got after the base of the branch", (t) => {
+  const x = setup(t);
+  x.git(x.root, "push", "origin", "HEAD:refs/heads/main");
+  x.git(x.root, "fetch", "origin", "main");
+  x.commit(
+    x.root,
+    "client/src/features/demo/page.tsx",
+    "export const x = 1;\n",
+  );
+  x.git(x.upstream, "pull", "origin", "main");
+  x.commit(x.upstream, "server/src/other.ts", "export const o = 1;\n");
+  x.git(x.upstream, "push", "origin", "main");
+  x.git(x.root, "fetch", "origin", "main");
+  assert.equal(x.run("check").status, 0);
+  assert.equal(
+    readFileSync(x.calls, "utf8"),
+    "run ci:checks:fast\nrun test:browser --forbid-only\n",
+  );
+});
+
 test("check without a merge runs a job again when the branch reverts its own file", (t) => {
   const x = setup(t);
   x.git(x.root, "push", "origin", "HEAD:refs/heads/main");
