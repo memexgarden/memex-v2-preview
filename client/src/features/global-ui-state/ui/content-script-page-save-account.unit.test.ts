@@ -1,3 +1,4 @@
+import { ReadOnlyDemoAccountError } from "@app/common/features/demo-mode/types";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createOutbox } from "@/features/page-interactions/logic/test-save-outbox";
 import { setupSharedContentScriptApp } from "./test-fixtures/shared-read-app";
@@ -154,5 +155,18 @@ it("keeps a save that fails after an account change for its own account", async 
   expect(queue[0]?.payload).not.toHaveProperty("expectedUserId");
   expect(app.capturedErrors).toMatchObject([
     { error: { message: "Server is down" } },
+  ]);
+});
+
+it("queues a save that the server refuses for a demo account", async () => {
+  const app = await setup(PAGE_URL);
+  app.onAnswer(async () => {
+    throw new ReadOnlyDemoAccountError();
+  });
+
+  await app.logic.saveCurrentPage();
+
+  expect(await app.readQueue()).toMatchObject([
+    { userId: app.first.user.id, payload: { data: { url: PAGE_URL } } },
   ]);
 });
