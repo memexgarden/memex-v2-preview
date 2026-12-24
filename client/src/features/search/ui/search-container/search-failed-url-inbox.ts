@@ -194,21 +194,25 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
         );
       }).pipe(
         Effect.tapError((error) =>
-          Effect.gen(function* () {
-            ctx.deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "failed-url-inbox-retry",
-                errorClass: "yellow",
-              },
-            });
-            if (
-              !signal.aborted &&
-              ctx.deps.globalLogic.state.user?.id === userId
-            )
-              yield* request(loadFailedUrlInboxEntries);
-          }),
+          Effect.uninterruptible(
+            Effect.gen(function* () {
+              yield* Effect.promise(async () =>
+                ctx.deps.bgModules.errorHandling.events.emitDetached({
+                  type: "captureError",
+                  error,
+                  options: {
+                    context: "failed-url-inbox-retry",
+                    errorClass: "yellow",
+                  },
+                }),
+              );
+              if (
+                !signal.aborted &&
+                ctx.deps.globalLogic.state.user?.id === userId
+              )
+                yield* request(loadFailedUrlInboxEntries);
+            }),
+          ),
         ),
         Effect.uninterruptible,
       ),

@@ -137,13 +137,14 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     }
     this.contentScriptParts.pageLoad.startPageRequests();
     this.setupContentChangesVisibilityListeners();
+    const signal = this.signal;
     await this.executeTask("refresh", () =>
       Effect.gen({ self: this }, function* () {
         yield* Effect.tryPromise({
           try: () => this.refreshGlobalState(),
           catch: (error) => error,
         });
-        if (this.signal.aborted || this.initialPageInfoLoadSkipped) return;
+        if (signal.aborted || this.initialPageInfoLoadSkipped) return;
         this.contentScriptParts.pageLoad.setupURLChangeListener();
         this.setupSaveCurrentPageListener();
         const page = this.contentScriptParts.pageLoad.beginPageLoad();
@@ -155,6 +156,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
+            if (signal.aborted) return;
             this.contentScriptParts.pageLoad.updatePageReadyForStorageOps(
               false,
               {

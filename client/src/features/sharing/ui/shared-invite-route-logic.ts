@@ -276,83 +276,106 @@ export class SharedInviteRouteLogic extends Logic<
       return;
     }
 
+    // Each step keeps the inputs of its own request.
+    const inputs = this.currentInputs;
     void runTask({
       name: "resolveInvite",
       deps: this.deps,
       signal: request,
       task: () =>
         Effect.gen({ self: this }, function* () {
-          const authUser = yield* cacheRead(() =>
-            this.deps.auth.getCurrentAuthUser(),
+          const authUser = yield* this.reportFailure(
+            cacheRead(() => this.deps.auth.getCurrentAuthUser()),
           );
           const path = yield* authUser
-            ? this.resolveForAuthenticatedUser()
-            : this.resolveForAnonymousUser();
+            ? this.resolveForAuthenticatedUser(inputs)
+            : this.resolveForAnonymousUser(inputs);
           if (request.aborted) return;
           this.currentInputs.navigate(path, { replace: true });
         }),
     }).then((outcome) => {
       if (request.aborted) return;
       if (outcome.kind !== "error" && outcome.kind !== "defect") return;
-      const classified = classifySharedInviteError(outcome.error);
-      if (!classified.isExpectedClientError) {
-        this.deps.errorHandling.events.emitDetached({
-          type: "captureError",
-          error: outcome.error,
-          options: {
-            context: "Shared invite resolution failed",
-            errorClass: "yellow",
-          },
-        });
-      }
-      this.setState({ errorMessage: classified.message });
+      // Each step reports its own failure, but not a value that code throws.
+      if (outcome.kind === "defect") this.captureInviteError(outcome.error);
+      this.setState({
+        errorMessage: classifySharedInviteError(outcome.error).message,
+      });
     });
   }
 
-  private resolveForAnonymousUser(): Effect.Effect<string, unknown> {
-    const { key, pathname, searchString, buildAuthRedirectPath } =
-      this.currentInputs;
+  private captureInviteError(error: unknown): void {
+    if (classifySharedInviteError(error).isExpectedClientError) return;
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "Shared invite resolution failed",
+        errorClass: "yellow",
+      },
+    });
+  }
+
+  private reportFailure<A>(
+    step: Effect.Effect<A, unknown>,
+  ): Effect.Effect<A, unknown> {
+    return step.pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => this.captureInviteError(error)),
+      ),
+    );
+  }
+
+  /** A claim is a write, so a closed page or a new key stops neither it nor its failure report. */
+  private submitClaim<A>(claim: () => Promise<A>): Effect.Effect<A, unknown> {
+    return Effect.uninterruptible(
+      this.reportFailure(
+        Effect.tryPromise({ try: claim, catch: (error) => error }),
+      ),
+    );
+  }
+
+  private resolveForAnonymousUser({
+    key,
+    pathname,
+    searchString,
+    buildAuthRedirectPath,
+  }: SharedInviteRouteLogicProps): Effect.Effect<string, unknown> {
     if (SHARED_RESOURCE_INVITE_ID_PATTERN.test(key)) {
       return Effect.sync(() =>
         buildAuthRedirectPath({ pathname, search: searchString }),
       );
     }
-    // The claim is a write, so a closed page or a new key does not stop it.
-    return Effect.uninterruptible(
-      Effect.tryPromise({
-        try: () => this.deps.auth.ensureAnonymousUserForSharedInvite({ key }),
-        catch: (error) => error,
-      }),
+    return this.submitClaim(() =>
+      this.deps.auth.ensureAnonymousUserForSharedInvite({ key }),
     ).pipe(
       Effect.map((claimed) =>
         buildResolvedSharedInvitePath({
           resolved: claimed.sharedInvite,
-          search: this.currentInputs.searchString,
+          search: searchString,
         }),
       ),
     );
   }
 
-  private resolveForAuthenticatedUser(): Effect.Effect<string, unknown> {
-    const { key, search } = this.currentInputs;
+  private resolveForAuthenticatedUser({
+    key,
+    search,
+    searchString,
+  }: SharedInviteRouteLogicProps): Effect.Effect<string, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const resolved = yield* cacheRead(() =>
-        search.resolveSharedInvite({ key }),
+      const resolved = yield* this.reportFailure(
+        cacheRead(() => search.resolveSharedInvite({ key })),
       );
       if (resolved.kind === "public_resource") {
         return buildResolvedSharedInvitePath({
           resolved,
-          search: this.currentInputs.searchString,
+          search: searchString,
         });
       }
 
-      // The claim is a write, so a closed page or a new key does not stop it.
-      const claimed = yield* Effect.uninterruptible(
-        Effect.tryPromise({
-          try: () =>
-            search.claimSharedResourceInvite({ inviteId: resolved.inviteId }),
-          catch: (error) => error,
-        }),
+      const claimed = yield* this.submitClaim(() =>
+        search.claimSharedResourceInvite({ inviteId: resolved.inviteId }),
       );
       const claimedResource = yield* cacheRead(() =>
         search.getSharedResource({
@@ -364,12 +387,10 @@ export class SharedInviteRouteLogic extends Logic<
         return buildResolvedSharedInvitePath({
           resolved,
           claimedSharedResourceId: claimed.sharedResourceId,
-          search: this.currentInputs.searchString,
+          search: searchString,
         });
       }
-      const claimedSearchParams = new URLSearchParams(
-        this.currentInputs.searchString,
-      );
+      const claimedSearchParams = new URLSearchParams(searchString);
       claimedSearchParams.delete("key");
       return buildSharedResourceOpenPath({
         resource: claimedResource,

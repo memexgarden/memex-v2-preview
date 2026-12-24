@@ -209,7 +209,9 @@ gh label create agent-review-accepted --repo $R --color 0e8a16 \
 Require "Agent review" on `main` to block merges on failure. This example
 includes the other checks. Edit existing rulesets in GitHub. For a new one,
 restrict results to GitHub Actions (15368). Private repositories on GitHub Free
-cannot require checks.
+cannot require checks. Do not require an up-to-date branch. Each merge of `main`
+needs a new review and new checks. Where GitHub offers it, turn on the
+[merge queue](ci.md#merge-queue) after this.
 
 ```sh
 gh api --method POST repos/$R/rulesets --input - <<'EOF'
@@ -237,7 +239,7 @@ gh api --method POST repos/$R/rulesets --input - <<'EOF'
     {
       "type": "required_status_checks",
       "parameters": {
-        "strict_required_status_checks_policy": true,
+        "strict_required_status_checks_policy": false,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           { "context": "PR intent", "integration_id": 15368 },
