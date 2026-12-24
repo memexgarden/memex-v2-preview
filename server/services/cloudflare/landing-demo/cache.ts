@@ -171,12 +171,21 @@ export async function cachedInitialSearch(
     .get("authorization")
     ?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token || !isInitialBrowse(input)) return forward();
-  const cache = await caches.open("landing-demo");
-  const proof = await cacheKey(url, release, "session:" + token);
-  if (!(await cache.match(proof))) return forward();
-
+  let cache: Cache;
+  let hit: Response | undefined;
+  let isKnownSession = false;
   const key = await cacheKey(url, release, "browse:" + body);
-  const hit = await cache.match(key);
+  try {
+    cache = await caches.open("landing-demo");
+    const proof = await cacheKey(url, release, "session:" + token);
+    isKnownSession = Boolean(await cache.match(proof));
+    if (isKnownSession) hit = await cache.match(key);
+  } catch (error) {
+    // The cache only saves time. The backend has the same results.
+    console.error("Landing demo cache is unavailable", error);
+    return forward();
+  }
+  if (!isKnownSession) return forward();
   if (hit) {
     return new Response(hit.body, {
       headers: {
