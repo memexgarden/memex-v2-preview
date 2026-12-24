@@ -182,14 +182,16 @@ export class AuthPageLogic extends Logic<
         runtimeConfig.oauthMode === "mobile-bridge"
           ? {
               requestOAuth: (providerId) =>
-                requestMobileOAuth({
-                  providerId,
-                  returnUrl: mobileOAuthCallbackUrl,
-                  auth: this.deps.bgModules.auth,
-                  nativeAuthBridge: this.deps.services.nativeAuthBridge,
-                  pendingRequest: this.pendingMobileOAuthRequest,
-                  getSignal: () => this.signal,
-                }),
+                Effect.runPromise(
+                  requestMobileOAuth({
+                    providerId,
+                    returnUrl: mobileOAuthCallbackUrl,
+                    auth: this.deps.bgModules.auth,
+                    nativeAuthBridge: this.deps.services.nativeAuthBridge,
+                    pendingRequest: this.pendingMobileOAuthRequest,
+                    getSignal: () => this.signal,
+                  }),
+                ),
             }
           : undefined,
       preflight: runtimeConfig.shouldEnableExtensionPreflight
