@@ -808,6 +808,24 @@
             "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
           ]
         },
+        "reorder-ribbon-actions": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/reorder-ribbon-actions.e2e.ts"
+          ]
+        },
+        "auto-update-permission-and-auto-mode": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/auto-update.e2e.ts"
+          ]
+        },
+        "open-highlight-of-another-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/open-highlight-from-library.e2e.ts"
+          ]
+        },
         "save-page-from-ribbon": {
           "status": "covered",
           "scenarios": [
@@ -911,7 +929,8 @@
         "auto-highlighter": {
           "status": "covered",
           "scenarios": [
-            "testing/e2e/scenarios/extension/signed-in/auto-highlighter.e2e.ts"
+            "testing/e2e/scenarios/extension/signed-in/auto-highlighter.e2e.ts",
+            "testing/e2e/scenarios/extension/signed-in/auto-highlighter-color.e2e.ts"
           ]
         },
         "ask-ai-page-summary": {
