@@ -277,16 +277,15 @@ scenario that only needs a saved page uses `saveCapturedPagesFromTwoDomains`,
 which sends a recorded copy of the page and needs no key. Saving a page by its
 URL, AI search, summaries and chat stay in the full suite.
 
-The full black box suite is in `black-box-suite.yml`, which the template owns.
-`black-box-schedule.yml` runs it on a schedule and on request, not for each
-pull request.
+The full suite runs each day on `main`: [the daily black box
+suite](e2e-testing.md#the-daily-black-box-suite).
 
 Three template workflows post to Slack through incoming webhooks. Each one
 logs a line and sends nothing when its secret is not set:
 
 - `main-ci-alert.yml` runs after each CI run, and posts when CI fails on a push
   to the default branch. Secret: `MAIN_CI_WEBHOOK_URL`.
-- The report job of `black-box-suite.yml` posts a summary of each scheduled
+- The report job of `black-box-schedule.yml` posts a summary of each scheduled
   full run on `main`. Secret: `BLACK_BOX_WEBHOOK_URL`.
 - `repo-activity.yml` posts repository activity. Secret:
   `SLACK_REPO_ACTIVITY_WEBHOOK_URL`.

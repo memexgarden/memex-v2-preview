@@ -34,9 +34,18 @@ export async function connectSecondServer({
           };
         }
       ).chrome;
+      // The background worker answers these commands only once it has started.
+      const type = "MEMEX_BACKEND_PROFILE_COMMAND";
+      const deadline = Date.now() + 20_000;
+      while (!(await runtime.sendMessage({ type, action: "list" }))) {
+        if (Date.now() > deadline) {
+          throw new Error("The extension's worker did not answer in 20 s");
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
       return JSON.stringify(
         await runtime.sendMessage({
-          type: "MEMEX_BACKEND_PROFILE_COMMAND",
+          type,
           action: "add",
           origin,
         }),

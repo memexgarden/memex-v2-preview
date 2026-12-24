@@ -10,11 +10,11 @@ import {
 } from "../../fixtures.ts";
 import { AddContentPageObject } from "../../page-objects/add-content-page-object.ts";
 
-// Real public-domain files from Wikimedia Commons, with source and SHA-256 in
-// .cache/e2e-round/files/README.md. The JPEG case is in upload-files.e2e.ts.
+// Real public-domain files from Wikimedia Commons, with sources in
+// testing/e2e/files/README.md. The JPEG case is in upload-files.e2e.ts.
 const IMAGES = [
   { file: "sun-in-x-ray.png", mime: "image/png" },
-  { file: "bole-srb.webp", mime: "image/webp" },
+  { file: "sun-in-x-ray.webp", mime: "image/webp" },
   { file: "map-of-nasa-railroad.gif", mime: "image/gif" },
   { file: "kristall-diagram.svg", mime: "image/svg+xml" },
 ] as const;

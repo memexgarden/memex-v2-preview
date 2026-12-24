@@ -1,7 +1,7 @@
 /* oxlint-disable no-console */
 // An isolated local backend (a namespace of testing/e2e/scripts/
-// backend-namespace.mjs) for one CI job or one local ship step. It starts with
-// no provider key and an empty database, and is deleted afterwards.
+// backend-namespace.mjs) for one CI job or one local ship step. By default it
+// starts with no provider key and an empty database. It is deleted afterwards.
 import { spawn } from "node:child_process";
 import {
   existsSync,
@@ -78,8 +78,12 @@ function printLogs() {
   }
 }
 
-/** Builds what changed, starts the backend, runs `use`, and deletes it. */
-export async function withStack(use) {
+/**
+ * Builds what changed, starts the backend, runs `use`, and deletes it. With
+ * `providerKeys`, the lines of its provider-keys.env, it also gets the seeded
+ * accounts and the optional programs, as in a full local run.
+ */
+export async function withStack(use, { providerKeys } = {}) {
   takeLock();
   // Ctrl-C also reaches the running child, so the cleanup below still runs.
   const keepAlive = () => {};
@@ -93,18 +97,23 @@ export async function withStack(use) {
     await namespaceTool("build");
     // What an interrupted run left behind.
     if (existsSync(home)) await namespaceTool("destroy", namespace);
+    if (providerKeys !== undefined) {
+      mkdirSync(home, { recursive: true, mode: 0o700 });
+      writeFileSync(path.join(home, "provider-keys.env"), providerKeys, {
+        mode: 0o600,
+      });
+    }
     await namespaceTool(
       "up",
       namespace,
       "--port-offset",
       portOffset,
-      "--no-seed",
-      "--no-optional",
+      ...(providerKeys === undefined ? ["--no-seed", "--no-optional"] : []),
     );
     const { baseUrl } = JSON.parse(
       readFileSync(path.join(home, "namespace.json"), "utf8"),
     );
-    await use({ namespace, home, baseUrl });
+    await use({ namespace, home, baseUrl, portOffset });
   } catch (error) {
     // The cleanup deletes the logs, and nobody can look at a CI runner.
     if (process.env.CI) printLogs();
