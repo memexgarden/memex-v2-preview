@@ -73,7 +73,7 @@ export interface SharingStorageInterface {
   getSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<SharedResourceGrantRow | null>;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
   createSharedResourceGrantIfAbsent(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -87,12 +87,12 @@ export interface SharingStorageInterface {
   promoteActiveSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   createSharedResourceGrantIfMissing(params: {
     sharedResourceId: string;
     granteeUserId: string;
     role: TablesInsert<"shared_resource_grants">["role"];
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   acceptSharedResourceInvite(params: {
     inviteId: string;
     acceptedByUserId: string;

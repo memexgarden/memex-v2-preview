@@ -184,12 +184,16 @@ describe("grants", () => {
             ...grant,
             role: "viewer",
           }),
-          await storage.createSharedResourceGrantIfMissing({
-            ...grant,
-            role: "viewer",
-          }),
+          await runBoundaryEffect(
+            storage.createSharedResourceGrantIfMissing({
+              ...grant,
+              role: "viewer",
+            }),
+          ),
           await storage.createSharedResourceGrant({ ...grant, role: "viewer" }),
-          await storage.promoteActiveSharedResourceGrant(grant),
+          await runBoundaryEffect(
+            storage.promoteActiveSharedResourceGrant(grant),
+          ),
           await runBoundaryEffect(
             storage.revokeOwnedSharedResourceGrant({
               ...grant,
@@ -236,7 +240,7 @@ describe("grants", () => {
     expect(
       await run([viewer, null], async (storage) => [
         await runBoundaryEffect(storage.getActiveGrant(grant)),
-        await storage.getSharedResourceGrant(grant),
+        await runBoundaryEffect(storage.getSharedResourceGrant(grant)),
       ]),
     ).toMatchInlineSnapshot(`
       {

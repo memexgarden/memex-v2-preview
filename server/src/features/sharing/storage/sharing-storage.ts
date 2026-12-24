@@ -244,22 +244,19 @@ export class SharingStorage {
     return content.getContentEntityExternalId(this.deps.db, contentId);
   }
 
-  async getSharedResourceGrant(params: {
+  getSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<SharedResourceGrantRow | null> {
-    const { data, error } = await this.deps.db
-      .from("shared_resource_grants")
-      .select("*")
-      .eq("shared_resource_id", params.sharedResourceId)
-      .eq("grantee_user_id", params.granteeUserId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("shared_resource_grants")
+        .select("*")
+        .eq("shared_resource_id", params.sharedResourceId)
+        .eq("grantee_user_id", params.granteeUserId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
   async createSharedResourceGrantIfAbsent(params: {
@@ -306,43 +303,39 @@ export class SharingStorage {
     return data;
   }
 
-  async promoteActiveSharedResourceGrant(params: {
+  promoteActiveSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<void> {
-    const { error } = await this.deps.db
-      .from("shared_resource_grants")
-      .update({ role: "writer" })
-      .eq("shared_resource_id", params.sharedResourceId)
-      .eq("grantee_user_id", params.granteeUserId)
-      .eq("role", "viewer")
-      .is("revoked_at", null);
-
-    if (error) {
-      throw error;
-    }
+  }): Effect.Effect<void, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("shared_resource_grants")
+        .update({ role: "writer" })
+        .eq("shared_resource_id", params.sharedResourceId)
+        .eq("grantee_user_id", params.granteeUserId)
+        .eq("role", "viewer")
+        .is("revoked_at", null),
+    ).pipe(Effect.asVoid);
   }
 
-  async createSharedResourceGrantIfMissing(params: {
+  createSharedResourceGrantIfMissing(params: {
     sharedResourceId: string;
     granteeUserId: string;
     role: TablesInsert<"shared_resource_grants">["role"];
-  }): Promise<void> {
-    const { error } = await this.deps.db.from("shared_resource_grants").upsert(
-      {
-        shared_resource_id: params.sharedResourceId,
-        grantee_user_id: params.granteeUserId,
-        role: params.role,
-      },
-      {
-        onConflict: "shared_resource_id,grantee_user_id",
-        ignoreDuplicates: true,
-      },
-    );
-
-    if (error) {
-      throw error;
-    }
+  }): Effect.Effect<void, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db.from("shared_resource_grants").upsert(
+        {
+          shared_resource_id: params.sharedResourceId,
+          grantee_user_id: params.granteeUserId,
+          role: params.role,
+        },
+        {
+          onConflict: "shared_resource_id,grantee_user_id",
+          ignoreDuplicates: true,
+        },
+      ),
+    ).pipe(Effect.asVoid);
   }
 
   /** False when the invite is revoked or belongs to another account. */

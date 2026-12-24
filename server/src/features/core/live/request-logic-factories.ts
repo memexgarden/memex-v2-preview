@@ -1,4 +1,5 @@
 import type { FunctionHandlerDeps } from "../handlers/types";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 
 // Each factory loads its Logic on the first request that needs it, because the
 // functions process and the workers load the whole workflow catalog at start.
@@ -41,7 +42,11 @@ export function createAuthRequestLogic(): FunctionHandlerDeps["authWorkflow"] {
         import("~/features/auth/logic/auth-logic"),
         import("~/features/sharing/utils/sharing-utils"),
       ]);
-      return new AuthLogic({ requestDeps: deps, resolvePublicSharedInvite });
+      return new AuthLogic({
+        requestDeps: deps,
+        resolvePublicSharedInvite: (params) =>
+          runBoundaryEffect(resolvePublicSharedInvite(params)),
+      });
     },
   };
 }

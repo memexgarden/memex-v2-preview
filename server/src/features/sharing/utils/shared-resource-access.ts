@@ -59,14 +59,10 @@ function authorizeSharedResourceAccess(params: {
     }
   });
 
-  // A grant that has started finishes and reports its failure.
-  const createMissingGrant = Effect.uninterruptible(
-    Effect.tryPromise({
-      try: () =>
-        createMissingPublicSharedGrantForRequester({ deps, sharedResource }),
-      catch: (error) => error,
-    }),
-  );
+  const createMissingGrant = createMissingPublicSharedGrantForRequester({
+    deps,
+    sharedResource,
+  });
 
   return Effect.gen(function* () {
     if (sharedResource.access_mode === "granted") {

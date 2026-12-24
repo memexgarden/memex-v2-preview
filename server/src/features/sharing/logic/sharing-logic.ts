@@ -372,8 +372,11 @@ export class SharingLogic extends Logic<
   ): Effect.Effect<ExecuteSharedSearchOutput, unknown> {
     // The search reads the request signal itself. A public link can first store
     // a grant, so wait for the search to stop and pass on a failed grant.
-    return this.write(() =>
-      this.deps.searchWorkflow.searchContentApi(input, deps),
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => this.deps.searchWorkflow.searchContentApi(input, deps),
+        catch: (error) => error,
+      }),
     ).pipe(
       Effect.flatMap((output) =>
         isSearchContentOutput(output)
@@ -568,13 +571,11 @@ export class SharingLogic extends Logic<
         );
       }
 
-      const publicResource = yield* this.write(() =>
-        resolvePublicSharedInvite({
-          publicToken: key,
-          deps: this.deps,
-          createGrantForRequester: true,
-        }),
-      );
+      const publicResource = yield* resolvePublicSharedInvite({
+        publicToken: key,
+        deps: this.deps,
+        createGrantForRequester: true,
+      });
       if (publicResource) {
         return publicResource;
       }
@@ -609,13 +610,6 @@ export class SharingLogic extends Logic<
       deps: this.deps,
       pageInteractions: this.deps.storage.pageInteractions,
     });
-  }
-
-  /** A write that has started finishes and reports its failure. */
-  private write<T>(run: () => Promise<T>): Effect.Effect<T, unknown> {
-    return Effect.uninterruptible(
-      Effect.tryPromise({ try: run, catch: (error) => error }),
-    );
   }
 
   private currentUserId() {
