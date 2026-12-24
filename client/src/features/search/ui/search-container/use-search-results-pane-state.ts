@@ -8,6 +8,10 @@ import { getSearchResultCacheRelevance } from "./search-result-scoped-cache";
 import type { SearchResultsListItem } from "./search-result-types";
 import type { SearchResultsPaneProps } from "./search-results-pane-props";
 import { SearchResultsPaneViewLogic } from "./search-results-pane-view-logic";
+import {
+  hidesAnnotationResults,
+  isAnnotationResult,
+} from "./search-results-hidden-items";
 import { isSearchResultsPromoItem } from "./search-results-promos";
 import { useSearchSelectionValue } from "./selection-controller";
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -51,22 +55,19 @@ export const useSearchResultsPaneState = ({
     selectionController,
     (selection) => selection.selectedContentIds.length > 0,
   );
-  const shouldHideAnnotationsFromDashboardList =
-    displayContext === "dashboard" && resultsViewMode === "list";
-  const visibleListResults = shouldHideAnnotationsFromDashboardList
-    ? allResults
-        .map((item, originalIndex) => ({
-          item,
-          originalIndex,
-        }))
-        .filter(
-          ({ item }) =>
-            isSearchResultsPromoItem(item) || item.type !== "annotation",
-        )
-    : allResults.map((item, originalIndex) => ({
-        item,
-        originalIndex,
-      }));
+  const shouldHideAnnotationsFromDashboardList = hidesAnnotationResults({
+    displayContext,
+    resultsViewMode,
+  });
+  const visibleListResults = allResults
+    .map((item, originalIndex) => ({
+      item,
+      originalIndex,
+    }))
+    .filter(
+      ({ item }) =>
+        !shouldHideAnnotationsFromDashboardList || !isAnnotationResult(item),
+    );
   const navigableVisibleResultIds = (
     resultsViewMode === "list"
       ? visibleListResults.map(({ item }) => item)
