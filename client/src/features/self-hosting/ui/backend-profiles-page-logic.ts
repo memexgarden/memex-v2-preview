@@ -11,6 +11,7 @@ import {
   MEMEX_BACKEND_PROFILE_COMMAND,
   type MemexBackendProfileCommand,
 } from "../utils/backend-profile-command";
+import { attempt } from "../utils/attempt";
 import type { MemexServerUpdatePageStatus } from "../utils/extension/server-update";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
@@ -34,16 +35,33 @@ type Dependencies = {
   bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;
 };
 
-async function sendCommand(
+type ServerCommandInput = {
+  action: "switch" | "remove" | "begin-pairing" | "check-compatibility";
+  profileId: string;
+};
+
+function normalizeOrigin(value: string): string {
+  const candidate = /^[a-z]+:\/\//i.test(value.trim())
+    ? value.trim()
+    : `https://${value.trim()}`;
+  return new URL(candidate).origin;
+}
+
+function sendCommand(
   command: MemexBackendProfileCommand,
-): Promise<CommandResponse> {
-  const response = (await chrome.runtime.sendMessage(
-    command,
-  )) as CommandResponse | null;
-  if (!response?.ok) {
-    throw new Error(response?.error ?? "The extension did not respond");
-  }
-  return response;
+): Effect.Effect<CommandResponse, unknown> {
+  return attempt(
+    () =>
+      chrome.runtime.sendMessage(command) as Promise<CommandResponse | null>,
+  ).pipe(
+    Effect.flatMap((response) =>
+      response?.ok
+        ? Effect.succeed(response)
+        : Effect.fail(
+            new Error(response?.error ?? "The extension did not respond"),
+          ),
+    ),
+  );
 }
 
 export class BackendProfilesPageLogic extends Logic<
@@ -130,11 +148,15 @@ export class BackendProfilesPageLogic extends Logic<
     }
   }
 
-  private captureError(error: unknown, context: string): void {
+  private captureError(
+    error: unknown,
+    context: string,
+    errorClass: "red" | "yellow" = "red",
+  ): void {
     this.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,
-      options: { context, errorClass: "red" },
+      options: { context, errorClass },
     });
   }
 
@@ -204,13 +226,9 @@ export class BackendProfilesPageLogic extends Logic<
     signal: AbortSignal,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          sendCommand({
-            type: MEMEX_BACKEND_PROFILE_COMMAND,
-            action: "server-update-status",
-          }),
-        catch: (error) => error,
+      const response = yield* sendCommand({
+        type: MEMEX_BACKEND_PROFILE_COMMAND,
+        action: "server-update-status",
       });
       if (signal.aborted) return;
       const serverUpdate = response.serverUpdate ?? null;
@@ -234,13 +252,9 @@ export class BackendProfilesPageLogic extends Logic<
     // reports its failure after the page closes.
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
-        const response = yield* Effect.tryPromise({
-          try: () =>
-            sendCommand({
-              type: MEMEX_BACKEND_PROFILE_COMMAND,
-              action: "request-server-update",
-            }),
-          catch: (error) => error,
+        const response = yield* sendCommand({
+          type: MEMEX_BACKEND_PROFILE_COMMAND,
+          action: "request-server-update",
         });
         // A profile action reads the status itself when it ends.
         if (
@@ -273,10 +287,89 @@ export class BackendProfilesPageLogic extends Logic<
     );
   }
 
-  runProfileAction = (
+  runCommand = (key: string, command: ServerCommandInput): Promise<void> =>
+    this.runProfileAction(key, () =>
+      command.action === "check-compatibility"
+        ? this.sendServerCommand(command)
+        : this.changeServers(this.sendServerCommand(command)),
+    );
+
+  addServer = (): Promise<void> => {
+    const { origin } = this.state;
+    return this.runProfileAction("add", () => this.addServerEffect(origin));
+  };
+
+  private sendServerCommand(
+    command: ServerCommandInput | { action: "add"; origin: string },
+  ): Effect.Effect<void, unknown> {
+    return sendCommand({
+      type: MEMEX_BACKEND_PROFILE_COMMAND,
+      ...command,
+    }).pipe(Effect.asVoid);
+  }
+
+  /** Rule W: the user accepted this change, so it finishes and reports its failure after the page closes. */
+  private changeServers(
+    change: Effect.Effect<void, unknown>,
+  ): Effect.Effect<void, unknown> {
+    return Effect.uninterruptible(
+      change.pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            // A wrong address also fails here.
+            this.captureError(error, "self-hosting:change-servers", "yellow"),
+          ),
+        ),
+      ),
+    );
+  }
+
+  private addServerEffect(origin: string): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const publicOrigin = yield* Effect.try({
+        try: () => normalizeOrigin(origin),
+        catch: (error) => error,
+      });
+      const origins = [`${publicOrigin}/*`];
+      const wasGranted = yield* attempt(() =>
+        chrome.permissions.contains({ origins }),
+      );
+      // A page that closes after the answer must not keep an access without its server.
+      yield* Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const isGranted =
+            wasGranted ||
+            (yield* attempt(() => chrome.permissions.request({ origins })));
+          if (!isGranted) {
+            return yield* Effect.fail(
+              new Error("Origin access was not granted"),
+            );
+          }
+          const add = this.sendServerCommand({
+            action: "add",
+            origin: publicOrigin,
+          });
+          yield* this.changeServers(
+            wasGranted
+              ? add
+              : add.pipe(
+                  Effect.tapError(() =>
+                    attempt(() => chrome.permissions.remove({ origins })).pipe(
+                      Effect.ignore,
+                    ),
+                  ),
+                ),
+          );
+          this.setOrigin("");
+        }),
+      );
+    });
+  }
+
+  private runProfileAction(
     key: string,
-    action: () => Promise<void>,
-  ): Promise<void> => {
+    action: () => Effect.Effect<void, unknown>,
+  ): Promise<void> {
     const signal = this.signal;
     return runTask({
       task: () => this.runProfileActionEffect({ key, action, signal }),
@@ -284,7 +377,7 @@ export class BackendProfilesPageLogic extends Logic<
       deps: this.deps,
       name: "profileAction",
     }).then(() => undefined);
-  };
+  }
 
   private runProfileActionEffect({
     key,
@@ -292,14 +385,14 @@ export class BackendProfilesPageLogic extends Logic<
     signal,
   }: {
     key: string;
-    action: () => Promise<void>;
+    action: () => Effect.Effect<void, unknown>;
     signal: AbortSignal;
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       this.stopServerUpdateRead();
       this.setBusy(key);
       this.setError(null);
-      yield* Effect.tryPromise({ try: action, catch: (error) => error });
+      yield* action();
       if (signal.aborted) return;
       yield* this.refreshEffect(this.refreshRequest.start());
     }).pipe(

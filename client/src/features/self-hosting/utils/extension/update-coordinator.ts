@@ -1,59 +1,55 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import {
-  MEMEX_COMPATIBILITY_STORAGE_KEY,
   memexStoredCompatibilitySchema,
   type MemexStoredCompatibility,
 } from "@/features/self-hosting/utils/profiles";
 import {
   applyActiveProfileCompatibility,
-  getActiveBackendProfile,
+  getActiveBackendProfileEffect,
 } from "./backend-profiles";
 import { MEMEX_BLOCKED_UPDATE_STORAGE_KEY } from "./compatibility-signal";
 import type { ExtensionUpdateServiceInterface } from "../../services/types";
+import { attempt } from "../attempt";
+import { readExtensionStorage } from "../extension-storage";
+import { storeCompatibility } from "../profile-compatibility";
 
 const COMPATIBILITY_ALARM = "memex-self-hosting:compatibility-check";
 
-async function storeCompatibility(
-  compatibility: MemexStoredCompatibility,
-): Promise<void> {
-  const stored = await chrome.storage.local.get(
-    MEMEX_COMPATIBILITY_STORAGE_KEY,
-  );
-  const current =
-    (stored[MEMEX_COMPATIBILITY_STORAGE_KEY] as Record<
-      string,
-      MemexStoredCompatibility
-    > | null) ?? {};
-  await chrome.storage.local.set({
-    [MEMEX_COMPATIBILITY_STORAGE_KEY]: {
-      ...current,
-      [compatibility.profileId]: compatibility,
-    },
-  });
-}
-
-export async function handleCompatibilityError({
+export function handleCompatibilityError({
   envelope,
   extensionUpdate,
 }: {
   envelope: MemexCompatibilityErrorEnvelope;
   extensionUpdate: ExtensionUpdateServiceInterface;
 }): Promise<void> {
-  const profile = await getActiveBackendProfile();
-  const compatibility = memexStoredCompatibilitySchema.parse({
-    profileId: profile.id,
-    status: envelope.errorCode,
-    blocked: envelope.blocked,
-    componentToUpdate: envelope.componentToUpdate,
-    message: envelope.message,
-    serverVersion: envelope.serverVersion,
-    extensionVersion: extensionUpdate.getExtensionVersion(),
-    checkedAt: Date.now(),
-    ...(envelope.helpUrl ? { helpUrl: envelope.helpUrl } : {}),
-  });
-  await storeCompatibility(compatibility);
-  await applyActiveProfileCompatibility({ compatibility, extensionUpdate });
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const profile = yield* getActiveBackendProfileEffect();
+      const compatibility = yield* Effect.try({
+        try: () =>
+          memexStoredCompatibilitySchema.parse({
+            profileId: profile.id,
+            status: envelope.errorCode,
+            blocked: envelope.blocked,
+            componentToUpdate: envelope.componentToUpdate,
+            message: envelope.message,
+            serverVersion: envelope.serverVersion,
+            extensionVersion: extensionUpdate.getExtensionVersion(),
+            checkedAt: Date.now(),
+            ...(envelope.helpUrl ? { helpUrl: envelope.helpUrl } : {}),
+          }),
+        catch: (error) => error,
+      });
+      yield* storeCompatibility(compatibility);
+      yield* applyActiveProfileCompatibility({
+        compatibility,
+        extensionUpdate,
+      });
+    }),
+  );
 }
 
 export function setupExtensionUpdateCoordinator({
@@ -61,7 +57,7 @@ export function setupExtensionUpdateCoordinator({
   extensionUpdate,
   errorHandling,
 }: {
-  checkCompatibility: () => Promise<MemexStoredCompatibility>;
+  checkCompatibility: () => Effect.Effect<MemexStoredCompatibility, unknown>;
   extensionUpdate: ExtensionUpdateServiceInterface;
   errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
 }): void {
@@ -70,39 +66,44 @@ export function setupExtensionUpdateCoordinator({
       context: "self-hosting:compatibility-check",
       errorClass: "yellow",
     });
-  const checkAndSignalCompatibility = async () => {
-    try {
-      const compatibility = await checkCompatibility();
-      await applyActiveProfileCompatibility({
-        compatibility,
-        extensionUpdate,
-      });
-    } catch (error) {
-      captureError(error);
-      await extensionUpdate.setTitle(
-        "Memex could not check server compatibility.",
+  const run = (work: Effect.Effect<void, unknown>) =>
+    void runBoundaryEffect(work).catch(captureError);
+  const checkAndSignalCompatibility = () =>
+    checkCompatibility().pipe(
+      Effect.flatMap((compatibility) =>
+        applyActiveProfileCompatibility({ compatibility, extensionUpdate }),
+      ),
+      Effect.catch((error) => {
+        captureError(error);
+        return attempt(() =>
+          extensionUpdate.setTitle(
+            "Memex could not check server compatibility.",
+          ),
+        );
+      }),
+    );
+  const installBlockedUpdate = () =>
+    Effect.gen(function* () {
+      const isBlocked = yield* readExtensionStorage(
+        MEMEX_BLOCKED_UPDATE_STORAGE_KEY,
       );
-    }
-  };
-  extensionUpdate.createAlarm({
-    name: COMPATIBILITY_ALARM,
-    delayInMinutes: 1,
-    periodInMinutes: 60,
-  });
+      if (isBlocked !== true) return;
+      yield* attempt(() =>
+        chrome.storage.local.remove(MEMEX_BLOCKED_UPDATE_STORAGE_KEY),
+      ).pipe(Effect.ensuring(Effect.sync(() => extensionUpdate.reload())));
+    });
+  run(
+    attempt(() =>
+      extensionUpdate.createAlarm({
+        name: COMPATIBILITY_ALARM,
+        delayInMinutes: 1,
+        periodInMinutes: 60,
+      }),
+    ),
+  );
   extensionUpdate.onAlarm((name) => {
-    if (name !== COMPATIBILITY_ALARM) return;
-    void checkAndSignalCompatibility().catch(captureError);
+    if (name === COMPATIBILITY_ALARM) run(checkAndSignalCompatibility());
   });
-  extensionUpdate.onUpdateAvailable(() => {
-    void chrome.storage.local
-      .get(MEMEX_BLOCKED_UPDATE_STORAGE_KEY)
-      .then((value) => {
-        if (value[MEMEX_BLOCKED_UPDATE_STORAGE_KEY] === true) {
-          void chrome.storage.local
-            .remove(MEMEX_BLOCKED_UPDATE_STORAGE_KEY)
-            .finally(() => extensionUpdate.reload());
-        }
-      });
-  });
-  void checkAndSignalCompatibility().catch(captureError);
+  extensionUpdate.onUpdateAvailable(() => run(installBlockedUpdate()));
+  run(checkAndSignalCompatibility());
 }
