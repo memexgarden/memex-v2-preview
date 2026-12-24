@@ -53,24 +53,26 @@ export function syncSidebarDisplayModeFromSettings(
 }
 
 /** Shows the display mode and saves it on this device. */
-export async function saveSidebarDisplayMode(
+export function saveSidebarDisplayMode(
   deps: SidebarDisplayModeDeps,
   mode: SidebarMode,
-) {
-  deps.configured.mode = mode;
-  deps.setState({
-    displayMode: mode === "sideBySide" ? "sidepanel" : "overlay",
-  });
-  // Reader layout belongs to this reader, not to the extension's settings.
-  if (deps.getInputs().onHostLayoutUpdate) return;
-  await Effect.runPromise(
-    reportedSidebarWrite(deps, {
-      write: () =>
-        deps.globalLogic.plugins.settings.updateSidebarModeLocalConfig({
-          mode,
-        }),
-      context: "sidebar-set-display-mode",
-      message: "Could not save sidebar display mode.",
-    }).pipe(Effect.ignore),
+): Promise<void> {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      deps.configured.mode = mode;
+      deps.setState({
+        displayMode: mode === "sideBySide" ? "sidepanel" : "overlay",
+      });
+      // Reader layout belongs to this reader, not to the extension's settings.
+      if (deps.getInputs().onHostLayoutUpdate) return;
+      yield* reportedSidebarWrite(deps, {
+        write: () =>
+          deps.globalLogic.plugins.settings.updateSidebarModeLocalConfig({
+            mode,
+          }),
+        context: "sidebar-set-display-mode",
+        message: "Could not save sidebar display mode.",
+      }).pipe(Effect.ignore);
+    }),
   );
 }

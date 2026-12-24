@@ -186,32 +186,46 @@ function logOrderFailure(
   deps.logger.error("Failed to persist action ribbon order", { error });
 }
 
-/** Ends the drag and saves the new order of the buttons. */
-export async function finishActionRibbonReorder(deps: ActionRibbonReorderDeps) {
-  const { reorder, signal } = deps;
-  reorder.clickSuppressionTimer = setTimeout(() => {
-    reorder.suppressNextClick = false;
-    reorder.clickSuppressionTimer = null;
-  }, ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS);
-  deps.setState({ isActionRibbonDragging: false });
-  const order = reorder.pendingOrder;
-  if (order == null) {
-    return;
-  }
+/** Rule W: the new order and its failure report finish also after the page closes. */
+function finishActionRibbonReorderEffect(
+  deps: ActionRibbonReorderDeps,
+): Effect.Effect<void> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const { reorder, signal } = deps;
+      reorder.clickSuppressionTimer = setTimeout(() => {
+        reorder.suppressNextClick = false;
+        reorder.clickSuppressionTimer = null;
+      }, ACTION_RIBBON_DROP_CLICK_SUPPRESSION_MS);
+      deps.setState({ isActionRibbonDragging: false });
+      const order = reorder.pendingOrder;
+      if (order == null) {
+        return;
+      }
 
-  await Effect.runPromise(
-    reportedSidebarWrite(deps, {
-      write: () => deps.bgModules.settings.updateActionRibbonOrder(order),
-      context: "sidebar-save-action-ribbon-order",
-      message: "Could not save the order of the buttons.",
-    }).pipe(
-      Effect.catch((error) => Effect.sync(() => logOrderFailure(deps, error))),
-    ),
+      yield* reportedSidebarWrite(deps, {
+        write: () => deps.bgModules.settings.updateActionRibbonOrder(order),
+        context: "sidebar-save-action-ribbon-order",
+        message: "Could not save the order of the buttons.",
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => logOrderFailure(deps, error)),
+        ),
+      );
+      if (reorder.pendingOrder !== order) {
+        return;
+      }
+      reorder.pendingOrder = null;
+      if (!signal.aborted) {
+        deps.setState({ actionRibbonOrder: undefined });
+      }
+    }),
   );
-  if (reorder.pendingOrder === order) {
-    reorder.pendingOrder = null;
-    if (!signal.aborted) {
-      deps.setState({ actionRibbonOrder: undefined });
-    }
-  }
+}
+
+/** Ends the drag and saves the new order of the buttons. */
+export function finishActionRibbonReorder(
+  deps: ActionRibbonReorderDeps,
+): Promise<void> {
+  return Effect.runPromise(finishActionRibbonReorderEffect(deps));
 }
