@@ -198,14 +198,6 @@ export class YouTubeInjectionLogic extends Logic<
           void this.addNoteFromRange({
             useCurrentTime: true,
             selectorReferenceRouting: event.routing,
-          }).catch((error) => {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user asked for this timestamp note, so its failure must reach the user also after cleanup.
-            this.currentInputs.events.emitDetached({
-              type: "showError",
-              errorCategory: "red",
-              message:
-                "Failed to add video timestamp: " + (error as Error).message,
-            });
           });
         }
       });
