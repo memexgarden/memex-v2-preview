@@ -17,6 +17,7 @@ import {
 } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { createTestBackendWorkflows } from "../../core/tests/test-workflows";
+import { TestBackendSentryService } from "../../error-handling/services/test-backend-sentry-service";
 import { QdrantChunkIndexingLogicPlugin } from "../../search/logic/qdrant-chunk-indexing-logic-plugin";
 import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
 import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
@@ -94,24 +95,24 @@ function createWorkflow(
           fetch: observedFetch,
         }),
   });
-  const services = createTestBackendServices({ db });
-  services.authAdmin = new TestXSignInAuthService({
-    stack,
-    xAccount,
-    fetch: observedFetch,
-  });
-  const reports: unknown[] = [];
-  services.backendSentry.captureException = (_error, options) =>
-    reports.push(options);
+  const backendSentry = new TestBackendSentryService();
   const { twitterBotWorkflow } = createTestBackendWorkflows({
     db,
     storage,
-    services,
+    services: {
+      ...createTestBackendServices({ db }),
+      authAdmin: new TestXSignInAuthService({
+        stack,
+        xAccount,
+        fetch: observedFetch,
+      }),
+      backendSentry,
+    },
     getServerTimestamp: Date.now,
   });
   return {
     storage,
-    reports,
+    reports: backendSentry.reports,
     getOrCreateUser: twitterBotWorkflow.getOrCreateUser,
     claim: (userId: string) =>
       Effect.runPromise(
@@ -466,7 +467,9 @@ describe("claim of an X bot account", () => {
     expect(result.claimed).toBe(true);
     expect(workflow.reports).toEqual([
       expect.objectContaining({
-        context: "claim-twitter-bot-account:qdrant-sync",
+        options: expect.objectContaining({
+          context: "claim-twitter-bot-account:qdrant-sync",
+        }),
       }),
     ]);
     expect(await readAccount(claim)).toEqual(claim.complete);
