@@ -520,12 +520,12 @@ export class LinkedInContentScriptLogic extends Logic<
   ): Effect.Effect<void> {
     const { bgModules, services } = this.deps;
     const saveRequest = { id: generateUUID(), url: postUrl };
-    this.pendingSaves.set(menuItem, saveRequest.id);
     const isCurrentSave = () =>
       menuItem.dataset.linkedinPostUrl === postUrl &&
       this.pendingSaves.get(menuItem) === saveRequest.id;
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
+        this.pendingSaves.set(menuItem, saveRequest.id);
         this.uiEvents?.emitDetached({
           type: "showSaveNotification",
           notificationType: "linkedin",

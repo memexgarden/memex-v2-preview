@@ -217,20 +217,22 @@ export class YoutubeShortsContentScriptLogic extends Logic<
     error: unknown,
     saveRequest: { id: string; url: string } | undefined,
   ): Effect.Effect<void> {
-    this.uiEvents?.emitDetached({
-      type: "showSaveNotification",
-      notificationType: "youtubeShorts",
-      status: "error",
-      saveRequest,
-    });
-    return reportFeedSaveFailureEffect({
-      error,
-      context: "cs-youtube-short-save",
-      upgrade: {
-        source: "youtube-shorts-save",
-        windowObject: this.deps.window,
-      },
-      deps: this.deps,
+    return Effect.suspend(() => {
+      this.uiEvents?.emitDetached({
+        type: "showSaveNotification",
+        notificationType: "youtubeShorts",
+        status: "error",
+        saveRequest,
+      });
+      return reportFeedSaveFailureEffect({
+        error,
+        context: "cs-youtube-short-save",
+        upgrade: {
+          source: "youtube-shorts-save",
+          windowObject: this.deps.window,
+        },
+        deps: this.deps,
+      });
     });
   }
 }

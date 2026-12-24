@@ -405,8 +405,10 @@ export class TikTokContentScriptLogic extends Logic<
     menuItem: HTMLElement,
     error: unknown,
   ): Effect.Effect<void> {
-    this.setMenuItemState(menuItem, "error");
-    return this.reportSaveFailureEffect(error, "tiktok-context-menu-save");
+    return Effect.suspend(() => {
+      this.setMenuItemState(menuItem, "error");
+      return this.reportSaveFailureEffect(error, "tiktok-context-menu-save");
+    });
   }
 
   private dismissContextMenu(menuItem: HTMLElement): void {
