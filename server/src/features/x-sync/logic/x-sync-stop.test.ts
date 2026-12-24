@@ -148,9 +148,11 @@ it("records a likes listener that X made before a stop", async () => {
 
   await world.runUntil(world.work.sweep(), "answer to services.xSync.create");
 
-  expect((await world.connection())?.like_subscription_id).toBe(
-    "subscription-1",
-  );
+  // X bills the listener, so its connection must not count as paused.
+  expect(await world.connection()).toMatchObject({
+    like_subscription_id: "subscription-1",
+    paused_at: null,
+  });
 });
 
 it("records a webhook that X made before a stop and uses it again", async () => {

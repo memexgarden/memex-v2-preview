@@ -146,6 +146,17 @@ function resume(
   { connection: { userId, pausedAt }, output, saveBatch }: SweptConnection,
 ): Effect.Effect<void, unknown> {
   const { xSync } = deps.storage;
+  // X bills the likes listener, which the last step makes, so a connection
+  // that has one stays active.
+  const pauseAgain = xSync
+    .getConnection(userId)
+    .pipe(
+      Effect.flatMap((connection) =>
+        connection?.likeSubscriptionId
+          ? Effect.void
+          : xSync.setPausedAt({ userId, pausedAt }),
+      ),
+    );
   const sync = claimAndSync(deps, userId, (claimed) =>
     Effect.gen(function* () {
       // Likes missed during the pause are read once, then the webhook
@@ -169,9 +180,7 @@ function resume(
     xSync.setPausedAt({ userId, pausedAt: null }).pipe(
       // Only a paused connection gets this step, so a stop pauses it again.
       Effect.andThen(
-        onStop(restore(sync), () =>
-          undoAtStop(deps, userId, xSync.setPausedAt({ userId, pausedAt })),
-        ),
+        onStop(restore(sync), () => undoAtStop(deps, userId, pauseAgain)),
       ),
       Effect.asVoid,
     ),
