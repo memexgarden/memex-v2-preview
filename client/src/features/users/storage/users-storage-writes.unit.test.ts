@@ -253,6 +253,31 @@ describe("UsersStorage.updateUser", () => {
       database.calls.filter(({ steps }) => steps[0]![0] === "select"),
     ).toHaveLength(3);
   });
+
+  it("clears the cached user when only the first of two writes succeeds", async () => {
+    let email = "old@example.com";
+    let users!: UsersStorage;
+    const failure = new Error("Handle taken");
+    const database = createUsersDatabase((call) => {
+      if (call.steps[0]![0] === "select")
+        return { data: { id: USER_ID, email } };
+      if (call.target === "user_public_profiles") return { error: failure };
+      // Another reader caches the user before this write is stored.
+      return users.getUser(USER_ID).then(() => {
+        email = "new@example.com";
+        return {};
+      });
+    });
+    users = new UsersStorage({ storage: database.storage });
+
+    await expect(
+      users.updateUser(USER_ID, { email: "new@example.com", name: "Ada" }),
+    ).rejects.toBe(failure);
+
+    expect(await users.getUser(USER_ID)).toMatchObject({
+      email: "new@example.com",
+    });
+  });
 });
 
 describe("UsersStorage settings writes", () => {
