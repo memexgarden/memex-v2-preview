@@ -25,7 +25,6 @@ export class LatexRendererLogic
   implements LatexRenderer
 {
   private readonly htmlCache = new Map<string, string>();
-  /** The request of each formula that waits for its markup. */
   private readonly pendingRequests = new Map<string, AbortSignal>();
   private readonly subscribers = new Set<LatexRendererSubscriber>();
   private requestCounter = 0;
@@ -90,7 +89,8 @@ export class LatexRendererLogic
 
     const requestId = `latex-${Date.now()}-${this.requestCounter++}`;
     // Replaces a request that a cleanup stopped.
-    const signal = new LatestRequest(this.signal).start();
+    const request = new LatestRequest(this.signal);
+    const signal = request.start();
     this.pendingRequests.set(cacheKey, signal);
     const { logger } = this.deps;
 
@@ -109,6 +109,12 @@ export class LatexRendererLogic
           cacheKey,
           signal,
         }),
+    }).then(() => {
+      // Removes the abort listener of this request from the Logic signal.
+      request.cancel();
+      if (this.pendingRequests.get(cacheKey) === signal) {
+        this.pendingRequests.delete(cacheKey);
+      }
     });
   }
 
@@ -146,13 +152,6 @@ export class LatexRendererLogic
           logger.warn("Failed to render LaTeX in offscreen document", {
             error,
           });
-        }),
-      ),
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (this.pendingRequests.get(cacheKey) === signal) {
-            this.pendingRequests.delete(cacheKey);
-          }
         }),
       ),
     );
