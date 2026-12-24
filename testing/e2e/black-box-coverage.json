@@ -1502,7 +1502,10 @@
       "workflows": {
         "keyword-search": {
           "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/search/keyword-search.e2e.ts"]
+          "scenarios": [
+            "testing/e2e/scenarios/search/keyword-search.e2e.ts",
+            "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts"
+          ]
         },
         "ai-search": {
           "status": "covered",

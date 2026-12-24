@@ -7,13 +7,12 @@ import {
   type TestAccount,
   test,
 } from "../../fixtures.ts";
+import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { NotesSidebarPageObject } from "../../page-objects/notes-sidebar-page-object.ts";
 
-// A real public page; its title is the one Wikipedia serves.
-const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
-const PAGE_TITLE = "Sourdough - Wikipedia";
+const NOTE_DELETE_FUNCTION = "**/api/v1/functions/delete-content-entity";
 
 interface AnnotationLink {
   source_id: string;
@@ -27,28 +26,26 @@ describe("notes on a saved page", () => {
     accounts,
     backend,
   }) => {
-    const {
-      account,
-      pages: [page],
-    } = await accounts.copy("cooking", { urls: [PAGE_URL] });
+    const account = await accounts.create();
+    const [page] = await saveCapturedPagesFromTwoDomains(account);
     await signIn(app, browser, account);
     const library = new LibraryPageObject(app, screen);
     const appShell = new AppShellPageObject(app, screen);
     const notes = new NotesSidebarPageObject(screen);
     await library.goto();
-    await expect(library.card(PAGE_TITLE)).toBeVisible();
-    const before = await noteIdsOf(backend, account, page!.id);
+    await expect(library.card(page.title)).toBeVisible();
+    const before = await noteIdsOf(backend, account, page.id);
 
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.emptyState).toBeVisible();
     await notes.writeNewNote("Feed the starter twice a day");
     await notes.saveNote();
 
     await expect(notes.note("Feed the starter twice a day")).toBeVisible();
     await expect
-      .poll(async () => (await noteIdsOf(backend, account, page!.id)).length)
+      .poll(async () => (await noteIdsOf(backend, account, page.id)).length)
       .toBe(before.length + 1);
-    const [created] = (await noteIdsOf(backend, account, page!.id)).filter(
+    const [created] = (await noteIdsOf(backend, account, page.id)).filter(
       (id) => !before.includes(id),
     );
     expect(await noteText(backend, account, created!)).toContain(
@@ -62,7 +59,7 @@ describe("notes on a saved page", () => {
     ).toBeVisible();
     await browser.reload();
     await expect(appShell.accountMenuButton).toBeEnabled();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.note("Feed the starter twice a day")).toBeVisible();
   });
 
@@ -73,17 +70,15 @@ describe("notes on a saved page", () => {
     accounts,
     backend,
   }) => {
-    const {
-      account,
-      pages: [page],
-    } = await accounts.copy("cooking", { urls: [PAGE_URL] });
-    const note = await addNote(account, page!.id, "Bake at 230 degrees");
+    const account = await accounts.create();
+    const [page] = await saveCapturedPagesFromTwoDomains(account);
+    const note = await addNote(account, page.id, "Bake at 230 degrees");
     await signIn(app, browser, account);
     const library = new LibraryPageObject(app, screen);
     const appShell = new AppShellPageObject(app, screen);
     const notes = new NotesSidebarPageObject(screen);
     await library.goto();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.note(note.text)).toBeVisible();
 
     await notes.openNote(note.text);
@@ -95,10 +90,10 @@ describe("notes on a saved page", () => {
     await expect
       .poll(async () => noteText(backend, account, note.id))
       .toContain("Bake at 250 degrees with steam");
-    expect(await noteIdsOf(backend, account, page!.id)).toEqual([note.id]);
+    expect(await noteIdsOf(backend, account, page.id)).toEqual([note.id]);
     await browser.reload();
     await expect(appShell.accountMenuButton).toBeEnabled();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.note("Bake at 250 degrees with steam")).toBeVisible();
   });
 
@@ -109,17 +104,15 @@ describe("notes on a saved page", () => {
     accounts,
     backend,
   }) => {
-    const {
-      account,
-      pages: [page],
-    } = await accounts.copy("cooking", { urls: [PAGE_URL] });
-    const note = await addNote(account, page!.id, "Rest the dough overnight");
+    const account = await accounts.create();
+    const [page] = await saveCapturedPagesFromTwoDomains(account);
+    const note = await addNote(account, page.id, "Rest the dough overnight");
     await signIn(app, browser, account);
     const library = new LibraryPageObject(app, screen);
     const appShell = new AppShellPageObject(app, screen);
     const notes = new NotesSidebarPageObject(screen);
     await library.goto();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
 
     await notes.openNote(note.text);
     await notes.replaceEditedText(note.text, "Skip the rest");
@@ -129,7 +122,7 @@ describe("notes on a saved page", () => {
     await expect(notes.note("Skip the rest")).toBeHidden();
     await browser.reload();
     await expect(appShell.accountMenuButton).toBeEnabled();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.note(note.text)).toBeVisible();
     expect(await noteText(backend, account, note.id)).toContain(note.text);
   });
@@ -141,18 +134,16 @@ describe("notes on a saved page", () => {
     accounts,
     backend,
   }) => {
-    const {
-      account,
-      pages: [page],
-    } = await accounts.copy("cooking", { urls: [PAGE_URL] });
+    const account = await accounts.create();
+    const [page] = await saveCapturedPagesFromTwoDomains(account);
     const kept = await addNote(
       account,
-      page!.id,
+      page.id,
       "Use rye flour for the starter",
     );
     const removed = await addNote(
       account,
-      page!.id,
+      page.id,
       "Score the loaf before baking",
     );
     await signIn(app, browser, account);
@@ -160,21 +151,24 @@ describe("notes on a saved page", () => {
     const appShell = new AppShellPageObject(app, screen);
     const notes = new NotesSidebarPageObject(screen);
     await library.goto();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.note(removed.text)).toBeVisible();
 
     await notes.chooseNoteAction(removed.text, "Delete");
     await expect(notes.deleteConfirmation).toBeVisible();
+    const deleteFinished = browser.waitForResponse(NOTE_DELETE_FUNCTION);
     await notes.confirmDelete();
 
     await expect(notes.note(removed.text)).toBeHidden();
     await expect(notes.note(kept.text)).toBeVisible();
+    // Until the app has the backend's answer, leaving the page asks first.
+    await deleteFinished;
     await expect
-      .poll(async () => noteIdsOf(backend, account, page!.id))
+      .poll(async () => noteIdsOf(backend, account, page.id))
       .toEqual([kept.id]);
     await browser.reload();
     await expect(appShell.accountMenuButton).toBeEnabled();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.note(kept.text)).toBeVisible();
     await expect(notes.note(removed.text)).toBeHidden();
   });
@@ -186,13 +180,11 @@ describe("notes on a saved page", () => {
     accounts,
     backend,
   }) => {
-    const {
-      account,
-      pages: [page],
-    } = await accounts.copy("cooking", { urls: [PAGE_URL] });
+    const account = await accounts.create();
+    const [page] = await saveCapturedPagesFromTwoDomains(account);
     const note = await addNote(
       account,
-      page!.id,
+      page.id,
       "Keep the starter in the fridge",
     );
     await signIn(app, browser, account);
@@ -200,7 +192,7 @@ describe("notes on a saved page", () => {
     const appShell = new AppShellPageObject(app, screen);
     const notes = new NotesSidebarPageObject(screen);
     await library.goto();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
 
     await notes.chooseNoteAction(note.text, "Delete");
     await notes.cancelDelete();
@@ -209,9 +201,9 @@ describe("notes on a saved page", () => {
     await expect(notes.note(note.text)).toBeVisible();
     await browser.reload();
     await expect(appShell.accountMenuButton).toBeEnabled();
-    await library.openCardNotes(PAGE_TITLE);
+    await library.openCardNotes(page.title);
     await expect(notes.note(note.text)).toBeVisible();
-    expect(await noteIdsOf(backend, account, page!.id)).toEqual([note.id]);
+    expect(await noteIdsOf(backend, account, page.id)).toEqual([note.id]);
   });
 });
 

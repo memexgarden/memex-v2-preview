@@ -16,7 +16,11 @@ test("the hosted shards cover the local app suite once and start one backend", (
   // of installing services, starting a backend or running the suites again.
   const dir = mkdtempSync(join(tmpdir(), "app-shards-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const file of ["run-tests.mjs", "left-out-tests.mjs"]) {
+  for (const file of [
+    "run-tests.mjs",
+    "browser-scenarios.mjs",
+    "left-out-tests.mjs",
+  ]) {
     copyFileSync(new URL(`./ci/${file}`, import.meta.url), join(dir, file));
   }
   writeFileSync(

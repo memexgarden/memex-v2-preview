@@ -5,19 +5,16 @@ import {
   createView,
   deleteView,
   enablePrivateBetaFeature,
-  savePage,
   signIn,
   switchAccount,
   type TestAccount,
   test,
 } from "../../fixtures.ts";
+import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-page-object.ts";
 
-// A real public page; its title is the one Wikipedia serves.
-const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
-const PAGE_TITLE = "Sourdough - Wikipedia";
 const VIEW_TITLE = "Bread reading";
 
 interface SharedResourceRow {
@@ -36,7 +33,7 @@ describe("share a view by link", () => {
     const owner = await accounts.create({ name: "Ada Baker" });
     const recipient = await accounts.create({ name: "Ben Reader" });
     await enablePrivateBetaFeature(owner, "sharingViews");
-    await savePage(owner, PAGE_URL);
+    const [page] = await saveCapturedPagesFromTwoDomains(owner);
     const view = await createView(owner, VIEW_TITLE, { type: "library" });
     try {
       await signIn(app, browser, owner);
@@ -60,7 +57,7 @@ describe("share a view by link", () => {
       await switchAccount(app, browser, recipient);
       await app.open(`${address.pathname}${address.search}`);
 
-      await expect(library.card(PAGE_TITLE)).toBeVisible();
+      await expect(library.card(page.title)).toBeVisible();
     } finally {
       await deleteView(owner, view.id);
     }
@@ -109,7 +106,7 @@ describe("share a view by link", () => {
     const owner = await accounts.create({ name: "Ada Baker" });
     const recipient = await accounts.create({ name: "Ben Reader" });
     await enablePrivateBetaFeature(owner, "sharingViews");
-    await savePage(owner, PAGE_URL);
+    const [page] = await saveCapturedPagesFromTwoDomains(owner);
     const view = await createView(owner, VIEW_TITLE, { type: "library" });
     try {
       await signIn(app, browser, owner);
@@ -133,12 +130,11 @@ describe("share a view by link", () => {
         .toEqual([]);
       await switchAccount(app, browser, recipient);
       await app.open(`${address.pathname}${address.search}`);
-      // The refusal shows as the app's raw search error (reported as a
-      // product issue: a 500 instead of an "unavailable" message).
+      // The app's text, observed in a run.
       await expect(
-        sharing.viewMessage(/View access not granted/),
+        sharing.viewMessage(/Shared invite not found.*has been revoked/),
       ).toBeVisible();
-      await expect(library.card(PAGE_TITLE)).toBeHidden();
+      await expect(library.card(page.title)).toBeHidden();
     } finally {
       await deleteView(owner, view.id);
     }
