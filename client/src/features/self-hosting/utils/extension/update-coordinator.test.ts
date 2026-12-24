@@ -2,10 +2,12 @@
 import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
+  HOSTED_ID,
+  NOW,
   createBackendProfileRuntime,
   disposeBackendProfileRuntime,
 } from "./test-backend-profile-runtime";
-import { MEMEX_BLOCKED_UPDATE_STORAGE_KEY } from "./compatibility-signal";
+import { EXTENSION_VERSION } from "./test-extension-browser";
 import { setupExtensionUpdateCoordinator } from "./update-coordinator";
 
 let browser: ReturnType<typeof createBackendProfileRuntime>["browser"];
@@ -19,16 +21,21 @@ beforeEach(() => {
 
 afterEach(disposeBackendProfileRuntime);
 
-const start = async () => {
+type CheckCompatibility = Parameters<
+  typeof setupExtensionUpdateCoordinator
+>[0]["checkCompatibility"];
+
+const start = async (
+  title = "Memex could not check server compatibility.",
+  checkCompatibility: CheckCompatibility = () => Effect.fail(unreachable),
+) => {
   setupExtensionUpdateCoordinator({
-    checkCompatibility: () => Effect.fail(unreachable),
+    checkCompatibility,
     extensionUpdate: browser.extensionUpdate,
     errorHandling: { captureError },
   });
   await vi.waitFor(() =>
-    expect(browser.extensionUpdate.setTitle).toHaveBeenCalledWith(
-      "Memex could not check server compatibility.",
-    ),
+    expect(browser.extensionUpdate.setTitle).toHaveBeenCalledWith(title),
   );
   const [[install]] = browser.extensionUpdate.onUpdateAvailable.mock.calls;
   return install;
@@ -42,18 +49,39 @@ it("reports a failed check one time", async () => {
   });
 });
 
-it("installs a waited-for update and leaves another one to the browser", async () => {
+it("leaves an update that no server waits for to the browser", async () => {
   const install = await start();
   install();
   await new Promise(setImmediate);
   expect(browser.extensionUpdate.reload).not.toHaveBeenCalled();
+});
 
-  browser.store(MEMEX_BLOCKED_UPDATE_STORAGE_KEY, true);
+it("installs the update that the server requires one time", async () => {
+  browser.extensionUpdate.canRequestUpdate = () => true;
+  const install = await start(
+    "Memex extension update required: Update the extension.",
+    () =>
+      Effect.succeed({
+        profileId: HOSTED_ID,
+        status: "extension_update_required",
+        blocked: true,
+        componentToUpdate: "extension",
+        message: "Update the extension.",
+        serverVersion: "2.1.0",
+        extensionVersion: EXTENSION_VERSION,
+        checkedAt: NOW,
+      }),
+  );
+  await vi.waitFor(() =>
+    expect(browser.extensionUpdate.requestUpdate).toHaveBeenCalledOnce(),
+  );
   install();
   await vi.waitFor(() =>
     expect(browser.extensionUpdate.reload).toHaveBeenCalledOnce(),
   );
-  expect(browser.stored(MEMEX_BLOCKED_UPDATE_STORAGE_KEY)).toBeUndefined();
+  install();
+  await new Promise(setImmediate);
+  expect(browser.extensionUpdate.reload).toHaveBeenCalledOnce();
 });
 
 it("reports an update that it could not look up", async () => {

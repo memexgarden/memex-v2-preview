@@ -195,13 +195,17 @@ export interface BackendProfileHttpServiceInterface {
     publicOrigin: string;
     extensionVersion: string;
     instanceId: string;
-    signal: AbortSignal;
-  }): Promise<MemexCompatibilityResponse | MemexCompatibilityErrorEnvelope>;
+  }): Effect.Effect<
+    MemexCompatibilityResponse | MemexCompatibilityErrorEnvelope,
+    unknown
+  >;
   exchangePairingCode(params: {
     publicOrigin: string;
     instanceId: string;
     nonce: string;
     code: string;
-    signal: AbortSignal;
-  }): Promise<ReturnType<typeof memexExchangePairingCodeResponseSchema.parse>>;
+  }): Effect.Effect<
+    ReturnType<typeof memexExchangePairingCodeResponseSchema.parse>,
+    unknown
+  >;
 }

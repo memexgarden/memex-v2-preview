@@ -66,12 +66,12 @@ export function beginExtensionPairing(
   });
 }
 
-/** Whether the user started another pairing after the one with this nonce. */
-function isPairingReplaced(nonce: string): Effect.Effect<boolean, unknown> {
+/** Whether this request is the newest one and nothing answered it yet. */
+function isPairingPending(nonce: string): Effect.Effect<boolean, unknown> {
   return readExtensionStorage(MEMEX_PENDING_PAIRING_STORAGE_KEY).pipe(
     Effect.map((stored) => {
       const pending = memexPendingPairingSchema.safeParse(stored);
-      return pending.success && pending.data.nonce !== nonce;
+      return pending.success && pending.data.nonce === nonce;
     }),
   );
 }
@@ -80,12 +80,21 @@ function clearPendingPairing(nonce: string): Effect.Effect<void, unknown> {
   return withStorageLock(
     MEMEX_PENDING_PAIRING_STORAGE_KEY,
     Effect.gen(function* () {
-      if (yield* isPairingReplaced(nonce)) return;
+      if (!(yield* isPairingPending(nonce))) return;
       yield* attempt(() =>
         chrome.storage.local.remove(MEMEX_PENDING_PAIRING_STORAGE_KEY),
       );
     }),
   );
+}
+
+function failWhenAborted(signal: AbortSignal): Effect.Effect<never, Error> {
+  return Effect.callback((resume) => {
+    const abort = () => resume(Effect.fail(new Error(NOT_PENDING)));
+    if (signal.aborted) return abort();
+    signal.addEventListener("abort", abort, { once: true });
+    return Effect.sync(() => signal.removeEventListener("abort", abort));
+  });
 }
 
 /** The request that this message answers, or an error that refuses it. */
@@ -188,19 +197,25 @@ export function completeExtensionPairing({
     ) {
       return yield* Effect.fail(new Error("Pairing page is not authorized"));
     }
-    const signal = startExchange();
-    const session = yield* attempt(() =>
+    // A newer request can arrive during the checks above. This message must not
+    // cancel its exchange.
+    const signal = yield* withStorageLock(
+      MEMEX_PENDING_PAIRING_STORAGE_KEY,
+      Effect.gen(function* () {
+        if (!(yield* isPairingPending(payload.nonce))) {
+          return yield* Effect.fail(new Error(NOT_PENDING));
+        }
+        return startExchange();
+      }),
+    );
+    const session = yield* Effect.raceFirst(
       backendProfileHttp.exchangePairingCode({
         publicOrigin: profile.discovery.publicOrigin,
         instanceId: payload.instanceId,
         nonce: payload.nonce,
         code: payload.code,
-        signal,
       }),
-    ).pipe(
-      Effect.mapError((error) =>
-        signal.aborted ? new Error(NOT_PENDING) : error,
-      ),
+      failWhenAborted(signal),
     );
     // The lock stays until the session is stored, or a removal in between
     // leaves the session of a removed server behind.
@@ -220,7 +235,7 @@ export function completeExtensionPairing({
           );
         }
         // The newest request wins, also when its exchange ended first.
-        if (signal.aborted || (yield* isPairingReplaced(payload.nonce))) {
+        if (signal.aborted || !(yield* isPairingPending(payload.nonce))) {
           return yield* Effect.fail(new Error(NOT_PENDING));
         }
         yield* attempt(() =>

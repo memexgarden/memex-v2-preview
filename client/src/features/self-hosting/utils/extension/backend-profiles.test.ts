@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { MemexCompatibilityResponse } from "@app/common/features/self-hosting/utils/contracts";
@@ -237,8 +238,8 @@ describe("server commands", () => {
   it("removes a server with its session and its unused permission", async () => {
     runtime.addServer(TEAM_ORIGIN, TEAM_ID);
     await runtime.command({ action: "add", origin: TEAM_ORIGIN });
-    const authKey = `memex-auth:${TEAM_ID}:${TEAM_ORIGIN}`;
-    browser.store(authKey, { access_token: "token" });
+    await runtime.signIn(TEAM_ORIGIN, TEAM_ID, "account");
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBe("account");
 
     expect(
       await runtime.command({ action: "remove", profileId: HOSTED_ID }),
@@ -252,7 +253,7 @@ describe("server commands", () => {
       ok: true,
       reloadRequired: true,
     });
-    expect(browser.stored(authKey)).toBeUndefined();
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
     expect(browser.grantedOrigins).toEqual(new Set());
     expect(await runBoundaryEffect(loadBackendProfileStore())).toMatchObject({
       activeProfileId: HOSTED_ID,
@@ -263,6 +264,7 @@ describe("server commands", () => {
   it("removes a server whose origin the browser does not take back", async () => {
     runtime.addServer(TEAM_ORIGIN, TEAM_ID);
     await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    await runtime.signIn(TEAM_ORIGIN, TEAM_ID, "account");
     browser.requireAllOrigins();
 
     expect(
@@ -272,13 +274,14 @@ describe("server commands", () => {
       activeProfileId: HOSTED_ID,
       profiles: [{ id: HOSTED_ID }],
     });
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
   });
 
   it("completes a removal again after the storage failed", async () => {
     runtime.addServer(TEAM_ORIGIN, TEAM_ID);
     await runtime.command({ action: "add", origin: TEAM_ORIGIN });
-    const authKey = `memex-auth:${TEAM_ID}:${TEAM_ORIGIN}`;
-    browser.store(authKey, { access_token: "token" });
+    await runtime.signIn(TEAM_ORIGIN, TEAM_ID, "account");
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBe("account");
     vi.spyOn(chrome.storage.local, "set").mockRejectedValueOnce(
       new Error("Disk full"),
     );
@@ -290,7 +293,7 @@ describe("server commands", () => {
       activeProfileId: TEAM_ID,
     });
     expect(await remove()).toEqual({ ok: true, reloadRequired: true });
-    expect(browser.stored(authKey)).toBeUndefined();
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
   });
 
   it("answers extension pages only", async () => {
@@ -374,7 +377,7 @@ describe("compatibility check", () => {
 
   it("stores the answer of the active server beside the others and shows it", async () => {
     browser.store(COMPATIBILITY_KEY, { [LAB_ID]: { profileId: LAB_ID } });
-    runtime.http.getCompatibility.mockResolvedValue(answer);
+    runtime.http.getCompatibility.mockReturnValue(Effect.succeed(answer));
 
     const compatibility = {
       profileId: TEAM_ID,
@@ -395,7 +398,6 @@ describe("compatibility check", () => {
       publicOrigin: TEAM_ORIGIN,
       extensionVersion: EXTENSION_VERSION,
       instanceId: TEAM_ID,
-      signal: expect.any(AbortSignal),
     });
     expect(browser.stored(COMPATIBILITY_KEY)).toEqual({
       [LAB_ID]: { profileId: LAB_ID },
@@ -407,7 +409,7 @@ describe("compatibility check", () => {
   it("keeps both answers of two servers that answer together", async () => {
     runtime.addServer(LAB_ORIGIN, LAB_ID);
     await runtime.command({ action: "add", origin: LAB_ORIGIN });
-    runtime.http.getCompatibility.mockResolvedValue(answer);
+    runtime.http.getCompatibility.mockReturnValue(Effect.succeed(answer));
 
     await Promise.all(
       [TEAM_ID, LAB_ID].map((profileId) =>
@@ -422,7 +424,7 @@ describe("compatibility check", () => {
   });
 
   it("lets the user change servers while the browser looks for an update", async () => {
-    runtime.http.getCompatibility.mockResolvedValue(answer);
+    runtime.http.getCompatibility.mockReturnValue(Effect.succeed(answer));
     browser.extensionUpdate.canRequestUpdate = () => true;
     const updateCheck = Promise.withResolvers<undefined>();
     browser.extensionUpdate.requestUpdate.mockReturnValue(updateCheck.promise);
@@ -438,11 +440,13 @@ describe("compatibility check", () => {
 
   it("reads the error code of a refused client", async () => {
     const { status: errorCode, helpUrl: _, ...rest } = answer;
-    runtime.http.getCompatibility.mockResolvedValue({
-      ...rest,
-      error: "memex_incompatible_client",
-      errorCode,
-    });
+    runtime.http.getCompatibility.mockReturnValue(
+      Effect.succeed({
+        ...rest,
+        error: "memex_incompatible_client",
+        errorCode,
+      }),
+    );
 
     const result = await runtime.command({ action: "check-compatibility" });
 
@@ -451,13 +455,15 @@ describe("compatibility check", () => {
   });
 
   it("asks for a server update when the server is below the minimum", async () => {
-    runtime.http.getCompatibility.mockResolvedValue({
-      ...answer,
-      status: "compatible",
-      blocked: false,
-      componentToUpdate: null,
-      serverVersion: "1.9.9",
-    });
+    runtime.http.getCompatibility.mockReturnValue(
+      Effect.succeed({
+        ...answer,
+        status: "compatible",
+        blocked: false,
+        componentToUpdate: null,
+        serverVersion: "1.9.9",
+      }),
+    );
 
     expect(
       await runtime.command({ action: "check-compatibility" }),

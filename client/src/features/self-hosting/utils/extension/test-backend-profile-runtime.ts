@@ -1,12 +1,18 @@
 /** Starts the extension's backend profile runtime on a fake browser. */
+import { Effect } from "effect";
 import { vi } from "vitest";
+import { MemexAuthClientService } from "@/features/auth/services/memex-auth-client-service";
+import { ExtensionAuthSessionStorage } from "@/features/auth/storage/extension-auth-session-storage";
+import { createInstanceAuthRequest } from "@/features/auth/utils/instance-api";
 import {
   configureExtensionBackendProfiles,
   setupBackendProfileRuntime,
 } from "./backend-profiles";
 import {
+  EXTENSION_ID,
   installExtensionBrowser,
   instanceDiscovery,
+  sessionTokens,
 } from "./test-extension-browser";
 
 export const HOSTED_ID = "00000000-0000-4000-8000-000000000001";
@@ -21,7 +27,25 @@ const RUNTIME_CONFIG = "__memexRuntimeConfig";
 
 type Config = Parameters<typeof configureExtensionBackendProfiles>[0];
 type Runtime = Parameters<typeof setupBackendProfileRuntime>[0];
-type PairingAuth = ReturnType<Runtime["getPairingAuth"]>;
+
+/** The session client that the background makes for a server it pairs with. */
+const createPairingAuth: Runtime["getPairingAuth"] = (profile) =>
+  new MemexAuthClientService({
+    request: createInstanceAuthRequest({
+      getApiUrl: () => profile.discovery.publicOrigin,
+      getPublishableKey: () => profile.discovery.publishableKey,
+    }),
+    storageKey: profile.authStorageKey,
+    storage: new ExtensionAuthSessionStorage({
+      getStorageArea: () => chrome.storage.local,
+    }),
+    detectSessionInUrl: false,
+    lock: navigator.locks,
+    observeStorage: () => () => undefined,
+    reportError: (error) => {
+      throw error;
+    },
+  });
 
 export function configure(overrides: Partial<Config> = {}): void {
   configureExtensionBackendProfiles({
@@ -51,25 +75,61 @@ export function createBackendProfileRuntime() {
     exchangePairingCode:
       vi.fn<Runtime["backendProfileHttp"]["exchangePairingCode"]>(),
   };
-  const restoreSession = vi.fn<PairingAuth["restoreSession"]>(
-    async () => ({}) as Awaited<ReturnType<PairingAuth["restoreSession"]>>,
-  );
-  const getPairingAuth = vi.fn<Runtime["getPairingAuth"]>(() => ({
-    restoreSession,
-  }));
   const adminUpdate = {
     serverVersion: vi.fn<Runtime["adminUpdate"]["serverVersion"]>(),
     status: vi.fn<Runtime["adminUpdate"]["status"]>(async () => ({})),
     requestUpdate: vi.fn<Runtime["adminUpdate"]["requestUpdate"]>(),
   };
   const logError = vi.fn<Runtime["logger"]["error"]>();
+  const command = (
+    fields: Record<string, unknown>,
+    sender: chrome.runtime.MessageSender = browser.extensionPage,
+  ) =>
+    browser.send({ type: "MEMEX_BACKEND_PROFILE_COMMAND", ...fields }, sender);
+  /** The message of the content script on the pairing page of a server. */
+  const pair = (
+    { origin, ...message }: { origin: string } & Record<string, unknown>,
+    sender: Record<string, unknown> = {},
+  ) =>
+    browser.send(
+      {
+        type: "MEMEX_EXTENSION_PAIRING_READY",
+        code: "c".repeat(40),
+        ...message,
+      },
+      {
+        id: EXTENSION_ID,
+        frameId: 0,
+        tab: { id: 7 },
+        url: `${origin}/auth/extension-pairing`,
+        ...sender,
+      } as chrome.runtime.MessageSender,
+    );
+  /** Asks for a pairing and returns the nonce of its page. */
+  const beginPairing = async (profileId: string): Promise<string> => {
+    await command({ action: "begin-pairing", profileId });
+    const page = new URL(browser.openedTabs.at(-1)!);
+    return page.searchParams.get("nonce")!;
+  };
   return {
     browser,
     http,
     adminUpdate,
     logError,
-    restoreSession,
-    getPairingAuth,
+    command,
+    pair,
+    beginPairing,
+    async signIn(origin: string, id: string, accountId: string) {
+      http.exchangePairingCode.mockReturnValueOnce(
+        Effect.succeed(sessionTokens(accountId)),
+      );
+      return pair({ origin, instanceId: id, nonce: await beginPairing(id) });
+    },
+    /** The account of the session that the browser keeps for a server. */
+    signedInAccount(origin: string, id: string): string | undefined {
+      const session = browser.stored(`memex-auth:${id}:${origin}`);
+      return session ? JSON.parse(String(session)).user.id : undefined;
+    },
     /** A self-hosted server that answers and that the user gave access to. */
     addServer(origin: string, id: string): void {
       browser.instances.set(origin, instanceDiscovery(origin, id));
@@ -86,7 +146,7 @@ export function createBackendProfileRuntime() {
               ReturnType<Runtime["auth"]["getSession"]>
             >,
         },
-        getPairingAuth,
+        getPairingAuth: createPairingAuth,
         adminUpdate: adminUpdate as Partial<
           Runtime["adminUpdate"]
         > as Runtime["adminUpdate"],
@@ -94,14 +154,6 @@ export function createBackendProfileRuntime() {
         extensionUpdate: browser.extensionUpdate,
       });
     },
-    command: (
-      fields: Record<string, unknown>,
-      sender: chrome.runtime.MessageSender = browser.extensionPage,
-    ) =>
-      browser.send(
-        { type: "MEMEX_BACKEND_PROFILE_COMMAND", ...fields },
-        sender,
-      ),
   };
 }
 

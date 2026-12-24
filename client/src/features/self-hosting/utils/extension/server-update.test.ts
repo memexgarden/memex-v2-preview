@@ -1,4 +1,5 @@
 /** The extension follows a server update that an admin requested. */
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LAB_ID,
@@ -36,19 +37,21 @@ beforeEach(async () => {
     release: null,
   } as Awaited<ReturnType<typeof runtime.adminUpdate.requestUpdate>>);
   runtime.adminUpdate.serverVersion.mockResolvedValue("2.1.0");
-  runtime.http.getCompatibility.mockResolvedValue({
-    status: "compatible",
-    blocked: false,
-    componentToUpdate: null,
-    message: "Compatible.",
-    clientVersion: EXTENSION_VERSION,
-    serverVersion: "2.2.0",
-    protocolVersion: 1,
-    minExtensionVersion: "1.0.0",
-    maxExtensionVersion: null,
-    recommendedExtensionVersion: "3.0.0",
-    compatibilityRecordId: "record",
-  });
+  runtime.http.getCompatibility.mockReturnValue(
+    Effect.succeed({
+      status: "compatible",
+      blocked: false,
+      componentToUpdate: null,
+      message: "Compatible.",
+      clientVersion: EXTENSION_VERSION,
+      serverVersion: "2.2.0",
+      protocolVersion: 1,
+      minExtensionVersion: "1.0.0",
+      maxExtensionVersion: null,
+      recommendedExtensionVersion: "3.0.0",
+      compatibilityRecordId: "record",
+    }),
+  );
 });
 
 afterEach(disposeBackendProfileRuntime);
@@ -136,9 +139,7 @@ describe("server update", () => {
       "compatibility",
       () => {
         runtime.adminUpdate.serverVersion.mockResolvedValue("2.2.0");
-        runtime.http.getCompatibility.mockReturnValue(
-          new Promise(() => undefined),
-        );
+        runtime.http.getCompatibility.mockReturnValue(Effect.never);
       },
     ],
   ])(

@@ -1,8 +1,10 @@
 /**
  * The browser and server sides of the extension backend profiles, for tests:
- * extension storage, permissions, messages, tabs and instance discovery that
- * answer like the real ones. The profile store lock is Node's `navigator.locks`.
+ * permissions, messages, tabs, instance discovery and the auth server's account
+ * answer like the real ones. The items of the extension storage are in the
+ * local storage of a page. The profile store lock is Node's `navigator.locks`.
  */
+import { Window } from "happy-dom";
 import { vi } from "vitest";
 import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/contracts";
 import type { ExtensionUpdateServiceInterface } from "../../services/types";
@@ -55,21 +57,36 @@ export function instanceDiscovery(
   };
 }
 
-function createStorageArea(items: Map<string, string>) {
+function createStorageArea(items: Window["localStorage"]) {
   return {
     get: async (key: string) => {
-      const value = items.get(key);
-      return value === undefined ? {} : { [key]: JSON.parse(value) };
+      const value = items.getItem(key);
+      return value === null ? {} : { [key]: JSON.parse(value) };
     },
     set: async (values: Record<string, unknown>) => {
       for (const [key, value] of Object.entries(values)) {
-        items.set(key, JSON.stringify(value));
+        items.setItem(key, JSON.stringify(value));
       }
     },
-    remove: async (key: string) => {
-      items.delete(key);
-    },
+    remove: async (key: string) => items.removeItem(key),
   };
+}
+
+/** The tokens of an account, which the auth server double reads again. */
+export function sessionTokens(accountId: string) {
+  const claims = { sub: accountId, exp: Math.floor(Date.now() / 1000) + 3600 };
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  return {
+    accessToken: `header.${payload}.signature`,
+    refreshToken: `refresh-${accountId}`,
+    expiresAt: null,
+  };
+}
+
+function accountOfRequest(init?: RequestInit): string {
+  const authorization = new Headers(init?.headers).get("authorization") ?? "";
+  const [, payload] = authorization.split(".");
+  return JSON.parse(Buffer.from(payload, "base64url").toString()).sub;
 }
 
 function createExtensionUpdate() {
@@ -91,7 +108,7 @@ function createExtensionUpdate() {
 }
 
 export function installExtensionBrowser() {
-  const items = new Map<string, string>();
+  const items = new Window({ url: "https://extension.example" }).localStorage;
   const grantedOrigins = new Set<string>();
   const instances = new Map<string, MemexInstanceDiscovery>();
   const heldDiscoveries = new Map<
@@ -150,10 +167,13 @@ export function installExtensionBrowser() {
       },
     },
   });
-  vi.stubGlobal("fetch", async (input: string) => {
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input);
     const discovery = instances.get(url.origin);
     if (!discovery) throw new TypeError("fetch failed");
+    if (url.pathname === "/api/v1/auth/user") {
+      return Response.json({ id: accountOfRequest(init) });
+    }
     if (url.pathname !== "/.well-known/mem") {
       return new Response("Not found", { status: 404 });
     }
@@ -190,11 +210,11 @@ export function installExtensionBrowser() {
       url: extensionUrl("options.html"),
     } satisfies Sender,
     stored: (key: string): unknown => {
-      const value = items.get(key);
-      return value === undefined ? undefined : JSON.parse(value);
+      const value = items.getItem(key);
+      return value === null ? undefined : JSON.parse(value);
     },
     store: (key: string, value: unknown) =>
-      void items.set(key, JSON.stringify(value)),
+      items.setItem(key, JSON.stringify(value)),
     clickMenu: (menuItemId: string) =>
       menuClickListeners.forEach((listener) => listener({ menuItemId })),
     /** The response of the first listener that keeps the channel open. */

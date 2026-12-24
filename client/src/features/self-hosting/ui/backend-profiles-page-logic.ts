@@ -35,7 +35,6 @@ type Dependencies = {
   bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;
 };
 
-/** A command for one of the listed servers. */
 type ServerCommandInput = {
   action: "switch" | "remove" | "begin-pairing" | "check-compatibility";
   profileId: string;

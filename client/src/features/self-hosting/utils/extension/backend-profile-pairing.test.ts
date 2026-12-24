@@ -1,4 +1,5 @@
 /** A web page of the server signs the extension in with a one-time code. */
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HOSTED_ID,
@@ -9,11 +10,10 @@ import {
   createBackendProfileRuntime,
   disposeBackendProfileRuntime,
 } from "./test-backend-profile-runtime";
-import { EXTENSION_ID } from "./test-extension-browser";
+import { sessionTokens } from "./test-extension-browser";
 
 const PAIRING_KEY = "memex-self-hosting:pending-pairing:v1";
 const STORE_KEY = "memex-self-hosting:backend-profiles:v1";
-const CODE = "c".repeat(40);
 const PAIRING_PAGE = `${TEAM_ORIGIN}/auth/extension-pairing`;
 const PAIRING_MINUTES = 5;
 
@@ -21,41 +21,26 @@ let runtime: ReturnType<typeof createBackendProfileRuntime>;
 let browser: (typeof runtime)["browser"];
 let nonce: string;
 
-/** The message of the content script on the pairing page. */
 const pair = (
   message: Record<string, unknown> = {},
   sender: Record<string, unknown> = {},
 ) =>
-  browser.send(
-    {
-      type: "MEMEX_EXTENSION_PAIRING_READY",
-      instanceId: TEAM_ID,
-      nonce,
-      code: CODE,
-      ...message,
-    },
-    {
-      id: EXTENSION_ID,
-      frameId: 0,
-      tab: { id: 7 },
-      url: `${PAIRING_PAGE}?nonce=${nonce}`,
-      ...sender,
-    } as chrome.runtime.MessageSender,
+  runtime.pair(
+    { origin: TEAM_ORIGIN, instanceId: TEAM_ID, nonce, ...message },
+    sender,
   );
+const signedInAccount = () => runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID);
 
 beforeEach(async () => {
   runtime = createBackendProfileRuntime();
   browser = runtime.browser;
   runtime.startBackground();
   runtime.addServer(TEAM_ORIGIN, TEAM_ID);
-  runtime.http.exchangePairingCode.mockResolvedValue({
-    accessToken: "access",
-    refreshToken: "refresh",
-    expiresAt: null,
-  });
+  runtime.http.exchangePairingCode.mockReturnValue(
+    Effect.succeed(sessionTokens("account")),
+  );
   await runtime.command({ action: "add", origin: TEAM_ORIGIN });
-  await runtime.command({ action: "begin-pairing", profileId: TEAM_ID });
-  nonce = new URL(browser.openedTabs[0]).searchParams.get("nonce") ?? "";
+  nonce = await runtime.beginPairing(TEAM_ID);
 });
 
 afterEach(disposeBackendProfileRuntime);
@@ -89,16 +74,9 @@ describe("extension pairing", () => {
       publicOrigin: TEAM_ORIGIN,
       instanceId: TEAM_ID,
       nonce,
-      code: CODE,
-      signal: expect.any(AbortSignal),
+      code: "c".repeat(40),
     });
-    expect(runtime.getPairingAuth).toHaveBeenCalledWith(
-      expect.objectContaining({ id: TEAM_ID }),
-    );
-    expect(runtime.restoreSession).toHaveBeenCalledWith({
-      access_token: "access",
-      refresh_token: "refresh",
-    });
+    expect(signedInAccount()).toBe("account");
     expect(browser.stored(PAIRING_KEY)).toBeUndefined();
   });
 
@@ -189,88 +167,122 @@ describe("extension pairing", () => {
   ])(
     "does not sign in when the profile %s during the exchange",
     async (_name, change) => {
-      runtime.http.exchangePairingCode.mockImplementation(async () => {
-        await change();
-        return {
-          accessToken: "access",
-          refreshToken: "refresh",
-          expiresAt: null,
-        };
-      });
+      runtime.http.exchangePairingCode.mockReturnValue(
+        Effect.promise(async () => {
+          await change();
+          return sessionTokens("account");
+        }),
+      );
       expect(await pair()).toEqual({
         status: "error",
         message: "Pairing profile changed during sign-in",
       });
-      expect(runtime.restoreSession).not.toHaveBeenCalled();
+      expect(signedInAccount()).toBeUndefined();
       expect(browser.stored(PAIRING_KEY)).toBeDefined();
     },
   );
 
   describe("a newer request", () => {
-    const session = (accessToken: string) => ({
-      accessToken,
-      refreshToken: "refresh",
-      expiresAt: null,
-    });
     const refusal = {
       status: "error",
       message: "Pairing message does not match a pending request",
     };
-    const holdExchange = () => {
-      const exchange = Promise.withResolvers<ReturnType<typeof session>>();
-      runtime.http.exchangePairingCode.mockReturnValueOnce(exchange.promise);
-      return exchange;
+    /** The server answers this exchange when the test releases it. */
+    const holdExchange = (accountId: string) => {
+      const answer = Promise.withResolvers<void>();
+      const cancelled = vi.fn();
+      runtime.http.exchangePairingCode.mockReturnValueOnce(
+        Effect.promise(() => answer.promise).pipe(
+          Effect.as(sessionTokens(accountId)),
+          Effect.onInterrupt(() => Effect.sync(cancelled)),
+        ),
+      );
+      return { release: answer.resolve, cancelled };
     };
     const exchanges = (count: number) =>
       vi.waitFor(() =>
         expect(runtime.http.exchangePairingCode).toHaveBeenCalledTimes(count),
       );
+    /** The browser answers this permission check when the test releases it. */
+    const holdPermissionCheck = () => {
+      const answer = Promise.withResolvers<boolean>();
+      const check = vi
+        .spyOn(chrome.permissions, "contains")
+        .mockImplementationOnce(() => answer.promise);
+      return {
+        started: () => vi.waitFor(() => expect(check).toHaveBeenCalled()),
+        release: () => answer.resolve(true),
+      };
+    };
 
     it("stays pending when the earlier exchange ends after it", async () => {
-      const exchange = holdExchange();
+      const exchange = holdExchange("earlier");
       const earlier = pair();
       await exchanges(1);
-      await runtime.command({ action: "begin-pairing", profileId: TEAM_ID });
+      await runtime.beginPairing(TEAM_ID);
       const newer = browser.stored(PAIRING_KEY);
-      exchange.resolve(session("earlier"));
+      exchange.release();
 
       expect(await earlier).toEqual(refusal);
-      expect(runtime.restoreSession).not.toHaveBeenCalled();
+      expect(signedInAccount()).toBeUndefined();
       expect(browser.stored(PAIRING_KEY)).toEqual(newer);
     });
 
     it("keeps its session when the earlier exchange ends later", async () => {
-      const exchange = holdExchange();
+      const exchange = holdExchange("earlier");
       const earlier = pair();
       await exchanges(1);
-      await runtime.command({ action: "begin-pairing", profileId: TEAM_ID });
-      nonce = new URL(browser.openedTabs[1]).searchParams.get("nonce") ?? "";
+      nonce = await runtime.beginPairing(TEAM_ID);
       expect(await pair()).toEqual({ status: "success" });
-      exchange.resolve(session("earlier"));
+      exchange.release();
 
       expect(await earlier).toEqual(refusal);
-      expect(
-        runtime.restoreSession.mock.calls.map(
-          ([{ access_token }]) => access_token,
-        ),
-      ).toEqual(["access"]);
+      expect(signedInAccount()).toBe("account");
     });
 
     it("of the same page signs in and cancels the slow exchange", async () => {
-      holdExchange();
+      const exchange = holdExchange("earlier");
       const slow = pair();
       await exchanges(1);
       expect(await pair()).toEqual({ status: "success" });
 
-      const [{ signal }] = runtime.http.exchangePairingCode.mock.calls[0];
-      expect(signal.aborted).toBe(true);
-      void slow;
+      expect(await slow).toEqual(refusal);
+      expect(exchange.cancelled).toHaveBeenCalledOnce();
+    });
+
+    it("signs in when the earlier message continues during its exchange", async () => {
+      const permission = holdPermissionCheck();
+      const earlier = pair();
+      await permission.started();
+      nonce = await runtime.beginPairing(TEAM_ID);
+      const exchange = holdExchange("newer");
+      const newer = pair();
+      await exchanges(1);
+      permission.release();
+
+      expect(await earlier).toEqual(refusal);
+      exchange.release();
+      expect(await newer).toEqual({ status: "success" });
+      expect(signedInAccount()).toBe("newer");
+    });
+
+    it("keeps its session when the earlier message continues after it", async () => {
+      const permission = holdPermissionCheck();
+      const earlier = pair();
+      await permission.started();
+      nonce = await runtime.beginPairing(TEAM_ID);
+      expect(await pair()).toEqual({ status: "success" });
+      permission.release();
+
+      expect(await earlier).toEqual(refusal);
+      expect(runtime.http.exchangePairingCode).toHaveBeenCalledOnce();
+      expect(signedInAccount()).toBe("account");
     });
   });
 
   it("reports a failed exchange", async () => {
-    runtime.http.exchangePairingCode.mockRejectedValue(
-      new Error("Pairing exchange failed with HTTP 410"),
+    runtime.http.exchangePairingCode.mockReturnValue(
+      Effect.fail(new Error("Pairing exchange failed with HTTP 410")),
     );
     expect(await pair()).toEqual({
       status: "error",

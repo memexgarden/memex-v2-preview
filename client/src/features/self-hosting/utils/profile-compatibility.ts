@@ -7,7 +7,6 @@ import {
   type MemexStoredCompatibility,
 } from "./profiles";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
-import { attempt } from "./attempt";
 import {
   readExtensionStorage,
   withStorageLock,
@@ -67,14 +66,11 @@ export function checkProfileCompatibility({
       };
     }
 
-    const answer = yield* attempt((signal) =>
-      backendProfileHttp.getCompatibility({
-        publicOrigin: profile.discovery.publicOrigin,
-        extensionVersion,
-        instanceId: profile.discovery.instanceId,
-        signal,
-      }),
-    );
+    const answer = yield* backendProfileHttp.getCompatibility({
+      publicOrigin: profile.discovery.publicOrigin,
+      extensionVersion,
+      instanceId: profile.discovery.instanceId,
+    });
     const compatibility = yield* Effect.try({
       try: () => readCompatibility(profile.id, extensionVersion, answer),
       catch: (error) => error,
@@ -87,7 +83,7 @@ export function checkProfileCompatibility({
 function readCompatibility(
   profileId: string,
   extensionVersion: string,
-  parsed: Awaited<
+  parsed: Effect.Success<
     ReturnType<BackendProfileHttpServiceInterface["getCompatibility"]>
   >,
 ): MemexStoredCompatibility {
