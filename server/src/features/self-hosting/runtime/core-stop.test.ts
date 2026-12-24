@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type AddressInfo } from "node:net";
+import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -27,6 +27,17 @@ async function getFreePort() {
   server.close();
   await once(server, "close");
   return port;
+}
+
+/** Sends no request: core would accept it before it handles the signal. */
+function isPortOpen(port: number) {
+  return new Promise<boolean>((resolve) => {
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
 }
 
 // systemd signals the whole service, and the launcher then signals its child.
@@ -68,9 +79,7 @@ it("finishes the open request when core gets the stop signal two times", async (
   await waitForOutput("request started");
 
   core.kill("SIGTERM");
-  await expect
-    .poll(() => fetch(`http://127.0.0.1:${port}/`).catch(() => "closed"))
-    .toBe("closed");
+  await expect.poll(() => isPortOpen(port), { timeout: 10_000 }).toBe(false);
   core.kill("SIGTERM");
   core.stdin.write("finish\n");
 
