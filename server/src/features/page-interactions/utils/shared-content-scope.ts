@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { isDeterministicUserOwnedContentType } from "@app/common/features/core/utils/content/content-id-policy";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
 import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
@@ -23,9 +24,11 @@ async function listSharedRootDescendantIds(params: {
   ownerUserId: string;
 }): Promise<string[]> {
   if (params.root.type === "chatThread") {
-    return params.deps.storage.sharing.getContentEntityReferenceContentIds({
-      contentEntityId: params.root.id,
-    });
+    return runBoundaryEffect(
+      params.deps.storage.sharing.getContentEntityReferenceContentIds({
+        contentEntityId: params.root.id,
+      }),
+    );
   }
 
   if (params.root.type === "annotation") {
@@ -60,9 +63,11 @@ async function isAnnotationAttachedToSharedScope(params: {
     const targetIds = (
       await Promise.all(
         annotationIds.map((contentEntityId) =>
-          params.deps.storage.sharing.getContentEntityReferenceContentIds({
-            contentEntityId,
-          }),
+          runBoundaryEffect(
+            params.deps.storage.sharing.getContentEntityReferenceContentIds({
+              contentEntityId,
+            }),
+          ),
         ),
       )
     )
@@ -178,8 +183,9 @@ export async function resolveContentIdsWithinSharedScope(
       continue;
     }
 
-    const [privateAnnotationId] =
-      await deps.storage.sharing.listPrivateAnnotationIds([requested.id]);
+    const [privateAnnotationId] = await runBoundaryEffect(
+      deps.storage.sharing.listPrivateAnnotationIds([requested.id]),
+    );
     if (privateAnnotationId && requested.user_id !== deps.userId) {
       continue;
     }

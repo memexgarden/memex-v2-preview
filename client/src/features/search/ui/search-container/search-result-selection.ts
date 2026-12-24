@@ -2,6 +2,7 @@ import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultEntity } from "../../types";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
+import type { SearchResultDeletion } from "./search-result-deletion";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 
 /** What the result selection reads and changes in the SearchLogic. */
@@ -11,14 +12,7 @@ export interface SearchResultSelectionContext extends Pick<
 > {
   readonly runtime: Pick<SearchLogicRuntime, "latestSearchId">;
   readonly getNavigableResults: () => SearchResultEntity[];
-  readonly removeEntitiesFromLocalCache: (entityIds: string[]) => void;
-  readonly deleteEntity: (
-    entityId: string,
-    options?: {
-      skipConfirmation?: boolean;
-      skipOptimisticCacheUpdate?: boolean;
-    },
-  ) => Promise<void>;
+  readonly deletion: () => Pick<SearchResultDeletion, "deleteResults">;
   readonly addTag: (
     entityId: string,
     tagId: string,
@@ -281,25 +275,11 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
       return;
     }
 
-    if (
-      !(await ctx.plugins.confirmation.request({
-        title: "Delete items",
-        description: `Do you really want to delete ${ids.length} items?`,
-        confirmLabel: "Delete",
-      }))
-    ) {
-      return;
-    }
-
-    ctx.removeEntitiesFromLocalCache(ids);
-    await Promise.all(
-      ids.map((id) =>
-        ctx.deleteEntity(id, {
-          skipConfirmation: true,
-          skipOptimisticCacheUpdate: true,
-        }),
-      ),
-    );
+    await ctx.deletion().deleteResults(ids, {
+      title: "Delete items",
+      description: `Do you really want to delete ${ids.length} items?`,
+      confirmLabel: "Delete",
+    });
   };
 
   const addTagsToSelectedEntities = async (tagId: string, tagName: string) => {

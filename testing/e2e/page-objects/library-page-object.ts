@@ -311,6 +311,12 @@ export class LibraryPageObject {
       .click();
   }
 
+  notification(text: string): Locator {
+    return this.#screen
+      .getByRole("region", { name: "Notifications" })
+      .getByText(text, { exact: true });
+  }
+
   /** The confirmation that a delete asks for, such as "Delete items". */
   get deleteConfirmation(): Locator {
     return this.#screen.getByRole("alertdialog");

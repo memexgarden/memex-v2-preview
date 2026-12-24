@@ -56,9 +56,8 @@ export function getContentEntitiesEffect(
     const publicNoteId = input.publicNoteId?.trim();
     const sharedResourceId = input.sharedResourceId?.trim();
     if (publicNoteId) {
-      const publicNote = yield* read(() =>
-        deps.storage.sharing.getPublicAnnotationById(publicNoteId),
-      );
+      const publicNote =
+        yield* deps.storage.sharing.getPublicAnnotationById(publicNoteId);
       if (!publicNote) {
         return [];
       }
@@ -122,9 +121,8 @@ export function getContentEntitiesEffect(
 
     if (!publicToken) {
       if (sharedResourceId) {
-        const sharedResource = yield* read(() =>
-          deps.storage.sharing.getSharedResourceById(sharedResourceId),
-        );
+        const sharedResource =
+          yield* deps.storage.sharing.getSharedResourceById(sharedResourceId);
         if (
           !sharedResource ||
           sharedResource.resource_type !== "library_entry" ||
@@ -140,12 +138,10 @@ export function getContentEntitiesEffect(
         const activeGrant =
           !userId || isOwner
             ? null
-            : yield* read(() =>
-                deps.storage.sharing.getActiveGrant({
-                  sharedResourceId,
-                  granteeUserId: userId,
-                }),
-              );
+            : yield* deps.storage.sharing.getActiveGrant({
+                sharedResourceId,
+                granteeUserId: userId,
+              });
         if (
           !isOwner &&
           !activeGrant &&
@@ -188,12 +184,11 @@ export function getContentEntitiesEffect(
           );
         }
 
-        const contentEntity = yield* read(() =>
-          deps.storage.sharing.getShareableContentEntityById({
+        const contentEntity =
+          yield* deps.storage.sharing.getShareableContentEntityById({
             ownerUserId: sharedResource.owner_user_id,
             contentEntityId: resourceId,
-          }),
-        );
+          });
         const inScope = contentEntity
           ? yield* read(() =>
               deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(

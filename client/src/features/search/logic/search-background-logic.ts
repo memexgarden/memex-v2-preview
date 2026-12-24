@@ -1,6 +1,8 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { createEmptySearchResultsRelatedContent } from "../utils/enrich-search-results-related-content";
+import { submitNamedEntityFeedback } from "../utils/named-entity-feedback";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
@@ -10,10 +12,7 @@ import {
 } from "@app/common/features/search/utils/search-constants";
 import { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import type {
-  NamedEntityFeedbackType,
-  NamedEntityFilterCursor,
-} from "@app/common/features/named-entities/types";
+import type { NamedEntityFilterCursor } from "@app/common/features/named-entities/types";
 import type {
   SearchBackgroundContentInput,
   SearchBackgroundRemoteInterface,
@@ -360,20 +359,10 @@ export class SearchBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  async submitNamedEntityFeedback(params: {
-    contentEntityId: string;
-    namedEntityId: string;
-    feedbackType: NamedEntityFeedbackType;
-    details?: string;
-  }): Promise<void> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-    await this.deps.storage.pageInteractions.submitNamedEntityFeedback({
-      user_id: user.uid,
-      ...params,
-    });
+  submitNamedEntityFeedback(
+    params: Input<"submitNamedEntityFeedback">,
+  ): Promise<void> {
+    return runBoundaryEffect(submitNamedEntityFeedback(params, this.deps));
   }
 
   async loadSearchRelatedAnnotationsForResults(params: {
