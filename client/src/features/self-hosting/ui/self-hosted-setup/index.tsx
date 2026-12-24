@@ -9,7 +9,6 @@ import { Input } from "@/features/core/ui/coss/input";
 import Icon from "@/features/core/ui/components/icon";
 import { MailIcon, ZapIcon } from "@/features/icons/ui";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { WarningButton } from "@/features/core/ui/project-registry/warning-button/warning-button";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
@@ -146,14 +145,14 @@ export function InstanceSetupGate({
           prompt={renderAnimatedQuestionTitle(TITLES[step], isMobile)}
           headerAction={
             step === "content-types" && (
-              <WarningButton
+              <Button
                 type="button"
                 size="sm"
                 onClick={() => logic.openConnection("social")}
               >
                 <ZapIcon aria-hidden="true" />
                 {values.socialProviderKey ? "Manage API key" : "Upgrade"}
-              </WarningButton>
+              </Button>
             )
           }
           previous={

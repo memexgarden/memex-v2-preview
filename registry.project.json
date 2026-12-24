@@ -139,32 +139,6 @@
           "type": "registry:example"
         }
       ]
-    },
-    {
-      "name": "warning-button",
-      "type": "registry:ui",
-      "title": "Warning button",
-      "description": "WarningButton, the stock ghost Button on the warning color with black text, for an optional step that a page points out, such as an upgrade. It keeps the sizes and the other props of the Button.",
-      "registryDependencies": ["@coss/button", "@coss/utils"],
-      "files": [
-        {
-          "path": "client/src/features/core/ui/project-registry/warning-button/warning-button.tsx",
-          "type": "registry:ui"
-        }
-      ]
-    },
-    {
-      "name": "warning-button-examples",
-      "type": "registry:example",
-      "title": "Warning button examples",
-      "description": "The /components gallery section for WarningButton.",
-      "registryDependencies": ["warning-button", "@coss/card"],
-      "files": [
-        {
-          "path": "client/src/features/core/ui/project-registry/warning-button/examples.tsx",
-          "type": "registry:example"
-        }
-      ]
     }
   ]
 }
