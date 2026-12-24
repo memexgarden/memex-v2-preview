@@ -230,6 +230,7 @@
     "ui:evidence": "node scripts/ui-evidence.ts",
     "check:vendor": "node scripts/check-vendor.ts",
     "check:vendor-source": "node scripts/check-vendor-source.ts",
+    "check:preinstall-imports": "node --experimental-vm-modules --no-warnings scripts/check-preinstall-imports.ts",
     "check:template-paths": "node scripts/check-template-paths.ts",
     "check:template-owned-files": "node scripts/check-template-owned-files.ts",
     "check:app-test-inputs": "node scripts/check-app-test-inputs.ts",
