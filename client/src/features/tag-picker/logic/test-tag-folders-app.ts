@@ -104,13 +104,13 @@ export async function setupTagFoldersApp() {
       onTestFinished(acceptFolderWrites);
       return acceptFolderWrites;
     },
-    /** The background of another tab of the same account. */
-    openTab() {
+    /** The background of another tab of the same account. Another device has other locks. */
+    openTab(folderLocks: Pick<LockManager, "request"> = navigator.locks) {
       const tab = new TagPickerBackgroundLogic({
         services: app.services,
         storage: app.storage,
         webExtAPIs: app.webExtAPIs,
-        folderLocks: navigator.locks,
+        folderLocks,
         preferencesStorage: new TagPickerPreferencesStorage({
           storage: app.webExtAPIs.storage.local,
         }),

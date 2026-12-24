@@ -146,7 +146,7 @@ it.each([
 
     await expect(moveTagTo(target)).rejects.toMatchObject({
       message: expect.stringContaining(
-        outcome === "refused" ? WRITE_REFUSED : "Failed to verify",
+        outcome === "refused" ? WRITE_REFUSED : "The folder changed",
       ),
     });
 

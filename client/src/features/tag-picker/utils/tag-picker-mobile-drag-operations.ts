@@ -24,12 +24,11 @@ type TagPickerMobileDragOperationsDeps = Pick<
   TagPickerOperationContext,
   | "deps"
   | "runtime"
-  | "queues"
   | "getState"
   | "setState"
   | "getInputs"
   | "getSnapshot"
-  | "runQueuedTask"
+  | "saveInOrder"
 >;
 
 // Touch reordering in mobile edit mode, driven by window pointer events.

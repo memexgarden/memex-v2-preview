@@ -95,6 +95,27 @@ describe("changes at the same time", () => {
     expect(members?.map(({ id }) => id).sort()).toEqual(views.sort());
   });
 
+  it("keep each other on two devices", async () => {
+    const app = await setupTagFoldersApp();
+    const { to } = app.ids;
+    const device = app.openTab({
+      request: async (_name: string, run: () => unknown) => run(),
+    } as unknown as LockManager);
+    const targetRead = app.holdNext("user_folders");
+    const first = add(app.modules.tagPicker, to);
+    await targetRead.reached;
+    const membersRead = app.holdNext("user_folders");
+    targetRead.release();
+    await membersRead.reached;
+    const second = await add(device, to);
+    membersRead.release();
+    expect((await app.folder(to))?.members.map(({ id }) => id)).toEqual([
+      second,
+    ]);
+    const views = [second, await first];
+    expect((await app.folder(to))?.members.map(({ id }) => id)).toEqual(views);
+  });
+
   it("keep a moved tag and a removed folder member apart", async () => {
     const app = await setupTagFoldersApp();
     const { from, to, tag, child } = app.ids;

@@ -90,6 +90,7 @@ export async function setupManager(
   const onClose = vi.fn();
   const logic = new AutoTaggingManagerLogic({
     globalLogic: {
+      state: {},
       plugins: {
         autoTagging: backend.autoTagging,
         tags: backend.tags,
