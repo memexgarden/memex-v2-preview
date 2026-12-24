@@ -122,6 +122,11 @@ it("reports a module that fails to start, and starts the others", async () => {
   ]);
   expect(captureChunk).toHaveBeenCalledOnce();
   const later = new Error("later");
-  await page.errorHandling.events.emit({ type: "captureError", error: later });
-  expect(page.captureError).toHaveBeenCalledWith(later, undefined);
+  const options = { errorClass: "yellow" } as const;
+  await page.errorHandling.events.emit({
+    type: "captureError",
+    error: later,
+    options,
+  });
+  expect(page.captureError).toHaveBeenCalledWith(later, options);
 });
