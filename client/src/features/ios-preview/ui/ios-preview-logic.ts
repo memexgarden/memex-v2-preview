@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -105,26 +106,16 @@ export class IosPreviewLogic extends Logic<
     }
 
     this.setState({ downloadSuccess: null });
-    await this.executeTask("download", async () => {
-      try {
-        this.setState({
-          downloadSuccess: await this.exportPreview({
-            hostname: this.currentInputs.window.location.hostname,
-            previewUrl: `${this.currentInputs.window.location.origin}/iospreview`,
-            endpoint: this.currentInputs.exportEndpoint,
-            timeoutMs: this.currentInputs.exportTimeoutMs,
-          }),
-        });
-      } catch (error) {
-        throw new Error(
-          error instanceof DOMException && error.name === "AbortError"
-            ? "Export timed out after 4 minutes."
-            : error instanceof Error
-              ? error.message
-              : "Export failed. Ensure the local bridge is running.",
-        );
-      }
-    });
+    await this.executeTask("download", () =>
+      this.exportPreview().pipe(
+        Effect.map((downloadSuccess) => this.setState({ downloadSuccess })),
+        Effect.mapError((error) =>
+          error instanceof Error
+            ? error
+            : new Error("Export failed. Ensure the local bridge is running."),
+        ),
+      ),
+    );
   };
 
   private disconnectPreview = (): void => {
@@ -141,24 +132,24 @@ export class IosPreviewLogic extends Logic<
       this.previousHtmlOverflow;
   };
 
-  async exportPreview(params: {
-    hostname: string;
-    previewUrl: string;
-    endpoint: string;
-    timeoutMs: number;
-  }): Promise<IosPreviewExportedFile[]> {
+  private exportPreview(): Effect.Effect<IosPreviewExportedFile[], unknown> {
+    const { exportEndpoint, exportTimeoutMs, iosExport, window } =
+      this.currentInputs;
+    const { hostname, origin } = window.location;
     const isLocalhost =
-      params.hostname === "localhost" ||
-      params.hostname === "127.0.0.1" ||
-      params.hostname === "::1";
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1";
     if (!isLocalhost) {
-      throw new Error("Local export bridge is only available on localhost.");
+      return Effect.fail(
+        new Error("Local export bridge is only available on localhost."),
+      );
     }
 
-    return this.currentInputs.iosExport.requestExport({
-      endpoint: params.endpoint,
-      previewUrl: params.previewUrl,
-      timeoutMs: params.timeoutMs,
+    return iosExport.requestExport({
+      endpoint: exportEndpoint,
+      previewUrl: `${origin}/iospreview`,
+      timeoutMs: exportTimeoutMs,
     });
   }
 
