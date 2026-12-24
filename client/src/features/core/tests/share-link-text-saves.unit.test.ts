@@ -229,3 +229,21 @@ it.each([
   },
   30_000,
 );
+
+it("shows the result of each save that ended while the window was closed", async () => {
+  const { modal, updates, saveTitle, saveDescription, answer, refuse } =
+    await setup();
+  const saves = [saveTitle(), saveDescription()];
+  await updates.next(0);
+  await modal.cleanup();
+  await answer(0);
+  await refuse(1);
+  expect(await Promise.all(saves)).toEqual([true, false]);
+
+  await modal.initialize();
+
+  expect(modal.state.unsavedFields[link.sharedResourceId]).toEqual([
+    { field: "description" },
+  ]);
+  expect(modal.plugins.saves.state.pendingByKey).toEqual({});
+}, 30_000);
