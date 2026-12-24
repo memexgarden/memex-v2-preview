@@ -83,19 +83,44 @@ function persistRouteSettings(
     : settingsModule.updateSettings(settings);
 }
 
-export async function updateSettingsForSettingsRoute(
+export function updateSettingsForSettingsRoute(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
   settings: UserSettings,
-  shouldApplyResult: () => boolean = () => true,
 ): Promise<UserSettings> {
-  const persistedSettings = await persistRouteSettings(ctx, settings);
-  const hydratedSettings = hydrateUserSettingsFromStorage(persistedSettings);
-  if (shouldApplyResult()) {
-    ctx.setState({
-      settingsForSettingsRoute: hydratedSettings,
-    });
-  }
-  return hydratedSettings;
+  return Effect.runPromise(
+    saveRouteSettingsEffect(ctx, { getSettings: () => settings }),
+  );
+}
+
+/** A started save finishes, also after the page closes. */
+export function saveRouteSettingsEffect(
+  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
+  {
+    getSettings,
+    shouldApplyResult = () => true,
+  }: {
+    getSettings: () => UserSettings;
+    shouldApplyResult?: () => boolean;
+  },
+): Effect.Effect<UserSettings, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const settings = yield* Effect.try({
+        try: getSettings,
+        catch: (error) => error,
+      });
+      const persistedSettings = yield* Effect.tryPromise({
+        try: () => persistRouteSettings(ctx, settings),
+        catch: (error) => error,
+      });
+      const settingsForSettingsRoute = yield* Effect.try({
+        try: () => hydrateUserSettingsFromStorage(persistedSettings),
+        catch: (error) => error,
+      });
+      if (shouldApplyResult()) ctx.setState({ settingsForSettingsRoute });
+      return settingsForSettingsRoute;
+    }),
+  );
 }
 
 export function mergeSettingConfig(
@@ -113,27 +138,14 @@ export function mergeSettingConfig(
   return hydrateUserSettingsFromStorage(storedConfigs);
 }
 
-/** A started save finishes, also after the page closes. */
 export function updateSettingConfigEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
   settingId: string,
   config: Partial<Record<string, unknown>>,
 ): Effect.Effect<void, unknown> {
-  return Effect.uninterruptible(
-    Effect.gen(function* () {
-      const settings = yield* Effect.try({
-        try: () => mergeSettingConfig(ctx, settingId, config),
-        catch: (error) => error,
-      });
-      const persistedSettings = yield* Effect.tryPromise({
-        try: () => persistRouteSettings(ctx, settings),
-        catch: (error) => error,
-      });
-      const settingsForSettingsRoute = yield* Effect.try({
-        try: () => hydrateUserSettingsFromStorage(persistedSettings),
-        catch: (error) => error,
-      });
-      ctx.setState({ settingsForSettingsRoute });
+  return Effect.asVoid(
+    saveRouteSettingsEffect(ctx, {
+      getSettings: () => mergeSettingConfig(ctx, settingId, config),
     }),
   );
 }
@@ -142,12 +154,10 @@ export async function updateSettingConfig(
   ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
   settingId: string,
   config: Partial<Record<string, unknown>>,
-  shouldApplyResult?: () => boolean,
 ): Promise<UserSettings> {
   return updateSettingsForSettingsRoute(
     ctx,
     mergeSettingConfig(ctx, settingId, config),
-    shouldApplyResult,
   );
 }
 

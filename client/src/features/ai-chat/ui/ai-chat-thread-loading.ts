@@ -148,6 +148,17 @@ export async function loadThread(
   // so clear any active editor selection before restored content syncs.
   ctx.deps.globalLogic.setActiveEditorId?.(null);
 
+  await readThread(ctx, { threadId, targetMessageId, signal });
+}
+
+async function readThread(
+  ctx: AIChatLoadedThreadContext,
+  {
+    threadId,
+    targetMessageId,
+    signal,
+  }: { threadId: string; targetMessageId?: number; signal: AbortSignal },
+): Promise<void> {
   try {
     const entities = await getAgentChatThread(ctx, threadId);
     if (signal.aborted) {
@@ -199,25 +210,27 @@ export async function loadThread(
   }
 }
 
+type AIChatLoadedThreadContext = Pick<
+  AIChatOperationContext,
+  | "aiChatSettings"
+  | "defaultChatModel"
+  | "deps"
+  | "fields"
+  | "getInputs"
+  | "getSignal"
+  | "getState"
+  | "getViewSource"
+  | "hasValidOpenRouterApiKey"
+  | "loadOpenRouterFavoriteModelDetails"
+  | "loadSelectedModelMetadata"
+  | "openRouterApiKey"
+  | "openRouterSelectedModelIds"
+  | "resolveContentEntityByAnyId"
+  | "setState"
+>;
+
 export async function applyLoadedThreadEntities(
-  ctx: Pick<
-    AIChatOperationContext,
-    | "aiChatSettings"
-    | "defaultChatModel"
-    | "deps"
-    | "fields"
-    | "getInputs"
-    | "getSignal"
-    | "getState"
-    | "getViewSource"
-    | "hasValidOpenRouterApiKey"
-    | "loadOpenRouterFavoriteModelDetails"
-    | "loadSelectedModelMetadata"
-    | "openRouterApiKey"
-    | "openRouterSelectedModelIds"
-    | "resolveContentEntityByAnyId"
-    | "setState"
-  >,
+  ctx: AIChatLoadedThreadContext,
   params: {
     entities: ContentEntity[];
     targetMessageId?: number;
