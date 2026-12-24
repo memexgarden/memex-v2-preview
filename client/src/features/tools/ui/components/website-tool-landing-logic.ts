@@ -74,7 +74,7 @@ export class WebsiteToolLandingLogic extends Logic<
     autoOpenUrl: string | null,
   ): Effect.Effect<void, Error> {
     return Effect.gen({ self: this }, function* () {
-      const { bgModules } = yield* openToolSession(
+      const { bgModules, userId } = yield* openToolSession(
         this.currentInputs.loadWebPlatform,
       );
       const { pageInteractions } = bgModules;
@@ -86,6 +86,7 @@ export class WebsiteToolLandingLogic extends Logic<
         try: () =>
           pageInteractions.saveContentEntity({
             data: { url: autoOpenUrl, title: autoOpenUrl },
+            ...(userId !== undefined && { expectedUserId: userId }),
           }),
         catch: (error) => error,
       });
