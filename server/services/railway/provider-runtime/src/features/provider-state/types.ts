@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AiExecutionConversationTurn } from "@app/common/features/ai-runtime/services/types";
 import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/types";
 import type {
@@ -241,7 +242,6 @@ export interface TerminalEventParams {
   userId: string;
   executionId: string;
   sequence: number;
-  signal?: AbortSignal;
 }
 
 export interface AppendEventParams {
@@ -342,8 +342,7 @@ export interface AppendOnlyEventPublisher {
     userId: string,
     executionId: string,
     sequence: number,
-    signal?: AbortSignal,
-  ): Promise<AiExecutionEvent[]>;
+  ): Effect.Effect<AiExecutionEvent[], unknown>;
   subscribe(executionId: string, listener: EventListener): () => void;
 }
 
@@ -465,8 +464,8 @@ export interface AiRuntimeStorageInterface {
   getExecution(
     userId: string,
     executionId: string,
-    options?: { includeLastEventSequence?: boolean; signal?: AbortSignal },
-  ): Promise<AiExecution>;
+    options?: { includeLastEventSequence?: boolean },
+  ): Effect.Effect<AiExecution, unknown>;
   updateExecution(params: UpdateExecutionParams): Promise<void>;
   startExecutionAttempt(
     params: StartExecutionAttemptParams,
@@ -488,9 +487,10 @@ export interface AiRuntimeStorageInterface {
     userId: string,
     executionId: string,
     after: number,
-    signal?: AbortSignal,
-  ): Promise<AiExecutionEvent[]>;
-  hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean>;
+  ): Effect.Effect<AiExecutionEvent[], unknown>;
+  hasTerminalEventThrough(
+    params: TerminalEventParams,
+  ): Effect.Effect<boolean, unknown>;
   appendEvent(params: AppendEventParams): Promise<AiExecutionEvent>;
   createApproval(params: CreateApprovalParams): Promise<void>;
   decideApproval(params: DecideApprovalParams): Promise<void>;

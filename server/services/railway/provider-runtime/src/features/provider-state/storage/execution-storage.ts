@@ -72,20 +72,18 @@ export function getExecution(
   db: SupabaseClient,
   userId: string,
   executionId: string,
-  options: { includeLastEventSequence?: boolean; signal?: AbortSignal } = {},
+  options: { includeLastEventSequence?: boolean } = {},
 ): Effect.Effect<ReturnType<typeof mapExecution>, unknown> {
-  const { signal } = options;
   return Effect.gen(function* () {
     const execution = yield* Effect.tryPromise({
-      try: async () => {
-        const query = db
+      try: async (signal) => {
+        const { data, error } = await db
           .from("ai_runtime_executions")
           .select("*, ai_runtime_connections(capabilities)")
           .eq("id", executionId)
-          .eq("user_id", userId);
-        const { data, error } = await (
-          signal ? query.abortSignal(signal) : query
-        ).single();
+          .eq("user_id", userId)
+          .abortSignal(signal)
+          .single();
         const row = requiredData(data, error);
         const connection = row.ai_runtime_connections as
           DatabaseRow | undefined;
@@ -98,17 +96,16 @@ export function getExecution(
     });
     if (options.includeLastEventSequence === false) return execution;
     const lastEventSequence = yield* Effect.tryPromise({
-      try: async () => {
-        const query = db
+      try: async (signal) => {
+        const { data, error } = await db
           .from("ai_runtime_events")
           .select("sequence")
           .eq("execution_id", executionId)
           .eq("user_id", userId)
           .order("sequence", { ascending: false })
-          .limit(1);
-        const { data, error } = await (
-          signal ? query.abortSignal(signal) : query
-        ).maybeSingle();
+          .limit(1)
+          .abortSignal(signal)
+          .maybeSingle();
         if (error) throw new Error(error.message);
         return Number(data?.sequence ?? 0);
       },

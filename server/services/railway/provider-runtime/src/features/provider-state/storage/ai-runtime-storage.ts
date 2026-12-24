@@ -11,7 +11,7 @@ import type {
   AiRuntimeConnection,
 } from "@app/common/features/ai-runtime/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import type { Effect } from "effect";
 import {
   createConnection,
   decryptConnectionCredential,
@@ -306,11 +306,9 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
   getExecution(
     userId: string,
     executionId: string,
-    options: { includeLastEventSequence?: boolean; signal?: AbortSignal } = {},
-  ): Promise<AiExecution> {
-    return runRuntimeEffect(
-      getExecution(this.deps.db, userId, executionId, options),
-    );
+    options: { includeLastEventSequence?: boolean } = {},
+  ): Effect.Effect<AiExecution, unknown> {
+    return getExecution(this.deps.db, userId, executionId, options);
   }
 
   updateExecution(params: UpdateExecutionParams): Promise<void> {
@@ -355,15 +353,14 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     userId: string,
     executionId: string,
     after: number,
-    signal?: AbortSignal,
-  ): Promise<AiExecutionEvent[]> {
-    return runRuntimeEffect(
-      listEvents(this.deps.db, userId, executionId, after, signal),
-    );
+  ): Effect.Effect<AiExecutionEvent[], unknown> {
+    return listEvents(this.deps.db, userId, executionId, after);
   }
 
-  hasTerminalEventThrough(params: TerminalEventParams): Promise<boolean> {
-    return runRuntimeEffect(hasTerminalEventThrough(this.deps.db, params));
+  hasTerminalEventThrough(
+    params: TerminalEventParams,
+  ): Effect.Effect<boolean, unknown> {
+    return hasTerminalEventThrough(this.deps.db, params);
   }
 
   appendEvent(params: AppendEventParams): Promise<AiExecutionEvent> {

@@ -16,25 +16,22 @@ export function listEvents(
   userId: string,
   executionId: string,
   after: number,
-  signal?: AbortSignal,
 ): Effect.Effect<ReturnType<typeof mapEvent>[], unknown> {
   return Effect.gen(function* () {
     const events: ReturnType<typeof mapEvent>[] = [];
     let cursor = after;
     while (true) {
       const rows = yield* Effect.tryPromise({
-        try: async () => {
-          const page = db
+        try: async (signal) => {
+          const { data, error } = await db
             .from("ai_runtime_events")
             .select("*")
             .eq("execution_id", executionId)
             .eq("user_id", userId)
             .gt("sequence", cursor)
             .order("sequence")
-            .limit(EVENT_PAGE_SIZE);
-          const { data, error } = await (signal
-            ? page.abortSignal(signal)
-            : page);
+            .limit(EVENT_PAGE_SIZE)
+            .abortSignal(signal);
           return requiredData(data, error);
         },
         catch: (error) => error,
@@ -53,20 +50,17 @@ export function hasTerminalEventThrough(
   db: SupabaseClient,
   params: TerminalEventParams,
 ): Effect.Effect<boolean, unknown> {
-  const { signal } = params;
   return Effect.tryPromise({
-    try: async () => {
-      const query = db
+    try: async (signal) => {
+      const { data, error } = await db
         .from("ai_runtime_events")
         .select("sequence")
         .eq("execution_id", params.executionId)
         .eq("user_id", params.userId)
         .lte("sequence", params.sequence)
         .in("event_type", ["completed", "error"])
-        .limit(1);
-      const { data, error } = await (signal
-        ? query.abortSignal(signal)
-        : query);
+        .limit(1)
+        .abortSignal(signal);
       return requiredData(data, error).length > 0;
     },
     catch: (error) => error,

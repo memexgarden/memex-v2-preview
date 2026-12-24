@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -250,33 +249,29 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
     userId: string,
     executionId: string,
     sequence: number,
-    signal?: AbortSignal,
-  ): Promise<AiExecutionEvent[]> {
-    return runRuntimeEffect(
-      Effect.gen({ self: this }, function* () {
-        // Taken before the read, because an event leaves the live events as
-        // soon as the database has it.
-        const unsaved = Array.from(
-          this.liveEvents.get(executionId)?.values() ?? [],
-        );
-        const persisted = yield* Effect.tryPromise({
-          try: () =>
-            this.storage.listEvents(userId, executionId, sequence, signal),
-          catch: (error) => error,
-        });
-        const persistedSequences = new Set(
-          persisted.map((event) => event.sequence),
-        );
-        const live = unsaved.filter(
-          (event) =>
-            event.sequence > sequence &&
-            !persistedSequences.has(event.sequence),
-        );
-        return [...persisted, ...live].sort(
-          (left, right) => left.sequence - right.sequence,
-        );
-      }),
-    );
+  ): Effect.Effect<AiExecutionEvent[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // Taken before the read, because an event leaves the live events as
+      // soon as the database has it.
+      const unsaved = Array.from(
+        this.liveEvents.get(executionId)?.values() ?? [],
+      );
+      const persisted = yield* this.storage.listEvents(
+        userId,
+        executionId,
+        sequence,
+      );
+      const persistedSequences = new Set(
+        persisted.map((event) => event.sequence),
+      );
+      const live = unsaved.filter(
+        (event) =>
+          event.sequence > sequence && !persistedSequences.has(event.sequence),
+      );
+      return [...persisted, ...live].sort(
+        (left, right) => left.sequence - right.sequence,
+      );
+    });
   }
 
   subscribe(executionId: string, listener: EventListener): () => void {

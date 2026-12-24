@@ -64,7 +64,9 @@ it.each([
       );
     });
     await storage.appendEvent({
-      execution: await storage.getExecution(userId, executionId),
+      execution: await runRuntimeEffect(
+        storage.getExecution(userId, executionId),
+      ),
       payload: { type: "status", status: "running" },
     });
     counting = true;
@@ -111,14 +113,18 @@ it("replays an event that the database saves while the replay is read", async ()
     await publisher.flush(executionId);
     return answer;
   });
-  const execution = await storage.getExecution(userId, executionId);
+  const execution = await runRuntimeEffect(
+    storage.getExecution(userId, executionId),
+  );
   publisher = new DurableEventPublisher(storage);
   publisher.appendLive({
     execution,
     payload: { type: "status", status: "running" },
   });
 
-  const replay = await publisher.listAfter(userId, executionId, 0);
+  const replay = await runRuntimeEffect(
+    publisher.listAfter(userId, executionId, 0),
+  );
 
   expect(replay.map((event) => [event.sequence, event.type])).toEqual([
     [1, "status"],

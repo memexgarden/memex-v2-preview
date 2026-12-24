@@ -472,10 +472,7 @@ export class ExecutionCoordinator {
         if (admitted && admitted.execution.userId !== userId) {
           return yield* Effect.fail(new Error("Active execution not found"));
         }
-        const execution = yield* Effect.tryPromise({
-          try: () => this.storage.getExecution(userId, executionId),
-          catch: (error) => error,
-        });
+        const execution = yield* this.storage.getExecution(userId, executionId);
         if (
           [
             "completed",
