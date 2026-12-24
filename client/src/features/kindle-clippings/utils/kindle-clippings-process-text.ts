@@ -93,7 +93,7 @@ export function processKindleClippingsTextEffect(
   ctx: ProcessContext,
   options: {
     text: string;
-    save: (processed: ProcessedImport) => Effect.Effect<void>;
+    save: (processed: ProcessedImport) => Effect.Effect<void, unknown>;
   },
 ): Effect.Effect<void, unknown> {
   const { inputs } = ctx;
@@ -149,16 +149,16 @@ export function processKindleClippingsTextEffect(
       status: "success",
       bookMetadataEnrichmentStatus: result.enrichmentStatus,
     });
-    yield* save({
+    return {
       sourceText: text,
       parsed,
       ...result.books,
       lastSuccessfulParseAt: successfulParseAt,
       bookMetadataEnrichmentStatus: result.enrichmentStatus,
       dateFilterFromPresetOptions,
-      status: "success",
+      status: "success" as const,
       notice: result.notice,
-    });
+    };
   }).pipe(
     Effect.tapError((error) =>
       Effect.sync(() =>
@@ -173,6 +173,8 @@ export function processKindleClippingsTextEffect(
         }),
       ),
     ),
+    // A failed save keeps the import on the page.
+    Effect.flatMap((processed) => (processed ? save(processed) : Effect.void)),
   );
   return Effect.suspend(() => {
     if (text.trim()) return importEffect;

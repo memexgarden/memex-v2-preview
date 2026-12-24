@@ -226,6 +226,83 @@ describe("KindleClippingsToolLandingLogic processText", () => {
     ]);
   });
 
+  it("keeps the import on the page when its save fails, and reports it one time", async () => {
+    const { persistence } = createPersistence();
+    persistence.saveLastImportState.mockRejectedValueOnce(
+      new Error("Quota exceeded"),
+    );
+    const { logic, capturedErrors } = createLandingLogic({ persistence });
+
+    await logic.processText(CLIPPINGS_TEXT);
+
+    expect(logic.state).toMatchObject({
+      status: "success",
+      parseState: "success",
+      persistImportState: "error",
+      persistImportError: "Quota exceeded",
+      saveTimestampState: "success",
+    });
+    expect(logic.state.books).toHaveLength(2);
+    expect(capturedErrors).toEqual([
+      {
+        error: new Error("Quota exceeded"),
+        context: "kindle-clippings:write-import-state",
+      },
+    ]);
+  });
+
+  it("saves the import of a closed page when the save of the parse time fails", async () => {
+    const { persistence, saved } = createPersistence();
+    persistence.storeLastSuccessfulParseTime.mockRejectedValueOnce(
+      new Error("Quota exceeded"),
+    );
+    const { logic, enrichBooks, capturedErrors } = createLandingLogic({
+      persistence,
+    });
+    const enrichment = deferred<KindleClippingBookMetadata[]>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+    await logic.initialize();
+
+    const processing = logic.processText(CLIPPINGS_TEXT);
+    const parsed = logic.state.parsed!;
+    await logic.cleanup();
+    enrichment.resolve(enrichedMetadata(parsed));
+    await processing;
+
+    expect(saved).toHaveLength(1);
+    expect(capturedErrors).toEqual([
+      {
+        error: new Error("Quota exceeded"),
+        context: "kindle-clippings:save-timestamp",
+      },
+    ]);
+  });
+
+  it("reports a failed save of a closed page one time and does not try it again", async () => {
+    const { persistence } = createPersistence();
+    const { logic, enrichBooks, capturedErrors } = createLandingLogic({
+      persistence,
+    });
+    logic.onEnrichChange(false);
+    await logic.initialize();
+    await logic.processText(CLIPPINGS_TEXT);
+    persistence.saveLastImportState.mockClear();
+    persistence.saveLastImportState.mockRejectedValue(
+      new Error("Quota exceeded"),
+    );
+    const enrichment = deferred<KindleClippingBookMetadata[]>();
+    enrichBooks.mockReturnValueOnce(enrichment.promise);
+
+    logic.onEnrichChange(true);
+    await logic.cleanup();
+    enrichment.resolve(enrichedMetadata(logic.state.parsed!));
+    await expect.poll(() => capturedErrors).toHaveLength(1);
+    await settled();
+
+    expect(persistence.saveLastImportState).toHaveBeenCalledTimes(1);
+    expect(capturedErrors).toHaveLength(1);
+  });
+
   it("finishes the save of an import after the page closes during the enrichment", async () => {
     const { persistence, saved } = createPersistence();
     const { logic, enrichBooks } = createLandingLogic({ persistence });
