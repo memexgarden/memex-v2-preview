@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
 import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
@@ -71,10 +72,18 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     });
   }
 
-  protected async onCleanup() {
+  /** The listeners stop first, also when the demo library fails to close. */
+  protected onCleanup(): Promise<void> {
     this.currentPdfUnsavedReferenceProvider = undefined;
-    // The listeners stop first, also when the demo library fails to close.
-    await Promise.all([super.onCleanup(), this.deps.disposeDemoContext?.()]);
+    const { disposeDemoContext } = this.deps;
+    const stopListeners = cacheRead(() => super.onCleanup());
+    return runBoundaryEffect(
+      Effect.gen(function* () {
+        const stopped = yield* Effect.exit(stopListeners);
+        if (disposeDemoContext) yield* cacheRead(disposeDemoContext);
+        yield* stopped;
+      }),
+    );
   }
 
   private getCurrentPdfUnsavedReference(
