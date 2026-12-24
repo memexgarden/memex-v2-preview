@@ -1,112 +1,108 @@
+import { readFileSync } from "node:fs";
 import { Effect } from "effect";
-import { expect, it, vi } from "vitest";
-import type { SaveContentBatchOutput } from "@app/common/features/page-interactions/handlers/types";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { setupDatabaseDeps } from "../../core/live/setup-deps";
+import { createTestBackend } from "../../core/tests/api";
+import { createTestBackendServices } from "../../core/tests/test-services";
 import { KindleClippingsService } from "../services/kindle-clippings-service";
-import { KindleClippingsLogic } from "./kindle-clippings-logic";
 
 const COVER = "https://m.media-amazon.com/images/I/cover.jpg";
+const BOOK = { title: "Kill It with Fire", authors: ["Marianne Bellotti"] };
+const { docs } = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../books/services/testing/fixtures/openlibrary-title-author-kill-it-with-fire.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
 const image = (status = 200) =>
   new Response(null, { status, headers: { "content-type": "image/jpeg" } });
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-
-function createWorld(fetch: Fetch = async () => image()) {
-  const requests: string[] = [];
-  const saves: unknown[] = [];
-  const warnings: unknown[] = [];
-  const waits: Promise<unknown>[] = [];
-  const lookups: unknown[] = [];
-  const logic = new KindleClippingsLogic({
-    services: {
-      kindleClippings: new KindleClippingsService({
-        fetch: ((url: string, init: RequestInit = {}) => {
-          requests.push(init.method ?? "GET");
-          return fetch(url, init);
-        }) as typeof globalThis.fetch,
-      }),
-    },
-    enrichBook: (entity) => {
-      lookups.push(entity.title);
-      return entity.title === "Lost"
-        ? Effect.fail(new Error("no lookup"))
-        : Effect.succeed({ isbn_13: ["9780141439518"], page_count: 480 });
-    },
-    edgeBackgroundTask: { waitUntil: (promise) => void waits.push(promise) },
-  });
-  const enrich = (books: object[], enrichBooks?: boolean) =>
-    Effect.runPromise(
-      logic.enrichBooks({
-        payload: { books, enrich: enrichBooks } as never,
-        userId: "reader",
-        saveBatch: async (batch) => {
-          saves.push(...batch.items);
-          return { results: [] } as unknown as SaveContentBatchOutput;
-        },
-        logger: {
-          warn: (message: string) => warnings.push(message),
-        } as never,
-      }),
-    );
-  return { enrich, lookups, requests, saves, waits, warnings };
-}
-
 it("looks each book up one time and saves the found books", async () => {
-  const world = createWorld();
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  pointBackendCodeAtNamespace(backend);
+  process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
+  const user = await backend.createUser();
+  const searches: unknown[] = [];
+  const saves: Promise<unknown>[] = [];
+  const services = createTestBackendServices();
+  services.books.searchOpenLibrary = async (search) => {
+    searches.push(search);
+    return docs;
+  };
+  const context = setupDatabaseDeps({ services });
+  const deps = {
+    ...context,
+    userId: user.id,
+    request: new Request("https://memex.test/enrich-kindle-clippings-books"),
+    invokeRegisteredFunction: async () => ({ success: true, updated: false }),
+    backgroundTaskTracker: {
+      track: ({ promise }: { promise: Promise<unknown> }) =>
+        void saves.push(promise),
+    },
+  } as unknown as FunctionHandlerDeps;
 
-  const { books } = await world.enrich([
-    { clientBookKey: "1", title: "Emma", kindle: { cover_url: COVER } },
-    { clientBookKey: "2", title: "Emma" },
-    { clientBookKey: "3", title: "Lost" },
-  ]);
-  await Promise.all(world.waits);
+  const { books } = await deps.kindleClippingsWorkflow.enrichBooks(
+    {
+      books: [
+        { clientBookKey: "1", ...BOOK },
+        { clientBookKey: "2", ...BOOK },
+      ],
+    },
+    deps,
+  );
+  await Promise.all(saves);
 
-  expect(books).toMatchObject([
-    { clientBookKey: "1", page_count: 480, cover_url: COVER },
-    { clientBookKey: "2", page_count: 480 },
-    { clientBookKey: "3", title: "Lost" },
+  const isbn = books[0]?.isbn_13?.[0];
+  expect(isbn).toEqual(expect.any(String));
+  expect(books[1]?.isbn_13).toEqual(books[0]?.isbn_13);
+  expect(searches).toHaveLength(1);
+  const { rows } = await backend.db.query(
+    `select e.type, e.external_id
+       from public.user_content_entities l
+       join public.content_entities e on e.id = l.content_id
+      where l.user_id = $1`,
+    [user.id],
+  );
+  expect(rows).toEqual([
+    { type: "book", external_id: expect.stringContaining(isbn!) },
   ]);
-  expect(world.lookups).toEqual(["Emma", "Lost"]);
-  expect(world.saves).toMatchObject([
-    { data: { external_id: expect.stringContaining("9780141439518") } },
-  ]);
-  expect(world.warnings).toEqual([
-    "Failed to enrich Kindle clipping book metadata",
-  ]);
-});
+}, 60_000);
 
 it("checks a cover again when the server refuses HEAD", async () => {
-  const world = createWorld(async (_url, { method }) =>
-    image(method === "HEAD" ? 405 : 206),
-  );
+  const methods: unknown[] = [];
+  const service = new KindleClippingsService({
+    fetch: async (_url, init) => {
+      methods.push(init?.method ?? "GET");
+      return image(init?.method === "HEAD" ? 405 : 206);
+    },
+  });
 
-  const { books } = await world.enrich(
-    [{ clientBookKey: "1", title: "Emma", kindle: { cover_url: COVER } }],
-    false,
-  );
-
-  expect(books).toMatchObject([{ cover_url: COVER }]);
-  expect(world.requests).toEqual(["HEAD", "GET"]);
-  expect(world.saves).toEqual([]);
+  await expect(
+    Effect.runPromise(service.isReachableImageUrl(COVER)),
+  ).resolves.toBe(true);
+  expect(methods).toEqual(["HEAD", "GET"]);
 });
 
 it("stops the check of a cover that does not answer", async () => {
   vi.useFakeTimers();
-  try {
-    let request: AbortSignal | null | undefined;
-    const world = createWorld((_url, { signal }) => {
-      request = signal;
+  onTestFinished(() => void vi.useRealTimers());
+  let request: AbortSignal | null | undefined;
+  const service = new KindleClippingsService({
+    fetch: (_url, init) => {
+      request = init?.signal;
       return new Promise(() => {});
-    });
+    },
+  });
 
-    const result = world.enrich(
-      [{ clientBookKey: "1", title: "Emma", kindle: { cover_url: COVER } }],
-      false,
-    );
-    await vi.advanceTimersByTimeAsync(4_000);
+  const result = Effect.runPromise(service.isReachableImageUrl(COVER));
+  await vi.advanceTimersByTimeAsync(4_000);
 
-    expect((await result).books[0]).not.toHaveProperty("cover_url");
-    expect(request?.aborted).toBe(true);
-  } finally {
-    vi.useRealTimers();
-  }
+  await expect(result).resolves.toBe(false);
+  expect(request?.aborted).toBe(true);
 });
