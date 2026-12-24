@@ -3,7 +3,6 @@ import type { ViewSharingLinkListItem } from "@app/common/features/views/types";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead } from "@/features/core/utils/cache-read";
-import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { normalizeErrorMessage } from "../utils/views-route-format";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
 
@@ -54,7 +53,7 @@ function accessChange({
   return Effect.suspend(() =>
     modal.isSameAccount()
       ? Effect.tryPromise({ try: write, catch: (error) => error })
-      : Effect.fail(new AccountChangedError()),
+      : Effect.void,
   ).pipe(
     Effect.asVoid,
     Effect.catch((error) =>

@@ -120,6 +120,8 @@ it("does not run a waiting access change for the next account", async () => {
   await Promise.all([page.finished, waiting]);
 
   expect(page.paths).not.toContain("set_view_public");
+  // Only the removal ran and failed.
+  await expect.poll(page.reports).toEqual(["View link deletion failed"]);
   expect(page.messages).toEqual([]);
 });
 
