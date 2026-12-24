@@ -65,9 +65,10 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
     editingDescriptionLinkId,
     titleDraft,
     descriptionDraft,
-    unsavedFields,
+    savingFields,
+    failedFields,
   } = state;
-  const { pendingByKey, errorsByKey } = useLogicState(logic.plugins.saves);
+  const { pendingByKey } = useLogicState(logic.plugins.saves);
   const dialogOverlay0 = useOverlay({
     kind: "dialog",
     isOpen,
@@ -78,7 +79,7 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
   }
   const isSaving = (link: SharedSearchLinkListItem, field: LinkField) =>
     link.sharedResourceId in pendingByKey &&
-    !!unsavedFields[link.sharedResourceId]?.includes(field);
+    !!savingFields[link.sharedResourceId]?.includes(field);
   const summaryRows = buildSearchShareSummary(definition);
   const hasLink = Boolean(shareUrl);
   const createButtonLabel = hasLink ? "Link copied" : "Create Link";
@@ -223,9 +224,8 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                           isDeleting={
                             deletingSharedResourceId === link.sharedResourceId
                           }
-                          hasSaveError={
-                            link.sharedResourceId in errorsByKey &&
-                            !!unsavedFields[link.sharedResourceId]?.length
+                          failedFields={
+                            failedFields[link.sharedResourceId] ?? []
                           }
                           isLocked={link.sharedResourceId in pendingByKey}
                           titleField={{

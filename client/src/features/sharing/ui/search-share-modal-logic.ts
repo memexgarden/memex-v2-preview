@@ -9,8 +9,10 @@ export interface SearchShareModalLogicState {
   editingDescriptionLinkId: string | null;
   titleDraft: string;
   descriptionDraft: string;
-  /** The fields of each link whose save runs, waits or failed. */
-  unsavedFields: Record<string, LinkField[]>;
+  /** The fields of each link whose save runs or waits, in order. */
+  savingFields: Record<string, LinkField[]>;
+  /** The fields of each link whose last save failed. */
+  failedFields: Record<string, LinkField[]>;
 }
 
 export type LinkField = "title" | "description";
@@ -45,7 +47,8 @@ export class SearchShareModalLogic extends Logic<
         editingDescriptionLinkId: null,
         titleDraft: "",
         descriptionDraft: "",
-        unsavedFields: {},
+        savingFields: {},
+        failedFields: {},
       },
       plugins: { saves: () => new KeyedSavesPlugin() },
     });
@@ -87,23 +90,16 @@ export class SearchShareModalLogic extends Logic<
     this.setState({ editingDescriptionLinkId: null, descriptionDraft: "" });
   }
 
-  /** A failure has no meaning after the user discards its text. */
+  /** A failure has no meaning after the user discards or saves the text again. */
   private dropFailedField(linkId: string | null, field: LinkField): void {
-    if (!linkId || this.plugins.saves.state.pendingByKey[linkId]) return;
-    this.setUnsavedFields(linkId, (fields) =>
-      fields.filter((other) => other !== field),
-    );
-  }
-
-  private setUnsavedFields(
-    linkId: string,
-    change: (fields: LinkField[]) => LinkField[],
-  ): void {
-    const { unsavedFields } = this.state;
+    if (!linkId) return;
+    const { failedFields } = this.state;
     this.setState({
-      unsavedFields: {
-        ...unsavedFields,
-        [linkId]: change(unsavedFields[linkId] ?? []),
+      failedFields: {
+        ...failedFields,
+        [linkId]: (failedFields[linkId] ?? []).filter(
+          (other) => other !== field,
+        ),
       },
     });
   }
@@ -153,7 +149,7 @@ export class SearchShareModalLogic extends Logic<
    * waited must send the text that the save before it stored, because `link`
    * still has the older text.
    */
-  private saveText(options: {
+  private async saveText(options: {
     link: SharedSearchLinkListItem;
     field: LinkField;
     change: LinkText;
@@ -165,10 +161,13 @@ export class SearchShareModalLogic extends Logic<
     const signal = this.signal;
     const isIdle = !saves.state.pendingByKey[id];
     if (isIdle) this.savedTexts.delete(id);
-    this.setUnsavedFields(id, (fields) =>
-      isIdle ? [field] : [...fields, field],
-    );
-    return saves.save(id, () => {
+    const { savingFields } = this.state;
+    const earlier = isIdle ? [] : (savingFields[id] ?? []);
+    this.setState({
+      savingFields: { ...savingFields, [id]: [...earlier, field] },
+    });
+    this.dropFailedField(id, field);
+    const isSaved = await saves.save(id, () => {
       const text = {
         title: link.title,
         description: link.description,
@@ -181,12 +180,19 @@ export class SearchShareModalLogic extends Logic<
         .pipe(
           Effect.map(() => {
             this.savedTexts.set(id, text);
-            // Saves of a link run in order, so the first entry is this save.
-            this.setUnsavedFields(id, (fields) => fields.slice(1));
             onSaved();
           }),
         );
     });
+    // The saves of a link end in order, so the first entry is this save.
+    const { savingFields: saving, failedFields: failed } = this.state;
+    this.setState({
+      savingFields: { ...saving, [id]: (saving[id] ?? []).slice(1) },
+      ...(!isSaved && {
+        failedFields: { ...failed, [id]: [...(failed[id] ?? []), field] },
+      }),
+    });
+    return isSaved;
   }
 
   handleTitleKeyDown = (

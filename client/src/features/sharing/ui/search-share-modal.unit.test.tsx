@@ -77,8 +77,8 @@ async function renderModal(options: {
   return calls;
 }
 
-const SAVE_FAILURE =
-  "Could not save the text of the shared link. Check your connection, then try again.";
+const saveFailure = (fields: string) =>
+  `Could not save the ${fields}. Try again. If it fails again, reload the page.`;
 const isSpinning = (name: string) =>
   button(name).querySelector('[role="status"]') !== null;
 
@@ -140,7 +140,9 @@ test("shows a failed save at its link until the next save", async () => {
   fireEvent.click(button("Edit title"));
   fireEvent.click(button("Save title"));
 
-  expect((await screen.findByRole("alert")).textContent).toBe(SAVE_FAILURE);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    saveFailure("title"),
+  );
   expect(screen.getByLabelText("Shared link title")).toBeTruthy();
   isOffline = false;
   fireEvent.click(button("Save title"));
@@ -215,7 +217,68 @@ test("shows a failure at its link while the user edits another link", async () =
   fireEvent.click(button("Edit title"));
   fail(new Error("Failed to fetch"));
 
-  expect((await screen.findByRole("alert")).textContent).toBe(SAVE_FAILURE);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    saveFailure("title"),
+  );
   fireEvent.click(button("Cancel title edit"));
   expect(screen.queryByRole("alert")).toBeTruthy();
+});
+
+test("names each field that failed until that field is saved", async () => {
+  let isOffline = true;
+  await renderModal({
+    onUpdate: async () => {
+      if (isOffline) throw new Error("Failed to fetch");
+    },
+  });
+  const field = (name: string) => screen.getByLabelText(`Shared link ${name}`);
+  fireEvent.click(button("Edit title"));
+  fireEvent.click(button("Edit description"));
+  fireEvent.click(button("Save description"));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe(saveFailure("description"));
+  expect(field("description").getAttribute("aria-invalid")).toBe("true");
+  expect(field("description").getAttribute("aria-describedby")).toBe(alert.id);
+  expect(field("title").getAttribute("aria-invalid")).toBe("false");
+  expect(field("title").getAttribute("aria-describedby")).toBeNull();
+
+  fireEvent.click(button("Save title"));
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(
+      saveFailure("title and the description"),
+    ),
+  );
+
+  isOffline = false;
+  fireEvent.click(button("Save description"));
+  await waitFor(() =>
+    expect(screen.queryByLabelText("Shared link description")).toBeNull(),
+  );
+  expect(screen.getByRole("alert").textContent).toBe(saveFailure("title"));
+
+  fireEvent.click(button("Save title"));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+test("names both fields when a save that waited did not run", async () => {
+  let fail = (_error: Error) => {};
+  const calls = await renderModal({
+    onUpdate: () => new Promise((_, reject) => (fail = reject)),
+  });
+  fireEvent.click(button("Edit title"));
+  fireEvent.click(button("Edit description"));
+  fireEvent.click(button("Save title"));
+  await waitFor(() => expect(calls).toHaveLength(1));
+  fireEvent.keyDown(screen.getByLabelText("Shared link description"), {
+    key: "Enter",
+  });
+  fail(new Error("Failed to fetch"));
+
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(
+      saveFailure("title and the description"),
+    ),
+  );
+  expect(calls).toHaveLength(1);
 });
