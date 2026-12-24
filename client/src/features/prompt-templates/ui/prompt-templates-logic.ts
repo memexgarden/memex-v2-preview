@@ -39,6 +39,7 @@ import {
   showMirrorRefreshError,
 } from "./prompt-template-error-reports";
 import { deleteStoredTemplate } from "./prompt-template-delete-operations";
+import { readTemplatesEffect } from "./prompt-template-read-operations";
 import {
   buildNewTemplateDraft,
   CLOSED_EDITOR,
@@ -246,12 +247,9 @@ export class PromptTemplatesLogic extends Logic<
   private async loadTemplates() {
     const signal = this.signal;
     await this.executeTask("templatesLoad", () =>
-      Effect.tryPromise({
-        try: () =>
-          this.deps.bgModules.promptTemplates.getPromptTemplates({
-            collectionId: this.collectionId,
-          }),
-        catch: (error) => error,
+      readTemplatesEffect(this.deps, {
+        collectionId: this.collectionId,
+        getAccountId: () => this.accountId,
       }).pipe(
         Effect.flatMap((stored) =>
           Effect.try({
@@ -270,6 +268,10 @@ export class PromptTemplatesLogic extends Logic<
         ),
       ),
     );
+  }
+
+  private get accountId(): string | undefined {
+    return this.deps.globalLogic.state.user?.id;
   }
 
   private showLoadedTemplates(stored: PromptTemplate[] | null): void {
@@ -291,6 +293,7 @@ export class PromptTemplatesLogic extends Logic<
     if (!this.canWriteTemplates()) return;
     const signal = this.signal;
     const writeVersion = this.templateWriteVersion;
+    const { accountId } = this;
     await this.executeTask("templatesSync", () =>
       Effect.tryPromise({
         try: () =>
@@ -302,7 +305,12 @@ export class PromptTemplatesLogic extends Logic<
         Effect.flatMap((synced) =>
           Effect.try({
             try: () => {
-              if (writeVersion !== this.templateWriteVersion) return;
+              if (
+                writeVersion !== this.templateWriteVersion ||
+                this.accountId !== accountId
+              ) {
+                return;
+              }
               this.setTemplates(sortTemplates(synced), "success");
             },
             catch: (error) => error,

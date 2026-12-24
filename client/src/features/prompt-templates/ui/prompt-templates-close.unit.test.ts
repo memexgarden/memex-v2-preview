@@ -26,6 +26,7 @@ async function setupTemplateList() {
       }),
   );
   return {
+    ...app,
     logic,
     reports,
     holdNextRequest: () => app.holdNext("user_prompt_templates"),
@@ -52,6 +53,26 @@ it("does not report a list read that fails after the page closes", async () => {
   await new Promise((resolve) => setTimeout(resolve, 100));
 
   expect(page.reports).toEqual([]);
+}, 30000);
+
+it("shows the templates of an account that signs in during the read", async () => {
+  const page = await setupTemplateList();
+  await page.logic.initialize();
+  await page.logic.createTemplate({ title: "Of the first account" });
+  await page.logic.cleanup();
+  const read = page.holdNextRequest();
+  const opened = page.logic.initialize();
+  await read.reached;
+
+  await page.switchTo(page.second);
+  page.globalLogic.acceptAuthenticatedUser(page.secondUser);
+  read.release();
+  await opened;
+
+  expect(page.logic.state.templates.length).toBeGreaterThan(0);
+  expect(page.logic.state.templates.map(({ title }) => title)).not.toContain(
+    "Of the first account",
+  );
 }, 30000);
 
 it("stores a new template also when the page closes during the save", async () => {
