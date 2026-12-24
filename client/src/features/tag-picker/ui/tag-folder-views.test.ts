@@ -27,6 +27,7 @@ async function setup() {
   picker.toggleFolderExpansion(to);
   return {
     ...app,
+    picker,
     tags,
     messages,
     reports: () => app.services.errorHandling,
@@ -121,4 +122,38 @@ it("does not show the failure of a move to the next account", async () => {
   expect(app.paths).not.toContain("list_library_resources");
   expect(app.reports()).toMatchObject({ errors: [] });
   expect(await app.placesOf(app.ids.tag)).toEqual([app.ids.from]);
+});
+
+it("shows a failed deletion after the picker closes", async () => {
+  const app = await setup();
+  const { picker } = app;
+  await app.refuseFolderWrite(1);
+  const load = app.holdNext("list_library_resources");
+  picker.requestDeleteItem({ id: app.ids.to, name: "To", type: "folder" });
+  const deleting = picker.confirmPendingDeleteItem();
+  await load.reached;
+  await picker.cleanup();
+  load.release();
+  await deleting;
+  expect(app.messages).toEqual([
+    expect.stringMatching(
+      `^Error deleting tag/folder: .*${FOLDER_WRITE_REFUSED}`,
+    ),
+  ]);
+  expect(await app.folder(app.ids.to)).toBeDefined();
+});
+
+it("keeps the typed name when a new folder is refused, and reports that one time", async () => {
+  const app = await setup();
+  await app.refuseFolderWrite(1);
+  app.picker.setQuery("Trips");
+  await app.picker.createTagByName("Trips", "folder");
+  expect(app.picker.state.query).toBe("Trips");
+  expect(app.messages).toEqual([
+    expect.stringContaining("Error creating tag/folder: "),
+  ]);
+  expect(app.reports()).toMatchObject({
+    errors: [{ message: expect.stringContaining(FOLDER_WRITE_REFUSED) }],
+  });
+  expect(app.logger.entries).toEqual([]);
 });

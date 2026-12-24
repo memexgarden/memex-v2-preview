@@ -187,9 +187,7 @@ describe("TagsGlobalLogicPlugin content entity tags", () => {
       "tags-plugin:persist-assignment",
       "red",
     );
-    // The save and the caller both show the failure.
     expect(deps.events.emitDetached.mock.calls).toEqual([
-      [shownError("Error adding tag: offline")],
       [shownError("Error adding tag: offline")],
     ]);
   });

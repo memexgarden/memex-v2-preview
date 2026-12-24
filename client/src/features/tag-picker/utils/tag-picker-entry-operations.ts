@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import {
   pushOrderedItem,
   insertOrderedItemBeforeIndex,
@@ -22,18 +25,18 @@ import {
 } from "./tag-picker-assignment-operations";
 import type { TagPickerOperationContext } from "./tag-picker-operation-context";
 import type { TagPickerTreeNode } from "../ui/tag-picker-logic-types";
+import { trackAccount } from "@/features/core/utils/track-account";
 
 type TagPickerEntryOperationsDeps = Pick<
   TagPickerOperationContext,
   | "deps"
   | "runtime"
-  | "queues"
   | "getSignal"
   | "getState"
   | "setState"
   | "getInputs"
   | "getSnapshot"
-  | "runQueuedTask"
+  | "saveInOrder"
   | "executeTask"
 >;
 
@@ -57,7 +60,9 @@ export function setEditingTag(
   });
 }
 
-export async function confirmRename(ctx: TagPickerEntryOperationsDeps) {
+export async function confirmRename(
+  ctx: TagPickerEntryOperationsDeps,
+): Promise<void> {
   const { editingTagId, editingTagName, editingRowId } = ctx.getState();
   if (
     !editingTagId ||
@@ -75,18 +80,89 @@ export async function confirmRename(ctx: TagPickerEntryOperationsDeps) {
 
   cancelRename(ctx);
 
-  return ctx.queues.persistence
-    .run(() =>
-      ctx.deps.globalLogic.plugins.tags.renameTagOrFolder({
-        id: editingTagId,
-        name: editingTagName,
-        type,
-      }),
-    )
-    .catch((error) => {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-      ctx.deps.services.logger.error("Tag rename failed", { error });
-    });
+  return runBoundaryEffect(
+    ctx.saveInOrder(
+      "persist",
+      cacheRead(() =>
+        ctx.deps.globalLogic.plugins.tags.renameTagOrFolder({
+          id: editingTagId,
+          name: editingTagName,
+          type,
+        }),
+      ),
+    ),
+  );
+}
+
+/** Creates a tag or folder and adds a new tag to the contents of the picker. */
+function saveNewEntry(
+  ctx: TagPickerEntryOperationsDeps,
+  entry: {
+    id: string;
+    name: string;
+    type: "tag" | "folder";
+    folderId: string;
+    addToFolder: boolean;
+    insertAtTop: boolean | undefined;
+    contentIds: string[];
+    onShown?: () => void;
+  },
+): Effect.Effect<string | undefined, unknown> {
+  const { id, name, type, folderId, addToFolder, contentIds } = entry;
+  return Effect.gen(function* () {
+    const branchItems: OrderedItem[] = [];
+    const folder = getAvailableTagFolders(ctx.getSnapshot())[folderId];
+    if (addToFolder && folder) {
+      folder.members.forEach((child) => {
+        branchItems.push({ id: child.id, key: child.position });
+      });
+    }
+    branchItems.sort((a, b) => a.key - b.key);
+    const position = entry.insertAtTop
+      ? branchItems.length > 0
+        ? insertOrderedItemBeforeIndex(
+            branchItems,
+            id,
+            0,
+            DEFAULT_SPACE_BETWEEN,
+          ).create.key
+        : DEFAULT_KEY
+      : pushOrderedItem(branchItems, id, undefined, DEFAULT_SPACE_BETWEEN)
+          .create.key;
+
+    const [createdId] = yield* Effect.all(
+      [
+        cacheRead(() => {
+          const creating = ctx.deps.globalLogic.plugins.tags.createTagOrFolder({
+            id,
+            name,
+            type,
+            parent_id: folderId,
+            position,
+            addToFolder,
+          });
+          entry.onShown?.();
+          const { serverTagIds } = ctx.getState();
+          if (
+            type === "tag" &&
+            serverTagIds != null &&
+            !serverTagIds.includes(id)
+          ) {
+            ctx.setState({ serverTagIds: [id, ...serverTagIds] });
+          }
+          if (type === "tag" && contentIds.length > 0) {
+            rememberRecentTagIds(ctx, [id]);
+          }
+          return creating;
+        }),
+        type === "tag"
+          ? assignTagToContentEntities(ctx, id, name, contentIds)
+          : Effect.void,
+      ],
+      { concurrency: "unbounded" },
+    );
+    return createdId;
+  });
 }
 
 export async function createTagByName(
@@ -108,104 +184,71 @@ export async function createTagByName(
   const { contentIds: inputContentIds } = ctx.getInputs();
   const contentIds = inputContentIds ? [...inputContentIds] : [];
 
-  return ctx.queues.persistence
-    .run(async () => {
-      const rootFolderId =
-        options.parentFolderId ?? getRootFolderId(ctx.getSnapshot());
-      const shouldAddToFavoritesList =
-        type === "folder" || options.addToFavoritesList === true;
-      if (shouldAddToFavoritesList) {
-        expandFolder(ctx, rootFolderId);
-      }
-      const branchItems: OrderedItem[] = [];
-      const previousTagFolders = getAvailableTagFolders(ctx.getSnapshot());
-      const rootFolder = previousTagFolders?.[rootFolderId];
-      if (shouldAddToFavoritesList && rootFolder) {
-        rootFolder.members.forEach((child) => {
-          branchItems.push({ id: child.id, key: child.position });
-        });
-      }
-      branchItems.sort((a, b) => a.key - b.key);
-      const position = options.insertAtTop
-        ? branchItems.length > 0
-          ? insertOrderedItemBeforeIndex(
-              branchItems,
-              tagId,
-              0,
-              DEFAULT_SPACE_BETWEEN,
-            ).create.key
-          : DEFAULT_KEY
-        : pushOrderedItem(branchItems, tagId, undefined, DEFAULT_SPACE_BETWEEN)
-            .create.key;
+  const addToFolder = type === "folder" || options.addToFavoritesList === true;
+  const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
+  return runBoundaryEffect(
+    ctx
+      .saveInOrder(
+        "persist",
+        Effect.suspend(() => {
+          const folderId =
+            options.parentFolderId ?? getRootFolderId(ctx.getSnapshot());
+          if (addToFolder) {
+            expandFolder(ctx, folderId);
+          }
+          return saveNewEntry(ctx, {
+            id: tagId,
+            name: trimmed,
+            type,
+            folderId,
+            addToFolder,
+            insertAtTop: options.insertAtTop,
+            contentIds,
+            onShown: () => {
+              const shouldSelectCreatedTag =
+                options.selectCreatedTag ?? ctx.getInputs().selectCreatedTags;
+              if (
+                type === "tag" &&
+                contentIds.length === 0 &&
+                shouldSelectCreatedTag !== false
+              ) {
+                ctx.getInputs().onSelect?.({
+                  id: tagId,
+                  name: trimmed,
+                  created_at: Date.now(),
+                  updated_at: Date.now(),
+                });
+              }
+            },
+          });
+        }),
+      )
+      .pipe(
+        Effect.tap((createdId) =>
+          Effect.sync(() => {
+            if (!createdId || signal.aborted || !isSameAccount()) return;
+            setQuery(ctx, "");
+            if (type === "tag" && options.addToFavoritesList === true) {
+              ctx.getInputs().onFavoriteAddComplete?.();
+            }
+          }),
+        ),
+        Effect.match({
+          onSuccess: () => undefined,
+          onFailure: (error) =>
+            logEntryFailure(ctx, "Tag creation failed", error),
+        }),
+      ),
+  );
+}
 
-      const createTagPromise =
-        ctx.deps.globalLogic.plugins.tags.createTagOrFolder({
-          id: tagId,
-          name: trimmed,
-          type,
-          parent_id: rootFolderId,
-          position,
-          addToFolder: shouldAddToFavoritesList,
-        });
-
-      const assignToContentPromise =
-        type === "tag"
-          ? assignTagToContentEntities(ctx, tagId, trimmed, contentIds)
-          : Promise.resolve();
-
-      const shouldSelectCreatedTag =
-        options.selectCreatedTag ?? ctx.getInputs().selectCreatedTags;
-      if (
-        type === "tag" &&
-        contentIds.length === 0 &&
-        shouldSelectCreatedTag !== false
-      ) {
-        ctx.getInputs().onSelect?.({
-          id: tagId,
-          name: trimmed,
-          created_at: Date.now(),
-          updated_at: Date.now(),
-        });
-      }
-
-      const { serverTagIds } = ctx.getState();
-      if (
-        type === "tag" &&
-        serverTagIds != null &&
-        !serverTagIds.includes(tagId)
-      ) {
-        ctx.setState({
-          serverTagIds: [tagId, ...serverTagIds],
-        });
-      }
-
-      if (type === "tag" && contentIds.length > 0) {
-        rememberRecentTagIds(ctx, [tagId]);
-      }
-
-      const [createdTagId] = await Promise.all([
-        createTagPromise,
-        assignToContentPromise,
-      ]);
-      if (!createdTagId) {
-        throw new Error("Tag or folder creation did not complete");
-      }
-      if (signal.aborted) {
-        return;
-      }
-      setQuery(ctx, "");
-
-      if (type === "tag" && options.addToFavoritesList === true) {
-        ctx.getInputs().onFavoriteAddComplete?.();
-      }
-    })
-    .catch((error) => {
-      // This also logs errors from the queue callback itself.
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-      ctx.deps.services.logger.error("Tag creation failed", {
-        error,
-      });
-    });
+/** The tags plugin shows and reports a refused save. This logs a failure of the picker itself. */
+function logEntryFailure(
+  ctx: TagPickerEntryOperationsDeps,
+  message: string,
+  error: unknown,
+): void {
+  ctx.deps.services.logger.error(message, { error });
 }
 
 export function initiateChildCreation(
@@ -270,108 +313,75 @@ export async function confirmNewEntry(ctx: TagPickerEntryOperationsDeps) {
 
   cancelNewEntry(ctx, { itemToFocusId: tagId });
 
-  return ctx.queues.persistence
-    .run(async () => {
-      const branchItems: OrderedItem[] = [];
-      const previousTagFolders = getAvailableTagFolders(ctx.getSnapshot());
-      const parentFolder = previousTagFolders[creatingInFolderId];
-      if (parentFolder) {
-        parentFolder.members.forEach((child) => {
-          branchItems.push({ id: child.id, key: child.position });
-        });
-      }
-      branchItems.sort((a, b) => a.key - b.key);
-      const position = creatingAtTop
-        ? branchItems.length > 0
-          ? insertOrderedItemBeforeIndex(
-              branchItems,
-              tagId,
-              0,
-              DEFAULT_SPACE_BETWEEN,
-            ).create.key
-          : DEFAULT_KEY
-        : pushOrderedItem(branchItems, tagId, undefined, DEFAULT_SPACE_BETWEEN)
-            .create.key;
-
-      const createTagPromise =
-        ctx.deps.globalLogic.plugins.tags.createTagOrFolder({
+  return runBoundaryEffect(
+    ctx
+      .saveInOrder(
+        "persist",
+        saveNewEntry(ctx, {
           id: tagId,
           name: trimmed,
           type: creatingType,
-          parent_id: creatingInFolderId,
-          position,
-        });
-
-      const assignToContentPromise =
-        creatingType === "tag"
-          ? assignTagToContentEntities(ctx, tagId, trimmed, contentIds)
-          : Promise.resolve();
-
-      const { serverTagIds } = ctx.getState();
-      if (
-        creatingType === "tag" &&
-        serverTagIds != null &&
-        !serverTagIds.includes(tagId)
-      ) {
-        ctx.setState({
-          serverTagIds: [tagId, ...serverTagIds],
-        });
-      }
-
-      if (creatingType === "tag" && contentIds.length > 0) {
-        rememberRecentTagIds(ctx, [tagId]);
-      }
-
-      await Promise.all([createTagPromise, assignToContentPromise]);
-    })
-    .catch((error) => {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-      ctx.deps.services.logger.error("Tag creation in folder failed", {
-        error,
-      });
-    });
+          folderId: creatingInFolderId,
+          addToFolder: true,
+          insertAtTop: creatingAtTop,
+          contentIds,
+        }),
+      )
+      .pipe(
+        Effect.match({
+          onSuccess: () => undefined,
+          onFailure: (error) =>
+            logEntryFailure(ctx, "Tag creation in folder failed", error),
+        }),
+      ),
+  );
 }
 
-async function deleteItem(
+function deleteItem(
   ctx: TagPickerEntryOperationsDeps,
   id: string,
   type: "tag" | "folder",
-) {
-  const requestId = ctx.runtime.latestServerTagSearchRequestId;
-  const tagIds = ctx.getState().serverTagIds;
-  const tagIndex = type === "tag" ? (tagIds?.indexOf(id) ?? -1) : -1;
-  if (tagIds != null && tagIndex >= 0) {
-    ctx.setState({
-      serverTagIds: tagIds.filter((tagId) => tagId !== id),
-    });
-  }
-
-  try {
-    await ctx.queues.persistence.run(() =>
-      ctx.deps.globalLogic.plugins.tags.deleteTagOrFolder({
-        id,
-        type,
-      }),
-    );
-  } catch (error) {
-    const currentTagIds = ctx.getState().serverTagIds;
-    if (
-      !ctx.getSignal().aborted &&
-      requestId === ctx.runtime.latestServerTagSearchRequestId &&
-      tagIndex >= 0 &&
-      currentTagIds != null &&
-      !currentTagIds.includes(id)
-    ) {
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const requestId = ctx.runtime.latestServerTagSearchRequestId;
+    const tagIds = ctx.getState().serverTagIds;
+    const tagIndex = type === "tag" ? (tagIds?.indexOf(id) ?? -1) : -1;
+    if (tagIds != null && tagIndex >= 0) {
       ctx.setState({
-        serverTagIds: [
-          ...currentTagIds.slice(0, tagIndex),
-          id,
-          ...currentTagIds.slice(tagIndex),
-        ],
+        serverTagIds: tagIds.filter((tagId) => tagId !== id),
       });
     }
-    throw error;
-  }
+
+    return ctx
+      .saveInOrder(
+        "persist",
+        cacheRead(() =>
+          ctx.deps.globalLogic.plugins.tags.deleteTagOrFolder({ id, type }),
+        ),
+      )
+      .pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            const currentTagIds = ctx.getState().serverTagIds;
+            if (
+              !ctx.getSignal().aborted &&
+              requestId === ctx.runtime.latestServerTagSearchRequestId &&
+              tagIndex >= 0 &&
+              currentTagIds != null &&
+              !currentTagIds.includes(id)
+            ) {
+              ctx.setState({
+                serverTagIds: [
+                  ...currentTagIds.slice(0, tagIndex),
+                  id,
+                  ...currentTagIds.slice(tagIndex),
+                ],
+              });
+            }
+          }),
+        ),
+      );
+  });
 }
 
 export function requestDeleteItem(
@@ -429,22 +439,55 @@ export async function confirmPendingDeleteItem(
     return;
   }
 
-  await ctx.executeTask("deletePendingItem", async () => {
-    const { folderId } = item;
-    if (folderId != null) {
-      await removeMemberFromFolder(ctx, {
-        memberId: item.id,
-        folderId,
-      });
-    } else {
-      await deleteItem(ctx, item.id, item.type);
-    }
-    if (ctx.getSignal().aborted) return;
-    ctx.setState({ pendingDeleteItem: undefined });
-  });
-  if (!ctx.getSignal().aborted && ctx.getState().pendingDeleteItem == null) {
+  const signal = ctx.getSignal();
+  const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
+  const { folderId } = item;
+  await ctx.executeTask("deletePendingItem", () =>
+    Effect.uninterruptible(
+      (folderId != null
+        ? removeMemberFromFolder(ctx, { memberId: item.id, folderId })
+        : deleteItem(ctx, item.id, item.type)
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            // The open dialog shows the failure.
+            if (!signal.aborted || !isSameAccount()) return;
+            if (folderId != null) showMemberRemovalError(ctx);
+            else showDeletionError(ctx, error);
+          }),
+        ),
+        Effect.andThen(
+          Effect.sync(() => {
+            if (!signal.aborted) ctx.setState({ pendingDeleteItem: undefined });
+          }),
+        ),
+      ),
+    ),
+  );
+  if (!signal.aborted && ctx.getState().pendingDeleteItem == null) {
     focusSearch(ctx);
   }
+}
+
+function showDeletionError(
+  ctx: Pick<TagPickerEntryOperationsDeps, "getInputs">,
+  error: unknown,
+): void {
+  ctx.getInputs().events.emitDetached({
+    type: "showError",
+    errorCategory: "red",
+    message: "Error deleting tag/folder: " + (error as Error).message,
+  });
+}
+
+export function showMemberRemovalError(
+  ctx: Pick<TagPickerEntryOperationsDeps, "getInputs">,
+): void {
+  ctx.getInputs().events.emitDetached({
+    type: "showError",
+    errorCategory: "red",
+    message: "Could not remove the item from favourites.",
+  });
 }
 
 export function removeMemberFromFolder(
@@ -453,8 +496,11 @@ export function removeMemberFromFolder(
     memberId: string;
     folderId: string;
   },
-) {
-  return ctx.queues.persistence.run(() =>
-    ctx.deps.globalLogic.plugins.tags.removeFolderMember(params),
+): Effect.Effect<void, unknown> {
+  return ctx.saveInOrder(
+    "persist",
+    cacheRead(() =>
+      ctx.deps.globalLogic.plugins.tags.removeFolderMember(params),
+    ),
   );
 }
