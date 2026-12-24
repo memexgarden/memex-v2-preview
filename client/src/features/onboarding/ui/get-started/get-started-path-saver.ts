@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
+import { tryStep } from "./get-started-helpers";
 import type { OnboardingTaskQueue } from "./get-started-task-queue";
 import type { GetStartedPageLogicDependencies } from "./get-started-types";
 import type { CurrentUser } from "./get-started-view";
@@ -41,18 +43,28 @@ export class OnboardingPathSaver {
     if (expectedUserId == null) {
       throw new Error("Sign in to save onboarding.");
     }
-    return this.deps.tasks.run("persistPath", async () => {
-      const savedPath = await this.deps
+    return this.deps.tasks.run("persistPath", () =>
+      this.storePath(nextPath, expectedUserId).pipe(
+        Effect.tap((onboardingPath) =>
+          Effect.sync(() =>
+            this.updateLocalUser({ userId: expectedUserId, onboardingPath }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  private storePath(
+    path: OnboardingPathDoc,
+    expectedUserId: string,
+  ): Effect.Effect<OnboardingPathDoc, unknown> {
+    return tryStep(() =>
+      this.deps
         .getContext()
-        .bgModules.onboarding.saveCurrentOnboardingPath(nextPath, {
+        .bgModules.onboarding.saveCurrentOnboardingPath(path, {
           expectedUserId,
-        });
-      this.updateLocalUser({
-        userId: expectedUserId,
-        onboardingPath: savedPath,
-      });
-      return savedPath;
-    });
+        }),
+    );
   }
 
   saveDraftInBackground(nextPath: OnboardingPathDoc): void {
@@ -66,11 +78,7 @@ export class OnboardingPathSaver {
       .catch(() => undefined)
       .then(() =>
         this.deps.tasks.run("questionnaireDraft", () =>
-          this.deps
-            .getContext()
-            .bgModules.onboarding.saveCurrentOnboardingPath(nextPath, {
-              expectedUserId,
-            }),
+          this.storePath(nextPath, expectedUserId),
         ),
       )
       .then(() => undefined)

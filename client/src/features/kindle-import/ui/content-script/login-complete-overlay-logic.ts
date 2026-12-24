@@ -3,7 +3,7 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { toastManager } from "@/features/core/ui/coss/toast";
-import { forceKindleImportSync } from "../start-login-flow";
+import { forceKindleImportSyncEffect } from "../start-login-flow";
 import type { KindleLoginCompleteOverlayProps } from "./login-complete-overlay";
 
 const DEFAULT_SYNCS_PER_DAY = 24;
@@ -55,25 +55,23 @@ export class LoginCompleteOverlayLogic extends Logic<
     });
   }
 
-  protected async onInitialize(): Promise<void> {
-    const signal = this.signal;
-    await this.executeTask("loadStatus", () =>
+  protected onInitialize(): Promise<void> {
+    const { signal } = this;
+    return this.executeTask("loadStatus", () =>
       Effect.tryPromise({
-        try: async () => {
-          try {
-            const currentStatus =
-              await this.deps.bgModules.kindleImport.getStatus();
-            if (signal.aborted) {
-              return;
-            }
+        try: () => this.deps.bgModules.kindleImport.getStatus(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap(({ settings }) =>
+          Effect.sync(() =>
             this.setState({
-              syncsPerDay:
-                currentStatus.settings?.syncsPerDay ?? DEFAULT_SYNCS_PER_DAY,
-            });
-          } catch (error) {
-            if (signal.aborted) {
-              return;
-            }
+              syncsPerDay: settings?.syncsPerDay ?? DEFAULT_SYNCS_PER_DAY,
+            }),
+          ),
+        ),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
             this.deps.bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,
@@ -86,11 +84,9 @@ export class LoginCompleteOverlayLogic extends Logic<
               "Failed to load Kindle sync status",
               { error },
             );
-            throw error;
-          }
-        },
-        catch: (error) => error,
-      }),
+          }),
+        ),
+      ),
     );
   }
 
@@ -150,14 +146,10 @@ export class LoginCompleteOverlayLogic extends Logic<
             try: () => onFirstSyncStarted?.({ marketplaceDomain, syncsPerDay }),
             catch: (error) => error,
           });
-        yield* Effect.tryPromise({
-          try: () =>
-            forceKindleImportSync({
-              bgModules: this.deps.bgModules,
-              bridgeService,
-              marketplaceDomain,
-            }),
-          catch: (error) => error,
+        yield* forceKindleImportSyncEffect({
+          bgModules: this.deps.bgModules,
+          bridgeService,
+          marketplaceDomain,
         });
         if (!signal.aborted && displayMode === "popup")
           this.deps.browserWindow.close();

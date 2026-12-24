@@ -9,7 +9,7 @@ import type {
 import type { StoredKindleClippingsImportState } from "./types";
 
 const BROWSER_HOOK_TIMEOUT_MS = 30_000;
-// The page script exports the storage and the Effect that runs its reads.
+// The page script exports the storage and the Effect that runs its methods.
 declare const clippings: { Effect: typeof Effect };
 let browser: Browser;
 let script: string;
@@ -103,12 +103,21 @@ export async function openKindleClippingsStorage() {
       ),
     saveLastImportState: (state) =>
       // Playwright's handle unwrapping recurses through nested import payloads.
-      store.evaluate<void, unknown>(
-        (db, input) => db.saveLastImportState(input as typeof state),
-        state,
+      Effect.promise(() =>
+        store.evaluate<void, unknown>(
+          (db, input) =>
+            clippings.Effect.runPromise(
+              db.saveLastImportState(input as typeof state),
+            ),
+          state,
+        ),
       ),
     deleteLastImportState: () =>
-      store.evaluate((db) => db.deleteLastImportState()),
+      Effect.promise(() =>
+        store.evaluate((db) =>
+          clippings.Effect.runPromise(db.deleteLastImportState()),
+        ),
+      ),
     getLastManualImportStartedAt: () =>
       Effect.promise(() =>
         store.evaluate((db) =>
@@ -116,9 +125,14 @@ export async function openKindleClippingsStorage() {
         ),
       ),
     saveLastManualImportStartedAt: (startedAt) =>
-      store.evaluate(
-        (db, input) => db.saveLastManualImportStartedAt(input),
-        startedAt,
+      Effect.promise(() =>
+        store.evaluate(
+          (db, input) =>
+            clippings.Effect.runPromise(
+              db.saveLastManualImportStartedAt(input),
+            ),
+          startedAt,
+        ),
       ),
   };
   return {

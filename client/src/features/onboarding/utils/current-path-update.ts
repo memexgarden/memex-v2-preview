@@ -11,6 +11,8 @@ type PathChange<T> = {
 } | null;
 
 export interface CurrentPathUpdate<T> {
+  /** Another account gets no update. Without it, the current account does. */
+  expectedUserId?: string;
   update: (context: {
     userId: string;
     path: OnboardingPathDoc;
@@ -30,6 +32,7 @@ export interface CurrentPathUpdate<T> {
  * one update at a time.
  */
 export function updateCurrentOnboardingPath<T>({
+  expectedUserId,
   update,
   auth,
   users,
@@ -43,6 +46,9 @@ export function updateCurrentOnboardingPath<T>({
     });
     if (!authUser?.uid) {
       return yield* Effect.fail(new Error("User ID is required"));
+    }
+    if (expectedUserId != null && authUser.uid !== expectedUserId) {
+      return null;
     }
 
     const user = yield* Effect.promise(() => users.getUser(authUser.uid));

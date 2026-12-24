@@ -4,6 +4,7 @@ import {
   loadDashboardBootstrap,
   readDashboardBootstrapSync,
 } from "../utils/dashboard-bootstrap";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -141,10 +142,12 @@ export const Dashboard = (props: Props) => {
     context: props.context,
   };
   const loadBootstrap = () =>
-    loadDashboardBootstrap({
-      ...bootstrapParams,
-      localStorage: props.services.localStorage,
-    });
+    runBoundaryEffect(
+      loadDashboardBootstrap({
+        ...bootstrapParams,
+        localStorage: props.services.localStorage,
+      }),
+    );
   const ownedLogicInputs5: DashboardBootstrapLogicProps<
     typeof initialBootstrap
   > = {
