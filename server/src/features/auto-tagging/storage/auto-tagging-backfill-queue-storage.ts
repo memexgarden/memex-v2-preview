@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import type {
   AutoTaggingBackfillQueueItem,
   AutoTaggingBackfillTarget,
@@ -172,7 +174,7 @@ export async function upsertBackfillQueueRows(
   };
 }
 
-export async function listBackfillQueue(
+export function listBackfillQueue(
   db: BackendDatabaseClient,
   params: {
     userId: string;
@@ -180,76 +182,81 @@ export async function listBackfillQueue(
     offset: number;
     includeCompleted: boolean;
   },
-): Promise<AutoTaggingBackfillQueueItem[]> {
-  let query = db
-    .from("content_processing_requests")
-    .select(
-      "id, content_entity_id, content_type, original_payload, overall_status, auto_tagging_status, auto_tagging_error, last_error_message, created_at, updated_at, auto_tagging_finished_at",
-    )
-    .eq("source", BACKFILL_QUEUE_SOURCE)
-    .eq("user_id", params.userId)
-    .order("updated_at", { ascending: false })
-    .range(params.offset, params.offset + params.limit - 1)
-    .limit(params.limit);
+): Effect.Effect<AutoTaggingBackfillQueueItem[], unknown> {
+  return Effect.gen(function* () {
+    let query = db
+      .from("content_processing_requests")
+      .select(
+        "id, content_entity_id, content_type, original_payload, overall_status, auto_tagging_status, auto_tagging_error, last_error_message, created_at, updated_at, auto_tagging_finished_at",
+      )
+      .eq("source", BACKFILL_QUEUE_SOURCE)
+      .eq("user_id", params.userId)
+      .order("updated_at", { ascending: false })
+      .range(params.offset, params.offset + params.limit - 1)
+      .limit(params.limit);
 
-  if (!params.includeCompleted) {
-    query = query.neq("overall_status", "completed");
-  }
-
-  const { data, error } = await query;
-  if (error) {
-    throw error;
-  }
-
-  const rows = data ?? [];
-  const contentEntityIds = normalizeStringIds(
-    rows
-      .map((row) => row.content_entity_id)
-      .filter((id): id is string => typeof id === "string"),
-  );
-  const ruleIds = normalizeStringIds(
-    rows
-      .map((row) => getPayloadRuleId(row.original_payload))
-      .filter((id): id is string => typeof id === "string"),
-  );
-  const [contentRowsById, rulesById] = await Promise.all([
-    getContentRowsById(db, contentEntityIds),
-    getRulesByIdsForUser(db, {
-      userId: params.userId,
-      ruleIds,
-      enabledOnly: false,
-    }),
-  ]);
-  const ruleNamesById = new Map(
-    rulesById.map((rule) => [
-      rule.id,
-      rule.add_tag_names.join(", ") || rule.tag_name,
-    ]),
-  );
-
-  return rows.flatMap((row) => {
-    if (!row.content_entity_id) {
-      return [];
+    if (!params.includeCompleted) {
+      query = query.neq("overall_status", "completed");
     }
-    const contentRow = contentRowsById.get(row.content_entity_id);
-    const ruleId = getPayloadRuleId(row.original_payload) ?? "";
-    return [
-      {
-        requestId: row.id,
-        contentEntityId: row.content_entity_id,
-        contentType: row.content_type ?? contentRow?.type ?? null,
-        contentTitle:
-          contentRow?.contentTitle ?? `${row.content_type ?? "Saved"} content`,
-        ruleId,
-        ruleName: ruleNamesById.get(ruleId) ?? "Auto-tag rule",
-        overallStatus: toQueueOverallStatus(row.overall_status),
-        autoTaggingStatus: toQueueStageStatus(row.auto_tagging_status),
-        error: row.auto_tagging_error ?? row.last_error_message ?? null,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-        finishedAt: row.auto_tagging_finished_at,
-      },
-    ];
+
+    const data = yield* readPostgrestEffect((signal) =>
+      query.abortSignal(signal),
+    );
+
+    const rows = data ?? [];
+    const contentEntityIds = normalizeStringIds(
+      rows
+        .map((row) => row.content_entity_id)
+        .filter((id): id is string => typeof id === "string"),
+    );
+    const ruleIds = normalizeStringIds(
+      rows
+        .map((row) => getPayloadRuleId(row.original_payload))
+        .filter((id): id is string => typeof id === "string"),
+    );
+    const [contentRowsById, rulesById] = yield* Effect.all(
+      [
+        getContentRowsById(db, contentEntityIds),
+        getRulesByIdsForUser(db, {
+          userId: params.userId,
+          ruleIds,
+          enabledOnly: false,
+        }),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const ruleNamesById = new Map(
+      rulesById.map((rule) => [
+        rule.id,
+        rule.add_tag_names.join(", ") || rule.tag_name,
+      ]),
+    );
+
+    return rows.flatMap((row) => {
+      if (!row.content_entity_id) {
+        return [];
+      }
+      const contentRow = contentRowsById.get(row.content_entity_id);
+      const ruleId = getPayloadRuleId(row.original_payload) ?? "";
+      return [
+        {
+          requestId: row.id,
+          contentEntityId: row.content_entity_id,
+          contentType: row.content_type ?? contentRow?.type ?? null,
+          contentTitle:
+            contentRow?.contentTitle ??
+            `${row.content_type ?? "Saved"} content`,
+          ruleId,
+          ruleName: ruleNamesById.get(ruleId) ?? "Auto-tag rule",
+          overallStatus: toQueueOverallStatus(row.overall_status),
+          autoTaggingStatus: toQueueStageStatus(row.auto_tagging_status),
+          error: row.auto_tagging_error ?? row.last_error_message ?? null,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          finishedAt: row.auto_tagging_finished_at,
+        },
+      ];
+    });
   });
 }
 

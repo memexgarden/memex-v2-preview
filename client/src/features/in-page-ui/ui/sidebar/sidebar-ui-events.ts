@@ -15,16 +15,16 @@ import {
 import { hasShortcutSelection } from "../highlighting-tooltip/shortcut-consumers";
 import type { Mode } from "./sidebar-logic";
 import {
-  emitSidebarDashboardEvents,
+  emitSidebarDashboardEventsEffect,
   markSidebarDashboardReady,
+  sidebarStep,
 } from "./sidebar-dashboard-events";
 import {
   openSidebarForRequestEffect,
-  sidebarStep,
   type SidebarOpenEventDeps,
 } from "./sidebar-open-event";
 import {
-  addSelectorReference,
+  addSelectorReferenceEffect,
   type SidebarSelectorNoteDeps,
 } from "./sidebar-selector-notes";
 
@@ -112,18 +112,16 @@ function runSidebarShortcutEffect(
           yield* sidebarStep(deps.openDashboard);
           break;
         }
-        yield* sidebarStep(() =>
-          emitSidebarDashboardEvents(deps, {
-            dashboardEvents: [
-              {
-                type: "dashboardRouteRequested",
-                route: "search",
-                queryMode: "search",
-              } as ExtUIEvent,
-            ],
-            forceOpen: true,
-          }),
-        );
+        yield* emitSidebarDashboardEventsEffect(deps, {
+          dashboardEvents: [
+            {
+              type: "dashboardRouteRequested",
+              route: "search",
+              queryMode: "search",
+            } as ExtUIEvent,
+          ],
+          forceOpen: true,
+        });
         if (signal.aborted) return;
         const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
           action: "open-search",
@@ -138,16 +136,14 @@ function runSidebarShortcutEffect(
         break;
       }
       case "showNotes":
-        yield* sidebarStep(() =>
-          emitSidebarDashboardEvents(deps, {
-            dashboardEvents: [
-              {
-                type: "showNotes",
-              } as ExtUIEvent,
-            ],
-            forceOpen: true,
-          }),
-        );
+        yield* emitSidebarDashboardEventsEffect(deps, {
+          dashboardEvents: [
+            {
+              type: "showNotes",
+            } as ExtUIEvent,
+          ],
+          forceOpen: true,
+        });
         break;
       case "showTranscript":
         if (signal.aborted) return;
@@ -212,15 +208,13 @@ function runSidebarUIEventEffect(
     } else if (event.type === "shortcutTriggered") {
       yield* runSidebarShortcutEffect(deps, event);
     } else if (event.type === "selectorReferenceAddRequested") {
-      yield* sidebarStep(() => addSelectorReference(deps, event));
+      yield* addSelectorReferenceEffect(deps, event);
     } else if (event.type === "editorCommandRequested") {
       if (deps.getState().mode !== "sidebar" || !deps.queue.isReady) {
-        yield* sidebarStep(() =>
-          emitSidebarDashboardEvents(deps, {
-            dashboardEvents: [event],
-            forceOpen: true,
-          }),
-        );
+        yield* emitSidebarDashboardEventsEffect(deps, {
+          dashboardEvents: [event],
+          forceOpen: true,
+        });
       }
     } else if (event.type === "sidebarOpen") {
       yield* openSidebarForRequestEffect(

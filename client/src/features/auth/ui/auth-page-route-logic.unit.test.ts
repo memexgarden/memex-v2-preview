@@ -1,34 +1,40 @@
-// @vitest-environment happy-dom
 import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { Effect } from "effect";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  authUser,
-  createAuthBackground,
-  userDoc,
-} from "../utils/test-auth-background";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { authUser, createAuthBackground } from "../utils/test-auth-background";
 import { AuthPageRouteLogic } from "./auth-page-route-logic";
 import { deferred } from "./test-auth-form-logic";
 
+/** The sign-in page with the real auth Logic and the accounts of the database. */
 async function createLogic({
-  demoUserId = "a" as string | null,
-  sessionUserId = "a",
+  isDemoOfOtherUser = false,
+  isDemoOwner = false,
   holdDemoSignOut = false,
+  path = "/auth",
   ...inputs
 }: Record<string, unknown> & {
-  demoUserId?: string | null;
-  sessionUserId?: string;
+  isDemoOfOtherUser?: boolean;
+  isDemoOwner?: boolean;
   holdDemoSignOut?: boolean;
+  path?: string;
 } = {}) {
+  const { firstUser, secondUser, holdNext, sql, storage } =
+    await setupSharedReadApp();
+  window.history.replaceState(null, "", path);
+  const userId = firstUser.id;
+  const demoUserId = isDemoOfOtherUser ? secondUser.id : userId;
   const background = createAuthBackground({
-    signedInAs: authUser(sessionUserId),
-    users: [userDoc(sessionUserId)],
+    signedInAs: authUser(
+      isDemoOwner ? LOCAL_LANDING_DEMO_OWNER_USER_ID : userId,
+    ),
+    userStorage: storage.user,
   });
   await background.logic.initialize();
   const demoSignOut = holdDemoSignOut
     ? background.hold("auth.signOut")
     : undefined;
-  const demoRecord = { userId: demoUserId };
+  const demoRecord = { userId: demoUserId as string | null };
   const captureError = vi.fn();
   const linkAnswer = deferred<{ accessToken: string }>();
   const route: string[] = [];
@@ -78,9 +84,22 @@ async function createLogic({
     },
   } as never);
   await logic.initialize();
-  const onboarding = () => background.users.get("a")?.onboardingPath;
+  const onboarding = async () => {
+    const { rows } = await sql.query<{ path: { status?: string } }>(
+      "select onboarding_path as path from public.user_profiles where id = $1",
+      [userId],
+    );
+    return rows[0].path.status;
+  };
   return {
     logic,
+    userId,
+    demoUserId,
+    /** Holds the first request of the conversion, before it stores anything. */
+    holdConversion: () => {
+      storage.user.clearUserCache();
+      return holdNext("user_profiles");
+    },
     background,
     demoRecord,
     route,
@@ -93,34 +112,35 @@ async function createLogic({
 }
 
 describe("AuthPageRouteLogic", () => {
-  beforeEach(() => window.history.replaceState(null, "", "/auth"));
   afterEach(() => vi.restoreAllMocks());
 
   it("prepares the navigation before it opens the target", async () => {
-    const { logic, route, signedIn } = await createLogic();
+    const { logic, route, signedIn, userId } = await createLogic();
     await logic.handleAuthSuccess();
 
-    expect(signedIn).toEqual(["a"]);
+    expect(signedIn).toEqual([userId]);
     expect(route).toEqual(["prepare /dashboard", "open /dashboard"]);
     await logic.cleanup();
   });
 
   it("signs in without a navigation in an auth relay", async () => {
-    const { logic, route, signedIn } = await createLogic({ isAuthRelay: true });
+    const { logic, route, signedIn, userId } = await createLogic({
+      isAuthRelay: true,
+    });
     await logic.handleAuthSuccess();
 
-    expect(signedIn).toEqual(["a", "ready"]);
+    expect(signedIn).toEqual([userId, "ready"]);
     expect(route).toEqual([]);
     await logic.cleanup();
   });
 
   it("returns the refreshed session to Obsidian", async () => {
-    const assign = vi
-      .spyOn(window.location, "assign")
-      .mockImplementation(() => undefined);
     const { logic, route } = await createLogic({
       isObsidianBrowserAuthFlow: true,
     });
+    const assign = vi
+      .spyOn(window.location, "assign")
+      .mockImplementation(() => undefined);
     await logic.handleAuthSuccess();
 
     const url = new URL(String(assign.mock.calls[0]?.[0]));
@@ -139,50 +159,53 @@ describe("AuthPageRouteLogic", () => {
     });
     await logic.handleAuthSuccess();
 
-    expect(onboarding()).toMatchObject({ status: "in_progress" });
+    expect(await onboarding()).toBe("in_progress");
     expect(demoRecord.userId).toBeNull();
     await logic.cleanup();
   });
 
   it("does not convert another user", async () => {
-    const { logic, demoRecord, onboarding } = await createLogic({
+    const { logic, demoRecord, demoUserId, onboarding } = await createLogic({
       isLandingDemoSignupConversion: true,
-      demoUserId: "b",
+      isDemoOfOtherUser: true,
     });
     await logic.handleAuthSuccess();
 
-    expect(onboarding()).toBeUndefined();
-    expect(demoRecord.userId).toBe("b");
+    expect(await onboarding()).toBeUndefined();
+    expect(demoRecord.userId).toBe(demoUserId);
     await logic.cleanup();
   });
 
   it("keeps the demo record when the conversion fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { logic, background, demoRecord, route } = await createLogic({
+    const { logic, demoRecord, route, userId, ...page } = await createLogic({
       isLandingDemoSignupConversion: true,
     });
-    background.failures.set("user.update", new Error("offline"));
-    await logic.handleAuthSuccess();
+    const request = page.holdConversion();
+    const done = logic.handleAuthSuccess();
+    await request.reached;
+    request.fail(new Error("offline"));
+    await done;
 
-    expect(logic.state.completeAuthError).toBe("offline");
-    expect(demoRecord.userId).toBe("a");
+    expect(logic.state.completeAuthError).toContain("offline");
+    expect(await page.onboarding()).toBeUndefined();
+    expect(demoRecord.userId).toBe(userId);
     expect(route).toEqual([]);
     await logic.cleanup();
   });
 
   it("finishes the demo conversion when the page closes", async () => {
-    const { logic, background, demoRecord, route, onboarding } =
+    const { logic, demoRecord, route, onboarding, holdConversion } =
       await createLogic({ isLandingDemoSignupConversion: true });
-    const release = background.hold("user.update");
+    const request = holdConversion();
     const done = logic.handleAuthSuccess();
-    await vi.waitFor(() =>
-      expect(background.trace).toContain("user.update a onboardingPath"),
-    );
+    await request.reached;
     await logic.cleanup();
-    release();
+    expect(await onboarding()).toBeUndefined();
+    request.release();
     await done;
 
-    expect(onboarding()).toMatchObject({ status: "in_progress" });
+    expect(await onboarding()).toBe("in_progress");
     expect(demoRecord.userId).toBeNull();
     expect(route).toEqual([]);
   });
@@ -193,29 +216,30 @@ describe("AuthPageRouteLogic", () => {
     await logic.cleanup();
     await logic.handleAuthSuccess();
 
-    expect(onboarding()).toMatchObject({ status: "in_progress" });
+    expect(await onboarding()).toBe("in_progress");
     expect(demoRecord.userId).toBeNull();
     expect([...route, ...signedIn]).toEqual([]);
   });
 
   it("reports a failed conversion once after the page closed", async () => {
-    const { logic, background, demoRecord, route, captureError } =
+    const { logic, demoRecord, route, captureError, userId, holdConversion } =
       await createLogic({ isLandingDemoSignupConversion: true });
-    const release = background.hold("user.update");
-    const error = new Error("offline");
+    const request = holdConversion();
     const done = logic.handleAuthSuccess();
-    await vi.waitFor(() =>
-      expect(background.trace).toContain("user.update a onboardingPath"),
-    );
-    background.failures.set("user.update", error);
+    await request.reached;
     await logic.cleanup();
-    release();
+    request.fail(new Error("offline"));
     await done;
 
     expect(captureError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ type: "captureError", error }),
+      expect.objectContaining({
+        type: "captureError",
+        error: expect.objectContaining({
+          message: expect.stringContaining("offline"),
+        }),
+      }),
     );
-    expect(demoRecord.userId).toBe("a");
+    expect(demoRecord.userId).toBe(userId);
     expect(route).toEqual([]);
   });
 
@@ -241,13 +265,8 @@ describe("AuthPageRouteLogic", () => {
   it.each([{ fails: false }, { fails: true }])(
     "finishes a sign-in link after the page closed, link fails: $fails",
     async ({ fails }) => {
-      window.history.replaceState(
-        null,
-        "",
-        "/auth?mode=sign-in-link#token=link-1",
-      );
       const { logic, linkAnswer, background, route, captureError } =
-        await createLogic();
+        await createLogic({ path: "/auth?mode=sign-in-link#token=link-1" });
       expect(window.location.hash).toBe("");
       await logic.cleanup();
       if (fails) linkAnswer.reject(new Error("offline"));
@@ -266,7 +285,7 @@ describe("AuthPageRouteLogic", () => {
 
   it("signs a persisted demo user out", async () => {
     const { logic, background, captureError } = await createLogic({
-      sessionUserId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+      isDemoOwner: true,
     });
     await vi.waitFor(() => expect(background.server.authUser).toBeNull());
     expect(captureError).not.toHaveBeenCalled();
@@ -275,7 +294,7 @@ describe("AuthPageRouteLogic", () => {
 
   it("reports a demo sign-out that fails after the page closed", async () => {
     const { logic, background, captureError, demoSignOut } = await createLogic({
-      sessionUserId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+      isDemoOwner: true,
       holdDemoSignOut: true,
     });
     await vi.waitFor(() => expect(background.trace).toContain("auth.signOut"));

@@ -53,10 +53,13 @@ export interface AIChatLogicFields {
   providerApprovalExecutionIds: Map<string, string>;
   modelPreferenceUpdateId: number;
   availableModelsRequest: LatestRequest;
+  defaultSelectionRequest: LatestRequest;
   /** The thread draft kept aside while the composer edits a queued follow-up. */
 
   queuedFollowUpEditStash: JSONContent | null;
   threadRequest: LatestRequest;
+  /** Aborts when the chat opens another thread, changes account or closes. */
+  threadReads: AbortSignal;
   messageEditSnapshots: Map<string, JSONContent>;
   sharedThreadLinksRequest: LatestRequest;
   agentActivityClock: number | null;
@@ -115,7 +118,9 @@ export interface AIChatOperationContext {
   handleSendMessageError: (error: unknown, context?: string) => void;
   hasValidOpenRouterApiKey: () => boolean;
   insufficientCreditsDisplayMessage: () => string;
-  loadOpenRouterFavoriteModelDetails: () => Promise<void>;
+  loadOpenRouterFavoriteModelDetails: (
+    signal: AbortSignal,
+  ) => Effect.Effect<void>;
   loadSelectedModelMetadata: (additionalModelIds?: string[]) => Promise<void>;
   openRouterApiKey: () => string;
   openRouterSelectedModelIds: () => string[];

@@ -69,27 +69,62 @@ test("the reranker orders its block and the pages follow that order", async () =
   expect(world.inputs("rerankJev")).toHaveLength(2);
 });
 
-test("concurrent pages of one lost block share its ranking", async () => {
-  const world = createSearchWorld({
-    documents: testDocuments(9),
-    services: withJev,
-  });
-  const page = (offset: number) =>
-    runSearchFlow(
-      { ...reranked, offset, searchSessionId: "lost" },
-      world.deps(),
+test.each([[[4, 6]], [[6, 4]]])(
+  "concurrent pages of one lost block share its ranking when %j is the order",
+  async (order) => {
+    const world = createSearchWorld({
+      documents: testDocuments(9),
+      services: withJev,
+    });
+    const { searchSessionStore, rerankJev } = world.searchWorkflow;
+    const lookups = vi.spyOn(searchSessionStore, "get");
+    const reranking = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    world.searchWorkflow.rerankJev = async (...args) => {
+      reranking.resolve();
+      await release.promise;
+      return rerankJev(...args);
+    };
+    const page = (offset: number) =>
+      runSearchFlow(
+        { ...reranked, offset, searchSessionId: "lost" },
+        world.deps(),
+      );
+
+    // The other page asks for the block while the first page builds it.
+    const rebuilding = page(order[0]);
+    await reranking.promise;
+    const waiting = page(order[1]);
+    await vi.waitFor(() =>
+      expect(lookups).toHaveLastReturnedWith(
+        expect.objectContaining({
+          id: "lost",
+          state: expect.objectContaining({ status: "building" }),
+        }),
+      ),
     );
+    release.resolve();
+    const outputs = await Promise.all([rebuilding, waiting]);
 
-  const [third, fourth] = await Promise.all([page(4), page(6)]);
-
-  expect(ids(third.results)).toEqual(["doc-8", "doc-7"]);
-  expect(third.meta).toMatchObject({
-    searchSessionId: "lost",
-    searchSessionRebuilt: true,
-  });
-  expect(ids(fourth.results)).toEqual(["doc-6", "doc-5"]);
-  expect(world.inputs("rerankJev")).toHaveLength(1);
-});
+    const [third, fourth] = outputs.toSorted(
+      (a, b) => a.meta.offset - b.meta.offset,
+    );
+    expect(ids(third.results)).toEqual(["doc-8", "doc-7"]);
+    expect(ids(fourth.results)).toEqual(["doc-6", "doc-5"]);
+    // Only the page that built the block reports it.
+    expect(
+      outputs.map(({ meta }) => [
+        meta.searchSessionId,
+        meta.searchSessionRebuilt,
+        meta.searchSessionReused,
+      ]),
+    ).toEqual([
+      ["lost", true, false],
+      ["lost", undefined, true],
+    ]);
+    expect(world.inputs("rerankJev")).toHaveLength(1);
+  },
+);
 
 test("the reranker reads the matched title and the first text with content", async () => {
   const world = createSearchWorld({

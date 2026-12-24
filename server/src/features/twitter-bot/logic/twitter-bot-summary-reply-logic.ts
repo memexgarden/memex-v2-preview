@@ -37,8 +37,13 @@ const SUMMARY_HEADER =
   "Summary by Memex, the bookmarking tool for humans and agents:";
 const SUMMARY_PARSE_FAILURE_TEXT = "I couldn't format that summary right now.";
 
+type TranslationDeps = Pick<
+  SummaryReplyDeps,
+  "translateReplies" | "backendSentry"
+>;
+
 function translateOrKeepReplies(
-  translateReplies: SummaryReplyDeps["translateReplies"],
+  { translateReplies, backendSentry }: TranslationDeps,
   input: TranslateRepliesInput,
 ): Effect.Effect<string[]> {
   return translateReplies(input).pipe(
@@ -48,6 +53,10 @@ function translateOrKeepReplies(
           "Posting the X bot summary without its translation",
           { outputLanguage: input.outputLanguage, error },
         );
+        backendSentry.captureException(error, {
+          context: "twitter-bot:translate-summary",
+          extras: { language: input.outputLanguage },
+        });
         return input.replies;
       }),
     ),
@@ -55,7 +64,7 @@ function translateOrKeepReplies(
 }
 
 function buildLegacySummaryReplies(params: {
-  translateReplies: SummaryReplyDeps["translateReplies"];
+  translation: TranslationDeps;
   groups: TwitterVideoTranscriptGroup[];
   openRouter: OpenRouterServiceInterface;
   billingContext: OpenRouterBillingContext;
@@ -121,7 +130,7 @@ Return ONLY a valid JSON document.
       summaryHeader: params.summaryHeader,
     });
 
-    return yield* translateOrKeepReplies(params.translateReplies, {
+    return yield* translateOrKeepReplies(params.translation, {
       replies,
       outputLanguage: params.outputLanguage,
       sourceLanguage: params.sourceLanguage,
@@ -182,7 +191,7 @@ function buildSummaryReplies(
     if (!summaryData) {
       return {
         replies: yield* buildLegacySummaryReplies({
-          translateReplies: params.translateReplies,
+          translation: params,
           groups: params.groups,
           openRouter: params.openRouter,
           footer: params.footer,
@@ -198,7 +207,7 @@ function buildSummaryReplies(
     }
 
     return {
-      replies: yield* translateOrKeepReplies(params.translateReplies, {
+      replies: yield* translateOrKeepReplies(params, {
         replies: buildRenderedReplies({
           renderedSummary: renderStructuredSummaryDocument(summaryData),
           footer: params.footer,

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { AutoTaggingStorage } from "./auto-tagging-storage";
 import { createRecordingDatabase, pages } from "./test-recording-database";
@@ -24,7 +25,9 @@ describe("AutoTaggingStorage content", () => {
             ],
     });
     const library = storageWith({ user_content_entities: pages(1, saved) });
-    const rows = await library.storage.listSavedBackfillRows({ userId: "u1" });
+    const rows = await Effect.runPromise(
+      library.storage.listSavedBackfillRows({ userId: "u1" }),
+    );
     expect(rows).toHaveLength(1000);
     expect(rows[0]).toEqual({
       userLibraryId: "l0",
@@ -34,26 +37,30 @@ describe("AutoTaggingStorage content", () => {
     });
     expect(library.takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(0, 999)",
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(1000, 1999)",
+        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(0, 999) | abortSignal({})",
+        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(1000, 1999) | abortSignal({})",
       ]
     `);
 
     const some = storageWith({ user_content_entities: [saved(0)] });
     expect(
-      await some.storage.listSavedBackfillRows({
-        userId: "u1",
-        contentEntityIds: [],
-      }),
+      await Effect.runPromise(
+        some.storage.listSavedBackfillRows({
+          userId: "u1",
+          contentEntityIds: [],
+        }),
+      ),
     ).toEqual([]);
     expect(some.takeQueries()).toEqual([]);
-    await some.storage.listSavedBackfillRows({
-      userId: "u1",
-      contentEntityIds: ["c0"],
-    });
+    await Effect.runPromise(
+      some.storage.listSavedBackfillRows({
+        userId: "u1",
+        contentEntityIds: ["c0"],
+      }),
+    );
     expect(some.takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | in(content_id, ["c0"])",
+        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | in(content_id, ["c0"]) | abortSignal({})",
       ]
     `);
   });
@@ -68,10 +75,12 @@ describe("AutoTaggingStorage content", () => {
       user_content_entities: [{ id: "l1", content_id: "c1" }],
     });
     expect(
-      await storage.listContentEntityBackfillRows({
-        userId: "u1",
-        contentEntityIds: ["c1", "c2", "secret"],
-      }),
+      await Effect.runPromise(
+        storage.listContentEntityBackfillRows({
+          userId: "u1",
+          contentEntityIds: ["c1", "c2", "secret"],
+        }),
+      ),
     ).toEqual([
       {
         userLibraryId: "l1",
@@ -88,9 +97,9 @@ describe("AutoTaggingStorage content", () => {
     ]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "rpc:memex_accessible_content_ids | args({"p_user_id":"u1","p_content_ids":["c1","c2","secret"]})",
-        "content_entities | select(id, type, metadata) | in(id, ["c1","c2","deleted"])",
-        "user_content_entities | select(id, content_id) | eq(user_id, u1) | in(content_id, ["c1","c2","deleted"])",
+        "rpc:memex_accessible_content_ids | args({"p_user_id":"u1","p_content_ids":["c1","c2","secret"]}) | abortSignal({})",
+        "content_entities | select(id, type, metadata) | in(id, ["c1","c2","deleted"]) | abortSignal({})",
+        "user_content_entities | select(id, content_id) | eq(user_id, u1) | in(content_id, ["c1","c2","deleted"]) | abortSignal({})",
       ]
     `);
   });
@@ -114,7 +123,7 @@ describe("AutoTaggingStorage content", () => {
       ],
     });
     expect(await storage.getContentType("c1")).toBe("web");
-    expect(await storage.getContentEntityRow("c1")).toEqual({
+    expect(await Effect.runPromise(storage.getContentEntityRow("c1"))).toEqual({
       id: "c1",
       type: "web",
       metadata: {},
@@ -122,27 +131,38 @@ describe("AutoTaggingStorage content", () => {
     expect(
       await storage.getContentTagIds({ userId: "u1", contentEntityId: "c1" }),
     ).toEqual(["t1"]);
-    expect(await storage.listIndexedChunkRows(["c1"])).toEqual([
-      { contentEntityId: "c1", text: "chunk" },
+    expect(
+      await Effect.runPromise(storage.listIndexedChunkRows(["c1"])),
+    ).toEqual([{ contentEntityId: "c1", text: "chunk" }]);
+    expect(
+      await Effect.runPromise(storage.listAnnotationReferenceTargetIds("c1")),
+    ).toEqual(["x"]);
+    expect(await Effect.runPromise(storage.listSelectorIds(["c1"]))).toEqual([
+      "c1",
     ]);
-    expect(await storage.listAnnotationReferenceTargetIds("c1")).toEqual(["x"]);
-    expect(await storage.listSelectorIds(["c1"])).toEqual(["c1"]);
-    expect(await storage.listRelationshipTargetIds(["c1"])).toEqual(["x"]);
-    expect(await storage.listPdfPageTexts("c1")).toEqual(["page", ""]);
+    expect(
+      await Effect.runPromise(storage.listRelationshipTargetIds(["c1"])),
+    ).toEqual(["x"]);
+    expect(await Effect.runPromise(storage.listPdfPageTexts("c1"))).toEqual([
+      "page",
+      "",
+    ]);
     expect(await storage.getSavedUserIdsForContentEntity("c1")).toEqual(["u1"]);
-    expect(await storage.listUserLibraryContentEntityIds("u1")).toEqual(["c1"]);
+    expect(
+      await Effect.runPromise(storage.listUserLibraryContentEntityIds("u1")),
+    ).toEqual(["c1"]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
         "content_entities | select(type) | eq(id, c1) | maybeSingle()",
-        "content_entities | select(id, type, metadata) | eq(id, c1) | maybeSingle()",
+        "content_entities | select(id, type, metadata) | eq(id, c1) | abortSignal({}) | maybeSingle()",
         "user_content_entity_tags | select(tag_id) | eq(user_id, u1) | eq(content_entity_id, c1)",
-        "content_search_chunks | select(content_entity_id, text:chunk_text, ordinal) | in(content_entity_id, ["c1"]) | not(chunk_type, like, %summary%) | order(ordinal, {"ascending":true})",
-        "content_entities_relationships | select(target_id, relationship_type) | eq(source_id, c1) | or(relationship_type.eq.reference,relationship_type.is.null)",
-        "content_entities | select(id) | eq(type, selector) | in(id, ["c1"])",
-        "content_entities_relationships | select(target_id) | in(source_id, ["c1"])",
-        "pdf_document_pages | select(text, page_number) | eq(content_entity_id, c1) | order(page_number, {"ascending":true})",
+        "content_search_chunks | select(content_entity_id, text:chunk_text, ordinal) | in(content_entity_id, ["c1"]) | not(chunk_type, like, %summary%) | order(ordinal, {"ascending":true}) | abortSignal({})",
+        "content_entities_relationships | select(target_id, relationship_type) | eq(source_id, c1) | or(relationship_type.eq.reference,relationship_type.is.null) | abortSignal({})",
+        "content_entities | select(id) | eq(type, selector) | in(id, ["c1"]) | abortSignal({})",
+        "content_entities_relationships | select(target_id) | in(source_id, ["c1"]) | abortSignal({})",
+        "pdf_document_pages | select(text, page_number) | eq(content_entity_id, c1) | order(page_number, {"ascending":true}) | abortSignal({})",
         "user_content_entities | select(user_id) | eq(content_id, c1)",
-        "user_content_entities | select(content_id) | eq(user_id, u1) | order(id) | range(0, 999)",
+        "user_content_entities | select(content_id) | eq(user_id, u1) | order(id) | range(0, 999) | abortSignal({})",
       ]
     `);
   });
@@ -157,11 +177,15 @@ describe("AutoTaggingStorage content", () => {
     });
     const user = { userId: "u1", contentEntityIds: ["c1"] };
     await expect(storage.getContentType("c1")).rejects.toBe(error);
-    await expect(storage.listSavedBackfillRows(user)).rejects.toBe(error);
-    await expect(storage.listReadableContentEntityIds(user)).rejects.toBe(
-      error,
-    );
+    await expect(
+      Effect.runPromise(storage.listSavedBackfillRows(user)),
+    ).rejects.toBe(error);
+    await expect(
+      Effect.runPromise(storage.listReadableContentEntityIds(user)),
+    ).rejects.toBe(error);
     await expect(storage.listAutoTaggingOutcomeRows(user)).rejects.toBe(error);
-    await expect(storage.listContentEntityRows(["c1"])).rejects.toBe(error);
+    await expect(
+      Effect.runPromise(storage.listContentEntityRows(["c1"])),
+    ).rejects.toBe(error);
   });
 });

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ContentBillingWorkflow as ContentBillingMethods,
   ContentBillingOperations,
@@ -74,7 +75,10 @@ export type TranscribeSavedContentMedia = (
     MediaCandidateTranscriptionParams<SavedTranscripts>,
     "deps" | "transcriptionWorkflow"
   >,
-) => Promise<MediaCandidateTranscriptionResult<SavedTranscripts>>;
+) => Effect.Effect<
+  MediaCandidateTranscriptionResult<SavedTranscripts>,
+  unknown
+>;
 
 type PersistSavedContentMedia =
   SavedContentMediaLogicInterface["transcribeAndPersistContentMedia"];

@@ -128,6 +128,19 @@ export class XOwnKeysUnavailableError extends Error {
 }
 
 export interface XOwnKeysServiceInterface {
+  requestAppBearerTokenEffect(params: {
+    apiKey: string;
+    apiKeySecret: string;
+    fetch: typeof globalThis.fetch;
+  }): Effect.Effect<string, unknown>;
+  getAuthenticatedAccountEffect(params: {
+    oauth1: NonNullable<XOwnKeys["oauth1"]>;
+    fetch: typeof globalThis.fetch;
+  }): Effect.Effect<{ xUserId: string; username: string }, unknown>;
+}
+
+/** The requests of `XOwnKeysServiceInterface` as Promises, for X work that is not an Effect. */
+export interface XOwnKeysRequests {
   requestAppBearerToken(params: {
     apiKey: string;
     apiKeySecret: string;

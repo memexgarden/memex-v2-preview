@@ -1,11 +1,12 @@
 import { Effect, Result, type Semaphore } from "effect";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import type {
   PdfFailedPageUpdate,
+  PdfLlmUsage,
   PdfOpenedJobDocument,
   PdfPageBatchResult,
   PdfPageJobRow,
 } from "../types";
-import { attempt, DATABASE_RETRY } from "./pdf-effect";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { addPdfUsage, emptyPdfLlmUsage } from "./pdf-llm-usage";
 import {
@@ -53,12 +54,31 @@ function applyPageOutcomes(
   if (completedPageJobIds.length === 0 && failedUpdates.length === 0) {
     return Effect.void;
   }
-  return attempt(() =>
+  return databaseStep(() =>
     deps.storage.applyPageJobOutcomes({
       p_completed_page_job_ids: completedPageJobIds,
       p_failed_updates: failedUpdates,
     }),
-  ).pipe(Effect.retry(DATABASE_RETRY));
+  );
+}
+
+/** The pages are paid for, so a batch that a stop ends counts them too. */
+function storePageUsage(
+  deps: PdfPageBatchDeps,
+  { jobId, usage }: { jobId: string; usage: PdfLlmUsage },
+): Effect.Effect<void, unknown> {
+  if (usage.total_tokens === 0) return Effect.void;
+  return databaseStep(() => deps.storage.getIngestionJob(jobId)).pipe(
+    Effect.flatMap((job) =>
+      databaseStep(() =>
+        deps.storage.updateIngestionJob(
+          jobId,
+          { usage: addPdfUsage(job?.usage, usage) },
+          "Failed to store the usage of PDF pages",
+        ),
+      ),
+    ),
+  );
 }
 
 /**
@@ -108,8 +128,8 @@ export function processPdfPageBatch(
     completedCount: 0,
     failedAttemptCount: 0,
     retryAttempt: 0,
-    usage: emptyPdfLlmUsage(),
   };
+  let usage = emptyPdfLlmUsage();
 
   const readPages = (rows: PdfPageJobRow[], unfinished: Set<PdfPageJobRow>) =>
     Effect.acquireUseRelease(
@@ -130,24 +150,29 @@ export function processPdfPageBatch(
             pageSlots.withPermit(
               Effect.gen(function* () {
                 const read = yield* Effect.result(
-                  attempt(async () => {
-                    const { renderer } = await openDocument(pageRow);
-                    return processSinglePdfPage(deps, {
-                      renderer,
-                      model: pageRow.model?.trim() || DEFAULT_PDF_VISION_MODEL,
-                      basePrompt:
-                        pageRow.transcription_prompt?.trim() ||
-                        DEFAULT_PDF_VISION_PROMPT,
-                      reasoning: false,
-                      includeExtractedImages: pageRow.include_extracted_images,
-                      contentEntityId: pageRow.content_entity_id,
-                      pageNumber: pageRow.page_number,
-                      jobId: pageRow.ingestion_job_id,
-                    });
-                  }),
+                  Effect.interruptible(
+                    attempt(() => openDocument(pageRow)),
+                  ).pipe(
+                    Effect.flatMap(({ renderer }) =>
+                      processSinglePdfPage(deps, {
+                        renderer,
+                        model:
+                          pageRow.model?.trim() || DEFAULT_PDF_VISION_MODEL,
+                        basePrompt:
+                          pageRow.transcription_prompt?.trim() ||
+                          DEFAULT_PDF_VISION_PROMPT,
+                        reasoning: false,
+                        includeExtractedImages:
+                          pageRow.include_extracted_images,
+                        contentEntityId: pageRow.content_entity_id,
+                        pageNumber: pageRow.page_number,
+                        jobId: pageRow.ingestion_job_id,
+                      }),
+                    ),
+                  ),
                 );
                 if (Result.isSuccess(read)) {
-                  result.usage = addPdfUsage(result.usage, read.success);
+                  usage = addPdfUsage(usage, read.success);
                   result.completedCount += 1;
                   yield* applyPageOutcomes(deps, {
                     completedPageJobIds: [pageRow.page_job_id],
@@ -176,7 +201,8 @@ export function processPdfPageBatch(
                   yield* applyPageOutcomes(deps, { failedUpdates: [update] });
                 }
                 unfinished.delete(pageRow);
-              }),
+                // A stop ends the open calls, not the store of a read page.
+              }).pipe(Effect.uninterruptible),
             );
 
           // A lost outcome write must not close the document while another page
@@ -215,20 +241,18 @@ export function processPdfPageBatch(
         p_ingestion_job_id: jobId,
       }),
     ).pipe(
-      Effect.map((claimed) => {
-        const rows = claimed.map(normalizeClaimedPageRow);
-        return { rows, unfinished: new Set<PdfPageJobRow>() };
-      }),
-    ),
-    ({ rows, unfinished }) =>
-      Effect.gen(function* () {
-        result.claimedCount = rows.length;
-        const readable = yield* countInterruptedAttempts(
+      Effect.flatMap((claimed) => {
+        result.claimedCount = claimed.length;
+        return countInterruptedAttempts(
           deps,
-          rows,
+          claimed.map(normalizeClaimedPageRow),
           pageJobMaxAttempts,
         );
-        for (const row of readable) unfinished.add(row);
+      }),
+      Effect.map((readable) => ({ readable, unfinished: new Set(readable) })),
+    ),
+    ({ readable, unfinished }) =>
+      Effect.gen(function* () {
         if (readable.length > 0) yield* readPages(readable, unfinished);
         deps.logger.info("[pdf-ingestion-runner] Page batch summary", {
           jobId,
@@ -249,6 +273,6 @@ export function processPdfPageBatch(
           next_retry_at: null,
           finished_at: null,
         })),
-      }),
+      }).pipe(Effect.onExit(() => storePageUsage(deps, { jobId, usage }))),
   );
 }

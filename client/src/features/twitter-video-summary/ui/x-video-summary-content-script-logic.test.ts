@@ -536,23 +536,26 @@ it("waits for the body of a page that still loads, until the stop", async () => 
   expect(logoLoads).toEqual([]);
 });
 
-it("opens no summary when it stops during the page lookup", async () => {
-  let answer!: (value: unknown) => void;
-  const { logic, events, emitted, cached, tracked } = await start({
-    findPage: () => new Promise((resolve) => (answer = resolve)),
-  });
-  post(11);
-  await settle();
-  events.emit(request("ask"));
-  await settle();
-  void logic.cleanup();
-  answer({ page });
-  await settle();
+it.each(["ask", "timestamp"] as const)(
+  "opens nothing for %s when it stops during the page lookup",
+  async (action) => {
+    let answer!: (value: unknown) => void;
+    const { logic, events, emitted, cached, tracked } = await start({
+      findPage: () => new Promise((resolve) => (answer = resolve)),
+    });
+    post(11);
+    await settle();
+    events.emit(request(action, { startTime: 5 }));
+    await settle();
+    void logic.cleanup();
+    answer({ page });
+    await settle();
 
-  expect(types(emitted)).toEqual(["videoActionRequested"]);
-  expect(cached).toEqual([]);
-  expect(tracked).toEqual([]);
-});
+    expect(types(emitted)).toEqual(["videoActionRequested"]);
+    expect(cached).toEqual([]);
+    expect(tracked).toEqual([]);
+  },
+);
 
 it("works again after a restart, one time for each request", async () => {
   const { logic, events, emitted } = await start({ storedPage: page });

@@ -595,8 +595,10 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
     );
   }
 
-  process.once("SIGTERM", shutdown);
-  process.once("SIGINT", shutdown);
+  // systemd signals the whole service, and the supervisor then its child.
+  // Without a listener the second signal ends the drain.
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
 
   const idleRestart = yield* startIdleRestartIfEnabled(env, {
     socketActivated: listenFds !== null,

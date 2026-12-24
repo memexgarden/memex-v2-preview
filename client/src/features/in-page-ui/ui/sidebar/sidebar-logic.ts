@@ -50,6 +50,7 @@ import type { SidebarLogicDeps, SidebarLogicState } from "./logic-state";
 import {
   createSidebarDashboardQueue,
   resetSidebarDashboardQueue,
+  sidebarStep,
 } from "./sidebar-dashboard-events";
 import {
   cleanupSidebarResize,
@@ -79,7 +80,6 @@ import {
   openMemexDashboard,
 } from "./sidebar-page-actions";
 import { updateSidebarHostLayout } from "./sidebar-host-layout";
-import { sidebarStep } from "./sidebar-open-event";
 import { taskResult } from "@/features/core/utils/task-result";
 import {
   clearDraggedImage,

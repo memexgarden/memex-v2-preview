@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
 import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
@@ -81,10 +82,18 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     });
   }
 
-  protected async onCleanup() {
-    await this.deps.disposeDemoContext?.();
+  /** The listeners stop first, also when the demo library fails to close. */
+  protected onCleanup(): Promise<void> {
     this.currentPdfUnsavedReferenceProvider = undefined;
-    await super.onCleanup();
+    const { disposeDemoContext } = this.deps;
+    const stopListeners = cacheRead(() => super.onCleanup());
+    return runBoundaryEffect(
+      Effect.gen(function* () {
+        const stopped = yield* Effect.exit(stopListeners);
+        if (disposeDemoContext) yield* cacheRead(disposeDemoContext);
+        yield* stopped;
+      }),
+    );
   }
 
   private getCurrentPdfUnsavedReference(
@@ -264,29 +273,29 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     this.currentPdfUnsavedReferenceProvider = reference;
   }
 
-  protected async buildSourceContentUnsavedReferenceForNoteSave(
+  protected buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: string,
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    const currentContentEntity = resolveCurrentContentEntity(this.state);
-    if (
-      this.state.currentContentEntity !== targetContentId ||
-      !currentContentEntity ||
-      (currentContentEntity.unsaved !== true &&
-        !this.hasInFlightSourceContentSave(targetContentId))
-    ) {
-      return undefined;
-    }
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    const cachedReference = super.buildSourceContentUnsavedReferenceForNoteSave(
+      targetContentId,
+    );
+    return Effect.gen({ self: this }, function* () {
+      const currentContentEntity = resolveCurrentContentEntity(this.state);
+      if (
+        this.state.currentContentEntity !== targetContentId ||
+        !currentContentEntity ||
+        (currentContentEntity.unsaved !== true &&
+          !this.hasInFlightSourceContentSave(targetContentId))
+      ) {
+        return undefined;
+      }
 
-    if (currentContentEntity.type === "pdf") {
-      return (
-        (await runBoundaryEffect(
-          this.getCurrentPdfUnsavedReference(targetContentId),
-        )) ??
-        super.buildSourceContentUnsavedReferenceForNoteSave(targetContentId)
-      );
-    }
-
-    return super.buildSourceContentUnsavedReferenceForNoteSave(targetContentId);
+      const pdfReference =
+        currentContentEntity.type === "pdf"
+          ? yield* this.getCurrentPdfUnsavedReference(targetContentId)
+          : undefined;
+      return pdfReference ?? (yield* cachedReference);
+    });
   }
 
   protected clearSourceContentUnsavedReferenceForNoteSave(

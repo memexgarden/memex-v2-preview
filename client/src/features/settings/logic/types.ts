@@ -48,6 +48,7 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
     options?: {
       requireTools?: boolean;
     },
+    rpcOptions?: RpcCallOptions,
   ): Promise<OpenRouterModelSummary[]>;
   /** Reads the shared list from OpenRouter again, when an OpenRouter key exists. */
   refreshOpenRouterModels(): Promise<void>;

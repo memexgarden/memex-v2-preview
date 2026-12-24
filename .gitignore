@@ -134,3 +134,6 @@ docs/security-review-*.md
 
 /server/logs/
 /.claude/settings.local.json
+
+# The config that scripts/checks/lint-changed.ts writes for each run.
+.oxlintrc.built-in.json*

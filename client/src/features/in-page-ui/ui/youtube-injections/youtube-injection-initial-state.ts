@@ -15,13 +15,9 @@ export function createYouTubeInjectionInitialState(
   return {
     viewerIntegration: getCurrentViewerYoutubeInjectionIntegration(),
     videoDuration: 0,
-    transcript: null,
-    loadTranscriptState: "pristine",
-    loadTranscriptError: null,
     summarizePrompt: "Summarise this video and include timestamps",
     showSummarizeTooltip: false,
     showAINoteTooltip: false,
-    showTranscript: "pristine",
     timelineSelection: [],
     videoTime: 0,
     mountPoint: null,

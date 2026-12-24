@@ -30,6 +30,7 @@ import type {
 } from "~/features/core/handlers/types";
 import { setupDatabaseDeps } from "~/features/core/live/setup-deps";
 import { selfHostedOAuthRequestHandlers as oauth } from "~/features/core/live/self-hosted-oauth";
+import { readFunctionInput } from "~/features/core/handlers/function-input";
 import { shouldCancelHandlerOnDisconnect } from "~/features/core/handlers/handler-effect";
 import { isRequestDisconnectError } from "~/features/core/utils/boundary-effect";
 import {
@@ -483,7 +484,7 @@ export function createSelfHostedFunctionRuntime({
         const input = options.skipBodyParsing
           ? undefined
           : request.method === "POST"
-            ? await request.json().catch(() => ({}))
+            ? await readFunctionInput(request)
             : Object.fromEntries(new URL(request.url).searchParams.entries());
         const handlerDependencies = buildHandlerDependencies({
           dependencies,

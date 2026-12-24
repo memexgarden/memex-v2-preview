@@ -170,7 +170,7 @@ export type GlobalUILinks = {
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
   trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
   upsertUnsavedAnnotationSaveEntry: GlobalUIAnnotationSaveQueueController["upsertUnsavedAnnotationSaveEntry"];
-  withTabBlocking: GlobalUITabGuardsController["withTabBlocking"];
+  withTabBlockingEffect: GlobalUITabGuardsController["withTabBlockingEffect"];
 };
 
 /** Each part names the fields that it uses with a Pick of this type. */

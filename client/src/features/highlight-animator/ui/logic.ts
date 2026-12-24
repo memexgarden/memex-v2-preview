@@ -483,21 +483,12 @@ export class HighlightAnimatorLogic extends Logic<
   }
   private loadProxyFrameEffect(url: string): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const response = yield* Effect.tryPromise({
-        try: (signal) => this.currentInputs.proxy.fetchFrameHtml(url, signal),
-        catch: (error) => error,
-      });
-      const responseText = yield* Effect.tryPromise({
-        try: () => response.text(),
-        catch: (error) => error,
-      });
-      if (!response.ok)
+      const page = yield* this.currentInputs.proxy.fetchFrameHtml(url);
+      if (!page.ok)
         return yield* Effect.fail(
-          new Error(
-            responseText || `Reader proxy returned ${response.status}.`,
-          ),
+          new Error(page.text || `Reader proxy returned ${page.status}.`),
         );
-      return responseText;
+      return page.text;
     }).pipe(
       Effect.mapError((error) =>
         error instanceof Error
@@ -535,18 +526,18 @@ export class HighlightAnimatorLogic extends Logic<
   private requestFrameCapture(output: {
     width: number;
     height: number;
-  }): Promise<HighlightAnimatorFrameCapture> {
+  }): Effect.Effect<HighlightAnimatorFrameCapture, unknown> {
     const iframe = this.iframeRef.current;
     const surface = this.surfaceRef.current;
     if (!iframe || !surface || !this.proxyFrameSrcDoc)
-      return Promise.reject(new Error("Load a page before exporting."));
+      return Effect.fail(new Error("Load a page before exporting."));
     const crop = getFrameCropRect({
       frame: this.state.frame,
       iframe,
       surface,
     });
     if (!isCropInsideIframe({ crop, iframe })) {
-      return Promise.reject(
+      return Effect.fail(
         new Error(
           "Keep the export frame inside the website page frame before exporting.",
         ),
@@ -558,13 +549,17 @@ export class HighlightAnimatorLogic extends Logic<
       output,
       fallbackSelection: this.selection,
       proxy: this.currentInputs.proxy,
-    }).then((capture) => {
-      if (!capture)
-        throw new Error(
-          "The highlighted page must be loaded through the same-origin reader proxy before preview or export.",
-        );
-      return capture;
-    });
+    }).pipe(
+      Effect.flatMap((capture) =>
+        capture
+          ? Effect.succeed(capture)
+          : Effect.fail(
+              new Error(
+                "The highlighted page must be loaded through the same-origin reader proxy before preview or export.",
+              ),
+            ),
+      ),
+    );
   }
   private renderLivePreview(
     durationMs: number,

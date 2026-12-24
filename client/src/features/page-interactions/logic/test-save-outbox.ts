@@ -8,7 +8,11 @@ import type {
   SaveOutboxStorageInterface,
 } from "@/features/save-outbox/storage/types";
 
-const BROWSER_HOOK_TIMEOUT_MS = 30_000;
+// The first start of Chrome on a CI runner is slow. The first test file with a
+// browser takes up to 20 s, and one start took more than 30 s. The files after
+// it need about 1 s.
+const BROWSER_START_TIMEOUT_MS = 120_000;
+const BROWSER_CLOSE_TIMEOUT_MS = 30_000;
 // The page script exports the storage and the Effect that runs it.
 declare const outbox: { Effect: typeof Effect };
 let browser: Browser;
@@ -34,8 +38,8 @@ beforeAll(async () => {
   // The first page of a cold browser can take longer than the limit of a test.
   const { page } = await openOutbox();
   await page.close();
-}, BROWSER_HOOK_TIMEOUT_MS);
-afterAll(async () => browser?.close(), BROWSER_HOOK_TIMEOUT_MS);
+}, BROWSER_START_TIMEOUT_MS);
+afterAll(async () => browser?.close(), BROWSER_CLOSE_TIMEOUT_MS);
 
 async function openOutbox() {
   // Each page gets a new browser context, including its own IndexedDB.

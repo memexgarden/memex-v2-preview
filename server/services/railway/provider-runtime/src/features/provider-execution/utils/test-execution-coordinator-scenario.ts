@@ -8,6 +8,7 @@ import type {
   AiExecutionSessionBinding,
   AiRuntimeConnection,
 } from "../../core/types";
+import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { ExecutionCapacity } from "./execution-capacity";
@@ -157,9 +158,20 @@ function describeCall(name: string, params: Params): string {
   return `storage.${name}`;
 }
 
+export const CODEX_CAPABILITIES = {
+  provider: "codex",
+  supportsSessionResume: true,
+  supportsShell: false,
+  supportsFilesystem: false,
+  sessionStateMode: "encrypted_bundle",
+  runtimeVersion: "runtime-1",
+  adapterVersion: "adapter-1",
+} as AiExecution["capabilities"];
+
 /**
  * The coordinator with the real event publisher, capacity and MCP proxy.
- * Storage, homes, workspaces, credentials and processes only record calls.
+ * Homes, workspaces, credentials and processes only record calls, as does the
+ * Storage unless the test gives a real one.
  */
 export function setupCoordinator(
   options: {
@@ -169,6 +181,8 @@ export function setupCoordinator(
     connection?: Partial<AiRuntimeConnection>;
     turns?: Turn[];
     storage?: StorageAnswers;
+    /** Runs each call against the database instead of an answer above. */
+    realStorage?: AiRuntimeStorage;
     protocol?: Partial<ProviderProtocolSession>;
     capacity?: ExecutionCapacity;
     /** Runs while the provider process starts, before the run is active. */
@@ -184,15 +198,8 @@ export function setupCoordinator(
   const processes: ScriptedProcess[] = [];
   const signals: AbortSignal[] = [];
   const now = "2026-12-08T09:00:00.000Z";
-  const capabilities = {
-    provider: "codex",
-    supportsSessionResume: true,
-    supportsShell: false,
-    supportsFilesystem: false,
-    sessionStateMode: "encrypted_bundle",
-    runtimeVersion: "runtime-1",
-    adapterVersion: "adapter-1",
-  } as AiExecution["capabilities"];
+  const capabilities = CODEX_CAPABILITIES;
+  const { realStorage } = options;
   const connection = {
     id: request.connectionId,
     userId: request.userId,
@@ -260,13 +267,27 @@ export function setupCoordinator(
     get: (_target, property) => {
       const name = String(property);
       // The credential is decrypted in process: the one synchronous call.
-      if (name === "decryptConnectionCredential") return () => credential;
-      const call = async (...args: never[]) => {
+      if (name === "decryptConnectionCredential")
+        return (...args: Parameters<AiRuntimeStorage[typeof name]>) =>
+          realStorage?.decryptConnectionCredential(...args) ?? credential;
+      const record = (args: never[]) => {
         const params = (
           args[0] && typeof args[0] === "object" ? args[0] : { args }
         ) as Params;
         calls.push({ name, params });
         log.push(describeCall(name, params));
+      };
+      if (realStorage)
+        return (...args: never[]) => {
+          record(args);
+          return Reflect.apply(
+            Reflect.get(realStorage, name),
+            realStorage,
+            args,
+          );
+        };
+      const call = async (...args: never[]) => {
+        record(args);
         return answers[name]?.(...args);
       };
       return name === "getExecution" || name === "listEvents"

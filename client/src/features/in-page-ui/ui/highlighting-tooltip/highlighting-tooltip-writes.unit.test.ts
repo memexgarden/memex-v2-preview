@@ -1,10 +1,16 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { ShortcutActionId } from "@app/common/features/users/types";
 import { buildSavedPage } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { getHighlightTooltipSetting } from "../../utils/highlight-tooltip-settings";
 import { mouseUp, selectText } from "./test-highlighting-tooltip";
 import { setupTooltipApp } from "./test-tooltip-app";
 
 type TooltipApp = Awaited<ReturnType<typeof setupTooltipApp>>;
+
+const pressShortcut =
+  (shortcutId: ShortcutActionId) =>
+  ({ globalLogic }: TooltipApp) =>
+    globalLogic.events.emit({ type: "shortcutTriggered", shortcutId });
 
 describe("HighlightingTooltipLogic writes that outlive the tooltip", () => {
   it.each([false, true])(
@@ -117,23 +123,35 @@ describe("HighlightingTooltipLogic writes that outlive the tooltip", () => {
 
   it.each([
     {
-      shortcutId: "createHighlight",
+      name: "createHighlight shortcut",
+      start: pressShortcut("createHighlight"),
       message: "Could not save the highlight.",
       context: "highlighting-tooltip:create-highlight",
     },
     {
-      shortcutId: "createAnnotation",
+      name: "automatic highlight",
+      start: ({ tooltip }: TooltipApp) => {
+        tooltip.toggleAutoHighlightMode();
+        mouseUp();
+      },
       message: "Could not save the highlight.",
       context: "highlighting-tooltip:create-highlight",
     },
     {
-      shortcutId: "askAi",
+      name: "createAnnotation shortcut",
+      start: pressShortcut("createAnnotation"),
+      message: "Could not save the highlight.",
+      context: "highlighting-tooltip:create-highlight",
+    },
+    {
+      name: "askAi shortcut",
+      start: pressShortcut("askAi"),
       message: "Could not ask AI about the selection. Please try again.",
       context: "highlighting-tooltip:ask-ai",
     },
-  ] as const)(
-    "reports a failed $shortcutId shortcut one time",
-    async ({ shortcutId, message, context }) => {
+  ])(
+    "reports a failed $name one time",
+    async ({ start, message, context }) => {
       const app = await setupTooltipApp();
       const { globalLogic } = app;
       const unhandled = vi.fn();
@@ -147,7 +165,7 @@ describe("HighlightingTooltipLogic writes that outlive the tooltip", () => {
       globalLogic.activateViewerContent(pageId, { readyForStorageOps: true });
       selectText("Selected words");
 
-      await globalLogic.events.emit({ type: "shortcutTriggered", shortcutId });
+      await start(app);
 
       await vi.waitFor(() => expect(app.errors).toEqual([message]));
       await vi.waitFor(() => expect(app.capturedContexts()).toEqual([context]));

@@ -1,5 +1,7 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { nextFrame } from "@/features/core/utils/next-frame";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 
 /** Tells the native shell of the mobile app that the route has painted. */
@@ -51,6 +53,16 @@ function startKeyboardShortcuts({
   );
 }
 
+/** Posts once the first frame has painted: the task after it runs then. */
+function announceRouteReady(
+  announcement: RouteReadyAnnouncement,
+): Effect.Effect<void> {
+  return nextFrame().pipe(
+    Effect.andThen(Effect.yieldNow),
+    Effect.andThen(Effect.sync(() => announcement.post())),
+  );
+}
+
 /**
  * Starts the keyboard shortcuts once the route's content has mounted, so they
  * never delay its first render. Bindings made before that wait in the service.
@@ -64,28 +76,20 @@ export class WebAppRouteKeyboardShortcutsLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
+    const { signal } = this;
     if (
       typeof window !== "undefined" &&
       typeof window.requestAnimationFrame === "function" &&
       this.deps.routeReadyAnnouncement.isNeeded(window.location.pathname)
     ) {
-      let readyTimer: ReturnType<typeof setTimeout> | null = null;
-      const frameId = window.requestAnimationFrame(() => {
-        readyTimer = setTimeout(() => {
-          readyTimer = null;
-          this.deps.routeReadyAnnouncement.post();
-        }, 0);
-      });
-      this.registerCleanup(() => {
-        window.cancelAnimationFrame(frameId);
-        if (readyTimer != null) {
-          clearTimeout(readyTimer);
-          readyTimer = null;
-        }
+      void runBoundaryEffect(
+        announceRouteReady(this.deps.routeReadyAnnouncement),
+        { signal },
+      ).catch((error) => {
+        if (!signal.aborted) throw error;
       });
     }
-    const signal = this.signal;
-    const isStarted = await Effect.runPromise(
+    const isStarted = await runBoundaryEffect(
       startKeyboardShortcuts(this.deps),
     );
     if (isStarted || signal.aborted) {

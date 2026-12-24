@@ -80,8 +80,8 @@ export type PdfOpenJobOptions = {
 export type PdfInitializeJobOptions = {
   jobId: string;
   pageJobMaxAttempts: number;
-  openJobDocument?: (input: PdfOpenJobOptions) => Promise<PdfOpenedJobDocument>;
-  ownsJobDocument?: boolean;
+  /** Stays open: the caller owns it. Without it the job's source is opened. */
+  openedDocument?: PdfOpenedJobDocument;
 };
 export type PdfInitializeSourceOptions = {
   payload: PdfIngestionInitializeInput;

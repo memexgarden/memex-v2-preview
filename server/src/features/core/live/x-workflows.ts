@@ -87,6 +87,7 @@ export function createTwitterBotWorkflow({
   });
   const summary = new TwitterBotSummaryReplyLogic({
     openRouter: services.openRouter,
+    backendSentry: services.backendSentry,
     logTiming:
       node?.env?.E2E_TIMING_LOGS === "true" ||
       node?.env?.SUMMARY_TIMING_LOGS === "true",

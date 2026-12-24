@@ -66,7 +66,7 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
     checkExtensionValidity: () => this.checkExtensionValidity(),
     runContentEntitySaveProcess: (...args) =>
       this.runContentEntitySaveProcess(...args),
-    withTabBlocking: (process) => this.withTabBlocking(process),
+    withTabBlockingEffect: (work) => this.withTabBlockingEffect(work),
     refreshEntitlementsOnce: () => this.refreshEntitlementsOnce(),
     hasInFlightSourceContentSave: (...args) =>
       this.hasInFlightSourceContentSave(...args),
@@ -280,11 +280,9 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
 
   protected buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    return runBoundaryEffect(
-      this.contentScriptParts.pageSave.buildSourceContentUnsavedReferenceForNoteSave(
-        targetContentId,
-      ),
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    return this.contentScriptParts.pageSave.buildSourceContentUnsavedReferenceForNoteSave(
+      targetContentId,
     );
   }
 

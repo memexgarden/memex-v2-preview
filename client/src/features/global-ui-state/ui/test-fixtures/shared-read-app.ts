@@ -375,11 +375,15 @@ export async function setupSharedReadApp(
   options?: Parameters<typeof setupSharedBackground>[0] & {
     /** Starts the global Logic without a user and without a session. */
     signedOut?: boolean;
-  },
+  } & Pick<
+      NonNullable<Parameters<typeof setupGlobalUILogicTest>[0]>,
+      "initialInputs"
+    >,
 ) {
   const bg = await setupSharedBackground(options);
   const ui = await setupGlobalUILogicTest({
     initialUser: options?.signedOut ? undefined : bg.firstUser,
+    initialInputs: options?.initialInputs,
     modules: bg.modules,
   });
   return { ...ui, ...bg, uiServices: ui.services };

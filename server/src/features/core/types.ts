@@ -15,7 +15,7 @@ import type {
 import type { TypeSafeServiceInterface } from "../typesafe/services/types";
 import type {
   TwitterServiceInterface,
-  XOwnKeysServiceInterface,
+  XOwnKeysRequests,
 } from "../twitter/types";
 import type { FacebookServiceInterface } from "../facebook/types";
 import type { InstagramServiceInterface } from "../instagram/types";
@@ -168,7 +168,7 @@ export interface BackendServicesModules extends CoreServices {
   youtubeChannels: YoutubeChannelServiceInterface;
   youtube: YoutubeServiceInterface;
   twitter: TwitterServiceInterface;
-  xOwnKeys: XOwnKeysServiceInterface;
+  xOwnKeys: XOwnKeysRequests;
   facebook: FacebookServiceInterface;
   instagram: InstagramServiceInterface;
   tiktok: TiktokServiceInterface;

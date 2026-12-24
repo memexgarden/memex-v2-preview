@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import {
@@ -246,6 +247,62 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     expect(captureError).toHaveBeenCalledTimes(2);
     expect(events).toEqual([]);
     await logic.cleanup();
+  });
+
+  it("sends the waiting saves of the next account after the save that runs", async () => {
+    const { logic, outbox, callFunction, getCurrentUser, getCurrentSession } =
+      make();
+    const payload = (path: string) => ({
+      data: { url: `https://example.com/${path}` },
+      responseMode: "receipt" as const,
+    });
+    const queue = (userId: string, path: string) =>
+      Effect.runPromise(
+        outbox.storage.enqueueSaveRequest({
+          functionName: "save-content-entity",
+          publicOrigin: "o",
+          payload: payload(path),
+          userId,
+          source: "direct-save",
+          now: Date.now(),
+          attemptCount: 0,
+          nextRetryAt: 0,
+        }),
+      );
+    await queue("first", "a1");
+    await queue("first", "a2");
+    await queue("second", "b1");
+    const signIn = (uid: string) => {
+      getCurrentUser.mockResolvedValue({ uid });
+      getCurrentSession.mockImplementation(async (account) =>
+        account?.userId === uid ? { accessToken: `token of ${uid}` } : null,
+      );
+    };
+    const reply = Promise.withResolvers<unknown>();
+    const saved = { ok: true, processingRequestId: CONTENT_ID };
+    callFunction.mockReturnValueOnce(reply.promise).mockResolvedValue(saved);
+
+    signIn("first");
+    const running = logic.replayQueuedSaveRequests();
+    await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
+    const joined = logic.replayQueuedSaveRequests();
+    signIn("second");
+    const next = logic.replayQueuedSaveRequests();
+    reply.resolve(saved);
+    await Promise.all([running, joined, next]);
+
+    const sent = callFunction.mock.calls.map(([, input, options]) => [
+      (input as ReturnType<typeof payload>).data.url.at(-2),
+      (options as { accessToken: string }).accessToken,
+    ]);
+    expect(sent).toEqual([
+      ["a", "token of first"],
+      ["b", "token of second"],
+    ]);
+    expect(outbox.reads).toEqual(["first", "second"]);
+    expect(await outbox.rows()).toMatchObject([
+      { userId: "first", attemptCount: 0 },
+    ]);
   });
 
   it("reports a session failure after cleanup while the claim stays leased", async () => {

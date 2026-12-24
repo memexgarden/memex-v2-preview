@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackendStorageModules } from "../../core/types";
 import type {
   AutoTagRuleRow,
@@ -63,27 +64,28 @@ export function createAutoTaggingLogicKit(options: {
       calls.push([name, input]);
     };
   const storage = {
-    getActiveRules: async (userId: string) => rulesOf(userId),
-    getEnabledRulesByIds: async (params: {
-      userId: string;
-      ruleIds: string[];
-    }) =>
-      rulesOf(params.userId).filter((entry) =>
-        params.ruleIds.includes(entry.id),
+    getActiveRules: (userId: string) => Effect.succeed(rulesOf(userId)),
+    getEnabledRulesByIds: (params: { userId: string; ruleIds: string[] }) =>
+      Effect.succeed(
+        rulesOf(params.userId).filter((entry) =>
+          params.ruleIds.includes(entry.id),
+        ),
       ),
-    getContentEntityRow: async (id: string) =>
-      options.entity === null
-        ? null
-        : {
-            id,
-            type: "web",
-            metadata: {
-              title: "Rust news",
-              full_text: "Ownership and borrows",
+    getContentEntityRow: (id: string) =>
+      Effect.succeed(
+        options.entity === null
+          ? null
+          : {
+              id,
+              type: "web",
+              metadata: {
+                title: "Rust news",
+                full_text: "Ownership and borrows",
+              },
+              ...options.entity,
             },
-            ...options.entity,
-          },
-    listIndexedChunkRows: async () => [],
+      ),
+    listIndexedChunkRows: () => Effect.succeed([]),
     getContentTagIds: async () => options.contentTagIds ?? [],
     removeTagsFromContentEntity: record("removeTags"),
     upsertRelevanceClassifications: record("upsertClassifications"),
@@ -116,7 +118,8 @@ export function createAutoTaggingLogicKit(options: {
   const logic = new AutoTaggingLogic({
     storage,
     contentBodies: {
-      hydrateBodies: async (metadata: Record<string, unknown>) => metadata,
+      hydrateBodiesEffect: (metadata: Record<string, unknown>) =>
+        Effect.succeed(metadata),
     } as unknown as BackendStorageModules["contentBodies"],
     billingStorage: {} as BackendStorageModules,
     ...(options.aiService === undefined ? { aiService } : {}),
