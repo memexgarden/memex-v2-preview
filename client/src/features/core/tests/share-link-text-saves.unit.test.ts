@@ -126,13 +126,17 @@ it("keeps both editors open after a failed save, and saves both texts later", as
     descriptionDraft: newDescription,
   });
   await expect.poll(reports).toEqual(["search:update-shared-link-failed"]);
-  expect(shownErrors).toEqual([failureMessage]);
+  expect(modal.plugins.saves.state.errorsByKey).toEqual({
+    [link.sharedResourceId]: "Server unavailable",
+  });
+  expect(shownErrors).toEqual([]);
   expect(logic.state.sharedLinks).toEqual([link, otherLink]);
 
   const retries = [modal.saveTitle(link), modal.saveDescription(link)];
   await answer(1);
   await answer(2);
   expect(await Promise.all(retries)).toEqual([true, true]);
+  expect(modal.plugins.saves.state.errorsByKey).toEqual({});
   expect(logic.state.sharedLinks[0]).toMatchObject({
     title: newTitle,
     description: newDescription,
@@ -175,17 +179,24 @@ it("finishes the running and the waiting save after the search closes", async ()
   ]);
 }, 30_000);
 
-it("reports a failed save one time after the search closes", async () => {
-  const { logic, modal, updates, saveTitle, refuse, reports, shownErrors } =
-    await setup();
-  const title = saveTitle();
-  await updates.next(0);
-  await modal.cleanup();
-  await logic.cleanup();
+it.each([
+  ["the search closes", "cleanup"],
+  ["the share window closes", "closeShareModal"],
+] as const)(
+  "reports and shows a failed save one time after %s",
+  async (_, close) => {
+    const { logic, modal, updates, saveTitle, refuse, reports, shownErrors } =
+      await setup();
+    const title = saveTitle();
+    await updates.next(0);
+    await modal.cleanup();
+    await logic[close]();
 
-  await refuse(0);
+    await refuse(0);
 
-  expect(await title).toBe(false);
-  await expect.poll(reports).toEqual(["search:update-shared-link-failed"]);
-  expect(shownErrors).toEqual([failureMessage]);
-}, 30_000);
+    expect(await title).toBe(false);
+    await expect.poll(reports).toEqual(["search:update-shared-link-failed"]);
+    expect(shownErrors).toEqual([failureMessage]);
+  },
+  30_000,
+);

@@ -1,5 +1,6 @@
 import type { ComponentProps, FC } from "react";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
+import { Alert } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
 import { Input } from "@/features/core/ui/coss/input";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -24,6 +25,7 @@ export const SearchShareLinkRow: FC<{
   link: SharedSearchLinkListItem;
   url: string;
   isDeleting: boolean;
+  saveError?: string;
   titleField: SharedLinkFieldEditing;
   descriptionField: SharedLinkFieldEditing;
   onCopy: () => void;
@@ -32,6 +34,7 @@ export const SearchShareLinkRow: FC<{
   link,
   url,
   isDeleting,
+  saveError,
   titleField,
   descriptionField,
   onCopy,
@@ -69,6 +72,11 @@ export const SearchShareLinkRow: FC<{
         {new Date(link.createdAt).toLocaleString()}
       </span>
     </div>
+    {saveError ? (
+      <Alert variant="error" role="alert">
+        {saveError}
+      </Alert>
+    ) : null}
     <div
       className={cn("flex items-center gap-2", "max-sm:flex-wrap", undefined)}
       style={undefined}

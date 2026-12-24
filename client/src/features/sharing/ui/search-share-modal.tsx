@@ -62,7 +62,7 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
     titleDraft,
     descriptionDraft,
   } = state;
-  const { pendingByKey } = useLogicState(logic.plugins.saves);
+  const { pendingByKey, errorsByKey } = useLogicState(logic.plugins.saves);
   const dialogOverlay0 = useOverlay({
     kind: "dialog",
     isOpen,
@@ -215,6 +215,7 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                           isDeleting={
                             deletingSharedResourceId === link.sharedResourceId
                           }
+                          saveError={errorsByKey[link.sharedResourceId]}
                           titleField={{
                             isEditing:
                               editingTitleLinkId === link.sharedResourceId,

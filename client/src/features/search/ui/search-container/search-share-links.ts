@@ -246,12 +246,23 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     );
   };
 
+  /** Tells later if the window still shows a write that starts now. */
+  const watchShareModal = (): (() => boolean) => {
+    const signal = ctx.getSignal();
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return () =>
+      !signal.aborted &&
+      globalLogic.state.user?.id === userId &&
+      ctx.getState().isShareModalOpen;
+  };
+
   /** Asks for a confirmation. A confirmed revoke finishes after a close. */
   const revokeSharedSearchLink = (
     link: SharedSearchLinkListItem,
   ): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
-      const signal = ctx.getSignal();
+      const isShownInline = watchShareModal();
       const { globalLogic } = ctx.deps;
       const userId = globalLogic.state.user?.id;
       const isSameAccount = () => globalLogic.state.user?.id === userId;
@@ -277,8 +288,6 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
         deletingSharedResourceId: link.sharedResourceId,
         sharedLinksLoadError: null,
       });
-      const isShownInline = () =>
-        !signal.aborted && isSameAccount() && ctx.getState().isShareModalOpen;
       const revoked = yield* searchWrite({
         deps: ctx.deps,
         context: "search:revoke-shared-link-failed",
@@ -315,7 +324,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
   ): Promise<void> =>
     runSearch(revokeSharedSearchLink(link), ctx.getSignal(), undefined);
 
-  /** A failure also goes to the caller, which keeps the editor open. */
+  /** A failure also goes to the open window, which shows it at the link. */
   const updateExistingSharedSearchLink = ({
     link,
     title,
@@ -325,20 +334,23 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     title?: string;
     description?: string;
   }): Effect.Effect<void, unknown> =>
-    searchWrite({
-      deps: ctx.deps,
-      context: "search:update-shared-link-failed",
-      message: "Could not save the text of the shared link.",
-      write: Effect.tryPromise({
-        try: () =>
-          ctx.deps.bgModules.search.updateSharedSearchLinkMetadata({
-            sharedResourceId: link.sharedResourceId,
-            title,
-            description,
-          }),
-        catch: (error) => error,
+    Effect.suspend(() =>
+      searchWrite({
+        deps: ctx.deps,
+        context: "search:update-shared-link-failed",
+        message: "Could not save the text of the shared link.",
+        isShownInline: watchShareModal(),
+        write: Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.search.updateSharedSearchLinkMetadata({
+              sharedResourceId: link.sharedResourceId,
+              title,
+              description,
+            }),
+          catch: (error) => error,
+        }),
       }),
-    }).pipe(
+    ).pipe(
       Effect.flatMap(Effect.fromResult),
       Effect.map(() =>
         ctx.setState({
