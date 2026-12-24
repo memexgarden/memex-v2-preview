@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP } from "./constants";
 import { isYoutubeVideoEntityType } from "../../utils/youtube-injection-surface";
@@ -201,18 +203,25 @@ export class YouTubeInjectionLogic extends Logic<
       return;
     }
 
-    const isLoaded = await this.playerSettings.load(generation);
-    if (!isLoaded || !this.isCurrentGeneration(generation)) {
-      return;
-    }
+    await runBoundaryEffect(this.startVideoSessionEffect(generation));
+  }
 
-    this.observer.disconnect();
-    if (this.isCurrentYoutubeContent()) {
-      this.observer.start(generation);
-    }
-    this.checkMountPoints();
+  private startVideoSessionEffect(generation: number): Effect.Effect<void> {
+    return this.playerSettings.loadEffect(generation).pipe(
+      Effect.map((isLoaded) => {
+        if (!isLoaded || !this.isCurrentGeneration(generation)) {
+          return;
+        }
 
-    this.session.startPlayerSearch(generation);
+        this.observer.disconnect();
+        if (this.isCurrentYoutubeContent()) {
+          this.observer.start(generation);
+        }
+        this.checkMountPoints();
+
+        this.session.startPlayerSearch(generation);
+      }),
+    );
   }
 
   private resetVideoSession() {
