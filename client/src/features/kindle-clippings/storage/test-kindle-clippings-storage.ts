@@ -36,7 +36,10 @@ beforeAll(async () => {
 }, BROWSER_HOOK_TIMEOUT_MS);
 afterAll(async () => browser?.close(), BROWSER_HOOK_TIMEOUT_MS);
 
-type StoredImportRow = { id: string; savedAt?: number; startedAt?: number };
+type StoredImportRow = Partial<Omit<StoredKindleClippingsImportState, "id">> & {
+  id: string;
+  startedAt?: number;
+};
 
 // A separate connection reads the rows without the Storage.
 function readRows(): Promise<StoredImportRow[]> {

@@ -1,34 +1,97 @@
-import { describe, expect, it } from "vitest";
-import type { KindleClippingBookMetadata } from "@app/common/features/kindle-clippings/types";
+import { expect, it, onTestFinished, vi } from "vitest";
+import type { EnrichKindleClippingsBooksInput } from "@app/common/features/kindle-clippings/types";
+import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import {
+  holdCloudCalls,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  createRpcClient,
+  createRpcServer,
+} from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { KindleClippingsToolBackgroundLogic } from "../logic/kindle-clippings-tool-background-logic";
+import { openKindleClippingsStorage } from "../storage/test-kindle-clippings-storage";
+import { KindleClippingsToolLandingLogic } from "./kindle-clippings-tool-landing-logic";
 import {
   ATOMIC_KEY,
   CLIPPINGS_TEXT,
-  createLandingLogic,
-  createPersistence,
   deferred,
   enrichedMetadata,
   settled,
   THINKING_KEY,
 } from "./test-kindle-clippings-tool-landing-logic";
+import { createWebsiteKindleClippingsToolLandingLogicDependencies } from "./website-tool-landing-dependencies";
 
 const SEPARATOR = "==========\n";
-/** The clippings file with only its last book, Atomic Habits. */
 const ATOMIC_TEXT = CLIPPINGS_TEXT.split(SEPARATOR)[2] + SEPARATOR;
 
-function setup() {
-  const { persistence, saved } = createPersistence();
-  const { logic, enrichBooks } = createLandingLogic({ persistence });
-  /** Holds the next enrichment. The result ends it with the enriched books. */
-  const holdEnrichment = () => {
-    const enrichment = deferred<KindleClippingBookMetadata[]>();
-    enrichBooks.mockReturnValueOnce(enrichment.promise);
-    return () => {
-      const [parsed] = enrichBooks.mock.calls.at(0)!;
-      enrichment.resolve(enrichedMetadata(parsed));
-    };
+/**
+ * The tool with the real background and the browser storage. Only the book
+ * search of the server is a double. The test answers each search.
+ */
+async function setup() {
+  const app = await setupSharedReadApp();
+  const clippings = await openKindleClippingsStorage();
+  onTestFinished(() => clippings.close());
+  const searches = holdCloudCalls<Required<EnrichKindleClippingsBooksInput>>(
+    app.cloud,
+    "enrich-kindle-clippings-books",
+  );
+
+  const transport = new DirectRpcTransport();
+  const background = new KindleClippingsToolBackgroundLogic({
+    webExtAPIs: app.webExtAPIs,
+    services: app.services,
+    storage: app.storage,
+    contentScriptRpcClient:
+      createRpcClient<ContentScriptRemoteInterface>(transport),
+    optionsScriptRpcClient:
+      createRpcClient<OptionsScriptRemoteInterface>(transport),
+    kindleClippingsStorage: clippings.storage,
+  });
+  const stopServer = createRpcServer(transport, {
+    kindleClippingsTool: background,
+  });
+  onTestFinished(async () => {
+    await background.cleanup();
+    stopServer();
+    transport.destroy();
+  });
+  const { kindleClippingsTool } =
+    createRpcClient<BackgroundModuleRemoteInterfaces>(transport);
+
+  const logic = new KindleClippingsToolLandingLogic({
+    bgModules: app.bgModules,
+    services: app.uiServices,
+    initialInputs: createWebsiteKindleClippingsToolLandingLogicDependencies({
+      kindleImport: app.bgModules.kindleImport,
+      imageSupport: app.bgModules.imageSupport,
+      persistence: kindleClippingsTool,
+      uiCapabilities: createAppUICapabilities(),
+      browserFile: app.uiServices.browserFile,
+    }),
+  });
+  await logic.initialize();
+  onTestFinished(() => logic.cleanup());
+  const answerSearch = async (index: number) => {
+    const { input, reply } = await searches.next(index);
+    reply.resolve({ books: enrichedMetadata(input) });
+    await settled();
   };
-  const bookKeys = () => logic.state.books.map((book) => book.clientBookKey);
-  return { logic, persistence, saved, holdEnrichment, bookKeys };
+  const savedImport = async () =>
+    (await clippings.rows()).find((row) => row.id === "last-import");
+  return {
+    logic,
+    searches,
+    answerSearch,
+    savedImport,
+
+    bookKeys: () => logic.state.books.map((book) => book.clientBookKey),
+  };
 }
 
 function textFile(name: string, text: Promise<string>): File {
@@ -36,109 +99,123 @@ function textFile(name: string, text: Promise<string>): File {
   return Object.assign(file, { text: () => text });
 }
 
-describe("KindleClippingsToolLandingLogic late results", () => {
-  it("keeps the newer import when the enrichment of an older import ends late", async () => {
-    const { logic, saved, holdEnrichment, bookKeys } = setup();
-    const endEnrichment = holdEnrichment();
+it("keeps the newer import when the book search of an older import ends late", async () => {
+  const { logic, searches, answerSearch, savedImport, bookKeys } =
+    await setup();
+  const olderImport = logic.processText(CLIPPINGS_TEXT);
+  await searches.next(0);
+  const newerImport = logic.processText(ATOMIC_TEXT);
+  await answerSearch(1);
+  await newerImport;
 
-    const olderImport = logic.processText(CLIPPINGS_TEXT);
-    await logic.processText(ATOMIC_TEXT);
-    endEnrichment();
-    await olderImport;
+  await answerSearch(0);
+  await olderImport;
 
-    expect(bookKeys()).toEqual([ATOMIC_KEY]);
-    expect(saved).toHaveLength(1);
-    expect(saved[0].sourceText).toBe(ATOMIC_TEXT);
+  expect(bookKeys()).toEqual([ATOMIC_KEY]);
+  expect(await savedImport()).toMatchObject({ sourceText: ATOMIC_TEXT });
+}, 60000);
+
+it("does not save an import again after the user starts over", async () => {
+  const { logic, searches, answerSearch, savedImport } = await setup();
+  const firstImport = logic.processText(ATOMIC_TEXT);
+  await answerSearch(0);
+  await firstImport;
+  expect(await savedImport()).toMatchObject({ sourceText: ATOMIC_TEXT });
+  const oldImport = logic.processText(CLIPPINGS_TEXT);
+  await searches.next(1);
+
+  logic.onNewClick();
+  await answerSearch(1);
+  await oldImport;
+
+  await vi.waitFor(async () => expect(await savedImport()).toBeUndefined());
+  expect(logic.state).toMatchObject({
+    status: "pristine",
+    parseState: "pristine",
+    parsed: null,
+    books: [],
   });
+}, 60000);
 
-  it("does not save an import again after the user starts over", async () => {
-    const { logic, persistence, saved, holdEnrichment } = setup();
-    const endEnrichment = holdEnrichment();
+it("does not put the books of an older import into a newer import", async () => {
+  const { logic, searches, answerSearch, savedImport, bookKeys } =
+    await setup();
+  logic.onEnrichChange(false);
+  await logic.processText(ATOMIC_TEXT);
+  logic.onEnrichChange(true);
+  await searches.next(0);
 
-    const oldImport = logic.processText(CLIPPINGS_TEXT);
-    logic.onNewClick();
-    endEnrichment();
-    await oldImport;
-    await settled();
+  const newerImport = logic.processText(CLIPPINGS_TEXT);
+  await answerSearch(1);
+  await newerImport;
+  await answerSearch(0);
 
-    expect(persistence.deleteLastImportState).toHaveBeenCalledTimes(1);
-    expect(saved).toEqual([]);
-    expect(logic.state).toMatchObject({
-      status: "pristine",
-      parseState: "pristine",
-      parsed: null,
-      books: [],
-    });
+  expect(bookKeys()).toEqual([THINKING_KEY, ATOMIC_KEY]);
+  expect(await savedImport()).toMatchObject({
+    bookMetadata: [
+      { clientBookKey: THINKING_KEY },
+      { clientBookKey: ATOMIC_KEY },
+    ],
   });
+}, 60000);
 
-  it("does not put the books of an older import into a newer import", async () => {
-    const { logic, saved, holdEnrichment, bookKeys } = setup();
-    logic.onEnrichChange(false);
-    await logic.processText(ATOMIC_TEXT);
-    const endEnrichment = holdEnrichment();
-
-    logic.onEnrichChange(true);
-    await logic.processText(CLIPPINGS_TEXT);
-    endEnrichment();
-    await settled();
-
-    expect(bookKeys()).toEqual([THINKING_KEY, ATOMIC_KEY]);
-    expect(
-      saved.at(-1)?.bookMetadata.map((book) => book.clientBookKey),
-    ).toEqual([THINKING_KEY, ATOMIC_KEY]);
-  });
-
-  it.each([
-    { enrichment: "of the import", isImport: true },
-    { enrichment: "that the user turned on", isImport: false },
-  ])(
-    "keeps the plain books when the user turns off the enrichment $enrichment",
-    async ({ isImport }) => {
-      const { logic, saved, holdEnrichment } = setup();
-      let work: Promise<void> = Promise.resolve();
-      if (!isImport) {
-        logic.onEnrichChange(false);
-        await logic.processText(CLIPPINGS_TEXT);
-      }
-      const endEnrichment = holdEnrichment();
-      if (isImport) work = logic.processText(CLIPPINGS_TEXT);
-      else logic.onEnrichChange(true);
-
+it.each([
+  { search: "of the import", isImport: true },
+  { search: "that the user turned on", isImport: false },
+])(
+  "keeps the plain books when the user turns off the book search $search",
+  async ({ isImport }) => {
+    const { logic, searches, answerSearch, savedImport } = await setup();
+    let work: Promise<void> = Promise.resolve();
+    if (isImport) work = logic.processText(CLIPPINGS_TEXT);
+    else {
       logic.onEnrichChange(false);
-      endEnrichment();
-      await work;
-      await settled();
+      await logic.processText(CLIPPINGS_TEXT);
+      logic.onEnrichChange(true);
+    }
+    await searches.next(0);
 
-      expect(logic.state).toMatchObject({
-        status: "success",
+    logic.onEnrichChange(false);
+    await answerSearch(0);
+    await work;
+
+    await vi.waitFor(async () =>
+      expect(await savedImport()).toMatchObject({
         shouldEnrich: false,
-        enrichState: "pristine",
         bookMetadataEnrichmentStatus: "not-requested",
-      });
-      expect(logic.state.books[0]).toMatchObject({
-        clientBookKey: THINKING_KEY,
-      });
-      expect(logic.state.books[0].publisher).toBeUndefined();
-      expect(saved.at(-1)?.bookMetadataEnrichmentStatus).toBe("not-requested");
-    },
+      }),
+    );
+    expect(logic.state).toMatchObject({
+      status: "success",
+      shouldEnrich: false,
+      enrichState: "pristine",
+      bookMetadataEnrichmentStatus: "not-requested",
+    });
+    expect(logic.state.books[0]).toMatchObject({ clientBookKey: THINKING_KEY });
+    expect(logic.state.books[0].publisher).toBeUndefined();
+  },
+  60000,
+);
+
+it("keeps the file that the user chose last", async () => {
+  const { logic, savedImport, bookKeys } = await setup();
+  logic.onEnrichChange(false);
+  const older = deferred<string>();
+  const choose = (file: File) =>
+    logic.onDrop({
+      preventDefault: () => undefined,
+      dataTransfer: { files: [file] },
+    } as never);
+
+  choose(textFile("older.txt", older.promise));
+  choose(textFile("newer.txt", Promise.resolve(ATOMIC_TEXT)));
+  await vi.waitFor(async () =>
+    expect(await savedImport()).toMatchObject({ filename: "newer.txt" }),
   );
+  older.resolve(CLIPPINGS_TEXT);
+  await settled();
 
-  it("keeps the file that the user chose last", async () => {
-    const { logic, bookKeys } = setup();
-    const older = deferred<string>();
-    const choose = (file: File) =>
-      logic.onDrop({
-        preventDefault: () => undefined,
-        dataTransfer: { files: [file] },
-      } as never);
-
-    choose(textFile("older.txt", older.promise));
-    choose(textFile("newer.txt", Promise.resolve(ATOMIC_TEXT)));
-    await settled();
-    older.resolve(CLIPPINGS_TEXT);
-    await settled();
-
-    expect(logic.state.filename).toBe("newer.txt");
-    expect(bookKeys()).toEqual([ATOMIC_KEY]);
-  });
-});
+  expect(logic.state.filename).toBe("newer.txt");
+  expect(bookKeys()).toEqual([ATOMIC_KEY]);
+  expect(await savedImport()).toMatchObject({ filename: "newer.txt" });
+}, 60000);
