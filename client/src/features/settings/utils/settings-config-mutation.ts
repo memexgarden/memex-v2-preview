@@ -1,7 +1,9 @@
 import { Effect } from "effect";
-import type {
-  PendingSettingConfigMutation,
-  SettingsOperationContext,
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import {
+  request,
+  type PendingSettingConfigMutation,
+  type SettingsOperationContext,
 } from "./settings-operation-context";
 import {
   hydrateUserSettingsFromStorage,
@@ -10,76 +12,141 @@ import {
 import type { UserSettings } from "@app/common/features/users/types";
 import {
   runAtomicSettingsMutation,
+  getAccountSettings,
+  getChangedConfig,
   getCurrentRouteSettings,
   saveRouteSettingsEffect,
   mergeSettingConfig,
+  type SettingConfigChange,
 } from "./settings-route-operations";
 
-type SettingConfigContext = Pick<
+export type SettingConfigContext = Pick<
   SettingsOperationContext,
-  "deps" | "runtime" | "getSignal" | "getState" | "setState" | "runSettingsTask"
+  | "deps"
+  | "runtime"
+  | "getSignal"
+  | "getState"
+  | "setState"
+  | "runSettingsWrite"
 >;
 
 /**
  * Shows the new value at once, then saves it. A failure restores only the
  * fields this change set, and only while they still hold its value. The
- * saved settings replace the state once the last pending change returns.
+ * saved settings replace the state once the last pending change returns. The
+ * result is false when the change was not saved.
  */
-export async function mutateSettingConfig(
+export function mutateSettingConfigEffect(
   ctx: SettingConfigContext,
   settingId: string,
-  config: Partial<Record<string, unknown>>,
+  change: SettingConfigChange,
+): Effect.Effect<boolean> {
+  return Effect.suspend(() => {
+    const mutation: SettingMutation = {
+      pendingMutations: ctx.runtime.pendingSettingConfigMutations,
+      userId: ctx.deps.globalLogic.state.user?.id,
+      settingId,
+      change,
+    };
+    // The save loads missing settings first, and then shows the change.
+    const settings = getAccountSettings(ctx);
+    if (settings) {
+      mutation.pending = showPendingMutation(ctx, settings, mutation);
+      mutation.pendingMutations.push(mutation.pending);
+    }
+    let didSave = false;
+    return request(() =>
+      runAtomicSettingsMutation(ctx, () =>
+        savePendingMutationEffect(ctx, mutation).pipe(
+          Effect.map(() => {
+            didSave = true;
+          }),
+        ),
+      ),
+    ).pipe(
+      // The task shows and reports the failure after the rollback.
+      Effect.catch(() => Effect.void),
+      Effect.map(() => didSave),
+    );
+  });
+}
+
+/** `mutateSettingConfigEffect` for the public methods of the Logic. */
+export function mutateSettingConfig(
+  ctx: SettingConfigContext,
+  settingId: string,
+  change: SettingConfigChange,
 ): Promise<boolean> {
-  const storedBefore = serializeUserSettingsForStorage(
-    getCurrentRouteSettings(ctx),
-  )[settingId] as Record<string, unknown> | undefined;
+  return runBoundaryEffect(mutateSettingConfigEffect(ctx, settingId, change));
+}
+
+interface SettingMutation {
+  /** The changes of the account that asked, also after an account change. */
+  pendingMutations: PendingSettingConfigMutation[];
+  userId: string | undefined;
+  settingId: string;
+  change: SettingConfigChange;
+  pending?: PendingSettingConfigMutation;
+}
+
+function showPendingMutation(
+  ctx: SettingConfigContext,
+  settings: UserSettings,
+  { settingId, change }: SettingMutation,
+): PendingSettingConfigMutation {
+  const config = getChangedConfig(change, settings);
+  const storedBefore = serializeUserSettingsForStorage(settings)[settingId] as
+    Record<string, unknown> | undefined;
   const previousValues: Record<string, unknown> = {};
   for (const key of Object.keys(config)) {
     previousValues[key] = storedBefore?.[key];
   }
   ctx.setState({
-    settingsForSettingsRoute: mergeSettingConfig(ctx, settingId, config),
+    settingsForSettingsRoute: mergeSettingConfig(settings, settingId, config),
   });
-  const pending = { settingId, config, previousValues };
-  ctx.runtime.pendingSettingConfigMutations.push(pending);
-  try {
-    await runAtomicSettingsMutation(ctx, () =>
-      Effect.runPromise(savePendingMutationEffect(ctx, pending)),
-    );
-    return true;
-  } catch {
-    // The task records the error after the rollback.
-    return false;
-  }
+  return { settingId, config, previousValues };
 }
 
-/** The save and the report of its failure finish also after the page closes. */
+/** The save finishes also after the page closes. An open page rolls back. */
 function savePendingMutationEffect(
   ctx: SettingConfigContext,
-  pending: PendingSettingConfigMutation,
+  mutation: SettingMutation,
 ): Effect.Effect<void, unknown> {
-  const { pendingSettingConfigMutations } = ctx.runtime;
+  const { pendingMutations, userId } = mutation;
   return saveRouteSettingsEffect(ctx, {
-    getSettings: () => settingsWithoutLaterEdits(ctx, pending),
-    shouldApplyResult: () => pendingSettingConfigMutations.length === 1,
+    getSettings: (settings) => {
+      if (!mutation.pending) {
+        mutation.pending = showPendingMutation(ctx, settings, mutation);
+        // It is older than the changes made since the settings loaded.
+        pendingMutations.unshift(mutation.pending);
+      }
+      return settingsWithoutLaterEdits(
+        settings,
+        mutation.pending,
+        pendingMutations,
+      );
+    },
+    shouldApplyResult: () => pendingMutations.length === 1,
   }).pipe(
-    Effect.tapError((error) =>
-      Effect.sync(() =>
-        reportFailedMutation(ctx.deps.bgModules.errorHandling, error),
-      ),
-    ),
     Effect.tapError(() =>
       Effect.try({
-        try: () => restoreFailedMutation(ctx, pending),
+        try: () => {
+          if (ctx.deps.globalLogic.state.user?.id !== userId) return;
+          if (mutation.pending) {
+            restoreFailedMutation(ctx, mutation.pending, pendingMutations);
+          }
+        },
         catch: (error) => error,
       }),
     ),
     Effect.ensuring(
       Effect.sync(() => {
-        pendingSettingConfigMutations.splice(
-          pendingSettingConfigMutations.indexOf(pending),
-          1,
-        );
+        if (mutation.pending) {
+          pendingMutations.splice(
+            pendingMutations.indexOf(mutation.pending),
+            1,
+          );
+        }
       }),
     ),
     Effect.asVoid,
@@ -87,32 +154,17 @@ function savePendingMutationEffect(
   );
 }
 
-function reportFailedMutation(
-  errorHandling: SettingConfigContext["deps"]["bgModules"]["errorHandling"],
-  error: unknown,
-): void {
-  errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: {
-      context: "settings-update-failed",
-      errorClass: "yellow",
-    },
-  });
-}
-
 /**
  * Each save includes only its own edit. Later edits are still visible in the
  * UI and each gets its own write.
  */
 function settingsWithoutLaterEdits(
-  ctx: SettingConfigContext,
+  settings: UserSettings,
   { settingId, config }: PendingSettingConfigMutation,
+  pendingMutations: PendingSettingConfigMutation[],
 ): UserSettings {
-  const stored = serializeUserSettingsForStorage(getCurrentRouteSettings(ctx));
-  for (const later of ctx.runtime.pendingSettingConfigMutations
-    .slice(1)
-    .toReversed()) {
+  const stored = serializeUserSettingsForStorage(settings);
+  for (const later of pendingMutations.slice(1).toReversed()) {
     const current = { ...stored[later.settingId] };
     for (const key of Object.keys(later.config)) {
       if (JSON.stringify(current[key]) === JSON.stringify(later.config[key])) {
@@ -132,6 +184,7 @@ function settingsWithoutLaterEdits(
 function restoreFailedMutation(
   ctx: SettingConfigContext,
   { settingId, config, previousValues }: PendingSettingConfigMutation,
+  pendingMutations: PendingSettingConfigMutation[],
 ): void {
   if (ctx.getSignal().aborted) return;
   const storedConfigs = serializeUserSettingsForStorage(
@@ -139,7 +192,7 @@ function restoreFailedMutation(
   );
   const restored: Record<string, unknown> = { ...storedConfigs[settingId] };
   for (const key of Object.keys(config)) {
-    const later = ctx.runtime.pendingSettingConfigMutations
+    const later = pendingMutations
       .slice(1)
       .find(
         (entry) =>

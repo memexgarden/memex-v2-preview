@@ -231,7 +231,7 @@ describe("SettingsLogic route settings", () => {
       logic.state.settingsForSettingsRoute?.highlightColors.config.colors[2],
     ).toEqual({ id: "2", label: "Green", value: "#222222" });
     expect(emitted).toEqual([{ type: "highlightColorSettingChange" }]);
-    await logic.persistSettings();
+    await logic.saveHighlightColor("2", "#222222");
     expect(
       lastRouteSave(bgModules).highlightColors.config.colors[2].value,
     ).toBe("#222222");
