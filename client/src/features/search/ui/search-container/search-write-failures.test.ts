@@ -4,7 +4,7 @@ import {
   seedOwnNote,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import videoFixture from "@/features/testing/fixtures/content-types/youtube-video-mzhIr7BfpI0.json";
-import capturedPages from "../../../../../../testing/e2e/captures/web-pages-two-domains.json";
+import webPageFixture from "@/features/testing/fixtures/content-types/web.json";
 import { NamedEntityAssociationsPanelLogic } from "@/features/notes-list/ui/named-entity-associations-panel-logic";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupSearchApp } from "./test-search-app";
@@ -174,10 +174,9 @@ it("reports a delete that fails after the search closes one time", async () => {
 it("does not give a result saved to the library to the next account", async () => {
   const app = await startWithResults();
   const { logic, globalLogic, sql, storage, firstUser } = app;
-  const [{ url, title }] = capturedPages.pages;
   const { rows } = await sql.query<{ id: string }>(
-    "insert into public.content_entities (type, external_id, metadata) values ('web', $1, jsonb_build_object('url', $1::text, 'title', $2::text)) returning id",
-    [url, title],
+    "insert into public.content_entities (type, external_id, metadata) values ('web', $1, jsonb_build_object('url', $1::text)) returning id",
+    [webPageFixture.url],
   );
   const page = rows[0].id;
   await sql.query(
