@@ -1,0 +1,100 @@
+import { expect, it, onTestFinished } from "vitest";
+import { createTestBackend } from "~/features/core/tests/api";
+import { createTestTag } from "~/features/core/tests/test-app-paths";
+import { startAgentActionServer } from "./test-agent-action-server";
+
+async function setup() {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const server = await startAgentActionServer(backend);
+  return { ...server, backend };
+}
+
+it("puts the tag in its new folder when the caller leaves while the folder is made", async () => {
+  const { backend, user, runAndLeaveDuring } = await setup();
+  const tagName = `Tag ${crypto.randomUUID()}`;
+  const folderName = `Folder ${crypto.randomUUID()}`;
+  const tagId = await createTestTag(user, tagName);
+
+  await runAndLeaveDuring(
+    { actionId: "tags.ensure_in_folder", input: { tagName, folderName } },
+    "/user_folders",
+  );
+
+  const members = await backend.waitFor(
+    async () => {
+      const { rows } = await backend.db.query<{ members: { id: string }[] }>(
+        "select members from public.user_folders where user_id = $1 and name = $2",
+        [user.id, folderName],
+      );
+      return rows[0]?.members.length ? rows[0].members : null;
+    },
+    { description: "tag in the folder after disconnect" },
+  );
+  expect(members).toEqual([expect.objectContaining({ id: tagId })]);
+});
+
+it("deletes the thread when the caller leaves after the first delete", async () => {
+  const { backend, user, runAndLeaveDuring } = await setup();
+  const { data: thread, error } = await user.client
+    .from("content_entities")
+    .insert({ type: "chatThread", user_id: user.id })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const threadId = thread.id;
+
+  await runAndLeaveDuring(
+    { actionId: "agent.threads.delete", input: { threadId } },
+    "/user_content_entities",
+  );
+
+  await backend.waitFor(
+    async () => {
+      const { rows } = await backend.db.query(
+        "select id from public.content_entities where id = $1 and user_id = $2",
+        [threadId, user.id],
+      );
+      return rows.length === 0;
+    },
+    { description: "thread deleted after disconnect" },
+  );
+});
+
+it.each([
+  {
+    actionId: "tags.remove_from_contents",
+    input: { contentIds: [crypto.randomUUID()], tagId: 5 },
+    message: "tagId must be a string",
+  },
+  {
+    actionId: "views.enqueue_auto_tag_backfill",
+    input: {},
+    message: "viewId is required",
+  },
+  {
+    actionId: "agent.threads.delete",
+    input: {},
+    message: "threadId is required",
+  },
+  {
+    actionId: "notes.create",
+    input: { contentId: crypto.randomUUID() },
+    message: "Provide at least one of textRange or timeRange",
+  },
+  {
+    actionId: "settings.update",
+    input: { updates: [{ path: "mcpServer.config", value: {} }] },
+    message: "Unsupported or sensitive setting path: mcpServer.config",
+  },
+])(
+  "refuses $actionId with the input error",
+  async ({ actionId, input, message }) => {
+    const { run } = await setup();
+
+    const response = await run({ actionId, input });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ message });
+  },
+);
