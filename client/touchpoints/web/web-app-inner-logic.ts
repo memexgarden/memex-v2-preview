@@ -6,6 +6,7 @@ import {
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
@@ -13,8 +14,9 @@ import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/features/core/utils/op
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { websiteSessionBackground } from "./website-session";
+import { takeTwitterClaimNoticeEffect } from "@/features/auth/utils/take-twitter-claim-notice";
+import { openPricingLinkEffect } from "@/features/entitlements/utils/open-pricing-link";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
-import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/utils/config";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
@@ -214,35 +216,17 @@ export class WebAppInnerLogic extends Logic<
     if (this.signal.aborted || this.hasOpenedPricing || !user) return;
 
     this.hasOpenedPricing = true;
-    await this.executeTask("openPricing", async () => {
-      try {
-        if (isLandingDemoPricingHandoffSearch(search)) {
-          const result = await bgModules.onboarding.completeCurrentOnboarding();
-          if (this.signal.aborted) return;
-          if (!result) {
-            throw new Error("Onboarding completion could not be resolved");
-          }
-          globalLogic.applyPricingOnboardingCompletion(result);
-        }
-        if (
-          this.currentInputs.pathname !== pathname ||
-          this.currentInputs.search !== search
-        )
-          return;
-        await globalLogic.requestUpgradeFlow({ source: "pricing-link" });
-        if (this.signal.aborted) return;
-      } catch (error) {
-        bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "open pricing from URL",
-            errorClass: "red",
-          },
-        });
-        throw error;
-      }
-    });
+    await this.executeTask("openPricing", () =>
+      openPricingLinkEffect({
+        search,
+        globalLogic,
+        bgModules,
+        getSignal: () => this.signal,
+        isCurrentPage: () =>
+          this.currentInputs.pathname === pathname &&
+          this.currentInputs.search === search,
+      }),
+    );
   }
 
   private navigateToMobileDashboardTarget(event: Event): void {
@@ -321,8 +305,6 @@ export class WebAppInnerLogic extends Logic<
     const runId = this.twitterBotViewerRunId;
     this.twitterBotViewerInFlightTid = twitterBotDashboardTid;
     this.twitterBotViewerSettledTid = null;
-    const isCurrent = () =>
-      runId === this.twitterBotViewerRunId && !this.signal.aborted;
     const settle = () => {
       this.twitterBotViewerInFlightTid = null;
       this.twitterBotViewerSettledTid = twitterBotDashboardTid;
@@ -343,7 +325,7 @@ export class WebAppInnerLogic extends Logic<
         tid: twitterBotDashboardTid,
       })
       .then((viewerState) => {
-        if (!isCurrent()) {
+        if (runId !== this.twitterBotViewerRunId || this.signal.aborted) {
           return;
         }
         settle();
@@ -353,7 +335,7 @@ export class WebAppInnerLogic extends Logic<
         });
       })
       .catch((error: unknown) => {
-        if (!isCurrent()) {
+        if (runId !== this.twitterBotViewerRunId || this.signal.aborted) {
           return;
         }
         settle();
@@ -550,32 +532,29 @@ export class WebAppInnerLogic extends Logic<
     ) {
       return;
     }
-    void auth
-      .consumeTwitterClaimDashboardNotice()
-      .then((mismatchNotice) => {
-        if (
-          runId !== this.twitterClaimNoticeRunId ||
-          this.signal.aborted ||
-          mismatchNotice == null
-        ) {
-          return;
-        }
-        globalLogic.setTwitterClaimDashboardNotice(mismatchNotice);
-      })
-      .catch((error) => {
-        bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "web-app:twitter-claim-dashboard-notice",
-            errorClass: "yellow",
+    const { signal } = this;
+    const isCurrent = () =>
+      runId === this.twitterClaimNoticeRunId && !signal.aborted;
+    // The next account or page starts its own read during this one, which
+    // executeTask refuses.
+    void runTask({
+      name: "takeTwitterClaimNotice",
+      signal,
+      deps: this.deps,
+      task: () =>
+        takeTwitterClaimNoticeEffect({
+          auth,
+          errorHandling: bgModules.errorHandling,
+          onNotice: (notice) => {
+            if (!isCurrent() || notice == null) return;
+            globalLogic.setTwitterClaimDashboardNotice(notice);
           },
-        });
-        if (runId !== this.twitterClaimNoticeRunId || this.signal.aborted) {
-          return;
-        }
-        this.setState({ twitterClaimNoticeError: true });
-      });
+        }),
+    }).then((outcome) => {
+      if (!isCurrent()) return;
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+      this.setState({ twitterClaimNoticeError: true });
+    });
   }
 
   /** Clears the stored redirect when the boot state starts asking for it. */
