@@ -60,6 +60,7 @@ export class SharedResourceInvitePageLogic extends Logic<
   }
 
   private async claimInvite(): Promise<void> {
+    const signal = this.signal;
     const requestId = ++this.requestId;
     this.setState({ loadState: "running", errorMessage: null });
 
@@ -68,7 +69,7 @@ export class SharedResourceInvitePageLogic extends Logic<
         await this.currentInputs.search.claimSharedResourceInvite({
           inviteId: this.currentInputs.inviteId,
         });
-      if (this.signal.aborted || requestId !== this.requestId) {
+      if (signal.aborted || requestId !== this.requestId) {
         return;
       }
 
@@ -81,7 +82,7 @@ export class SharedResourceInvitePageLogic extends Logic<
       );
       this.setState({ loadState: "success" });
     } catch (error) {
-      if (this.signal.aborted || requestId !== this.requestId) {
+      if (signal.aborted || requestId !== this.requestId) {
         return;
       }
       this.setState({

@@ -79,10 +79,11 @@ export function createSearchDashboardViews(ctx: SearchDashboardViewsContext) {
       ctx.getState().selectedViewId == null &&
       !ctx.source().hasExplicitEmptyDashboardSourceFilter()
     ) {
+      const signal = ctx.getSignal();
       void ctx
         .loadContent({ performance: "filter-change" })
         .catch((error: unknown) => {
-          if (ctx.getSignal().aborted) {
+          if (signal.aborted) {
             return;
           }
           ctx.deps.bgModules.errorHandling.events.emitDetached({

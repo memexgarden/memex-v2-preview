@@ -354,6 +354,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
 
   const fetchVisitedSharedSearchLinks = (): Effect.Effect<void, Error> =>
     Effect.gen(function* () {
+      const signal = ctx.getSignal();
       const { globalLogic, bgModules } = ctx.deps;
       if (ctx.getInputs().globalState.hasAuthSession !== true) {
         ctx.setState({ visitedSharedLinks: [] });
@@ -362,10 +363,14 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
       }
 
       const { links } = yield* readForCurrentUser(
-        (signal) =>
-          bgModules.search.listVisitedSharedSearchLinks({}, { signal }),
+        (readSignal) =>
+          bgModules.search.listVisitedSharedSearchLinks(
+            {},
+            { signal: readSignal },
+          ),
         "Failed to load visited shared links",
       );
+      if (signal.aborted) return;
       ctx.setState({ visitedSharedLinks: links });
       globalLogic.setVisitedSharedLinks(links);
     });

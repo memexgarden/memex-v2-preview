@@ -62,15 +62,16 @@ export class SearchGridPaginationBatchLogic extends Logic<
       this.scheduleIdleHeightWarm();
       return;
     }
+    const signal = this.signal;
     try {
       await loadGridCardHeightModel();
-      if (this.signal.aborted) {
+      if (signal.aborted) {
         return;
       }
       this.setState({ isHeightModelReady: true });
       this.scheduleIdleHeightWarm();
     } catch (error) {
-      if (!this.signal.aborted) {
+      if (!signal.aborted) {
         this.deps.errorHandling?.events.emitDetached({
           type: "captureError",
           error,
