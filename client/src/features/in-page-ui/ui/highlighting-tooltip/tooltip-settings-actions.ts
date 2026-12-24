@@ -1,5 +1,4 @@
 import { Cause, Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { isMemexGetStartedPage } from "@/features/core/utils/memex-url-utils";
 import { getHighlightTooltipSetting } from "../../utils/highlight-tooltip-settings";
 import { resolveCurrentContentEntity } from "./contracts";
@@ -76,35 +75,30 @@ function saveTooltipSettingEffect(
 }
 
 /** Turns the highlight tooltip setting on or off. */
-export function toggleHighlightTooltipSetting(
+export function toggleHighlightTooltipSettingEffect(
   ctx: Pick<HighlightingTooltipCore, "deps" | "getSignal" | "getInputs"> &
     ResetTooltip,
-): Promise<void> {
-  const signal = ctx.getSignal();
-  const nextEnabled = !(
-    getHighlightTooltipSetting(
-      ctx.deps.globalLogic.plugins.settings.state.settings,
-    )?.config?.enabled ?? false
-  );
-
-  return runBoundaryEffect(
-    saveTooltipSettingEffect(ctx, { enabled: nextEnabled }).pipe(
-      Effect.map(() => {
-        if (signal.aborted) {
-          return;
-        }
-        if (!nextEnabled) {
-          ctx.resetTooltipState();
-        }
-        ctx.getInputs().events.emitDetached({
-          type: "showSaveNotification",
-          notificationType: "highlightTooltip",
-          status: nextEnabled ? "enabled" : "disabled",
-        });
-      }),
-      // The save already reported its failure, and no caller handles one.
-      Effect.ignore,
-    ),
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const signal = ctx.getSignal();
+    const nextEnabled = !(
+      getHighlightTooltipSetting(
+        ctx.deps.globalLogic.plugins.settings.state.settings,
+      )?.config?.enabled ?? false
+    );
+    yield* saveTooltipSettingEffect(ctx, { enabled: nextEnabled });
+    if (signal.aborted) return;
+    if (!nextEnabled) {
+      ctx.resetTooltipState();
+    }
+    ctx.getInputs().events.emitDetached({
+      type: "showSaveNotification",
+      notificationType: "highlightTooltip",
+      status: nextEnabled ? "enabled" : "disabled",
+    });
+  }).pipe(
+    // The save already reported its failure, and no caller handles one.
+    Effect.ignore,
   );
 }
 

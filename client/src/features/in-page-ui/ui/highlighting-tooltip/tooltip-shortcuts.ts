@@ -20,7 +20,7 @@ type TooltipShortcutsContext = Pick<
   | "getOwnerWindow"
 > & {
   getDiagnosticRuntimeId(): string;
-  toggleTooltipSetting(): Promise<void>;
+  toggleTooltipSettingEffect(): Effect.Effect<void>;
   closeTooltip(shiftKey: boolean): void;
   closeTooltipByEscape(): void;
   deleteHighlight(): Promise<void>;
@@ -28,9 +28,11 @@ type TooltipShortcutsContext = Pick<
   handleUndo(): void;
   handleRedo(): void;
   selectColorByIndex(colorIndex: number): Promise<void>;
-  createHighlight(props: CreateHighlightProps): Promise<void>;
-  askAI(params: { source?: AskAISource }): Promise<void>;
-  openSearchWithSelection(): Promise<void>;
+  createHighlightEffect(
+    props: CreateHighlightProps,
+  ): Effect.Effect<void, unknown>;
+  askAIEffect(params: { source?: AskAISource }): Effect.Effect<void>;
+  openSearchWithSelection(): void;
 };
 
 /**
@@ -96,22 +98,24 @@ export function createTooltipShortcuts(ctx: TooltipShortcutsContext) {
     });
   };
 
-  const handleNoSelectionHighlightShortcut = (): Promise<void> | undefined => {
-    const modifierKey = getShortcutPrimaryModifier(
-      getSettings(),
-      "createHighlight",
-    );
-    if (!modifierKey || !pressedModifierKeys.has(modifierKey)) {
-      return ctx.toggleTooltipSetting();
-    }
+  const handleNoSelectionHighlightShortcut = (): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const modifierKey = getShortcutPrimaryModifier(
+        getSettings(),
+        "createHighlight",
+      );
+      if (!modifierKey || !pressedModifierKeys.has(modifierKey)) {
+        return ctx.toggleTooltipSettingEffect();
+      }
 
-    if (pendingNoSelectionHighlightShortcut?.modifierKey === modifierKey) {
-      toggleAutoHighlightMode();
-      return;
-    }
+      if (pendingNoSelectionHighlightShortcut?.modifierKey === modifierKey) {
+        toggleAutoHighlightMode();
+        return Effect.void;
+      }
 
-    pendingNoSelectionHighlightShortcut = { modifierKey };
-  };
+      pendingNoSelectionHighlightShortcut = { modifierKey };
+      return Effect.void;
+    });
 
   const handleNoSelectionAnnotationShortcut = (): void => {
     const modifierKey = getShortcutPrimaryModifier(
@@ -134,40 +138,53 @@ export function createTooltipShortcuts(ctx: TooltipShortcutsContext) {
     !ctx.getState().pendingPdfImageSelectionId &&
     !getLiveTextSelectionRange(ctx.getOwnerWindow());
 
-  const runShortcut = (event: {
+  /** A failed highlight already reported itself, and no caller handles one. */
+  const createHighlightFromShortcut = (
+    props: CreateHighlightProps,
+  ): Effect.Effect<void> =>
+    ctx.createHighlightEffect(props).pipe(Effect.catchCause(() => Effect.void));
+
+  const runShortcutEffect = (event: {
     shortcutId: string;
     diagnosticTraceId?: string;
-  }): Promise<void> | undefined => {
-    const { diagnosticTraceId } = event;
-    postMobileHotkeyDiagnostic({
-      stage: "tooltip-event-received",
-      runtimeId: ctx.getDiagnosticRuntimeId(),
-      traceId: diagnosticTraceId,
-      shortcutId: event.shortcutId,
-    });
-    if (ctx.deps.globalLogic.state.pageReadyForStorageOps !== true) {
-      return undefined;
-    }
+  }): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const { shortcutId, diagnosticTraceId } = event;
+      postMobileHotkeyDiagnostic({
+        stage: "tooltip-event-received",
+        runtimeId: ctx.getDiagnosticRuntimeId(),
+        traceId: diagnosticTraceId,
+        shortcutId,
+      });
+      if (ctx.deps.globalLogic.state.pageReadyForStorageOps !== true) {
+        return;
+      }
 
-    switch (event.shortcutId) {
-      case "createHighlight":
-        return hasNoSelection()
-          ? handleNoSelectionHighlightShortcut()
-          : ctx.createHighlight({ diagnosticTraceId });
-      case "createAnnotation":
-        if (hasNoSelection()) {
-          handleNoSelectionAnnotationShortcut();
-          return undefined;
-        }
-        return ctx.createHighlight({ openEditor: true, diagnosticTraceId });
-      case "askAI":
-      case "askAi":
-        return ctx.askAI({ source: "shortcut" });
-      case "search":
-        return ctx.openSearchWithSelection();
-    }
-    return undefined;
-  };
+      switch (shortcutId) {
+        case "createHighlight":
+          yield* hasNoSelection()
+            ? handleNoSelectionHighlightShortcut()
+            : createHighlightFromShortcut({ diagnosticTraceId });
+          break;
+        case "createAnnotation":
+          if (hasNoSelection()) {
+            handleNoSelectionAnnotationShortcut();
+            return;
+          }
+          yield* createHighlightFromShortcut({
+            openEditor: true,
+            diagnosticTraceId,
+          });
+          break;
+        case "askAI":
+        case "askAi":
+          yield* ctx.askAIEffect({ source: "shortcut" });
+          break;
+        case "search":
+          ctx.openSearchWithSelection();
+          break;
+      }
+    });
 
   return {
     toggleAutoHighlightMode,
@@ -192,7 +209,7 @@ export function createTooltipShortcuts(ctx: TooltipShortcutsContext) {
       }
 
       pendingNoSelectionHighlightShortcut = null;
-      void ctx.toggleTooltipSetting();
+      void runBoundaryEffect(ctx.toggleTooltipSettingEffect());
     },
     handleKeyboardShortcut: (event: KeyboardEvent) => {
       trackModifierKeys(event);
@@ -275,15 +292,6 @@ export function createTooltipShortcuts(ctx: TooltipShortcutsContext) {
     handleShortcutTriggered: (event: {
       shortcutId: string;
       diagnosticTraceId?: string;
-    }): Promise<void> =>
-      runBoundaryEffect(
-        Effect.tryPromise({
-          try: async () => runShortcut(event),
-          catch: (error) => error,
-        }).pipe(
-          // Each action already reported its failure, and no caller handles one.
-          Effect.ignore,
-        ),
-      ),
+    }): Promise<void> => runBoundaryEffect(runShortcutEffect(event)),
   };
 }

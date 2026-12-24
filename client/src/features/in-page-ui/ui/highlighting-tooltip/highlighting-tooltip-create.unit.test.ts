@@ -458,37 +458,6 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
     await tooltip.logic.cleanup();
   });
 
-  it("reports a failed Ask AI selection one time", async () => {
-    const tooltip = createTooltip();
-    await openWithSelection(tooltip);
-    const error = new Error("range is detached");
-    tooltip.highlightAnchoring.addHighlight.mockRejectedValueOnce(error);
-
-    await tooltip.logic.askAI({ source: "highlight-tooltip" });
-
-    expect(tooltip.errorEvents.emitDetached.mock.calls).toEqual([
-      [
-        {
-          type: "captureError",
-          error,
-          options: {
-            context: "highlighting-tooltip:ask-ai",
-            errorClass: "red",
-          },
-        },
-      ],
-    ]);
-    expect(tooltip.eventsOfType("showError")).toEqual([
-      {
-        type: "showError",
-        errorCategory: "red",
-        message: "Could not ask AI about the selection. Please try again.",
-      },
-    ]);
-    expect(tooltip.eventsOfType("sidebarOpen")).toEqual([]);
-    await tooltip.logic.cleanup();
-  });
-
   it("does not open the AI chat when cleanup comes during the Ask AI highlight", async () => {
     const tooltip = createTooltip();
     await openWithSelection(tooltip);

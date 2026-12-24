@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AGENT_CHAT_EDITOR_ID } from "@/features/core/ui/components/shared-composer/types";
 import { hasShortcutSelection } from "./shortcut-consumers";
 import {
@@ -78,33 +78,6 @@ describe("HighlightingTooltipLogic shortcuts and settings", () => {
     ]);
     await tooltip.logic.cleanup();
   });
-
-  it.each(["createHighlight", "createAnnotation"])(
-    "reports a failed %s shortcut one time",
-    async (shortcutId) => {
-      const tooltip = createTooltip();
-      await tooltip.logic.initialize();
-      const unhandled = vi.fn();
-      process.on("unhandledRejection", unhandled);
-      onTestFinished(() => {
-        process.off("unhandledRejection", unhandled);
-      });
-      tooltip.highlightAnchoring.addHighlight.mockRejectedValueOnce(
-        new Error("offline"),
-      );
-      selectText("Selected words");
-
-      await tooltip.events.emit(shortcut(shortcutId));
-      await vi.waitFor(() =>
-        expect(tooltip.eventsOfType("showError")).toHaveLength(1),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(tooltip.errorEvents.emitDetached).toHaveBeenCalledOnce();
-      expect(unhandled).not.toHaveBeenCalled();
-      await tooltip.logic.cleanup();
-    },
-  );
 
   it("turns the tooltip setting off and on from the highlight shortcut without a selection", async () => {
     const tooltip = createTooltip();

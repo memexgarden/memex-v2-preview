@@ -1,5 +1,4 @@
 import { Cause, Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
 import { getDefaultHighlightColor } from "../../utils/highlight-tooltip-settings";
 import type { AskAISource, HighlightingTooltipCore } from "./tooltip-core";
@@ -23,13 +22,13 @@ type AskAIContext = Pick<
  * Opens the AI chat with a reference to the pending PDF image selection, the
  * clicked highlight or the text selection.
  */
-export function askAIAboutSelection(
+export function askAIAboutSelectionEffect(
   ctx: AskAIContext,
   params: { source?: AskAISource },
-): Promise<void> {
-  const signal = ctx.getSignal();
-  return runBoundaryEffect(
-    askAIAboutSelectionEffect(ctx, params, signal).pipe(
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const signal = ctx.getSignal();
+    return openAIChatEffect(ctx, params, signal).pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           if (signal.aborted) return;
@@ -40,11 +39,11 @@ export function askAIAboutSelection(
           });
         }),
       ),
-    ),
-  );
+    );
+  });
 }
 
-function askAIAboutSelectionEffect(
+function openAIChatEffect(
   ctx: AskAIContext,
   params: { source?: AskAISource },
   signal: AbortSignal,
