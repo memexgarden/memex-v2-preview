@@ -44,6 +44,17 @@ describe("WebAppRouteKeyboardShortcutsLogic", () => {
     frame.mockRestore();
   });
 
+  it("does not announce a route that closes before its first frame", async () => {
+    const { logic, routeReadyAnnouncement } = createLogic();
+    await logic.initialize();
+    await logic.cleanup();
+
+    await new Promise((painted) =>
+      window.requestAnimationFrame(() => setTimeout(painted, 20)),
+    );
+    expect(routeReadyAnnouncement.post).not.toHaveBeenCalled();
+  });
+
   it("reports and shows a failed start", async () => {
     const { logic, initialize, captureError, showError } = createLogic();
     initialize.mockRejectedValueOnce(new Error("no sorensen"));

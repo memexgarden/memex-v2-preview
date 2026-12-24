@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import type {
   AvatarMediaEntry,
   TweetContentEntity,
@@ -31,80 +33,106 @@ function mapTwitterProfileSpeakerCandidate(params: {
   };
 }
 
-async function resolveTwitterAvatarFallbackSourceUrl(params: {
+function resolveTwitterAvatarFallbackSourceUrl(params: {
   deps: FunctionHandlerDeps;
   authorHandle: string;
   provider?: SaveContentProvider;
-}): Promise<string | undefined> {
-  try {
-    const profile = await params.deps.twitterWorkflow.getTwitterProfileData({
+}): Effect.Effect<string | undefined> {
+  return attempt(() =>
+    params.deps.twitterWorkflow.getTwitterProfileData({
       username: params.authorHandle,
       userId: params.deps.userId,
       provider: params.provider,
-    });
-    const avatar = profile.media.find(
-      (entry): entry is AvatarMediaEntry => entry.type === "avatar",
-    );
-    if (avatar?.original_url?.trim()) {
-      return avatar.original_url;
-    }
-  } catch (error) {
-    params.deps.services.logger.error(
-      "Failed to fetch Twitter profile avatar",
-      { authorHandle: params.authorHandle, error },
-    );
-  }
-  return undefined;
+    }),
+  ).pipe(
+    Effect.map((profile) => {
+      const avatar = profile.media.find(
+        (entry): entry is AvatarMediaEntry => entry.type === "avatar",
+      );
+      return avatar?.original_url?.trim() ? avatar.original_url : undefined;
+    }),
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        params.deps.services.logger.error(
+          "Failed to fetch Twitter profile avatar",
+          { authorHandle: params.authorHandle, error },
+        );
+        return undefined;
+      }),
+    ),
+  );
 }
 
-export async function enrichTweetAuthorAvatar(params: {
+/** Whether the author got a new avatar. */
+export function enrichTweetAuthorAvatar(params: {
   deps: FunctionHandlerDeps;
+  contentEnrichment: TwitterContentEnrichmentCollaborators;
+  entityId: string;
+  userId?: string | null;
   authorHandle: string | undefined;
   provider?: SaveContentProvider;
-}): Promise<boolean> {
-  const authorHandle = params.authorHandle?.trim();
-  if (!authorHandle) {
-    return false;
-  }
+}): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const { deps } = params;
+    const authorHandle = params.authorHandle?.trim();
+    if (!authorHandle) {
+      return false;
+    }
 
-  const assetPath = getTwitterAvatarAssetPath(authorHandle);
-  if (
-    await params.deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-      deps: params.deps,
-      assetPath,
-    })
-  ) {
-    return false;
-  }
+    const assetPath = getTwitterAvatarAssetPath(authorHandle);
+    if (
+      yield* attempt(() =>
+        deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
+          deps,
+          assetPath,
+        }),
+      )
+    ) {
+      return false;
+    }
 
-  const fallbackSourceUrl = await resolveTwitterAvatarFallbackSourceUrl({
-    deps: params.deps,
-    authorHandle,
-    provider: params.provider,
+    const fallbackSourceUrl = yield* resolveTwitterAvatarFallbackSourceUrl({
+      deps,
+      authorHandle,
+      provider: params.provider,
+    });
+
+    return yield* attempt(() =>
+      deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
+        {
+          deps,
+          sourceUrls: [
+            fallbackSourceUrl,
+            deps.socialProfileAssetsWorkflow.buildUnavatarUrl({
+              network: "twitter",
+              handle: authorHandle,
+            }),
+          ],
+          assetPath,
+        },
+      ),
+    ).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          deps.services.logger.error("Failed to upload Twitter author avatar", {
+            authorHandle,
+            error,
+          });
+          params.contentEnrichment.reportAsyncEnrichmentIssue({
+            backendSentry: deps.services.backendSentry,
+            error,
+            contentType: "twitter",
+            stage: "upload-avatar",
+            userId: params.userId ?? deps.userId,
+            entityId: params.entityId,
+            extras: { authorHandle },
+          });
+          return false;
+        }),
+      ),
+    );
   });
-
-  try {
-    await params.deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
-      {
-        deps: params.deps,
-        sourceUrls: [
-          fallbackSourceUrl,
-          params.deps.socialProfileAssetsWorkflow.buildUnavatarUrl({
-            network: "twitter",
-            handle: authorHandle,
-          }),
-        ],
-        assetPath,
-      },
-    );
-    return true;
-  } catch (error) {
-    params.deps.services.logger.error(
-      "Failed to upload Twitter author avatar",
-      { authorHandle, error },
-    );
-    return false;
-  }
 }
 
 export async function ensureTwitterProfileSaved(params: {

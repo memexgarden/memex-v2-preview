@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { type PageNoteLoad } from "./page-note-load";
 import { createReader } from "@/features/core/logic/global-reader";
 import type { ThemePreferenceReader } from "@/features/ui-theme/types";
@@ -199,7 +200,6 @@ export abstract class BaseGlobalUILogic<
   readonly uploadImage = this.parts.imageUpload.uploadImage;
   readonly getCurrentUser = this.parts.userState.getCurrentUser;
   readonly refreshGlobalState = this.parts.globalLoad.refreshGlobalState;
-  readonly refreshGlobalPlugins = this.parts.globalLoad.refreshGlobalPlugins;
   readonly applyViewerBridgePluginState =
     this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
@@ -214,8 +214,6 @@ export abstract class BaseGlobalUILogic<
     this.parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage;
   readonly retryUnsavedAnnotationSaves =
     this.parts.annotationSaveQueue.retryUnsavedAnnotationSaves;
-  readonly loadAnnotationRepliesForContentIds =
-    this.parts.notesLoad.loadAnnotationRepliesForContentIds;
   readonly releaseDeferredBootBundle =
     this.parts.boot.releaseDeferredBootBundle;
   readonly loadLibraryResourcesIntoGlobalCache =
@@ -390,7 +388,6 @@ export abstract class BaseGlobalUILogic<
     this.parts.contentChanges.refreshContentChangesSubscription;
   protected readonly setUserEntitlementsState =
     this.parts.entitlements.setUserEntitlementsState;
-  protected readonly withTabBlocking = this.parts.tabGuards.withTabBlocking;
   protected readonly withTabBlockingEffect =
     this.parts.tabGuards.withTabBlockingEffect;
   protected readonly hasInFlightSourceContentSave =
@@ -425,9 +422,11 @@ export abstract class BaseGlobalUILogic<
 
   protected buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: ContentEntity["id"],
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    return this.parts.noteReferences.buildSourceContentUnsavedReferenceForNoteSave(
-      targetContentId,
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    return Effect.sync(() =>
+      this.parts.noteReferences.buildSourceContentUnsavedReferenceForNoteSave(
+        targetContentId,
+      ),
     );
   }
 

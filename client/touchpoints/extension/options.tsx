@@ -261,7 +261,10 @@ const App = ({
         >
           <FontLoader />
           {content}
-          <ResponsiveToastProvider>
+          <ResponsiveToastProvider
+            // The sign-in page has its theme switch at the bottom right.
+            desktopPosition={route === "auth" ? "bottom-left" : undefined}
+          >
             <ErrorBox />
           </ResponsiveToastProvider>
         </MemexThemeProvider>

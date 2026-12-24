@@ -452,10 +452,8 @@ export class GlobalUIAnnotationSaveQueueController {
         ? undefined
         : this.key(request.ownerId, request.pregeneratedId);
     if (id != null) this.activeAnnotationSaveIds.add(id);
-    const write = Effect.tryPromise({
-      try: () => this.deps.executeSaveNoteToPageRequest(request),
-      catch: (error) => error,
-    });
+    // A step that throws must also end the save, so that the next one starts.
+    const write = failOnThrow(this.deps.executeSaveNoteToPageRequest(request));
     return id == null
       ? write
       : write.pipe(Effect.ensuring(this.finishSave(id)));

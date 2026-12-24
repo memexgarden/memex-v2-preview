@@ -64,10 +64,11 @@ export type AiRuntimeApprovalDecisionInput = Pick<
 >;
 
 export interface AiRuntimeServiceInterface {
-  resolveTaskSelection(
+  resolveTaskSelectionEffect(
     taskKind: AiRuntimeTaskKind,
     selection?: { connectionId?: string; modelId?: string },
-  ): Promise<AiRuntimeTaskSelection>;
+    options?: AiRuntimeClientOptions,
+  ): Effect.Effect<AiRuntimeTaskSelection, unknown>;
   listConnections(
     options?: AiRuntimeClientOptions,
   ): Promise<AiRuntimeConnection[]>;

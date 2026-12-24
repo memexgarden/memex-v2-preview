@@ -1,4 +1,8 @@
+import { Effect } from "effect";
+import { attemptSync } from "../../core/utils/attempt";
 import type { AirtableServiceInterface, AirtableUser } from "../types";
+
+const SAVE_TIMEOUT_MS = 30_000;
 
 export class AirtableService implements AirtableServiceInterface {
   constructor(
@@ -10,11 +14,11 @@ export class AirtableService implements AirtableServiceInterface {
     },
   ) {}
 
-  async createOrUpdateUser(user: AirtableUser): Promise<void> {
+  createOrUpdateUser(user: AirtableUser): Effect.Effect<void, unknown> {
     const { apiKey, baseId, tableId } = this.deps;
 
     if (!apiKey || !baseId || !tableId) {
-      throw new Error("Airtable configuration missing");
+      return Effect.fail(new Error("Airtable configuration missing"));
     }
 
     const baseUrl = `https://api.airtable.com/v0/${baseId}/${tableId}`;
@@ -30,16 +34,21 @@ export class AirtableService implements AirtableServiceInterface {
       "memex-user-id": user.memexUserId,
     };
 
-    const handleError = async (
-      response: Response,
-      context: string,
-    ): Promise<void> => {
-      if (this.deps.isEmulator) {
-        return;
-      }
-      const error = await response.text();
-      throw new Error(`Airtable ${context} error: ${response.status} ${error}`);
-    };
+    const { isEmulator } = this.deps;
+    /** The body of the answer, or null for a refusal in the emulator. */
+    const request = (context: string, url: string, init?: RequestInit) =>
+      Effect.tryPromise({
+        try: async (signal) => {
+          const response = await fetch(url, { ...init, headers, signal });
+          if (!response.ok && isEmulator) return null;
+          const body = await response.text();
+          if (response.ok) return body;
+          throw new Error(
+            `Airtable ${context} error: ${response.status} ${body}`,
+          );
+        },
+        catch: (error) => error,
+      });
 
     // We search for existing records first because Airtable's native upsert (performUpsert)
     // fails with a 422 error if multiple records match the merge fields (Email in our case).
@@ -47,41 +56,30 @@ export class AirtableService implements AirtableServiceInterface {
       /'/g,
       "''",
     )}'`;
-    const searchResponse = await fetch(searchUrl, { headers });
+    return Effect.gen(function* () {
+      const found = yield* request("search", searchUrl);
+      if (found === null) return;
 
-    if (!searchResponse.ok) {
-      return handleError(searchResponse, "search");
-    }
-
-    const { records } = (await searchResponse.json()) as {
-      records: Array<{ id: string }>;
-    };
-
-    if (records.length > 0) {
-      // Update the first record found. If there are duplicates, we only update one to avoid the 422 error.
-      const recordId = records[0].id;
-      const updateResponse = await fetch(`${baseUrl}/${recordId}`, {
-        method: "PATCH",
-        headers,
-        body: JSON.stringify({ fields }),
-      });
-
-      if (!updateResponse.ok) {
-        return handleError(updateResponse, "update");
+      const { records } = yield* attemptSync(
+        () => JSON.parse(found) as { records: Array<{ id: string }> },
+      );
+      if (records.length > 0) {
+        // Update the first record found. If there are duplicates, we only update one to avoid the 422 error.
+        yield* request("update", `${baseUrl}/${records[0].id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ fields }),
+        });
+        return;
       }
-    } else {
-      // Create a new record if none found
-      const createResponse = await fetch(baseUrl, {
+      yield* request("create", baseUrl, {
         method: "POST",
-        headers,
-        body: JSON.stringify({
-          records: [{ fields }],
-        }),
+        body: JSON.stringify({ records: [{ fields }] }),
       });
-
-      if (!createResponse.ok) {
-        return handleError(createResponse, "create");
-      }
-    }
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: SAVE_TIMEOUT_MS,
+        orElse: () => Effect.fail(new Error("Airtable did not answer in time")),
+      }),
+    );
   }
 }

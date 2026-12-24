@@ -11,21 +11,20 @@ import type {
   SaveContentFunctionOutput,
 } from "@app/common/features/page-interactions/handlers/types";
 
+type MockResponse = (
+  data?: Record<string, unknown>,
+  options?: { accessToken?: string },
+) => Promise<unknown>;
+
 export class TestCloudFunctionsService implements CloudFunctionsServiceInterface {
-  private mockResponses: Map<
-    string,
-    (data?: Record<string, unknown>) => Promise<unknown>
-  > = new Map();
+  private mockResponses: Map<string, MockResponse> = new Map();
 
   setMockResponse(
     functionName: string,
-    response: unknown | ((data?: Record<string, unknown>) => Promise<unknown>),
+    response: unknown | MockResponse,
   ): void {
     if (typeof response === "function") {
-      this.mockResponses.set(
-        functionName,
-        response as (data?: Record<string, unknown>) => Promise<unknown>,
-      );
+      this.mockResponses.set(functionName, response as MockResponse);
     } else {
       this.mockResponses.set(functionName, async () => response);
     }
@@ -61,7 +60,7 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
       signal: options?.signal,
       task: () =>
         Effect.tryPromise({
-          try: () => this.call(name, input),
+          try: () => this.call(name, input, options),
           catch: (error) => error,
         }),
     });
@@ -70,10 +69,11 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
   call: CloudFunctionsServiceInterface["call"] = async <T = unknown>(
     functionName: string,
     data: Record<string, unknown> = {},
+    options?: { accessToken?: string },
   ) => {
     const mockResponse = this.mockResponses.get(functionName);
     if (mockResponse) {
-      return (await mockResponse(data)) as T;
+      return (await mockResponse(data, options)) as T;
     }
 
     return {} as T;

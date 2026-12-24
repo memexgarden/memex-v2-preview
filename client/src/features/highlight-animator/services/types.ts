@@ -1,16 +1,22 @@
+import type { Effect } from "effect";
+
 export interface HighlightProxyServiceInterface {
-  fetchResource(url: string): Promise<Response>;
-  fetchFrameHtml(url: string, signal: AbortSignal): Promise<Response>;
+  /** Gives null when the proxy refuses the resource. */
+  fetchResource(url: string): Effect.Effect<Blob | null, unknown>;
+  fetchFrameHtml(
+    url: string,
+  ): Effect.Effect<{ ok: boolean; status: number; text: string }, unknown>;
 }
 
 export interface HighlightExportMediaServiceInterface {
   getSupportedVideoMimeType(format: "webm" | "mp4"): string | null;
-  loadImage(dataUrl: string): Promise<HTMLImageElement>;
+  loadImage(dataUrl: string): Effect.Effect<HTMLImageElement, Error>;
+  /** Records the frames as a video, and releases the recorder and its stream. */
   recordCanvas(params: {
     canvas: HTMLCanvasElement;
     mimeType: string;
     fps: number;
     durationMs: number;
-    drawFrame: (progress: number) => Promise<void>;
-  }): Promise<Blob>;
+    drawFrame: (progress: number) => void;
+  }): Effect.Effect<Blob, Error>;
 }

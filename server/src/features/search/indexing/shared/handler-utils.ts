@@ -10,13 +10,16 @@ import {
   insertPendingEmbeddings,
 } from "./embeddings";
 import { syncAndEmbedContentEntityEffect } from "../../logic/content-entity-embedding-logic";
-import { attempt } from "../../../core/utils/attempt";
-import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
+import { attempt, attemptWrite } from "../../../core/utils/attempt";
+import {
+  buildCanonicalChunkSpecsForIndexing,
+  canonicalChunksToPendingEmbeddings,
+} from "./canonical-chunks";
 import {
   persistSelectorChunks,
   type PersistSelectorChunksResult,
 } from "./selector-chunks";
-import type { SelectorChunkSpec } from "../../types";
+import type { CanonicalChunkSpec, SelectorChunkSpec } from "../../types";
 import {
   recordNamedEntityIndexing,
   startNamedEntityIndexing,
@@ -94,20 +97,51 @@ type StandardIndexingParams = {
     "process-pdf-embeddings" | "process-content-embeddings";
   asyncEmbeddingsBatchSize?: number;
   selectorChunks?: SelectorChunkSpec[];
-  afterSelectorChunksPersisted?: (params: {
-    persistedSelectorChunks: PersistSelectorChunksResult;
-  }) => Promise<void>;
 };
 
-/** Runs the shared steps for a handler that prepares its content first. */
-export function runStandardIndexingHandler(
+export function buildCanonicalChunks(
   context: IndexingContext,
-  params: StandardIndexingParams,
-): Promise<IndexingHandlerResult> {
-  return runBoundaryEffect(standardIndexingEffect(context, params));
+  row = context.contentRow,
+): Effect.Effect<CanonicalChunkSpec[], unknown> {
+  return attempt(() =>
+    buildCanonicalChunkSpecsForIndexing({
+      deps: context.deps,
+      contentEntityId: context.row.id,
+      contentType: context.effectiveType,
+      externalId: context.row.external_id,
+      row,
+      userId: context.effectiveUserId,
+    }),
+  );
 }
 
-function standardIndexingEffect(
+/** Splits the content into its canonical chunks and indexes them. */
+export function indexCanonicalContent(
+  context: IndexingContext,
+  params: Omit<
+    StandardIndexingParams,
+    "pendingEmbeddings" | "selectorChunks"
+  > & {
+    row?: Record<string, unknown>;
+    /** The chunks that get an embedding. All chunks get a place in the index. */
+    selectEmbeddings?: (embeddings: PendingEmbedding[]) => PendingEmbedding[];
+  },
+): Effect.Effect<IndexingHandlerResult, unknown> {
+  const { row, selectEmbeddings = (all) => all, ...rest } = params;
+  return buildCanonicalChunks(context, row).pipe(
+    Effect.flatMap((selectorChunks) =>
+      indexSelectorChunks(context, {
+        ...rest,
+        selectorChunks,
+        pendingEmbeddings: selectEmbeddings(
+          canonicalChunksToPendingEmbeddings(selectorChunks),
+        ),
+      }),
+    ),
+  );
+}
+
+function indexSelectorChunks(
   context: IndexingContext,
   params: StandardIndexingParams,
 ): Effect.Effect<IndexingHandlerResult, unknown> {
@@ -136,26 +170,24 @@ function standardIndexingEffect(
 
     const { selectorChunks } = params;
     if (selectorChunks) {
-      persistedSelectorChunks = yield* attempt(() =>
-        persistSelectorChunks({
-          deps: context.deps,
-          userId:
-            context.processingUserId ??
-            context.deps.userId ??
-            context.effectiveUserId,
-          parentContentEntityId: context.row.id,
-          parentContentType: context.effectiveType,
-          preserveStaleSelectorRows: context.preserveStaleSelectorRowsRequested,
-          selectorChunks,
-          queueEmbeddingJobs: shouldQueueContentEmbeddingJobs
-            ? {
-                batchSize:
-                  params.asyncEmbeddingsBatchSize ??
-                  DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE,
-              }
-            : undefined,
-        }),
-      );
+      persistedSelectorChunks = yield* persistSelectorChunks({
+        deps: context.deps,
+        userId:
+          context.processingUserId ??
+          context.deps.userId ??
+          context.effectiveUserId,
+        parentContentEntityId: context.row.id,
+        parentContentType: context.effectiveType,
+        preserveStaleSelectorRows: context.preserveStaleSelectorRowsRequested,
+        selectorChunks,
+        queueEmbeddingJobs: shouldQueueContentEmbeddingJobs
+          ? {
+              batchSize:
+                params.asyncEmbeddingsBatchSize ??
+                DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE,
+            }
+          : undefined,
+      });
       selectorBackedPendingEmbeddings =
         explicitPendingSearchChunkIds.size > 0
           ? persistedSelectorChunks.chunks.filter((chunk) =>
@@ -163,12 +195,6 @@ function standardIndexingEffect(
             )
           : persistedSelectorChunks.chunks;
 
-      const chunks = persistedSelectorChunks;
-      yield* attempt(async () =>
-        params.afterSelectorChunksPersisted?.({
-          persistedSelectorChunks: chunks,
-        }),
-      );
       namedEntityIndexing = yield* recordNamedEntityIndexing(context);
     }
 
@@ -178,12 +204,14 @@ function standardIndexingEffect(
           params.asyncEmbeddingsBatchSize ?? DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE;
 
         if (!context.skipEmbeddingsRequested && context.supportsEmbeddings) {
-          yield* attempt(() =>
-            enqueuePdfEmbeddingJobs({
-              context,
-              asyncBatchSize,
-              selectorBackedPendingEmbeddings,
-            }),
+          yield* attemptWrite(
+            () =>
+              enqueuePdfEmbeddingJobs({
+                context,
+                asyncBatchSize,
+                selectorBackedPendingEmbeddings,
+              }),
+            // The old jobs are deleted before the new ones are stored.
           );
         } else if (
           !context.skipEmbeddingsRequested &&
@@ -252,22 +280,20 @@ function standardIndexingEffect(
 
     if (!context.skipEmbeddingsRequested && context.supportsEmbeddings) {
       if (!skipEmbeddings && effectivePendingEmbeddings.length > 0) {
-        embeddingUpdated = yield* attempt(() =>
-          insertPendingEmbeddings({
-            deps: context.deps,
-            userId:
-              context.processingUserId ??
-              context.deps.userId ??
-              context.effectiveUserId,
-            entityId: context.row.id,
-            items: selectorBackedPendingEmbeddings,
-            batchSize: params.batchSize,
-            concurrency: params.concurrency,
-            errorLabel: params.embeddingErrorLabel,
-            skipPrepare: persistedSelectorChunks != null,
-            onEmbeddingError: (error) => embeddingErrors.push(error),
-          }),
-        );
+        embeddingUpdated = yield* insertPendingEmbeddings({
+          deps: context.deps,
+          userId:
+            context.processingUserId ??
+            context.deps.userId ??
+            context.effectiveUserId,
+          entityId: context.row.id,
+          items: selectorBackedPendingEmbeddings,
+          batchSize: params.batchSize,
+          concurrency: params.concurrency,
+          errorLabel: params.embeddingErrorLabel,
+          skipPrepare: persistedSelectorChunks != null,
+          onEmbeddingError: (error) => embeddingErrors.push(error),
+        });
       }
     } else if (
       !skipEmbeddings &&

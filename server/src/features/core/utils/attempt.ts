@@ -16,7 +16,7 @@ export function attempt<A>(
   return Effect.tryPromise({ try: run, catch: (error) => error });
 }
 
-/** A write. A stop waits for its answer, so no write runs without an owner. */
+/** A write that may run only once. A stop waits for its answer. */
 export function attemptWrite<A>(
   run: () => PromiseLike<A>,
 ): Effect.Effect<A, unknown> {

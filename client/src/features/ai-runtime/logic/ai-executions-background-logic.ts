@@ -39,7 +39,7 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
   }
 
   remoteInterface = {
-    resolveTaskSelection: this.resolveTaskSelection.bind(this),
+    resolveTaskSelection: this.resolveTaskSelection,
     listConnections: this.listConnections,
     listConnectionModels: this.listConnectionModels,
     refreshConnectionModels: this.refreshConnectionModels.bind(this),
@@ -189,7 +189,14 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     taskKind: AiRuntimeTaskKind,
     selection?: { connectionId?: string; modelId?: string },
   ) {
-    return this.runtimeService.resolveTaskSelection(taskKind, selection);
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        this.runtimeService.resolveTaskSelectionEffect(taskKind, selection, {
+          signal,
+        }),
+        signal,
+      ),
+    );
   }
 
   async getTaskPreference(taskKind: AiRuntimeTaskKind) {

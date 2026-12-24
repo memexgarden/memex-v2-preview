@@ -114,17 +114,17 @@ function createWorld(answers: Record<string, unknown> = {}) {
         assetId: string;
       }) => assetId === "image-1",
       "twitterWorkflow.uploadTwitterImageAsset": undefined,
-      "twitterWorkflow.getTwitterProfileData": {
+      "twitterWorkflow.getTwitterProfileData": async () => ({
         media: [
           { type: "banner", original_url: "https://pbs.twimg.com/banner.jpg" },
           { type: "avatar", original_url: "https://pbs.twimg.com/avatar.jpg" },
         ],
-      },
-      "socialProfileAssetsWorkflow.hasStoredImageAssetPath": false,
+      }),
+      "socialProfileAssetsWorkflow.hasStoredImageAssetPath": async () => false,
       "socialProfileAssetsWorkflow.buildUnavatarUrl":
         "https://unavatar.io/x/Author",
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-        undefined,
+        async () => undefined,
       ...answers,
     },
   });
@@ -487,6 +487,7 @@ it("reports each failed step and still finishes the tweet", async () => {
       "refresh-transcript-sources",
       "save-mentioned-twitter-profile",
       "save-mentioned-twitter-profile",
+      "upload-avatar",
     ]
   `);
   expect(
@@ -555,7 +556,7 @@ it("does nothing for a tweet that is complete", async () => {
     "storage.twitter.getTweetContentEntity": settledRow,
     "storage.twitter.getTweetMetadata": settledRow.metadata,
     "pageInteractionsRuntimeWorkflow.saveContentEntity": { isNew: false },
-    "socialProfileAssetsWorkflow.hasStoredImageAssetPath": true,
+    "socialProfileAssetsWorkflow.hasStoredImageAssetPath": async () => true,
   });
 
   expect(await enrich(world)).toEqual({

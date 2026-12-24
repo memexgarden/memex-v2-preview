@@ -50,7 +50,7 @@ type ContentScriptPageSaveControllerDeps = Pick<
   | "services"
   | "setPendingSearchEntry"
   | "setState"
-  | "withTabBlocking"
+  | "withTabBlockingEffect"
 >;
 
 type CurrentPageSaveRequest = {
@@ -389,9 +389,10 @@ export class ContentScriptPageSaveController {
         void execute().catch(() => undefined);
         return undefined;
       }
-      return yield* tryAsync(() =>
-        params.blockTab ? this.deps.withTabBlocking(execute) : execute(),
-      );
+      const save = tryAsync(execute);
+      return yield* params.blockTab
+        ? this.deps.withTabBlockingEffect(save)
+        : save;
     });
   }
 

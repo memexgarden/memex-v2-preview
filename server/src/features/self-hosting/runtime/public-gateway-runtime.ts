@@ -178,12 +178,16 @@ export function createPublicGatewayRuntime(config: SelfHostedServerConfig) {
             origin: config.upstreams.modelOrigin,
             pathname,
             followRedirects: true,
-            responseHeaders: {
+            responseHeaders: (statusCode) => ({
               "access-control-allow-origin": "*",
               "access-control-expose-headers":
                 "Accept-Ranges, Content-Length, Content-Range, ETag, Last-Modified",
-              "cache-control": "public, max-age=31536000, immutable",
-            },
+              // A pinned file never changes, but a client must not keep a failure.
+              "cache-control":
+                (statusCode >= 200 && statusCode < 300) || statusCode === 304
+                  ? "public, max-age=31536000, immutable"
+                  : "no-store",
+            }),
           }
         : null;
     }

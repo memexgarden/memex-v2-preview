@@ -1,4 +1,7 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getErrorMessage } from "../../core/utils/error-message";
 import {
   nowIso,
@@ -365,36 +368,49 @@ export async function recordSummaryAiConnectionUnavailable(params: {
   }
 }
 
-export async function markContentProcessingStageFailed(params: {
+type StageFailure = {
   deps: ContentProcessingStorageDeps;
   requestId?: string;
   stage: ContentProcessingStage;
   error: unknown;
   resultPatch?: Record<string, unknown>;
-}): Promise<void> {
-  if (!params.requestId) {
-    return;
-  }
+};
 
-  const message = await getErrorMessage(params.error);
-  const columns = STAGE_COLUMNS[params.stage];
-  const patch: Record<string, unknown> = {
-    current_stage: params.stage,
-    overall_status: "failed",
-    [columns.status]: "failed",
-    [columns.error]: message,
-    [columns.finishedAt]: nowIso(),
-    last_error_stage: params.stage,
-    last_error_message: message,
-  };
-
-  await params.deps.storage.contentProcessing.updateLockedRequest({
-    requestId: params.requestId,
-    patch: patch as ContentProcessingRequestUpdate,
-    resultPatch: toCommonJson(
-      withFailureErrorCode(params.resultPatch, params.error),
-    ),
+function recordStageFailure(
+  params: StageFailure,
+): Effect.Effect<void, unknown> {
+  const { deps, requestId, stage, error, resultPatch } = params;
+  if (!requestId) return Effect.void;
+  return Effect.gen(function* () {
+    const message = yield* attempt(() => getErrorMessage(error));
+    const columns = STAGE_COLUMNS[stage];
+    const patch: Record<string, unknown> = {
+      current_stage: stage,
+      overall_status: "failed",
+      [columns.status]: "failed",
+      [columns.error]: message,
+      [columns.finishedAt]: nowIso(),
+      last_error_stage: stage,
+      last_error_message: message,
+    };
+    yield* attemptWrite(() =>
+      deps.storage.contentProcessing.updateLockedRequest({
+        requestId,
+        patch: patch as ContentProcessingRequestUpdate,
+        resultPatch: toCommonJson(withFailureErrorCode(resultPatch, error)),
+        // Auto-tagging runs beside the other stages. Its failure must not
+        // replace the one that already ended the save.
+        keepFailedStatus: stage === "auto_tagging",
+      }),
+    );
   });
+}
+
+/** The Promise form for the workflow contract. */
+export function markContentProcessingStageFailed(
+  params: StageFailure,
+): Promise<void> {
+  return runBoundaryEffect(recordStageFailure(params));
 }
 
 export async function markContentProcessingStageFailedAndContinue(params: {
@@ -428,27 +444,49 @@ export async function markContentProcessingStageFailedAndContinue(params: {
   });
 }
 
-export async function failCurrentContentProcessingStage(params: {
-  deps: ContentProcessingStorageDeps;
-  requestId?: string;
-  error: unknown;
-}): Promise<void> {
-  if (!params.requestId) {
-    return;
+/**
+ * Auto-tagging records its own failures and becomes the current stage with
+ * them. Another error then belongs to the stage that still runs.
+ */
+function findStageOfError(
+  request: ContentProcessingRequestRow | null,
+  message: string,
+): ContentProcessingStage {
+  if (!isProcessingStage(request?.current_stage)) return "fetch";
+  if (
+    request.current_stage !== "auto_tagging" ||
+    request.auto_tagging_error === message
+  ) {
+    return request.current_stage;
   }
+  const running = (["fetch", "enrichment", "indexing"] as const).find(
+    (stage) => request[STAGE_COLUMNS[stage].status] === "running",
+  );
+  return running ?? request.current_stage;
+}
 
-  const request = await loadContentProcessingRequest({
-    deps: params.deps,
-    requestId: params.requestId,
-  });
-  const stage = isProcessingStage(request?.current_stage)
-    ? request.current_stage
-    : "fetch";
+type CurrentStageFailure = Pick<StageFailure, "deps" | "requestId" | "error">;
 
-  await markContentProcessingStageFailed({
-    deps: params.deps,
-    requestId: params.requestId,
-    stage,
-    error: params.error,
+function recordCurrentStageFailure(
+  params: CurrentStageFailure,
+): Effect.Effect<void, unknown> {
+  const { deps, requestId, error } = params;
+  if (!requestId) return Effect.void;
+  return Effect.gen(function* () {
+    const request = yield* attempt(() =>
+      loadContentProcessingRequest({ deps, requestId }),
+    );
+    const message = yield* attempt(() => getErrorMessage(error));
+    yield* recordStageFailure({
+      ...params,
+      stage: findStageOfError(request, message),
+    });
   });
+}
+
+/** The Promise form for the workflow contract. */
+export function failCurrentContentProcessingStage(
+  params: CurrentStageFailure,
+): Promise<void> {
+  return runBoundaryEffect(recordCurrentStageFailure(params));
 }

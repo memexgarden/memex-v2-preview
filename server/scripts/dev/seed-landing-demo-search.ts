@@ -1,6 +1,7 @@
 import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import { localDevelopmentEnvironment } from "../../launcher/config.mjs";
 import { buildCanonicalChunkSpecsForIndexing } from "../../src/features/search/indexing/shared/canonical-chunks";
+import { runBoundaryEffect } from "../../src/features/core/utils/boundary-effect";
 import { persistSelectorChunks } from "../../src/features/search/indexing/shared/selector-chunks";
 import type { FunctionHandlerDeps } from "../../src/features/core/handlers/types";
 import { setupDatabaseDeps } from "../../src/features/core/live/setup-deps";
@@ -63,15 +64,17 @@ async function main() {
       });
       if (!selectorChunks.length) continue;
       // Preserve the seeded reader anchors and enqueue no AI jobs.
-      await persistSelectorChunks({
-        deps,
-        userId,
-        parentContentEntityId: id,
-        parentLibraryId: libraryId,
-        parentContentType: type,
-        skipStaleCleanup: true,
-        selectorChunks,
-      });
+      await runBoundaryEffect(
+        persistSelectorChunks({
+          deps,
+          userId,
+          parentContentEntityId: id,
+          parentLibraryId: libraryId,
+          parentContentType: type,
+          skipStaleCleanup: true,
+          selectorChunks,
+        }),
+      );
       chunks = await storage.search.getSearchChunks({
         contentEntityId: id,
       });

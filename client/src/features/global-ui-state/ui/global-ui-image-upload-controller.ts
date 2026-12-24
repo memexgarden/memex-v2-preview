@@ -21,7 +21,7 @@ type GlobalUIImageUploadControllerDeps = Pick<
   | "getState"
   | "reportContentProcessingError"
   | "setSharedState"
-  | "withTabBlocking"
+  | "withTabBlockingEffect"
 >;
 
 interface UploadImageParams {
@@ -55,14 +55,14 @@ export class GlobalUIImageUploadController {
     return this.deps.getSignal();
   }
 
-  uploadImage = async (params: UploadImageParams): Promise<void> => {
-    if (!this.deps.ensureValidContext()) {
-      return;
-    }
-    return this.deps.withTabBlocking(() =>
-      runBoundaryEffect(this.uploadCachedImage(params)),
+  uploadImage = (params: UploadImageParams): Promise<void> =>
+    runBoundaryEffect(
+      Effect.suspend(() =>
+        this.deps.ensureValidContext()
+          ? this.deps.withTabBlockingEffect(this.uploadCachedImage(params))
+          : Effect.void,
+      ),
     );
-  };
 
   private uploadCachedImage(
     params: UploadImageParams,

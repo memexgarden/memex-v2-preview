@@ -181,7 +181,6 @@ function setupTest() {
     },
     batchLimits: {},
     createEvaluator: () => ({
-      hasApiKey: () => true,
       evaluate: async (options) => {
         const { cases } = JSON.parse(String(options.state)) as {
           cases: EvaluatorCase[];

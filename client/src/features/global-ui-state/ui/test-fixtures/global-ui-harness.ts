@@ -73,6 +73,8 @@ type GlobalUIHarnessOptions = {
   pageHelperMode?: boolean;
   /** Runs the global state load when the Logic initializes. */
   runInitialLoad?: boolean;
+  /** Closes the demo library when the Logic cleans up. */
+  disposeDemoContext?: () => Promise<void>;
 };
 
 export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
@@ -143,6 +145,7 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
     rpcTransport: logicRpcTransport,
     createPluginFactories: createGlobalUIPluginFactories,
     ...(options?.pageHelperMode ? { pageHelperMode: true } : {}),
+    disposeDemoContext: options?.disposeDemoContext,
     initialInputs: {
       closeTab: () => {},
       disableSystemThemeDetection: true,
@@ -239,6 +242,7 @@ export async function setupLoadedGlobalUILogicTest(options?: {
   remote?: GlobalUIHarnessRemote;
   user?: UserDoc;
   initialInputs?: GlobalUIHarnessOptions["initialInputs"];
+  disposeDemoContext?: GlobalUIHarnessOptions["disposeDemoContext"];
 }) {
   const user = options?.user ?? buildTestUser();
   const emitters: BackgroundEmitters = {
@@ -284,6 +288,7 @@ export async function setupLoadedGlobalUILogicTest(options?: {
     remote,
     remoteEvents: { ...otherEmitters, ...emitters },
     initialInputs: options?.initialInputs,
+    disposeDemoContext: options?.disposeDemoContext,
   });
   await harness.globalLogic.refreshGlobalState();
   const events: Array<{ type: string } & Record<string, unknown>> = [];
