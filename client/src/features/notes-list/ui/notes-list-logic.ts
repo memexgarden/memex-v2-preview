@@ -9,6 +9,7 @@ import type {
   TagEntity,
 } from "@app/common/features/page-interactions/types";
 import type { SharedNoteSourceListItem } from "@app/common/features/sharing/types";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { buildSharedNotesReferenceKey } from "@/features/sharing/types";
 import type { AnnotationExportFormat } from "@/features/core/utils/annotation-export";
 import type {
@@ -43,12 +44,13 @@ import {
 import {
   loadNotesListAuthorProfiles,
   loadNotesListNotes,
-  runNotesRead,
+  restoreUnsavedNotes,
   refreshNotesListSharedSources,
   beginNotesListSourceSelection,
   selectNotesListSharedSource,
 } from "./notes-list-source-loads";
 import {
+  deleteNotesListNote,
   retryNotesListUnsavedNotes,
   saveNotesListNote,
 } from "./notes-list-note-save";
@@ -211,66 +213,66 @@ export class NotesListLogic extends Logic<
     await this.reloadNotesForCurrentProps();
   }
 
-  private async reloadNotesForCurrentProps(accessChanged = false) {
-    const signal = this.requests.reload.start();
-    this.requests.notes.cancel();
-    this.requests.sharedSources.cancel();
-    this.requests.selectedSource.cancel();
-    if (accessChanged) {
-      this.sharedSourceSelection.initializedPublicToken = null;
-      this.setState({
-        sharedNoteSources: [],
-        sharedNoteSourcesByContentEntityId: {},
-        sharedNoteSourcesContentEntityId: null,
-      });
-    }
-    const selectedSource = getSourceSelectionFromContext(
-      this.currentInputs.sourceContext,
-    );
-    const canRestoreFromCache =
-      !accessChanged && this.canRestoreCurrentContentFromCache(selectedSource);
+  private reloadNotesForCurrentProps(accessChanged = false): Promise<void> {
+    return Effect.runPromise(this.restoreAndLoadNotes(accessChanged));
+  }
 
-    this.syncContentScopedStateFromDeps({
-      selectedSource,
-      preserveLoadState: canRestoreFromCache,
-    });
-    this.setState({
-      loadedAccess: canRestoreFromCache
-        ? notesAccess(this.currentInputs)
-        : !accessChanged &&
-            this.state.loadedAccess?.contentEntityId ===
-              this.currentInputs.contentEntityId
-          ? this.state.loadedAccess
-          : null,
-      restoreUnsavedNotesState: "running",
-      restoreUnsavedNotesError: null,
-      notesLoadState: "pristine",
-      notesLoadError: null,
-    });
-    await runNotesRead({
-      core: this.operations,
-      signal,
-      name: "Error restoring unsaved notes",
-      read: () =>
-        this.deps.globalLogic.loadUnsavedAnnotationSavesFromLocalStorage(),
-      success: () => this.setState({ restoreUnsavedNotesState: "success" }),
-      failure: (message) =>
+  /** Restores the unsaved notes first, then reads the notes or their sources. */
+  private restoreAndLoadNotes(
+    accessChanged: boolean,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const signal = this.requests.reload.start();
+      this.requests.notes.cancel();
+      this.requests.sharedSources.cancel();
+      this.requests.selectedSource.cancel();
+      if (accessChanged) {
+        this.sharedSourceSelection.initializedPublicToken = null;
         this.setState({
-          restoreUnsavedNotesState: "error",
-          restoreUnsavedNotesError: message,
-        }),
+          sharedNoteSources: [],
+          sharedNoteSourcesByContentEntityId: {},
+          sharedNoteSourcesContentEntityId: null,
+        });
+      }
+      const selectedSource = getSourceSelectionFromContext(
+        this.currentInputs.sourceContext,
+      );
+      const canRestoreFromCache =
+        !accessChanged &&
+        this.canRestoreCurrentContentFromCache(selectedSource);
+
+      this.syncContentScopedStateFromDeps({
+        selectedSource,
+        preserveLoadState: canRestoreFromCache,
+      });
+      this.setState({
+        loadedAccess: canRestoreFromCache
+          ? notesAccess(this.currentInputs)
+          : !accessChanged &&
+              this.state.loadedAccess?.contentEntityId ===
+                this.currentInputs.contentEntityId
+            ? this.state.loadedAccess
+            : null,
+        restoreUnsavedNotesState: "running",
+        restoreUnsavedNotesError: null,
+        notesLoadState: "pristine",
+        notesLoadError: null,
+      });
+      yield* restoreUnsavedNotes(this.operations, signal);
+      if (
+        signal.aborted ||
+        this.state.selectedSource !== selectedSource ||
+        this.state.restoreUnsavedNotesState !== "success"
+      )
+        return;
+      if (canRestoreFromCache) {
+        yield* cacheRead(() =>
+          this.refreshSharedNoteSourcesForCurrentContent(),
+        );
+        return;
+      }
+      yield* cacheRead(() => this.loadNotes({ force: true }));
     });
-    if (
-      signal.aborted ||
-      this.state.selectedSource !== selectedSource ||
-      this.state.restoreUnsavedNotesState !== "success"
-    )
-      return;
-    if (canRestoreFromCache) {
-      await this.refreshSharedNoteSourcesForCurrentContent();
-      return;
-    }
-    await this.loadNotes({ force: true });
   }
 
   private syncContentScopedStateFromDeps = (params?: {
@@ -526,19 +528,14 @@ export class NotesListLogic extends Logic<
     }
   };
 
-  deleteNote = async (id: string) => {
-    if (
-      !(await this.plugins.confirmation.request({
-        title: "Delete note",
-        description: "Are you sure you want to delete this note?",
-        confirmLabel: "Delete",
-      }))
-    ) {
-      return;
-    }
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the confirmed note deletion finishes also after the notes list closes.
-    await this.deps.globalLogic.deleteAnnotation(id);
-  };
+  deleteNote = (id: string): Promise<void> =>
+    Effect.runPromise(
+      deleteNotesListNote({
+        globalLogic: this.deps.globalLogic,
+        confirmation: this.plugins.confirmation,
+        id,
+      }),
+    );
 
   setEditMode = (id: string, mode: "edit" | "view") => {
     this.setState({ editModes: { ...this.state.editModes, [id]: mode } });

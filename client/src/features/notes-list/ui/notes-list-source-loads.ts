@@ -181,7 +181,7 @@ function applySharedNoteSourcesFromReferences(
   });
 }
 
-export function runNotesRead<A>({
+function runNotesRead<A>({
   core,
   signal,
   name,
@@ -225,6 +225,30 @@ export function runNotesRead<A>({
     failure(message, error);
   });
 }
+
+/** Shows the notes that wait in this browser for a new save. */
+export const restoreUnsavedNotes = (
+  core: Pick<
+    NotesListOperationCore,
+    "deps" | "getPublicTokenForNotesLoad" | "setState"
+  >,
+  signal: AbortSignal,
+): Effect.Effect<void, unknown> =>
+  cacheRead(() =>
+    runNotesRead({
+      core,
+      signal,
+      name: "Error restoring unsaved notes",
+      read: () =>
+        core.deps.globalLogic.loadUnsavedAnnotationSavesFromLocalStorage(),
+      success: () => core.setState({ restoreUnsavedNotesState: "success" }),
+      failure: (message) =>
+        core.setState({
+          restoreUnsavedNotesState: "error",
+          restoreUnsavedNotesError: message,
+        }),
+    }),
+  );
 
 export function loadNotesListNotes(
   core: Pick<NotesListOperationCore, LoadMember>,
