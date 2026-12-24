@@ -1,20 +1,12 @@
 /**
  * Claims of an X bot account that stop at one of their writes or overlap, on
- * the isolated backend. Only the X identity of the sign-in is a test double.
+ * the isolated backend. Error reports and the Auth client are test doubles. The
+ * client adds the X identity of the sign-in and calls the real Memex Auth.
  */
 import { Effect } from "effect";
 import { createClient } from "@supabase/supabase-js";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
-import { AuthAdminService } from "../../auth/services/auth-admin-service";
 import type { BackendDatabase } from "../../core/database/database";
 import { createBackendStorage } from "../../core/live/backend-storage";
 import { openObjectStorage } from "../../core/live/object-storage";
@@ -28,6 +20,7 @@ import { createTestBackendWorkflows } from "../../core/tests/test-workflows";
 import { QdrantChunkIndexingLogicPlugin } from "../../search/logic/qdrant-chunk-indexing-logic-plugin";
 import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
 import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
+import { TestXSignInAuthService } from "../services/test-x-sign-in-auth-service";
 
 type Phase = "sent" | "answered";
 type Write = { method: string; path: string };
@@ -39,8 +32,6 @@ const placeholderIds: string[] = [];
 
 beforeAll(async () => {
   backend = await createTestBackend();
-  vi.stubEnv("MEMEX_AUTH_KEY", backend.stack.serviceRoleKey);
-  vi.stubEnv("MEMEX_ANON_KEY", backend.stack.publishableKey);
 });
 
 afterEach(async () => {
@@ -50,41 +41,7 @@ afterEach(async () => {
   );
 });
 
-afterAll(async () => {
-  await backend.close();
-  vi.unstubAllEnvs();
-});
-
-/** Memex Auth, for an account that signed in with X. */
-class XSignInAuth extends AuthAdminService {
-  constructor(
-    private readonly xAccount: XAccount,
-    fetchFromStack: typeof fetch,
-  ) {
-    super({ fetch: fetchFromStack });
-  }
-
-  override async getUserById(userId: string) {
-    const result = await super.getUserById(userId);
-    if (!result.user) return result;
-    const { id, handle } = this.xAccount;
-    return {
-      user: {
-        ...result.user,
-        identities: [
-          {
-            id,
-            identity_id: id,
-            user_id: userId,
-            provider: "x",
-            identity_data: { username: handle },
-          },
-        ],
-      },
-      error: null,
-    };
-  }
-}
+afterAll(() => backend.close());
 
 function isWrite({ method, path }: Write): boolean {
   if (method === "GET" || method === "HEAD") return false;
@@ -137,13 +94,15 @@ function createWorkflow(
           fetch: observedFetch,
         }),
   });
-  const authAdmin = new XSignInAuth(xAccount, (input, init) =>
-    observedFetch(
-      new URL(new URL(String(input)).pathname, stack.baseUrl),
-      init,
-    ),
-  );
-  const services = { ...createTestBackendServices({ db }), authAdmin };
+  const services = createTestBackendServices({ db });
+  services.authAdmin = new TestXSignInAuthService({
+    stack,
+    xAccount,
+    fetch: observedFetch,
+  });
+  const reports: unknown[] = [];
+  services.backendSentry.captureException = (_error, options) =>
+    reports.push(options);
   const { twitterBotWorkflow } = createTestBackendWorkflows({
     db,
     storage,
@@ -152,7 +111,7 @@ function createWorkflow(
   });
   return {
     storage,
-    backendSentry: services.backendSentry,
+    reports,
     getOrCreateUser: twitterBotWorkflow.getOrCreateUser,
     claim: (userId: string) =>
       Effect.runPromise(
@@ -294,7 +253,13 @@ async function createClaim() {
 }
 
 /** What the claiming account has, and what is left of the X bot account. */
-async function readAccount(user: TestUser, placeholderId: string) {
+async function readAccount({
+  user,
+  placeholderId,
+}: {
+  user: TestUser;
+  placeholderId: string;
+}) {
   const { rows } = await backend.db.query<{ state: Record<string, unknown> }>(
     `select jsonb_build_object(
        'library', (select coalesce(jsonb_agg(content_id::text), '[]')
@@ -399,9 +364,7 @@ describe("claim of an X bot account", () => {
       twitterHandle: claim.xAccount.handle,
       placeholderUserId: claim.placeholderId,
     });
-    expect(await readAccount(claim.user, claim.placeholderId)).toEqual(
-      claim.complete,
-    );
+    expect(await readAccount(claim)).toEqual(claim.complete);
     expect(await readSearchUsers(claim.starterId)).toEqual([[claim.user.id]]);
   });
 
@@ -420,9 +383,7 @@ describe("claim of an X bot account", () => {
 
     await createWorkflow(claim.xAccount).claim(claim.user.id);
 
-    expect(await readAccount(claim.user, claim.placeholderId)).toEqual(
-      claim.complete,
-    );
+    expect(await readAccount(claim)).toEqual(claim.complete);
   });
 
   it("completes on a retry after a stop at each write", async () => {
@@ -445,10 +406,9 @@ describe("claim of an X bot account", () => {
 
       await createWorkflow(claim.xAccount).claim(claim.user.id);
 
-      expect(
-        await readAccount(claim.user, claim.placeholderId),
-        `after a stop at: ${stoppedAt}`,
-      ).toEqual(claim.complete);
+      expect(await readAccount(claim), `after a stop at: ${stoppedAt}`).toEqual(
+        claim.complete,
+      );
       expect(
         (await readSearchUsers(claim.starterId)).flat(),
         `search after a stop at: ${stoppedAt}`,
@@ -475,10 +435,9 @@ describe("claim of an X bot account", () => {
       );
 
       expect(outcome, `overlap at: ${overlapAt}`).toBe("done");
-      expect(
-        await readAccount(claim.user, claim.placeholderId),
-        `overlap at: ${overlapAt}`,
-      ).toEqual(claim.complete);
+      expect(await readAccount(claim), `overlap at: ${overlapAt}`).toEqual(
+        claim.complete,
+      );
       expect(
         await readSearchUsers(claim.starterId),
         `search after an overlap at: ${overlapAt}`,
@@ -502,20 +461,15 @@ describe("claim of an X bot account", () => {
           path.endsWith(`/admin/users/${claim.placeholderId}`);
       },
     });
-    const report = vi.spyOn(workflow.backendSentry, "captureException");
-
     const result = await workflow.claim(claim.user.id);
 
     expect(result.claimed).toBe(true);
-    expect(report).toHaveBeenCalledExactlyOnceWith(
-      expect.anything(),
+    expect(workflow.reports).toEqual([
       expect.objectContaining({
         context: "claim-twitter-bot-account:qdrant-sync",
       }),
-    );
-    expect(await readAccount(claim.user, claim.placeholderId)).toEqual(
-      claim.complete,
-    );
+    ]);
+    expect(await readAccount(claim)).toEqual(claim.complete);
     expect((await readSearchUsers(claim.starterId)).flat()).toContain(
       claim.user.id,
     );
@@ -543,7 +497,7 @@ describe("claim of an X bot account", () => {
 
     await createWorkflow(claim.xAccount).claim(claim.user.id);
 
-    expect(await readAccount(claim.user, claim.placeholderId)).toEqual({
+    expect(await readAccount(claim)).toEqual({
       ...claim.complete,
       library: [...claim.complete.library, late!.contentId].sort(),
       mentions: [
@@ -570,7 +524,7 @@ describe("claim of an X bot account", () => {
       claim.user.id,
     );
 
-    const account = await readAccount(claim.user, claim.placeholderId);
+    const account = await readAccount(claim);
     expect(account.library).toHaveLength(claim.complete.library.length + 1000);
     expect({ ...account, library: claim.complete.library }).toEqual(
       claim.complete,
