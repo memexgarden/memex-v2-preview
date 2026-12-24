@@ -1,5 +1,5 @@
 import { Effect, Result, Schedule } from "effect";
-import { attempt, databaseStep } from "../../core/utils/attempt";
+import { databaseStep } from "../../core/utils/attempt";
 import type { PdfIngestionJobRow } from "../types";
 import { getErrorMessage } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
@@ -41,9 +41,9 @@ export function completePdfIngestionJob(
   const index = indexedAt
     ? Effect.void
     : Effect.interruptible(
-        attempt((signal) =>
-          deps.pdfIngestion.dispatchIndexContent(contentEntityId, { signal }),
-        ).pipe(Effect.retry(DISPATCH_RETRY)),
+        deps.pdfIngestion
+          .dispatchIndexContent(contentEntityId)
+          .pipe(Effect.retry(DISPATCH_RETRY)),
       ).pipe(
         Effect.andThen(
           databaseStep(() =>
@@ -57,30 +57,27 @@ export function completePdfIngestionJob(
         Effect.uninterruptible,
       );
   const autoTag = (request: { id: string; userId: string }) =>
-    attempt((signal) =>
-      deps.pdfIngestion.dispatchAutoTagContent(
-        {
-          contentEntityId,
-          userId: request.userId,
-          processingRequestId: request.id,
-        },
-        { signal },
-      ),
-    ).pipe(
-      Effect.retry(DISPATCH_RETRY),
-      Effect.catch((error) => {
-        deps.logger.error("[pdf-ingestion-runner] Auto-tagging failed", {
-          contentEntityId,
-          processingRequestId: request.id,
-          error,
-        });
-        return databaseStep(() =>
-          deps.saveContentEntityDeps.contentProcessingTriggerWorkflow.recordFailure(
-            { requestId: request.id, stage: "auto_tagging", error },
-          ),
-        );
-      }),
-    );
+    deps.pdfIngestion
+      .dispatchAutoTagContent({
+        contentEntityId,
+        userId: request.userId,
+        processingRequestId: request.id,
+      })
+      .pipe(
+        Effect.retry(DISPATCH_RETRY),
+        Effect.catch((error) => {
+          deps.logger.error("[pdf-ingestion-runner] Auto-tagging failed", {
+            contentEntityId,
+            processingRequestId: request.id,
+            error,
+          });
+          return databaseStep(() =>
+            deps.saveContentEntityDeps.contentProcessingTriggerWorkflow.recordFailure(
+              { requestId: request.id, stage: "auto_tagging", error },
+            ),
+          );
+        }),
+      );
 
   return Effect.gen(function* () {
     const requests = yield* listProcessingRequests(deps, job);

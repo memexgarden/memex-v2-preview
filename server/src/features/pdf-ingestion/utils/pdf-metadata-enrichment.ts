@@ -5,6 +5,7 @@ import {
   loadContentEntityMetadata,
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
+import type { PdfMetadata } from "../types";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { emptyPdfLlmUsage } from "./pdf-llm-usage";
 import {
@@ -29,31 +30,19 @@ type PdfMetadataEnrichmentDeps = Pick<
   "storage" | "logger" | "openRouter" | "openRouterHeaders"
 >;
 
-/** Builds the request for the model, or says why none is needed. */
-async function prepareMetadataRequest(
-  deps: PdfMetadataEnrichmentDeps,
-  {
-    contentEntityId,
-    totalPages = PDF_METADATA_EXTRACTION_PAGE_LIMIT,
-  }: { contentEntityId: string; totalPages?: number },
-) {
-  const existingMetadata = await loadContentEntityMetadata(deps, {
-    contentEntityId,
-  });
-  if (hasCompletedPdfMetadataExtraction(existingMetadata)) {
-    return { skippedReason: "already-extracted" };
-  }
-
-  const requiredPageCount = getPdfMetadataRequiredPageCount(totalPages);
-  if (requiredPageCount === 0) {
-    return { skippedReason: "no-pages" };
-  }
-
-  const pageRows = await deps.storage.listDocumentPagesForMetadata(
-    contentEntityId,
-    requiredPageCount,
-  );
-
+function buildMetadataRequest({
+  existingMetadata,
+  pageRows,
+  requiredPageCount,
+}: {
+  existingMetadata: PdfMetadata;
+  pageRows: Awaited<
+    ReturnType<
+      PdfMetadataEnrichmentDeps["storage"]["listDocumentPagesForMetadata"]
+    >
+  >;
+  requiredPageCount: number;
+}) {
   const pageTexts = (pageRows ?? [])
     .map((page) => ({
       pageNumber: page.page_number,
@@ -135,10 +124,41 @@ async function prepareMetadataRequest(
   };
 }
 
+/** Builds the request for the model, or says why none is needed. */
+function prepareMetadataRequest(
+  deps: PdfMetadataEnrichmentDeps,
+  {
+    contentEntityId,
+    totalPages = PDF_METADATA_EXTRACTION_PAGE_LIMIT,
+  }: { contentEntityId: string; totalPages?: number },
+) {
+  return Effect.gen(function* () {
+    const existingMetadata = yield* databaseStep(() =>
+      loadContentEntityMetadata(deps, { contentEntityId }),
+    );
+    if (hasCompletedPdfMetadataExtraction(existingMetadata)) {
+      return { skippedReason: "already-extracted" };
+    }
+    const requiredPageCount = getPdfMetadataRequiredPageCount(totalPages);
+    if (requiredPageCount === 0) {
+      return { skippedReason: "no-pages" };
+    }
+    const pageRows = yield* databaseStep(() =>
+      deps.storage.listDocumentPagesForMetadata(
+        contentEntityId,
+        requiredPageCount,
+      ),
+    );
+    return yield* attemptSync(() =>
+      buildMetadataRequest({ existingMetadata, pageRows, requiredPageCount }),
+    );
+  });
+}
+
 function buildMetadataPatch(
   answer: string,
   file: Exclude<
-    Awaited<ReturnType<typeof prepareMetadataRequest>>,
+    ReturnType<typeof buildMetadataRequest>,
     { skippedReason: string }
   >,
 ) {
@@ -193,9 +213,7 @@ export function enrichPdfMetadataFromFirstPages(
 ) {
   const { contentEntityId, model } = input;
   return Effect.gen(function* () {
-    const request = yield* databaseStep(() =>
-      prepareMetadataRequest(deps, input),
-    );
+    const request = yield* prepareMetadataRequest(deps, input);
     if ("skippedReason" in request) {
       return {
         usage: emptyPdfLlmUsage(),

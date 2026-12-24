@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt, databaseStep } from "../../core/utils/attempt";
+import { databaseStep } from "../../core/utils/attempt";
 import type { PdfIngestionStageResult } from "../types";
 import { patchContentEntityMetadata } from "./pdf-content-entity-operations";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
@@ -89,9 +89,7 @@ export function recordPdfIngestionProgress(
       // indexing after the last page repeats this one, so it may fail, and it
       // ends with the job.
       if (completedPages >= PDF_METADATA_EXTRACTION_PAGE_LIMIT) {
-        yield* attempt((signal) =>
-          deps.pdfIngestion.dispatchIndexContent(contentEntityId, { signal }),
-        ).pipe(
+        yield* deps.pdfIngestion.dispatchIndexContent(contentEntityId).pipe(
           Effect.catch((error) =>
             Effect.sync(() =>
               deps.logger.error(

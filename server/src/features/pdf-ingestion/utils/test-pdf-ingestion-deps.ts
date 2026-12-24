@@ -214,14 +214,20 @@ export function createTestPdfIngestionDeps({
       } as PdfIngestionLogicDeps["services"]["openRouter"],
       pdfDocumentRenderer: renderer.service,
       pdfIngestion: {
-        dispatchIndexContent: async (contentEntityId) => {
-          indexDispatches.push(contentEntityId);
-          if (dispatchFailure.index) throw dispatchFailure.index;
-        },
-        dispatchAutoTagContent: async (input) => {
-          autoTagDispatches.push(input);
-          if (dispatchFailure.autoTag) throw dispatchFailure.autoTag;
-        },
+        dispatchIndexContent: (contentEntityId) =>
+          Effect.suspend(() => {
+            indexDispatches.push(contentEntityId);
+            return dispatchFailure.index
+              ? Effect.fail(dispatchFailure.index)
+              : Effect.void;
+          }),
+        dispatchAutoTagContent: (input) =>
+          Effect.suspend(() => {
+            autoTagDispatches.push(input);
+            return dispatchFailure.autoTag
+              ? Effect.fail(dispatchFailure.autoTag)
+              : Effect.void;
+          }),
       },
       workOwnership: {
         hold: (key, work) => {

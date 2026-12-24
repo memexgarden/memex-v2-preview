@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt, databaseStep } from "../../core/utils/attempt";
+import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
 import type { PdfLlmUsage } from "../types";
 import { saveRenderedPdfCoverImageBestEffort } from "./pdf-cover-saving";
 import type { OpenRouterMessage } from "~/features/open-router/types";
@@ -23,13 +23,25 @@ type PdfPageTranscriptionDeps = Pick<
   | "saveContentEntityFn"
 >;
 
-/** Renders a page, stores its images and builds the request for the model. */
-async function preparePage(
+/** Runs a step and logs how long it took, however it ended. */
+function timed<A>(
+  work: Effect.Effect<A, unknown>,
+  log: (details: { durationMs: number }) => void,
+) {
+  return Effect.suspend(() => {
+    const startedAt = performance.now();
+    return Effect.ensuring(
+      work,
+      Effect.sync(() => log({ durationMs: performance.now() - startedAt })),
+    );
+  });
+}
+
+/** Renders a page and stores its images. A stop waits for a started store. */
+function extractPageFiles(
   deps: PdfPageTranscriptionDeps,
   {
     renderer,
-    model,
-    basePrompt,
     includeExtractedImages,
     contentEntityId,
     pageNumber,
@@ -37,67 +49,70 @@ async function preparePage(
     saveRenderedCoverImageBestEffort = (input) =>
       saveRenderedPdfCoverImageBestEffort(deps, input),
   }: PdfSinglePageOptions,
-): Promise<OpenRouterMessage[]> {
-  const extractionStartedAt = performance.now();
-  let pagePng;
-  const extractedRasters = [];
-  try {
-    const renderedPage = await renderer.renderPage(
-      pageNumber,
-      includeExtractedImages,
+) {
+  return Effect.gen(function* () {
+    const {
+      png: pagePng,
+      cover,
+      positionCandidates,
+    } = yield* attempt(() =>
+      renderer.renderPage(pageNumber, includeExtractedImages),
     );
-    pagePng = renderedPage.png;
-    if (pageNumber === 1 && renderedPage.cover) {
-      await saveRenderedCoverImageBestEffort({
-        contentEntityId,
-        renderedCover: renderedPage.cover,
-        jobId,
-      });
-    }
-
-    if (includeExtractedImages) {
-      const { positionCandidates } = renderedPage;
-      if (!positionCandidates) {
-        throw new Error("PDF renderer returned no image position candidates");
-      }
-      const images = await renderer.extractPageImages(pageNumber);
-
-      for (let imageIndex = 0; imageIndex < images.length; imageIndex += 1) {
-        const { image, imagePng } = images[imageIndex];
-        const oneBasedImageIndex = imageIndex + 1;
-        const position = buildPdfImagePositionMetadata({
-          positionCandidates,
-          image,
-          imageIndex: oneBasedImageIndex,
-        });
-
-        extractedRasters.push(
-          await saveExtractedPdfImageSelector(deps, {
-            pdfContentEntityId: contentEntityId,
-            pageNumber,
-            imageIndex: oneBasedImageIndex,
-            image,
-            imagePng,
-            position,
+    if (pageNumber === 1 && cover) {
+      yield* Effect.uninterruptible(
+        attempt(() =>
+          saveRenderedCoverImageBestEffort({
+            contentEntityId,
+            renderedCover: cover,
+            jobId,
           }),
-        );
-      }
+        ),
+      );
     }
-  } finally {
-    deps.logger.info(
-      "[pdf-ingestion-runner] PDF page file extraction and saving completed",
-      {
-        contentEntityId,
-        pageNumber,
-        durationMs: performance.now() - extractionStartedAt,
-      },
-    );
-  }
+    if (!includeExtractedImages) return { pagePng, extractedImages: [] };
 
+    if (!positionCandidates) {
+      return yield* Effect.fail(
+        new Error("PDF renderer returned no image position candidates"),
+      );
+    }
+    const images = yield* attempt(() => renderer.extractPageImages(pageNumber));
+    const extractedImages = yield* Effect.forEach(
+      images,
+      ({ image, imagePng }, index) =>
+        Effect.uninterruptible(
+          attempt(async () => {
+            const imageIndex = index + 1;
+            return saveExtractedPdfImageSelector(deps, {
+              pdfContentEntityId: contentEntityId,
+              pageNumber,
+              imageIndex,
+              image,
+              imagePng,
+              position: buildPdfImagePositionMetadata({
+                positionCandidates,
+                image,
+                imageIndex,
+              }),
+            });
+          }),
+        ),
+    );
+    return { pagePng, extractedImages };
+  });
+}
+
+type PageFiles = Effect.Success<ReturnType<typeof extractPageFiles>>;
+
+function buildPageMessages(
+  deps: Pick<PdfPageTranscriptionDeps, "logger">,
+  { model, basePrompt, contentEntityId, pageNumber }: PdfSinglePageOptions,
+  { pagePng, extractedImages }: PageFiles,
+): OpenRouterMessage[] {
   const extractedImageBlock =
-    extractedRasters.length === 0
+    extractedImages.length === 0
       ? ""
-      : `\n\nExtracted image references for this page:\n${extractedRasters
+      : `\n\nExtracted image references for this page:\n${extractedImages
           .map(
             (image) => `- [ImageRef:${image.id}] storage=${image.storagePath}`,
           )
@@ -120,7 +135,7 @@ async function preparePage(
     },
   ];
 
-  for (const extractedImage of extractedRasters) {
+  for (const extractedImage of extractedImages) {
     messageContent.push({
       type: "text",
       text: `Extracted image ${extractedImage.id}`,
@@ -133,7 +148,7 @@ async function preparePage(
     });
   }
 
-  const extractedImageDataUrlChars = extractedRasters.reduce(
+  const extractedImageDataUrlChars = extractedImages.reduce(
     (sum, image) => sum + image.dataUrl.length,
     0,
   );
@@ -145,7 +160,7 @@ async function preparePage(
     promptChars: pagePrompt.length,
     pagePngBytes: pagePng.byteLength,
     pagePngBase64Chars: pagePngBase64.length,
-    extractedImageCount: extractedRasters.length,
+    extractedImageCount: extractedImages.length,
     extractedImageDataUrlChars,
   });
 
@@ -161,28 +176,19 @@ export function processSinglePdfPage(
   options: PdfSinglePageOptions,
 ): Effect.Effect<PdfLlmUsage, unknown> {
   const { contentEntityId, pageNumber } = options;
-  const timed = <A>(
-    work: Effect.Effect<A, unknown>,
-    log: (details: Record<string, unknown>) => void,
-  ) =>
-    Effect.suspend(() => {
-      const startedAt = performance.now();
-      return Effect.ensuring(
-        work,
-        Effect.sync(() =>
-          log({
-            contentEntityId,
-            pageNumber,
-            durationMs: performance.now() - startedAt,
-          }),
-        ),
-      );
-    });
-
+  const page = { contentEntityId, pageNumber };
   return timed(
     Effect.gen(function* () {
-      const messages = yield* Effect.interruptible(
-        attempt(() => preparePage(deps, options)),
+      const files = yield* Effect.interruptible(
+        timed(extractPageFiles(deps, options), (details) =>
+          deps.logger.info(
+            "[pdf-ingestion-runner] PDF page file extraction and saving completed",
+            { ...page, ...details },
+          ),
+        ),
+      );
+      const messages = yield* attemptSync(() =>
+        buildPageMessages(deps, options, files),
       );
       const response = yield* timed(
         openRouterChat(deps, {
@@ -195,7 +201,7 @@ export function processSinglePdfPage(
         (details) =>
           deps.logger.info(
             "[pdf-ingestion-runner] PDF page OCR analysis ended",
-            details,
+            { ...page, ...details },
           ),
       );
       yield* databaseStep(async () =>
@@ -208,9 +214,9 @@ export function processSinglePdfPage(
       return response.usage;
     }),
     (details) =>
-      deps.logger.info(
-        "[pdf-ingestion-runner] PDF page processing completed",
-        details,
-      ),
+      deps.logger.info("[pdf-ingestion-runner] PDF page processing completed", {
+        ...page,
+        ...details,
+      }),
   ).pipe(Effect.uninterruptible);
 }

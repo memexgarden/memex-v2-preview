@@ -263,16 +263,9 @@ export type PdfAutoTagDispatchInput = {
   processingRequestId?: string;
 };
 
-/** The signal of a job that no longer waits for the answer. */
-export type PdfDispatchOptions = { signal?: AbortSignal };
-
 export interface PdfIngestionServiceInterface {
-  dispatchIndexContent(
-    contentEntityId: string,
-    options?: PdfDispatchOptions,
-  ): Promise<void>;
+  dispatchIndexContent(contentEntityId: string): Effect.Effect<void, unknown>;
   dispatchAutoTagContent(
     input: PdfAutoTagDispatchInput,
-    options?: PdfDispatchOptions,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
 }

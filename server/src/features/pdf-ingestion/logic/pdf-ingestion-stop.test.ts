@@ -8,6 +8,7 @@ import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { attempt } from "../../core/utils/attempt";
 import { PdfDocumentRendererService } from "../services/pdf-document-renderer-service";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { PdfIngestionStorage } from "../storage/pdf-ingestion-storage";
@@ -240,15 +241,16 @@ it("ends an early index request with its job", async () => {
     await job.stopPoint.reach("last page");
     return waitForStop(request.signal);
   };
-  const signals: Array<AbortSignal | undefined> = [];
-  job.deps.services.pdfIngestion.dispatchIndexContent = (_id, options) => {
-    signals.push(options?.signal);
-    return waitForStop(options?.signal);
-  };
+  const signals: AbortSignal[] = [];
+  job.deps.services.pdfIngestion.dispatchIndexContent = () =>
+    attempt((signal) => {
+      signals.push(signal);
+      return waitForStop(signal);
+    });
 
   await job.runUntil((point) => point === "last page", 1);
 
-  expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+  expect(signals.map((signal) => signal.aborted)).toEqual([true]);
 }, 60_000);
 
 it("gives the opening back and releases the renderer when it stops", async () => {
@@ -316,12 +318,13 @@ it("does not index again when it stopped in the tagging", async () => {
   );
   const { pdfIngestion } = job.deps.services;
   const tag = pdfIngestion.dispatchAutoTagContent;
-  pdfIngestion.dispatchAutoTagContent = async (_input, options) => {
-    // The index request answers at once, and its result is stored first.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await job.stopPoint.reach("tag the PDF");
-    return waitForStop(options?.signal);
-  };
+  pdfIngestion.dispatchAutoTagContent = () =>
+    attempt(async (signal) => {
+      // The index request answers at once, and its result is stored first.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await job.stopPoint.reach("tag the PDF");
+      return waitForStop(signal);
+    });
 
   await job.runUntil((point) => point === "tag the PDF");
   expect(job.indexDispatches).toHaveLength(1);
