@@ -1,4 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { SaveChatThreadInput } from "@app/common/features/ai-chat/handlers/types";
 import {
   AI_CHAT_AUTO_MODEL_ID,
   type ChatMessageEntity,
@@ -11,9 +12,11 @@ import { createEditorVoiceInputs } from "@/features/app-runtime/ui/create-editor
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { buildReferenceRuntime } from "@/features/editor/utils/reference-utils";
 import {
+  createServerStorage,
   holdCloudCalls,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import type { RemoteClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { AIChatLogic } from "./ai-chat-logic";
 import {
   buildPersistedSteveJobsThread,
@@ -91,7 +94,8 @@ async function setupAccounts() {
   const app = await setupSharedReadApp();
   vi.stubGlobal("requestAnimationFrame", window.requestAnimationFrame);
   vi.stubGlobal("cancelAnimationFrame", window.cancelAnimationFrame);
-  const { sql, globalLogic, bgModules, modules, storage } = app;
+  const { sql, globalLogic, bgModules, modules, cloud } = app;
+  const { aiChat } = createServerStorage();
   const server = createProviderServer();
   const { auth } = app.services;
   const { getCurrentUser, getCurrentSession } = auth;
@@ -103,11 +107,24 @@ async function setupAccounts() {
     buildProviderRuntimeSettings(structuredClone(SETTINGS_CONFIG)),
   );
 
-  const saveThread = async (owner = app.first) => {
+  /** The server stores the chat for the account of the request. */
+  const storeChat = async ({ messages, ...state }: SaveChatThreadInput) => {
+    const { threadId } = state;
+    const userId = (await auth.getCurrentUser())!.uid;
+    await aiChat.persistThreadState({ userId, ...state });
+    await aiChat.persistThreadMessages({ userId, threadId, messages });
+    return { success: true };
+  };
+  cloud.setMockResponse("save-chat-thread", storeChat);
+
+  const saveThread = async (
+    owner = app.first,
+    remote: Pick<typeof bgModules, "aiChat"> = bgModules,
+  ) => {
     const id = crypto.randomUUID();
     const thread = buildPersistedSteveJobsThread();
     await app.switchTo(owner);
-    await bgModules.aiChat.saveThread(
+    await remote.aiChat.saveThread(
       {
         ...thread,
         id,
@@ -123,7 +140,7 @@ async function setupAccounts() {
   };
   /** The server stores a reply that cites content without a relationship. */
   const saveCitingReply = (threadId: string) =>
-    storage.aiChat.persistThreadMessages({
+    aiChat.persistThreadMessages({
       userId: app.first.user.id,
       threadId,
       messages: JSON.parse(
@@ -183,6 +200,7 @@ async function setupAccounts() {
   return {
     ...app,
     server,
+    storeChat,
     saveThread,
     saveCitingReply,
     signIn,
@@ -241,6 +259,41 @@ describe(
 
       expect(logic.state.threadId).toBeUndefined();
       expect(logic.state.threadLoadState).toBe("pristine");
+    });
+
+    it("finishes a chat save when the page that asked for it leaves", async () => {
+      const { openChat, cloud, bgModules, first, saveThread, storeChat } =
+        await setupAccounts();
+      const reached = Promise.withResolvers<void>();
+      const answer = Promise.withResolvers<void>();
+      const stored = Promise.withResolvers<string>();
+      cloud.setMockResponse(
+        "save-chat-thread",
+        async (input: SaveChatThreadInput) => {
+          reached.resolve();
+          await answer.promise;
+          const saved = await storeChat(input);
+          stored.resolve(input.threadId);
+          return saved;
+        },
+      );
+      const page = new AbortController();
+      const remote = bgModules as RemoteClient<typeof bgModules>;
+      const saving = Promise.allSettled([
+        saveThread(first, remote({ signal: page.signal })),
+      ]);
+      await reached.promise;
+      page.abort();
+      answer.resolve();
+      const threadId = await stored.promise;
+      await saving;
+
+      const logic = await openChat();
+      await logic.loadThread(threadId);
+      expect(logic.state).toMatchObject({
+        threadId,
+        threadLoadState: "success",
+      });
     });
 
     it("shows no links that arrive after the thread changed or the menu closed", async () => {
@@ -422,6 +475,21 @@ describe(
 
       expect(request.signal.aborted).toBe(true);
       expect(logic.state.availableModels).toEqual([]);
+      expect(logic.state.availableModelsLoadState).toBe("pristine");
+    });
+
+    it("reads no catalog after a refresh that the account before it started", async () => {
+      const app = await setupAccounts();
+      const refresh = holdCloudCalls(app.cloud, "refresh-openrouter-models");
+      const logic = await app.openChat();
+      await logic.modelSelection.refreshSelectedModelMetadata("openrouter");
+      const request = await refresh.next();
+      await app.signOut();
+      app.paths.length = 0;
+      request.reply.resolve({ refreshed: true });
+      await settled();
+
+      expect(app.paths).not.toContain(CATALOG_READ);
       expect(logic.state.availableModelsLoadState).toBe("pristine");
     });
 
