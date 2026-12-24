@@ -2,7 +2,8 @@ import { Effect } from "effect";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { readDatabaseRow } from "@app/common/features/core/storage/database-row-read";
-import { updateContentEntityMetadataRecord } from "./content-entity-write-storage";
+import { getNowIso } from "@app/common/features/core/database/database-helpers";
+import { toCommonJson } from "@app/common/features/core/utils/content/content-entity-row-normalization";
 import {
   resolveContentEntityIdForUser,
   findLibraryEntryId,
@@ -45,15 +46,16 @@ export function updateAnnotationEntity(
         .abortSignal(signal)
         .maybeSingle(),
     );
-    yield* Effect.promise(() =>
-      updateContentEntityMetadataRecord(db, {
-        contentEntityId: libraryRow?.content_id ?? id,
-        type: "annotation",
-        previousMetadata: {},
-        writeKeys: ["content"],
-        metadata: { content: data.content },
+    const { error } = yield* Effect.promise(() =>
+      db.rpc("memex_write_content_entity_metadata", {
+        p_content_entity_id: libraryRow?.content_id ?? id,
+        p_previous_metadata: {},
+        p_metadata: toCommonJson({ content: data.content }),
+        p_write_keys: ["content"],
+        p_updated_at: getNowIso(),
       }),
     );
+    if (error) return yield* Effect.die(error);
     return data;
   });
 }

@@ -7,7 +7,12 @@ import { PageInteractionsStorage } from "@app/common/features/page-interactions/
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
+import bookCapture from "../../books/services/testing/fixtures/isbn-designing-data-intensive-applications.json";
 import { createTestBackend, type TestUser } from "../../core/tests/api";
+
+// The notes hold texts of a captured Google Books response.
+const { subtitle: FIRST_TEXT, description: SECOND_TEXT } =
+  bookCapture.items[0].volumeInfo;
 
 const noteContent = (text: string): AnnotationEntity["content"] => ({
   type: "doc",
@@ -25,8 +30,8 @@ async function setup() {
       data: {
         id,
         type: "annotation",
-        text: "First text",
-        content: noteContent("First text"),
+        text: FIRST_TEXT,
+        content: noteContent(FIRST_TEXT),
         tag_ids: [],
       },
     },
@@ -66,7 +71,7 @@ it("keeps a privacy change that commits while the new content waits for it", asy
   const { rows } = await other.query<{ pid: number }>(
     "select pg_backend_pid() as pid",
   );
-  const update = updateContent(owner, "Second text");
+  const update = updateContent(owner, SECOND_TEXT);
   await vi.waitFor(
     async () => {
       const { rows: waiting } = await backend.db.query(
@@ -82,7 +87,7 @@ it("keeps a privacy change that commits while the new content waits for it", asy
 
   expect(await stored()).toEqual({
     ...before,
-    content: noteContent("Second text"),
+    content: noteContent(SECOND_TEXT),
     private: true,
   });
 });
@@ -92,12 +97,12 @@ it("changes only the content of the note of its owner", async () => {
   const before = await stored();
   const reader = await backend.createUser();
 
-  await expect(updateContent(reader, "Other text")).rejects.toThrow();
+  await expect(updateContent(reader, SECOND_TEXT)).rejects.toThrow();
   expect(await stored()).toEqual(before);
 
-  await updateContent(owner, "Second text");
+  await updateContent(owner, SECOND_TEXT);
   expect(await stored()).toEqual({
     ...before,
-    content: noteContent("Second text"),
+    content: noteContent(SECOND_TEXT),
   });
 });
