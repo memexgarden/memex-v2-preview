@@ -100,10 +100,10 @@ describe("AutoTaggingStorage rules", () => {
     });
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_auto_tagging_rules | select(id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression) | eq(user_id, u1) | eq(enabled, true)",
-        "user_tags | select(id, name) | in(id, ["t1","t2","gone"])",
-        "view_ai_filter_artifacts | select(auto_tagging_rule_id, view_id, ai_filter_id) | in(auto_tagging_rule_id, ["r1","r2","no-tag","deleted-tag"])",
-        "views | select(id, revision, ai_filters) | in(id, ["v1"])",
+        "user_auto_tagging_rules | select(id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression) | eq(user_id, u1) | eq(enabled, true) | abortSignal({})",
+        "user_tags | select(id, name) | in(id, ["t1","t2","gone"]) | abortSignal({})",
+        "view_ai_filter_artifacts | select(auto_tagging_rule_id, view_id, ai_filter_id) | in(auto_tagging_rule_id, ["r1","r2","no-tag","deleted-tag"]) | abortSignal({})",
+        "views | select(id, revision, ai_filters) | in(id, ["v1"]) | abortSignal({})",
       ]
     `);
   });
@@ -130,7 +130,7 @@ describe("AutoTaggingStorage rules", () => {
     ).toEqual([]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_auto_tagging_rules | select(id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression) | eq(user_id, u1) | in(id, ["r1"]) | eq(enabled, true)",
+        "user_auto_tagging_rules | select(id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression) | eq(user_id, u1) | in(id, ["r1"]) | eq(enabled, true) | abortSignal({})",
       ]
     `);
   });
@@ -166,7 +166,7 @@ describe("AutoTaggingStorage tags", () => {
     const queries = takeQueries();
     expect(queries).toHaveLength(2);
     expect(queries[1]).toBe(
-      'user_content_entity_tags | select(content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c500"])',
+      'user_content_entity_tags | select(content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c500"]) | abortSignal({})',
     );
   });
 
@@ -226,7 +226,7 @@ describe("AutoTaggingStorage tags", () => {
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
         "user_content_entity_tags | select(content_entity_id, tag_id, classification_revision) | eq(user_id, u1) | in(content_entity_id, ["c1"]) | in(tag_id, ["t1","t2"])",
-        "view_ai_filter_classifications | select(content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"])",
+        "view_ai_filter_classifications | select(content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"]) | abortSignal({})",
       ]
     `);
   });
@@ -348,11 +348,11 @@ describe("AutoTaggingStorage backfill targets", () => {
     ).toEqual(["c1"]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_folders | select(id, user_id, members) | in(id, ["f1","f2"])",
-        "views | select(id, user_id, scope) | eq(id, v1) | maybeSingle()",
-        "shared_resources | select(id) | eq(resource_type, view) | eq(view_id, v1) | maybeSingle()",
-        "shared_resource_grants | select(id) | eq(shared_resource_id, s1) | eq(grantee_user_id, u2) | is(revoked_at, null) | maybeSingle()",
-        "rpc:memex_search_view_expression_content_ids | args({"p_expression":{"a":1},"p_view_owner_id":"u1","p_tag_user_ids":["u1","u2"],"p_universe_content_ids":["c1","c1"]})",
+        "user_folders | select(id, user_id, members) | in(id, ["f1","f2"]) | abortSignal({})",
+        "views | select(id, user_id, scope) | eq(id, v1) | abortSignal({}) | maybeSingle()",
+        "shared_resources | select(id) | eq(resource_type, view) | eq(view_id, v1) | abortSignal({}) | maybeSingle()",
+        "shared_resource_grants | select(id) | eq(shared_resource_id, s1) | eq(grantee_user_id, u2) | is(revoked_at, null) | abortSignal({}) | maybeSingle()",
+        "rpc:memex_search_view_expression_content_ids | args({"p_expression":{"a":1},"p_view_owner_id":"u1","p_tag_user_ids":["u1","u2"],"p_universe_content_ids":["c1","c1"]}) | abortSignal({})",
       ]
     `);
   });
@@ -401,8 +401,8 @@ describe("AutoTaggingStorage backfill targets", () => {
     ]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(0, 999)",
-        "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(1000, 1999)",
+        "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(0, 999) | abortSignal({})",
+        "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(1000, 1999) | abortSignal({})",
         "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(0, 999)",
         "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(1000, 1999)",
       ]

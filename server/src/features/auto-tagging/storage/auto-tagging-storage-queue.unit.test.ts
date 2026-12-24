@@ -169,10 +169,10 @@ describe("AutoTaggingStorage backfill queue", () => {
     ]);
     const queries = takeQueries();
     expect(queries[0]).toMatchInlineSnapshot(
-      `"content_processing_requests | select(id, content_entity_id, content_type, original_payload, overall_status, auto_tagging_status, auto_tagging_error, last_error_message, created_at, updated_at, auto_tagging_finished_at) | eq(source, auto-tagging-backfill) | eq(user_id, u1) | order(updated_at, {"ascending":false}) | range(20, 29) | limit(10) | neq(overall_status, completed)"`,
+      `"content_processing_requests | select(id, content_entity_id, content_type, original_payload, overall_status, auto_tagging_status, auto_tagging_error, last_error_message, created_at, updated_at, auto_tagging_finished_at) | eq(source, auto-tagging-backfill) | eq(user_id, u1) | order(updated_at, {"ascending":false}) | range(20, 29) | limit(10) | neq(overall_status, completed) | abortSignal({})"`,
     );
     expect(queries).toContain(
-      'content_entities | select(id, type, metadata) | in(id, ["c1","gone"])',
+      'content_entities | select(id, type, metadata) | in(id, ["c1","gone"]) | abortSignal({})',
     );
     // A disabled rule still gives its name.
     expect(

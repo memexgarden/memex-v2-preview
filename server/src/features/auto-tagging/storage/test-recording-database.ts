@@ -12,16 +12,13 @@ function formatArgument(argument: unknown): string {
   return typeof argument === "string" ? argument : JSON.stringify(argument);
 }
 
-/** `table | select(id) | eq(user_id, u1)`, without the signal of a read. */
+/** `table | select(id) | eq(user_id, u1)` */
 function formatQuery(query: RecordedQuery): string {
   return [
     query.source,
-    ...query.calls
-      .filter(({ method }) => method !== "abortSignal")
-      .map(
-        ({ method, args }) =>
-          `${method}(${args.map(formatArgument).join(", ")})`,
-      ),
+    ...query.calls.map(
+      ({ method, args }) => `${method}(${args.map(formatArgument).join(", ")})`,
+    ),
   ].join(" | ");
 }
 

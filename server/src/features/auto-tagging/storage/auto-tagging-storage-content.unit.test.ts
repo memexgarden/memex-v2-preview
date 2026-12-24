@@ -37,8 +37,8 @@ describe("AutoTaggingStorage content", () => {
     });
     expect(library.takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(0, 999)",
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(1000, 1999)",
+        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(0, 999) | abortSignal({})",
+        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | order(id) | range(1000, 1999) | abortSignal({})",
       ]
     `);
 
@@ -60,7 +60,7 @@ describe("AutoTaggingStorage content", () => {
     );
     expect(some.takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | in(content_id, ["c0"])",
+        "user_content_entities | select(id, content_id, content_entities!inner(id, type, metadata)) | eq(user_id, u1) | in(content_id, ["c0"]) | abortSignal({})",
       ]
     `);
   });
@@ -97,9 +97,9 @@ describe("AutoTaggingStorage content", () => {
     ]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "rpc:memex_accessible_content_ids | args({"p_user_id":"u1","p_content_ids":["c1","c2","secret"]})",
-        "content_entities | select(id, type, metadata) | in(id, ["c1","c2","deleted"])",
-        "user_content_entities | select(id, content_id) | eq(user_id, u1) | in(content_id, ["c1","c2","deleted"])",
+        "rpc:memex_accessible_content_ids | args({"p_user_id":"u1","p_content_ids":["c1","c2","secret"]}) | abortSignal({})",
+        "content_entities | select(id, type, metadata) | in(id, ["c1","c2","deleted"]) | abortSignal({})",
+        "user_content_entities | select(id, content_id) | eq(user_id, u1) | in(content_id, ["c1","c2","deleted"]) | abortSignal({})",
       ]
     `);
   });
@@ -154,15 +154,15 @@ describe("AutoTaggingStorage content", () => {
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
         "content_entities | select(type) | eq(id, c1) | maybeSingle()",
-        "content_entities | select(id, type, metadata) | eq(id, c1) | maybeSingle()",
+        "content_entities | select(id, type, metadata) | eq(id, c1) | abortSignal({}) | maybeSingle()",
         "user_content_entity_tags | select(tag_id) | eq(user_id, u1) | eq(content_entity_id, c1)",
-        "content_search_chunks | select(content_entity_id, text:chunk_text, ordinal) | in(content_entity_id, ["c1"]) | not(chunk_type, like, %summary%) | order(ordinal, {"ascending":true})",
-        "content_entities_relationships | select(target_id, relationship_type) | eq(source_id, c1) | or(relationship_type.eq.reference,relationship_type.is.null)",
-        "content_entities | select(id) | eq(type, selector) | in(id, ["c1"])",
-        "content_entities_relationships | select(target_id) | in(source_id, ["c1"])",
-        "pdf_document_pages | select(text, page_number) | eq(content_entity_id, c1) | order(page_number, {"ascending":true})",
+        "content_search_chunks | select(content_entity_id, text:chunk_text, ordinal) | in(content_entity_id, ["c1"]) | not(chunk_type, like, %summary%) | order(ordinal, {"ascending":true}) | abortSignal({})",
+        "content_entities_relationships | select(target_id, relationship_type) | eq(source_id, c1) | or(relationship_type.eq.reference,relationship_type.is.null) | abortSignal({})",
+        "content_entities | select(id) | eq(type, selector) | in(id, ["c1"]) | abortSignal({})",
+        "content_entities_relationships | select(target_id) | in(source_id, ["c1"]) | abortSignal({})",
+        "pdf_document_pages | select(text, page_number) | eq(content_entity_id, c1) | order(page_number, {"ascending":true}) | abortSignal({})",
         "user_content_entities | select(user_id) | eq(content_id, c1)",
-        "user_content_entities | select(content_id) | eq(user_id, u1) | order(id) | range(0, 999)",
+        "user_content_entities | select(content_id) | eq(user_id, u1) | order(id) | range(0, 999) | abortSignal({})",
       ]
     `);
   });
