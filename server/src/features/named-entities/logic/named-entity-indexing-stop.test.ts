@@ -33,7 +33,8 @@ const NAMED = [
   { name: "Lenny", kind: "person", text: transcriptPart(60, 120) },
 ];
 
-test("stores an answer that arrived before the stop, so it is not paid again", async () => {
+/** Saved content with a queued entity extraction. */
+async function setup() {
   const backend = await createTestBackend();
   pointBackendCodeAtNamespace(backend);
   onTestFinished(async () => {
@@ -104,10 +105,32 @@ test("stores an answer that arrived before the stop, so it is not paid again", a
     return rows;
   };
 
+  const readAttempts = async () => {
+    const { rows } = await backend.db.query(
+      "select attempts from public.named_entity_indexing_jobs where id = $1",
+      [jobId],
+    );
+    return rows[0]!.attempts;
+  };
   const mentionWrite = holdRequests(
     ({ url, method }) =>
       method === "POST" && url.includes("/named_entity_staged_mentions"),
   );
+  return {
+    backend,
+    contentId,
+    jobId,
+    asked,
+    startProcess,
+    readBatches,
+    readAttempts,
+    mentionWrite,
+  };
+}
+
+test("stores an answer that arrived before the stop, so it is not paid again", async () => {
+  const { backend, contentId, jobId, asked, ...test } = await setup();
+  const { startProcess, readBatches, mentionWrite } = test;
   const controller = new AbortController();
   const run = runBoundaryEffect(
     startProcess(mentionWrite.fetch).indexJob(jobId),
@@ -119,6 +142,7 @@ test("stores an answer that arrived before the stop, so it is not paid again", a
   mentionWrite.release();
   await stopped;
 
+  expect(await test.readAttempts()).toBe(0);
   expect(asked).toHaveLength(1);
   const answered = NAMED.find(({ text }) => asked[0]!.includes(text))!;
   const batches = await readBatches();
@@ -141,5 +165,25 @@ test("stores an answer that arrived before the stop, so it is not paid again", a
   );
   expect(stored.rows.map(({ name }) => name).toSorted()).toEqual(
     NAMED.map(({ name }) => name).toSorted(),
+  );
+}, 60_000);
+
+test("a stop gives up a write that hangs, before the worker is killed", async () => {
+  const { jobId, startProcess, readBatches, mentionWrite } = await setup();
+  onTestFinished(mentionWrite.release);
+  const controller = new AbortController();
+  const run = runBoundaryEffect(
+    startProcess(mentionWrite.fetch).indexJob(jobId),
+    { signal: controller.signal },
+  );
+  const stopped = expect(run).rejects.toThrow("Request cancelled");
+  await mentionWrite.reached;
+  const stoppedAt = Date.now();
+  controller.abort();
+  await stopped;
+
+  expect(Date.now() - stoppedAt).toBeLessThan(9_000);
+  expect((await readBatches()).map(({ status }) => status)).not.toContain(
+    "completed",
   );
 }, 60_000);

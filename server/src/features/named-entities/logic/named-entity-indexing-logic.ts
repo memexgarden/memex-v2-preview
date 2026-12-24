@@ -1,8 +1,10 @@
-import { Effect, Exit, Result, Semaphore } from "effect";
+import { Effect, Result, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
+import { DATABASE_RETRY } from "../../core/utils/attempt";
 import { getErrorMessage } from "../../core/utils/error-message";
+import { onStop, stopWithin } from "../../core/utils/stop-within";
 import type { NamedEntityIndexingJobUpdate } from "../storage/types";
 import type {
   NamedEntityBatchLimits,
@@ -35,6 +37,8 @@ import { loadStagedMentions } from "../utils/staged-mentions";
 
 const RETRY_BASE_DELAY_MS = 1_000;
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1_000;
+// The worker has 9 seconds to stop. After that, the launcher kills it.
+const STOP_LIMIT = "8 seconds";
 
 type NamedEntityIndexingLogicProps = BackendLogicProps<
   "namedEntitiesIndexing",
@@ -79,6 +83,19 @@ export class NamedEntityIndexingLogic extends Logic<
 
   /** Extracts and resolves the entities of one item. Repeating it is safe. */
   indexJob(
+    jobId: string,
+  ): Effect.Effect<JobOutcome | "already_ended", unknown> {
+    return stopWithin(this.runJob(jobId), {
+      limit: STOP_LIMIT,
+      onLimit: () =>
+        this.deps.services.logger.warn(
+          "Named entity indexing stopped before a write ended",
+          { jobId },
+        ),
+    });
+  }
+
+  private runJob(
     jobId: string,
   ): Effect.Effect<JobOutcome | "already_ended", unknown> {
     return Effect.gen({ self: this }, function* () {
@@ -128,30 +145,49 @@ export class NamedEntityIndexingLogic extends Logic<
     job: NamedEntityIndexingJobRow,
   ): Effect.Effect<JobOutcome, unknown> {
     const now = new Date().toISOString();
-    return Effect.acquireUseRelease(
-      this.updateJob(job, {
-        status: "extracting",
-        attempts: job.attempts,
-        finished_at: null,
-        next_retry_at: null,
-        ...(job.attempts === 1
-          ? { started_at: now, extraction_started_at: now }
-          : {}),
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.gen({ self: this }, function* () {
+        const isUnfinished = yield* this.updateJob(job, {
+          status: "extracting",
+          attempts: job.attempts,
+          finished_at: null,
+          next_retry_at: null,
+          ...(job.attempts === 1
+            ? { started_at: now, extraction_started_at: now }
+            : {}),
+        });
+        if (!isUnfinished) return "cancelled";
+        return yield* onStop(restore(this.extractAndResolve(job)), () =>
+          this.giveAttemptBack(job),
+        );
       }),
-      (isUnfinished): Effect.Effect<JobOutcome, unknown> =>
-        isUnfinished
-          ? Effect.gen({ self: this }, function* () {
-              const isExtracted = yield* this.extract(job);
-              return isExtracted
-                ? yield* this.resolutionSlot.withPermit(this.resolve(job))
-                : "cancelled";
-            })
-          : Effect.succeed("cancelled"),
-      (_isUnfinished, exit) =>
-        Exit.hasInterrupts(exit)
-          ? this.updateJob(job, { attempts: job.attempts - 1 })
-          : Effect.void,
     );
+  }
+
+  private giveAttemptBack(job: NamedEntityIndexingJobRow): Effect.Effect<void> {
+    return this.updateJob(job, { attempts: job.attempts - 1 }).pipe(
+      Effect.retry(DATABASE_RETRY),
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          this.deps.services.logger.warn(
+            "Named entity indexing could not give the attempt back",
+            { jobId: job.id, error },
+          ),
+        ),
+      ),
+    );
+  }
+
+  private extractAndResolve(
+    job: NamedEntityIndexingJobRow,
+  ): Effect.Effect<JobOutcome, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const isExtracted = yield* this.extract(job);
+      return isExtracted
+        ? yield* this.resolutionSlot.withPermit(this.resolve(job))
+        : "cancelled";
+    });
   }
 
   private extract(
