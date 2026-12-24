@@ -5,6 +5,7 @@ import {
   seedOwnNote,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { importUrlToLibrary } from "../utils/import-url-to-library";
 import { ReadRouteLogic } from "./read-route-logic";
 
 type Inputs = ConstructorParameters<typeof ReadRouteLogic>[0]["initialInputs"];
@@ -27,7 +28,7 @@ async function setupReader() {
     "save-content-entity",
   );
   /** The server stores the page of a save request and answers with it. */
-  const finishSave = async (index: number) => {
+  const finishSave = async (index: number, user = app.firstUser) => {
     const { input, reply } = await saves.next(index);
     const saved = await app.sql.query<{ id: string }>(
       "insert into public.content_entities (type, external_id, metadata) values ('web', $1, $2::jsonb) returning id, type",
@@ -35,7 +36,7 @@ async function setupReader() {
     );
     const entries = await app.sql.query<{ id: string }>(
       "insert into public.user_content_entities (user_id, content_id) values ($1, $2) returning id",
-      [app.firstUser.id, saved.rows[0].id],
+      [user.id, saved.rows[0].id],
     );
     const entity = {
       ...input.data,
@@ -55,6 +56,7 @@ async function setupReader() {
     targetSharedResourceId: undefined,
     pageInteractions: app.bgModules.pageInteractions,
     search: app.bgModules.search,
+    currentUserId: app.firstUser.id,
     locationSearch: "",
     navigate: (to: unknown) => void opened.push(String(to)),
   };
@@ -65,8 +67,7 @@ async function setupReader() {
         new ReadRouteLogic({
           errorHandling: app.bgModules.errorHandling,
           hostQueryParams: [],
-          loadImportUrlToLibrary: () =>
-            import("../utils/import-url-to-library"),
+          loadImportUrlToLibrary: async () => ({ importUrlToLibrary }),
           initialInputs: { ...inputs, ...target },
         }),
     );
@@ -137,14 +138,13 @@ it("finishes a started shared read, because it records a visit, and starts no la
 });
 
 it("does not show the page of one account to the next account", async () => {
-  const { page, second, open, switchTo, holdNext, bgModules, shared } =
+  const { page, second, secondUser, open, switchTo, holdNext, shared } =
     await setupReader();
   const read = holdNext(OWN_ENTRY);
   const { logic, change } = await open();
   await read.reached;
   await switchTo(second);
-  // A new session gives the route new modules.
-  change({ pageInteractions: new Proxy(bgModules.pageInteractions, {}) });
+  change({ currentUserId: secondUser.id });
   const visit = await shared.next();
   read.release();
   await settle();
@@ -198,6 +198,57 @@ it("finishes an import after the route changes and opens only the newer page", a
     "https://example.com/b",
   ]);
   expect(capturedErrors).toEqual([]);
+});
+
+it("opens the entry of the next account after an import of the first account", async () => {
+  const app = await setupReader();
+  const { open, opened, saves, finishSave, paths } = app;
+  const target = {
+    targetKind: "externalUrl" as const,
+    targetUrl: "https://example.com/a",
+  };
+  const { change } = await open(target);
+  await saves.next();
+  await app.switchTo(app.second);
+  change({ ...target, currentUserId: app.secondUser.id });
+  await saves.next(1);
+  const before = paths.length;
+  await finishSave(0);
+  await expect.poll(() => paths.slice(before)).toContain(OWN_ENTRY);
+  await settle();
+  expect(opened).toEqual([]);
+
+  const nextEntryId = await finishSave(1, app.secondUser);
+  await expect.poll(() => opened).toHaveLength(1);
+  expect(opened[0]).toContain(nextEntryId);
+});
+
+it("starts no import and opens no entry after a sign-out", async () => {
+  const { open, opened, saves, finishSave } = await setupReader();
+  const target = {
+    targetKind: "externalUrl" as const,
+    targetUrl: "https://example.com/a",
+  };
+  const { change } = await open(target);
+  await saves.next();
+  change({ ...target, currentUserId: undefined });
+  await finishSave(0);
+  await settle();
+  expect(saves.calls).toHaveLength(1);
+  expect(opened).toEqual([]);
+});
+
+it("does not record a second visit when the session of a shared link loads", async () => {
+  const { firstUser, open, shared } = await setupReader();
+  const target = {
+    targetContentId: "entry-1",
+    targetInviteToken: "token-1",
+  };
+  const { change } = await open({ ...target, currentUserId: undefined });
+  await shared.next();
+  change({ ...target, currentUserId: firstUser.id });
+  await settle();
+  expect(shared.calls).toHaveLength(1);
 });
 
 it("reports a failed import once after the route closes", async () => {

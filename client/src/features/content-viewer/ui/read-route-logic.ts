@@ -21,6 +21,7 @@ type ReadRouteLogicInputs = {
   targetSharedResourceId: string | undefined;
   pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
   search: OptionsContextType["bgModules"]["search"];
+  currentUserId: string | undefined;
   locationSearch: string;
   navigate: NavigateFunction;
 };
@@ -83,7 +84,12 @@ export class ReadRouteLogic extends Logic<
 
   protected onInputsChange(previous: ReadRouteLogicInputs): void {
     const inputs = this.currentInputs;
+    // The first user ID belongs to the session that already loads.
+    const accountChanged =
+      previous.currentUserId !== undefined &&
+      previous.currentUserId !== inputs.currentUserId;
     const targetChanged =
+      accountChanged ||
       previous.targetKind !== inputs.targetKind ||
       previous.targetContentId !== inputs.targetContentId ||
       previous.targetUrl !== inputs.targetUrl ||
@@ -92,7 +98,11 @@ export class ReadRouteLogic extends Logic<
       previous.targetSharedResourceId !== inputs.targetSharedResourceId ||
       previous.pageInteractions !== inputs.pageInteractions ||
       previous.search !== inputs.search;
-    if (
+    if (accountChanged && !inputs.currentUserId) {
+      // After a sign-out no account can save the page.
+      this.importRunId += 1;
+    } else if (
+      accountChanged ||
       previous.targetKind !== inputs.targetKind ||
       previous.targetUrl !== inputs.targetUrl ||
       previous.pageInteractions !== inputs.pageInteractions
