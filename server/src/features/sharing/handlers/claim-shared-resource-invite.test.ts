@@ -228,7 +228,9 @@ it("gives access through an invite until the owner removes it", async () => {
   await expect(invite(account.id)).rejects.toThrow(
     "Shared library entry invite is not available",
   );
-  const { inviteId } = await invite(owner.id);
+  const invited = await invite(owner.id);
+  if (invited instanceof Response) throw new Error("Expected an invite");
+  const { inviteId } = invited;
   const accountCaller = createSharingCaller({ backend, userId: account.id });
   expect(
     await accountCaller.call(
