@@ -301,6 +301,42 @@ export function createServerStorage() {
   return setupStorage({ database: createDatabaseService(db) });
 }
 
+/**
+ * Stores a PDF with the Storage of the server, and gives the answer of its
+ * save. The server finds the type and the fingerprint from the URL.
+ */
+export async function storeSavedPdf(userId: string, input: { url?: string }) {
+  const { pageInteractions } = createServerStorage();
+  const data: ContentEntity = {
+    title: "Paper",
+    created_at: 1,
+    updated_at: 1,
+    ...input,
+    id: crypto.randomUUID(),
+    type: "pdf",
+    external_id: crypto.randomUUID().replaceAll("-", "").repeat(2),
+  };
+  const { contentEntityId, isNew } = await pageInteractions.saveContentEntity({
+    data,
+    userId,
+  });
+  await pageInteractions.saveUserLibraryEntry({ userId, contentEntityId });
+  const entity = { ...data, id: contentEntityId };
+  return { entity, entities: [entity], isNew };
+}
+
+/** The items in the library of a user, read without the Storage. */
+export async function readStoredItems(
+  { sql }: Pick<SharedReadApp, "sql">,
+  userId: string,
+) {
+  const { rows } = await sql.query<{ id: string; type: string; url: string }>(
+    "select e.id, e.type, e.metadata->>'url' as url from public.user_content_entities u join public.content_entities e on e.id = u.content_id where u.user_id = $1",
+    [userId],
+  );
+  return rows;
+}
+
 /** Adds a saved page with one own note of the first user to the database. */
 export async function seedOwnNote({
   sql,
