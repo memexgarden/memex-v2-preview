@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
 import { setupKindleImportLoginCompleteDetector } from "@/features/kindle-import/utils/login-complete-detector";
@@ -134,40 +136,44 @@ export async function setupKindleImportInContentScript(params: {
   if (initialKindleImportPopupOverlay) {
     globalLogic.showKindleImportLoginComplete(initialKindleImportPopupOverlay);
   }
-  const cleanupKindleImportLoginCompleteOverlay =
+  const closed = new AbortController();
+  addCleanup(() => closed.abort());
+  const displayMode = getKindleImportLoginOverlayDisplayMode({
+    isPopupWindow: isKindleImportPopupWindow,
+  });
+  const showLoginComplete = (marketplaceDomain?: string) =>
+    Effect.gen(function* () {
+      // Without a status the page shows the state before the first sync.
+      const settings = yield* cacheRead(() => kindleImport.getStatus()).pipe(
+        Effect.map((status) => status.settings),
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      const lastSyncAt = settings?.lastSyncAt ?? null;
+      if (lastSyncAt && displayMode !== "popup") {
+        globalLogic.showKindleImportNotebookSyncButton({
+          marketplaceDomain,
+          lastSyncAt,
+          status: settings?.status,
+          syncsPerDay: settings?.syncsPerDay ?? 4,
+        });
+        return;
+      }
+      globalLogic.showKindleImportLoginComplete({
+        displayMode,
+        marketplaceDomain,
+        lastSyncAt,
+      });
+    });
+  addCleanup(
     setupKindleImportLoginCompleteDetector({
       onLoginComplete: ({ marketplaceDomain }) => {
-        const displayMode = getKindleImportLoginOverlayDisplayMode({
-          isPopupWindow: isKindleImportPopupWindow,
+        void runCacheRead(
+          showLoginComplete(marketplaceDomain),
+          closed.signal,
+        ).catch((error) => {
+          if (!closed.signal.aborted) throw error;
         });
-        void kindleImport
-          .getStatus()
-          .then((status) => {
-            const lastSyncAt = status.settings?.lastSyncAt ?? null;
-            if (lastSyncAt && displayMode !== "popup") {
-              globalLogic.showKindleImportNotebookSyncButton({
-                marketplaceDomain,
-                lastSyncAt,
-                status: status.settings?.status,
-                syncsPerDay: status.settings?.syncsPerDay ?? 4,
-              });
-              return;
-            }
-
-            globalLogic.showKindleImportLoginComplete({
-              displayMode,
-              marketplaceDomain,
-              lastSyncAt,
-            });
-          })
-          .catch(() => {
-            globalLogic.showKindleImportLoginComplete({
-              displayMode,
-              marketplaceDomain,
-              lastSyncAt: null,
-            });
-          });
       },
-    });
-  addCleanup(cleanupKindleImportLoginCompleteOverlay);
+    }),
+  );
 }

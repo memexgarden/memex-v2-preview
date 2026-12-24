@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { CloudFunctionName } from "@app/common/features/cloud-functions/services/types";
 import {
   AI_RUNTIME_PROVIDERS,
@@ -21,81 +22,89 @@ export type FunctionResponseError = {
   provider?: AiRuntimeProvider;
 };
 
-export async function extractErrorMessageFromResponse(
+type ErrorBody = {
+  message?: unknown;
+  error?: unknown;
+  details?: unknown;
+  msg?: unknown;
+  errorCode?: unknown;
+  provider?: unknown;
+};
+
+/** The error of a JSON body, or null when the body does not say one. */
+function readErrorBody(parsed: ErrorBody): FunctionResponseError | null {
+  const message =
+    [parsed.message, parsed.error, parsed.details, parsed.msg]
+      .find(
+        (value): value is string =>
+          typeof value === "string" && value.trim().length > 0,
+      )
+      ?.trim() ?? null;
+  const errorCode =
+    typeof parsed.errorCode === "string" ? parsed.errorCode : undefined;
+  if (message === null && errorCode === undefined) return null;
+  const provider = (AI_RUNTIME_PROVIDERS as readonly unknown[]).includes(
+    parsed.provider,
+  )
+    ? (parsed.provider as AiRuntimeProvider)
+    : undefined;
+  return { message, errorCode, provider };
+}
+
+/** Reads what a failed response says. It never fails: a body can be broken. */
+export function readResponseErrorEffect(
   response: Response,
   deps: FunctionResponseErrorDeps,
-): Promise<FunctionResponseError> {
+): Effect.Effect<FunctionResponseError> {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
-  const trimmed = (value: string) => value.trim();
-
-  try {
+  return Effect.gen(function* () {
     if (contentType.includes("application/json")) {
-      const parsed = (await response.clone().json()) as {
-        message?: unknown;
-        error?: unknown;
-        details?: unknown;
-        msg?: unknown;
-        errorCode?: unknown;
-        provider?: unknown;
-      };
-      const compatibility = parseCompatibilityErrorEnvelope(parsed);
+      const parsed = (yield* Effect.tryPromise({
+        try: () => response.clone().json() as Promise<unknown>,
+        catch: (error) => error,
+      })) as ErrorBody;
+      const compatibility = yield* Effect.try({
+        try: () => parseCompatibilityErrorEnvelope(parsed),
+        catch: (error) => error,
+      });
       if (compatibility) {
-        try {
-          await deps.onCompatibilityError?.(compatibility);
-        } catch (error) {
-          deps.captureError(error, {
-            context: "Cloud function compatibility callback failed",
-            errorClass: "yellow",
-          });
-        }
+        yield* Effect.tryPromise({
+          try: async () => deps.onCompatibilityError?.(compatibility),
+          catch: (error) => error,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              deps.captureError(error, {
+                context: "Cloud function compatibility callback failed",
+                errorClass: "yellow",
+              }),
+            ),
+          ),
+        );
       }
-      const candidate = [
-        parsed.message,
-        parsed.error,
-        parsed.details,
-        parsed.msg,
-      ]
-        .filter(
-          (value): value is string =>
-            typeof value === "string" && value.trim().length > 0,
-        )
-        .map(trimmed)[0];
-      const provider = (AI_RUNTIME_PROVIDERS as readonly unknown[]).includes(
-        parsed.provider,
-      )
-        ? (parsed.provider as AiRuntimeProvider)
-        : undefined;
-      if (candidate) {
-        return {
-          message: candidate,
-          errorCode:
-            typeof parsed.errorCode === "string" ? parsed.errorCode : undefined,
-          provider,
-        };
-      }
-
-      if (typeof parsed.errorCode === "string") {
-        return {
-          message: null,
-          errorCode: parsed.errorCode,
-          provider,
-        };
-      }
+      return yield* Effect.try({
+        try: () => readErrorBody(parsed),
+        catch: (error) => error,
+      });
     }
-  } catch {
-    // no-op: fall back to raw text body
-  }
-
-  try {
-    const bodyText = (await response.clone().text()).trim();
-    if (bodyText.length > 0) {
-      return { message: bodyText.slice(0, 500) };
-    }
-  } catch {
-    // no-op
-  }
-
-  return { message: null };
+    return null;
+  }).pipe(
+    // A body that is not the JSON it says can still have text.
+    Effect.orElseSucceed(() => null),
+    Effect.flatMap((error) =>
+      error
+        ? Effect.succeed(error)
+        : Effect.tryPromise({
+            try: () => response.clone().text(),
+            catch: (cause) => cause,
+          }).pipe(
+            Effect.map((text) => ({
+              message: text.trim().slice(0, 500) || null,
+            })),
+            Effect.orElseSucceed(() => ({ message: null })),
+          ),
+    ),
+  );
 }
 
 function isDnsResolutionFailure(responseMessage: string | null): boolean {
@@ -110,64 +119,50 @@ function isDnsResolutionFailure(responseMessage: string | null): boolean {
   );
 }
 
-export async function normalizeFunctionInvokeError<
-  Name extends CloudFunctionName,
->(
+export function normalizeFunctionInvokeErrorEffect(
   error: unknown,
-  functionName: Name,
+  functionName: CloudFunctionName,
   deps: FunctionResponseErrorDeps & { isLocalRuntime: () => boolean },
-): Promise<unknown> {
-  if (!error || typeof error !== "object") {
-    return error;
-  }
-
-  const errorObj = error as {
-    context?: unknown;
-    message?: unknown;
-  };
-  const response =
-    errorObj.context instanceof Response ? errorObj.context : null;
-
-  if (!response) {
-    if (isCloudFunctionReachabilityError(error)) {
-      const normalizedError = new Error(
-        `[CloudFunctionsService] ${String(
-          functionName,
-        )} could not reach Memex. Check your internet connection and try again.`,
-      );
-      (normalizedError as Error & { cause?: unknown }).cause = error;
-      return normalizedError;
+): Effect.Effect<unknown> {
+  return Effect.gen(function* () {
+    if (!error || typeof error !== "object") return error;
+    const { context: response } = error as { context?: unknown };
+    if (!(response instanceof Response)) {
+      return normalizeReachabilityError(error, functionName);
     }
-    return error;
-  }
 
-  const statusText = response.statusText ? ` ${response.statusText}` : "";
-  const {
-    message: responseMessage,
-    errorCode,
-    provider,
-  } = await extractErrorMessageFromResponse(response, deps);
-  const normalizedMessage =
-    response.status === 503 &&
-    deps.isLocalRuntime() &&
-    isDnsResolutionFailure(responseMessage)
-      ? `[CloudFunctionsService] ${String(
-          functionName,
-        )} failed (${response.status}${statusText}): Local Memex services are unavailable right now. Restart the local Memex backend and try again.`
-      : `[CloudFunctionsService] ${String(
-          functionName,
-        )} failed (${response.status}${statusText})${
-          responseMessage ? `: ${responseMessage}` : ""
-        }`;
+    const { message, errorCode, provider } = yield* readResponseErrorEffect(
+      response,
+      deps,
+    );
+    const statusText = response.statusText ? ` ${response.statusText}` : "";
+    const failed = `[CloudFunctionsService] ${functionName} failed (${response.status}${statusText})`;
+    const isLocalOutage =
+      response.status === 503 &&
+      deps.isLocalRuntime() &&
+      isDnsResolutionFailure(message);
+    return Object.assign(
+      new Error(
+        isLocalOutage
+          ? `${failed}: Local Memex services are unavailable right now. Restart the local Memex backend and try again.`
+          : `${failed}${message ? `: ${message}` : ""}`,
+        { cause: error },
+      ),
+      errorCode ? { errorCode } : {},
+      provider ? { provider } : {},
+    );
+  });
+}
 
-  const normalizedError = new Error(normalizedMessage);
-  (normalizedError as Error & { cause?: unknown }).cause = error;
-  if (errorCode) {
-    (normalizedError as Error & { errorCode?: string }).errorCode = errorCode;
-  }
-  if (provider) {
-    (normalizedError as Error & { provider?: AiRuntimeProvider }).provider =
-      provider;
-  }
-  return normalizedError;
+/** Explains an error of the connection. Another error stays as it is. */
+export function normalizeReachabilityError(
+  error: unknown,
+  functionName: string,
+): unknown {
+  return isCloudFunctionReachabilityError(error)
+    ? new Error(
+        `[CloudFunctionsService] ${functionName} could not reach Memex. Check your internet connection and try again.`,
+        { cause: error },
+      )
+    : error;
 }

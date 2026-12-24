@@ -2,12 +2,15 @@ import { Effect, Schedule } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, DATABASE_RETRY } from "../../core/utils/attempt";
+import { onStop, stopWithin } from "../../core/utils/stop-within";
 import {
   MEDIA_TRANSCRIPTION_SOURCE,
   getMediaTranscriptionPayloadMetadata,
   sortMediaTranscriptionRows,
   type MediaTranscriptionPayloadMetadata,
 } from "../../page-interactions/types";
+import { TranscriptStoreError } from "../types";
 import type {
   MediaTranscriptionProcessingRequest,
   MediaTranscriptionStorageInterface,
@@ -18,10 +21,8 @@ const MAX_TRANSCRIPTION_ATTEMPTS = 3;
 // A request that takes the process down with it must not run at every start.
 const MAX_RECOVERY_RUNS = 3;
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
-const DATABASE_RETRY = {
-  times: 2,
-  schedule: Schedule.exponential("500 millis"),
-};
+// The launcher kills the worker 15 seconds after it asked it to stop.
+const STOP_LIMIT = "10 seconds";
 
 export type MediaTranscriptionCall = {
   requestId: string;
@@ -48,6 +49,8 @@ type RequestRun = {
   functionDeps: FunctionHandlerDeps;
   row: RunnableRow;
   metadata: MediaTranscriptionPayloadMetadata;
+  /** The indexing that a stopped run started has ended without it. */
+  indexed: boolean;
 };
 
 interface MediaTranscriptionLogicProps {
@@ -55,8 +58,9 @@ interface MediaTranscriptionLogicProps {
   createFunctionDeps(userId: string | null): FunctionHandlerDeps;
 }
 
-function attempt<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: work, catch: (error) => error });
+/** A write that a stop does not leave running without its owner. */
+function write(run: () => Promise<void>): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(attempt(run));
 }
 
 function assertRunnable(
@@ -144,7 +148,14 @@ export class MediaTranscriptionLogic extends Logic<
           ) {
             return Effect.succeed<RequestOutcome>("skipped");
           }
-          return this.runRequest({ functionDeps, row, call });
+          return stopWithin(this.runRequest({ functionDeps, row, call }), {
+            limit: STOP_LIMIT,
+            onLimit: () =>
+              functionDeps.services.logger.warn(
+                "[media-transcription-processing] stopped before the request was stored",
+                { requestId: row.id },
+              ),
+          });
         }),
       );
       const { workOwnership } = functionDeps.services;
@@ -176,14 +187,28 @@ export class MediaTranscriptionLogic extends Logic<
               `Media transcription stopped without finishing in ${row.fetch_attempts} runs`,
             );
           }
-          return { functionDeps, row, metadata };
+          return {
+            functionDeps,
+            row,
+            metadata,
+            indexed:
+              call.recovery &&
+              row.enrichment_status === "completed" &&
+              row.indexing_status === "completed",
+          };
         },
         catch: (error) => error,
       });
       const enrichmentStatus = yield* this.beginRun(run);
-      yield* this.finishRequest(
-        run,
-        enrichmentStatus ?? (yield* this.transcribe(run)),
+      yield* onStop(
+        Effect.interruptible(
+          enrichmentStatus
+            ? this.finishRequest(run, enrichmentStatus)
+            : this.transcribe(run).pipe(
+                Effect.flatMap((status) => this.finishRequest(run, status)),
+              ),
+        ),
+        () => this.giveRunBack(run),
       );
       return "completed" as const;
     }).pipe(
@@ -192,6 +217,26 @@ export class MediaTranscriptionLogic extends Logic<
           Effect.as("failed" as const),
         ),
       ),
+      Effect.uninterruptible,
+    );
+  }
+
+  /** The limit on runs is for a request that ends the process, not for a stop. */
+  private giveRunBack({ functionDeps, row }: RequestRun): Effect.Effect<void> {
+    return attempt(() =>
+      functionDeps.storage.contentProcessing.updateRequest(row.id, {
+        fetch_attempts: row.fetch_attempts,
+      }),
+    ).pipe(
+      Effect.retry(DATABASE_RETRY),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          functionDeps.services.logger.warn(
+            "[media-transcription-processing] could not give the run back",
+            { requestId: row.id, error },
+          );
+        }),
+      ),
     );
   }
 
@@ -199,6 +244,7 @@ export class MediaTranscriptionLogic extends Logic<
   private beginRun({
     functionDeps,
     row,
+    indexed,
   }: RequestRun): Effect.Effect<"completed" | "skipped" | null, unknown> {
     const finished =
       row.enrichment_status === "completed" ||
@@ -224,10 +270,14 @@ export class MediaTranscriptionLogic extends Logic<
                 enrichment_started_at: null,
                 enrichment_finished_at: null,
               }),
-          indexing_status: "pending",
-          indexing_error: null,
-          indexing_started_at: null,
-          indexing_finished_at: null,
+          ...(indexed
+            ? {}
+            : {
+                indexing_status: "pending",
+                indexing_error: null,
+                indexing_started_at: null,
+                indexing_finished_at: null,
+              }),
           auto_tagging_status: "pending",
           auto_tagging_error: null,
           auto_tagging_started_at: null,
@@ -246,15 +296,15 @@ export class MediaTranscriptionLogic extends Logic<
     const workflow = functionDeps.pageInteractionsRuntimeWorkflow;
     const { contentProcessing } = workflow;
     return Effect.gen(function* () {
-      yield* attempt(() =>
+      yield* write(() =>
         contentProcessing.markContentProcessingStageRunning({
           deps: functionDeps,
           requestId: row.id,
           stage: "enrichment",
         }),
       );
-      const result = yield* attempt(() =>
-        workflow.transcribeAndPersistContentMedia({
+      const result = yield* workflow
+        .transcribeAndPersistContentMedia({
           deps: functionDeps,
           contentEntityId: row.content_entity_id,
           contentType: row.content_type,
@@ -262,22 +312,25 @@ export class MediaTranscriptionLogic extends Logic<
           urls: metadata.source.urls,
           skipBilling: metadata.skipBilling,
           processingRequestId: row.id,
-        }),
-      ).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            functionDeps.services.logger.warn(
-              "[media-transcription-processing] attempt failed",
-              { requestId: row.id, error },
-            );
+        })
+        .pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              functionDeps.services.logger.warn(
+                "[media-transcription-processing] attempt failed",
+                { requestId: row.id, error },
+              );
+            }),
+          ),
+          Effect.retry({
+            // Another try after the payment would pay again.
+            while: (error) =>
+              !(error instanceof SaveInsufficientCreditsError) &&
+              !(error instanceof TranscriptStoreError),
+            times: MAX_TRANSCRIPTION_ATTEMPTS - 1,
+            schedule: Schedule.exponential("2 seconds"),
           }),
-        ),
-        Effect.retry({
-          while: (error) => !(error instanceof SaveInsufficientCreditsError),
-          times: MAX_TRANSCRIPTION_ATTEMPTS - 1,
-          schedule: Schedule.exponential("2 seconds"),
-        }),
-      );
+        );
       const stage = {
         deps: functionDeps,
         requestId: row.id,
@@ -287,12 +340,12 @@ export class MediaTranscriptionLogic extends Logic<
         },
       };
       if (result.status === "superseded") {
-        yield* attempt(() =>
+        yield* write(() =>
           contentProcessing.markContentProcessingStageSkipped(stage),
         );
         return "skipped" as const;
       }
-      yield* attempt(() =>
+      yield* write(() =>
         contentProcessing.markContentProcessingStageCompleted(stage),
       );
       return "completed" as const;
@@ -300,24 +353,24 @@ export class MediaTranscriptionLogic extends Logic<
   }
 
   private finishRequest(
-    { functionDeps, row }: RequestRun,
+    { functionDeps, row, indexed }: RequestRun,
     enrichmentStatus: "completed" | "skipped",
   ): Effect.Effect<void, unknown> {
     const { contentProcessing } = functionDeps.pageInteractionsRuntimeWorkflow;
     return Effect.gen({ self: this }, function* () {
-      // The save that owns the request indexes and tags after all its videos.
-      if (enrichmentStatus === "completed" && !row.parent_request_id) {
-        yield* this.indexContent({ functionDeps, row });
-      } else {
-        yield* attempt(() =>
-          contentProcessing.markContentProcessingStageSkipped({
-            deps: functionDeps,
-            requestId: row.id,
-            stage: "indexing",
-          }),
-        );
+      if (!indexed) {
+        // The save that owns the request indexes and tags after all its videos.
+        yield* enrichmentStatus === "completed" && !row.parent_request_id
+          ? this.indexContent({ functionDeps, row })
+          : write(() =>
+              contentProcessing.markContentProcessingStageSkipped({
+                deps: functionDeps,
+                requestId: row.id,
+                stage: "indexing",
+              }),
+            );
       }
-      yield* attempt(() =>
+      yield* write(() =>
         contentProcessing.markContentProcessingStageSkipped({
           deps: functionDeps,
           requestId: row.id,

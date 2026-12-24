@@ -405,7 +405,9 @@ describe("PDF job finalization", () => {
       content: `Here is the metadata:\n\`\`\`json\n${recorded.content}\n\`\`\``,
     });
 
-    await test.logic.recordPdfIngestionProgress({ jobId: test.jobId });
+    await runBoundaryEffect(
+      test.logic.recordPdfIngestionProgress({ jobId: test.jobId }),
+    );
 
     expect(
       test.storage.entities.get(test.contentEntityId)?.metadata,
@@ -415,8 +417,12 @@ describe("PDF job finalization", () => {
   it("does not extract metadata twice", async () => {
     const test = await setupInitializedPaper();
     completeFirstPages(test, 2);
-    await test.logic.recordPdfIngestionProgress({ jobId: test.jobId });
-    await test.logic.recordPdfIngestionProgress({ jobId: test.jobId });
+    await runBoundaryEffect(
+      test.logic.recordPdfIngestionProgress({ jobId: test.jobId }),
+    );
+    await runBoundaryEffect(
+      test.logic.recordPdfIngestionProgress({ jobId: test.jobId }),
+    );
     expect(test.chatRequests).toHaveLength(1);
     expect(promptOf(test.chatRequests[0])).toContain(
       `Page 1:\n${recordedChat("page", 1).content.replace(/\s+/g, " ").trim()}`,
