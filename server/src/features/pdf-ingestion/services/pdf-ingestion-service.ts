@@ -1,6 +1,7 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   PdfAutoTagDispatchInput,
+  PdfDispatchOptions,
   PdfIngestionServiceInterface,
 } from "../types";
 import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
@@ -35,7 +36,10 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
     this.fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   }
 
-  async dispatchIndexContent(contentEntityId: string) {
+  async dispatchIndexContent(
+    contentEntityId: string,
+    { signal }: PdfDispatchOptions = {},
+  ) {
     this.deps.logger.info(
       "[pdf-ingestion-runner] index-content dispatch start",
       {
@@ -51,6 +55,7 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
       functionName: "index-content",
       payload,
       timeoutMs: this.indexTimeoutMs,
+      signal,
     });
 
     await this.#assertSucceeded("index-content", response);
@@ -60,11 +65,10 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
     );
   }
 
-  async dispatchAutoTagContent({
-    contentEntityId,
-    userId,
-    processingRequestId,
-  }: PdfAutoTagDispatchInput) {
+  async dispatchAutoTagContent(
+    { contentEntityId, userId, processingRequestId }: PdfAutoTagDispatchInput,
+    { signal }: PdfDispatchOptions = {},
+  ) {
     this.deps.logger.info(
       "[pdf-ingestion-runner] auto-tag-content dispatch start",
       {
@@ -84,6 +88,7 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
           : {}),
       },
       timeoutMs: this.autoTagTimeoutMs,
+      signal,
     });
 
     await this.#assertSucceeded("auto-tag-content", response);
@@ -113,11 +118,18 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
     functionName,
     payload,
     timeoutMs,
+    signal,
   }: {
     functionName: string;
     payload: Record<string, string | boolean>;
     timeoutMs: number;
+    signal?: AbortSignal;
   }) {
+    const timeout = AbortSignal.timeout(
+      Number.isFinite(timeoutMs) && timeoutMs > 0
+        ? timeoutMs
+        : DEFAULT_TIMEOUT_MS,
+    );
     if (!this.functionsUrl) {
       throw new Error("MEMEX_FUNCTIONS_URL or MEMEX_API_URL is required");
     }
@@ -132,11 +144,7 @@ export class PdfIngestionService implements PdfIngestionServiceInterface {
           : {}),
       },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(
-        Number.isFinite(timeoutMs) && timeoutMs > 0
-          ? timeoutMs
-          : DEFAULT_TIMEOUT_MS,
-      ),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   }
 }

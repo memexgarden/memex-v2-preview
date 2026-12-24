@@ -1,10 +1,13 @@
 import { Effect, Result, Schedule } from "effect";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import type { PdfIngestionJobRow } from "../types";
-import { attempt, DATABASE_RETRY } from "./pdf-effect";
 import { getErrorMessage } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { markPdfIngestionJobFailed } from "./pdf-job-initialization";
-import { getPdfIngestionJobRequestId } from "./pdf-job-options";
+import {
+  getPdfIngestionJobOptions,
+  getPdfIngestionJobRequestId,
+} from "./pdf-job-options";
 
 const DISPATCH_RETRY = {
   times: 2,
@@ -15,12 +18,12 @@ function listProcessingRequests(
   deps: Pick<PdfIngestionOperationContext, "storage">,
   job: PdfIngestionJobRow,
 ) {
-  return attempt(() =>
+  return databaseStep(() =>
     deps.storage.listProcessingRequests({
       contentEntityId: job.content_entity_id,
       jobRequestId: getPdfIngestionJobRequestId(job),
     }),
-  ).pipe(Effect.retry(DATABASE_RETRY));
+  );
 }
 
 /** Indexes and tags a PDF of which all pages are read, and completes its job. */
@@ -32,13 +35,37 @@ export function completePdfIngestionJob(
   job: PdfIngestionJobRow,
 ): Effect.Effect<void, unknown> {
   const contentEntityId = job.content_entity_id;
+  // The mark is only for a job that stops before its tagging ends, so the PDF
+  // does not fail when the mark is lost.
+  const { indexed_at: indexedAt, ...options } = getPdfIngestionJobOptions(job);
+  const index = indexedAt
+    ? Effect.void
+    : Effect.interruptible(
+        attempt((signal) =>
+          deps.pdfIngestion.dispatchIndexContent(contentEntityId, { signal }),
+        ).pipe(Effect.retry(DISPATCH_RETRY)),
+      ).pipe(
+        Effect.andThen(
+          databaseStep(() =>
+            deps.storage.updateIngestionJob(
+              job.id,
+              { options: { ...options, indexed_at: new Date().toISOString() } },
+              "Failed to mark a PDF as indexed",
+            ),
+          ).pipe(Effect.ignore),
+        ),
+        Effect.uninterruptible,
+      );
   const autoTag = (request: { id: string; userId: string }) =>
-    attempt(() =>
-      deps.pdfIngestion.dispatchAutoTagContent({
-        contentEntityId,
-        userId: request.userId,
-        processingRequestId: request.id,
-      }),
+    attempt((signal) =>
+      deps.pdfIngestion.dispatchAutoTagContent(
+        {
+          contentEntityId,
+          userId: request.userId,
+          processingRequestId: request.id,
+        },
+        { signal },
+      ),
     ).pipe(
       Effect.retry(DISPATCH_RETRY),
       Effect.catch((error) => {
@@ -47,11 +74,11 @@ export function completePdfIngestionJob(
           processingRequestId: request.id,
           error,
         });
-        return attempt(() =>
+        return databaseStep(() =>
           deps.saveContentEntityDeps.contentProcessingTriggerWorkflow.recordFailure(
             { requestId: request.id, stage: "auto_tagging", error },
           ),
-        ).pipe(Effect.retry(DATABASE_RETRY));
+        );
       }),
     );
 
@@ -59,11 +86,7 @@ export function completePdfIngestionJob(
     const requests = yield* listProcessingRequests(deps, job);
     const [indexed] = yield* Effect.all(
       [
-        Effect.result(
-          attempt(() =>
-            deps.pdfIngestion.dispatchIndexContent(contentEntityId),
-          ).pipe(Effect.retry(DISPATCH_RETRY)),
-        ),
+        Effect.result(index),
         Effect.forEach(
           requests.flatMap((request) => {
             const userId = request.user_id?.trim();
@@ -80,13 +103,17 @@ export function completePdfIngestionJob(
     );
     if (Result.isFailure(indexed)) return yield* Effect.fail(indexed.failure);
 
-    yield* attempt(() =>
+    yield* databaseStep(() =>
       deps.storage.updateIngestionJob(
         job.id,
-        { status: "completed", finished_at: new Date().toISOString() },
+        {
+          status: "completed",
+          finished_at: new Date().toISOString(),
+          options,
+        },
         "Failed to mark PDF ingestion job as completed",
       ),
-    ).pipe(Effect.retry(DATABASE_RETRY));
+    );
   });
 }
 
@@ -100,7 +127,7 @@ export function failPdfIngestion(
     yield* Effect.forEach(
       requests,
       (request) =>
-        attempt(() =>
+        databaseStep(() =>
           deps.saveContentEntityDeps.contentProcessingWorkflow.markContentProcessingStageFailed(
             {
               deps: deps.saveContentEntityDeps,
@@ -109,15 +136,15 @@ export function failPdfIngestion(
               error,
             },
           ),
-        ).pipe(Effect.retry(DATABASE_RETRY)),
+        ),
       { discard: true },
     );
     // Last, so a stop before this point makes the next start repeat it.
-    yield* attempt(() =>
+    yield* databaseStep(() =>
       markPdfIngestionJobFailed(deps, {
         jobRow: job,
         message: getErrorMessage(error),
       }),
-    ).pipe(Effect.retry(DATABASE_RETRY));
+    );
   });
 }

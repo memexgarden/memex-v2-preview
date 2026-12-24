@@ -199,7 +199,6 @@ export type PdfPageBatchResult = {
   failedAttemptCount: number;
   /** The most attempts that a page has used which failed in this batch. */
   retryAttempt: number;
-  usage: PdfLlmUsage;
 };
 export type PdfIngestionCall = {
   jobId: string;
@@ -264,7 +263,16 @@ export type PdfAutoTagDispatchInput = {
   processingRequestId?: string;
 };
 
+/** The signal of a job that no longer waits for the answer. */
+export type PdfDispatchOptions = { signal?: AbortSignal };
+
 export interface PdfIngestionServiceInterface {
-  dispatchIndexContent(contentEntityId: string): Promise<void>;
-  dispatchAutoTagContent(input: PdfAutoTagDispatchInput): Promise<void>;
+  dispatchIndexContent(
+    contentEntityId: string,
+    options?: PdfDispatchOptions,
+  ): Promise<void>;
+  dispatchAutoTagContent(
+    input: PdfAutoTagDispatchInput,
+    options?: PdfDispatchOptions,
+  ): Promise<void>;
 }

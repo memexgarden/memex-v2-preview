@@ -11,9 +11,22 @@ export const DATABASE_RETRY = {
  * rejection both become the failure of the step, unchanged.
  */
 export function attempt<A>(
-  run: () => PromiseLike<A>,
+  run: (signal: AbortSignal) => PromiseLike<A>,
 ): Effect.Effect<A, unknown> {
   return Effect.tryPromise({ try: run, catch: (error) => error });
+}
+
+/**
+ * A read, or a write that may run twice. A stop waits for it, because an
+ * abandoned write can still reach the database.
+ */
+export function databaseStep<A>(
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, unknown> {
+  return attempt(run).pipe(
+    Effect.retry(DATABASE_RETRY),
+    Effect.uninterruptible,
+  );
 }
 
 /** A synchronous step that can throw, such as an input check. */

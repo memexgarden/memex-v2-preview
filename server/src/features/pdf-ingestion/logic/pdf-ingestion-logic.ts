@@ -1,4 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { PdfIngestionRunnerConfig, PdfIngestionRunner } from "../types";
 import {
   loadContentEntityMetadata,
@@ -243,12 +244,16 @@ export class PdfIngestionLogic extends Logic<
   }
 
   initializePdfIngestionJob(input: PdfInitializeJobOptions) {
-    return initializePdfIngestionJob(this.operationContext, input);
+    return runBoundaryEffect(
+      initializePdfIngestionJob(this.operationContext, input),
+    );
   }
 
   recordPdfIngestionProgress(
     input: InputOf<typeof recordPdfIngestionProgress>,
   ) {
-    return recordPdfIngestionProgress(this.operationContext, input);
+    return runBoundaryEffect(
+      recordPdfIngestionProgress(this.operationContext, input),
+    );
   }
 }
