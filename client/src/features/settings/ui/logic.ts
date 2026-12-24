@@ -114,6 +114,7 @@ import {
   loadXSyncImportEstimate,
   refreshXDeveloperCredentialStatus,
   refreshXSync,
+  runXSyncAction,
   removeXDeveloperCredentials,
   saveXDeveloperCredentials,
   startXSyncImport,
@@ -273,7 +274,7 @@ export class SettingsLogic<
       this.deps.globalLogic.subscribe(() => {
         clearRestoreOfEarlierAccount(this.ctx);
         if (forgetSettingsOfEarlierAccount(this.ctx)) {
-          void this.loadStoredSettings();
+          this.loadNextAccount();
         }
       }),
     );
@@ -297,6 +298,18 @@ export class SettingsLogic<
       this.refreshXDeveloperCredentialStatus().catch(() => undefined),
       this.refreshXSync().catch(() => undefined),
     ]);
+  }
+  private loadNextAccount(): void {
+    const { user } = this.deps.globalLogic.state;
+    void this.loadStoredSettings();
+    // An open edit still holds the profile of the previous account.
+    if (this.state.profileEditSnapshot) {
+      void this.beginUserProfileEdit(user ?? null);
+    }
+    if (!user) return;
+    void this.refreshAiRuntimeSettings().catch(() => undefined);
+    void this.refreshXDeveloperCredentialStatus().catch(() => undefined);
+    void runXSyncAction(this.ctx, { action: "status" });
   }
   private async loadStoredSettings(): Promise<void> {
     await Promise.all([

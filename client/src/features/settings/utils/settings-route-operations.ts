@@ -79,8 +79,8 @@ export function getCurrentRouteSettings(
 }
 
 /**
- * Removes the settings and secrets of the previous account from the page.
- * Returns whether the account changed.
+ * Removes the settings, secrets and connections of the previous account from
+ * the page. Returns whether the account changed.
  */
 export function forgetSettingsOfEarlierAccount(
   ctx: Pick<SettingsOperationContext, "deps" | "runtime" | "setState">,
@@ -95,6 +95,14 @@ export function forgetSettingsOfEarlierAccount(
     settingsForSettingsRoute: undefined,
     sensitiveSettingHints: null,
     revealedMcpApiKey: null,
+    openRouterKeyError: null,
+    aiRuntimePreferences: {},
+    aiRuntimeError: null,
+    xDeveloperCredentialStatus: null,
+    xDeveloperCredentialError: null,
+    xSyncStatus: null,
+    xSyncEstimate: null,
+    xSyncError: null,
   });
   return true;
 }

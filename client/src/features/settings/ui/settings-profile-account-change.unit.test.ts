@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupLogicTest } from "@/features/core/tests/full-application";
@@ -171,4 +172,56 @@ it("does not start a queued X sync or picture upload for the next account", asyn
 
   expect(syncs.calls).toHaveLength(1);
   expect(avatars.calls).toEqual([]);
+}, 30000);
+
+it("replaces the X data, the AI choice and the open edit with those of the next account", async () => {
+  const page = await openProfile();
+  const { cloud, services, logic } = page;
+  let answers = Promise.resolve("first");
+  cloud.setMockResponse("manage-x-sync", async () => ({
+    status: { owner: await answers },
+    estimate: { owner: await answers },
+  }));
+  cloud.setMockResponse("manage-x-developer-credentials", async () => ({
+    credential: { owner: await answers },
+  }));
+  services.aiRuntime!.getTaskPreferenceEffect = () =>
+    Effect.promise(async () => ({ owner: await answers }) as never);
+  const shown = () => ({
+    sync: logic.state.xSyncStatus,
+    estimate: logic.state.xSyncEstimate,
+    credentials: logic.state.xDeveloperCredentialStatus,
+    choice: logic.state.aiRuntimePreferences.chat,
+    name: logic.state.editDisplayName,
+  });
+  const dataOf = (owner: string) => ({
+    sync: { owner },
+    estimate: { owner },
+    credentials: { owner },
+    choice: { owner },
+  });
+  logic.setEditDisplayName("Draft of the first user");
+  await Promise.all([
+    logic.loadXSyncImportEstimate(),
+    logic.refreshXDeveloperCredentialStatus(),
+    logic.refreshAiRuntimeSettings(),
+  ]);
+  expect(shown()).toEqual({
+    ...dataOf("first"),
+    name: "Draft of the first user",
+  });
+
+  const next = Promise.withResolvers<string>();
+  answers = next.promise;
+  await page.signInSecond();
+  expect(shown()).toEqual({
+    sync: null,
+    estimate: null,
+    credentials: null,
+    choice: undefined,
+    name: page.secondUser.name,
+  });
+
+  next.resolve("second");
+  await expect.poll(shown).toMatchObject(dataOf("second"));
 }, 30000);
