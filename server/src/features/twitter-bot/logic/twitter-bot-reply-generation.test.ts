@@ -63,6 +63,7 @@ function createSummaryLogic(answer: (request: ChatRequest) => string) {
   const translations: unknown[] = [];
   const logic = new TwitterBotSummaryReplyLogic({
     openRouter,
+    backendSentry: { captureException: () => undefined },
     logTiming: false,
     translateReplies: (input) =>
       Effect.sync(() => {
