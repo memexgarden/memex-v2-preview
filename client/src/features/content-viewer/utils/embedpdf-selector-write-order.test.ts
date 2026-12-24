@@ -36,15 +36,14 @@ const render = {
   }),
 } as unknown as RenderCapability;
 
-function stubDecodedImage(): void {
+/** Node decodes no image, so the app sends the image without compression. */
+function stubFailedImageDecode(): void {
   vi.stubGlobal(
     "Image",
     class {
-      naturalWidth = 200;
-      naturalHeight = 24;
-      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
       set src(_value: string) {
-        queueMicrotask(() => this.onload?.());
+        queueMicrotask(() => this.onerror?.());
       }
     },
   );
@@ -63,7 +62,8 @@ async function setup(options?: {
   const app = await setupSharedReadApp({ signedOut: options?.signedOut });
   const { globalLogic, sql, firstUser } = app;
   const id = crypto.randomUUID();
-  if (options?.isRectangle) stubDecodedImage();
+  if (options?.isRectangle) stubFailedImageDecode();
+  app.cloud.setMockResponse("upload-image", async () => ({ success: true }));
   const highlight = (overrides?: Parameters<typeof highlightAnnotation>[0]) =>
     options?.isRectangle
       ? rectangleAnnotation({ id, ...overrides })
@@ -134,12 +134,7 @@ async function setup(options?: {
   const context = {
     globalLogic,
     events: globalLogic.events,
-    bgModules: {
-      pageInteractions: app.bgModules.pageInteractions,
-      errorHandling: app.bgModules.errorHandling,
-      // Node has no canvas, which the upload of an image needs.
-      imageSupport: { uploadImage: async () => ({ staged: true }) },
-    },
+    bgModules: app.bgModules,
     services: app.uiServices,
   } as unknown as PdfRendererContext;
 
@@ -354,6 +349,29 @@ it("saves a new highlight when the user loads during the save", async () => {
   expect(await create).toMatchObject({ id: app.id });
   expect(await app.storedColor()).toBe(COLOR_IDS.stored);
   expect(app.shown()?.color).toBe(COLOR_IDS.stored);
+}, 30_000);
+
+it("keeps a new highlight away that was deleted after the user loaded during its save", async () => {
+  const app = await setup({ isNew: true, isRectangle: true, signedOut: true });
+  const create = app.saveAnnotation();
+  await app.saves.next();
+  expect(app.shown()).toBeDefined();
+  app.globalLogic.acceptAuthenticatedUser(app.firstUser);
+  app.remove();
+  // The delete must wait, so give it time to be sent too early.
+  await expect(
+    vi.waitFor(() => expect(app.deletes.calls).toHaveLength(1), {
+      timeout: 500,
+    }),
+  ).rejects.toThrow();
+
+  await app.finishSave();
+  await create;
+  await app.finishDelete();
+
+  await vi.waitFor(async () => expect(await app.storedColor()).toBeUndefined());
+  expect(app.shown()).toBeUndefined();
+  expect(app.isReferenced()).toBe(false);
 }, 30_000);
 
 it("does not send a waiting color to the account that signed in", async () => {

@@ -10,6 +10,9 @@ import type {
 } from "./pdf-renderer-types";
 
 type SelectorWrites = {
+  queue: KeyedSavesPlugin;
+  /** The account and the selector. */
+  key: string;
   /** The number of writes that run or wait. */
   open: number;
   lastTurn: number;
@@ -28,11 +31,8 @@ type SelectorWriteTurn = {
   isNewest(): boolean;
 };
 
-// The app owns the queue, because a write can run longer than its viewer.
-const writesByApp = new WeakMap<
-  object,
-  { queue: KeyedSavesPlugin; bySelector: Map<string, SelectorWrites> }
->();
+// The app owns the writes, because a write can run longer than its viewer.
+const writesByApp = new WeakMap<object, Map<string, SelectorWrites>>();
 
 /**
  * Runs the writes of one selector in the order of the reader's actions. A
@@ -63,21 +63,25 @@ export function submitSelectorWrite<A>(params: {
 }): Effect.Effect<A, unknown> {
   const { globalLogic, userId } = params;
   // A failure of one account must not skip a write of another account.
-  const key = `${userId ?? ""}:${params.selectorId}`;
+  const keyOf = (id = "") => `${id}:${params.selectorId}`;
   return Effect.suspend(() => {
-    const app = writesByApp.get(globalLogic) ?? {
-      queue: new KeyedSavesPlugin(),
-      bySelector: new Map<string, SelectorWrites>(),
-    };
-    writesByApp.set(globalLogic, app);
-    const { queue, bySelector } = app;
-    const writes: SelectorWrites = bySelector.get(key) ?? {
-      open: 0,
-      lastTurn: 0,
-      stored: params.stored ?? null,
-      rebuilt: false,
-      hasFailed: false,
-    };
+    const bySelector =
+      writesByApp.get(globalLogic) ?? new Map<string, SelectorWrites>();
+    writesByApp.set(globalLogic, bySelector);
+    const key = keyOf(userId);
+    // The writes from before the user loaded are writes of this user.
+    const writes: SelectorWrites = bySelector.get(key) ??
+      bySelector.get(keyOf()) ?? {
+        queue: new KeyedSavesPlugin(),
+        key,
+        open: 0,
+        lastTurn: 0,
+        stored: params.stored ?? null,
+        rebuilt: false,
+        hasFailed: false,
+      };
+    bySelector.delete(writes.key);
+    writes.key = key;
     bySelector.set(key, writes);
     writes.open += 1;
     writes.lastTurn += 1;
@@ -106,7 +110,7 @@ export function submitSelectorWrite<A>(params: {
     // no failure, and `hasFailed` decides what is skipped.
     let result: Exit.Exit<A, unknown> = Exit.interrupt();
     return Effect.promise(() =>
-      queue.save(key, () =>
+      writes.queue.save(params.selectorId, () =>
         Effect.exit(write).pipe(
           Effect.map((exit) => {
             result = exit;
@@ -119,7 +123,7 @@ export function submitSelectorWrite<A>(params: {
       Effect.ensuring(
         Effect.sync(() => {
           writes.open -= 1;
-          if (writes.open === 0) bySelector.delete(key);
+          if (writes.open === 0) bySelector.delete(writes.key);
         }),
       ),
     );
