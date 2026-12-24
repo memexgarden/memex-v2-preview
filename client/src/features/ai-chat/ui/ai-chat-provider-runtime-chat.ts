@@ -12,11 +12,6 @@ import {
   MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS,
   MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION,
 } from "@/features/ai-chat/utils/behavior-instructions";
-import type {
-  AgentSource,
-  AgentSourceAnnotation,
-} from "@app/common/features/page-interactions/handlers/types";
-import { createMemexSourcePackets } from "@app/common/features/core/utils/ai/memex-source-packets";
 import {
   AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
   type AiExecution,
@@ -26,7 +21,6 @@ import {
   toAgentRun,
   toAgentRunEvent,
 } from "@app/common/features/core/utils/agent-actions/agent-run-bridge";
-import { type AiRuntimeSourcePacket } from "@app/common/features/ai-runtime/types";
 import { createProviderRuntimeModelSelectionValue } from "./model-selection";
 import {
   consumeAsyncIterable,
@@ -41,6 +35,11 @@ import {
   addSteeredMessage,
   applyAgentStreamMessage,
 } from "./ai-chat-agent-activity";
+import {
+  buildProviderSourcePackets,
+  getAgentPrompt,
+  getAgentSelectedContentIds,
+} from "./ai-chat-provider-request";
 import { resolveProviderRuntimeConnectionId } from "./ai-chat-provider-models";
 import { normalizeRuntimeReferenceId } from "./ai-chat-references";
 import {
@@ -474,44 +473,4 @@ async function runProviderRuntimeChat(
       hydratedReferenceIdMap: sourcePreparation.hydratedReferenceIdMap,
     });
   }
-}
-
-async function buildProviderSourcePackets(
-  sources: AgentSource[],
-  annotations: AgentSourceAnnotation[],
-): Promise<AiRuntimeSourcePacket[]> {
-  return (
-    sources.length
-      ? await createMemexSourcePackets({
-          sources,
-          annotations,
-        })
-      : []
-  ).sort((left, right) => left.id.localeCompare(right.id));
-}
-
-function getAgentPrompt(request: AIChatStreamRequest): string {
-  const prompt = extractPlainTextFromEditorNode(request.editorContentJson)
-    .trim()
-    .replace(/^User Request:\s*/i, "");
-  return prompt || "Continue.";
-}
-
-function getAgentSelectedContentIds(request: AIChatStreamRequest): string[] {
-  const { referenceContentIds } = extractReferencesFromTiptapJSON({
-    content: request.editorContentJson.content ?? [],
-  });
-  const unsavedReferenceIds = new Set(
-    request.unsavedReferences?.map(
-      (reference) => reference.clientReferenceId,
-    ) ?? [],
-  );
-  return [
-    ...new Set([
-      ...referenceContentIds.filter(
-        (contentId) => !unsavedReferenceIds.has(contentId),
-      ),
-      ...(request.additionalSelectedContentIds ?? []),
-    ]),
-  ];
 }
