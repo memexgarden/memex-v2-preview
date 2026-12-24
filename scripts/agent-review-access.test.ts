@@ -375,6 +375,7 @@ test("the workflow runs only scripts of the default branch, and gives no secret 
     "utf8",
   );
   assert.match(workflow, /^ {2}pull_request_target:$/m);
+  assert.doesNotMatch(workflow, /^ {2}pull_request:$/m);
   const jobs = Object.fromEntries(
     workflow
       .slice(workflow.indexOf("\njobs:\n"))

@@ -25,19 +25,7 @@ name: Agent review
 # pull request as data. No step runs a file of it, and the models load no
 # settings, hooks or instructions from it. A pull request from a fork starts no
 # model. It passes with the sign-off of a maintainer.
-#
-# `pull_request` also starts the workflow until `main` has this file. GitHub
-# reads the other trigger only from `main`, so the pull request that adds it
-# would get no "Agent review" check. The next pull request removes this trigger.
 on:
-  pull_request:
-    types:
-      - opened
-      - synchronize
-      - reopened
-      - ready_for_review
-      - labeled
-      - unlabeled
   pull_request_target:
     types:
       - opened
