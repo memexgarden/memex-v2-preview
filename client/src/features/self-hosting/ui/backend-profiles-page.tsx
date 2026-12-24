@@ -17,59 +17,6 @@ import type {
   MemexBackendProfileStore,
   MemexStoredCompatibility,
 } from "@/features/self-hosting/utils/profiles";
-import {
-  MEMEX_BACKEND_PROFILE_COMMAND,
-  type MemexBackendProfileCommand,
-} from "../utils/backend-profile-command";
-function normalizeOrigin(value: string): string {
-  const candidate = /^[a-z]+:\/\//i.test(value.trim())
-    ? value.trim()
-    : `https://${value.trim()}`;
-  return new URL(candidate).origin;
-}
-async function sendCommand(
-  command: MemexBackendProfileCommand,
-): Promise<Record<string, unknown>> {
-  const response = (await chrome.runtime.sendMessage(command)) as {
-    ok?: boolean;
-    error?: string;
-  };
-  if (!response?.ok) {
-    throw new Error(response?.error ?? "The extension did not respond");
-  }
-  return response as Record<string, unknown>;
-}
-async function addBackendInstance(
-  origin: string,
-  setOrigin: (value: string) => void,
-) {
-  const normalized = normalizeOrigin(origin);
-  const initialOrigins = [`${normalized}/*`];
-  const alreadyGranted = await chrome.permissions.contains({
-    origins: initialOrigins,
-  });
-  const granted =
-    alreadyGranted ||
-    (await chrome.permissions.request({
-      origins: initialOrigins,
-    }));
-  if (!granted) throw new Error("Origin access was not granted");
-  try {
-    await sendCommand({
-      type: MEMEX_BACKEND_PROFILE_COMMAND,
-      action: "add",
-      origin: normalized,
-    });
-    setOrigin("");
-  } catch (error) {
-    if (!alreadyGranted) {
-      await chrome.permissions.remove({
-        origins: initialOrigins,
-      });
-    }
-    throw error;
-  }
-}
 export function BackendProfilesPage() {
   const { bgModules } = useUIContext();
   const { logic, state: viewState } = useLogic({
@@ -92,8 +39,6 @@ export function BackendProfilesPage() {
     (profile) => profile.id === store.activeProfileId,
   );
   const { setOrigin } = logic;
-  const run = logic.runProfileAction;
-  const addInstance = () => addBackendInstance(origin, setOrigin);
   return (
     <main className={"min-h-screen bg-background text-foreground p-8"}>
       <>
@@ -138,7 +83,7 @@ export function BackendProfilesPage() {
               />
               <Button
                 disabled={!origin.trim() || busy != null}
-                onClick={() => void run("add", addInstance)}
+                onClick={() => void logic.addServer()}
                 variant={"default"}
               >
                 <>{busy === "add" ? "Connecting…" : "Add server"}</>
@@ -183,7 +128,7 @@ export function BackendProfilesPage() {
                   active={store.activeProfileId === profile.id}
                   compatibility={compatibility[profile.id]}
                   busy={busy}
-                  run={run}
+                  run={logic.runCommand}
                 />
               ))}
             </>
@@ -283,11 +228,9 @@ function ServerRow(props: {
   active: boolean;
   compatibility?: MemexStoredCompatibility;
   busy: string | null;
-  run: (key: string, action: () => Promise<void>) => Promise<void>;
+  run: BackendProfilesPageLogic["runCommand"];
 }) {
   const key = props.profile.id;
-  const command = (value: MemexBackendProfileCommand) =>
-    sendCommand(value).then(() => undefined);
   return (
     <div
       data-active={props.active}
@@ -332,13 +275,10 @@ function ServerRow(props: {
                 <Button
                   disabled={props.busy != null}
                   onClick={() =>
-                    void props.run(`switch:${key}`, () =>
-                      command({
-                        type: MEMEX_BACKEND_PROFILE_COMMAND,
-                        action: "switch",
-                        profileId: key,
-                      }),
-                    )
+                    void props.run(`switch:${key}`, {
+                      action: "switch",
+                      profileId: key,
+                    })
                   }
                   variant={"outline"}
                   size={"sm"}
@@ -351,13 +291,10 @@ function ServerRow(props: {
                   <Button
                     disabled={props.busy != null}
                     onClick={() =>
-                      void props.run(`pair:${key}`, () =>
-                        command({
-                          type: MEMEX_BACKEND_PROFILE_COMMAND,
-                          action: "begin-pairing",
-                          profileId: key,
-                        }),
-                      )
+                      void props.run(`pair:${key}`, {
+                        action: "begin-pairing",
+                        profileId: key,
+                      })
                     }
                     variant={"outline"}
                     size={"sm"}
@@ -367,13 +304,10 @@ function ServerRow(props: {
                   <Button
                     disabled={props.busy != null}
                     onClick={() =>
-                      void props.run(`check:${key}`, () =>
-                        command({
-                          type: MEMEX_BACKEND_PROFILE_COMMAND,
-                          action: "check-compatibility",
-                          profileId: key,
-                        }),
-                      )
+                      void props.run(`check:${key}`, {
+                        action: "check-compatibility",
+                        profileId: key,
+                      })
                     }
                     variant={"outline"}
                     size={"sm"}
@@ -396,13 +330,10 @@ function ServerRow(props: {
                   <Button
                     disabled={props.busy != null || props.isDeploymentDefault}
                     onClick={() =>
-                      void props.run(`remove:${key}`, () =>
-                        command({
-                          type: MEMEX_BACKEND_PROFILE_COMMAND,
-                          action: "remove",
-                          profileId: key,
-                        }),
-                      )
+                      void props.run(`remove:${key}`, {
+                        action: "remove",
+                        profileId: key,
+                      })
                     }
                     variant={"destructive"}
                     size={"sm"}
