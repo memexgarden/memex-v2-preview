@@ -42,7 +42,13 @@ export function extensionChrome(
         );
       }
       if (namespace.profileMode === "fresh") {
-        await rm(namespace.profileDir, { recursive: true, force: true });
+        // The last browser's helper processes can still write for a moment.
+        await rm(namespace.profileDir, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 100,
+        });
       }
       await mkdir(namespace.profileDir, { recursive: true });
       // A stale file from a killed browser would point at a dead port.
