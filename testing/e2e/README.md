@@ -31,14 +31,15 @@ pnpm run test:e2e:full --mobile-check  # only print the mobile decision
 pnpm run test:e2e:full --max-browsers 8 --keep-up
 ```
 
-`testing/e2e/scripts/run-full.mjs` does, in order:
+GitHub runs all but mobile
+[each day on `main`](../../docs/agents/black-box-suite.md).
+`scripts/run-full.mjs`:
 
 1. Setup: `e2e:ns build`, then at once the client, mobile and `scripts/`
    unit tests and every namespace: `harness` 1000, `library` 1100, `backend`
    1300, `content` 1400, `ai` 1500, `idle` 1800 (idle sleep after 1 minute),
-   `extension` 1900, `nostripe` 3600 (no Stripe key). A missing namespace is
-   created, with `provider-keys.env` copied from the repo's env files as
-   below. A running namespace is refreshed; a stopped one, or one started
+   `extension` 1900, `nostripe` 3600 (no Stripe key). A new namespace gets
+   `provider-keys.env` as below. A running namespace is refreshed; a stopped one, or one started
    with another launcher, namespace tool, `provider-keys.env` or `.env` base
    part (hash in `<home>/full-run.json`), gets `down` + `up`. A schema change
    still needs `destroy` by hand. The extension is rebuilt only when the web
@@ -51,8 +52,8 @@ pnpm run test:e2e:full --max-browsers 8 --keep-up
    settings, notes, sharing), each with 2 workers, and `ai` with 1; the
    extension suite (fresh-install plus 4 signed-in shards); the backend
    integration files on `backend`; idle sleep on `idle`; the Stripe-free test
-   on `nostripe`. A new scenario folder must be added to a group in the
-   script, which refuses to start otherwise.
+   on `nostripe`. Add a new folder to `scripts/web-groups.mjs`, or
+   the script refuses to start.
 3. Mobile phase, after the main phase, only when a file the native app, its
    shell JavaScript or the mobile tests read changed since the last
    successful mobile run (`.cache/e2e/mobile-last-run.json`: commit and the

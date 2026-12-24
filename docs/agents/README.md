@@ -51,6 +51,8 @@ documents in `project/` belong to Memex alone (`personOnly` in
   store builds and the local mobile review.
 - [CI](ci.md): what the checks of a pull request do, and why. Read before
   changing `ci.yml`.
+- [Daily black box suite](black-box-suite.md): the full suite on `main`, its
+  keys, its cost and its report.
 - [Agent review](agent-review.md): the review of each pull request by models,
   its sign-off, and its secrets.
 - [Template sync](sync.md): how Memex takes later changes of the template.

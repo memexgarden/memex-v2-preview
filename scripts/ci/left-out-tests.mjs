@@ -91,7 +91,7 @@ export const leftOutTests = {
     {
       file: "server/src/features/storage-quota/handlers/upload-api.test.ts",
       reason:
-        "missing fixture: it reads real upload files from .cache/e2e-round/files, which are not in the repository",
+        "downloads a paper from arXiv; the scheduled black box suite runs it",
     },
     {
       file: "server/src/features/self-hosting/runtime/launcher-idle-sleep.test.ts",

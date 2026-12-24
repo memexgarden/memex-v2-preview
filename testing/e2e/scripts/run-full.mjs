@@ -58,6 +58,8 @@ import {
   shellClosure,
 } from "../../../scripts/deploy/release/mobile-closure.mjs";
 import { mobileNative } from "./run-full-helpers.mjs";
+import { prepareUploadFiles } from "./upload-files.mjs";
+import { foldersWithoutGroup, webGroups } from "./web-groups.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -146,43 +148,14 @@ const keySources = {
 
 // --------------------------------------------------------------- web groups
 
-const webGroups = [
-  {
-    ns: "content",
-    workers: 2,
-    folders:
-      "save-outbox facebook instagram kindle-import mobile-bottom-sheet obsidian twitter",
-  },
-  {
-    ns: "library",
-    workers: 2,
-    folders: "content-viewer dashboard search views",
-  },
-  {
-    ns: "harness",
-    workers: 2,
-    folders:
-      "auth entitlements help onboarding self-hosting ui-theme user-data-migration user-profile annotations editor settings sharing tag-picker",
-  },
-  {
-    ns: "ai",
-    workers: 1,
-    folders: "agent-chat ai-runtime auto-tagging prompt-templates",
-  },
-];
-{
-  // Every scenario folder must belong to one group (extension has its own job).
-  const assigned = new Set(webGroups.flatMap((g) => g.folders.split(" ")));
-  const missing = readdirSync(
-    path.join(repoRoot, "testing/e2e/scenarios"),
-  ).filter((name) => name !== "extension" && !assigned.has(name));
-  if (missing.length) {
-    console.error(
-      `Scenario folders without a group in run-full.mjs: ${missing.join(", ")}`,
-    );
-    process.exit(2);
-  }
+const missing = foldersWithoutGroup();
+if (missing.length) {
+  console.error(
+    `Scenario folders without a group in web-groups.mjs: ${missing.join(", ")}`,
+  );
+  process.exit(2);
 }
+await prepareUploadFiles();
 
 // ------------------------------------------------------------------ helpers
 
