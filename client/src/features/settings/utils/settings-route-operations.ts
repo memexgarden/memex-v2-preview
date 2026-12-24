@@ -105,6 +105,8 @@ export function saveRouteSettingsEffect(
 ): Effect.Effect<UserSettings, unknown> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
       const settings = yield* Effect.try({
         try: getSettings,
         catch: (error) => error,
@@ -117,7 +119,9 @@ export function saveRouteSettingsEffect(
         try: () => hydrateUserSettingsFromStorage(persistedSettings),
         catch: (error) => error,
       });
-      if (shouldApplyResult()) ctx.setState({ settingsForSettingsRoute });
+      if (shouldApplyResult() && globalLogic.state.user?.id === userId) {
+        ctx.setState({ settingsForSettingsRoute });
+      }
       return settingsForSettingsRoute;
     }),
   );

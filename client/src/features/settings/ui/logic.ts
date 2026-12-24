@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   LogicPluginFactories,
   LogicPluginLifecycle,
@@ -119,6 +120,7 @@ import {
 import {
   bindOp,
   createSettingsRuntime,
+  reportEarlierAccountFailure,
   type SettingsOperationContext,
 } from "../utils/settings-operation-context";
 export type {
@@ -178,18 +180,30 @@ export class SettingsLogic<
       if (!this.signal.aborted) await this.executeSettingsEffect(name, task);
     });
   }
-  /** A queued write starts and finishes also after the page closes. */
+  /**
+   * A queued write starts and finishes also after the page closes, but only
+   * for the account that asked for it.
+   */
   protected runSettingsWrite(
     name: TaskName<SettingsLogicState>,
     write: () => Effect.Effect<void, unknown>,
   ): Promise<void> {
-    return this.enqueueSettingsTask(name, () =>
-      this.signal.aborted
-        ? Effect.runPromise(write())
+    const { globalLogic, bgModules } = this.deps;
+    const userId = globalLogic.state.user?.id;
+    return this.enqueueSettingsTask(name, async () => {
+      if (globalLogic.state.user?.id !== userId) {
+        reportEarlierAccountFailure(
+          bgModules.errorHandling,
+          new Error("Another account signed in before a setting was saved"),
+        );
+        return;
+      }
+      await (this.signal.aborted
+        ? runBoundaryEffect(write())
         : this.executeSettingsEffect(name, () =>
             Effect.uninterruptible(write()),
-          ),
-    );
+          ));
+    });
   }
   /** Runs a task and gives its failure also to the caller. */
   private async executeSettingsEffect(

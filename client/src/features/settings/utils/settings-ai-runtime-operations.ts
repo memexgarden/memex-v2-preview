@@ -2,6 +2,7 @@ import { Effect, Result } from "effect";
 import {
   getErrorMessage,
   request,
+  showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
 import type {
@@ -32,15 +33,17 @@ export function refreshAiRuntimeSettings(
   >,
 ): Promise<void> {
   return ctx.runSettingsEffect("aiRuntime", () =>
-    Effect.forEach(
-      TASK_KINDS,
-      (taskKind) =>
-        request(() =>
-          ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
-        ),
-      { concurrency: "unbounded" },
-    ).pipe(
-      Effect.map((preferences) =>
+    showToSameAccount(
+      ctx,
+      Effect.forEach(
+        TASK_KINDS,
+        (taskKind) =>
+          request(() =>
+            ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
+          ),
+        { concurrency: "unbounded" },
+      ),
+      (preferences) =>
         ctx.setState({
           aiRuntimePreferences: Object.fromEntries(
             TASK_KINDS.map((taskKind, index) => [
@@ -49,7 +52,6 @@ export function refreshAiRuntimeSettings(
             ]),
           ),
         }),
-      ),
     ),
   );
 }
@@ -83,10 +85,14 @@ export function refreshAiRuntimeModels(
   } = {},
 ): Promise<void> {
   const signal = ctx.getSignal();
+  const { globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  const isSameAccount = () => globalLogic.state.user?.id === userId;
   return ctx.runSettingsEffect("aiRuntime", () =>
     Effect.gen(function* () {
       ctx.setState({ aiRuntimeError: null });
       const results = yield* readConnectionModels(ctx, options);
+      if (!isSameAccount()) return;
       const refreshed = results.flatMap((result) =>
         Result.isSuccess(result) ? [result.success] : [],
       );
@@ -113,10 +119,9 @@ export function refreshAiRuntimeModels(
       Effect.tapError((error) =>
         Effect.sync(() => {
           if (signal.aborted) return;
-          ctx.setState({
-            aiRuntimeError:
-              error instanceof Error ? error.message : String(error),
-          });
+          if (isSameAccount()) {
+            ctx.setState({ aiRuntimeError: getErrorMessage(error) });
+          }
           ctx.deps.bgModules.errorHandling.events.emitDetached(
             modelRefreshFailure(error),
           );
@@ -381,22 +386,23 @@ export function updateAiRuntimeTaskPreference(
 ): Promise<void> {
   const { taskKind, connectionId, modelId } = params;
   return ctx.runSettingsWrite("updateAiRuntimeTaskPreference", () =>
-    request(() =>
-      ctx.deps.bgModules.aiExecutions.updateTaskPreference(taskKind, {
-        connectionId,
-        modelId,
-        betaEnabled:
-          ctx.getState().aiRuntimePreferences[taskKind]?.betaEnabled ?? true,
-      }),
-    ).pipe(
-      Effect.map((preference) =>
+    showToSameAccount(
+      ctx,
+      request(() =>
+        ctx.deps.bgModules.aiExecutions.updateTaskPreference(taskKind, {
+          connectionId,
+          modelId,
+          betaEnabled:
+            ctx.getState().aiRuntimePreferences[taskKind]?.betaEnabled ?? true,
+        }),
+      ),
+      (preference) =>
         ctx.setState({
           aiRuntimePreferences: {
             ...ctx.getState().aiRuntimePreferences,
             [taskKind]: preference,
           },
         }),
-      ),
     ),
   );
 }
@@ -461,19 +467,23 @@ export async function setAskButtonProvider(
     return;
   await ctx
     .runSettingsWrite("aiRuntime", () =>
-      Effect.suspend(() => {
-        const currentPreference =
-          getCurrentRouteSettings(ctx).aiChat.config
-            .externalAgentLaunchPreference;
-        return updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
-          externalAgentLaunchPreference: provider
-            ? {
-                provider,
-                destination: currentPreference?.destination ?? "web",
-              }
-            : null,
-        });
-      }).pipe(Effect.map(() => showSavedMessage(ctx))),
+      showToSameAccount(
+        ctx,
+        Effect.suspend(() => {
+          const currentPreference =
+            getCurrentRouteSettings(ctx).aiChat.config
+              .externalAgentLaunchPreference;
+          return updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
+            externalAgentLaunchPreference: provider
+              ? {
+                  provider,
+                  destination: currentPreference?.destination ?? "web",
+                }
+              : null,
+          });
+        }),
+        () => showSavedMessage(ctx),
+      ),
     )
     .catch(() => undefined);
 }

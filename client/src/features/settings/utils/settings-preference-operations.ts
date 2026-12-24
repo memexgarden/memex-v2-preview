@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import {
   getErrorMessage,
   request,
+  showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
 import {
@@ -183,15 +184,16 @@ export function removeAIChatOpenRouterApiKey(
 }
 
 function storeOpenRouterApiKey(
-  ctx: Pick<SettingsOperationContext, "runtime" | "getSignal" | "setState">,
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getSignal" | "setState"
+  >,
   store: () => Promise<UserSettings>,
 ): Effect.Effect<void, unknown> {
-  return request(store).pipe(
-    Effect.map((settings) => {
-      ctx.setState({ settingsForSettingsRoute: settings });
-      showSavedMessage(ctx);
-    }),
-  );
+  return showToSameAccount(ctx, request(store), (settings) => {
+    ctx.setState({ settingsForSettingsRoute: settings });
+    showSavedMessage(ctx);
+  });
 }
 
 export function setAIChatMasterPrompt(
@@ -207,9 +209,13 @@ export function setAIChatMasterPrompt(
   masterPrompt: string,
 ): Promise<void> {
   return ctx.runSettingsWrite("updateMasterPrompt", () =>
-    updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
-      masterPrompt: masterPrompt.trim().length > 0 ? masterPrompt : "",
-    }).pipe(Effect.map(() => showSavedMessage(ctx))),
+    showToSameAccount(
+      ctx,
+      updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
+        masterPrompt: masterPrompt.trim().length > 0 ? masterPrompt : "",
+      }),
+      () => showSavedMessage(ctx),
+    ),
   );
 }
 

@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import {
   getErrorMessage,
   request,
+  showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
 import {
@@ -22,15 +23,17 @@ export function refreshXDeveloperCredentialStatus(
   >,
 ): Promise<void> {
   return ctx.runSettingsEffect("xDeveloperCredentialStatus", () =>
-    request(() =>
-      ctx.deps.bgModules.settings.getXDeveloperCredentialStatus(),
-    ).pipe(
-      Effect.map((credential) =>
+    showToSameAccount(
+      ctx,
+      request(() =>
+        ctx.deps.bgModules.settings.getXDeveloperCredentialStatus(),
+      ),
+      (credential) =>
         ctx.setState({
           xDeveloperCredentialStatus: credential,
           xDeveloperCredentialError: null,
         }),
-      ),
+    ).pipe(
       Effect.tapError((error) =>
         Effect.sync(() =>
           ctx.setState({ xDeveloperCredentialError: getErrorMessage(error) }),
@@ -46,13 +49,14 @@ export function runXSyncAction(
 ): Promise<void> {
   return ctx
     .runSettingsWrite("xSync", () =>
-      request(() => ctx.deps.bgModules.settings.manageXSync(input)).pipe(
-        Effect.map(({ status, estimate }) =>
+      showToSameAccount(
+        ctx,
+        request(() => ctx.deps.bgModules.settings.manageXSync(input)),
+        ({ status, estimate }) =>
           ctx.setState({
             xSyncStatus: status,
             ...(estimate ? { xSyncEstimate: estimate } : {}),
           }),
-        ),
       ),
     )
     .catch(() => {
@@ -64,8 +68,11 @@ export function runXSyncAction(
 export async function refreshXSync(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
 ): Promise<void> {
-  const tokens =
-    await ctx.deps.bgModules.auth.consumeXSyncConnectProviderToken();
+  const { globalLogic, bgModules } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  const tokens = await bgModules.auth.consumeXSyncConnectProviderToken();
+  // The tokens connect X to the account that left for X.
+  if (globalLogic.state.user?.id !== userId) return;
   if (tokens?.providerToken && tokens.providerRefreshToken) {
     await runXSyncAction(ctx, {
       action: "connect",
@@ -181,17 +188,21 @@ export function removeXDeveloperCredentials(
 }
 
 function storeXDeveloperCredentials(
-  ctx: Pick<SettingsOperationContext, "runtime" | "getSignal" | "setState">,
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getSignal" | "setState"
+  >,
   store: () => Promise<XDeveloperCredentialStatus>,
 ): Effect.Effect<void, unknown> {
   return Effect.sync(() =>
     ctx.setState({ xDeveloperCredentialError: null }),
   ).pipe(
-    Effect.andThen(request(store)),
-    Effect.map((credential) => {
-      ctx.setState({ xDeveloperCredentialStatus: credential });
-      showSavedMessage(ctx);
-    }),
+    Effect.andThen(
+      showToSameAccount(ctx, request(store), (credential) => {
+        ctx.setState({ xDeveloperCredentialStatus: credential });
+        showSavedMessage(ctx);
+      }),
+    ),
     Effect.tapError((error) =>
       Effect.sync(() =>
         ctx.setState({ xDeveloperCredentialError: getErrorMessage(error) }),

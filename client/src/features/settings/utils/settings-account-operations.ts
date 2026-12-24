@@ -2,6 +2,7 @@ import { Effect, Exit } from "effect";
 import {
   getErrorMessage,
   request,
+  showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
@@ -344,7 +345,7 @@ export function restorePurchase(
 function restorePurchaseEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "getInputs">,
 ): Effect.Effect<void, unknown> {
-  return Effect.gen(function* () {
+  const restore = Effect.gen(function* () {
     const nativeResult = yield* request(() =>
       ctx.getInputs().uiCapabilities.entitlements.requestRestorePurchase({
         source: RESTORE_PURCHASE_SOURCE,
@@ -356,23 +357,19 @@ function restorePurchaseEffect(
     );
     return { ...nativeResult, ...restored };
   }).pipe(
-    Effect.tapError((error) =>
-      Effect.sync(() =>
-        ctx.setState({
-          restorePurchaseResult: {
-            requestId: "restore-purchase-error",
-            source: RESTORE_PURCHASE_SOURCE,
-            outcome: "error",
-            error: getErrorMessage(error),
-          },
-        }),
-      ),
+    Effect.catch((error) =>
+      Effect.succeed({
+        requestId: "restore-purchase-error",
+        source: RESTORE_PURCHASE_SOURCE,
+        outcome: "error" as const,
+        error: getErrorMessage(error),
+      }),
     ),
-    Effect.flatMap((result) => {
-      ctx.setState({ restorePurchaseResult: result });
-      return result.outcome === "error"
-        ? Effect.fail(new Error(result.error ?? "Could not restore purchase."))
-        : Effect.void;
-    }),
   );
+  return showToSameAccount(ctx, restore, (result) => {
+    ctx.setState({ restorePurchaseResult: result });
+    if (result.outcome === "error") {
+      throw new Error(result.error ?? "Could not restore purchase.");
+    }
+  });
 }
