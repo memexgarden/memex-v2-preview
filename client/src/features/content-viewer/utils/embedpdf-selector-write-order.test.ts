@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import type { RenderCapability } from "@embedpdf/react-pdf-viewer";
 import type { TextSelectorEntity } from "@app/common/features/page-interactions/types";
 import type { PdfRendererContext } from "./pdf-renderer-types";
 import {
@@ -13,6 +14,7 @@ import {
   DOCUMENT_ID,
   highlightAnnotation,
   PDF_ID,
+  rectangleAnnotation,
   textSelector,
 } from "./test-fixtures/embedpdf-fakes";
 
@@ -23,33 +25,74 @@ const COLOR_IDS = { stored: 1, green: 2, blue: 3 };
 const place = (selector: TextSelectorEntity | undefined) =>
   selector?.position?.selectors;
 
+const render = {
+  forDocument: () => ({
+    renderPageRect: () => ({
+      wait: (resolve: (blob: Blob) => void) =>
+        resolve(
+          new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }),
+        ),
+    }),
+  }),
+} as unknown as RenderCapability;
+
+function stubDecodedImage(): void {
+  vi.stubGlobal(
+    "Image",
+    class {
+      naturalWidth = 200;
+      naturalHeight = 24;
+      onload: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    },
+  );
+}
+
 /**
  * The real app with its background and database. Only the cloud functions that
  * save and delete an item are doubles. Each call waits for the test, and then
  * changes the database as the server does.
  */
-async function setup(options?: { isNew?: boolean; signedOut?: boolean }) {
+async function setup(options?: {
+  isNew?: boolean;
+  isRectangle?: boolean;
+  signedOut?: boolean;
+}) {
   const app = await setupSharedReadApp({ signedOut: options?.signedOut });
   const { globalLogic, sql, firstUser } = app;
   const id = crypto.randomUUID();
+  if (options?.isRectangle) stubDecodedImage();
   const highlight = (overrides?: Parameters<typeof highlightAnnotation>[0]) =>
-    highlightAnnotation({ id, ...overrides });
+    options?.isRectangle
+      ? rectangleAnnotation({ id, ...overrides })
+      : highlightAnnotation({ id, ...overrides });
   const moved = () =>
     highlight({
+      rect: { origin: { x: 50, y: 60 }, size: { width: 100, height: 12 } },
       segmentRects: [
         { origin: { x: 50, y: 60 }, size: { width: 100, height: 12 } },
       ],
     });
 
-  const storeSelector = async (selector: TextSelectorEntity) => {
+  const storeSelector = async (
+    selector: TextSelectorEntity,
+    userId = firstUser.id,
+  ) => {
     const { id: _id, type: _type, color, ...metadata } = selector;
     await sql.query(
-      "insert into public.content_entities (id, type, metadata) values ($1, 'selector', $2) on conflict (id) do update set metadata = excluded.metadata",
-      [id, JSON.stringify(metadata)],
+      "insert into public.content_entities (id, type, metadata, user_id) values ($1, 'selector', $2, $3) on conflict (id) do update set metadata = excluded.metadata",
+      // The server keeps the owner only for a selector that nobody else has.
+      [
+        id,
+        JSON.stringify(metadata),
+        selector.selector_type === "text_selector" ? null : userId,
+      ],
     );
     await sql.query(
       "insert into public.user_content_entities (user_id, content_id, content_type, highlight_color) values ($1, $2, 'selector', $3)",
-      [firstUser.id, id, color],
+      [userId, id, color],
     );
   };
   const removeFromLibrary = () =>
@@ -68,8 +111,8 @@ async function setup(options?: { isNew?: boolean; signedOut?: boolean }) {
     app.cloud,
     "save-content-entity",
   );
-  const finishSave = async () => {
-    const { input, reply } = await saves.next();
+  const finishSave = async (index = 0) => {
+    const { input, reply } = await saves.next(index);
     await storeSelector(input.data);
     reply.resolve({ entity: input.data, entities: [input.data], isNew: true });
   };
@@ -91,7 +134,12 @@ async function setup(options?: { isNew?: boolean; signedOut?: boolean }) {
   const context = {
     globalLogic,
     events: globalLogic.events,
-    bgModules: app.bgModules,
+    bgModules: {
+      pageInteractions: app.bgModules.pageInteractions,
+      errorHandling: app.bgModules.errorHandling,
+      // Node has no canvas, which the upload of an image needs.
+      imageSupport: { uploadImage: async () => ({ staged: true }) },
+    },
     services: app.uiServices,
   } as unknown as PdfRendererContext;
 
@@ -118,7 +166,7 @@ async function setup(options?: { isNew?: boolean; signedOut?: boolean }) {
   const saveAnnotation = (annotation = highlight()) =>
     saveEmbedPdfPaintedAnnotationSelector({
       annotation,
-      render: null,
+      render,
       documentId: DOCUMENT_ID,
       context,
       resolvedDocument: createResolvedDocument(),
@@ -136,6 +184,7 @@ async function setup(options?: { isNew?: boolean; signedOut?: boolean }) {
     ...app,
     id,
     moved,
+    storeSelector,
     saves,
     deletes,
     finishSave,
@@ -321,4 +370,112 @@ it("does not send a waiting color to the account that signed in", async () => {
   expect(await Promise.all([blue, green])).toEqual(["saved", "failed"]);
   expect(await app.storedColor()).toBe(COLOR_IDS.blue);
   expect(app.shown()).toBeUndefined();
+}, 30_000);
+
+it("deletes a new highlight after its save failed, and keeps it away when the delete fails", async () => {
+  const app = await setup({ isNew: true, isRectangle: true });
+  const create = app.saveAnnotation().catch(() => "failed");
+  const { reply } = await app.saves.next();
+  expect(app.shown()).toBeDefined();
+  app.remove();
+  reply.reject(new Error("offline"));
+  expect(await create).toBe("failed");
+
+  const deletion = await app.deletes.next();
+  deletion.reply.reject(new Error("offline"));
+
+  await vi.waitFor(() => expect(app.capturedErrors).not.toHaveLength(0));
+  expect(app.shown()).toBeUndefined();
+  expect(app.isReferenced()).toBe(false);
+}, 30_000);
+
+it("does not color a new highlight after its save failed", async () => {
+  const app = await setup({ isNew: true, isRectangle: true });
+  const create = app.saveAnnotation().catch(() => "failed");
+  const { reply } = await app.saves.next();
+  const green = app.changeColor(GREEN);
+  await vi.waitFor(() => expect(app.shown()?.color).toBe(COLOR_IDS.green));
+
+  reply.reject(new Error("offline"));
+
+  expect(await Promise.all([create, green])).toEqual(["failed", "failed"]);
+  expect(app.paths).not.toContain("content_entities_relationships");
+  expect(app.shown()).toBeUndefined();
+}, 30_000);
+
+it("does not save a moved highlight after its first save failed, but the next move", async () => {
+  const app = await setup({ isNew: true, isRectangle: true });
+  const create = app.saveAnnotation().catch(() => "failed");
+  const { reply } = await app.saves.next();
+  const move = app.saveAnnotation(app.moved()).catch(() => "failed");
+
+  reply.reject(new Error("offline"));
+
+  expect(await Promise.all([create, move])).toEqual(["failed", "failed"]);
+  expect(app.saves.calls).toHaveLength(1);
+  expect(app.shown()).toBeUndefined();
+
+  const nextMove = app.saveAnnotation(app.moved());
+  await app.finishSave(1);
+  expect(place(app.shown())).toEqual(
+    place((await nextMove) as unknown as TextSelectorEntity),
+  );
+}, 30_000);
+
+it("does not color a rectangle in the place of a move that failed", async () => {
+  const app = await setup({ isNew: true, isRectangle: true });
+  const create = app.saveAnnotation();
+  await app.finishSave();
+  const storedPlace = place((await create) as unknown as TextSelectorEntity);
+  const held = app.holdNext("content_entities");
+  const move = app.saveAnnotation(app.moved()).catch(() => "failed");
+  await held.reached;
+  expect(place(app.shown())).not.toEqual(storedPlace);
+  const green = app.changeColor(GREEN);
+  await vi.waitFor(() => expect(app.shown()?.color).toBe(COLOR_IDS.green));
+
+  held.fail(new Error("offline"));
+
+  expect(await Promise.all([move, green])).toEqual(["failed", "failed"]);
+  expect(app.paths).not.toContain("content_entities_relationships");
+  expect(place(app.shown())).toEqual(storedPlace);
+  expect(app.shown()?.color).toBe(COLOR_IDS.stored);
+}, 30_000);
+
+it("skips a color after a failed move, and saves the next color", async () => {
+  const app = await setup();
+  await app.removeFromLibrary();
+  const held = app.holdColor();
+  const move = app.saveAnnotation(app.moved()).catch(() => "failed");
+  await held.reached;
+  const green = app.changeColor(GREEN);
+  await vi.waitFor(() => expect(app.shown()?.color).toBe(COLOR_IDS.green));
+  await app.storeSelector(textSelector({ id: app.id }));
+
+  held.release();
+
+  expect(await Promise.all([move, green])).toEqual(["failed", "failed"]);
+  expect(await app.storedColor()).toBe(COLOR_IDS.stored);
+  expect(app.shown()).toEqual(textSelector({ id: app.id }));
+
+  expect(await app.changeColor(BLUE)).toBe("saved");
+  expect(await app.storedColor()).toBe(COLOR_IDS.blue);
+  expect(app.shown()?.color).toBe(COLOR_IDS.blue);
+}, 30_000);
+
+it("saves a color of the next account after a color of the previous account failed", async () => {
+  const app = await setup();
+  await app.removeFromLibrary();
+  const held = app.holdColor();
+  const blue = app.changeColor(BLUE);
+  await held.reached;
+  await app.signInOtherAccount();
+  await app.storeSelector(textSelector({ id: app.id }), app.secondUser.id);
+  app.globalLogic.addContentEntitiesToCache([textSelector({ id: app.id })]);
+  const green = app.changeColor(GREEN);
+
+  held.release();
+
+  expect(await Promise.all([blue, green])).toEqual(["failed", "saved"]);
+  expect(await app.storedColor()).toBe(COLOR_IDS.green);
 }, 30_000);

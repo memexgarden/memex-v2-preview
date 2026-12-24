@@ -306,12 +306,18 @@ export function saveEmbedPdfPaintedAnnotationSelector(
     return Promise.resolve(null);
   }
   const userId = globalLogic.state.user?.id;
+  const selectorId = getPdfAnnotationSelectorIdForPersistence(annotation);
+  const cachedSelector = globalLogic.state.contentEntities[selectorId];
 
   return runBoundaryEffect(
     submitSelectorWrite({
       globalLogic,
-      selectorId: getPdfAnnotationSelectorIdForPersistence(annotation),
+      selectorId,
       userId,
+      stored:
+        cachedSelector && isEmbedPdfReferenceableSelector(cachedSelector)
+          ? cachedSelector
+          : undefined,
       write: ({ writes, isNewest, isSameAccount }) =>
         Effect.gen(function* () {
           const targetContentId = getPdfSelectorTargetContentId(
@@ -340,6 +346,8 @@ export function saveEmbedPdfPaintedAnnotationSelector(
             );
           }
           if (params.skipPersistence) {
+            // The note of `onOptimisticSelector` stored it.
+            writes.stored = selector;
             return selector;
           }
 

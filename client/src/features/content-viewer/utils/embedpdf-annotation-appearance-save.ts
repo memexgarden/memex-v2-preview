@@ -228,6 +228,34 @@ function saveAppearanceOfAnnotation(
       selectorId: selector.id,
       userId,
       stored: selector,
+      undo: (storedSelector) => {
+        if (globalLogic.state.contentEntities[selector.id] === cachedSelector) {
+          if (storedSelector) {
+            globalLogic.addContentEntitiesToCache([storedSelector]);
+          } else {
+            globalLogic.removeViewerSelectorFromCache(selector.id);
+          }
+        }
+        const shownSelector =
+          getReferenceableEmbedPdfSelectorById({
+            selectorId: selector.id,
+            contentEntities: globalLogic.state.contentEntities,
+          }) ?? storedSelector;
+        if (
+          shownSelector &&
+          optimisticAnnotation &&
+          annotationScope?.getAnnotationById(annotation.id)?.object ===
+            optimisticAnnotation
+        ) {
+          restoreEmbedPdfAnnotationAppearance({
+            annotation,
+            annotationScope,
+            selector: shownSelector,
+            patch,
+            context,
+          });
+        }
+      },
       write: ({ writes, isNewest, isSameAccount }) => {
         // A save that ran before this one can have a new place or image.
         const updatedSelector =
@@ -248,34 +276,6 @@ function saveAppearanceOfAnnotation(
                 isSameAccount()
               ) {
                 globalLogic.addContentEntitiesToCache([updatedSelector]);
-              }
-            }),
-          ),
-          Effect.tapError(() =>
-            Effect.sync(() => {
-              const storedSelector = writes.stored ?? selector;
-              if (
-                globalLogic.state.contentEntities[selector.id] ===
-                cachedSelector
-              ) {
-                globalLogic.addContentEntitiesToCache([storedSelector]);
-              }
-              if (
-                optimisticAnnotation &&
-                annotationScope?.getAnnotationById(annotation.id)?.object ===
-                  optimisticAnnotation
-              ) {
-                restoreEmbedPdfAnnotationAppearance({
-                  annotation,
-                  annotationScope,
-                  selector:
-                    getReferenceableEmbedPdfSelectorById({
-                      selectorId: selector.id,
-                      contentEntities: globalLogic.state.contentEntities,
-                    }) ?? storedSelector,
-                  patch,
-                  context,
-                });
               }
             }),
           ),

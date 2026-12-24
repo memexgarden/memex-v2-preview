@@ -12,6 +12,7 @@ import type {
   PendingEmbedPdfTextMarkupRecolor,
 } from "./pdf-renderer-types";
 import { getMemexPdfSelectorTarget } from "./embedpdf-selector-ids";
+import { isEmbedPdfReferenceableSelector } from "./embedpdf-selector-save";
 import { submitSelectorWrite } from "./embedpdf-selector-write-order";
 import { reportPdfViewerError } from "./pdf-viewer-error-report";
 
@@ -140,35 +141,36 @@ export function deleteSelectorOfDeletedEmbedPdfAnnotation(params: {
       globalLogic: context.globalLogic,
       selectorId,
       userId,
-      write: ({ writes, isSameAccount }) =>
+      stored:
+        deletedSelector && isEmbedPdfReferenceableSelector(deletedSelector)
+          ? deletedSelector
+          : undefined,
+      // The server deletes by ID, so no value of a failed change is sent.
+      runsAfterFailure: true,
+      undo: (storedSelector) => {
+        // Its creation failed, so there is no highlight to show again.
+        if (deletedSelector && !storedSelector) {
+          return;
+        }
+        if (
+          storedSelector &&
+          !context.globalLogic.state.contentEntities[selectorId]
+        ) {
+          context.globalLogic.addContentEntitiesToCache([storedSelector]);
+        }
+        context.globalLogic.mergeReferencesByContentEntityId(removedReferences);
+        context.events.emitDetached({
+          type: "rerenderHighlights",
+        });
+      },
+      write: () =>
         Effect.tryPromise({
           try: () =>
             context.bgModules.pageInteractions.deleteSelector({
               selectorContentId: selectorId,
             }),
           catch: (error) => error,
-        }).pipe(
-          Effect.tapError(() =>
-            Effect.sync(() => {
-              if (!isSameAccount()) {
-                return;
-              }
-              const storedSelector = writes.stored ?? deletedSelector;
-              if (
-                storedSelector &&
-                !context.globalLogic.state.contentEntities[selectorId]
-              ) {
-                context.globalLogic.addContentEntitiesToCache([storedSelector]);
-              }
-              context.globalLogic.mergeReferencesByContentEntityId(
-                removedReferences,
-              );
-              context.events.emitDetached({
-                type: "rerenderHighlights",
-              });
-            }),
-          ),
-        ),
+        }),
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
