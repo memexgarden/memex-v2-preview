@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import {
@@ -49,7 +49,7 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
     responseTape: providerResponseTape,
   });
   const logger = new MemoryLoggerService();
-  const captureException = vi.fn();
+  const reported: unknown[] = [];
 
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
@@ -58,8 +58,8 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
   const runtime = await startTestFunctionRuntime(backend.stack, {
     logger,
     backendSentry: {
-      captureException,
-      captureExceptionAndFlush: async (...input) => captureException(...input),
+      captureException: (error) => reported.push(error),
+      captureExceptionAndFlush: async (error) => reported.push(error) > 0,
     },
     reddit: createRedditService({
       acquire: (...input) => provider.acquire(...input),
@@ -91,7 +91,7 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
     closed,
     user,
     logger,
-    captureException,
+    reported,
     xTokens,
   };
 }
@@ -115,19 +115,24 @@ it.each([
     expect(
       previews.logger.entries.filter((entry) => entry.level === "error"),
     ).toEqual([]);
-    expect(previews.captureException).not.toHaveBeenCalled();
+    expect(previews.reported).toEqual([]);
   },
 );
 
 it("keeps the shared token refresh of own X keys when one caller leaves", async () => {
   const refreshStarted = Promise.withResolvers<void>();
   const token = Promise.withResolvers<string>();
-  const requestAppBearerToken = vi.fn(() => {
-    refreshStarted.resolve();
-    return token.promise;
-  });
+  let refreshes = 0;
   const previews = await startPreviews({
-    xOwnKeys: { requestAppBearerToken, getAuthenticatedAccount: vi.fn() },
+    xOwnKeys: {
+      requestAppBearerToken: () => {
+        refreshes += 1;
+        refreshStarted.resolve();
+        return token.promise;
+      },
+      getAuthenticatedAccount: () =>
+        Promise.reject(new Error("A preview does not check the keys")),
+    },
   });
   // Saving keys through the app also caches their token in this process, so
   // the keys go through the real Storage, as before a restart of the server.
@@ -154,6 +159,6 @@ it("keeps the shared token refresh of own X keys when one caller leaves", async 
   second.leave();
   await expect(second.result).rejects.toMatchObject({ name: "AbortError" });
   await previews.closed.promise;
-  expect(requestAppBearerToken).toHaveBeenCalledOnce();
+  expect(refreshes).toBe(1);
   expect(previews.xTokens).toEqual(["own-app-token"]);
 });
