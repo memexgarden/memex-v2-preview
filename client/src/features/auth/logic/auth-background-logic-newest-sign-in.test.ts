@@ -106,6 +106,38 @@ describe(
       expect(result).toBeInstanceOf(AccountChangedError);
     });
 
+    it("changes no other account when one signs in before the sign-up of a guest is sent", async () => {
+      const t = await setupAuthAccounts();
+      await t.logic.ensureAnonymousUser();
+      const gate = t.holdNext("sign-in");
+      const signUp = settled(
+        t.logic.convertAnonymousUserWithEmailAndPassword(
+          t.first.user.email!,
+          PASSWORD,
+        ),
+      );
+      const newest = settled(t.signIn(t.second));
+      await gate.reached;
+      gate.release();
+      const result = await signUp;
+      expect(t.accountUpdates).toEqual([]);
+      expect(result).toBeInstanceOf(AccountChangedError);
+      expect(await newest).toMatchObject({ id: t.second.user.id });
+      await t.expectAccount(t.second.user.id);
+    });
+
+    it("sends the sign-up of a guest with the session of the guest", async () => {
+      const t = await setupAuthAccounts();
+      await t.logic.ensureAnonymousUser();
+      await t.logic.convertAnonymousUserWithEmailAndPassword(
+        t.first.user.email!,
+        PASSWORD,
+      );
+      expect(t.accountUpdates).toEqual([
+        { accountId: t.guest.user.id, email: t.first.user.email },
+      ]);
+    });
+
     it("keeps the newest account when the sign-up of a guest ends late", async () => {
       const t = await setupAuthAccounts();
       await t.logic.ensureAnonymousUser();

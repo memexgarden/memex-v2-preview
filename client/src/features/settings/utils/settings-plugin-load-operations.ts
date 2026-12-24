@@ -124,7 +124,7 @@ export function showLoadedSettingsEffect({
  * when the cached list is missing or empty. A later call can reload an
  * empty list. Reports each failure and throws the first to the caller.
  */
-export async function loadMissingProviderRuntimeModels({
+export function loadMissingProviderRuntimeModelsEffect({
   deps,
   signal,
   getSettings,
@@ -132,7 +132,7 @@ export async function loadMissingProviderRuntimeModels({
 }: {
   deps: Pick<
     SettingsGlobalLogicPluginDependencies,
-    "aiExecutions" | "errorHandling"
+    "aiExecutions" | "errorHandling" | "getUser"
   >;
   signal: AbortSignal;
   getSettings(): UserSettings | undefined;
@@ -140,62 +140,60 @@ export async function loadMissingProviderRuntimeModels({
     settingId: string,
     config: Partial<Record<string, unknown>>,
   ): Promise<void>;
-}): Promise<void> {
-  const config = getSettings()?.aiChat.config;
-  if (!config) return;
-  const missing = config.aiProviderConnections.filter(
-    (connection) =>
-      connection.provider !== "openrouter" &&
-      connection.status === "connected" &&
-      !config.providerRuntime.connections[connection.id]?.availableModels
-        .length,
-  );
-  if (missing.length === 0) return;
-  const results = await Promise.allSettled(
-    missing.map(async (connection) => ({
-      connection,
-      models: (
-        await deps.aiExecutions.listConnectionModels(connection.id)
-      ).sort((left, right) => left.name.localeCompare(right.name)),
-    })),
-  );
-  if (signal.aborted) return;
-  const connections = {
-    ...(getSettings()?.aiChat.config.providerRuntime.connections ?? {}),
-  };
-  const errors: unknown[] = [];
-  for (const result of results) {
-    if (result.status === "rejected") {
-      errors.push(result.reason);
-      continue;
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const userId = deps.getUser()?.id;
+    const config = getSettings()?.aiChat.config;
+    if (!config) return;
+    const missing = config.aiProviderConnections.filter(
+      (connection) =>
+        connection.provider !== "openrouter" &&
+        connection.status === "connected" &&
+        !config.providerRuntime.connections[connection.id]?.availableModels
+          .length,
+    );
+    if (missing.length === 0) return;
+    const [loaded, errors] = yield* Effect.partition(
+      missing,
+      (connection) =>
+        cacheRead(async () => ({
+          connection,
+          models: (
+            await deps.aiExecutions.listConnectionModels(connection.id)
+          ).sort((left, right) => left.name.localeCompare(right.name)),
+        })),
+      { concurrency: "unbounded" },
+    );
+    if (signal.aborted || deps.getUser()?.id !== userId) return;
+    if (loaded.length > 0) {
+      const providerRuntime = getSettings()?.aiChat.config.providerRuntime;
+      const connections = { ...providerRuntime?.connections };
+      for (const { connection, models } of loaded) {
+        connections[connection.id] = {
+          provider: connection.provider,
+          selectedModelId: connections[connection.id]?.selectedModelId ?? null,
+          availableModels: models,
+          modelsUpdatedAt: Date.now(),
+        };
+      }
+      yield* cacheRead(() =>
+        updateSettingConfig(SETTINGS_CONFIG.aiChat.id, {
+          providerRuntime: { ...providerRuntime, connections },
+        }),
+      );
     }
-    const { connection, models } = result.value;
-    connections[connection.id] = {
-      provider: connection.provider,
-      selectedModelId: connections[connection.id]?.selectedModelId ?? null,
-      availableModels: models,
-      modelsUpdatedAt: Date.now(),
-    };
-  }
-  if (errors.length < results.length) {
-    await updateSettingConfig(SETTINGS_CONFIG.aiChat.id, {
-      providerRuntime: {
-        ...getSettings()?.aiChat.config.providerRuntime,
-        connections,
-      },
-    });
-  }
-  if (!signal.aborted) {
-    for (const error of errors) {
-      deps.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "load-provider-runtime-models",
-          errorClass: "yellow",
-        },
-      });
+    if (!signal.aborted) {
+      for (const error of errors) {
+        deps.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "load-provider-runtime-models",
+            errorClass: "yellow",
+          },
+        });
+      }
     }
-  }
-  if (errors.length > 0) throw errors[0];
+    if (errors.length > 0) return yield* Effect.fail(errors[0]);
+  });
 }

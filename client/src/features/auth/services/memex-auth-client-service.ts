@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { isResponseObject } from "@app/common/features/core/utils/response-object";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { AuthSessionStorage } from "../storage/types";
 import type {
   MemexAuthSession,
@@ -12,6 +13,7 @@ import {
   isMissingSession,
   readSession,
   readUser,
+  signedInSession,
 } from "../utils/memex-auth-response";
 import type { MemexAuthClientServiceInterface } from "./types";
 import {
@@ -362,10 +364,8 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   refreshSession(): Promise<MemexAuthSession> {
     return this.run(
       Effect.gen({ self: this }, function* () {
-        const session = yield* this.readStoredSession();
-        if (!session) {
-          return yield* Effect.fail(new Error("No user logged in"));
-        }
+        const stored = yield* this.readStoredSession();
+        const session = yield* attempt(() => signedInSession(stored));
         return yield* this.refresh(session.refresh_token);
       }),
     );
@@ -515,12 +515,17 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     );
   }
 
-  updateUser(attributes: object): Promise<MemexAuthUser> {
+  updateUser(
+    attributes: object,
+    params?: { userId: string },
+  ): Promise<MemexAuthUser> {
+    // Runs in the session queue, so no sign-in can come after the account check.
     return this.run(
       Effect.gen({ self: this }, function* () {
-        const session = yield* this.loadSession();
-        if (!session) {
-          return yield* Effect.fail(new Error("No user logged in"));
+        const stored = yield* this.loadSession();
+        const session = yield* attempt(() => signedInSession(stored));
+        if (params && session.user.id !== params.userId) {
+          return yield* Effect.fail(new AccountChangedError());
         }
         const result = yield* call(() =>
           this.deps.request("user", {

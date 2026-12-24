@@ -22,6 +22,10 @@ import type { UserSettings } from "@app/common/features/users/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import {
+  authUser,
+  createAuthBackground,
+} from "@/features/auth/utils/test-auth-background";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createEditorVoiceInputs } from "@/features/app-runtime/ui/create-editor-voice-inputs";
@@ -161,6 +165,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   let storedSettings: UserSettings | null = null;
   const settingsSaves: UserSettings[] = [];
   const disposeRpcServer = createRpcServer(rpcTransport, {
+    auth: createAuthBackground({ signedInAs: authUser(DEMO_USER.id) }).logic,
     chatgptComposer: {
       events: new EventEmitter<unknown>(),
       remoteInterface: { hasHostConnection: async () => false },

@@ -309,6 +309,7 @@ async function setupShortsPage(
         bgModules,
         globalLogic,
         requireScope: async () => scope,
+        getPageUserId: () => null,
         answer: (_scope, value) => value,
       }),
     );

@@ -47,3 +47,10 @@ export function isMissingSession(error: unknown): boolean {
     error.code === "session_not_found"
   );
 }
+
+export function signedInSession(
+  session: MemexAuthSession | null,
+): MemexAuthSession {
+  if (!session) throw new Error("No user logged in");
+  return session;
+}

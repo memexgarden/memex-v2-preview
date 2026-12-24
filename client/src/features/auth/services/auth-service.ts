@@ -310,23 +310,33 @@ export class AuthService implements AppAuthServiceInterface {
   };
 
   convertAnonymousUserWithEmailAndPassword: AppAuthServiceInterface["convertAnonymousUserWithEmailAndPassword"] =
-    async (email, password, context) => {
-      const user = await this.auth.updateUser({
-        email,
-        password,
-        data: context?.clientTimeZone
-          ? { memex_client_time_zone: context.clientTimeZone }
-          : undefined,
+    (email, password, { guestUserId, clientTimeZone }) => {
+      const convert = Effect.gen({ self: this }, function* () {
+        const user = yield* call(() =>
+          this.auth.updateUser(
+            {
+              email,
+              password,
+              data: clientTimeZone
+                ? { memex_client_time_zone: clientTimeZone }
+                : undefined,
+            },
+            { userId: guestUserId },
+          ),
+        );
+        // Claiming a guest keeps its UUID and reissues its data claims.
+        const refreshed = yield* call(() => this.auth.refreshSession());
+        if (refreshed.user.id !== user.id) {
+          return yield* Effect.fail(
+            new Error("Sign in to finish claiming your guest account."),
+          );
+        }
+        return {
+          ...toAuthUser(refreshed.user)!,
+          accessToken: refreshed.access_token,
+        };
       });
-      // Claiming a guest keeps its UUID and reissues its data claims.
-      const refreshed = await this.auth.refreshSession();
-      if (refreshed.user.id !== user.id) {
-        throw new Error("Sign in to finish claiming your guest account.");
-      }
-      return {
-        ...toAuthUser(refreshed.user)!,
-        accessToken: refreshed.access_token,
-      };
+      return runBoundaryEffect(convert);
     };
 
   signOut: AppAuthServiceInterface["signOut"] = () => this.auth.signOut();

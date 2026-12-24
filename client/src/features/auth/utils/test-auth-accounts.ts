@@ -85,6 +85,8 @@ export async function setupAuthAccounts(
     [first, second].map((a) => [a.access_token, a]),
   );
   const server = { hasLink: options.hasLink === true };
+  /** Each account update that the auth server got, with the account of its token. */
+  const accountUpdates: { accountId?: string; email?: string }[] = [];
   const openSession = async (account: Session) => {
     await app.switchTo(account);
     accountsByToken.set(account.access_token, account);
@@ -103,6 +105,7 @@ export async function setupAuthAccounts(
     }
     if (path === "user") {
       if (init?.method === "PUT") {
+        accountUpdates.push({ accountId: caller?.user.id, email: body.email });
         await answer("update");
         return Response.json({ ...caller!.user, is_anonymous: false });
       }
@@ -129,7 +132,9 @@ export async function setupAuthAccounts(
       return Response.json(caller);
     }
     if (url.searchParams.get("grant_type") === "refresh_token") {
-      return openSession(first);
+      return openSession(
+        body.refresh_token === second.refresh_token ? second : first,
+      );
     }
     await answer(path === "signup" ? "sign-up" : "sign-in");
     if (!body.email) return openSession(guest);
@@ -241,6 +246,7 @@ export async function setupAuthAccounts(
     holdProfileRow,
     outside,
     server,
+    accountUpdates,
     logic,
     events,
     pageStorage,
