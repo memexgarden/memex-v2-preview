@@ -89,6 +89,7 @@ export const prepareLexicalSearchRequest = async (
     await deps.searchWorkflow.resolveSearchFilterViewKeywords({
       userId,
       filters: prepared.searchParams.filters,
+      signal: deps.request?.signal,
     });
   return prepared;
 };
@@ -131,10 +132,11 @@ function prepareSearchRequestEffect(
       catch: (error) => error,
     });
     basePrepared.searchParams.filters = yield* Effect.tryPromise({
-      try: () =>
+      try: (signal) =>
         deps.searchWorkflow.resolveSearchFilterViewKeywords({
           userId,
           filters: basePrepared.searchParams.filters,
+          signal,
         }),
       catch: (error) => error,
     });

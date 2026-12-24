@@ -38,7 +38,7 @@ const recordedNames = [
  * A proxy to the real gateway and the real Qdrant. It never sends the answer to
  * the request that `holdRead` names, so only the caller can end that request.
  */
-async function startGatedProxy(backend: TestBackend) {
+export async function startGatedProxy(backend: TestBackend) {
   const requests: string[] = [];
   let heldRead: string | undefined;
   const readHeld = Promise.withResolvers<void>();

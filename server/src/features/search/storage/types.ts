@@ -463,28 +463,32 @@ export interface QdrantSearchStorageInterface {
 }
 
 export interface SearchViewKeywordsStorageInterface {
-  listViewsByIds(viewIds: string[]): Promise<ViewExpressionLookupRow[]>;
+  listViewsByIds(
+    viewIds: string[],
+  ): Effect.Effect<ViewExpressionLookupRow[], unknown>;
   listAccessibleSharedViewIds(params: {
     userId: string;
     viewIds: string[];
-  }): Promise<Set<string>>;
-  listViewWriterUserIds(viewId: string): Promise<string[]>;
-  listUserLibraryContentIds(userId: string): Promise<string[]>;
-  listContentIdsByPositiveTagIds(tagIds: string[]): Promise<string[]>;
+  }): Effect.Effect<Set<string>, unknown>;
+  listViewWriterUserIds(viewId: string): Effect.Effect<string[], unknown>;
+  listUserLibraryContentIds(userId: string): Effect.Effect<string[], unknown>;
+  listContentIdsByPositiveTagIds(
+    tagIds: string[],
+  ): Effect.Effect<string[], unknown>;
   isContentEntityInLibrary(params: {
     userId: string;
     contentEntityId: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   hasAnyContentEntityTag(params: {
     contentEntityId: string;
     tagIds: string[];
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   evaluateViewExpressionContentIds(params: {
     expression: unknown;
     viewOwnerId: string;
     tagUserIds: string[];
     universeContentIds: string[];
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
 }
 
 export interface ViewExpressionLookupRow {
