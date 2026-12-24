@@ -1,8 +1,13 @@
-import { Effect, Result, Schedule } from "effect";
+import { Effect, Result } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { Json } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import {
+  attempt,
+  attemptWrite,
+  DATABASE_RETRY,
+  databaseStep,
+} from "../../core/utils/attempt";
 import {
   areContentEmbeddingsDisabled,
   insertPendingEmbeddings,
@@ -23,10 +28,6 @@ import type {
 
 const DEFAULT_PDF_EMBEDDING_BATCH_SIZE = 25;
 const RETRY_BASE_DELAY_MS = 1_000;
-const DATABASE_RETRY = {
-  times: 2,
-  schedule: Schedule.exponential("500 millis"),
-};
 
 export type ProcessPdfEmbeddingsLogicDeps = ContentEmbeddingLogicDeps & {
   storage: Pick<
@@ -336,9 +337,7 @@ function updateJob(
     ProcessPdfEmbeddingsOperationDeps["storage"]["search"]["updatePdfEmbeddingJob"]
   >
 ): Effect.Effect<void, unknown> {
-  return attemptWrite(() =>
-    deps.storage.search.updatePdfEmbeddingJob(params),
-  ).pipe(Effect.retry(DATABASE_RETRY));
+  return databaseStep(() => deps.storage.search.updatePdfEmbeddingJob(params));
 }
 
 /**
@@ -357,22 +356,22 @@ function showFailure(
     yield* Effect.forEach(
       requestIds,
       (requestId) =>
-        attemptWrite(() =>
+        databaseStep(() =>
           deps.contentProcessingWorkflow.markContentProcessingStageFailed({
             deps,
             requestId,
             stage: "indexing",
             error,
           }),
-        ).pipe(Effect.retry(DATABASE_RETRY)),
+        ),
       { discard: true },
     );
-    yield* attemptWrite(() =>
+    yield* databaseStep(() =>
       deps.storage.pageInteractions.setContentEntityMetadataStatus({
         contentEntityId: entityId,
         status: "failed",
       }),
-    ).pipe(Effect.retry(DATABASE_RETRY));
+    );
   });
 }
 
@@ -441,9 +440,9 @@ function processPdfEmbeddings(
   return Effect.gen(function* () {
     const jobId = input.job_id?.trim();
     if (jobId) {
-      const job = yield* attempt(() =>
+      const job = yield* databaseStep(() =>
         deps.storage.search.getPdfEmbeddingJob(jobId),
-      ).pipe(Effect.retry(DATABASE_RETRY));
+      );
       if (!job) {
         return {
           success: true,

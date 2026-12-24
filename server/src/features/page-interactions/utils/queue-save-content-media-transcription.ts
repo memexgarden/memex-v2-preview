@@ -72,17 +72,15 @@ export function queueSaveContentMediaTranscription(params: {
           requestIds,
           (requestId) =>
             // The first failure ends the other waits.
-            Effect.tryPromise({
-              try: (signal) =>
-                contentProcessing.waitForContentProcessingStage({
-                  ...wait,
-                  deps,
-                  requestId,
-                  stage: "enrichment",
-                  signal,
-                }),
-              catch: (error) => error,
-            }),
+            attempt((signal) =>
+              contentProcessing.waitForContentProcessingStage({
+                ...wait,
+                deps,
+                requestId,
+                stage: "enrichment",
+                signal,
+              }),
+            ),
           { concurrency: "unbounded", discard: true },
         );
         yield* attempt(() =>
