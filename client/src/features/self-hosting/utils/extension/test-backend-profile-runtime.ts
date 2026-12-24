@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { MemexAuthClientService } from "@/features/auth/services/memex-auth-client-service";
 import { ExtensionAuthSessionStorage } from "@/features/auth/storage/extension-auth-session-storage";
 import { createInstanceAuthRequest } from "@/features/auth/utils/instance-api";
+import { createMemexBackendProfile } from "../profiles";
 import {
   configureExtensionBackendProfiles,
   setupBackendProfileRuntime,
@@ -129,6 +130,18 @@ export function createBackendProfileRuntime() {
       const session = browser.stored(`memex-auth:${id}:${origin}`);
       return session ? JSON.parse(String(session)).user.id : undefined;
     },
+    /** Signs in as the background does through the sign-in link of the browser. */
+    async signInThroughLink(origin: string, id: string, accountId: string) {
+      const { accessToken, refreshToken } = sessionTokens(accountId);
+      const profile = createMemexBackendProfile({
+        discovery: instanceDiscovery(origin, id),
+        kind: "self-hosted",
+      });
+      await createPairingAuth(profile).restoreSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+    },
     /** A self-hosted server that answers and that the user gave access to. */
     addServer(origin: string, id: string): void {
       browser.instances.set(origin, instanceDiscovery(origin, id));
@@ -154,6 +167,16 @@ export function createBackendProfileRuntime() {
       });
     },
   };
+}
+
+/** Ends the locks that the extension holds, as its reload does. */
+export async function endExtensionLocks(): Promise<void> {
+  const { held = [] } = await navigator.locks.query();
+  await Promise.all(
+    held.map(({ name }) =>
+      navigator.locks.request(name!, { steal: true }, () => undefined),
+    ),
+  );
 }
 
 export function disposeBackendProfileRuntime(): void {

@@ -9,6 +9,7 @@ import {
   TEAM_ORIGIN,
   createBackendProfileRuntime,
   disposeBackendProfileRuntime,
+  endExtensionLocks,
 } from "./test-backend-profile-runtime";
 import { EXTENSION_VERSION, instanceDiscovery } from "./test-extension-browser";
 
@@ -51,7 +52,10 @@ beforeEach(async () => {
   );
 });
 
-afterEach(disposeBackendProfileRuntime);
+afterEach(async () => {
+  await endExtensionLocks();
+  disposeBackendProfileRuntime();
+});
 
 const requestUpdate = () =>
   runtime.command({ action: "request-server-update" });

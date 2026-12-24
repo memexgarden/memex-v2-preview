@@ -20,6 +20,7 @@ import {
   configure,
   createBackendProfileRuntime,
   disposeBackendProfileRuntime,
+  endExtensionLocks,
   runtimeConfig,
 } from "./test-backend-profile-runtime";
 import { EXTENSION_VERSION, instanceDiscovery } from "./test-extension-browser";
@@ -39,7 +40,10 @@ beforeEach(() => {
   browser = runtime.browser;
 });
 
-afterEach(disposeBackendProfileRuntime);
+afterEach(async () => {
+  await endExtensionLocks();
+  disposeBackendProfileRuntime();
+});
 
 describe("default server", () => {
   it("describes Memex Cloud without a request and keeps the store unwritten", async () => {
@@ -257,6 +261,45 @@ describe("server commands", () => {
     expect(browser.grantedOrigins).toEqual(new Set());
     expect(await runBoundaryEffect(loadBackendProfileStore())).toMatchObject({
       activeProfileId: HOSTED_ID,
+      profiles: [{ id: HOSTED_ID }],
+    });
+  });
+
+  it("does not sign in again to a removed server before the reload", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    await runtime.signIn(TEAM_ORIGIN, TEAM_ID, "account");
+
+    await runtime.command({ action: "remove", profileId: TEAM_ID });
+    const signedIn = vi.fn();
+    void runtime
+      .signInThroughLink(TEAM_ORIGIN, TEAM_ID, "account")
+      .then(signedIn, () => undefined);
+
+    await vi.waitFor(async () =>
+      expect((await navigator.locks.query()).pending).toHaveLength(1),
+    );
+    expect(signedIn).not.toHaveBeenCalled();
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
+  });
+
+  it("removes a server whose sign-in does not end", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    void navigator.locks
+      .request(
+        `lock:memex-auth:${TEAM_ID}:${TEAM_ORIGIN}`,
+        () => new Promise(() => undefined),
+      )
+      .catch(() => undefined);
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(
+      AbortSignal.abort(new DOMException("Timeout", "TimeoutError")),
+    );
+
+    expect(
+      await runtime.command({ action: "remove", profileId: TEAM_ID }),
+    ).toEqual({ ok: true, reloadRequired: true });
+    expect(await runBoundaryEffect(loadBackendProfileStore())).toMatchObject({
       profiles: [{ id: HOSTED_ID }],
     });
   });

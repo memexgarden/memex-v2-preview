@@ -60,6 +60,7 @@ import {
   withBackendProfileStoreLock,
 } from "./backend-profile-store";
 export { configureExtensionBackendProfiles } from "./backend-profile-store";
+import { holdSession } from "./hold-session";
 import {
   checkProfileCompatibility,
   type CompatibilityStore,
@@ -270,11 +271,20 @@ function removeBackendProfile(profileId: string): Effect.Effect<void, unknown> {
           new Error("No fallback backend profile exists"),
         );
       }
+      // Without its session the background signs in again through the sign-in
+      // link of the browser, so nothing may write the session until the reload.
+      const releaseSession = yield* holdSession(target.authStorageKey);
       // The session goes first. If the save then fails, the server stays in
       // the list and a second removal ends the work. The other order can keep
       // a session that comes back when the user adds the server again.
-      yield* attempt(() => chrome.storage.local.remove(target.authStorageKey));
-      yield* saveBackendProfileStore({ ...store, profiles, activeProfileId });
+      yield* attempt(() =>
+        chrome.storage.local.remove(target.authStorageKey),
+      ).pipe(
+        Effect.andThen(
+          saveBackendProfileStore({ ...store, profiles, activeProfileId }),
+        ),
+        Effect.tapError(() => Effect.sync(releaseSession)),
+      );
       yield* releaseUnusedOrigins(target, profiles);
     }),
   );

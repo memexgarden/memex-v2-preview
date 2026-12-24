@@ -9,6 +9,7 @@ import {
   TEAM_ORIGIN,
   createBackendProfileRuntime,
   disposeBackendProfileRuntime,
+  endExtensionLocks,
 } from "./test-backend-profile-runtime";
 import { sessionTokens } from "./test-extension-browser";
 
@@ -43,7 +44,10 @@ beforeEach(async () => {
   nonce = await runtime.beginPairing(TEAM_ID);
 });
 
-afterEach(disposeBackendProfileRuntime);
+afterEach(async () => {
+  await endExtensionLocks();
+  disposeBackendProfileRuntime();
+});
 
 describe("extension pairing", () => {
   it("opens the pairing page of a self-hosted server and keeps the request", async () => {

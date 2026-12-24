@@ -15,6 +15,7 @@ import {
   InstanceAuthRequestError,
   readSecondFactorChallenge,
 } from "../utils/instance-api";
+import { getAuthSessionLockName } from "@/features/core/utils/auth-session-lock";
 import {
   OAuthTwoFactorRequired,
   parseOAuthCallbackUrl,
@@ -104,7 +105,7 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     const result = this.queue.then(async () => {
       if (this.deps.lock) {
         const result = await this.deps.lock.request(
-          `lock:${this.deps.storageKey}`,
+          getAuthSessionLockName(this.deps.storageKey),
           { signal: AbortSignal.timeout(LOCK_ACQUIRE_TIMEOUT_MS) },
           runWhileSelected,
         );
