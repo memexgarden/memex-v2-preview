@@ -426,21 +426,19 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   ): Promise<MemexAuthSession | null> {
     return this.run(
       Effect.gen({ self: this }, function* () {
-        const tokens = yield* call(() =>
-          request(() => runBoundaryEffect(this.loadSession())),
-        );
+        const tokens = yield* request(this.loadSession());
         return tokens ? yield* this.install(tokens) : null;
       }),
     );
   }
 
   signInWhenSignedOut(
-    request: () => Promise<MemexAuthTokens | null>,
+    request: Effect.Effect<MemexAuthTokens | null, unknown>,
   ): Promise<MemexAuthSession | null> {
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
         const changes = this.storedChanges;
-        const tokens = yield* call(request);
+        const tokens = yield* request;
         if (!tokens) return null;
         const install = Effect.gen({ self: this }, function* () {
           const stored = yield* this.readStoredSession();

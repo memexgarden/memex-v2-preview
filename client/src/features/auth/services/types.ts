@@ -98,15 +98,15 @@ export interface MemexAuthClientServiceInterface {
    */
   signInWith(
     request: (
-      loadSession: () => Promise<MemexAuthSession | null>,
-    ) => Promise<MemexAuthTokens | null>,
+      loadSession: Effect.Effect<MemexAuthSession | null, unknown>,
+    ) => Effect.Effect<MemexAuthTokens | null, unknown>,
   ): Promise<MemexAuthSession | null>;
   /**
    * Installs the session that `request` gets, unless a session is there or the
    * session changed meanwhile. The queue does not wait for the request.
    */
   signInWhenSignedOut(
-    request: () => Promise<MemexAuthTokens | null>,
+    request: Effect.Effect<MemexAuthTokens | null, unknown>,
   ): Promise<MemexAuthSession | null>;
   exchangeCodeForSession(code: string): Promise<MemexAuthSession>;
   /** With a user ID, fails before the request when another account signed in. */

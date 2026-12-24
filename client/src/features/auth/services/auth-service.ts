@@ -42,6 +42,7 @@ import type { MemexAuthSession } from "../types";
 type Deps = InstanceAuthDeps & { db: CommonDataClient };
 const call = <A>(work: () => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
+const readTokens = (result: unknown) => call(() => parseSessionTokens(result));
 /** The account of a session that the instance gave outside a data client. */
 const toInstanceSession = (
   installed: MemexAuthSession,
@@ -190,36 +191,43 @@ export class AuthService implements AppAuthServiceInterface {
     };
 
   signInWithPasswordOrChallenge: AppAuthServiceInterface["signInWithPasswordOrChallenge"] =
-    async (email, password) => {
-      let challenge: string | undefined;
-      const installed = await this.auth.signInWith(async () => {
-        // The request adapter preserves a 401 with a second-factor challenge.
-        // The extension returns that challenge across its RPC.
-        const result = await this.requestInstanceAuth(
-          "token?grant_type=password",
-          {
-            body: { email, password },
-            allowSecondFactor: true,
-          },
-        );
-        challenge = readSecondFactorChallenge(result)?.challenge;
-        return challenge ? null : parseSessionTokens(result);
-      });
-      return installed
-        ? { user: toInstanceSession(installed).user }
-        : { challenge: challenge! };
-    };
-  signInWithSecondFactor: AppAuthServiceInterface["signInWithSecondFactor"] =
-    async (verification) => {
-      const installed = await this.auth.signInWith(async () =>
-        parseSessionTokens(
-          await this.requestInstanceAuth("token?grant_type=mfa", {
-            body: verification,
-          }),
-        ),
+    (email, password) =>
+      runBoundaryEffect(
+        Effect.gen({ self: this }, function* () {
+          let challenge: string | undefined;
+          // The request adapter preserves a 401 with a second-factor challenge.
+          // The extension returns that challenge across its RPC.
+          const request = call(() =>
+            this.requestInstanceAuth("token?grant_type=password", {
+              body: { email, password },
+              allowSecondFactor: true,
+            }),
+          ).pipe(
+            Effect.flatMap((result) => {
+              challenge = readSecondFactorChallenge(result)?.challenge;
+              return challenge ? Effect.succeed(null) : readTokens(result);
+            }),
+          );
+          const installed = yield* call(() =>
+            this.auth.signInWith(() => request),
+          );
+          return installed
+            ? { user: toInstanceSession(installed).user }
+            : { challenge: challenge! };
+        }),
       );
-      return toInstanceSession(installed!);
-    };
+  signInWithSecondFactor: AppAuthServiceInterface["signInWithSecondFactor"] = (
+    verification,
+  ) => {
+    const request = call(() =>
+      this.requestInstanceAuth("token?grant_type=mfa", { body: verification }),
+    ).pipe(Effect.flatMap(readTokens));
+    return runBoundaryEffect(
+      call(() => this.auth.signInWith(() => request)).pipe(
+        Effect.map((installed) => toInstanceSession(installed!)),
+      ),
+    );
+  };
   getTwoFactorStatus: AppAuthServiceInterface["getTwoFactorStatus"] = () =>
     runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
@@ -243,33 +251,43 @@ export class AuthService implements AppAuthServiceInterface {
         return yield* call(() => parseTwoFactorStatus(status));
       }),
     );
-  private async requestFactorChange(
+  private requestFactorChange(
     session: MemexAuthSession | null,
     path: string,
     body: object,
-  ) {
-    if (!session) throw new Error("Sign in to change two-factor settings.");
-    return this.requestInstanceAuth(`mfa/${path}`, {
-      body,
-      accessToken: session.access_token,
-    });
+  ): Effect.Effect<unknown, unknown> {
+    return session
+      ? call(() =>
+          this.requestInstanceAuth(`mfa/${path}`, {
+            body,
+            accessToken: session.access_token,
+          }),
+        )
+      : Effect.fail(new Error("Sign in to change two-factor settings."));
   }
   enableTwoFactor: AppAuthServiceInterface["enableTwoFactor"] = (password) =>
     runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
         const session = yield* this.readSession("Auth session lookup");
-        const result = yield* call(() =>
-          this.requestFactorChange(session, "enable", { password }),
-        );
+        const result = yield* this.requestFactorChange(session, "enable", {
+          password,
+        });
         return yield* call(() => parseTwoFactorEnrollment(result));
       }),
     );
   /** The change ends the old session, so the answer belongs to its account. */
-  private async replaceSessionByFactorChange(path: string, body: object) {
-    await this.auth.signInWith(async (loadSession) =>
-      parseSessionTokens(
-        await this.requestFactorChange(await loadSession(), path, body),
-      ),
+  private replaceSessionByFactorChange(path: string, body: object) {
+    return runBoundaryEffect(
+      call(() =>
+        this.auth.signInWith((loadSession) =>
+          loadSession.pipe(
+            Effect.flatMap((session) =>
+              this.requestFactorChange(session, path, body),
+            ),
+            Effect.flatMap(readTokens),
+          ),
+        ),
+      ).pipe(Effect.asVoid),
     );
   }
   verifyTwoFactorEnrollment: AppAuthServiceInterface["verifyTwoFactorEnrollment"] =
@@ -365,25 +383,26 @@ export class AuthService implements AppAuthServiceInterface {
     );
 
   restoreLinkedExtensionSession: AppAuthServiceInterface["restoreLinkedExtensionSession"] =
-    async () => {
-      const installed = await this.auth.signInWhenSignedOut(async () => {
-        try {
-          return await parseSessionTokens(
-            await this.requestInstanceAuth(
-              EXTENSION_SESSION_LINK_SESSION_PATH,
-              { method: "POST", includeCookies: true },
-            ),
-          );
-        } catch (error) {
-          if (
-            error instanceof InstanceAuthRequestError &&
-            error.code === EXTENSION_SESSION_LINK_MISSING_CODE
-          )
-            return null;
-          throw error;
-        }
-      });
-      return installed && toInstanceSession(installed);
+    () => {
+      const request = call(() =>
+        this.requestInstanceAuth(EXTENSION_SESSION_LINK_SESSION_PATH, {
+          method: "POST",
+          includeCookies: true,
+        }),
+      ).pipe(
+        Effect.flatMap(readTokens),
+        Effect.catch((error) =>
+          error instanceof InstanceAuthRequestError &&
+          error.code === EXTENSION_SESSION_LINK_MISSING_CODE
+            ? Effect.succeed(null)
+            : Effect.fail(error),
+        ),
+      );
+      return runBoundaryEffect(
+        call(() => this.auth.signInWhenSignedOut(request)).pipe(
+          Effect.map((installed) => installed && toInstanceSession(installed)),
+        ),
+      );
     };
 
   unlinkExtensionSession: AppAuthServiceInterface["unlinkExtensionSession"] =
