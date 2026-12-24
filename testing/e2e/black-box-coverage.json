@@ -1455,7 +1455,10 @@
         },
         "ai-search": {
           "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/search/ai-search.e2e.ts"]
+          "scenarios": [
+            "testing/e2e/scenarios/search/ai-search.e2e.ts",
+            "testing/e2e/scenarios/search/cut-search-stream.e2e.ts"
+          ]
         },
         "filter-by-content-type": {
           "status": "covered",
