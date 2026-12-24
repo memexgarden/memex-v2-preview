@@ -130,7 +130,10 @@ export function createReaderSidebar(
         job.activeJobId,
     ),
     subscribeToContentProcessingRealtime: vi.fn(
-      async (_params: { subscriptionId: string; jobId: string }) => undefined,
+      async (
+        _params: { subscriptionId: string; jobId: string },
+        _options?: { signal?: AbortSignal },
+      ) => undefined,
     ),
     unsubscribeFromContentProcessingRealtime: vi.fn(
       async (_params: { subscriptionId: string }) => undefined,

@@ -52,11 +52,11 @@ export function watchTranscriptionJobEffect(
     const pings = yield* Queue.sliding<void>(1);
 
     const subscribe = Effect.tryPromise({
-      try: () =>
-        pageInteractions.subscribeToContentProcessingRealtime({
-          subscriptionId,
-          jobId: params.jobId,
-        }),
+      try: (signal) =>
+        pageInteractions.subscribeToContentProcessingRealtime(
+          { subscriptionId, jobId: params.jobId },
+          { signal },
+        ),
       catch: toError,
     }).pipe(
       Effect.andThen(Queue.offer(pings, undefined)),
@@ -103,8 +103,11 @@ function readJobUntilFinishedEffect(
       const [status, progress] = yield* Effect.all(
         [
           Effect.tryPromise({
-            try: () =>
-              pageInteractions.getContentProcessingJobStatus({ jobId }),
+            try: (signal) =>
+              pageInteractions.getContentProcessingJobStatus(
+                { jobId },
+                { signal },
+              ),
             catch: toError,
           }),
           Effect.tryPromise({
