@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import {
   type SearchResultProjection,
@@ -10,6 +11,8 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { SearchSessionRankedList } from "./search-session-store";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import {
   usesCompactPageEntities,
   compactCachedSessionEntity,
@@ -18,7 +21,7 @@ import {
 import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "./search-usage-balance";
 import {
   selectSavedLibraryPage,
-  hydrateRankedSearchPage,
+  hydrateRankedSearchPageEffect,
 } from "./hydrate-search-page";
 import type { SearchFlowInput } from "../logic/types";
 import type {
@@ -65,13 +68,13 @@ type SessionPageInput = {
   projection: SearchResultProjection;
 };
 
-async function hydrateSessionPage(
+const hydrateSessionPage = Effect.fnUntraced(function* (
   params: SessionPageInput,
-): Promise<HydratedPageEntry> {
+): Effect.fn.Return<HydratedPageEntry, unknown> {
   const compactCards = params.compactCards && params.includeChunkContext;
   const savedLibraryPage =
     params.pageLimit != null
-      ? await selectSavedLibraryPage({
+      ? yield* selectSavedLibraryPage({
           deps: params.deps,
           userId: params.userId,
           candidateIds: params.resultIds,
@@ -85,29 +88,34 @@ async function hydrateSessionPage(
   const pagedChunkMatches = params.payload.chunkMatches.filter((match) =>
     resultIdSet.has(match.resultId),
   );
-  const [hydratedPage, rawChunkMatchContextsByResultId] = await Promise.all([
-    hydrateRankedSearchPage({
-      includeSocialBacklinks: params.includeSocialBacklinks,
-      deps: params.deps,
-      userId: params.userId,
-      resultIds,
-      resultContentIdsByResultId: params.payload.resultContentIdsByResultId,
-      resultTypesByResultId: params.payload.resultTypesByResultId,
-      retrievalMode: params.payload.hydration.retrievalMode,
-      projection: params.projection,
-      compactCards,
-      searchParams: params.payload.hydration.searchParams,
-      includeNotes: params.payload.hydration.includeNotes,
-      chunkMatches: params.payload.chunkMatches,
-      savedLibraryEntities: savedLibraryPage?.entities,
-    }),
-    params.includeChunkContext && pagedChunkMatches.length > 0
-      ? params.deps.storage.pageInteractions.getSearchChunkMatchContexts({
-          matches: pagedChunkMatches,
-          neighborRadius: 0,
-        })
-      : Promise.resolve<SearchChunkMatchContextsByResultId>({}),
-  ]);
+  const [hydratedPage, rawChunkMatchContextsByResultId] = yield* Effect.all(
+    [
+      hydrateRankedSearchPageEffect({
+        includeSocialBacklinks: params.includeSocialBacklinks,
+        deps: params.deps,
+        userId: params.userId,
+        resultIds,
+        resultContentIdsByResultId: params.payload.resultContentIdsByResultId,
+        resultTypesByResultId: params.payload.resultTypesByResultId,
+        retrievalMode: params.payload.hydration.retrievalMode,
+        projection: params.projection,
+        compactCards,
+        searchParams: params.payload.hydration.searchParams,
+        includeNotes: params.payload.hydration.includeNotes,
+        chunkMatches: params.payload.chunkMatches,
+        savedLibraryEntities: savedLibraryPage?.entities,
+      }),
+      params.includeChunkContext && pagedChunkMatches.length > 0
+        ? readEffect(() =>
+            params.deps.storage.pageInteractions.getSearchChunkMatchContexts({
+              matches: pagedChunkMatches,
+              neighborRadius: 0,
+            }),
+          )
+        : Effect.succeed<SearchChunkMatchContextsByResultId>({}),
+    ],
+    { concurrency: "unbounded" },
+  );
   const referencesByResultId: ReferencesByResultId = Object.fromEntries(
     Object.entries(hydratedPage.referencesByContentEntityId).map(
       ([contentEntityId, references]) => [
@@ -159,7 +167,7 @@ async function hydrateSessionPage(
     referencedTags: hydratedPage.referencedTags,
     chunkMatchContextsByResultId,
   };
-}
+});
 
 export function sessionPageKey(
   blockStart: number | undefined,
@@ -177,57 +185,73 @@ export function sessionPageKey(
   ]);
 }
 
-function getSessionPage(
+const getSessionPage = (
   entry: MemorySearchSession,
   params: SessionPageInput,
-): Promise<HydratedPageEntry> {
-  // A reused ranking can outlive a save. Only reuse the ranked IDs so the
-  // page hydration checks membership on every response.
-  if (params.pageLimit != null) return hydrateSessionPage(params);
-  const key = sessionPageKey(
-    params.payload.rerankedBlock?.start,
-    params.resultIds,
-    params.includeChunkContext,
-    params.compactCards,
-    params.projection,
-  );
-  const cached = entry.pages.get(key);
-  if (cached) {
-    entry.pages.delete(key);
-    entry.pages.set(key, cached);
-    return Promise.resolve(cached);
-  }
-  const promise = hydrateSessionPage(params);
-  params.deps.searchWorkflow.searchSessionStore.setPage(entry, key, promise);
-  return promise;
-}
-
-export function scheduleNextPage(
-  params: SessionPageInput & {
-    entry: MemorySearchSession;
-    onBuild?: (build: () => Promise<void>) => void;
-  },
-) {
-  if (
-    params.pageLimit != null ||
-    !params.resultIds.length ||
-    params.resultIds.length > MAX_PREWARMED_HYDRATED_PAGE_RESULTS
-  )
-    return;
-  params.onBuild?.(async () => {
-    if (!params.deps.searchWorkflow.searchSessionStore.isCurrent(params.entry))
-      return;
-    try {
-      await getSessionPage(params.entry, params);
-    } catch (error) {
-      params.deps.services.backendSentry.captureException(error, {
-        context: "search:session-page-prewarm",
-      });
+): Effect.Effect<HydratedPageEntry, unknown> =>
+  Effect.suspend(() => {
+    // A reused ranking can outlive a save. Only reuse the ranked IDs so the
+    // page hydration checks membership on every response.
+    if (params.pageLimit != null) return hydrateSessionPage(params);
+    const key = sessionPageKey(
+      params.payload.rerankedBlock?.start,
+      params.resultIds,
+      params.includeChunkContext,
+      params.compactCards,
+      params.projection,
+    );
+    const cached = entry.pages.get(key);
+    if (cached) {
+      entry.pages.delete(key);
+      entry.pages.set(key, cached);
+      return cached instanceof Promise
+        ? readEffect(() => cached)
+        : Effect.succeed(cached);
     }
+    // The requests of a session share this load, so none of them can end it.
+    const promise = runBoundaryEffect(hydrateSessionPage(params));
+    params.deps.searchWorkflow.searchSessionStore.setPage(entry, key, promise);
+    return readEffect(() => promise);
   });
+
+type NextPageInput = Omit<SessionPageInput, "pageLimit"> & {
+  entry: MemorySearchSession;
+};
+
+/** Loads the next page before a request asks for it. */
+export const warmUpNextPage = (params: NextPageInput): Effect.Effect<void> =>
+  Effect.suspend(() =>
+    canWarmUpNextPage(params) &&
+    params.deps.searchWorkflow.searchSessionStore.isCurrent(params.entry)
+      ? getSessionPage(params.entry, params).pipe(
+          Effect.asVoid,
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              params.deps.services.backendSentry.captureException(error, {
+                context: "search:session-page-prewarm",
+              });
+            }),
+          ),
+        )
+      : Effect.void,
+  );
+
+const canWarmUpNextPage = (params: NextPageInput): boolean =>
+  !params.payload.pageMembershipCheck &&
+  params.resultIds.length > 0 &&
+  params.resultIds.length <= MAX_PREWARMED_HYDRATED_PAGE_RESULTS;
+
+export function scheduleNextPage({
+  onBuild,
+  ...params
+}: NextPageInput & {
+  onBuild?: (build: () => Promise<void>) => void;
+}) {
+  if (canWarmUpNextPage(params))
+    onBuild?.(() => runBoundaryEffect(warmUpNextPage(params)));
 }
 
-export async function outputFromSession(params: {
+export const outputFromSession = Effect.fnUntraced(function* (params: {
   input: SearchFlowInput;
   deps: FunctionHandlerDeps;
   session: SearchSessionRankedList;
@@ -236,7 +260,7 @@ export async function outputFromSession(params: {
   limit: number;
   compactCards: boolean;
   onBuild?: (build: () => Promise<void>) => void;
-}): Promise<SearchContentRawOutput> {
+}): Effect.fn.Return<SearchContentRawOutput, unknown> {
   const { entry, payload } = params.session;
   // A membership-checked list fills the page from the candidates after
   // the offset; offsets count the candidates each page consumed.
@@ -251,13 +275,13 @@ export async function outputFromSession(params: {
     deps: params.deps,
     userId: entry.userId,
     payload,
-    pageLimit,
     includeChunkContext: params.input.includeChunkContext === true,
     compactCards: params.compactCards,
     projection: resolveRequestedSearchProjection(params.input),
   };
-  const page = await getSessionPage(entry, {
+  const page = yield* getSessionPage(entry, {
     ...hydration,
+    pageLimit,
     resultIds: candidatesFrom(params.offset),
   });
   const ids = page.resultIds;
@@ -306,4 +330,4 @@ export async function outputFromSession(params: {
         : {}),
     },
   };
-}
+});

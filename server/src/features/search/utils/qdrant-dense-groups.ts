@@ -20,7 +20,7 @@ export type QdrantDenseGroupedSearchQuery = QdrantGroupedSearchQuery & {
   kind: "dense";
 };
 
-function queryDenseGroupsEffect(
+export function queryDenseGroupsEffect(
   qdrant: Pick<QdrantSearchStorageInterface, "queryBatch" | "queryGroupsBatch">,
   queries: QdrantDenseGroupedSearchQuery[],
 ): Effect.Effect<QdrantSearchGroup[][], unknown> {

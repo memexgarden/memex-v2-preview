@@ -1,12 +1,14 @@
+import { Effect } from "effect";
 import {
   buildSearchMeta,
   normalizeSearchError,
 } from "@app/common/features/search/utils/stream-search";
 import {
-  prepareSearchFlow as runPrepareSearchFlow,
+  prepareSearchFlow,
   type SearchFlowOptions,
 } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { normalizeHashInput } from "./search-query-embedding-cache";
 import type { SearchContentResult } from "./search-request-types";
 import { stripTranscriptPayloadsFromResults } from "./search-result-entities";
@@ -24,25 +26,18 @@ import type { SearchFlowOutput, SharedSearchExecution } from "./types";
 
 export { normalizeSearchError };
 
-const prepareSearchFlow = (
+const runSearchFlowEffect = Effect.fnUntraced(function* (
   input: SearchFlowInput,
   deps: FunctionHandlerDeps,
-  options: SearchFlowOptions = {},
-) =>
-  runPrepareSearchFlow(input, deps, options, {
+  options: SearchFlowOptions,
+): Effect.fn.Return<SearchFlowOutput, unknown> {
+  const { searchSessionStore } = deps.searchWorkflow;
+  const context = yield* prepareSearchFlow(input, deps, options, {
     getSearchRetrievalConfiguration,
     applySearchRankingExperimentConfig,
     resolveNamedEntitySearchAccess,
     buildSearchSessionRequestHash,
   });
-
-export async function runSearchFlow(
-  input: SearchFlowInput,
-  deps: FunctionHandlerDeps,
-  options: SearchFlowOptions = {},
-): Promise<SearchFlowOutput> {
-  const { searchSessionStore } = deps.searchWorkflow;
-  const context = await prepareSearchFlow(input, deps, options);
   if (context.listener.configured && !context.listener.isHealthy()) {
     context.key = undefined;
     context.searchSessionBaseInput = undefined;
@@ -52,32 +47,34 @@ export async function runSearchFlow(
   // A new query makes the previous query's result-list build obsolete.
   if (key && requestedOffset === 0)
     searchSessionStore.cancelOtherListBuild(userId, key);
-  const execute = async (
+  const execute = (
     options: SearchFlowOptions,
     effectiveDeps: FunctionHandlerDeps,
-  ) => {
-    if (context.listener.configured && !context.listener.isHealthy()) {
-      return executeSearchFlow(
-        {
-          ...context,
-          key: undefined,
-          rerankSessionKey: undefined,
-          searchSessionBaseInput: undefined,
-        },
-        options,
-        effectiveDeps,
+  ) =>
+    Effect.suspend(() => {
+      if (context.listener.configured && !context.listener.isHealthy()) {
+        return executeSearchFlow(
+          {
+            ...context,
+            key: undefined,
+            rerankSessionKey: undefined,
+            searchSessionBaseInput: undefined,
+          },
+          options,
+          effectiveDeps,
+        );
+      }
+      if (!key) return executeSearchFlow(context, options, effectiveDeps);
+      const writer = searchSessionStore.beginWrite(
+        userId,
+        effectiveDeps.request.signal,
       );
-    }
-    const writer = key
-      ? searchSessionStore.beginWrite(userId, effectiveDeps.request.signal)
-      : undefined;
-    try {
-      return await executeSearchFlow(context, options, effectiveDeps, writer);
-    } finally {
-      writer?.finish();
-    }
-  };
-  if (!key || requestedOffset !== 0) return execute(options, effectiveDeps);
+      return executeSearchFlow(context, options, effectiveDeps, writer).pipe(
+        Effect.ensuring(Effect.sync(writer.finish)),
+      );
+    });
+  if (!key || requestedOffset !== 0)
+    return yield* execute(options, effectiveDeps);
   const { searchRequestId: _traceId, ...requestInput } =
     input as SearchFlowInput & { searchRequestId?: string };
   const requestKey = normalizeHashInput([
@@ -87,13 +84,12 @@ export async function runSearchFlow(
     !!options.onDeferredChunkContexts,
     !!options.onSearchSessionBuild,
   ]);
-  const shared = await searchSessionStore.coalesce(
+  const shared = yield* searchSessionStore.coalesce(
     userId,
     requestKey,
-    deps.request.signal,
-    async (signal) => {
+    (signal) => {
       const effects: Omit<SharedSearchExecution, "output"> = {};
-      const output = await execute(
+      return execute(
         {
           ...options,
           onServerTimings: (timings) => {
@@ -119,8 +115,7 @@ export async function runSearchFlow(
             signal,
           }),
         },
-      );
-      return { output, ...effects };
+      ).pipe(Effect.map((output) => ({ output, ...effects })));
     },
   );
   if (shared.afterResponse)
@@ -128,7 +123,16 @@ export async function runSearchFlow(
   if (shared.chunks) options.onDeferredChunkContexts?.(shared.chunks);
   if (shared.timings) options.onServerTimings?.(shared.timings);
   return shared.output;
-}
+});
+
+export const runSearchFlow = (
+  input: SearchFlowInput,
+  deps: FunctionHandlerDeps,
+  options: SearchFlowOptions = {},
+): Promise<SearchFlowOutput> =>
+  runBoundaryEffect(runSearchFlowEffect(input, deps, options), {
+    signal: deps.request?.signal,
+  });
 
 /**
  * Unified search that combines shared parsing + relevance prep.
@@ -150,15 +154,17 @@ export async function searchContent(
     throw new Error("User not authenticated");
   }
   try {
-    const { prepared, executedSearch } =
-      await prepareAndExecuteSearchWithRewriteGate({
+    const { prepared, executedSearch } = await runBoundaryEffect(
+      prepareAndExecuteSearchWithRewriteGate({
         input,
         deps,
         executionOptions: {
           includeExtraEntities: false,
           includeNotes: input.includeNotes,
         },
-      });
+      }),
+      { signal: deps.request?.signal },
+    );
     const { results, extraEntities, chunkMatches } = executedSearch;
     return {
       results: stripTranscriptPayloadsFromResults(results),

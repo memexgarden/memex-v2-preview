@@ -1,9 +1,11 @@
+import { Effect } from "effect";
+import { readEffect } from "../../core/utils/read-effect";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import type {
   QdrantCandidateQueries,
   QdrantSemanticAnchor,
 } from "./qdrant-candidate-queries";
-import { queryDenseGroups } from "./qdrant-dense-groups";
+import { queryDenseGroupsEffect } from "./qdrant-dense-groups";
 import { clampCosine } from "./search-retrieval-helpers";
 import type {
   QdrantSearchHit,
@@ -33,7 +35,7 @@ export interface QdrantCandidates {
 }
 
 /** Reads one round of candidates from Qdrant. */
-export async function collectQdrantCandidates(params: {
+export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
   qdrant: Pick<
     QdrantSearchStorageInterface,
     "queryBatch" | "queryChunkScores" | "queryGroupsBatch"
@@ -42,42 +44,44 @@ export async function collectQdrantCandidates(params: {
   embedding?: number[];
   anchors: QdrantSemanticAnchor[];
   coverageTerms: string[];
-  signal?: AbortSignal;
-}): Promise<QdrantCandidates> {
-  const { qdrant, embedding, anchors, coverageTerms, signal } = params;
+}): Effect.fn.Return<QdrantCandidates, unknown> {
+  const { qdrant, embedding, anchors, coverageTerms } = params;
   const { lexicalQuery, denseQueries, anchorStart } = params.queries;
-  const lexicalHits = lexicalQuery
-    ? qdrant.queryChunkScores(lexicalQuery, {
-        signal,
-      })
-    : Promise.resolve([]);
-  // Per coverage word, the keyword chunks that contain it, as ids
-  // only. Postgres maps them to their documents.
-  const coverageHits = lexicalHits.then((hits) => {
-    const hitIds = hits.map((hit) => hit.id);
-    return Promise.all(
+  const readKeywordHits = Effect.gen(function* () {
+    const lexical = lexicalQuery
+      ? yield* readEffect((signal) =>
+          qdrant.queryChunkScores(lexicalQuery, { signal }),
+        )
+      : [];
+    const hitIds = lexical.map((hit) => hit.id);
+    // Per coverage word, the keyword chunks that contain it, as ids
+    // only. Postgres maps them to their documents.
+    const coverageTermHits = yield* Effect.all(
       coverageTerms.map((term) =>
         hitIds.length > 0
-          ? qdrant.queryChunkScores(
-              {
-                kind: "lexical",
-                text: term,
-                // hitIds came from the scoped
-                // keyword query, so they are in scope.
-                filter: { must: [{ has_id: hitIds }] },
-                limit: hitIds.length,
-              },
-              { signal },
+          ? readEffect((signal) =>
+              qdrant.queryChunkScores(
+                {
+                  kind: "lexical",
+                  text: term,
+                  // hitIds came from the scoped
+                  // keyword query, so they are in scope.
+                  filter: { must: [{ has_id: hitIds }] },
+                  limit: hitIds.length,
+                },
+                { signal },
+              ),
             )
-          : [],
+          : Effect.succeed([]),
       ),
+      { concurrency: "unbounded" },
     );
+    return { lexical, coverageTermHits };
   });
-  const [lexical, groupResults, coverageTermHits] = await Promise.all([
-    lexicalHits,
-    queryDenseGroups(qdrant, denseQueries, signal),
-    coverageHits,
-  ]);
+  const [{ lexical, coverageTermHits }, groupResults] = yield* Effect.all(
+    [readKeywordHits, queryDenseGroupsEffect(qdrant, denseQueries)],
+    { concurrency: "unbounded" },
+  );
   const denseById = new Map(
     groupResults
       .slice(0, anchorStart)
@@ -113,18 +117,20 @@ export async function collectQdrantCandidates(params: {
   ];
   const anchorOnlyIds = anchorIds.filter((id) => !denseById.has(id));
   if (embedding && anchorOnlyIds.length) {
-    const [rescored] = await qdrant.queryBatch(
-      [
-        {
-          kind: "dense",
-          vector: embedding,
-          // The anchor queries were scoped, so their
-          // chunk ids are in scope.
-          filter: { must: [{ has_id: anchorOnlyIds }] },
-          limit: anchorOnlyIds.length,
-        },
-      ],
-      { signal },
+    const [rescored] = yield* readEffect((signal) =>
+      qdrant.queryBatch(
+        [
+          {
+            kind: "dense",
+            vector: embedding,
+            // The anchor queries were scoped, so their
+            // chunk ids are in scope.
+            filter: { must: [{ has_id: anchorOnlyIds }] },
+            limit: anchorOnlyIds.length,
+          },
+        ],
+        { signal },
+      ),
     );
     for (const hit of rescored) denseById.set(hit.id, hit);
   }
@@ -137,4 +143,4 @@ export async function collectQdrantCandidates(params: {
     anchorScores,
     anchorIds,
   };
-}
+});

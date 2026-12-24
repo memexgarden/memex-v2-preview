@@ -1,0 +1,164 @@
+import { expect, test, vi } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
+import type { OpenRouterServiceInterface } from "../../open-router/types";
+import {
+  createRecordedSearch,
+  parseEvents,
+  settled,
+} from "../utils/test-recorded-search";
+
+const ranking = "qdrant_rerank_candidates_v1";
+const pageRead = "get_content_entities";
+const scopeRead = "qdrant_search_content_scope_v1";
+// OpenRouter reranks the results of this profile.
+const reranked = { enableRerank: true, rerankProfile: "source-discovery" };
+const savedThisYear = { timeRange: { start: "2026-01-01T00:00:00.000Z" } };
+
+/** Holds the first rerank call. The later calls keep the order they get. */
+function holdRerank() {
+  const signals: Array<AbortSignal | undefined> = [];
+  const chat: OpenRouterServiceInterface["chat"] = (options) => {
+    signals.push(options.signal);
+    if (signals.length > 1)
+      return Promise.resolve({ content: '{"rankedIds":["c1","c2","c3"]}' });
+    return new Promise((_resolve, reject) => {
+      options.signal?.addEventListener("abort", () =>
+        reject(new Error("The model call stopped")),
+      );
+    });
+  };
+  return { signals, chat };
+}
+
+async function setup(rerankModel?: OpenRouterServiceInterface["chat"]) {
+  const world = await createRecordedSearch(
+    await createTestBackend(),
+    rerankModel,
+  );
+  const readPage = async (input: object) =>
+    parseEvents(await (await world.stream(input)).text());
+  return {
+    ...world,
+    readPage,
+    /** The session of a search whose ranked list is ready. */
+    openSession: async () => {
+      // A new process rebuilds the first session of a library that has content.
+      await readPage({ query: "OpenClaw" });
+      await readPage({ query: "OpenClaw" });
+      const [{ meta }] = await readPage({});
+      await settled();
+      world.requests.length = 0;
+      return meta.searchSessionId;
+    },
+  };
+}
+
+test.each([
+  { page: "the first page", input: {}, read: pageRead },
+  {
+    page: "a page with a new filter",
+    hasSession: true,
+    input: { ...savedThisYear, offset: 1 },
+    read: scopeRead,
+  },
+])(
+  "a closed stream stops the reads of $page",
+  async ({ hasSession, input, read }) => {
+    const world = await setup();
+    const searchSessionId = hasSession && (await world.openSession());
+    world.control.hold = read;
+    const response = await world.stream({ ...input, searchSessionId });
+    await vi.waitFor(() => expect(world.held).toHaveLength(1));
+    const before = world.requests.length;
+
+    await response.body?.cancel();
+
+    await vi.waitFor(() => expect(world.held[0]?.aborted).toBe(true));
+    await settled();
+    expect(world.requests.slice(before)).toEqual([]);
+    expect(world.reported).toEqual([]);
+  },
+);
+
+test("a reader gets its page when the reader that rebuilds the session leaves", async () => {
+  const world = await setup();
+  world.control.hold = ranking;
+  const searchSessionId = crypto.randomUUID();
+  const first = await world.stream({ offset: 1, searchSessionId });
+  await vi.waitFor(() => expect(world.held.length).toBeGreaterThan(0));
+  const second = await world.stream({ offset: 2, searchSessionId });
+  await settled();
+  world.control.hold = undefined;
+
+  await first.body?.cancel();
+
+  const [page] = parseEvents(await second.text());
+  expect(world.library).toContain(page.results[0].id);
+  expect(world.held.every((signal) => signal?.aborted)).toBe(true);
+  expect(world.reported).toEqual([]);
+});
+
+test("a reader gets its page when the reader that rebuilds a ranked block leaves", async () => {
+  const { signals, chat } = holdRerank();
+  const world = await setup(chat);
+  const input = {
+    ...reranked,
+    searchSessionId: crypto.randomUUID(),
+  };
+  const first = await world.stream({ ...input, offset: 1 });
+  await vi.waitFor(() => expect(signals).toHaveLength(1));
+  const second = await world.stream({ ...input, offset: 2 });
+  await settled();
+  expect(signals).toHaveLength(1);
+
+  await first.body?.cancel();
+
+  const [page] = parseEvents(await second.text());
+  expect(world.library).toContain(page.results[0].id);
+  expect(signals[0]?.aborted).toBe(true);
+  expect(world.reported).toEqual([]);
+});
+
+test("a closed stream stops the model call that reranks its page", async () => {
+  const { signals, chat } = holdRerank();
+  const world = await setup(chat);
+  const response = await world.stream(reranked);
+  await vi.waitFor(() => expect(signals).toHaveLength(1));
+  const before = world.requests.length;
+
+  await response.body?.cancel();
+
+  await vi.waitFor(() => expect(signals[0]?.aborted).toBe(true));
+  await settled();
+  expect(signals).toHaveLength(1);
+  expect(world.requests.slice(before)).toEqual([]);
+  expect(world.reported).toEqual([]);
+});
+
+test("a reader gets its page when another query stops the ranked list", async () => {
+  const world = await setup();
+  await world.openSession();
+  // A filtered first page leaves the full ranked list to a later build.
+  const input = { ...savedThisYear, query: "Claude Code" };
+  const response = await world.stream(input);
+  const reader = response.body!.getReader();
+  const { value } = await reader.read();
+  const [{ meta }] = parseEvents(new TextDecoder().decode(value));
+  world.control.hold = ranking;
+  await reader.cancel();
+  await vi.waitFor(() => expect(world.held.length).toBeGreaterThan(0));
+  const second = await world.stream({
+    ...input,
+    offset: 1,
+    searchSessionId: meta.searchSessionId,
+  });
+  await settled();
+  world.control.hold = undefined;
+
+  await world.readPage({ query: "OpenClaw" });
+
+  const [page] = parseEvents(await second.text());
+  expect(world.library).toContain(page.results[0].id);
+  expect(world.held.every((signal) => signal?.aborted)).toBe(true);
+  expect(world.reported).toEqual([]);
+});
