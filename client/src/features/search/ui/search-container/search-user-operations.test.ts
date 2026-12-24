@@ -1,9 +1,11 @@
-import { expect, it, onTestFinished, vi } from "vitest";
-import { ChatGptComposerBackgroundLogic } from "@/features/chatgpt-composer/logic/chat-gpt-composer-background-logic";
-import { AuthBackgroundLogic } from "@/features/auth/logic/auth-background-logic";
-import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { expect, it, vi } from "vitest";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
+import {
+  holdCloudCalls,
+  seedOwnNote,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { setupSearchApp, startWithResults } from "./test-search-app";
-import { ids } from "./test-search-logic";
+import { fixtureResults, ids } from "./test-search-logic";
 
 type App = Awaited<ReturnType<typeof startWithResults>>;
 
@@ -98,16 +100,21 @@ it("tells the user that a shared link was not copied", async () => {
 }, 30_000);
 
 it("tells the user that the sign-in with X did not start", async () => {
-  vi.spyOn(AuthBackgroundLogic.prototype, "requestOAuth").mockRejectedValue(
-    failure(),
-  );
-  onTestFinished(() => {
-    vi.restoreAllMocks();
-  });
-  const { logic, reportsOf, shownErrors } = await setupSearchApp();
+  const { logic, webExtAPIs, reportsOf, shownErrors } = await setupSearchApp();
   await logic.initialize();
+  vi.spyOn(webExtAPIs.runtime, "sendMessage").mockRejectedValue(failure());
 
-  await logic.claimTwitterAccount();
+  await withExpectedConsoleCalls({
+    expectations: [
+      {
+        method: "error",
+        messageIncludes: "Error creating offscreen document",
+        minCalls: 2,
+        maxCalls: 2,
+      },
+    ],
+    run: () => logic.claimTwitterAccount(),
+  });
 
   await expect
     .poll(() => reportsOf("claim-twitter"))
@@ -173,13 +180,14 @@ it("does not add the items of a selection to the chat of the next account", asyn
 }, 30_000);
 
 it("shows a search that the current chat refuses one time", async () => {
-  const composer = ChatGptComposerBackgroundLogic.prototype;
-  vi.spyOn(composer, "hasHostConnection").mockResolvedValue(true);
-  vi.spyOn(composer, "addReference").mockRejectedValue(failure());
-  onTestFinished(() => {
-    vi.restoreAllMocks();
+  const { logic, reportsOf, shownErrors } = await startWithResults(undefined, {
+    composerService: {
+      getContext: async () => ({ available: true, content: [] }),
+      updateContext: async () => {
+        throw failure();
+      },
+    },
   });
-  const { logic, reportsOf, shownErrors } = await startWithResults();
 
   expect(await logic.openConfiguredExternalAgentChat()).toBe(false);
 
@@ -191,84 +199,82 @@ it("shows a search that the current chat refuses one time", async () => {
   );
 }, 30_000);
 
-/** Holds the first save of a tag. */
-function holdFirstTag({ globalLogic }: App) {
-  const { tags } = globalLogic.plugins;
-  const add = tags.addTagForContentEntity;
-  const started = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const contentIds: string[] = [];
-  vi.spyOn(tags, "addTagForContentEntity").mockImplementation(
-    async (params) => {
-      contentIds.push(params.contentId);
-      started.resolve();
-      await release.promise;
-      return add(params);
+/** Selects the results, which the first user has saved, and adds a tag to them. */
+async function startTagging(app: App) {
+  const { logic, sql, firstUser, holdNext } = app;
+  for (const { id, external_id } of fixtureResults) {
+    await sql.query(
+      `with entity as (
+         insert into public.content_entities(id,type,metadata,external_id)
+         values ($1,'youtube','{}',$2)
+         on conflict (id) do nothing)
+       insert into public.user_content_entities(user_id,content_id)
+       values ($3,$1)`,
+      [id, external_id, firstUser.id],
+    );
+    logic.toggleSelection(id);
+  }
+  const tagId = crypto.randomUUID();
+  const firstSave = holdNext("user_content_entity_tags");
+  const finished = logic.addTagsToSelectedEntities(tagId, "Memory");
+  await firstSave.reached;
+  return {
+    finished,
+    release: firstSave.release,
+    taggedIds: async () => {
+      const { rows } = await sql.query<{ content_entity_id: string }>(
+        `select content_entity_id
+           from public.user_content_entity_tags where tag_id = $1`,
+        [tagId],
+      );
+      return rows.map((row) => row.content_entity_id).toSorted();
     },
-  );
-  return { contentIds, started: started.promise, release: release.resolve };
+  };
 }
 
 it("tags all selected items after the page closes", async () => {
   const app = await startWithResults();
-  const { logic } = app;
-  ids.forEach((id) => logic.toggleSelection(id));
-  const tagging = holdFirstTag(app);
+  const tagging = await startTagging(app);
 
-  const finished = logic.addTagsToSelectedEntities(
-    crypto.randomUUID(),
-    "Memory",
-  );
-  await tagging.started;
-  await logic.cleanup();
+  await app.logic.cleanup();
   tagging.release();
-  await finished;
+  await tagging.finished;
 
-  expect(tagging.contentIds.toSorted()).toEqual(ids.toSorted());
+  expect(await tagging.taggedIds()).toEqual(ids.toSorted());
 }, 30_000);
 
 it("does not tag the rest of a selection for the next account", async () => {
   const app = await startWithResults();
-  const { logic } = app;
-  ids.forEach((id) => logic.toggleSelection(id));
-  const tagging = holdFirstTag(app);
+  const tagging = await startTagging(app);
 
-  const finished = logic.addTagsToSelectedEntities(
-    crypto.randomUUID(),
-    "Memory",
-  );
-  await tagging.started;
   await signInSecondUser(app);
   tagging.release();
-  await finished;
+  await tagging.finished;
 
-  expect(tagging.contentIds).toHaveLength(1);
+  expect(await tagging.taggedIds()).toHaveLength(1);
 }, 30_000);
 
-/** Selects an item that the page does not have and opens the selection. */
+/** Selects a saved page that the search does not show and opens the selection. */
 async function openSelection(app: App) {
-  const { logic, storage } = app;
-  const missingId = crypto.randomUUID();
-  logic.toggleSelection(missingId);
-  const answer = Promise.withResolvers<never>();
-  const read = vi
-    .spyOn(storage.pageInteractions, "getContentEntitiesByIds")
-    .mockReturnValue(answer.promise);
+  const { logic, holdNext } = app;
+  const { page } = await seedOwnNote(app);
+  logic.toggleSelection(page);
+  const read = holdNext("get_content_entities");
   const finished = logic.showSelectionView();
-  await vi.waitFor(() => expect(read).toHaveBeenCalled());
-  return { missingId, finished, answer };
+  await read.reached;
+  return { page, finished, read };
 }
 
 it("reports a selection that does not load one time and does not reject", async () => {
   const app = await startWithResults();
-  const { finished, answer } = await openSelection(app);
+  const { finished, read } = await openSelection(app);
 
-  answer.reject(failure());
+  read.fail(failure());
   await finished;
 
   expect(app.logic.state).toMatchObject({
     loadState: "error",
-    errorMessage: "Server unavailable",
+    errorMessage: expect.stringContaining("Server unavailable"),
   });
   await expect
     .poll(() => app.reportsOf("load-selected"))
@@ -277,11 +283,11 @@ it("reports a selection that does not load one time and does not reject", async 
 
 it("does not give the loaded selection to the next account", async () => {
   const app = await startWithResults();
-  const { missingId, finished, answer } = await openSelection(app);
+  const { page, finished, read } = await openSelection(app);
 
   await signInSecondUser(app);
-  answer.resolve([{ id: missingId, type: "youtube" }] as never);
+  read.release();
   await finished;
 
-  expect(app.globalLogic.state.contentEntities[missingId]).toBeUndefined();
+  expect(app.globalLogic.state.contentEntities[page]).toBeUndefined();
 }, 30_000);

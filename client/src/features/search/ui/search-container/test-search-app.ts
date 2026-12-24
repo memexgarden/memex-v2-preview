@@ -47,8 +47,11 @@ export async function setupSearchApp(
 }
 
 /** A search page that shows the fixture results and can confirm a dialog. */
-export async function startWithResults(inputs?: Partial<SearchLogicProps>) {
-  const app = await setupSearchApp(undefined, inputs);
+export async function startWithResults(
+  inputs?: Partial<SearchLogicProps>,
+  options?: Parameters<typeof setupSharedReadApp>[0],
+) {
+  const app = await setupSearchApp(options, inputs);
   const meta = { returnedCount: fixtureResults.length, hasMore: false };
   await app.logic.initialize();
   app.cloud.setMockResponse("stream-search", [

@@ -1,5 +1,8 @@
-import { expect, it, onTestFinished, vi } from "vitest";
-import { seedOwnNote } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { expect, it, onTestFinished } from "vitest";
+import {
+  holdCloudCalls,
+  seedOwnNote,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { SearchAnnotationResultLogic } from "./search-annotation-result-logic";
 import { setupSearchApp } from "./test-search-app";
 
@@ -30,7 +33,11 @@ async function openNoteCard(annotationId?: string) {
   });
   onTestFinished(() => card.cleanup());
   await card.initialize();
-  return { ...app, card };
+  const saves = holdCloudCalls<{ data: { content: unknown } }>(
+    app.cloud,
+    "save-content-entity",
+  );
+  return { ...app, card, saves };
 }
 
 it("reports an edit of a missing note one time and shows it on the card", async () => {
@@ -38,43 +45,45 @@ it("reports an edit of a missing note one time and shows it on the card", async 
 
   await card.saveEditedAnnotation(text("New text"));
 
-  expect(card.state.saveAnnotationError).toContain("Annotation not found");
+  expect(card.state.saveAnnotationError).toBe("Annotation not found in cache");
   await expect
     .poll(() => reportsOf("annotation"))
     .toEqual(["search-results:save-annotation"]);
 }, 30_000);
 
-it("leaves the report of a failed save to the global save", async () => {
-  const { card, globalLogic, reportsOf } = await openNoteCard();
-  vi.spyOn(globalLogic, "saveNoteToPage").mockRejectedValue(
-    new Error("Server unavailable"),
-  );
+it("shows and reports a failed save one time, through the global save", async () => {
+  const { card, saves, reportsOf, shownErrors } = await openNoteCard();
 
-  await card.saveEditedAnnotation(text("New text"));
+  const finished = card.saveEditedAnnotation(text("New text"));
+  (await saves.next()).reply.reject(new Error("Server unavailable"));
+  await finished;
 
-  expect(card.state.saveAnnotationError).toContain("Server unavailable");
-  expect(reportsOf("save-annotation")).toEqual([]);
+  await expect
+    .poll(() => reportsOf("save"))
+    .toEqual(["global-ui-state:note-save"]);
+  expect(shownErrors).toMatchObject([
+    { message: expect.stringContaining("There was an issue saving your note") },
+  ]);
 }, 30_000);
 
-it("saves an edit for the account that made it when an earlier save is open", async () => {
+it("does not send a waiting edit with the next account", async () => {
   const app = await openNoteCard();
-  const { card, globalLogic } = app;
-  const first = Promise.withResolvers<never>();
-  const owners: unknown[] = [];
-  vi.spyOn(globalLogic, "saveNoteToPage").mockImplementation(() => {
-    owners.push(globalLogic.state.user?.id);
-    return first.promise;
-  });
+  const { card, globalLogic, bgModules, saves } = app;
 
-  const saves = [
+  const edits = [
     card.saveEditedAnnotation(text("First")),
     card.saveEditedAnnotation(text("Second")),
   ];
+  const { reply } = await saves.next();
   await app.switchTo(app.second);
   globalLogic.acceptAuthenticatedUser(app.secondUser);
-  first.reject(new Error("Server unavailable"));
-  await Promise.all(saves);
+  reply.reject(new Error("Server unavailable"));
+  await Promise.all(edits);
 
-  expect(owners).toEqual([app.firstUser.id, app.firstUser.id]);
+  expect(saves.calls).toHaveLength(1);
+  const drafts = await bgModules.globalUI.getUnsavedAnnotationSaves();
+  expect(drafts).toMatchObject({
+    entries: [{ noteEntity: { user_id: app.firstUser.id } }],
+  });
   expect(card.state.saveAnnotationError).toBeNull();
 }, 30_000);

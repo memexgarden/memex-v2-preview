@@ -11,6 +11,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
+import type { ComposerServiceInterface } from "@/features/chatgpt-composer/types";
 import { AuthService } from "@/features/auth/services/auth-service";
 import { setupCoreBackgroundModules } from "@/features/core/live/background-worker/core-modules";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
@@ -57,6 +58,8 @@ afterAll(async () => {
 
 async function setupSharedBackground(options?: {
   entitlements?: UsageEntitlement;
+  /** The composer of the chat host that Memex runs in. */
+  composerService?: ComposerServiceInterface;
 }) {
   // Keep the Node test environment for PGlite's migration files.
   const page = new Window({ url: origin });
@@ -210,6 +213,7 @@ async function setupSharedBackground(options?: {
     webExtAPIs,
     services,
     storage,
+    composerService: options?.composerService,
   });
   // A page save starts the onboarding module and does not wait for it.
   const onboardingSaves: Promise<unknown>[] = [];

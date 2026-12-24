@@ -1,12 +1,36 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import type { SearchPerformanceEvent } from "@app/common/features/search-performance/types";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import type { InMemoryErrorHandlingService } from "@/features/error-handling/services/in-memory-error-handling-service";
 
-it("sends what waits during a failed batch in the same flush and reports the failure one time", async () => {
-  const { modules, storage, services, second, switchTo } =
+const buildRecord = (): SearchPerformanceEvent => ({
+  id: crypto.randomUUID(),
+  occurredAt: new Date().toISOString(),
+  mode: "text",
+  trigger: "submit",
+  path: "edge-stream",
+  outcome: "success",
+  platform: "web",
+  surface: "dashboard",
+  pageOffset: 0,
+  isFiltered: false,
+  activeFilterKinds: [],
+  changedFilterKinds: [],
+  resultCount: 1,
+  pageWasHidden: false,
+  requestStartMs: 1,
+  firstResultsMs: 2,
+  resultsPaintedMs: 3,
+  completeMs: 4,
+  hydratedPaintedMs: 5,
+  server: null,
+});
+
+it("stores what waits during a failed batch in the same flush and reports the failure one time", async () => {
+  const { modules, services, firstUser, second, switchTo, holdNext, sql } =
     await setupSharedReadApp();
   const { searchPerformance } = modules;
-  const { auth } = services;
+  const { auth, errorHandling } = services;
   auth.getCurrentUserWithAccessToken = async () => {
     const user = await auth.getCurrentUser();
     const session = await auth.getCurrentSession();
@@ -14,32 +38,38 @@ it("sends what waits during a failed batch in the same flush and reports the fai
       ? { ...user, accessToken: session.accessToken }
       : null;
   };
+  const storedIds = async () => {
+    const { rows } = await sql.query<{ id: string }>(
+      "select id from public.search_performance_events where user_id = $1",
+      [firstUser.id],
+    );
+    return rows.map((row) => row.id);
+  };
   await searchPerformance.initialize();
-  const captured = vi.spyOn(services.errorHandling, "captureError");
-  const firstBatch = Promise.withResolvers<void>();
-  const sent: number[] = [];
-  vi.spyOn(
-    storage.searchPerformance,
-    "recordSearchPerformanceEvents",
-  ).mockImplementation(async ({ events }) => {
-    sent.push(events.length);
-    if (sent.length === 1) await firstBatch.promise;
-  });
-  const record = () =>
-    searchPerformance.recordSearchPerformanceEvent({
-      id: crypto.randomUUID(),
-    } as SearchPerformanceEvent);
+  const firstBatch = holdNext("record_search_performance_events");
 
-  await Promise.all(Array.from({ length: 20 }, record));
-  await expect.poll(() => sent).toEqual([20]);
-  await record();
-  firstBatch.reject(new Error("Server unavailable"));
-  await expect.poll(() => sent).toEqual([20, 1]);
+  await Promise.all(
+    Array.from({ length: 20 }, () =>
+      searchPerformance.recordSearchPerformanceEvent(buildRecord()),
+    ),
+  );
+  await firstBatch.reached;
+  const waiting = buildRecord();
+  await searchPerformance.recordSearchPerformanceEvent(waiting);
+  firstBatch.fail(new Error("Server unavailable"));
+  await expect.poll(storedIds).toContain(waiting.id);
 
-  // The events of an account do not go out with the token of the next one.
-  await record();
+  // The records of an account do not go out with the token of the next one.
+  const late = buildRecord();
+  await searchPerformance.recordSearchPerformanceEvent(late);
   await switchTo(second);
   await searchPerformance.cleanup();
-  expect(sent).toEqual([20, 1]);
-  expect(captured).toHaveBeenCalledOnce();
+  const { rows } = await sql.query(
+    "select id from public.search_performance_events where id = $1",
+    [late.id],
+  );
+  expect(rows).toEqual([]);
+  expect((errorHandling as InMemoryErrorHandlingService).errors).toHaveLength(
+    1,
+  );
 }, 30_000);
