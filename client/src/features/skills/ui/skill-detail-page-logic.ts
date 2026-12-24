@@ -149,18 +149,23 @@ export class SkillDetailPageLogic extends Logic<
     const detail = this.state.detail;
     if (detail == null) return;
 
-    void this.executeTask("copySkill", async () => {
-      try {
-        await this.currentInputs.clipboardService.copyText(detail.markdown, {
-          selectionFallback: "after-api-unavailable",
-        });
-        if (!this.signal.aborted) this.setCopyState("copied");
-      } catch (error) {
-        this.setCopyState("error");
-        throw error;
-      }
-    });
+    void this.executeTask("copySkill", () =>
+      this.copySkillEffect(detail.markdown),
+    );
   };
+
+  private copySkillEffect(markdown: string): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () =>
+        this.currentInputs.clipboardService.copyText(markdown, {
+          selectionFallback: "after-api-unavailable",
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tap(() => Effect.sync(() => this.setCopyState("copied"))),
+      Effect.tapError(() => Effect.sync(() => this.setCopyState("error"))),
+    );
+  }
 
   private setCopyState(copyState: SkillDetailState["copyState"]) {
     if (this.copyResetTimeout != null)
