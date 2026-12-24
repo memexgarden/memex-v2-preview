@@ -1,7 +1,4 @@
-import {
-  goBackFromViewerHeader,
-  openOriginalSourceUrl,
-} from "./viewer-back-navigation";
+import { goBackFromViewerHeader } from "./viewer-back-navigation";
 import { createViewerInitialState } from "./viewer-initial-state";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { Logic } from "@app/common/features/core/logic/logic";
@@ -425,10 +422,6 @@ export class ContentViewerPageLogic extends Logic<
       notesContentEntityId: contentEntityId,
       sourceContext,
     });
-  }
-
-  openOriginalSourceUrl(sourceUrl: string): void {
-    openOriginalSourceUrl(sourceUrl);
   }
 
   goBackFromHeader(isTwitterDocument: boolean, isMobilePhone: boolean): void {
