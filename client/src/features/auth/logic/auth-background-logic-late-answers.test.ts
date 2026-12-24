@@ -254,3 +254,16 @@ describe("AuthBackgroundLogic Featurebase mark", TIMEOUT, () => {
     expect(t.outside.trace).toContain(FAILED_STORE);
   });
 });
+
+describe("AuthBackgroundLogic with a sign-out in another tab", TIMEOUT, () => {
+  it("reports a profile that it cannot remove from this device", async () => {
+    const t = await setupAuthAccounts();
+    await t.signIn(t.first);
+    await settle();
+    vi.spyOn(t.pageStorage, "removeItem").mockImplementation(() => {
+      throw new DOMException("The storage is closed.", "InvalidStateError");
+    });
+    t.signOutElsewhere();
+    await vi.waitFor(() => expect(t.outside.trace).toContain(FAILED_STORE));
+  });
+});
