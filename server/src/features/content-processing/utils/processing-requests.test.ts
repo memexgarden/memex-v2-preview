@@ -263,27 +263,6 @@ describe("a processing stage", () => {
     ]);
   });
 
-  test("that waits for a save keeps the failure of the auto-tagging", async () => {
-    const storage = createStorage({
-      loadRequest: {
-        current_stage: "auto_tagging",
-        indexing_status: "running",
-        auto_tagging_status: "failed",
-        auto_tagging_error: "No AI provider",
-      },
-    });
-
-    await failCurrentContentProcessingStage({
-      deps: storage.deps,
-      requestId: "request",
-      error: new Error("No AI provider"),
-    });
-
-    expect(storage.inputsOf("updateLockedRequest")).toMatchObject([
-      { patch: { last_error_stage: "auto_tagging" } },
-    ]);
-  });
-
   test("records the AI connection that was not available", async () => {
     const storage = createStorage({
       findActiveRequestForContentEntity: { id: "active" },

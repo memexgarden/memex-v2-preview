@@ -1,17 +1,21 @@
 /**
  * The enrichment of an accepted save when a write to its processing request
  * or the indexing after it fails. Logic, Storage and the database are real. The
- * only double is the call to the enrich-content function, which does the paid
- * work. The tests of the indexing make the real calls.
+ * doubles are calls to other functions. The first tests replace enrich-content,
+ * which does the paid work. The tests of the indexing run enrich-content, lose
+ * the call of auto-tag-content, and some replace index-content. The fetch of
+ * the database client can also lose a write.
  */
 import { loadFacebookPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
+  IndexContentInput,
 } from "@app/common/features/cloud-functions/services/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import { waitForContentProcessingStage } from "../../content-processing/utils/wait-for-content-processing-stage";
 import { enrichContent } from "../../content-enrichment/handlers/enrich-content";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
@@ -242,12 +246,21 @@ async function setupFailedIndexing() {
   return {
     ...save,
     enrichAndIndex(calls: {
-      index: (runIndex: () => Promise<unknown>) => Promise<unknown>;
+      index: (
+        runIndex: () => Promise<unknown>,
+        requestId?: string,
+      ) => Promise<unknown>;
       autoTag?: Promise<void>;
     }) {
-      deps.invokeRegisteredFunction = (async (name: string, payload: never) => {
+      deps.invokeRegisteredFunction = (async (
+        name: string,
+        payload: IndexContentInput,
+      ) => {
         if (name === "index-content") {
-          return calls.index(() => indexContent(payload, deps));
+          return calls.index(
+            () => indexContent(payload, deps),
+            payload.processing_request_id,
+          );
         }
         await calls.autoTag;
         throw new Error("tagging call lost");
@@ -313,6 +326,31 @@ it("names the failed indexing when the auto-tagging fails after it", async () =>
   ).rejects.toMatchObject({ message: "connection lost" });
 
   expect(await save.readRequest()).toMatchObject(failedIndexing);
+}, 60_000);
+
+it("names the auto-tagging when only that failed and the save waited", async () => {
+  const save = await setupFailedIndexing();
+
+  await expect(
+    save.enrichAndIndex({
+      index: async (_runIndex, requestId) => {
+        await save.waitForFailedAutoTagging();
+        await waitForContentProcessingStage({
+          deps: save.deps,
+          requestId,
+          stage: "indexing",
+        });
+      },
+    }),
+  ).rejects.toMatchObject({ message: "tagging call lost" });
+
+  expect(await save.readRequest()).toMatchObject({
+    current_stage: "auto_tagging",
+    overall_status: "failed",
+    last_error_stage: "auto_tagging",
+    last_error_message: "tagging call lost",
+    auto_tagging_error: "tagging call lost",
+  });
 }, 60_000);
 
 it("does not blame the failed auto-tagging for another failure", async () => {
