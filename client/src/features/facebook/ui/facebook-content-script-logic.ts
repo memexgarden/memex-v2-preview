@@ -3,7 +3,7 @@ import type { FacebookReelSaveType } from "@app/common/features/content-tags/typ
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { parseFacebookUrl } from "@app/common/features/social-media/utils/facebook-url";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
@@ -144,11 +144,11 @@ export class FacebookContentScriptLogic extends Logic<
       return;
     }
     this.pendingSaves.add(saveKey);
-    void runTask({
-      name: "saveReel",
-      deps: this.deps,
-      task: () => this.saveReelEffect(url, saveType),
-    }).then(() => this.pendingSaves.delete(saveKey));
+    void runBoundaryEffect(
+      this.saveReelEffect(url, saveType).pipe(
+        Effect.ensuring(Effect.sync(() => this.pendingSaves.delete(saveKey))),
+      ),
+    );
   }
 
   /** The save and its result finish also after the script stops. */

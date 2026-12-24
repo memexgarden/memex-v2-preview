@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildSharedExternalUrlPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { isArxivHost } from "../utils/content-script-host";
 
@@ -199,11 +199,7 @@ export class ArxivContentScriptLogic extends Logic<
   }
 
   private openViewer(url: string): void {
-    void runTask({
-      name: "openViewer",
-      deps: this.deps,
-      task: () => this.openViewerEffect(url),
-    });
+    void runBoundaryEffect(this.openViewerEffect(url));
   }
 
   private openViewerEffect(url: string): Effect.Effect<void> {
@@ -224,11 +220,7 @@ export class ArxivContentScriptLogic extends Logic<
     }
     button.setAttribute("aria-busy", "true");
     button.textContent = SAVED_BUTTON_LABEL;
-    void runTask({
-      name: "savePdf",
-      deps: this.deps,
-      task: () => this.savePdfEffect(pdfUrl, button),
-    });
+    void runBoundaryEffect(this.savePdfEffect(pdfUrl, button));
   }
 
   /** The save and the report of its failure finish also after a stop. */

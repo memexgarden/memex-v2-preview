@@ -3,7 +3,7 @@ import type { ContentScriptServicesDeps } from "@/features/core/live/services/co
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { isLinkedInHost } from "../utils/content-script-host";
@@ -506,11 +506,7 @@ export class LinkedInContentScriptLogic extends Logic<
     }
 
     setMenuItemState(this.deps, menuItem, "running");
-    void runTask({
-      name: "savePost",
-      deps: this.deps,
-      task: () => this.savePostEffect(menuItem, postUrl),
-    });
+    void runBoundaryEffect(this.savePostEffect(menuItem, postUrl));
   }
 
   /** The save and its result finish also after the script stops. */

@@ -28,7 +28,7 @@ import {
   replacePreviewPlayIcon,
 } from "../utils/preview-play-button";
 import { resolveTweetUrlForButton } from "../utils/tweet-status-url";
-import { resolveTweetEntity } from "../utils/tweet-entity";
+import { resolveTweetEntityEffect } from "../utils/tweet-entity";
 import { forceSvgWhite } from "../utils/memex-logo-svg";
 
 const INJECTED_ATTRIBUTE = "data-memex-x-video-summary-injected";
@@ -399,9 +399,9 @@ export class XVideoSummaryContentScriptLogic extends Logic<
         );
       }
 
-      const tweetEntity = yield* Effect.tryPromise({
-        try: () => resolveTweetEntity(this.deps, { article, tweetUrl }),
-        catch: (error) => error,
+      const tweetEntity = yield* resolveTweetEntityEffect(this.deps, {
+        article,
+        tweetUrl,
       });
       const selector = yield* Effect.tryPromise({
         try: () =>
@@ -477,7 +477,6 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     });
   }
 
-  /** Opens the summary, or adds the post to the last editor as a reference. */
   private openSummaryEffect({
     article,
     tweetUrl,
@@ -491,9 +490,9 @@ export class XVideoSummaryContentScriptLogic extends Logic<
   }): Effect.Effect<void> {
     const { signal } = this;
     return Effect.gen({ self: this }, function* () {
-      const entity = yield* Effect.tryPromise({
-        try: () => resolveTweetEntity(this.deps, { article, tweetUrl }),
-        catch: (error) => error,
+      const entity = yield* resolveTweetEntityEffect(this.deps, {
+        article,
+        tweetUrl,
       });
       this.globalReader?.cacheEntities([entity]);
       uiEvents.emitDetached({ type: "entityCreated", entity });

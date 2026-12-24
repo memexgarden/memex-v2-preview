@@ -14,7 +14,7 @@ const OUT_OF_CREDITS_ERROR_CODES: unknown[] = [
 
 /**
  * Opens the pricing page for a save that needs more credits. Reports every
- * other failure, and a pricing page that does not open.
+ * other failure, and a request for the pricing page that rejects.
  */
 export function reportFeedSaveFailureEffect({
   error,

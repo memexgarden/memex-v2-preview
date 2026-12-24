@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { TikTokSaveType } from "@app/common/features/content-tags/types";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
@@ -139,15 +139,17 @@ export class TikTokContentScriptLogic extends Logic<
     if (saveKey) {
       this.pendingFeedSaves.add(saveKey);
     }
-    void runTask({
-      name: "saveFeedVideo",
-      deps: this.deps,
-      task: () => this.saveFeedVideoEffect(videoUrl, saveType),
-    }).then(() => {
-      if (saveKey) {
-        this.pendingFeedSaves.delete(saveKey);
-      }
-    });
+    void runBoundaryEffect(
+      this.saveFeedVideoEffect(videoUrl, saveType).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (saveKey) {
+              this.pendingFeedSaves.delete(saveKey);
+            }
+          }),
+        ),
+      ),
+    );
   }
 
   /** The save and its result finish also after the script stops. */
@@ -333,17 +335,14 @@ export class TikTokContentScriptLogic extends Logic<
     }
 
     const videoUrl = this.resolveVideoUrl(menuItem);
-    void runTask({
-      name: "saveMenuVideo",
-      deps: this.deps,
-      task: () =>
-        videoUrl
-          ? this.saveMenuVideoEffect(menuItem, videoUrl)
-          : this.failMenuItemEffect(
-              menuItem,
-              new Error("Could not find TikTok video URL from context menu"),
-            ),
-    });
+    void runBoundaryEffect(
+      videoUrl
+        ? this.saveMenuVideoEffect(menuItem, videoUrl)
+        : this.failMenuItemEffect(
+            menuItem,
+            new Error("Could not find TikTok video URL from context menu"),
+          ),
+    );
   }
 
   /** The save and its result finish also after the script stops. */
