@@ -37,9 +37,10 @@ export interface CloudFunctionServiceInterface {
     body: unknown,
     options?: { headers?: Record<string, string> },
   ): Effect.Effect<unknown, unknown>;
-  callInternal<Output = unknown>(
+  /** Runs to its end, because the function can accept a call before it answers. */
+  callInternal(
     options: InternalCallCloudFunctionOptions,
-  ): Promise<Output>;
+  ): Effect.Effect<unknown, unknown>;
 }
 
 export interface InternalCallCloudFunctionOptions {

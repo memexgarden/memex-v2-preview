@@ -3,8 +3,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TwitterBotBackgroundTaskServiceInterface } from "../services/types";
 import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import { call, callWrite, catchFailure } from "../utils/bot-effects";
-import { callInternalCloudFunction } from "../utils/internal-call-cloud-function";
+import { call, catchFailure } from "../utils/bot-effects";
 import type {
   TwitterBotBackendDeps,
   TwitterBotMentionRow,
@@ -439,16 +438,16 @@ function invokeProcessTwitterMentionFunction(params: {
   // worker-token release rejects the SDK's project-key bearer, and the
   // current worker only reads the token. One request works with both, so
   // this webhook can ship before the worker.
-  return callWrite(() =>
-    callInternalCloudFunction(params.deps.services.cloudFunctions, {
+  return params.deps.services.cloudFunctions
+    .callInternal({
       functionName: "process-twitter-mention",
       data: params.payload,
       headers: {
         "x-relay-async": "true",
         [backgroundWorkerServiceAuth.headerName]: workerToken,
       },
-    }),
-  ).pipe(Effect.asVoid);
+    })
+    .pipe(Effect.asVoid);
 }
 
 function scheduleProcessTwitterMention(params: {
