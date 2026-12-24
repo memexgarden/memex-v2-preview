@@ -3,7 +3,7 @@ import type {
   IncomingMessage,
   ServerResponse,
 } from "node:http";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   AI_RUNTIME_SOURCE_PROTOCOL_HEADER,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
@@ -47,30 +47,32 @@ export function readHeader(
 export function readRequestBody(
   request: IncomingMessage,
 ): Effect.Effect<Buffer, unknown> {
-  return Effect.tryPromise({
-    try: async () => {
-      const declaredLength = Number(
-        readHeader(request.headers, "content-length"),
-      );
-      if (
-        Number.isFinite(declaredLength) &&
-        declaredLength > MAX_REQUEST_BODY_BYTES
-      ) {
-        throw new Error("request_too_large");
-      }
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of request) {
-        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        size += buffer.length;
+  return Effect.gen(function* () {
+    const declaredLength = Number(
+      readHeader(request.headers, "content-length"),
+    );
+    if (
+      Number.isFinite(declaredLength) &&
+      declaredLength > MAX_REQUEST_BODY_BYTES
+    ) {
+      return yield* Effect.fail(new Error("request_too_large"));
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    yield* Stream.fromAsyncIterable<Buffer, unknown>(
+      request,
+      (error) => error,
+    ).pipe(
+      Stream.runForEach((chunk) => {
+        size += chunk.length;
         if (size > MAX_REQUEST_BODY_BYTES) {
-          throw new Error("request_too_large");
+          return Effect.fail(new Error("request_too_large"));
         }
-        chunks.push(buffer);
-      }
-      return Buffer.concat(chunks);
-    },
-    catch: (error) => error,
+        chunks.push(chunk);
+        return Effect.void;
+      }),
+    );
+    return Buffer.concat(chunks);
   });
 }
 

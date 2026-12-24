@@ -204,7 +204,6 @@ export function transformSourceResponse(
   });
 }
 
-/** The lines of an event stream event with data, and the data of it. */
 function readSseEvent(event: string) {
   const lines = event.split("\n");
   const dataIndexes = lines.flatMap((line, index) =>
