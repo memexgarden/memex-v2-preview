@@ -46,6 +46,8 @@ export class EditorVoiceInputPlugin
         samples: [],
         durationMs: 0,
         processingStage: null,
+        processRecordingState: "pristine",
+        processRecordingError: null,
         error: null,
         isDisabled: props.disabled === true,
       },
@@ -178,12 +180,9 @@ export class EditorVoiceInputPlugin
       samples: [],
       durationMs: 0,
     });
-    const outcome = await runTask({
-      name: "processRecording",
-      deps: this.deps,
-      task: () => this.processRecording(action, resources),
-    });
-    if (outcome.kind === "defect") throw outcome.error;
+    await this.executeTask("processRecording", () =>
+      this.processRecording(action, resources),
+    );
   };
   /**
    * Rule W: the accepted voice command finishes and reports its failure, also
@@ -226,6 +225,9 @@ export class EditorVoiceInputPlugin
               isDisabled: this.viewInputs.disabled === true,
             });
           }),
+        ),
+        Effect.tapDefect((defect) =>
+          Effect.sync(() => this.reportProcessingFailure(defect)),
         ),
       ),
     );
@@ -325,21 +327,19 @@ export class EditorVoiceInputPlugin
       });
     }
   }
+  private reportProcessingFailure(error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "voice-input:process-recording", errorClass: "red" },
+    });
+  }
   private showProcessingFailure(processingError: unknown): void {
     const wasConnectionError =
       this.deps.globalReader.handleAIProviderConnectionRequiredError(
         processingError,
       );
-    if (!wasConnectionError) {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error: processingError,
-        options: {
-          context: "voice-input:process-recording",
-          errorClass: "red",
-        },
-      });
-    }
+    if (!wasConnectionError) this.reportProcessingFailure(processingError);
     this.setState({
       error: wasConnectionError
         ? null

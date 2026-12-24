@@ -1,11 +1,25 @@
-import { Effect } from "effect";
+// @vitest-environment happy-dom
 import { expect, it, onTestFinished, vi } from "vitest";
+import {
+  buildTestUser,
+  setupGlobalUILogicTest,
+} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { VoiceCaptureService } from "../../services/voice-capture-service";
 import type { EditorVoiceInputLogicProps } from "../../types";
 import { EditorVoiceInputPlugin } from "./editor-voice-input-plugin";
 
-/** Two editors that share the real capture Service, as in the product. */
-function setup() {
+/**
+ * Two editors that share the real capture Service and the real global state,
+ * as in the product. The browser recorder and the server are doubles.
+ */
+async function setup() {
+  const answer = Promise.withResolvers<{ transcript: string; text: string }>();
+  const processVoiceInput = vi.fn(() => answer.promise);
+  const { globalLogic, services, bgModules, capturedErrors } =
+    await setupGlobalUILogicTest({
+      initialUser: buildTestUser(),
+      remote: { mediaTranscription: { processVoiceInput } },
+    });
   const tracks: { stop: ReturnType<typeof vi.fn> }[] = [];
   vi.stubGlobal("navigator", {
     mediaDevices: {
@@ -48,36 +62,28 @@ function setup() {
   });
 
   const voiceCaptureService = new VoiceCaptureService();
-  const answer = Promise.withResolvers<{ transcript: string; text: string }>();
-  const processVoiceInput = vi.fn(() => answer.promise);
-  const reports: { options: { context: string } }[] = [];
   const createEditor = (inputs: Partial<EditorVoiceInputLogicProps> = {}) => {
     const plugin = new EditorVoiceInputPlugin({
-      globalReader: { handleAIProviderConnectionRequiredError: () => false },
-      bgModules: {
-        errorHandling: {
-          events: { emitDetached: (report: never) => reports.push(report) },
-        },
-      },
+      globalReader: globalLogic.reader,
+      bgModules,
       initialInputs: {
         modelSelection: { kind: "auto" },
         onTranscription: () => undefined,
-        browserFile: {
-          readBlobAsDataUrl: () => Effect.succeed("data:audio/webm;base64,"),
-        },
-        mediaTranscription: { processVoiceInput },
+        browserFile: services.browserFile,
+        mediaTranscription: bgModules.mediaTranscription,
         voiceCaptureService,
         ...inputs,
       },
-    } as unknown as ConstructorParameters<typeof EditorVoiceInputPlugin>[0]);
+    });
     onTestFinished(() => plugin.cleanup());
     return plugin;
   };
-  return { createEditor, tracks, answer, processVoiceInput, reports };
+  const contexts = () => capturedErrors.map((event) => event.options?.context);
+  return { createEditor, tracks, answer, processVoiceInput, contexts };
 }
 
 it("releases the microphone when the recording ends, not when the transcription ends", async () => {
-  const { createEditor, tracks, answer, processVoiceInput } = setup();
+  const { createEditor, tracks, answer, processVoiceInput } = await setup();
   const first = createEditor();
   const second = createEditor();
   await first.startRecording();
@@ -98,7 +104,7 @@ it("releases the microphone when the recording ends, not when the transcription 
 });
 
 it("shows and reports one failure when the owner of the text throws", async () => {
-  const { createEditor, tracks, answer, reports } = setup();
+  const { createEditor, tracks, answer, contexts } = await setup();
   const failure = new Error("The editor is gone.");
   const editor = createEditor({
     onTranscription: () => {
@@ -115,14 +121,12 @@ it("shows and reports one failure when the owner of the text throws", async () =
     isExpanded: true,
     processingStage: null,
   });
-  expect(reports.map(({ options }) => options.context)).toEqual([
-    "voice-input:process-recording",
-  ]);
+  expect(contexts()).toEqual(["voice-input:process-recording"]);
   expect(tracks[0].stop).toHaveBeenCalledOnce();
 });
 
 it("reports a failed transcription after the editor closes", async () => {
-  const { createEditor, answer, processVoiceInput, reports } = setup();
+  const { createEditor, answer, processVoiceInput, contexts } = await setup();
   const editor = createEditor();
   await editor.startRecording();
   const processing = editor.stopRecording("stop");
@@ -131,7 +135,5 @@ it("reports a failed transcription after the editor closes", async () => {
   answer.reject(new Error("Transcription failed."));
   await processing;
 
-  expect(reports.map(({ options }) => options.context)).toEqual([
-    "voice-input:process-recording",
-  ]);
+  expect(contexts()).toEqual(["voice-input:process-recording"]);
 });
