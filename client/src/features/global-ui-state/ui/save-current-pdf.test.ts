@@ -3,15 +3,20 @@ import { expect, it, vi } from "vitest";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import {
   holdCloudCalls,
+  savedPdfAnswer,
   setupSharedReadApp,
 } from "./test-fixtures/shared-read-app";
 
-type SavedPdf = { data: Partial<PdfContentEntity> };
+const pdfUrl = (id: string) => `https://example.com/${id}.pdf`;
+type SavedPdf = { data: { url: string } };
 
 /**
  * The real app with its background and database, and one PDF that is open and
  * not saved. Only the cloud function that saves an item is a double, so these
- * tests check the requests and the page. They do not check the stored rows.
+ * tests check the requests and the page. They do not check the stored rows. The
+ * scenarios `content-viewer/save-local-pdf.e2e.ts` and
+ * `auth/switch-account-during-reader-save.e2e.ts` check the stored PDF with the
+ * real server.
  */
 async function setup(options?: { signedOut?: boolean }) {
   const app = await setupSharedReadApp(options);
@@ -23,7 +28,7 @@ async function setup(options?: { signedOut?: boolean }) {
       id,
       type: "pdf",
       title: "Paper",
-      url: `https://example.com/${id}.pdf`,
+      url: pdfUrl(id),
       created_at: 1,
       updated_at: 1,
       unsaved: true,
@@ -47,18 +52,11 @@ async function setup(options?: { signedOut?: boolean }) {
       (session) => session.access_token === token,
     )?.user.id;
   };
-  const answerSave = async () => {
-    const { input, reply } = await saves.next();
-    const savedId: string = crypto.randomUUID();
-    const entity = {
-      type: "pdf",
-      created_at: 1,
-      updated_at: 1,
-      ...input.data,
-      id: savedId,
-    };
-    reply.resolve({ entity, entities: [entity], isNew: true });
-    return savedId;
+  const answerSave = async (index = 0) => {
+    const { input, reply } = await saves.next(index);
+    const saved = savedPdfAnswer(input.data);
+    reply.resolve(saved);
+    return saved.entity.id;
   };
   return {
     ...app,
@@ -68,6 +66,7 @@ async function setup(options?: { signedOut?: boolean }) {
     save,
     answerSave,
     savingAccount,
+    requestedUrls: () => saves.calls.map(({ input }) => input.data.url),
     pdf: (key: string) =>
       globalLogic.state.contentEntities[key] as
         (PdfContentEntity & { unsaved?: boolean }) | undefined,
@@ -155,4 +154,62 @@ it("shows the PDF as unsaved again when the save fails", async () => {
 
   expect(await saving).toBe("offline");
   expect(app.pdf(app.id)?.unsaved).toBe(true);
+}, 30_000);
+
+it("finishes the save after the page closes", async () => {
+  const app = await setup();
+  const saving = app.save();
+  await app.saves.next();
+
+  await app.globalLogic.cleanup();
+  await app.answerSave();
+
+  expect(await saving).toBe("saved");
+  expect(app.requestedUrls()).toEqual([pdfUrl(app.id)]);
+}, 30_000);
+
+it("tells both callers when the save of a PDF fails, and sends one request", async () => {
+  const app = await setup();
+  const first = app.save();
+  const { reply } = await app.saves.next();
+  const second = app.save();
+
+  reply.reject(new Error("offline"));
+
+  expect(await Promise.all([first, second])).toEqual(["offline", "offline"]);
+  expect(app.saves.calls).toHaveLength(1);
+  expect(app.pdf(app.id)?.unsaved).toBe(true);
+}, 30_000);
+
+it("saves another PDF while the first save runs", async () => {
+  const app = await setup();
+  const first = app.save();
+  await app.saves.next(0);
+  const other: string = crypto.randomUUID();
+  app.open(other);
+  const second = app.save();
+  await app.saves.next(1);
+
+  const firstId = await app.answerSave(0);
+  const secondId = await app.answerSave(1);
+
+  expect(await Promise.all([first, second])).toEqual(["saved", "saved"]);
+  expect(app.requestedUrls()).toEqual([pdfUrl(app.id), pdfUrl(other)]);
+  expect(app.pdf(firstId)?.unsaved).toBe(false);
+  expect(app.globalLogic.state.currentContentEntity).toBe(secondId);
+}, 30_000);
+
+it("does not save a PDF that opens after a second save of the first one", async () => {
+  const app = await setup();
+  const first = app.save();
+  await app.saves.next();
+  const second = app.save();
+  const other: string = crypto.randomUUID();
+  app.open(other);
+
+  await app.answerSave();
+
+  expect(await Promise.all([first, second])).toEqual(["saved", "saved"]);
+  expect(app.requestedUrls()).toEqual([pdfUrl(app.id)]);
+  expect(app.pdf(other)?.unsaved).toBe(true);
 }, 30_000);

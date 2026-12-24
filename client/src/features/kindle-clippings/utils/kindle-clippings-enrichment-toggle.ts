@@ -41,19 +41,26 @@ const isCurrentEnrichment = (
   parsed: KindleClippingsParseResult,
 ) => ctx.getState().parsed === parsed && ctx.getState().shouldEnrich;
 
+export type EnrichmentOptions = {
+  parsed: KindleClippingsParseResult;
+  save: (
+    changes: StoreLastImportStateOverrides,
+  ) => Effect.Effect<void, unknown>;
+};
+
 /**
  * Gives `save` the enriched books. A newer import or choice of the user
- * replaces them, and then there is nothing to save.
+ * replaces them, and then there is nothing to save. `onEnrichmentError` does
+ * not get a failed save.
  */
 export function enrichImportEffect(
   ctx: KindleClippingsLandingOperationContext,
-  options: {
-    parsed: KindleClippingsParseResult;
-    save: (changes: StoreLastImportStateOverrides) => Effect.Effect<void>;
+  options: EnrichmentOptions & {
+    onEnrichmentError: (error: unknown) => Effect.Effect<void, unknown>;
   },
 ): Effect.Effect<void, unknown> {
   const { inputs } = ctx;
-  const { parsed, save } = options;
+  const { parsed, save, onEnrichmentError } = options;
   return Effect.gen(function* () {
     ctx.setState({ status: "enriching" });
     const books = yield* Effect.tryPromise({
@@ -79,8 +86,11 @@ export function enrichImportEffect(
       status: "success" as const,
     };
     ctx.setState(enriched);
-    yield* save(enriched);
-  });
+    return enriched;
+  }).pipe(
+    Effect.tapError(onEnrichmentError),
+    Effect.flatMap((enriched) => (enriched ? save(enriched) : Effect.void)),
+  );
 }
 
 /**
@@ -89,10 +99,11 @@ export function enrichImportEffect(
  */
 export function enrichParsedImportEffect(
   ctx: KindleClippingsLandingOperationContext,
-  options: Parameters<typeof enrichImportEffect>[1],
+  options: EnrichmentOptions,
 ): Effect.Effect<void, unknown> {
-  return enrichImportEffect(ctx, options).pipe(
-    Effect.tapError((error) =>
+  return enrichImportEffect(ctx, {
+    ...options,
+    onEnrichmentError: (error) =>
       Effect.suspend(() => {
         logEnrichmentFailure(ctx, error);
         if (!isCurrentEnrichment(ctx, options.parsed)) return Effect.void;
@@ -103,7 +114,5 @@ export function enrichParsedImportEffect(
         ctx.setState(failed);
         return options.save(failed);
       }),
-    ),
-    Effect.uninterruptible,
-  );
+  }).pipe(Effect.uninterruptible);
 }

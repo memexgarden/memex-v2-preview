@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { relaySessionToOpenerEffect } from "@/features/auth/ui/hosted-oauth-popup";
 import {
@@ -7,7 +8,6 @@ import {
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/features/core/utils/open-in-viewer";
@@ -78,6 +78,8 @@ export class WebAppInnerLogic extends Logic<
     openPricingState: TaskState;
     openPricingError: string | null;
     twitterClaimNoticeError: boolean;
+    takeClaimNoticeState: TaskState;
+    takeClaimNoticeError: string | null;
   }
 > {
   private hasOpenedPricing = false;
@@ -95,7 +97,7 @@ export class WebAppInnerLogic extends Logic<
         signal: AbortSignal;
       })
     | null = null;
-  private twitterClaimNoticeRunId = 0;
+  private claimNoticeUserId: string | null = null;
   private shouldClearPendingDashboardAuthRedirect = false;
 
   constructor(deps: { initialInputs: WebAppInnerLogicInputs }) {
@@ -106,6 +108,8 @@ export class WebAppInnerLogic extends Logic<
         openPricingState: "pristine",
         openPricingError: null,
         twitterClaimNoticeError: false,
+        takeClaimNoticeState: "pristine",
+        takeClaimNoticeError: null,
       },
     });
   }
@@ -525,8 +529,6 @@ export class WebAppInnerLogic extends Logic<
   }
 
   private loadTwitterClaimDashboardNotice(): void {
-    this.twitterClaimNoticeRunId += 1;
-    const runId = this.twitterClaimNoticeRunId;
     const { auth, bgModules, globalLogic, hasAuthSession, pathname, user } =
       this.currentInputs;
     this.setState({ twitterClaimNoticeError: false });
@@ -540,28 +542,34 @@ export class WebAppInnerLogic extends Logic<
       return;
     }
     const { signal } = this;
+    // The read deletes the stored notice, so only another account drops it.
     const isCurrent = () =>
-      runId === this.twitterClaimNoticeRunId && !signal.aborted;
-    // The next account or page starts its own read during this one, which
-    // executeTask refuses.
-    void runTask({
-      name: "takeTwitterClaimNotice",
-      signal,
-      deps: this.deps,
-      task: () =>
-        takeTwitterClaimNoticeEffect({
-          auth,
-          errorHandling: bgModules.errorHandling,
-          onNotice: (notice) => {
-            if (!isCurrent() || notice == null) return;
-            globalLogic.setTwitterClaimDashboardNotice(notice);
-          },
-        }),
-    }).then((outcome) => {
-      if (!isCurrent()) return;
-      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
-      this.setState({ twitterClaimNoticeError: true });
-    });
+      !signal.aborted && this.currentInputs.user?.id === user.id;
+    // Another account starts its own read. The same account waits for its own.
+    if (this.claimNoticeUserId !== user.id) {
+      this.claimNoticeUserId = user.id;
+      this.setState({ takeClaimNoticeState: "pristine" });
+    }
+    void this.executeTask("takeClaimNotice", () =>
+      takeTwitterClaimNoticeEffect({
+        auth,
+        errorHandling: bgModules.errorHandling,
+        onNotice: (notice) => {
+          if (!isCurrent() || notice == null) return;
+          this.currentInputs.globalLogic?.setTwitterClaimDashboardNotice(
+            notice,
+          );
+        },
+      }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (!isCurrent()) return;
+            if (!isDashboardRootTarget(this.currentInputs.pathname)) return;
+            this.setState({ twitterClaimNoticeError: true });
+          }),
+        ),
+      ),
+    );
   }
 
   /** Clears the stored redirect when the boot state starts asking for it. */

@@ -14,6 +14,8 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { CachedContentEntity, ExtGlobalUIState } from "../types";
 import { BaseGlobalUILogic } from "./base-global-ui-logic";
+import type { TaskState } from "@app/common/features/core/logic/logic";
+import { taskResult } from "@/features/core/utils/task-result";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { resolveCurrentContentEntity } from "@/features/core/utils/content-entity-cache";
 import { getBaseGlobalUIInitialState } from "./global-ui-initial-state";
@@ -24,7 +26,10 @@ import type {
 } from "./global-ui-logic-types";
 import { savePdfUrlToLibrary } from "@/features/global-ui-state/utils/save-pdf-url";
 
-export interface OptionsScriptGlobalUIState extends ExtGlobalUIState {}
+export interface OptionsScriptGlobalUIState extends ExtGlobalUIState {
+  savePdfState: TaskState;
+  savePdfError: string | null;
+}
 
 export interface OptionsScriptPlugins extends ExtUIPlugins {}
 
@@ -63,12 +68,17 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
   }
 
   private currentPdfUnsavedReferenceProvider: PdfUnsavedReferenceProvider;
+  private readonly runningPdfSaves = new Map<string, Promise<void>>();
 
   constructor(deps: Dependencies & { initialInputs: Props }) {
     const baseState = getBaseGlobalUIInitialState(deps.initialInputs);
     super({
       ...deps,
-      initialState: { ...baseState },
+      initialState: {
+        ...baseState,
+        savePdfState: "pristine",
+        savePdfError: null,
+      },
     });
   }
 
@@ -173,11 +183,28 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
   }
 
   /**
-   * Rejects when the save fails: the task of the caller records the failure.
-   * The user saves this page, so the save also completes after it closes.
+   * Rejects when the save fails: the caller reports the failure. The user
+   * saves this page, so the save also completes after it closes. A second call
+   * for the same PDF gets the result of the running save. Another PDF starts
+   * its own save.
    */
-  saveCurrentPage = (): Promise<void> =>
-    runBoundaryEffect(Effect.uninterruptible(this.saveCurrentPdf()));
+  saveCurrentPage = (): Promise<void> => {
+    const id = this.state.currentContentEntity;
+    if (!id) return Promise.resolve();
+    const running = this.runningPdfSaves.get(id);
+    if (running) return running;
+    const write = Effect.uninterruptible(this.saveCurrentPdf());
+    const save = runBoundaryEffect(
+      this.signal.aborted
+        ? write
+        : taskResult((task) => {
+            this.setState({ savePdfState: "pristine" });
+            return this.executeTask("savePdf", task);
+          }, write),
+    ).finally(() => this.runningPdfSaves.delete(id));
+    this.runningPdfSaves.set(id, save);
+    return save;
+  };
 
   private saveCurrentPdf(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {

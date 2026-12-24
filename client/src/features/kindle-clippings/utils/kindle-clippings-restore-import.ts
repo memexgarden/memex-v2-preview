@@ -3,7 +3,10 @@ import type { KindleClippingsParseResult } from "@app/common/features/kindle-cli
 import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { KindleClippingsToolLandingLogicDependencies } from "../ui/kindle-clippings-tool-landing-types";
 import { getDateFilterFromPresetOptions } from "./kindle-clippings-date-filter";
-import { enrichImportEffect } from "./kindle-clippings-enrichment-toggle";
+import {
+  enrichImportEffect,
+  type EnrichmentOptions,
+} from "./kindle-clippings-enrichment-toggle";
 import {
   getRestoredKindleClippingsToolLandingState,
   type KindleClippingsLandingOperationContext,
@@ -88,11 +91,12 @@ export function restoreImportEffect(
 /** Finishes also after the page closes, so that the books are saved. */
 export function refreshRestoredImportEffect(
   ctx: KindleClippingsLandingOperationContext,
-  options: Parameters<typeof enrichImportEffect>[1] & { signal: AbortSignal },
+  options: EnrichmentOptions & { signal: AbortSignal },
 ): Effect.Effect<void, unknown> {
   const { parsed, signal } = options;
-  return enrichImportEffect(ctx, options).pipe(
-    Effect.tapError((error) =>
+  return enrichImportEffect(ctx, {
+    ...options,
+    onEnrichmentError: (error) =>
       Effect.sync(() => {
         // A restart takes this state change, so it ends the enriching status.
         if (ctx.getState().parsed === parsed) {
@@ -104,7 +108,5 @@ export function refreshRestoredImportEffect(
           { error },
         );
       }),
-    ),
-    Effect.uninterruptible,
-  );
+  }).pipe(Effect.uninterruptible);
 }

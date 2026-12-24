@@ -198,11 +198,11 @@ export class KindleClippingsToolLandingLogic extends Logic<
   }
 
   /**
-   * A new run replaces a running one, which then finds that its import is not
-   * the newest.
+   * A new run replaces a running one. The older run of a parse then finds that
+   * its import is not the newest. An older save still finishes.
    */
   private replaceTask(
-    name: "parse" | "enrich" | "persistImport",
+    name: "parse" | "enrich" | "persistImport" | "saveTimestamp",
     task: () => Effect.Effect<void, unknown>,
   ): Promise<void> {
     this.setState({ [`${name}State`]: "pristine" });
@@ -214,23 +214,38 @@ export class KindleClippingsToolLandingLogic extends Logic<
     if (write) void this.replaceTask("persistImport", () => write);
   }
 
-  /** The import stays on the page when its save fails. */
+  /**
+   * A save inside another task is a task of its own, so its failure does not
+   * end the import. A closed page starts no task.
+   */
+  private runSave(
+    name: "persistImport" | "saveTimestamp",
+    write: Effect.Effect<void, unknown>,
+  ): Effect.Effect<void, unknown> {
+    return Effect.suspend(() =>
+      this.signal.aborted
+        ? write
+        : Effect.promise(() => this.replaceTask(name, () => write)),
+    );
+  }
+
   private saveImport = (
     overrides: StoreLastImportStateOverrides,
-  ): Effect.Effect<void> =>
-    Effect.suspend(() =>
-      Effect.ignore(this.getChangeWrite(overrides) ?? Effect.void),
-    );
+  ): Effect.Effect<void, unknown> =>
+    Effect.suspend(() => {
+      const write = this.getChangeWrite(overrides);
+      return write ? this.runSave("persistImport", write) : Effect.void;
+    });
 
   /** Both saves join the queue together, before the next action of the user. */
   private saveProcessedImport = (
     processed: ProcessedImport,
-  ): Effect.Effect<void> =>
+  ): Effect.Effect<void, unknown> =>
     Effect.all(
       [
-        Effect.ignore(
+        this.runSave(
+          "saveTimestamp",
           this.queueWrite({
-            name: "saveTimestamp",
             write: Effect.tryPromise({
               try: async () =>
                 this.inputs.persistence?.storeLastSuccessfulParseTime(
@@ -288,37 +303,22 @@ export class KindleClippingsToolLandingLogic extends Logic<
     write: Effect.Effect<void, unknown>,
   ): Effect.Effect<void, unknown> {
     return this.queueWrite({
-      name: "persistImport",
       write,
       context: "kindle-clippings:write-import-state",
     });
   }
 
-  /** Shows and reports the result of a write that can wait for other writes. */
+  /** Reports the failure of a write that can wait for other writes. */
   private queueWrite(options: {
-    name: "persistImport" | "saveTimestamp";
     write: Effect.Effect<void, unknown>;
     context: string;
   }): Effect.Effect<void, unknown> {
-    const { name, write, context } = options;
-    const show = (state: "running" | "success" | "error", error?: string) =>
-      Effect.sync(() =>
-        this.setState({
-          [`${name}State`]: state,
-          [`${name}Error`]: error ?? null,
-        }),
-      );
+    const { write, context } = options;
     return this.runInOrder(
-      show("running").pipe(
-        Effect.andThen(write),
-        Effect.tap(() => show("success")),
-        Effect.tapError((error) => {
-          this.captureError(error, context);
-          return show(
-            "error",
-            error instanceof Error ? error.message : `${error}`,
-          );
-        }),
+      write.pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => this.captureError(error, context)),
+        ),
       ),
     );
   }

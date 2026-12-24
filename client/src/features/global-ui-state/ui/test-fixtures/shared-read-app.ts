@@ -301,6 +301,18 @@ export function createServerStorage() {
   return setupStorage({ database: createDatabaseService(db) });
 }
 
+/** The answer of the cloud function that saves a PDF. It stores nothing. */
+export function savedPdfAnswer(data: { url: string }) {
+  const entity = {
+    type: "pdf",
+    created_at: 1,
+    updated_at: 1,
+    ...data,
+    id: crypto.randomUUID() as string,
+  };
+  return { entity, entities: [entity], isNew: true };
+}
+
 /** Adds a saved page with one own note of the first user to the database. */
 export async function seedOwnNote({
   sql,

@@ -98,7 +98,15 @@ async function openPage(
       user: null,
       hasAuthSession: false,
     });
-  return { logic, background, globalLogic, services, capturedErrors, signOut };
+  return {
+    logic,
+    initialInputs,
+    background,
+    globalLogic,
+    services,
+    capturedErrors,
+    signOut,
+  };
 }
 
 const waitForCall = (trace: string[], name: string) =>
@@ -233,6 +241,63 @@ it.each([
     await settle();
     expect(reportsOf(page)).toHaveLength(1);
     expect(page.logic.state.twitterClaimNoticeError).toBe(!closes);
+  },
+);
+
+it.each([
+  { change: "the same account loads again", isSameAccount: true },
+  { change: "another account signs in", isSameAccount: false },
+])(
+  "keeps a claim notice for its account when $change during the read",
+  async ({ isSameAccount }) => {
+    const page = await openPage();
+    const { initialInputs, logic } = page;
+    const user = isSameAccount
+      ? { ...initialInputs.user! }
+      : buildTestUser({ id: crypto.randomUUID() });
+    let reads = 0;
+    setSessionStorage(page.background, () => {
+      reads += 1;
+      if (reads > 1) return;
+      queueMicrotask(() => logic.receiveInputs({ ...initialInputs, user }));
+    });
+    await page.background.logic.storeTwitterClaimDashboardNotice(NOTICE);
+    await logic.initialize();
+    // The same account waits for the first read. Another account starts its own.
+    await vi.waitFor(() => expect(reads).toBe(isSameAccount ? 1 : 2));
+    await settle();
+
+    expect(page.globalLogic.state.twitterClaimDashboardNotice ?? null).toEqual(
+      isSameAccount ? NOTICE : null,
+    );
+    expect(page.capturedErrors).toEqual([]);
+  },
+);
+
+it.each([
+  { change: "signs out", signsInAgain: false },
+  { change: "signs out and in again", signsInAgain: true },
+])(
+  "shows a claim notice only to its signed-in account when it $change during the read",
+  async ({ signsInAgain }) => {
+    const page = await openPage();
+    let reads = 0;
+    setSessionStorage(page.background, () => {
+      reads += 1;
+      if (reads > 1) return;
+      queueMicrotask(() => {
+        page.signOut();
+        if (signsInAgain) page.logic.receiveInputs(page.initialInputs);
+      });
+    });
+    await page.background.logic.storeTwitterClaimDashboardNotice(NOTICE);
+    await page.logic.initialize();
+    await settle();
+
+    expect(page.globalLogic.state.twitterClaimDashboardNotice ?? null).toEqual(
+      signsInAgain ? NOTICE : null,
+    );
+    expect(page.logic.state.twitterClaimNoticeError).toBe(false);
   },
 );
 

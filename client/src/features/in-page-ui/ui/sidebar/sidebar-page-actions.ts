@@ -30,16 +30,21 @@ export function enableAutoModeAndReload(
 }
 
 /** Opens the Memex Dashboard in a new tab. */
-export async function openMemexDashboard(
+export function openMemexDashboard(
   bgModules: Pick<BgModules, "webExtension">,
-): Promise<void> {
-  const url = getMemexUrl("/dashboard");
-  const { webExtension } = bgModules;
-  if (!webExtension?.openTab) {
-    window.open(url, "_blank", "noopener,noreferrer");
-    return;
-  }
-  await webExtension.openTab({ url });
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const url = getMemexUrl("/dashboard");
+    const { webExtension } = bgModules;
+    if (!webExtension?.openTab) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return Effect.void;
+    }
+    return Effect.tryPromise({
+      try: () => webExtension.openTab({ url }),
+      catch: (error) => error,
+    });
+  });
 }
 
 /** An extension that reloads ends a request to its background. */

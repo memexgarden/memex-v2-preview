@@ -20,7 +20,10 @@ import type { FC } from "react";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { SearchShareModalProps } from "../types";
-import { SearchShareModalLogic } from "./search-share-modal-logic";
+import {
+  type LinkField,
+  SearchShareModalLogic,
+} from "./search-share-modal-logic";
 import { SearchShareLinkRow } from "./search-share-link-row";
 import { buildSearchShareSummary } from "./search-share-summary";
 import { XIcon } from "@/features/icons/ui";
@@ -61,8 +64,9 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
     editingDescriptionLinkId,
     titleDraft,
     descriptionDraft,
+    unsavedFields,
   } = state;
-  const { pendingByKey, errorsByKey } = useLogicState(logic.plugins.saves);
+  const { pendingByKey } = useLogicState(logic.plugins.saves);
   const dialogOverlay0 = useOverlay({
     kind: "dialog",
     isOpen,
@@ -207,44 +211,55 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                 <Card style={undefined} className={"max-h-85"}>
                   <ScrollArea className={"flex flex-col"}>
                     <div className={"flex flex-col"}>
-                      {existingLinks.map((link) => (
-                        <SearchShareLinkRow
-                          key={link.sharedResourceId}
-                          link={link}
-                          url={buildExistingLinkUrl(link)}
-                          isDeleting={
-                            deletingSharedResourceId === link.sharedResourceId
-                          }
-                          saveError={errorsByKey[link.sharedResourceId]}
-                          titleField={{
-                            isEditing:
-                              editingTitleLinkId === link.sharedResourceId,
-                            isSaving: link.sharedResourceId in pendingByKey,
-                            draft: titleDraft,
-                            onDraftChange: logic.setTitleDraft,
-                            onKeyDown: (event) =>
-                              logic.handleTitleKeyDown(event, link),
-                            onEdit: () => logic.startEditingTitle(link),
-                            onSave: () => void logic.saveTitle(link),
-                            onCancel: () => logic.cancelEditingTitle(),
-                          }}
-                          descriptionField={{
-                            isEditing:
-                              editingDescriptionLinkId ===
-                              link.sharedResourceId,
-                            isSaving: link.sharedResourceId in pendingByKey,
-                            draft: descriptionDraft,
-                            onDraftChange: logic.setDescriptionDraft,
-                            onKeyDown: (event) =>
-                              logic.handleDescriptionKeyDown(event, link),
-                            onEdit: () => logic.startEditingDescription(link),
-                            onSave: () => void logic.saveDescription(link),
-                            onCancel: () => logic.cancelEditingDescription(),
-                          }}
-                          onCopy={() => onCopyExistingLink(link)}
-                          onDelete={() => onDeleteExistingLink(link)}
-                        />
-                      ))}
+                      {existingLinks.map((link) => {
+                        const unsaved =
+                          unsavedFields[link.sharedResourceId] ?? [];
+                        const isSaving = (field: LinkField) =>
+                          unsaved.some(
+                            (one) => !one.failed && one.field === field,
+                          );
+                        return (
+                          <SearchShareLinkRow
+                            key={link.sharedResourceId}
+                            link={link}
+                            url={buildExistingLinkUrl(link)}
+                            isDeleting={
+                              deletingSharedResourceId === link.sharedResourceId
+                            }
+                            failedFields={unsaved
+                              .filter((one) => one.failed)
+                              .map((one) => one.field)}
+                            isLocked={link.sharedResourceId in pendingByKey}
+                            titleField={{
+                              isEditing:
+                                editingTitleLinkId === link.sharedResourceId,
+                              isSaving: isSaving("title"),
+                              draft: titleDraft,
+                              onDraftChange: logic.setTitleDraft,
+                              onKeyDown: (event) =>
+                                logic.handleTitleKeyDown(event, link),
+                              onEdit: () => logic.startEditingTitle(link),
+                              onSave: () => void logic.saveTitle(link),
+                              onCancel: () => logic.cancelEditingTitle(),
+                            }}
+                            descriptionField={{
+                              isEditing:
+                                editingDescriptionLinkId ===
+                                link.sharedResourceId,
+                              isSaving: isSaving("description"),
+                              draft: descriptionDraft,
+                              onDraftChange: logic.setDescriptionDraft,
+                              onKeyDown: (event) =>
+                                logic.handleDescriptionKeyDown(event, link),
+                              onEdit: () => logic.startEditingDescription(link),
+                              onSave: () => void logic.saveDescription(link),
+                              onCancel: () => logic.cancelEditingDescription(),
+                            }}
+                            onCopy={() => onCopyExistingLink(link)}
+                            onDelete={() => onDeleteExistingLink(link)}
+                          />
+                        );
+                      })}
                     </div>
                   </ScrollArea>
                 </Card>
