@@ -13,6 +13,16 @@ export default defineConfig({
         [createUiTestIdBabelPlugin, { projectRoot: resolve(__dirname, "..") }],
       ],
     }),
+    {
+      // The build makes this module. Tests do not need the icons.
+      name: "empty-mobile-sidebar-inline-icons",
+      resolveId: (id) =>
+        id === "virtual:memex-mobile-sidebar-inline-icons" ? id : undefined,
+      load: (id) =>
+        id === "virtual:memex-mobile-sidebar-inline-icons"
+          ? "export const MOBILE_SIDEBAR_INLINE_ICONS = {};"
+          : undefined,
+    },
   ],
   resolve: {
     alias: [

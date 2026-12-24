@@ -7,10 +7,12 @@ export function getInPageBlocklistItems(params: {
   settings: Settings;
   sidebarTriggerItem: InPageSettingItem | undefined;
   highlightTooltipItem: InPageSettingItem | undefined;
+  isPhoneApp: boolean;
 }) {
-  const { settings, sidebarTriggerItem, highlightTooltipItem } = params;
+  const { settings, sidebarTriggerItem, highlightTooltipItem, isPhoneApp } =
+    params;
   return [
-    ...(sidebarTriggerItem?.config
+    ...(!isPhoneApp && sidebarTriggerItem?.config
       ? [
           {
             id: sidebarTriggerItem.id,
@@ -19,11 +21,15 @@ export function getInPageBlocklistItems(params: {
           },
         ]
       : []),
-    {
-      id: settings.shortcuts.id,
-      label: "Keyboard Shortcuts",
-      blocklist: settings.shortcuts.config.blocklist,
-    },
+    ...(isPhoneApp
+      ? []
+      : [
+          {
+            id: settings.shortcuts.id,
+            label: "Keyboard Shortcuts",
+            blocklist: settings.shortcuts.config.blocklist,
+          },
+        ]),
     ...(highlightTooltipItem?.config
       ? [
           {

@@ -1552,10 +1552,20 @@
             "testing/e2e/scenarios/search/failed-delete.e2e.ts"
           ]
         },
+        "expand-card": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/search/expand-card.e2e.ts"]
+        },
         "bulk-select-and-act": {
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/search/bulk-select-and-act.e2e.ts"
+          ]
+        },
+        "search-open-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/content-viewer/phone-reader-search-scope.e2e.ts"
           ]
         },
         "search-in-scope": {
@@ -1672,6 +1682,12 @@
     },
     "settings": {
       "workflows": {
+        "phone-app-settings": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/phone-app-settings.e2e.ts"
+          ]
+        },
         "open-and-search-settings": {
           "status": "covered",
           "scenarios": [

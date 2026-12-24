@@ -17,6 +17,7 @@ import {
   KINDLE_IMPORT_FEATURE_FLAG_ID,
   X_SYNC_FEATURE_FLAG_ID,
 } from "@app/common/features/feature-flags/types";
+import { isNativePhoneApp } from "@/features/core/utils/device-info";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
@@ -203,6 +204,7 @@ export const SettingsComponent = forwardRef<
     });
   const showBetaFeatures =
     import.meta.env.DEV || isFeatureFlagAdmin({ isAdmin: user?.isAdmin });
+  const isPhoneApp = isNativePhoneApp(globalState.deviceInfo);
   const showAccountOverview = user != null || entitlements != null;
   const searchItems = settings
     ? getSettingsSearchItems({
@@ -217,6 +219,7 @@ export const SettingsComponent = forwardRef<
         showBetaFeatures,
         showInstanceAdmin:
           !!instanceAdminContext && state.instanceAdminAccess === true,
+        isPhoneApp,
       })
     : null;
   const { logic: viewLogic, state: viewState } = useLogic({
@@ -276,6 +279,7 @@ export const SettingsComponent = forwardRef<
     viewLogic,
     viewState,
     settings,
+    isPhoneApp,
   };
   const navGroups = getVisibleSettingsNavGroups(searchItems);
   const visiblePages = navGroups.flatMap((group) => group.pages);
