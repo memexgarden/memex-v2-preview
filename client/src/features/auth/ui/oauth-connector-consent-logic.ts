@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
@@ -27,6 +27,55 @@ export interface OAuthConnectorConsentLogicDependencies {
   authorizationRequest: OAuthAuthorizationRequest;
   accessDeniedRedirectUrl: string;
   assignLocation: (url: string) => void;
+}
+
+type ClientLookup = Pick<
+  OAuthConnectorConsentLogicDependencies,
+  "oauthRelay" | "clientLookupEndpoint" | "authorizationRequest"
+>;
+
+const isSameClientRequest = (
+  one: Omit<ClientLookup, "oauthRelay">,
+  other: Omit<ClientLookup, "oauthRelay">,
+): boolean =>
+  one.clientLookupEndpoint === other.clientLookupEndpoint &&
+  one.authorizationRequest.client_id === other.authorizationRequest.client_id &&
+  one.authorizationRequest.redirect_uri ===
+    other.authorizationRequest.redirect_uri;
+
+function lookUpClientName({
+  oauthRelay,
+  clientLookupEndpoint,
+  authorizationRequest,
+}: ClientLookup): Effect.Effect<string, Error> {
+  return Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: (signal) =>
+        oauthRelay.lookupClient({
+          endpoint: clientLookupEndpoint,
+          clientId: authorizationRequest.client_id,
+          redirectUri: authorizationRequest.redirect_uri,
+          signal,
+        }),
+      catch: (error) =>
+        error instanceof Error
+          ? error
+          : new Error("Could not verify this connector request."),
+    });
+    const payload = yield* Effect.promise(
+      () =>
+        response.json().catch(() => null) as Promise<{
+          client_name?: string;
+        } | null>,
+    );
+    const clientName = payload?.client_name?.trim();
+    if (!response.ok || !clientName) {
+      return yield* Effect.fail(
+        new Error("This connector request is invalid or no longer registered."),
+      );
+    }
+    return clientName;
+  });
 }
 
 /**
@@ -123,54 +172,30 @@ export class OAuthConnectorConsentLogic extends Logic<
       "auth" | "errorHandling"
     >,
   ): void {
-    if (
-      previous.clientLookupEndpoint !==
-        this.currentInputs.clientLookupEndpoint ||
-      previous.authorizationRequest.client_id !==
-        this.currentInputs.authorizationRequest.client_id ||
-      previous.authorizationRequest.redirect_uri !==
-        this.currentInputs.authorizationRequest.redirect_uri
-    ) {
+    if (!isSameClientRequest(previous, this.currentInputs)) {
       void this.verifyClient();
     }
   }
 
   private verifyClient = async (): Promise<void> => {
-    await this.executeTask("verifyClient", async () => {
-      try {
-        const response = await this.currentInputs.oauthRelay.lookupClient({
-          endpoint: this.currentInputs.clientLookupEndpoint,
-          clientId: this.currentInputs.authorizationRequest.client_id,
-          redirectUri: this.currentInputs.authorizationRequest.redirect_uri,
-          signal: this.signal,
-        });
-        if (this.signal.aborted) return;
-        const payload = (await response.json().catch(() => null)) as {
-          client_name?: string;
-          error?: string;
-        } | null;
-        if (this.signal.aborted) return;
-
-        if (!response.ok || !payload?.client_name?.trim()) {
-          throw new Error(
-            "This connector request is invalid or no longer registered.",
-          );
-        }
-
-        this.setState({
-          verifiedClientName: payload.client_name.trim(),
-        });
-      } catch (error) {
-        if (this.signal.aborted) return;
-        this.setState({ verifiedClientName: null });
-        throw new Error(
-          error instanceof Error
-            ? error.message
-            : "Could not verify this connector request.",
-        );
-      }
-    });
+    await this.executeTask("verifyClient", () => this.readVerifiedClient());
   };
+
+  /** Shows the server's name of the client that the page asks for now. */
+  private readVerifiedClient(): Effect.Effect<void, Error> {
+    return Effect.gen({ self: this }, function* () {
+      const inputs = this.currentInputs;
+      const verified = yield* Effect.exit(lookUpClientName(inputs));
+      // The request changed during the lookup, so its answer is not for it.
+      if (!isSameClientRequest(inputs, this.currentInputs)) {
+        return yield* this.readVerifiedClient();
+      }
+      this.setState({
+        verifiedClientName: Exit.isSuccess(verified) ? verified.value : null,
+      });
+      yield* verified;
+    });
+  }
 
   authorize = async (): Promise<void> => {
     if (this.state.verifyClientState !== "success") {
