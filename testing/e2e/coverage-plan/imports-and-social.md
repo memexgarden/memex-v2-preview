@@ -113,7 +113,7 @@ Stability: stable in code; depends on Amazon's notebook DOM (`notebook-dom-parse
 - Intent: a web user who clicks Kindle setup learns they need the extension.
 - Entry point(s): `/settings` Integrations → Kindle → set-up button (`logic.syncOrSetUpKindleImport`).
 - Starting state: signed-in user with `kindleImport` flag on (fixture writes the flag into `user_profiles.settings.featureFlags`), no extension.
-- Acceptance: visible: dialog "Install Kindle importer" with the explanation; closes. Persisted: none.
+- Acceptance: visible: dialog "Install the Memex extension" explains; closes. Persisted: none.
 - Cases: flag off → no Kindle section.
 - Layer: black-box E2E (web). Localhost black-box: yes.
 - Real data needed: none.

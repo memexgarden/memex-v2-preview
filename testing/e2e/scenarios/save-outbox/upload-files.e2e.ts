@@ -13,7 +13,7 @@ import {
 } from "../../fixtures.ts";
 import { AddContentPageObject } from "../../page-objects/add-content-page-object.ts";
 
-// Real files with provenance in .cache/e2e-round/files/README.md.
+// Real files with provenance in testing/e2e/files/README.md.
 const PAPER = "attention-is-all-you-need-1706.03762v7.pdf";
 // SHA-256 of the downloaded arXiv PDF (README.md); Memex keys PDFs by it.
 const PAPER_SHA256 =
