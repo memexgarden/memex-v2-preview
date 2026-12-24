@@ -22,6 +22,7 @@ export interface ContentBodyStorageInterface {
   hydrateBodies<T extends object>(
     target: T,
     options: ContentBodyHydrationOptions,
+    signal?: AbortSignal,
   ): Promise<T>;
   hydrateBodiesEffect<T extends object>(
     target: T,

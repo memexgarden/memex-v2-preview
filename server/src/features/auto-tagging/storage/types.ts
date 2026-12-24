@@ -102,29 +102,39 @@ export type AutoTaggingContentChunkRow = {
   text: string;
 };
 
+/** A read with a `signal` stops with the caller that owns the signal. */
 export interface AutoTaggingStorageInterface {
   getContentType(contentEntityId: string): Promise<string | null>;
   getActiveRules(userId: string): Promise<AutoTagRuleRow[]>;
-  getEnabledRulesByIds(params: {
-    userId: string;
-    ruleIds: string[];
-  }): Promise<AutoTagRuleRow[]>;
+  getEnabledRulesByIds(
+    params: {
+      userId: string;
+      ruleIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<AutoTagRuleRow[]>;
   getTagIdsByUserLibraryIds(
     userLibraryIds: string[],
   ): Promise<Map<string, Set<string>>>;
-  getTagIdsByContentEntityIds(params: {
-    userId: string;
-    contentEntityIds: string[];
-  }): Promise<Map<string, Set<string>>>;
+  getTagIdsByContentEntityIds(
+    params: {
+      userId: string;
+      contentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<Map<string, Set<string>>>;
   getTagClassificationRevisionsByContentEntityIds(params: {
     userId: string;
     contentEntityIds: string[];
     tagIds: string[];
   }): Promise<Map<string, Map<string, number | null>>>;
-  getRelevanceClassificationsByContentEntityIds(params: {
-    ruleId: string;
-    contentEntityIds: string[];
-  }): Promise<Map<string, { revision: number; relevanceScore: number | null }>>;
+  getRelevanceClassificationsByContentEntityIds(
+    params: {
+      ruleId: string;
+      contentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<Map<string, { revision: number; relevanceScore: number | null }>>;
   upsertRelevanceClassifications(params: {
     userId: string;
     contentEntityId: string;
@@ -149,47 +159,80 @@ export interface AutoTaggingStorageInterface {
     batchId: string;
     candidates: AutoTaggingBackfillCandidate[];
   }): Promise<AutoTaggingBackfillQueueUpsertResult>;
-  listBackfillQueue(params: {
-    userId: string;
-    limit: number;
-    offset: number;
-    includeCompleted: boolean;
-  }): Promise<AutoTaggingBackfillQueueItem[]>;
+  listBackfillQueue(
+    params: {
+      userId: string;
+      limit: number;
+      offset: number;
+      includeCompleted: boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingBackfillQueueItem[]>;
   claimBackfillRequests(params: {
     limit: number;
     staleAfterMinutes: number;
   }): Promise<AutoTaggingBackfillClaim[]>;
-  listSavedBackfillRows(params: {
-    userId: string;
-    contentEntityIds?: string[];
-  }): Promise<AutoTaggingBackfillRow[]>;
+  listSavedBackfillRows(
+    params: {
+      userId: string;
+      contentEntityIds?: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingBackfillRow[]>;
   /** The subset of ids the user may read. Owning a rule grants no content. */
-  listReadableContentEntityIds(params: {
-    userId: string;
-    contentEntityIds: string[];
-  }): Promise<string[]>;
-  listContentEntityBackfillRows(params: {
-    userId: string;
-    contentEntityIds: string[];
-  }): Promise<AutoTaggingBackfillRow[]>;
-  listBackfillFolderRows(folderIds: string[]): Promise<AutoTaggingFolderRow[]>;
-  listTagTargetContentEntityIds(params: {
-    userId: string;
-    tagIds: string[];
-  }): Promise<string[]>;
-  getBackfillView(viewId: string): Promise<AutoTaggingViewRow | null>;
-  getSharedViewResourceId(viewId: string): Promise<string | null>;
-  hasActiveSharedViewGrant(params: {
-    userId: string;
-    sharedResourceId: string;
-  }): Promise<boolean>;
-  listViewExpressionContentEntityIds(params: {
-    expression: unknown;
-    viewOwnerId: string;
-    tagUserIds: string[];
-    universeContentEntityIds: string[];
-  }): Promise<string[]>;
-  listUserLibraryContentEntityIds(userId: string): Promise<string[]>;
+  listReadableContentEntityIds(
+    params: {
+      userId: string;
+      contentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<string[]>;
+  listContentEntityBackfillRows(
+    params: {
+      userId: string;
+      contentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingBackfillRow[]>;
+  listBackfillFolderRows(
+    folderIds: string[],
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingFolderRow[]>;
+  listTagTargetContentEntityIds(
+    params: {
+      userId: string;
+      tagIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<string[]>;
+  getBackfillView(
+    viewId: string,
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingViewRow | null>;
+  getSharedViewResourceId(
+    viewId: string,
+    signal?: AbortSignal,
+  ): Promise<string | null>;
+  hasActiveSharedViewGrant(
+    params: {
+      userId: string;
+      sharedResourceId: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<boolean>;
+  listViewExpressionContentEntityIds(
+    params: {
+      expression: unknown;
+      viewOwnerId: string;
+      tagUserIds: string[];
+      universeContentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<string[]>;
+  listUserLibraryContentEntityIds(
+    userId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]>;
   listFailedAutoTaggingRows(params: {
     userId: string;
     failedSince?: string;
@@ -213,17 +256,32 @@ export interface AutoTaggingStorageInterface {
   }): Promise<string[]>;
   getContentEntityRow(
     contentEntityId: string,
+    signal?: AbortSignal,
   ): Promise<AutoTaggingContentEntityRow | null>;
   listContentEntityRows(
     contentEntityIds: string[],
+    signal?: AbortSignal,
   ): Promise<AutoTaggingContentEntityRow[]>;
   listIndexedChunkRows(
     contentEntityIds: string[],
+    signal?: AbortSignal,
   ): Promise<AutoTaggingContentChunkRow[]>;
-  listAnnotationReferenceTargetIds(contentEntityId: string): Promise<string[]>;
-  listSelectorIds(contentEntityIds: string[]): Promise<string[]>;
-  listRelationshipTargetIds(sourceIds: string[]): Promise<string[]>;
-  listPdfPageTexts(contentEntityId: string): Promise<string[]>;
+  listAnnotationReferenceTargetIds(
+    contentEntityId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]>;
+  listSelectorIds(
+    contentEntityIds: string[],
+    signal?: AbortSignal,
+  ): Promise<string[]>;
+  listRelationshipTargetIds(
+    sourceIds: string[],
+    signal?: AbortSignal,
+  ): Promise<string[]>;
+  listPdfPageTexts(
+    contentEntityId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]>;
   getSavedUserIdsForContentEntity(contentEntityId: string): Promise<string[]>;
   addTagsToContentEntity(params: {
     userId: string;

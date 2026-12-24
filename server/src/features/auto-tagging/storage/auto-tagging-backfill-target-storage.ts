@@ -1,4 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { withReadSignal } from "../../core/storage/backend-read-query";
 import {
   toCommonJson,
   toRecord,
@@ -14,15 +15,16 @@ import type {
 export async function listBackfillFolderRows(
   db: BackendDatabaseClient,
   folderIds: string[],
+  signal?: AbortSignal,
 ): Promise<AutoTaggingFolderRow[]> {
   const ids = normalizeStringIds(folderIds);
   if (ids.length === 0) {
     return [];
   }
-  const { data, error } = await db
-    .from("user_folders")
-    .select("id, user_id, members")
-    .in("id", ids);
+  const { data, error } = await withReadSignal(
+    db.from("user_folders").select("id, user_id, members").in("id", ids),
+    signal,
+  );
 
   if (error) {
     throw error;
@@ -37,12 +39,12 @@ export async function listBackfillFolderRows(
 export async function getBackfillView(
   db: BackendDatabaseClient,
   viewId: string,
+  signal?: AbortSignal,
 ): Promise<AutoTaggingViewRow | null> {
-  const { data, error } = await db
-    .from("views")
-    .select("id, user_id, scope")
-    .eq("id", viewId)
-    .maybeSingle();
+  const { data, error } = await withReadSignal(
+    db.from("views").select("id, user_id, scope").eq("id", viewId),
+    signal,
+  ).maybeSingle();
 
   if (error) {
     throw error;
@@ -59,13 +61,16 @@ export async function getBackfillView(
 export async function getSharedViewResourceId(
   db: BackendDatabaseClient,
   viewId: string,
+  signal?: AbortSignal,
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("shared_resources")
-    .select("id")
-    .eq("resource_type", "view")
-    .eq("view_id", viewId)
-    .maybeSingle();
+  const { data, error } = await withReadSignal(
+    db
+      .from("shared_resources")
+      .select("id")
+      .eq("resource_type", "view")
+      .eq("view_id", viewId),
+    signal,
+  ).maybeSingle();
 
   if (error) {
     throw error;
@@ -79,14 +84,17 @@ export async function hasActiveSharedViewGrant(
     userId: string;
     sharedResourceId: string;
   },
+  signal?: AbortSignal,
 ): Promise<boolean> {
-  const { data, error } = await db
-    .from("shared_resource_grants")
-    .select("id")
-    .eq("shared_resource_id", params.sharedResourceId)
-    .eq("grantee_user_id", params.userId)
-    .is("revoked_at", null)
-    .maybeSingle();
+  const { data, error } = await withReadSignal(
+    db
+      .from("shared_resource_grants")
+      .select("id")
+      .eq("shared_resource_id", params.sharedResourceId)
+      .eq("grantee_user_id", params.userId)
+      .is("revoked_at", null),
+    signal,
+  ).maybeSingle();
 
   if (error) {
     throw error;
@@ -102,15 +110,16 @@ export async function listViewExpressionContentEntityIds(
     tagUserIds: string[];
     universeContentEntityIds: string[];
   },
+  signal?: AbortSignal,
 ): Promise<string[]> {
-  const { data, error } = await db.rpc(
-    "memex_search_view_expression_content_ids",
-    {
+  const { data, error } = await withReadSignal(
+    db.rpc("memex_search_view_expression_content_ids", {
       p_expression: toCommonJson(params.expression),
       p_view_owner_id: params.viewOwnerId,
       p_tag_user_ids: normalizeStringIds(params.tagUserIds),
       p_universe_content_ids: params.universeContentEntityIds,
-    },
+    }),
+    signal,
   );
 
   if (error) {

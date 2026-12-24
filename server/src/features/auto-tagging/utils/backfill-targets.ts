@@ -32,6 +32,7 @@ function isFolderMember(value: unknown): value is FolderMember {
 }
 
 async function resolveResourceBackfillTarget(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   userId: string;
   target: ResourceBackfillTarget;
@@ -50,7 +51,10 @@ async function resolveResourceBackfillTarget(params: {
     }
     nextFolderIds.forEach((folderId) => visitedFolderIds.add(folderId));
 
-    const rows = await params.storage.listBackfillFolderRows(nextFolderIds);
+    const rows = await params.storage.listBackfillFolderRows(
+      nextFolderIds,
+      params.signal,
+    );
     for (const row of rows) {
       if (row.userId !== params.userId && row.userId !== null) {
         continue;
@@ -81,6 +85,7 @@ async function resolveResourceBackfillTarget(params: {
 }
 
 export async function resolveBackfillTarget(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   userId: string;
   target: AutoTaggingBackfillTarget;
@@ -99,6 +104,7 @@ export async function resolveBackfillTarget(params: {
   }
   if (params.target.type === "resources") {
     return resolveResourceBackfillTarget({
+      signal: params.signal,
       storage: params.storage,
       userId: params.userId,
       target: params.target,
@@ -108,6 +114,7 @@ export async function resolveBackfillTarget(params: {
 }
 
 async function canReadView(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   userId: string;
   viewId: string;
@@ -118,16 +125,21 @@ async function canReadView(params: {
   }
   const sharedResourceId = await params.storage.getSharedViewResourceId(
     params.viewId,
+    params.signal,
   );
   return sharedResourceId
-    ? params.storage.hasActiveSharedViewGrant({
-        userId: params.userId,
-        sharedResourceId,
-      })
+    ? params.storage.hasActiveSharedViewGrant(
+        {
+          userId: params.userId,
+          sharedResourceId,
+        },
+        params.signal,
+      )
     : false;
 }
 
 async function listViewTargetContentEntityIds(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   userId: string;
   viewIds: string[];
@@ -140,11 +152,12 @@ async function listViewTargetContentEntityIds(params: {
   }
   const contentEntityIds: string[] = [];
   for (const viewId of viewIds) {
-    const view = await params.storage.getBackfillView(viewId);
+    const view = await params.storage.getBackfillView(viewId, params.signal);
     if (
       !view ||
       !view.expression ||
       !(await canReadView({
+        signal: params.signal,
         storage: params.storage,
         userId: params.userId,
         viewId,
@@ -161,18 +174,22 @@ async function listViewTargetContentEntityIds(params: {
       qdrant: params.qdrant,
     });
     contentEntityIds.push(
-      ...(await params.storage.listViewExpressionContentEntityIds({
-        expression: resolvedExpression,
-        viewOwnerId: view.userId,
-        tagUserIds: normalizeIds([view.userId, params.userId]),
-        universeContentEntityIds: params.universeContentEntityIds,
-      })),
+      ...(await params.storage.listViewExpressionContentEntityIds(
+        {
+          expression: resolvedExpression,
+          viewOwnerId: view.userId,
+          tagUserIds: normalizeIds([view.userId, params.userId]),
+          universeContentEntityIds: params.universeContentEntityIds,
+        },
+        params.signal,
+      )),
     );
   }
   return normalizeIds(contentEntityIds);
 }
 
 async function listResourceTargetContentEntityIds(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   userId: string;
   target: ResourceBackfillTarget;
@@ -182,15 +199,22 @@ async function listResourceTargetContentEntityIds(params: {
   const universeContentEntityIds =
     viewIds.length > 0
       ? normalizeIds(
-          await params.storage.listUserLibraryContentEntityIds(params.userId),
+          await params.storage.listUserLibraryContentEntityIds(
+            params.userId,
+            params.signal,
+          ),
         )
       : [];
   const [tagContentEntityIds, viewContentEntityIds] = await Promise.all([
-    params.storage.listTagTargetContentEntityIds({
-      userId: params.userId,
-      tagIds: params.target.tag_ids ?? [],
-    }),
+    params.storage.listTagTargetContentEntityIds(
+      {
+        userId: params.userId,
+        tagIds: params.target.tag_ids ?? [],
+      },
+      params.signal,
+    ),
     listViewTargetContentEntityIds({
+      signal: params.signal,
       storage: params.storage,
       userId: params.userId,
       viewIds,
@@ -238,6 +262,7 @@ async function mapBackfillRowsToCandidates(params: {
 }
 
 export async function listBackfillCandidates(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   userId: string;
   requestedTarget: AutoTaggingBackfillTarget;
@@ -247,24 +272,31 @@ export async function listBackfillCandidates(params: {
   if (params.requestedTarget.type === "library") {
     return mapBackfillRowsToCandidates({
       userId: params.userId,
-      rows: await params.storage.listSavedBackfillRows({
-        userId: params.userId,
-      }),
+      rows: await params.storage.listSavedBackfillRows(
+        {
+          userId: params.userId,
+        },
+        params.signal,
+      ),
     });
   }
   if (params.resolvedTarget.type === "content_entities") {
     return mapBackfillRowsToCandidates({
       userId: params.userId,
-      rows: await params.storage.listContentEntityBackfillRows({
-        userId: params.userId,
-        contentEntityIds: normalizeIds(
-          params.resolvedTarget.content_entity_ids,
-        ),
-      }),
+      rows: await params.storage.listContentEntityBackfillRows(
+        {
+          userId: params.userId,
+          contentEntityIds: normalizeIds(
+            params.resolvedTarget.content_entity_ids,
+          ),
+        },
+        params.signal,
+      ),
     });
   }
   if (params.resolvedTarget.type === "resources") {
     const resourceContentEntityIds = await listResourceTargetContentEntityIds({
+      signal: params.signal,
       storage: params.storage,
       userId: params.userId,
       target: params.resolvedTarget,
@@ -274,16 +306,20 @@ export async function listBackfillCandidates(params: {
       ? [
           ...(await params.storage.listUserLibraryContentEntityIds(
             params.userId,
+            params.signal,
           )),
           ...resourceContentEntityIds,
         ]
       : resourceContentEntityIds;
     return mapBackfillRowsToCandidates({
       userId: params.userId,
-      rows: await params.storage.listContentEntityBackfillRows({
-        userId: params.userId,
-        contentEntityIds,
-      }),
+      rows: await params.storage.listContentEntityBackfillRows(
+        {
+          userId: params.userId,
+          contentEntityIds,
+        },
+        params.signal,
+      ),
     });
   }
   throw new Error("Invalid resolved auto-tagging backfill target type");

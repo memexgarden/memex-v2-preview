@@ -1,4 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { withReadSignal } from "../../core/storage/backend-read-query";
 import {
   normalizeStringIds,
   chunkArray,
@@ -48,6 +49,7 @@ export async function getTagIdsByContentEntityIds(
     userId: string;
     contentEntityIds: string[];
   },
+  signal?: AbortSignal,
 ): Promise<Map<string, Set<string>>> {
   const normalizedIds = normalizeStringIds(params.contentEntityIds);
   const result = new Map<string, Set<string>>();
@@ -59,11 +61,14 @@ export async function getTagIdsByContentEntityIds(
     normalizedIds,
     BACKFILL_IN_FILTER_CHUNK_SIZE,
   )) {
-    const { data, error } = await db
-      .from("user_content_entity_tags")
-      .select("content_entity_id, tag_id")
-      .eq("user_id", params.userId)
-      .in("content_entity_id", chunk);
+    const { data, error } = await withReadSignal(
+      db
+        .from("user_content_entity_tags")
+        .select("content_entity_id, tag_id")
+        .eq("user_id", params.userId)
+        .in("content_entity_id", chunk),
+      signal,
+    );
 
     if (error) {
       throw error;
@@ -123,6 +128,7 @@ export async function getRelevanceClassificationsByContentEntityIds(
     ruleId: string;
     contentEntityIds: string[];
   },
+  signal?: AbortSignal,
 ): Promise<Map<string, { revision: number; relevanceScore: number | null }>> {
   const contentEntityIds = normalizeStringIds(params.contentEntityIds);
   const result = new Map<
@@ -135,11 +141,14 @@ export async function getRelevanceClassificationsByContentEntityIds(
     contentEntityIds,
     BACKFILL_IN_FILTER_CHUNK_SIZE,
   )) {
-    const { data, error } = await db
-      .from("view_ai_filter_classifications")
-      .select("content_entity_id, classification_revision, relevance_score")
-      .eq("auto_tagging_rule_id", params.ruleId)
-      .in("content_entity_id", chunk);
+    const { data, error } = await withReadSignal(
+      db
+        .from("view_ai_filter_classifications")
+        .select("content_entity_id, classification_revision, relevance_score")
+        .eq("auto_tagging_rule_id", params.ruleId)
+        .in("content_entity_id", chunk),
+      signal,
+    );
     if (error) throw error;
     for (const row of data ?? []) {
       const current = result.get(row.content_entity_id);
@@ -215,6 +224,7 @@ export async function listTagTargetContentEntityIds(
     userId: string;
     tagIds: string[];
   },
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const tagIds = normalizeStringIds(params.tagIds);
   if (tagIds.length === 0) {
@@ -225,13 +235,16 @@ export async function listTagTargetContentEntityIds(
   for (const chunk of chunkArray(tagIds, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
     let offset = 0;
     while (true) {
-      const { data, error } = await db
-        .from("user_content_entity_tags")
-        .select("content_entity_id")
-        .eq("user_id", params.userId)
-        .in("tag_id", chunk)
-        .order("id")
-        .range(offset, offset + BACKFILL_PAGE_SIZE - 1);
+      const { data, error } = await withReadSignal(
+        db
+          .from("user_content_entity_tags")
+          .select("content_entity_id")
+          .eq("user_id", params.userId)
+          .in("tag_id", chunk)
+          .order("id")
+          .range(offset, offset + BACKFILL_PAGE_SIZE - 1),
+        signal,
+      );
 
       if (error) {
         throw error;

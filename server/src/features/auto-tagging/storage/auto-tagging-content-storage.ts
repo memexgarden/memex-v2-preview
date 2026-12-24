@@ -1,4 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { withReadSignal } from "../../core/storage/backend-read-query";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import {
   toRecord,
@@ -37,6 +38,7 @@ export async function listSavedBackfillRows(
     userId: string;
     contentEntityIds?: string[];
   },
+  signal?: AbortSignal,
 ): Promise<AutoTaggingBackfillRow[]> {
   const contentEntityIds =
     params.contentEntityIds == null
@@ -50,12 +52,15 @@ export async function listSavedBackfillRows(
   if (!contentEntityIds) {
     let offset = 0;
     while (true) {
-      const { data, error } = await db
-        .from("user_content_entities")
-        .select("id, content_id, content_entities!inner(id, type, metadata)")
-        .eq("user_id", params.userId)
-        .order("id")
-        .range(offset, offset + BACKFILL_PAGE_SIZE - 1);
+      const { data, error } = await withReadSignal(
+        db
+          .from("user_content_entities")
+          .select("id, content_id, content_entities!inner(id, type, metadata)")
+          .eq("user_id", params.userId)
+          .order("id")
+          .range(offset, offset + BACKFILL_PAGE_SIZE - 1),
+        signal,
+      );
 
       if (error) {
         throw error;
@@ -72,11 +77,14 @@ export async function listSavedBackfillRows(
       contentEntityIds,
       BACKFILL_IN_FILTER_CHUNK_SIZE,
     )) {
-      const { data, error } = await db
-        .from("user_content_entities")
-        .select("id, content_id, content_entities!inner(id, type, metadata)")
-        .eq("user_id", params.userId)
-        .in("content_id", chunk);
+      const { data, error } = await withReadSignal(
+        db
+          .from("user_content_entities")
+          .select("id, content_id, content_entities!inner(id, type, metadata)")
+          .eq("user_id", params.userId)
+          .in("content_id", chunk),
+        signal,
+      );
 
       if (error) {
         throw error;
@@ -95,16 +103,20 @@ export async function listReadableContentEntityIds(
     userId: string;
     contentEntityIds: string[];
   },
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const readableIds: string[] = [];
   for (const chunk of chunkArray(
     normalizeStringIds(params.contentEntityIds),
     BACKFILL_IN_FILTER_CHUNK_SIZE,
   )) {
-    const { data, error } = await db.rpc("memex_accessible_content_ids", {
-      p_user_id: params.userId,
-      p_content_ids: chunk,
-    });
+    const { data, error } = await withReadSignal(
+      db.rpc("memex_accessible_content_ids", {
+        p_user_id: params.userId,
+        p_content_ids: chunk,
+      }),
+      signal,
+    );
 
     if (error) {
       throw error;
@@ -120,20 +132,25 @@ export async function listContentEntityBackfillRows(
     userId: string;
     contentEntityIds: string[];
   },
+  signal?: AbortSignal,
 ): Promise<AutoTaggingBackfillRow[]> {
   const contentEntityIds = normalizeStringIds(
-    await listReadableContentEntityIds(db, params),
+    await listReadableContentEntityIds(db, params, signal),
   );
   if (contentEntityIds.length === 0) {
     return [];
   }
 
   const [contentRows, userLibraryIdsByContentId] = await Promise.all([
-    listContentEntityRows(db, contentEntityIds),
-    getUserLibraryIdsByContentIds(db, {
-      userId: params.userId,
-      contentEntityIds,
-    }),
+    listContentEntityRows(db, contentEntityIds, signal),
+    getUserLibraryIdsByContentIds(
+      db,
+      {
+        userId: params.userId,
+        contentEntityIds,
+      },
+      signal,
+    ),
   ]);
   const contentRowsById = new Map(
     contentRows.map((contentRow) => [contentRow.id, contentRow]),
@@ -163,6 +180,7 @@ async function getUserLibraryIdsByContentIds(
     userId: string;
     contentEntityIds: string[];
   },
+  signal?: AbortSignal,
 ): Promise<Map<string, string>> {
   const result = new Map<string, string>();
   const contentEntityIds = normalizeStringIds(params.contentEntityIds);
@@ -174,11 +192,14 @@ async function getUserLibraryIdsByContentIds(
     contentEntityIds,
     BACKFILL_IN_FILTER_CHUNK_SIZE,
   )) {
-    const { data, error } = await db
-      .from("user_content_entities")
-      .select("id, content_id")
-      .eq("user_id", params.userId)
-      .in("content_id", chunk);
+    const { data, error } = await withReadSignal(
+      db
+        .from("user_content_entities")
+        .select("id, content_id")
+        .eq("user_id", params.userId)
+        .in("content_id", chunk),
+      signal,
+    );
 
     if (error) {
       throw error;
@@ -197,16 +218,20 @@ async function getUserLibraryIdsByContentIds(
 export async function listUserLibraryContentEntityIds(
   db: BackendDatabaseClient,
   userId: string,
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const ids: string[] = [];
   let offset = 0;
   while (true) {
-    const { data, error } = await db
-      .from("user_content_entities")
-      .select("content_id")
-      .eq("user_id", userId)
-      .order("id")
-      .range(offset, offset + BACKFILL_PAGE_SIZE - 1);
+    const { data, error } = await withReadSignal(
+      db
+        .from("user_content_entities")
+        .select("content_id")
+        .eq("user_id", userId)
+        .order("id")
+        .range(offset, offset + BACKFILL_PAGE_SIZE - 1),
+      signal,
+    );
 
     if (error) {
       throw error;
@@ -229,6 +254,7 @@ export async function listUserLibraryContentEntityIds(
 export async function getContentRowsById(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
+  signal?: AbortSignal,
 ): Promise<Map<string, { type: string; contentTitle: string }>> {
   const rowsById = new Map<string, { type: string; contentTitle: string }>();
   const normalizedIds = normalizeStringIds(contentEntityIds);
@@ -240,10 +266,10 @@ export async function getContentRowsById(
     normalizedIds,
     BACKFILL_IN_FILTER_CHUNK_SIZE,
   )) {
-    const { data, error } = await db
-      .from("content_entities")
-      .select("id, type, metadata")
-      .in("id", chunk);
+    const { data, error } = await withReadSignal(
+      db.from("content_entities").select("id, type, metadata").in("id", chunk),
+      signal,
+    );
 
     if (error) {
       throw error;
@@ -266,12 +292,15 @@ export async function getContentRowsById(
 export async function getContentEntityRow(
   db: BackendDatabaseClient,
   contentEntityId: string,
+  signal?: AbortSignal,
 ): Promise<AutoTaggingContentEntityRow | null> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, type, metadata")
-    .eq("id", contentEntityId)
-    .maybeSingle();
+  const { data, error } = await withReadSignal(
+    db
+      .from("content_entities")
+      .select("id, type, metadata")
+      .eq("id", contentEntityId),
+    signal,
+  ).maybeSingle();
 
   if (error) {
     throw error;
@@ -288,6 +317,7 @@ export async function getContentEntityRow(
 export async function listContentEntityRows(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
+  signal?: AbortSignal,
 ): Promise<AutoTaggingContentEntityRow[]> {
   const ids = normalizeStringIds(contentEntityIds);
   if (ids.length === 0) {
@@ -296,10 +326,10 @@ export async function listContentEntityRows(
 
   const rows: AutoTaggingContentEntityRow[] = [];
   for (const chunk of chunkArray(ids, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
-    const { data, error } = await db
-      .from("content_entities")
-      .select("id, type, metadata")
-      .in("id", chunk);
+    const { data, error } = await withReadSignal(
+      db.from("content_entities").select("id, type, metadata").in("id", chunk),
+      signal,
+    );
 
     if (error) {
       throw error;
@@ -318,6 +348,7 @@ export async function listContentEntityRows(
 export async function listIndexedChunkRows(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
+  signal?: AbortSignal,
 ): Promise<AutoTaggingContentChunkRow[]> {
   const ids = normalizeStringIds(contentEntityIds);
   if (ids.length === 0) {
@@ -325,12 +356,15 @@ export async function listIndexedChunkRows(
   }
   const rows: AutoTaggingContentChunkRow[] = [];
   for (const chunk of chunkArray(ids, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
-    const { data, error } = await db
-      .from("content_search_chunks")
-      .select("content_entity_id, text:chunk_text, ordinal")
-      .in("content_entity_id", chunk)
-      .not("chunk_type", "like", "%summary%")
-      .order("ordinal", { ascending: true });
+    const { data, error } = await withReadSignal(
+      db
+        .from("content_search_chunks")
+        .select("content_entity_id, text:chunk_text, ordinal")
+        .in("content_entity_id", chunk)
+        .not("chunk_type", "like", "%summary%")
+        .order("ordinal", { ascending: true }),
+      signal,
+    );
 
     if (error) {
       throw error;
@@ -354,12 +388,16 @@ export async function listIndexedChunkRows(
 export async function listAnnotationReferenceTargetIds(
   db: BackendDatabaseClient,
   contentEntityId: string,
+  signal?: AbortSignal,
 ): Promise<string[]> {
-  const { data, error } = await db
-    .from("content_entities_relationships")
-    .select("target_id, relationship_type")
-    .eq("source_id", contentEntityId)
-    .or("relationship_type.eq.reference,relationship_type.is.null");
+  const { data, error } = await withReadSignal(
+    db
+      .from("content_entities_relationships")
+      .select("target_id, relationship_type")
+      .eq("source_id", contentEntityId)
+      .or("relationship_type.eq.reference,relationship_type.is.null"),
+    signal,
+  );
 
   if (error) {
     throw error;
@@ -374,16 +412,20 @@ export async function listAnnotationReferenceTargetIds(
 export async function listSelectorIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const ids = normalizeStringIds(contentEntityIds);
   if (ids.length === 0) {
     return [];
   }
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id")
-    .eq("type", "selector")
-    .in("id", ids);
+  const { data, error } = await withReadSignal(
+    db
+      .from("content_entities")
+      .select("id")
+      .eq("type", "selector")
+      .in("id", ids),
+    signal,
+  );
 
   if (error) {
     throw error;
@@ -396,15 +438,19 @@ export async function listSelectorIds(
 export async function listRelationshipTargetIds(
   db: BackendDatabaseClient,
   sourceIds: string[],
+  signal?: AbortSignal,
 ): Promise<string[]> {
   const ids = normalizeStringIds(sourceIds);
   if (ids.length === 0) {
     return [];
   }
-  const { data, error } = await db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .in("source_id", ids);
+  const { data, error } = await withReadSignal(
+    db
+      .from("content_entities_relationships")
+      .select("target_id")
+      .in("source_id", ids),
+    signal,
+  );
 
   if (error) {
     throw error;
@@ -419,12 +465,16 @@ export async function listRelationshipTargetIds(
 export async function listPdfPageTexts(
   db: BackendDatabaseClient,
   contentEntityId: string,
+  signal?: AbortSignal,
 ): Promise<string[]> {
-  const { data, error } = await db
-    .from("pdf_document_pages")
-    .select("text, page_number")
-    .eq("content_entity_id", contentEntityId)
-    .order("page_number", { ascending: true });
+  const { data, error } = await withReadSignal(
+    db
+      .from("pdf_document_pages")
+      .select("text, page_number")
+      .eq("content_entity_id", contentEntityId)
+      .order("page_number", { ascending: true }),
+    signal,
+  );
 
   if (error) {
     throw error;

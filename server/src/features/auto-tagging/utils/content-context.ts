@@ -128,13 +128,15 @@ function collectAnnotationReferenceIds(
 async function hydrateContextBodies(params: {
   contentBodies: BackendStorageModules["contentBodies"];
   entity: AutoTaggingContentEntityRow;
+  signal?: AbortSignal;
 }): Promise<AutoTaggingContentEntityRow> {
   return {
     ...params.entity,
-    metadata: await params.contentBodies.hydrateBodies(params.entity.metadata, {
-      html: true,
-      transcripts: true,
-    }),
+    metadata: await params.contentBodies.hydrateBodies(
+      params.entity.metadata,
+      { html: true, transcripts: true },
+      params.signal,
+    ),
   };
 }
 
@@ -163,6 +165,7 @@ function withoutContentBodyRefs(
 }
 
 async function getReadyContextTexts(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   entity: AutoTaggingContentEntityRow;
 }): Promise<string[]> {
@@ -201,7 +204,7 @@ async function getReadyContextTexts(params: {
   }
 
   if (params.entity.type === "pdf") {
-    return params.storage.listPdfPageTexts(params.entity.id);
+    return params.storage.listPdfPageTexts(params.entity.id, params.signal);
   }
 
   if (params.entity.type === "annotation") {
@@ -226,6 +229,7 @@ async function getReadyContextTexts(params: {
 }
 
 async function getAnnotationReferenceContextTexts(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   contentBodies: BackendStorageModules["contentBodies"];
   userId: string;
@@ -234,7 +238,10 @@ async function getAnnotationReferenceContextTexts(params: {
   const metadataReferenceIds: string[] = [];
   collectAnnotationReferenceIds(params.entity.metadata, metadataReferenceIds);
   const relationshipReferenceIds =
-    await params.storage.listAnnotationReferenceTargetIds(params.entity.id);
+    await params.storage.listAnnotationReferenceTargetIds(
+      params.entity.id,
+      params.signal,
+    );
   const initialReferenceIds = [
     ...new Set(
       [...metadataReferenceIds, ...relationshipReferenceIds].filter(
@@ -247,22 +254,33 @@ async function getAnnotationReferenceContextTexts(params: {
   }
 
   const readableInitialIds = new Set(
-    await params.storage.listReadableContentEntityIds({
-      userId: params.userId,
-      contentEntityIds: initialReferenceIds,
-    }),
+    await params.storage.listReadableContentEntityIds(
+      {
+        userId: params.userId,
+        contentEntityIds: initialReferenceIds,
+      },
+      params.signal,
+    ),
   );
   const directReferenceIds = initialReferenceIds.filter((id) =>
     readableInitialIds.has(id),
   );
-  const selectorIds = await params.storage.listSelectorIds(directReferenceIds);
-  const selectorTargetIds =
-    await params.storage.listRelationshipTargetIds(selectorIds);
+  const selectorIds = await params.storage.listSelectorIds(
+    directReferenceIds,
+    params.signal,
+  );
+  const selectorTargetIds = await params.storage.listRelationshipTargetIds(
+    selectorIds,
+    params.signal,
+  );
   const readableSelectorTargetIds = new Set(
-    await params.storage.listReadableContentEntityIds({
-      userId: params.userId,
-      contentEntityIds: selectorTargetIds,
-    }),
+    await params.storage.listReadableContentEntityIds(
+      {
+        userId: params.userId,
+        contentEntityIds: selectorTargetIds,
+      },
+      params.signal,
+    ),
   );
   const referencedContentIds = [
     ...new Set([
@@ -271,8 +289,8 @@ async function getAnnotationReferenceContextTexts(params: {
     ]),
   ];
   const [entityRows, chunkRows] = await Promise.all([
-    params.storage.listContentEntityRows(referencedContentIds),
-    params.storage.listIndexedChunkRows(referencedContentIds),
+    params.storage.listContentEntityRows(referencedContentIds, params.signal),
+    params.storage.listIndexedChunkRows(referencedContentIds, params.signal),
   ]);
   const entitiesById = new Map(entityRows.map((row) => [row.id, row]));
   const chunkTextsByContentId = new Map<string, string[]>();
@@ -291,8 +309,10 @@ async function getAnnotationReferenceContextTexts(params: {
     collectScalarStrings(entity.metadata.title, texts);
     texts.push(
       ...(await getReadyContextTexts({
+        signal: params.signal,
         storage: params.storage,
         entity: await hydrateContextBodies({
+          signal: params.signal,
           contentBodies: params.contentBodies,
           entity,
         }),
@@ -346,6 +366,7 @@ export function buildFullMatchText(context: AutoTagContentContext): string {
 }
 
 export async function getAutoTagContentContext(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   contentBodies: BackendStorageModules["contentBodies"];
   userId: string;
@@ -353,22 +374,26 @@ export async function getAutoTagContentContext(params: {
 }): Promise<AutoTagContentContext | null> {
   const storedEntity = await params.storage.getContentEntityRow(
     params.contentEntityId,
+    params.signal,
   );
   if (!storedEntity) {
     return null;
   }
   const entity = await hydrateContextBodies({
+    signal: params.signal,
     contentBodies: params.contentBodies,
     entity: storedEntity,
   });
 
   const readyContextTexts = await getReadyContextTexts({
+    signal: params.signal,
     storage: params.storage,
     entity,
   });
   const annotationReferenceTexts =
     entity.type === "annotation"
       ? await getAnnotationReferenceContextTexts({
+          signal: params.signal,
           storage: params.storage,
           contentBodies: params.contentBodies,
           userId: params.userId,
@@ -382,7 +407,10 @@ export async function getAutoTagContentContext(params: {
   const indexedChunkTexts =
     contextTexts.length === 0
       ? (
-          await params.storage.listIndexedChunkRows([params.contentEntityId])
+          await params.storage.listIndexedChunkRows(
+            [params.contentEntityId],
+            params.signal,
+          )
         ).map((row) => row.text)
       : [];
   const summaryTexts: string[] = [];

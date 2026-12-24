@@ -80,11 +80,18 @@ export class AutoTaggingStorage {
     return getActiveRules(this.deps.db, userId);
   }
 
-  getEnabledRulesByIds(params: {
-    userId: string;
-    ruleIds: string[];
-  }): Promise<AutoTagRuleRow[]> {
-    return getRulesByIdsForUser(this.deps.db, { ...params, enabledOnly: true });
+  getEnabledRulesByIds(
+    params: {
+      userId: string;
+      ruleIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<AutoTagRuleRow[]> {
+    return getRulesByIdsForUser(
+      this.deps.db,
+      { ...params, enabledOnly: true },
+      signal,
+    );
   }
 
   getTagIdsByUserLibraryIds(
@@ -93,11 +100,14 @@ export class AutoTaggingStorage {
     return getTagIdsByUserLibraryIds(this.deps.db, userLibraryIds);
   }
 
-  getTagIdsByContentEntityIds(params: {
-    userId: string;
-    contentEntityIds: string[];
-  }): Promise<Map<string, Set<string>>> {
-    return getTagIdsByContentEntityIds(this.deps.db, params);
+  getTagIdsByContentEntityIds(
+    params: {
+      userId: string;
+      contentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<Map<string, Set<string>>> {
+    return getTagIdsByContentEntityIds(this.deps.db, params, signal);
   }
 
   getTagClassificationRevisionsByContentEntityIds(params: {
@@ -111,13 +121,18 @@ export class AutoTaggingStorage {
     );
   }
 
-  getRelevanceClassificationsByContentEntityIds(params: {
-    ruleId: string;
-    contentEntityIds: string[];
-  }): Promise<
-    Map<string, { revision: number; relevanceScore: number | null }>
-  > {
-    return getRelevanceClassificationsByContentEntityIds(this.deps.db, params);
+  getRelevanceClassificationsByContentEntityIds(
+    params: {
+      ruleId: string;
+      contentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<Map<string, { revision: number; relevanceScore: number | null }>> {
+    return getRelevanceClassificationsByContentEntityIds(
+      this.deps.db,
+      params,
+      signal,
+    );
   }
 
   upsertRelevanceClassifications(params: {
@@ -153,13 +168,16 @@ export class AutoTaggingStorage {
     return upsertBackfillQueueRows(this.deps.db, params);
   }
 
-  listBackfillQueue(params: {
-    userId: string;
-    limit: number;
-    offset: number;
-    includeCompleted: boolean;
-  }): Promise<AutoTaggingBackfillQueueItem[]> {
-    return listBackfillQueue(this.deps.db, params);
+  listBackfillQueue(
+    params: {
+      userId: string;
+      limit: number;
+      offset: number;
+      includeCompleted: boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingBackfillQueueItem[]> {
+    return listBackfillQueue(this.deps.db, params, signal);
   }
 
   claimBackfillRequests(params: {
@@ -169,65 +187,95 @@ export class AutoTaggingStorage {
     return claimBackfillRequests(this.deps.db, params);
   }
 
-  listSavedBackfillRows(params: {
-    userId: string;
-    contentEntityIds?: string[];
-  }): Promise<AutoTaggingBackfillRow[]> {
-    return listSavedBackfillRows(this.deps.db, params);
+  listSavedBackfillRows(
+    params: {
+      userId: string;
+      contentEntityIds?: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingBackfillRow[]> {
+    return listSavedBackfillRows(this.deps.db, params, signal);
   }
 
   /** The subset of ids the user may read. Owning a rule grants no content. */
-  listReadableContentEntityIds(params: {
-    userId: string;
-    contentEntityIds: string[];
-  }): Promise<string[]> {
-    return listReadableContentEntityIds(this.deps.db, params);
+  listReadableContentEntityIds(
+    params: {
+      userId: string;
+      contentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return listReadableContentEntityIds(this.deps.db, params, signal);
   }
 
-  listContentEntityBackfillRows(params: {
-    userId: string;
-    contentEntityIds: string[];
-  }): Promise<AutoTaggingBackfillRow[]> {
-    return listContentEntityBackfillRows(this.deps.db, params);
+  listContentEntityBackfillRows(
+    params: {
+      userId: string;
+      contentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingBackfillRow[]> {
+    return listContentEntityBackfillRows(this.deps.db, params, signal);
   }
 
-  listBackfillFolderRows(folderIds: string[]): Promise<AutoTaggingFolderRow[]> {
-    return listBackfillFolderRows(this.deps.db, folderIds);
+  listBackfillFolderRows(
+    folderIds: string[],
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingFolderRow[]> {
+    return listBackfillFolderRows(this.deps.db, folderIds, signal);
   }
 
-  listTagTargetContentEntityIds(params: {
-    userId: string;
-    tagIds: string[];
-  }): Promise<string[]> {
-    return listTagTargetContentEntityIds(this.deps.db, params);
+  listTagTargetContentEntityIds(
+    params: {
+      userId: string;
+      tagIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return listTagTargetContentEntityIds(this.deps.db, params, signal);
   }
 
-  getBackfillView(viewId: string): Promise<AutoTaggingViewRow | null> {
-    return getBackfillView(this.deps.db, viewId);
+  getBackfillView(
+    viewId: string,
+    signal?: AbortSignal,
+  ): Promise<AutoTaggingViewRow | null> {
+    return getBackfillView(this.deps.db, viewId, signal);
   }
 
-  getSharedViewResourceId(viewId: string): Promise<string | null> {
-    return getSharedViewResourceId(this.deps.db, viewId);
+  getSharedViewResourceId(
+    viewId: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    return getSharedViewResourceId(this.deps.db, viewId, signal);
   }
 
-  hasActiveSharedViewGrant(params: {
-    userId: string;
-    sharedResourceId: string;
-  }): Promise<boolean> {
-    return hasActiveSharedViewGrant(this.deps.db, params);
+  hasActiveSharedViewGrant(
+    params: {
+      userId: string;
+      sharedResourceId: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    return hasActiveSharedViewGrant(this.deps.db, params, signal);
   }
 
-  listViewExpressionContentEntityIds(params: {
-    expression: unknown;
-    viewOwnerId: string;
-    tagUserIds: string[];
-    universeContentEntityIds: string[];
-  }): Promise<string[]> {
-    return listViewExpressionContentEntityIds(this.deps.db, params);
+  listViewExpressionContentEntityIds(
+    params: {
+      expression: unknown;
+      viewOwnerId: string;
+      tagUserIds: string[];
+      universeContentEntityIds: string[];
+    },
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return listViewExpressionContentEntityIds(this.deps.db, params, signal);
   }
 
-  listUserLibraryContentEntityIds(userId: string): Promise<string[]> {
-    return listUserLibraryContentEntityIds(this.deps.db, userId);
+  listUserLibraryContentEntityIds(
+    userId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return listUserLibraryContentEntityIds(this.deps.db, userId, signal);
   }
 
   listFailedAutoTaggingRows(params: {
@@ -265,36 +313,55 @@ export class AutoTaggingStorage {
 
   getContentEntityRow(
     contentEntityId: string,
+    signal?: AbortSignal,
   ): Promise<AutoTaggingContentEntityRow | null> {
-    return getContentEntityRow(this.deps.db, contentEntityId);
+    return getContentEntityRow(this.deps.db, contentEntityId, signal);
   }
 
   listContentEntityRows(
     contentEntityIds: string[],
+    signal?: AbortSignal,
   ): Promise<AutoTaggingContentEntityRow[]> {
-    return listContentEntityRows(this.deps.db, contentEntityIds);
+    return listContentEntityRows(this.deps.db, contentEntityIds, signal);
   }
 
   listIndexedChunkRows(
     contentEntityIds: string[],
+    signal?: AbortSignal,
   ): Promise<AutoTaggingContentChunkRow[]> {
-    return listIndexedChunkRows(this.deps.db, contentEntityIds);
+    return listIndexedChunkRows(this.deps.db, contentEntityIds, signal);
   }
 
-  listAnnotationReferenceTargetIds(contentEntityId: string): Promise<string[]> {
-    return listAnnotationReferenceTargetIds(this.deps.db, contentEntityId);
+  listAnnotationReferenceTargetIds(
+    contentEntityId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return listAnnotationReferenceTargetIds(
+      this.deps.db,
+      contentEntityId,
+      signal,
+    );
   }
 
-  listSelectorIds(contentEntityIds: string[]): Promise<string[]> {
-    return listSelectorIds(this.deps.db, contentEntityIds);
+  listSelectorIds(
+    contentEntityIds: string[],
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return listSelectorIds(this.deps.db, contentEntityIds, signal);
   }
 
-  listRelationshipTargetIds(sourceIds: string[]): Promise<string[]> {
-    return listRelationshipTargetIds(this.deps.db, sourceIds);
+  listRelationshipTargetIds(
+    sourceIds: string[],
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return listRelationshipTargetIds(this.deps.db, sourceIds, signal);
   }
 
-  listPdfPageTexts(contentEntityId: string): Promise<string[]> {
-    return listPdfPageTexts(this.deps.db, contentEntityId);
+  listPdfPageTexts(
+    contentEntityId: string,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    return listPdfPageTexts(this.deps.db, contentEntityId, signal);
   }
 
   getSavedUserIdsForContentEntity(contentEntityId: string): Promise<string[]> {

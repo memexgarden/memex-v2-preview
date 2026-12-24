@@ -1,4 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { withReadSignal } from "../../core/storage/backend-read-query";
 import {
   type RelevanceRubric,
   isAutoTaggingConditionExpression,
@@ -37,6 +38,7 @@ export async function getRulesByIdsForUser(
     ruleIds: string[];
     enabledOnly: boolean;
   },
+  signal?: AbortSignal,
 ): Promise<AutoTagRuleRow[]> {
   const ruleIds = normalizeStringIds(params.ruleIds);
   if (ruleIds.length === 0) {
@@ -55,12 +57,12 @@ export async function getRulesByIdsForUser(
     query = query.eq("enabled", true);
   }
 
-  const { data, error } = await query;
+  const { data, error } = await withReadSignal(query, signal);
   if (error) {
     throw error;
   }
 
-  return attachTagNames(db, data ?? []);
+  return attachTagNames(db, data ?? [], signal);
 }
 
 async function attachTagNames(
@@ -75,6 +77,7 @@ async function attachTagNames(
     content_types: string[] | null;
     condition_expression: unknown;
   }>,
+  signal?: AbortSignal,
 ): Promise<AutoTagRuleRow[]> {
   const tagIds = [
     ...new Set(
@@ -88,10 +91,10 @@ async function attachTagNames(
     return [];
   }
 
-  const { data: tagRows, error: tagError } = await db
-    .from("user_tags")
-    .select("id, name")
-    .in("id", tagIds);
+  const { data: tagRows, error: tagError } = await withReadSignal(
+    db.from("user_tags").select("id, name").in("id", tagIds),
+    signal,
+  );
 
   if (tagError) {
     throw tagError;
@@ -102,10 +105,13 @@ async function attachTagNames(
   );
 
   const ruleIds = rules.map((rule) => rule.id);
-  const { data: artifactRows, error: artifactError } = await db
-    .from("view_ai_filter_artifacts")
-    .select("auto_tagging_rule_id, view_id, ai_filter_id")
-    .in("auto_tagging_rule_id", ruleIds);
+  const { data: artifactRows, error: artifactError } = await withReadSignal(
+    db
+      .from("view_ai_filter_artifacts")
+      .select("auto_tagging_rule_id, view_id, ai_filter_id")
+      .in("auto_tagging_rule_id", ruleIds),
+    signal,
+  );
   if (artifactError) {
     throw artifactError;
   }
@@ -113,10 +119,10 @@ async function attachTagNames(
     ...new Set((artifactRows ?? []).map((artifact) => artifact.view_id)),
   ];
   const { data: viewRows, error: viewError } = viewIds.length
-    ? await db
-        .from("views")
-        .select("id, revision, ai_filters")
-        .in("id", viewIds)
+    ? await withReadSignal(
+        db.from("views").select("id, revision, ai_filters").in("id", viewIds),
+        signal,
+      )
     : { data: [], error: null };
   if (viewError) {
     throw viewError;

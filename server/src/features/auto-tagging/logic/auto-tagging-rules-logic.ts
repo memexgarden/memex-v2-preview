@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   CreateAutoTaggingRuleInput,
@@ -5,6 +6,7 @@ import type {
   ListAutoTaggingRulesOutput,
 } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { readEffect } from "../../core/utils/read-effect";
 
 type AutoTaggingRulesLogicDeps = Pick<
   FunctionHandlerDeps,
@@ -19,15 +21,17 @@ export class AutoTaggingRulesLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async list(userId: string): Promise<ListAutoTaggingRulesOutput> {
-    const rules = await this.deps.storage.pageInteractions.getAutoTaggingRules({
-      user_id: userId,
+  list(userId: string): Effect.Effect<ListAutoTaggingRulesOutput, unknown> {
+    const { pageInteractions, views } = this.deps.storage;
+    return Effect.gen(function* () {
+      const rules = yield* readEffect(() =>
+        pageInteractions.getAutoTaggingRules({ user_id: userId }),
+      );
+      const managedRuleIds = views
+        ? yield* readEffect(() => views.listAiFilterRuleIds(userId))
+        : new Set<string>();
+      return { rules: rules.filter((rule) => !managedRuleIds.has(rule.id)) };
     });
-    const managedRuleIds = this.deps.storage.views
-      ? await this.deps.storage.views.listAiFilterRuleIds(userId)
-      : new Set<string>();
-
-    return { rules: rules.filter((rule) => !managedRuleIds.has(rule.id)) };
   }
 
   async create(

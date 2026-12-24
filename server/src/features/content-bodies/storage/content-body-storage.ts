@@ -252,8 +252,11 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
   hydrateBodies<T extends object>(
     target: T,
     options: ContentBodyHydrationOptions,
+    signal?: AbortSignal,
   ): Promise<T> {
-    return runBoundaryEffect(this.hydrateBodiesEffect(target, options));
+    return runBoundaryEffect(this.hydrateBodiesEffect(target, options), {
+      signal,
+    });
   }
 
   hydrateManyBodies<T extends object>(

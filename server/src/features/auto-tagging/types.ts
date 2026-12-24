@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { OpenRouterUsageMetadata } from "~/features/open-router/types";
 import type {
   CreateAutoTaggingRuleInput,
@@ -93,7 +94,7 @@ export interface AutoTaggingLogicInterface {
 }
 
 export interface AutoTaggingRulesLogicInterface {
-  list(userId: string): Promise<ListAutoTaggingRulesOutput>;
+  list(userId: string): Effect.Effect<ListAutoTaggingRulesOutput, unknown>;
   create(
     input: CreateAutoTaggingRuleInput,
     userId: string,

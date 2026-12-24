@@ -1,4 +1,5 @@
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { withReadSignal } from "../../core/storage/backend-read-query";
 import type {
   AutoTaggingBackfillQueueItem,
   AutoTaggingBackfillTarget,
@@ -176,6 +177,7 @@ export async function listBackfillQueue(
     offset: number;
     includeCompleted: boolean;
   },
+  signal?: AbortSignal,
 ): Promise<AutoTaggingBackfillQueueItem[]> {
   let query = db
     .from("content_processing_requests")
@@ -192,7 +194,7 @@ export async function listBackfillQueue(
     query = query.neq("overall_status", "completed");
   }
 
-  const { data, error } = await query;
+  const { data, error } = await withReadSignal(query, signal);
   if (error) {
     throw error;
   }
@@ -209,12 +211,16 @@ export async function listBackfillQueue(
       .filter((id): id is string => typeof id === "string"),
   );
   const [contentRowsById, rulesById] = await Promise.all([
-    getContentRowsById(db, contentEntityIds),
-    getRulesByIdsForUser(db, {
-      userId: params.userId,
-      ruleIds,
-      enabledOnly: false,
-    }),
+    getContentRowsById(db, contentEntityIds, signal),
+    getRulesByIdsForUser(
+      db,
+      {
+        userId: params.userId,
+        ruleIds,
+        enabledOnly: false,
+      },
+      signal,
+    ),
   ]);
   const ruleNamesById = new Map(
     rulesById.map((rule) => [

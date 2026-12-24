@@ -141,6 +141,7 @@ async function triggerBackfillRunnerBestEffort(params: {
 }
 
 async function getSelectedRule(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   userId: string;
   ruleId?: string;
@@ -150,10 +151,13 @@ async function getSelectedRule(params: {
     return null;
   }
 
-  const rules = await params.storage.getEnabledRulesByIds({
-    userId: params.userId,
-    ruleIds: [ruleId],
-  });
+  const rules = await params.storage.getEnabledRulesByIds(
+    {
+      userId: params.userId,
+      ruleIds: [ruleId],
+    },
+    params.signal,
+  );
   const rule = rules[0];
   if (!rule) {
     throw new Error("Auto-tagging rule was not found");
@@ -162,23 +166,27 @@ async function getSelectedRule(params: {
 }
 
 async function resolveBackfillSelection(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   userId: string;
   input: GetAutoTaggingBackfillEstimateInput;
   qdrant?: QdrantLexicalReader;
 }): Promise<BackfillSelection> {
   const target = await resolveBackfillTarget({
+    signal: params.signal,
     storage: params.storage,
     userId: params.userId,
     target: params.input.target,
   });
   const [rule, candidates] = await Promise.all([
     getSelectedRule({
+      signal: params.signal,
       storage: params.storage,
       userId: params.userId,
       ruleId: params.input.rule_id,
     }),
     listBackfillCandidates({
+      signal: params.signal,
       storage: params.storage,
       userId: params.userId,
       requestedTarget: params.input.target,
@@ -198,19 +206,25 @@ async function resolveBackfillSelection(params: {
   }
 
   const existingTagIdsByContentEntityId =
-    await params.storage.getTagIdsByContentEntityIds({
-      userId: params.userId,
-      contentEntityIds: candidates.map(
-        (candidate) => candidate.contentEntityId,
-      ),
-    });
-  const relevanceClassificationsByContentEntityId = rule.relevance_rubric
-    ? await params.storage.getRelevanceClassificationsByContentEntityIds({
-        ruleId: rule.id,
+    await params.storage.getTagIdsByContentEntityIds(
+      {
+        userId: params.userId,
         contentEntityIds: candidates.map(
           (candidate) => candidate.contentEntityId,
         ),
-      })
+      },
+      params.signal,
+    );
+  const relevanceClassificationsByContentEntityId = rule.relevance_rubric
+    ? await params.storage.getRelevanceClassificationsByContentEntityIds(
+        {
+          ruleId: rule.id,
+          contentEntityIds: candidates.map(
+            (candidate) => candidate.contentEntityId,
+          ),
+        },
+        params.signal,
+      )
     : new Map<string, { revision: number; relevanceScore: number | null }>();
   const matchingCandidates = candidates.filter((candidate) => {
     const existingTagIds =
@@ -254,6 +268,7 @@ async function resolveBackfillSelection(params: {
 }
 
 async function estimateUsageMicros(params: {
+  signal?: AbortSignal;
   storage: AutoTaggingStorageInterface;
   contentBodies: FunctionHandlerDeps["storage"]["contentBodies"];
   userId: string;
@@ -284,6 +299,7 @@ async function estimateUsageMicros(params: {
 
   for (const candidate of params.candidates) {
     const context = await getAutoTagContentContext({
+      signal: params.signal,
       storage: params.storage,
       contentBodies: params.contentBodies,
       userId: params.userId,
@@ -312,17 +328,24 @@ async function estimateUsageMicros(params: {
 export async function getAutoTaggingBackfillEstimate(
   input: GetAutoTaggingBackfillEstimateInput,
   deps: FunctionHandlerDeps,
+  signal: AbortSignal,
 ): Promise<GetAutoTaggingBackfillEstimateOutput> {
   const userId = requireUserId(deps);
   const storage = deps.storage.autoTagging;
+  const { searchQdrant } = deps.storage;
   const selection = await resolveBackfillSelection({
+    signal,
     storage,
     userId,
     input,
-    qdrant: deps.storage.searchQdrant,
+    qdrant: searchQdrant && {
+      queryGroupsBatch: (queries) =>
+        searchQdrant.queryGroupsBatch(queries, { signal }),
+    },
   });
   const [estimate, remainingUsageMicros] = await Promise.all([
     estimateUsageMicros({
+      signal,
       storage,
       contentBodies: deps.storage.contentBodies,
       userId,
@@ -480,16 +503,20 @@ export async function enqueueAutoTaggingBackfillForContentEntities(params: {
 export async function listAutoTaggingBackfillQueue(
   input: ListAutoTaggingBackfillQueueInput,
   deps: FunctionHandlerDeps,
+  signal: AbortSignal,
 ): Promise<ListAutoTaggingBackfillQueueOutput> {
   const userId = requireUserId(deps);
   const storage = deps.storage.autoTagging;
   const limit = clampPositiveInteger(input.limit, 50, 50);
-  const items = await storage.listBackfillQueue({
-    userId,
-    limit: limit + 1,
-    offset: Math.max(0, Math.floor(input.offset ?? 0)),
-    includeCompleted: input.includeCompleted ?? true,
-  });
+  const items = await storage.listBackfillQueue(
+    {
+      userId,
+      limit: limit + 1,
+      offset: Math.max(0, Math.floor(input.offset ?? 0)),
+      includeCompleted: input.includeCompleted ?? true,
+    },
+    signal,
+  );
   const pageItems = items.slice(0, limit);
 
   return {
