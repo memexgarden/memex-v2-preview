@@ -12,7 +12,7 @@ type CollapseLogic = Pick<
   "handleCollapseControlClick" | "handleCollapseControlKeyDown"
 >;
 
-/** What the middle of an expanded card's footer shows. */
+/** Without a button it keeps the space free, because the whole footer collapses the card. */
 export function ResultCardCollapseControl({
   hasCollapseButton,
   logic,
@@ -54,7 +54,7 @@ export function ResultCardExpandedFooter({
   /** Without it, as on a phone, the whole footer is the button. */
   hasCollapseButton: boolean;
   logic: CollapseLogic;
-  /** Holds the collapse control in its middle; null shows only the control. */
+  /** Already holds the collapse control; null shows only the control. */
   metadataFooter: ReactNode | null;
   viewMode: ResultCardViewMode | undefined;
 }) {

@@ -99,7 +99,6 @@ export class LibraryPageObject {
       .click();
   }
 
-  /** Shows on an expanded card. */
   collapseCardButton(title: string): Locator {
     return this.card(title).getByRole("button", {
       name: "Collapse result card",

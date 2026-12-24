@@ -197,7 +197,6 @@ export class AddContentPageObject {
     await this.filePicker.setInputFiles(paths);
   }
 
-  /** The card of a link whose save failed, by its link. */
   failedImportCard(url: string): Locator {
     return this.#screen.getByRole("article").filter({ hasText: url });
   }
