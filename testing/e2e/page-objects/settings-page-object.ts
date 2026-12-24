@@ -13,7 +13,8 @@ export type SettingsPageName =
   | "Account"
   | "Billing"
   | "Search & activity"
-  | "Beta Features";
+  | "Beta Features"
+  | "Admin";
 
 /** The Settings dialog of the dashboard, opened from the account menu. */
 export class SettingsPageObject {

@@ -1,27 +1,59 @@
 import type { WebApp } from "@e2e-dev/web";
 import type { Locator, Screen } from "e2e";
+import { SettingsPageObject } from "./settings-page-object.ts";
 
-/** The self-hosted instance administration page at `/admin`. */
+/** The Admin page of the settings, which `/admin` opens. */
 export class InstanceAdminPageObject {
   readonly #app: WebApp;
-  readonly #screen: Screen;
+  readonly #settings: SettingsPageObject;
 
   constructor(app: WebApp, screen: Screen) {
     this.#app = app;
-    this.#screen = screen;
+    this.#settings = new SettingsPageObject(app, screen);
   }
 
   async goto(): Promise<void> {
     await this.#app.open("/admin");
+    await this.open();
+  }
+
+  /** Opens the page from another page of the open settings. */
+  async open(): Promise<void> {
+    await this.#settings.openPage("Admin");
+  }
+
+  /** Shows another settings page, which closes the Admin page. */
+  async leave(): Promise<void> {
+    await this.#settings.openPage("Appearance");
   }
 
   get heading(): Locator {
-    return this.#screen.getByRole("heading", {
-      name: "Instance administration",
-    });
+    return this.#settings
+      .section("Health")
+      .getByRole("heading", { name: "Health", exact: true });
   }
 
   get operationalStatus(): Locator {
-    return this.#screen.getByText("Operational", { exact: true });
+    return this.#settings
+      .section("Health")
+      .getByText("Operational", { exact: true });
+  }
+
+  get #updates(): Locator {
+    return this.#settings.section("Server updates");
+  }
+
+  get checkForUpdatesButton(): Locator {
+    return this.#updates.getByRole("button", { name: "Check for updates" });
+  }
+
+  /** The result of the last check or update. The spinner has no text. */
+  get updatesNotice(): Locator {
+    return this.#updates.getByRole("status").filter({ hasText: /\S/ });
+  }
+
+  /** The failure of the last check or update. */
+  get updatesFailure(): Locator {
+    return this.#updates.getByRole("alert");
   }
 }

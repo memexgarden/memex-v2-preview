@@ -1563,14 +1563,16 @@
     "self-hosting": {
       "workflows": {
         "instance-admin-page": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/",
-          "note": "scenario written, marked fail: web app redirects /admin to /dashboard (product bug)"
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts"
+          ]
         },
         "extension-pairing-link": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/",
-          "note": "scenario written, marked fail: web app redirects /auth/extension-pairing to /dashboard (product bug)"
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts"
+          ]
         },
         "extension-add-self-hosted-server": {
           "status": "unstable",
