@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ContentScriptEvent } from "@/features/core/live/content-script/events";
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import {
   buildTestEntitlements,
   setupContentScriptLogicTest,
 } from "./test-fixtures/content-script-harness";
-import { formatSavePageErrorMessage } from "./content-script-save-helpers";
+import {
+  formatSavePageErrorMessage,
+  SAVE_ENTITLEMENTS_REFRESH_DELAY_MS,
+} from "./content-script-save-helpers";
 
 const PAGE_URL = "https://example.com/articles/cleanup";
 const IMAGE_DATA_URL = "data:image/png;base64,AAAA";
@@ -160,6 +163,37 @@ describe.each(Object.keys(STOPS) as Array<keyof typeof STOPS>)(
       );
     });
 
+    it("reports a refused image read once to the error system", async () => {
+      const imageId = deferred<string>();
+      const { logic, contentExtraction, capturedErrors } =
+        await setupContentScriptLogicTest({
+          url: PAGE_URL,
+          remote: {
+            pageInteractions: {
+              getPersonalPageStatus: unsavedStatus,
+              generateContentId: () => imageId.promise,
+            },
+          },
+        });
+      const error = new Error("Image not found");
+      contentExtraction.setFetchImageError(error);
+
+      const save = logic.remoteInterface.contextMenu.saveImage({
+        imageUrl: IMAGE_URL,
+      });
+      await STOPS[stop](logic);
+      imageId.resolve("image-1");
+      await save;
+
+      expect(capturedErrors).toEqual([
+        {
+          type: "captureError",
+          error,
+          options: { context: "cs-save-image-failed", errorClass: "red" },
+        },
+      ]);
+    });
+
     it("reports a failed page save", async () => {
       const pageSave = deferred<never>();
       const pageSaveStarted = deferred<void>();
@@ -199,6 +233,49 @@ describe.each(Object.keys(STOPS) as Array<keyof typeof STOPS>)(
     });
   },
 );
+
+describe("ContentScriptGlobalUILogic credits after a page save", () => {
+  it.each([
+    { stopped: false, refreshes: 1 },
+    { stopped: true, refreshes: 0 },
+  ])(
+    "reads the credits again only while the page is open (stopped: $stopped)",
+    async ({ stopped, refreshes }) => {
+      const pageSave = deferred<ReturnType<typeof buildPageEntity>>();
+      const pageSaveStarted = deferred<void>();
+      const { logic, callsTo } = await setupContentScriptLogicTest({
+        url: PAGE_URL,
+        remote: {
+          auth: { setCurrentUserEntitlementsInMemory: async () => undefined },
+          pageInteractions: {
+            getPersonalPageStatus: unsavedStatus,
+            createPageFromData: () => {
+              pageSaveStarted.resolve();
+              return pageSave.promise;
+            },
+          },
+        },
+      });
+      const countRefreshes = () =>
+        callsTo("auth", "setCurrentUserEntitlementsInMemory").length;
+      const before = countRefreshes();
+
+      const save = logic.saveCurrentPageAndWait();
+      await pageSaveStarted.promise;
+      if (stopped) await logic.cleanup();
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      pageSave.resolve(buildPageEntity("saved-page-1", { url: PAGE_URL }));
+      await save;
+      if (stopped) expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(SAVE_ENTITLEMENTS_REFRESH_DELAY_MS);
+
+      expect(countRefreshes() - before).toBe(refreshes);
+    },
+  );
+});
 
 describe("ContentScriptGlobalUILogic in the mobile page helper", () => {
   it.each([
