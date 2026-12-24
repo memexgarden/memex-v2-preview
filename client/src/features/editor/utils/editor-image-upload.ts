@@ -70,9 +70,8 @@ function reportImageInsertFailure(
 
 function publicImageUrl(
   context: Pick<EditorContext, "deps">,
-  imageId: string,
+  { userId, imageId }: { userId: string | undefined; imageId: string },
 ): string | null {
-  const userId = context.deps.globalLogic.state.user?.id;
   return userId
     ? getPublicImageUrl(
         { userId, imageId },
@@ -227,6 +226,8 @@ function insertAndUploadImageEffect(
         return;
       }
 
+      // The account can change during the upload. The image keeps its owner.
+      const userId = context.deps.globalLogic.state.user?.id;
       const isUploaded = yield* uploadImageFile(context, imageId, params);
       if (!isCurrentLiveEditor(context, editor)) {
         return;
@@ -236,7 +237,7 @@ function insertAndUploadImageEffect(
         imageId,
         isUploaded
           ? {
-              imageUrl: publicImageUrl(context, imageId),
+              imageUrl: publicImageUrl(context, { userId, imageId }),
               referenceType: "image",
               renderType: "big",
             }
