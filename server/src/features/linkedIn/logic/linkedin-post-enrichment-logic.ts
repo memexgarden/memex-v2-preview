@@ -3,7 +3,6 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   LinkedInContentEntity,
   SocialPostMediaEntry,
-  VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
 import { mapLinkedInMediaAssetIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
@@ -30,14 +29,10 @@ import { getErrorMessage } from "../../core/utils/error-message";
 import { buildLinkedInProfileSaveEntity } from "../../core/utils/linkedin-author-profile";
 import {
   buildLinkedInContentOutput,
-  getLinkedInTranscriptSourceCandidates,
-  hasResolvedVideoTranscript,
-  isMissingAudioProviderError,
-  mapEmptyTranscriptSegments,
-  mapTranscriptSegments,
   stripStoragePath,
   toLinkedInMetadata,
 } from "../utils/linkedin-post-enrichment-metadata";
+import { enrichLinkedInVideoTranscripts } from "../utils/linkedin-video-transcripts";
 import type { EnrichLinkedInContentInput } from "../types";
 
 type LinkedInPostImageMediaEntry = Extract<
@@ -142,7 +137,6 @@ export class LinkedInPostEnrichmentLogic extends Logic<
     );
   }
 
-  /** Gives whether it uploaded the image. */
   private storeRemoteImage(
     { entityId, mediaIndex, request }: LinkedInMediaPosition,
     image: {
@@ -405,144 +399,6 @@ export class LinkedInPostEnrichmentLogic extends Logic<
     );
   }
 
-  /** The billed transcription of one video, or no patch without a result. */
-  private transcribeLinkedInVideo(params: {
-    request: EnrichmentRequest;
-    entityId: string;
-    entry: Extract<SocialPostMediaEntry, { type: "video" }>;
-    candidateUrls: string[];
-    mediaIndex: number;
-    mediaKey: string;
-    processingRequestId?: string;
-  }): Effect.Effect<Partial<VideoMediaEntry> | undefined, unknown> {
-    const { entry, mediaIndex, processingRequestId, request } = params;
-    return attempt(async () =>
-      request.transcribeMedia({
-        urls: params.candidateUrls,
-        mediaDurationMs:
-          typeof entry.duration === "number"
-            ? entry.duration * 1000
-            : undefined,
-        billing: request.userId
-          ? {
-              userId: request.userId,
-              action: "linkedin_initial_transcription",
-              details: {
-                contentEntityId: params.entityId,
-                mediaIndex,
-                videoUrl: entry.original_url,
-                videoThumbnailUrl: entry.thumbnail?.original_url,
-              },
-            }
-          : undefined,
-        ...(processingRequestId
-          ? {
-              transcriptionProgress: {
-                processingRequestId,
-                mediaKey: params.mediaKey,
-              },
-            }
-          : {}),
-        mapResult: mapTranscriptSegments,
-      }),
-    ).pipe(
-      Effect.map((result) => {
-        if (result?.status === "success") {
-          const transcript = result.mappedResult;
-          return transcript
-            ? { audio_url: result.usedUrl, transcript }
-            : undefined;
-        }
-        const emptyTranscription = result?.transcription;
-        if (!emptyTranscription) return undefined;
-        return {
-          ...(result.usedUrl ? { audio_url: result.usedUrl } : {}),
-          transcript: mapEmptyTranscriptSegments(emptyTranscription),
-          transcript_status: isMissingAudioProviderError(emptyTranscription)
-            ? "unavailable"
-            : "empty",
-        } satisfies Partial<VideoMediaEntry>;
-      }),
-    );
-  }
-
-  private enrichLinkedInVideoTranscripts(params: {
-    request: EnrichmentRequest;
-    entityId: string;
-    media: SocialPostMediaEntry[];
-    processingRequestId?: string;
-  }): Effect.Effect<{
-    media: SocialPostMediaEntry[];
-    updated: boolean;
-    issues: LinkedInPostMediaEnrichmentIssue[];
-  }> {
-    const { entityId, request } = params;
-    let updated = false;
-    const issues: LinkedInPostMediaEnrichmentIssue[] = [];
-
-    return Effect.forEach(
-      params.media,
-      (entry, mediaIndex): Effect.Effect<SocialPostMediaEntry> => {
-        if (
-          entry.type !== "video" ||
-          hasResolvedVideoTranscript(entry) ||
-          entry.transcript_status === "empty" ||
-          entry.transcript_status === "unavailable"
-        ) {
-          return Effect.succeed(entry);
-        }
-
-        const candidateUrls = getLinkedInTranscriptSourceCandidates(entry);
-        if (candidateUrls.length === 0) return Effect.succeed(entry);
-
-        return this.transcribeLinkedInVideo({
-          request,
-          entityId,
-          entry,
-          candidateUrls,
-          mediaIndex,
-          // Progress media keys follow the order of video entries in stored `media`.
-          mediaKey: String(
-            params.media
-              .slice(0, mediaIndex)
-              .filter((item) => item.type === "video").length,
-          ),
-          processingRequestId: params.processingRequestId,
-        }).pipe(
-          Effect.map((patch) => {
-            if (!patch) return entry;
-            updated = true;
-            return { ...entry, ...patch };
-          }),
-          // One video that fails does not lose the paid result of another.
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              reportAsyncEnrichmentIssue({
-                backendSentry: this.deps.services.backendSentry,
-                error,
-                contentType: "linkedin",
-                stage: "transcribe-linkedin-video",
-                entityId,
-                userId: request.userId,
-                extras: {
-                  mediaIndex,
-                  candidateUrlCount: candidateUrls.length,
-                  candidateUrls: candidateUrls.join("\n"),
-                },
-              });
-              issues.push({
-                stage: "transcribe-linkedin-video",
-                message: `LinkedIn video transcription failed for media ${mediaIndex}`,
-              });
-              return entry;
-            }),
-          ),
-        );
-      },
-      { concurrency: "unbounded" },
-    ).pipe(Effect.map((media) => ({ media, updated, issues })));
-  }
-
   enrichLinkedInContent(
     payload: EnrichLinkedInContentInput,
     request: EnrichmentRequest,
@@ -582,7 +438,8 @@ export class LinkedInPostEnrichmentLogic extends Logic<
       });
       const enriched = payload.skipMediaTranscription
         ? { media: images.media, updated: false, issues: [] }
-        : yield* this.enrichLinkedInVideoTranscripts({
+        : yield* enrichLinkedInVideoTranscripts({
+            backendSentry: this.deps.services.backendSentry,
             request,
             entityId: row.id,
             media: images.media,
