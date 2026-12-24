@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   MEMEX_PROTOCOL_VERSION,
   createMemexClientRequestHeaders,
@@ -19,10 +20,9 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
     extensionVersion: string;
     instanceId: string;
   }) {
-    return attempt(async (signal) => {
-      const response = await fetch(
-        resolveMemexApiUrl(publicOrigin, "compatibility"),
-        {
+    return Effect.gen(function* () {
+      const response = yield* attempt((signal) =>
+        fetch(resolveMemexApiUrl(publicOrigin, "compatibility"), {
           cache: "no-store",
           signal,
           headers: createMemexClientRequestHeaders({
@@ -32,12 +32,16 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
             protocolMax: MEMEX_PROTOCOL_VERSION,
             instanceId,
           }),
-        },
+        }),
       );
-      const raw = await response.json();
-      return response.status === 426
-        ? memexCompatibilityErrorEnvelopeSchema.parse(raw)
-        : memexCompatibilityResponseSchema.parse(raw);
+      const raw = yield* attempt((): Promise<unknown> => response.json());
+      return yield* Effect.try({
+        try: () =>
+          response.status === 426
+            ? memexCompatibilityErrorEnvelopeSchema.parse(raw)
+            : memexCompatibilityResponseSchema.parse(raw),
+        catch: (error) => error,
+      });
     });
   }
 
@@ -52,22 +56,25 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
     nonce: string;
     code: string;
   }) {
-    return attempt(async (signal) => {
-      const exchange = await fetch(
-        `${publicOrigin}/api/auth/extension-pairing/exchange`,
-        {
+    return Effect.gen(function* () {
+      const response = yield* attempt((signal) =>
+        fetch(`${publicOrigin}/api/auth/extension-pairing/exchange`, {
           method: "POST",
           signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ instanceId, nonce, code }),
-        },
+        }),
       );
-      if (!exchange.ok) {
-        throw new Error(`Pairing exchange failed with HTTP ${exchange.status}`);
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(`Pairing exchange failed with HTTP ${response.status}`),
+        );
       }
-      return memexExchangePairingCodeResponseSchema.parse(
-        await exchange.json(),
-      );
+      const raw = yield* attempt((): Promise<unknown> => response.json());
+      return yield* Effect.try({
+        try: () => memexExchangePairingCodeResponseSchema.parse(raw),
+        catch: (error) => error,
+      });
     });
   }
 }

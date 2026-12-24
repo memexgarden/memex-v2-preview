@@ -219,13 +219,13 @@ describe("extension pairing", () => {
       const exchange = holdExchange("earlier");
       const earlier = pair();
       await exchanges(1);
-      await runtime.beginPairing(TEAM_ID);
-      const newer = browser.stored(PAIRING_KEY);
+      nonce = await runtime.beginPairing(TEAM_ID);
       exchange.release();
 
       expect(await earlier).toEqual(refusal);
       expect(signedInAccount()).toBeUndefined();
-      expect(browser.stored(PAIRING_KEY)).toEqual(newer);
+      expect(await pair()).toEqual({ status: "success" });
+      expect(signedInAccount()).toBe("account");
     });
 
     it("keeps its session when the earlier exchange ends later", async () => {

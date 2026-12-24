@@ -105,7 +105,6 @@ export function createBackendProfileRuntime() {
         ...sender,
       } as chrome.runtime.MessageSender,
     );
-  /** Asks for a pairing and returns the nonce of its page. */
   const beginPairing = async (profileId: string): Promise<string> => {
     await command({ action: "begin-pairing", profileId });
     const page = new URL(browser.openedTabs.at(-1)!);

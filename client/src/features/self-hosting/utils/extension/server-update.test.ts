@@ -12,9 +12,6 @@ import {
 } from "./test-backend-profile-runtime";
 import { EXTENSION_VERSION, instanceDiscovery } from "./test-extension-browser";
 
-const UPDATE_KEY = "memex-self-hosting:server-update:v1";
-const COMPLETED_KEY = "memex-self-hosting:server-update-completed:v1";
-const STORE_KEY = "memex-self-hosting:backend-profiles:v1";
 const POLL_MS = 5_000;
 const CHECK_LIMIT_MS = 10_000;
 
@@ -59,6 +56,10 @@ afterEach(disposeBackendProfileRuntime);
 const requestUpdate = () =>
   runtime.command({ action: "request-server-update" });
 
+/** What the servers page shows about the update. */
+const updateStatus = () => runtime.command({ action: "server-update-status" });
+const listServers = () => runtime.command({ action: "list" });
+
 describe("server update", () => {
   it("follows the request until the server runs the new version", async () => {
     expect(await requestUpdate()).toEqual({
@@ -73,7 +74,9 @@ describe("server update", () => {
       },
     });
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect(browser.stored(UPDATE_KEY)).toMatchObject({ status: "running" });
+    expect(await updateStatus()).toMatchObject({
+      serverUpdate: { update: { status: "running" }, completed: null },
+    });
 
     runtime.adminUpdate.serverVersion.mockResolvedValue("2.2.0");
     browser.instances.set(
@@ -81,27 +84,26 @@ describe("server update", () => {
       instanceDiscovery(TEAM_ORIGIN, TEAM_ID, { serverVersion: "2.2.0" }),
     );
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    await vi.waitFor(() =>
-      expect(browser.stored(COMPLETED_KEY)).toMatchObject({
-        profileId: TEAM_ID,
-        version: "2.2.0",
+    await vi.waitFor(async () =>
+      expect(await updateStatus()).toMatchObject({
+        serverUpdate: {
+          update: null,
+          completed: { profileId: TEAM_ID, version: "2.2.0" },
+        },
       }),
     );
-    expect(browser.stored(UPDATE_KEY)).toBeUndefined();
-    expect(browser.stored(STORE_KEY)).toMatchObject({
-      profiles: [
-        {},
-        { discovery: { serverVersion: "2.1.0" } },
-        { discovery: { serverVersion: "2.2.0" } },
-      ],
+    expect(await updateStatus()).toMatchObject({
+      serverUpdate: { update: null, completed: null },
     });
-
-    const first = await runtime.command({ action: "server-update-status" });
-    expect(first).toMatchObject({
-      serverUpdate: { completed: { version: "2.2.0" } },
+    expect(await listServers()).toMatchObject({
+      store: {
+        profiles: [
+          {},
+          { discovery: { serverVersion: "2.1.0" } },
+          { discovery: { serverVersion: "2.2.0" } },
+        ],
+      },
     });
-    const second = await runtime.command({ action: "server-update-status" });
-    expect(second).toMatchObject({ serverUpdate: { completed: null } });
   });
 
   it("shows and reports an update that the server could not finish", async () => {
@@ -117,9 +119,13 @@ describe("server update", () => {
     });
     await vi.advanceTimersByTimeAsync(POLL_MS);
 
-    expect(browser.stored(UPDATE_KEY)).toMatchObject({
-      status: "failed",
-      error: "The server update failed: Disk full",
+    expect(await updateStatus()).toMatchObject({
+      serverUpdate: {
+        update: {
+          status: "failed",
+          error: "The server update failed: Disk full",
+        },
+      },
     });
     expect(runtime.logError).toHaveBeenCalledExactlyOnceWith(
       "Memex server update failed",
@@ -170,9 +176,13 @@ describe("server update", () => {
       ]),
     ).toEqual({ ok: true, reloadRequired: true });
     release();
-    await vi.waitFor(() => expect(browser.stored(COMPLETED_KEY)).toBeDefined());
-    expect(browser.stored(STORE_KEY)).toMatchObject({
-      profiles: [{}, { id: TEAM_ID }],
+    await vi.waitFor(async () =>
+      expect(await updateStatus()).toMatchObject({
+        serverUpdate: { completed: { version: "2.2.0" } },
+      }),
+    );
+    expect(await listServers()).toMatchObject({
+      store: { profiles: [{}, { id: TEAM_ID }] },
     });
   });
 });
