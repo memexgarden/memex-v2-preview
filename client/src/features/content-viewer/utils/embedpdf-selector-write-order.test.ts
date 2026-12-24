@@ -50,9 +50,10 @@ function stubFailedImageDecode(): void {
 }
 
 /**
- * The real app with its background and database. Only the cloud functions that
- * save and delete an item are doubles. Each call waits for the test, and then
- * changes the database as the server does.
+ * The real app with its background and database. Only cloud functions are
+ * doubles. Each save and delete of an item waits for the test, and then
+ * changes the database as the server does. The upload of an image succeeds at
+ * once.
  */
 async function setup(options?: {
   isNew?: boolean;
