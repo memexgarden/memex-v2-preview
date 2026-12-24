@@ -115,7 +115,11 @@ export function extensionChrome(
         };
       } catch (error) {
         await stopPid(pid);
-        throw error;
+        const lines = (await readFile(logFile, "utf8")).trim().split("\n");
+        throw new Error(
+          `Chrome did not start with the extension. The end of its log:\n${lines.slice(-10).join("\n")}`,
+          { cause: error },
+        );
       }
     },
     async release(lease) {

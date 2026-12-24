@@ -97,6 +97,11 @@ jobs:
         if: ${{ matrix.group != 'backend' }}
         run: pnpm run test:e2e:install
 
+      # Ubuntu blocks the sandbox of a Chrome that no package installed.
+      - name: Let Chrome start with its sandbox
+        if: ${{ matrix.group == 'extension' }}
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # Only reviewed code gets the keys. On another branch the group runs
       # without them, and the scenarios that need a key fail.
       - name: Run the group
