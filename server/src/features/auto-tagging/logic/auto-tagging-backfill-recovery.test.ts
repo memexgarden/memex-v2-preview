@@ -120,7 +120,6 @@ async function queuePage(sharedPageId?: string) {
     ruleId,
     requests,
     createWork,
-    /** Stops a worker while it waits for the answer of the AI. */
     async stopDuringAiCall(recovery: boolean) {
       const silent = new SilentProviderRuntimeService(() =>
         stopPoint.reach("AI call"),
