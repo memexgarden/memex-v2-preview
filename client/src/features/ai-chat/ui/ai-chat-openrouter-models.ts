@@ -316,26 +316,37 @@ type ModelRefreshContext = Pick<
  * entry's provider accounts (all of them for favourites). OpenRouter
  * reloads the daily catalog. The current lists stay shown meanwhile.
  */
-export async function refreshSelectedModelMetadata(
+export function refreshSelectedModelMetadata(
   ctx: ModelRefreshContext,
   railId: string = AI_CHAT_MODEL_PICKER_FAVORITES_ID,
 ): Promise<void> {
-  if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
-    await loadAvailableModels(ctx);
-    return;
-  }
-  const refreshesAll = railId === AI_CHAT_MODEL_PICKER_FAVORITES_ID;
-  if (refreshesAll || railId === "openrouter") {
-    void loadAvailableModels(ctx);
-    if (!refreshesAll) return;
-  }
-  if (ctx.getState().providerRuntimeModelsLoadState === "running") return;
-  await Effect.runPromise(
-    refreshProviderModels(
+  return Effect.runPromise(refreshModelLists(ctx, railId));
+}
+
+function refreshModelLists(
+  ctx: ModelRefreshContext,
+  railId: string,
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
+      return readAvailableModels(
+        ctx,
+        ctx.fields.availableModelsRequest.start(),
+      );
+    }
+    const refreshesAll = railId === AI_CHAT_MODEL_PICKER_FAVORITES_ID;
+    if (refreshesAll || railId === "openrouter") {
+      void loadAvailableModels(ctx);
+      if (!refreshesAll) return Effect.void;
+    }
+    if (ctx.getState().providerRuntimeModelsLoadState === "running") {
+      return Effect.void;
+    }
+    return refreshProviderModels(
       ctx,
       refreshesAll ? true : (railId as AiRuntimeProvider),
-    ),
-  );
+    );
+  });
 }
 
 function refreshProviderModels(
