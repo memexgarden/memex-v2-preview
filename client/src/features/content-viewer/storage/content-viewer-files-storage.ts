@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 import type {
@@ -49,21 +48,19 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
     }
   }
 
-  getFile(cacheKeys: string[]): Promise<CachedContentViewerFile | null> {
-    return runBoundaryEffect(
-      Effect.gen({ self: this }, function* () {
-        for (const cacheKey of cacheKeys) {
-          const file = yield* this.touchFile(cacheKey);
-          if (file) return file;
-        }
-        return null;
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            this.logFailure("read", error);
-            return null;
-          }),
-        ),
+  getFile(cacheKeys: string[]): Effect.Effect<CachedContentViewerFile | null> {
+    return Effect.gen({ self: this }, function* () {
+      for (const cacheKey of cacheKeys) {
+        const file = yield* this.touchFile(cacheKey);
+        if (file) return file;
+      }
+      return null;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.logFailure("read", error);
+          return null;
+        }),
       ),
     );
   }
@@ -103,14 +100,19 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
     });
   }
 
-  async saveFile(file: CachedContentViewerFile): Promise<void> {
-    try {
-      await this.db.put(STORE_NAME, {
-        ...file,
-        bytes: normalizeCachedBytes(file.bytes),
-      });
-    } catch (error) {
-      this.logFailure("save", error);
-    }
+  saveFile(file: CachedContentViewerFile): Effect.Effect<void> {
+    return Effect.tryPromise({
+      try: () =>
+        this.db.put(STORE_NAME, {
+          ...file,
+          bytes: normalizeCachedBytes(file.bytes),
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => this.logFailure("save", error)),
+      ),
+    );
   }
 }

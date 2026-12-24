@@ -1,7 +1,7 @@
+import { Effect } from "effect";
 import { build } from "esbuild";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
-import type { ContentViewerFilesStorage } from "./content-viewer-files-storage";
 import type {
   CachedContentViewerFile,
   ContentViewerFilesStorageInterface,
@@ -14,7 +14,13 @@ let script: string;
 beforeAll(async () => {
   const bundle = await build({
     stdin: {
-      contents: `export * from "./content-viewer-files-storage";`,
+      contents: `
+        import { Effect } from "effect";
+        import { ContentViewerFilesStorage } from "./content-viewer-files-storage";
+        const storage = new ContentViewerFilesStorage({ logger: console });
+        export const getFile = (keys) => Effect.runPromise(storage.getFile(keys));
+        export const saveFile = (file) => Effect.runPromise(storage.saveFile(file));
+      `,
       resolveDir: import.meta.dirname,
     },
     bundle: true,
@@ -55,16 +61,21 @@ export async function openTestContentViewerFilesStorage() {
   );
   await page.goto("https://viewer.test/");
   await page.addScriptTag({ content: script });
-  const store = await page.evaluateHandle<ContentViewerFilesStorage>(
-    "new viewerFiles.ContentViewerFilesStorage({ logger: console })",
-  );
+  const store = await page.evaluateHandle<{
+    getFile(keys: string[]): Promise<CachedContentViewerFile | null>;
+    saveFile(file: CachedContentViewerFile): Promise<void>;
+  }>("viewerFiles");
   let reads = 0;
   const storage: ContentViewerFilesStorageInterface = {
-    getFile: (cacheKeys) => {
-      reads += 1;
-      return store.evaluate((db, keys) => db.getFile(keys), cacheKeys);
-    },
-    saveFile: (file) => store.evaluate((db, input) => db.saveFile(input), file),
+    getFile: (cacheKeys) =>
+      Effect.promise(() => {
+        reads += 1;
+        return store.evaluate((db, keys) => db.getFile(keys), cacheKeys);
+      }),
+    saveFile: (file) =>
+      Effect.promise(() =>
+        store.evaluate((db, input) => db.saveFile(input), file),
+      ),
   };
   // The first read makes the database, so that the rows can be read.
   await store.evaluate((db) => db.getFile(["none"]));

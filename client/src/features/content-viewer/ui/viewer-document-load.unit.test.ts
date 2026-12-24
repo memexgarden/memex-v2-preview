@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
@@ -254,7 +255,9 @@ describe("loading the document of the viewer", () => {
           ? vi
               .spyOn(page.files.storage, "getFile")
               .mockImplementation((keys) =>
-                held.promise.then(() => getFile(keys)),
+                Effect.promise(() => held.promise).pipe(
+                  Effect.andThen(getFile(keys)),
+                ),
               )
           : vi
               .spyOn(file, "arrayBuffer")

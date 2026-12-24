@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type CachedContentViewerFile = {
   cacheKey: string;
   sourceUrl: string;
@@ -10,6 +12,6 @@ export type CachedContentViewerFile = {
 };
 
 export interface ContentViewerFilesStorageInterface {
-  getFile(cacheKeys: string[]): Promise<CachedContentViewerFile | null>;
-  saveFile(file: CachedContentViewerFile): Promise<void>;
+  getFile(cacheKeys: string[]): Effect.Effect<CachedContentViewerFile | null>;
+  saveFile(file: CachedContentViewerFile): Effect.Effect<void>;
 }

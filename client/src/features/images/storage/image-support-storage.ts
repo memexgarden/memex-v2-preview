@@ -1,6 +1,7 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { getUploadLimitError } from "@app/common/features/core/utils/instance/upload-limit-error";
 import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 
 export interface CachedImage {
@@ -63,24 +64,29 @@ export class ImageSupportStorage {
     });
   }
 
-  async cacheImage(image: CachedImage): Promise<void> {
-    try {
-      await this.db.put(this.storeName, image);
-    } catch (e) {
-      if (!this.db.isUnavailableError(e)) {
-        this.deps.logger.error("Failed to cache image", { error: e });
-      }
-    }
+  cacheImage(image: CachedImage): Effect.Effect<void> {
+    return cacheRead(() => this.db.put(this.storeName, image)).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!this.db.isUnavailableError(error)) {
+            this.deps.logger.error("Failed to cache image", { error });
+          }
+        }),
+      ),
+    );
   }
 
-  async deleteImage(url: string): Promise<void> {
-    try {
-      await this.db.delete(this.storeName, url);
-    } catch (e) {
-      if (!this.db.isUnavailableError(e)) {
-        this.deps.logger.error("Error deleting image", { error: e });
-      }
-    }
+  deleteImage(url: string): Effect.Effect<void> {
+    return cacheRead(() => this.db.delete(this.storeName, url)).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!this.db.isUnavailableError(error)) {
+            this.deps.logger.error("Error deleting image", { error });
+          }
+        }),
+      ),
+    );
   }
 
   getOldestImages(limit: number): Effect.Effect<CachedImage[]> {
