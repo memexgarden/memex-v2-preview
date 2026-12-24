@@ -1,5 +1,7 @@
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { Effect } from "effect";
 import { marked } from "marked";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { SkillDetail, SkillMetadata } from "../types";
@@ -22,6 +24,10 @@ type SkillDetailPageLogicProps = {
 };
 
 type SkillDetailPageLogicDeps = {
+  /** The library is a separate download, which can fail. */
+  loadSkillLibrary(): Promise<
+    Pick<typeof import("../utils/library"), "loadSkillDetail">
+  >;
   errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
   initialInputs: SkillDetailPageLogicProps;
 };
@@ -86,36 +92,48 @@ export class SkillDetailPageLogic extends Logic<
       loadError: null,
       copyState: "idle",
     });
-    try {
-      const { loadSkillDetail } = await import("../utils/library");
-      if (signal.aborted) return;
+    const outcome = await runTask({
+      name: "load",
+      deps: this.deps,
+      signal,
+      task: () =>
+        Effect.gen({ self: this }, function* () {
+          const { loadSkillDetail } = yield* Effect.tryPromise({
+            try: () => this.deps.loadSkillLibrary(),
+            catch: (error) => error,
+          });
+          const detail = yield* Effect.tryPromise({
+            try: () => loadSkillDetail(skillId),
+            catch: (error) => error,
+          });
+          if (signal.aborted) return;
+          this.showDetail(detail);
+        }),
+    });
+    if (signal.aborted) return;
+    if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+    this.deps.errorHandling.captureError(outcome.error, {
+      context: "Load public skill detail",
+      errorClass: "red",
+    });
+    this.setState({
+      detail: null,
+      loadState: "error",
+      loadError: "load-failed",
+      copyState: "idle",
+    });
+  }
 
-      const detail = await loadSkillDetail(skillId);
-      if (signal.aborted) return;
-
-      this.setState({
-        detail,
-        loadState: detail == null ? "error" : "success",
-        loadError: detail == null ? "not-found" : null,
-        copyState: "idle",
-        activeTab: "how-to-use",
-        howToUseHtml:
-          detail == null ? "" : this.renderHowToUseHtml(detail.metadata),
-      });
-    } catch (error) {
-      this.deps.errorHandling.captureError(error, {
-        context: "Load public skill detail",
-        errorClass: "red",
-      });
-      if (signal.aborted) return;
-
-      this.setState({
-        detail: null,
-        loadState: "error",
-        loadError: "load-failed",
-        copyState: "idle",
-      });
-    }
+  private showDetail(detail: SkillDetail | null): void {
+    this.setState({
+      detail,
+      loadState: detail == null ? "error" : "success",
+      loadError: detail == null ? "not-found" : null,
+      copyState: "idle",
+      activeTab: "how-to-use",
+      howToUseHtml:
+        detail == null ? "" : this.renderHowToUseHtml(detail.metadata),
+    });
   }
 
   protected async onCleanup(): Promise<void> {

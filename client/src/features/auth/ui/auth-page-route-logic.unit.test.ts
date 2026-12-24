@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   authUser,
@@ -6,22 +8,42 @@ import {
   userDoc,
 } from "../utils/test-auth-background";
 import { AuthPageRouteLogic } from "./auth-page-route-logic";
+import { deferred } from "./test-auth-form-logic";
 
 async function createLogic({
   demoUserId = "a" as string | null,
+  sessionUserId = "a",
+  holdDemoSignOut = false,
   ...inputs
-}: Record<string, unknown> & { demoUserId?: string | null } = {}) {
+}: Record<string, unknown> & {
+  demoUserId?: string | null;
+  sessionUserId?: string;
+  holdDemoSignOut?: boolean;
+} = {}) {
   const background = createAuthBackground({
-    signedInAs: authUser("a"),
-    users: [userDoc("a")],
+    signedInAs: authUser(sessionUserId),
+    users: [userDoc(sessionUserId)],
   });
   await background.logic.initialize();
+  const demoSignOut = holdDemoSignOut
+    ? background.hold("auth.signOut")
+    : undefined;
   const demoRecord = { userId: demoUserId };
+  const captureError = vi.fn();
+  const linkAnswer = deferred<{ accessToken: string }>();
   const route: string[] = [];
   const signedIn: string[] = [];
   const logic = new AuthPageRouteLogic({
-    bgModules: { errorHandling: { events: { emitDetached: vi.fn() } } },
-    services: { signInLink: { exchange: vi.fn() } },
+    bgModules: { errorHandling: { events: { emitDetached: captureError } } },
+    services: {
+      signInLink: {
+        exchange: () =>
+          Effect.tryPromise({
+            try: () => linkAnswer.promise,
+            catch: (error) => error,
+          }),
+      },
+    },
     handoffs: {
       buildObsidianCallbackUrl: (params: Record<string, string>) =>
         `obsidian://callback?${new URLSearchParams(params)}`,
@@ -57,7 +79,17 @@ async function createLogic({
   } as never);
   await logic.initialize();
   const onboarding = () => background.users.get("a")?.onboardingPath;
-  return { logic, background, demoRecord, route, signedIn, onboarding };
+  return {
+    logic,
+    background,
+    demoRecord,
+    route,
+    signedIn,
+    onboarding,
+    captureError,
+    linkAnswer,
+    demoSignOut,
+  };
 }
 
 describe("AuthPageRouteLogic", () => {
@@ -153,5 +185,104 @@ describe("AuthPageRouteLogic", () => {
     expect(onboarding()).toMatchObject({ status: "in_progress" });
     expect(demoRecord.userId).toBeNull();
     expect(route).toEqual([]);
+  });
+
+  it("converts the demo user of a sign-in that ends after the page closed", async () => {
+    const { logic, demoRecord, route, signedIn, onboarding } =
+      await createLogic({ isLandingDemoSignupConversion: true });
+    await logic.cleanup();
+    await logic.handleAuthSuccess();
+
+    expect(onboarding()).toMatchObject({ status: "in_progress" });
+    expect(demoRecord.userId).toBeNull();
+    expect([...route, ...signedIn]).toEqual([]);
+  });
+
+  it("reports a failed conversion once after the page closed", async () => {
+    const { logic, background, demoRecord, route, captureError } =
+      await createLogic({ isLandingDemoSignupConversion: true });
+    const release = background.hold("user.update");
+    const error = new Error("offline");
+    const done = logic.handleAuthSuccess();
+    await vi.waitFor(() =>
+      expect(background.trace).toContain("user.update a onboardingPath"),
+    );
+    background.failures.set("user.update", error);
+    await logic.cleanup();
+    release();
+    await done;
+
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "captureError", error }),
+    );
+    expect(demoRecord.userId).toBe("a");
+    expect(route).toEqual([]);
+  });
+
+  it("reports a navigation that throws and leaves the form usable", async () => {
+    const error = new Error("blocked");
+    const { logic, captureError } = await createLogic({
+      navigate: () => {
+        throw error;
+      },
+    });
+    await logic.handleAuthSuccess();
+
+    expect(logic.state).toMatchObject({
+      completeAuthError: "blocked",
+      isNavigatingAfterAuth: false,
+    });
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "captureError", error }),
+    );
+    await logic.cleanup();
+  });
+
+  it.each([{ fails: false }, { fails: true }])(
+    "finishes a sign-in link after the page closed, link fails: $fails",
+    async ({ fails }) => {
+      window.history.replaceState(
+        null,
+        "",
+        "/auth?mode=sign-in-link#token=link-1",
+      );
+      const { logic, linkAnswer, background, route, captureError } =
+        await createLogic();
+      expect(window.location.hash).toBe("");
+      await logic.cleanup();
+      if (fails) linkAnswer.reject(new Error("offline"));
+      else linkAnswer.resolve({ accessToken: "link-access" });
+
+      const signIns = () =>
+        background.trace.filter((entry) => entry.includes("link-access"));
+      await vi.waitFor(() =>
+        expect([signIns().length, captureError.mock.calls.length]).toEqual(
+          fails ? [0, 1] : [1, 0],
+        ),
+      );
+      expect(route).toEqual([]);
+    },
+  );
+
+  it("signs a persisted demo user out", async () => {
+    const { logic, background, captureError } = await createLogic({
+      sessionUserId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+    });
+    await vi.waitFor(() => expect(background.server.authUser).toBeNull());
+    expect(captureError).not.toHaveBeenCalled();
+    await logic.cleanup();
+  });
+
+  it("reports a demo sign-out that fails after the page closed", async () => {
+    const { logic, background, captureError, demoSignOut } = await createLogic({
+      sessionUserId: LOCAL_LANDING_DEMO_OWNER_USER_ID,
+      holdDemoSignOut: true,
+    });
+    await vi.waitFor(() => expect(background.trace).toContain("auth.signOut"));
+    background.failures.set("auth.signOut", new Error("offline"));
+    await logic.cleanup();
+    demoSignOut?.();
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledOnce());
+    expect(background.server.authUser).not.toBeNull();
   });
 });

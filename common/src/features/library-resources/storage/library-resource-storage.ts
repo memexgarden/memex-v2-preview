@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { readDatabase } from "../../core/storage/storage-read";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   LibraryResourceSnapshot,
   ListLibraryResourcesInput,
@@ -55,29 +58,41 @@ function toStorageError(error: unknown, fallbackMessage: string): Error {
 export class LibraryResourceStorage {
   constructor(private readonly deps: CommonStorageModuleDeps) {}
 
-  async listResources(
+  listResources(
     currentUserId: string | null,
     input: ListLibraryResourcesInput = {},
+    options?: { signal?: AbortSignal },
   ): Promise<LibraryResourceSnapshot> {
-    const scope = input.scope ?? { type: "currentUser" as const };
-    if (scope.type === "currentUser") {
-      assertCurrentUserScopeAuthenticated(currentUserId);
-    }
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const scope = input.scope ?? { type: "currentUser" as const };
+        if (scope.type === "currentUser") {
+          assertCurrentUserScopeAuthenticated(currentUserId);
+        }
 
-    const { data, error } = await this.deps.storage.rpc(
-      "list_library_resources",
-      {
-        p_scope: libraryResourcesScopeToJson(input.scope),
-      },
+        const data = yield* readDatabase(() =>
+          this.deps.storage.rpc("list_library_resources", {
+            p_scope: libraryResourcesScopeToJson(input.scope),
+          }),
+        ).pipe(
+          Effect.catchDefect((error) =>
+            Effect.die(
+              toStorageError(error, "Failed to load library resources"),
+            ),
+          ),
+        );
+        return mapLibraryResourceSnapshot(
+          data as ListLibraryResourcesRpcReturn,
+          {
+            userId:
+              scope.type === "user"
+                ? scope.userId
+                : (currentUserId ?? undefined),
+          },
+        );
+      }),
+      options,
     );
-
-    if (error) {
-      throw toStorageError(error, "Failed to load library resources");
-    }
-    return mapLibraryResourceSnapshot(data as ListLibraryResourcesRpcReturn, {
-      userId:
-        scope.type === "user" ? scope.userId : (currentUserId ?? undefined),
-    });
   }
 
   async setViewPublic(input: SetViewPublicInput): Promise<SetViewPublicOutput> {

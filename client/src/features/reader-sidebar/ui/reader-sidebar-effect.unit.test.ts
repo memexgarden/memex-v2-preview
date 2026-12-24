@@ -234,6 +234,40 @@ describe("ReaderSidebarLogic Effect reads and Rule W writes", () => {
     expect(sidebar.capturedErrors).toEqual([]);
   });
 
+  it.each(["time read", "seek"])(
+    "shows and captures an error that the player throws during a %s",
+    async (action) => {
+      const error = new Error("The player is gone");
+      const throwError = () => {
+        throw error;
+      };
+      const sidebar = await openReader();
+      sidebar.callFunction.mockResolvedValue(youtubeResult(YOUTUBE_TRANSCRIPT));
+      sidebar.video.findFirstVideoPlayer.mockResolvedValue({
+        getCurrentTime: action === "time read" ? throwError : () => 0,
+        setCurrentTime: throwError,
+      } as never);
+
+      await sidebar.logic.initialize();
+      if (action === "seek") {
+        sidebar.logic.handleSegmentClick(sidebar.logic.state.transcript![1]);
+      }
+
+      await waitUntil(() => sidebar.capturedErrors.length > 0);
+      expect(sidebar.capturedErrors).toEqual([
+        expect.objectContaining({
+          type: "captureError",
+          error,
+          options: {
+            context: "reader-sidebar:video-player",
+            errorClass: "yellow",
+          },
+        }),
+      ]);
+      await sidebar.logic.cleanup();
+    },
+  );
+
   it.each(["close", "switch"])(
     "discards a pending seek on %s",
     async (action) => {
