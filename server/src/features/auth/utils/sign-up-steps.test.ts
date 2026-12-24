@@ -97,7 +97,7 @@ async function signUp(account: TestUser, imageServer: typeof fetch) {
       email: account.email,
       userId: account.id,
       now: Date.now(),
-      grantV1Subscriber: async () => undefined,
+      grantV1Subscriber: async () => ({ status: "not_eligible" }),
     }),
   );
   const { rows } = await backend.db.query(
