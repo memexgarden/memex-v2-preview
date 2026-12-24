@@ -2,9 +2,14 @@ import { type Browser, describe, type WebRoute } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { instanceAdminEmail, signIn, test } from "../../fixtures.ts";
 import { ExtensionPairingPageObject } from "../../page-objects/extension-pairing-page-object.ts";
-import { InstanceAdminPageObject } from "../../page-objects/instance-admin-page-object.ts";
+import {
+  type AdminSectionName,
+  InstanceAdminPageObject,
+} from "../../page-objects/instance-admin-page-object.ts";
 
 const UPDATE_CHECK = "**/api/admin/updates/check";
+const FEATURES = "**/api/admin/features";
+const BACKUPS = "**/api/admin/backups";
 const ADMIN_STATUS = "**/api/admin/status";
 
 interface UpdateState {
@@ -119,6 +124,130 @@ async function holdUpdateChecks(browser: Browser) {
     answered++;
   });
   return { sent: () => sent, answered: () => answered, answer };
+}
+
+interface AdminAction {
+  title: string;
+  section: AdminSectionName;
+  button: string;
+  request: string;
+  method: string;
+  prepare?: (adminPage: InstanceAdminPageObject) => Promise<void>;
+}
+
+const ADMIN_ACTIONS: AdminAction[] = [
+  {
+    title: "saving the OpenRouter key",
+    section: "AI search",
+    button: "Save",
+    request: FEATURES,
+    method: "PUT",
+    prepare: (adminPage) => adminPage.openRouterKeyField.fill("sk-or-unknown"),
+  },
+  {
+    title: "a restart",
+    section: "AI search",
+    button: "Restart Memex",
+    request: "**/api/admin/restart",
+    method: "POST",
+  },
+  {
+    title: "a backup",
+    section: "Backups",
+    button: "Create backup",
+    request: BACKUPS,
+    method: "POST",
+  },
+];
+
+describe("instance administration of an installation", () => {
+  for (const action of ADMIN_ACTIONS) {
+    test(`starts again cleanly after ${action.title} failed while the page was closed`, async ({
+      app,
+      browser,
+      screen,
+      accounts,
+    }) => {
+      const admin = await accounts.create({ email: instanceAdminEmail() });
+      await signIn(app, browser, admin);
+      await showAsInstallation(browser);
+      let sent = 0;
+      let failed = 0;
+      let release: () => void = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await browser.route(action.request, async (route) => {
+        if (route.request.method !== action.method) return route.fallback();
+        sent++;
+        await released;
+        await route.abort();
+        failed++;
+      });
+      const adminPage = new InstanceAdminPageObject(app, screen);
+      const button = adminPage.button(action.section, action.button);
+      await adminPage.goto();
+      await action.prepare?.(adminPage);
+
+      await button.click();
+      await expect.poll(() => sent).toBe(1);
+      await adminPage.leave();
+      await expect(adminPage.destination).toBeVisible();
+      release();
+      await expect.poll(() => failed).toBe(1);
+
+      // The new page does not show the failure of the closed one.
+      await adminPage.open();
+      await expect(button).toBeVisible();
+      await expect(adminPage.failure(action.section)).toHaveCount(0);
+      // The same action on the open page shows its failure.
+      await action.prepare?.(adminPage);
+      await button.click();
+      await expect.poll(() => sent).toBe(2);
+      await expect(adminPage.failure(action.section)).toBeVisible();
+    });
+  }
+});
+
+type JsonObject = Record<string, string | number | boolean>;
+
+/**
+ * An isolated namespace belongs to its deployment, so its admin cannot change
+ * features or backups. The reads say here that the admin can, as in an
+ * installation; each write still goes to the real server or fails.
+ */
+async function showAsInstallation(browser: Browser): Promise<void> {
+  await browser.route(FEATURES, async (route) => {
+    if (route.request.method !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const features = await response.json<JsonObject>();
+    await route.fulfill({
+      json: {
+        ...features,
+        editable: true,
+        openRouter: { configured: false, restartRequired: true },
+      },
+    });
+  });
+  await browser.route(BACKUPS, async (route) => {
+    if (route.request.method !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const { settings, backups } = await response.json<{
+      settings: JsonObject;
+      backups: string[];
+    }>();
+    await route.fulfill({
+      json: {
+        settings: {
+          ...settings,
+          editable: true,
+          mode: "folder",
+          folder: "/backups",
+        },
+        backups,
+      },
+    });
+  });
 }
 
 describe("extension pairing link", () => {
