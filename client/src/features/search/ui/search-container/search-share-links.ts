@@ -11,6 +11,8 @@ import { buildInvitePath } from "@/features/sharing/types";
 import { getEffectiveContentTypes } from "./filter-scope-expression";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { buildTwitterClaimOAuthRedirectUrl } from "./preview-promos";
+import { runSearch } from "./run-search";
+import { searchWrite } from "./search-write";
 
 /** What the share links read and change in the SearchLogic. */
 export type SearchShareLinksContext = Pick<
@@ -244,56 +246,74 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     );
   };
 
-  const deleteExistingSharedSearchLink = async (
+  /** Asks for a confirmation. A confirmed revoke finishes after a close. */
+  const revokeSharedSearchLink = (
     link: SharedSearchLinkListItem,
-  ) => {
-    if (
-      !(await ctx.plugins.confirmation.request(
-        "Do you really want to revoke this shared public link?",
-      ))
-    ) {
-      return;
-    }
-
-    ctx.setState({
-      deletingSharedResourceId: link.sharedResourceId,
-      sharedLinksLoadError: null,
-    });
-
-    try {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the revoke that the user confirmed must finish also when the page has closed.
-      await ctx.deps.bgModules.search.deleteSharedSearchLink({
-        sharedResourceId: link.sharedResourceId,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const signal = ctx.getSignal();
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const isSameAccount = () => globalLogic.state.user?.id === userId;
+      const revoke = Effect.tryPromise({
+        try: () =>
+          ctx.deps.bgModules.search.deleteSharedSearchLink({
+            sharedResourceId: link.sharedResourceId,
+          }),
+        catch: (error) => error,
       });
-
-      const nextSharedLinks = ctx
-        .getState()
-        .sharedLinks.filter(
-          (currentLink) =>
-            currentLink.sharedResourceId !== link.sharedResourceId,
-        );
-      const nextShareUrl =
-        ctx.getState().shareUrl === buildPublicSharedSearchUrl(link.publicToken)
-          ? undefined
-          : ctx.getState().shareUrl;
+      const isConfirmed = yield* Effect.tryPromise({
+        try: () =>
+          ctx.plugins.confirmation.request(
+            "Do you really want to revoke this shared public link?",
+          ),
+        catch: (error) => error,
+      });
+      if (!isConfirmed || !isSameAccount()) {
+        return;
+      }
 
       ctx.setState({
-        sharedLinks: nextSharedLinks,
-        shareUrl: nextShareUrl,
+        deletingSharedResourceId: link.sharedResourceId,
+        sharedLinksLoadError: null,
       });
-    } catch (error) {
-      ctx.setState({
-        sharedLinksLoadError:
-          error instanceof Error
-            ? error.message
-            : "Failed to revoke shared link",
+      const isShownInline = () =>
+        !signal.aborted && isSameAccount() && ctx.getState().isShareModalOpen;
+      const revoked = yield* searchWrite({
+        deps: ctx.deps,
+        context: "search:revoke-shared-link-failed",
+        message:
+          "Could not revoke the shared link. The link may still be public.",
+        isShownInline,
+        write: revoke,
       });
-    } finally {
-      ctx.setState({
-        deletingSharedResourceId: null,
-      });
-    }
-  };
+      if (Result.isSuccess(revoked) && isSameAccount()) {
+        const { sharedLinks, shareUrl } = ctx.getState();
+        ctx.setState({
+          sharedLinks: sharedLinks.filter(
+            (currentLink) =>
+              currentLink.sharedResourceId !== link.sharedResourceId,
+          ),
+          shareUrl:
+            shareUrl === buildPublicSharedSearchUrl(link.publicToken)
+              ? undefined
+              : shareUrl,
+        });
+      } else if (Result.isFailure(revoked) && isShownInline()) {
+        ctx.setState({
+          sharedLinksLoadError:
+            revoked.failure instanceof Error
+              ? revoked.failure.message
+              : "Failed to revoke shared link",
+        });
+      }
+      ctx.setState({ deletingSharedResourceId: null });
+    }).pipe(Effect.uninterruptible);
+
+  const deleteExistingSharedSearchLink = (
+    link: SharedSearchLinkListItem,
+  ): Promise<void> =>
+    runSearch(revokeSharedSearchLink(link), ctx.getSignal(), undefined);
 
   const updateExistingSharedSearchLink = async (params: {
     link: SharedSearchLinkListItem;

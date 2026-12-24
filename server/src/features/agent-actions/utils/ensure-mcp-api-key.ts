@@ -4,7 +4,6 @@ import {
   SETTINGS_CONFIG,
   type UserDoc,
 } from "@app/common/features/users/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { UsersAccountLogic } from "~/features/users/types";
 
 export function ensureMcpApiKeyEffect(
@@ -40,11 +39,4 @@ export function ensureMcpApiKeyEffect(
     });
     return apiKey;
   });
-}
-
-export function ensureMcpApiKey(
-  userId: string,
-  users: Pick<UsersAccountLogic, "getUserEffect" | "updateUser">,
-): Promise<string> {
-  return runBoundaryEffect(ensureMcpApiKeyEffect(userId, users));
 }

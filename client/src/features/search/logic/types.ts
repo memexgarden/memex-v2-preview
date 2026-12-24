@@ -124,6 +124,7 @@ export type SearchResultNotePresenceResult =
 export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterface<void> {
   searchContent(
     params: SearchBackgroundContentInput,
+    options?: RpcCallOptions,
   ): Promise<SearchContentRawOutput>;
   createSharedSearchScope(
     params: CreateSharedSearchScopeInput,

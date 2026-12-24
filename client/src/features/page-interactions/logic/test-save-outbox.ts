@@ -134,6 +134,13 @@ export function createOutbox() {
   return {
     storage,
     rows: async () => (await open()).page.evaluate(readRows),
+    /** The browser then refuses each delete, so the real Storage fails. */
+    refuseDeletes: async () =>
+      (await open()).page.evaluate(() => {
+        IDBObjectStore.prototype.delete = () => {
+          throw new Error("storage is closed");
+        };
+      }),
     deletedIds,
     reads,
   };

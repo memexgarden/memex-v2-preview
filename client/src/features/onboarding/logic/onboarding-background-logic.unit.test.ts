@@ -475,6 +475,24 @@ describe("OnboardingBackgroundLogic browser actions", () => {
     ]);
   });
 
+  it("answers the clicks that started the service worker, once", async () => {
+    const context = setupOnboardingBackgroundLogic({ holdsClicks: true });
+    await context.events.onActionClicked.emit({ id: 9, url: PAGE_URL });
+    await context.events.onMenuClicked.emit(
+      { menuItemId: "memex-add-highlight" },
+      { id: 9 },
+    );
+    expect(context.calls).toEqual([]);
+
+    await context.logic.initialize();
+    await settled();
+    expect(context.calls.toSorted()).toEqual(["highlight 9", "sidebar 9"]);
+
+    await context.logic.cleanup();
+    expect(context.events.onActionClicked.listeners.size).toBe(0);
+    expect(context.events.onMenuClicked.listeners.size).toBe(0);
+  });
+
   it("opens a PDF tab in the Memex viewer", async () => {
     const context = setupOnboardingBackgroundLogic();
     await context.logic.initialize();
