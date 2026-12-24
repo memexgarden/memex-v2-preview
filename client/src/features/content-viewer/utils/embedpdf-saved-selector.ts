@@ -34,6 +34,7 @@ import {
 } from "./embedpdf-annotation-text";
 import { syncEmbedPdfAnnotationMemexSelectorIds } from "./embedpdf-annotation-updates";
 import { openPdfImageSelectorReference } from "./embedpdf-selector-reference";
+import { isLoggedDefect } from "./pdf-viewer-error-report";
 import { trackViewerAccount } from "./track-viewer-account";
 
 const attempt = <A>(run: () => Promise<A>) =>
@@ -264,10 +265,13 @@ export function saveSelectedEmbedPdfAnnotationAndOpenReference(params: {
     }).pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => {
-          context.services.logger.error(
-            "Failed to save PDF annotation selector",
-            { error: Cause.squash(cause) },
-          );
+          const error = Cause.squash(cause);
+          if (!isLoggedDefect(error)) {
+            context.services.logger.error(
+              "Failed to save PDF annotation selector",
+              { error },
+            );
+          }
           if (isSameAccount()) showFailure();
         }),
       ),

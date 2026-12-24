@@ -30,7 +30,10 @@ import {
 } from "./embedpdf-annotation-appearance";
 import { getHighlightColorValue } from "./pdf-highlight-colors";
 import { openPdfImageSelectorReference } from "./embedpdf-selector-reference";
-import { reportPdfViewerError } from "./pdf-viewer-error-report";
+import {
+  isLoggedDefect,
+  reportPdfViewerError,
+} from "./pdf-viewer-error-report";
 import { trackViewerAccount } from "./track-viewer-account";
 import { getPdfAnnotationSelectorId } from "./embedpdf-selector-ids";
 
@@ -143,10 +146,12 @@ export function handlePdfViewerEvent(params: {
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             const error = Cause.squash(cause);
-            context.services.logger.error(
-              "Failed to create PDF image selector",
-              { error },
-            );
+            if (!isLoggedDefect(error)) {
+              context.services.logger.error(
+                "Failed to create PDF image selector",
+                { error },
+              );
+            }
             if (!isSameAccount()) return;
             reportPdfViewerError({
               context,

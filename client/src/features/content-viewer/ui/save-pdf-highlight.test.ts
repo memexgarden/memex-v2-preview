@@ -50,17 +50,10 @@ async function openPdf() {
   };
 }
 
-it("does not save the note of a new highlight for the next account", async () => {
-  const app = await openPdf();
-  const { context, globalLogic } = app;
-  const reached = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const { generateContentId } = globalLogic;
-  globalLogic.generateContentId = async (...params) => {
-    reached.resolve();
-    await release.promise;
-    return generateContentId(...params);
-  };
+type OpenPdf = Awaited<ReturnType<typeof openPdf>>;
+
+/** The reader draws a highlight, and the viewer saves it. */
+function createHighlight({ context, resolvedDocument }: OpenPdf) {
   const annotation = highlightAnnotation({
     id: crypto.randomUUID(),
     contents: "Attention",
@@ -84,7 +77,7 @@ it("does not save the note of a new highlight for the next account", async () =>
     viewport: null,
     containerRef: { current: null },
     context,
-    resolvedDocument: app.resolvedDocument,
+    resolvedDocument: resolvedDocument,
     pdfConfirmTextMarkupAnnotations: undefined,
     finalizedNativeSelectionActions: new WeakSet(),
     nativeAnnotationSaveIdsRef: saveIds,
@@ -95,6 +88,21 @@ it("does not save the note of a new highlight for the next account", async () =>
     pendingNativePdfTextSelectionActionRef: { current: null },
     clearPendingNativePdfTextSelectionAction: () => undefined,
   });
+  return { saveIds };
+}
+
+it("does not save the note of a new highlight for the next account", async () => {
+  const app = await openPdf();
+  const { context, globalLogic } = app;
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const { generateContentId } = globalLogic;
+  globalLogic.generateContentId = async (...params) => {
+    reached.resolve();
+    await release.promise;
+    return generateContentId(...params);
+  };
+  const { saveIds } = createHighlight(app);
   await reached.promise;
   await app.signInOtherAccount();
   release.resolve();
@@ -171,4 +179,30 @@ it("does not upload the image of a highlight for the next account", async () => 
   expect(uploads.calls).toEqual([]);
   expect(app.saves.calls).toEqual([]);
   expect(app.messages).toEqual([]);
+}, 30_000);
+
+it("reports a defect in the save of a new highlight one time", async () => {
+  const app = await openPdf();
+  const { globalLogic } = app;
+  const defect = new Error("Internal detail");
+  vi.spyOn(globalLogic, "addContentEntitiesToCache").mockImplementationOnce(
+    () => {
+      throw defect;
+    },
+  );
+
+  const { saveIds } = createHighlight(app);
+
+  await vi.waitFor(() => expect(saveIds.current.size).toBe(0));
+  expect(app.logger.entries.map((entry) => entry.fields?.error)).toEqual([
+    defect,
+  ]);
+  expect(app.capturedErrors).toEqual([]);
+  expect(app.messages).toEqual([
+    {
+      type: "showError",
+      errorCategory: "red",
+      message: "Failed to save PDF annotation",
+    },
+  ]);
 }, 30_000);

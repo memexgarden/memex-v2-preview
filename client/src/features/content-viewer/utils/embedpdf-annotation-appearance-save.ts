@@ -27,6 +27,7 @@ import { getDirectEmbedPdfSelectorIdCandidates } from "./embedpdf-selector-ids";
 import { getPdfTextSelectorMarkupType } from "./embedpdf-annotations";
 import { getPdfTextMarkupSubtype } from "./embedpdf-annotation-kinds";
 import { submitSelectorWrite } from "./embedpdf-selector-write-order";
+import { isLoggedDefect } from "./pdf-viewer-error-report";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -308,8 +309,11 @@ export function persistSelectedEmbedPdfAnnotationAppearance(
         );
       }
       if (failures.length > 0) {
+        const unlogged = failures.filter((error) => !isLoggedDefect(error));
         return yield* Effect.fail(
-          new AggregateError(failures, "Failed to update PDF annotations"),
+          unlogged.length > 0
+            ? new AggregateError(unlogged, "Failed to update PDF annotations")
+            : failures[0],
         );
       }
     }),

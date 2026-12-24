@@ -37,7 +37,10 @@ import {
   finalizeSavedEmbedPdfAnnotationSelector,
   savePdfSelectorReferenceAnnotation,
 } from "./embedpdf-selector-reference";
-import { reportPdfViewerError } from "./pdf-viewer-error-report";
+import {
+  isLoggedDefect,
+  reportPdfViewerError,
+} from "./pdf-viewer-error-report";
 
 /** Saves the selector of an annotation that was created or changed in EmbedPDF. */
 import { trackViewerAccount } from "./track-viewer-account";
@@ -251,10 +254,12 @@ export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
           ) {
             clearPendingNativePdfTextSelectionAction();
           }
-          context.services.logger.error(
-            "Failed to save PDF annotation selector",
-            { error },
-          );
+          if (!isLoggedDefect(error)) {
+            context.services.logger.error(
+              "Failed to save PDF annotation selector",
+              { error },
+            );
+          }
           // The next account does not see a failure of the previous one.
           if (!isSameAccount()) return;
           reportPdfViewerError({
