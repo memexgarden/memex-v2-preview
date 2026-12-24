@@ -6,7 +6,7 @@ starts from the one of the template, and its comments say what each step does.
 ## When it runs
 
 Ready pull requests, groups of the [merge queue](#merge-queue) and pushes to
-`main` and `develop` run `ci.yml`.
+`main` run `ci.yml`.
 A draft runs it only with the `remote-babysit` label. Adding the label starts
 "Draft CI" on the current commit. Later pushes run it again. Other labels
 cannot cancel the active run or replace the "CI passed" result.

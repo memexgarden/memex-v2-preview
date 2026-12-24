@@ -15,11 +15,29 @@ instance with AI agents and keep it in sync with our updates.
 
 ## Branches
 
-Use `develop` for day-to-day work. Branch from the latest `develop` into
-`feature/<name>` and target `develop` with the pull request. Maintainers
-release through a pull request from `develop` into `main`. Use merge commits
-at both steps so the original commits retain their IDs. Merge `main` back
-into `develop` before the next release. Never squash or rebase published work.
+`main` is the only long-lived branch. Make a short-lived branch for each
+change:
+
+1. Fetch the latest `main` and start a branch from it:
+
+   ```bash
+   # In a fork, with Memex as the `upstream` remote
+   git fetch upstream
+   git switch -c fix/<name> upstream/main
+
+   # In a clone of the Memex repository
+   git fetch origin
+   git switch -c fix/<name> origin/main
+   ```
+
+2. Open the pull request to `main`.
+3. A maintainer adds the approved pull request to the
+   [merge queue](docs/agents/ci.md#merge-queue), which tests it with the latest
+   `main` and makes a merge commit.
+4. Delete the branch after the merge.
+
+Do not squash, rebase or force-push commits after a review starts. The next
+review then reads only your new commits.
 
 ## Pull requests
 
@@ -82,7 +100,8 @@ Prerequisites:
 
 Use a dedicated linked worktree for each new change. Run
 `pnpm run memex:change start <short-name> <base>` and switch to the directory
-it prints. There, `pnpm run memex:dev` starts an isolated live preview.
+it prints. The base is `upstream/main` in a fork and `origin/main` in a clone of
+the Memex repository. There, `pnpm run memex:dev` starts an isolated live preview.
 Run focused black-box checks for changed behaviour during development
 according to [Testing](docs/agents/testing.md). Keep the preview separate
 from the test database.

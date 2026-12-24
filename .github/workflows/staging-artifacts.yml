@@ -6,7 +6,7 @@ name: Staging Artifacts
 # isolated from staging and production credentials.
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
