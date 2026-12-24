@@ -27,7 +27,7 @@ describe("a scroll to a highlight that is not drawn", () => {
     expect(annotations.renderCalls).toEqual([["note"]]);
   });
 
-  it("shows and reports a failure to draw it", async () => {
+  it("reports a failure to draw it", async () => {
     const { annotations, events, incoming, reports } = await setup();
     const error = new Error("anchoring failed");
     annotations.renderError = error;
