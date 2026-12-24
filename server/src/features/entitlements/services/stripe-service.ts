@@ -1,3 +1,4 @@
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Effect } from "effect";
 import type {
@@ -456,7 +457,10 @@ export class StripeService implements StripeServiceInterface {
               ...this.authHeader,
               "Stripe-Version": STRIPE_API_VERSION,
             },
-            signal,
+            signal: combineSignals(
+              signal,
+              AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
+            ),
           },
         ),
       catch: (error) => error,
@@ -569,7 +573,10 @@ export class StripeService implements StripeServiceInterface {
           {
             method: "GET",
             headers: this.authHeader,
-            signal,
+            signal: combineSignals(
+              signal,
+              AbortSignal.timeout(STRIPE_REQUEST_TIMEOUT_MS),
+            ),
           },
         ),
       catch: (error) => error,
