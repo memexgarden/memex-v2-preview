@@ -64,7 +64,6 @@ async function setup() {
       options: executeActionOptions,
     });
 
-  /** The names of the folders that list the tag. */
   const tagFolders = async () => {
     const { rows } = await db.query<{ name: string }>(
       `select name from public.user_folders
