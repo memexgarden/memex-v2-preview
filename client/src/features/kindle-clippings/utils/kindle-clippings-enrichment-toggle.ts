@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { KindleClippingsParseResult } from "@app/common/features/kindle-clippings/types";
-import type { KindleClippingsToolLandingLogicState } from "../ui/kindle-clippings-tool-landing-types";
 import {
   buildCompiledResultState,
   getPlainBookMetadata,
@@ -12,52 +11,29 @@ import {
   type StoreLastImportStateOverrides,
 } from "./kindle-clippings-landing-state";
 
-/** The save shows and reports its own failure. */
-function saveImportEffect(
+/** Shows the books without the found metadata. Returns the changes to save. */
+export function showPlainBooks(
   ctx: KindleClippingsLandingOperationContext,
-  overrides: StoreLastImportStateOverrides,
-): Effect.Effect<void> {
-  return Effect.ignore(ctx.deps.storeLastImportState(overrides));
-}
-
-/**
- * Turns the book enrichment of the parsed import on or off and saves the
- * import with the new book metadata.
- */
-export function changeKindleClippingsEnrichmentEffect(
-  ctx: KindleClippingsLandingOperationContext,
-  nextValue: boolean,
-): Effect.Effect<void> {
-  return Effect.suspend(() => {
-    const { inputs } = ctx;
-    const { parsed, selectedBookKey, query, status } = ctx.getState();
-    ctx.setState({
-      shouldEnrich: nextValue,
-      enrichState: nextValue && parsed ? "running" : "pristine",
-      enrichError: null,
-    });
-    if (!parsed) return Effect.void;
-    if (nextValue) {
-      ctx.setState({ status: "enriching" });
-      return enrichParsedImportEffect(ctx, parsed);
-    }
-    const plain = {
-      ...buildCompiledResultState({
-        parsed,
-        books: getPlainBookMetadata(parsed),
-        selectedBookKey,
-        query,
-        imageSupport: inputs.imageSupport ?? null,
-        uiCapabilities: inputs.uiCapabilities,
-      }),
-      bookMetadataEnrichmentStatus: "not-requested" as const,
-    };
-    ctx.setState({
-      ...plain,
-      ...(status === "enriching" ? { status: "success" } : {}),
-    });
-    return saveImportEffect(ctx, plain);
+  parsed: KindleClippingsParseResult,
+): StoreLastImportStateOverrides {
+  const { inputs } = ctx;
+  const { selectedBookKey, query, status } = ctx.getState();
+  const plain = {
+    ...buildCompiledResultState({
+      parsed,
+      books: getPlainBookMetadata(parsed),
+      selectedBookKey,
+      query,
+      imageSupport: inputs.imageSupport ?? null,
+      uiCapabilities: inputs.uiCapabilities,
+    }),
+    bookMetadataEnrichmentStatus: "not-requested" as const,
+  };
+  ctx.setState({
+    ...plain,
+    ...(status === "enriching" ? { status: "success" } : {}),
   });
+  return plain;
 }
 
 const isCurrentEnrichment = (
@@ -65,14 +41,21 @@ const isCurrentEnrichment = (
   parsed: KindleClippingsParseResult,
 ) => ctx.getState().parsed === parsed && ctx.getState().shouldEnrich;
 
-/** A newer import or choice of the user replaces the enriched books. */
+/**
+ * Gives `save` the enriched books. A newer import or choice of the user
+ * replaces them, and then there is nothing to save.
+ */
 export function enrichImportEffect(
   ctx: KindleClippingsLandingOperationContext,
-  parsed: KindleClippingsParseResult,
-  shown: Partial<KindleClippingsToolLandingLogicState> = {},
+  options: {
+    parsed: KindleClippingsParseResult;
+    save: (changes: StoreLastImportStateOverrides) => void;
+  },
 ): Effect.Effect<void, unknown> {
   const { inputs } = ctx;
+  const { parsed, save } = options;
   return Effect.gen(function* () {
+    ctx.setState({ status: "enriching" });
     const books = yield* Effect.tryPromise({
       try: () => inputs.enrichBooks(parsed),
       catch: (error) => error,
@@ -95,8 +78,8 @@ export function enrichImportEffect(
       bookMetadataEnrichmentStatus: "complete" as const,
       status: "success" as const,
     };
-    ctx.setState({ ...enriched, ...shown });
-    yield* saveImportEffect(ctx, enriched);
+    ctx.setState(enriched);
+    save(enriched);
   });
 }
 
@@ -104,25 +87,21 @@ export function enrichImportEffect(
  * Finishes also after the page closes, because this is the first save of the
  * choice of the user.
  */
-function enrichParsedImportEffect(
+export function enrichParsedImportEffect(
   ctx: KindleClippingsLandingOperationContext,
-  parsed: KindleClippingsParseResult,
-): Effect.Effect<void> {
-  return enrichImportEffect(ctx, parsed, { enrichState: "success" }).pipe(
-    Effect.catch((error) =>
-      Effect.suspend(() => {
+  options: Parameters<typeof enrichImportEffect>[1],
+): Effect.Effect<void, unknown> {
+  return enrichImportEffect(ctx, options).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
         logEnrichmentFailure(ctx, error);
-        if (!isCurrentEnrichment(ctx, parsed)) return Effect.void;
-        ctx.setState({
-          enrichState: "error",
-          enrichError: error instanceof Error ? error.message : String(error),
+        if (!isCurrentEnrichment(ctx, options.parsed)) return;
+        const failed = {
           notice: ENRICHMENT_UNAVAILABLE_NOTICE,
-          status: "success",
-        });
-        return saveImportEffect(ctx, {
-          notice: ENRICHMENT_UNAVAILABLE_NOTICE,
-          status: "success",
-        });
+          status: "success" as const,
+        };
+        ctx.setState(failed);
+        options.save(failed);
       }),
     ),
     Effect.uninterruptible,

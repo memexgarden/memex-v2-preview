@@ -20,9 +20,10 @@ import {
 
 type ProcessContext = KindleClippingsLandingOperationContext & {
   now: () => Date;
-  deps: {
-    saveParseTime: (successfulParseAt: number) => Effect.Effect<void, unknown>;
-  };
+};
+
+export type ProcessedImport = StoreLastImportStateOverrides & {
+  lastSuccessfulParseAt: number;
 };
 
 type CompiledResult = {
@@ -31,27 +32,19 @@ type CompiledResult = {
   notice: string | null;
 };
 
-/** Returns the filtered clippings, or null after it showed why there are none. */
 function parseText(
   ctx: ProcessContext,
   text: string,
-): KindleClippingsParseResult | null {
-  const { inputs } = ctx;
+): KindleClippingsParseResult {
   const parsed = filterKindleClippingsByDateRange({
     parsed: parseKindleClippingsText(text),
     fromTimestamp: ctx.getState().dateFilterFromTimestamp,
     toTimestamp: ctx.getState().dateFilterToTimestamp,
   });
-  if (parsed.highlights.length > 0) return parsed;
-  ctx.setState({
-    parsed: null,
-    ...getEmptyCompiledResultState(inputs.uiCapabilities),
-    parseState: "error",
-    parseError: "No Kindle clippings were found for this date filter.",
-    error: "No Kindle clippings were found for this date filter.",
-    status: "error",
-  });
-  return null;
+  if (parsed.highlights.length === 0) {
+    throw new Error("No Kindle clippings were found for this date filter.");
+  }
+  return parsed;
 }
 
 /** A failed enrichment keeps the plain books. */
@@ -92,42 +85,17 @@ function enrichBooksEffect(
   );
 }
 
-/** Each save shows and reports its own failure. */
-function saveProcessedImportEffect(
-  ctx: ProcessContext,
-  processed: StoreLastImportStateOverrides & { lastSuccessfulParseAt: number },
-): Effect.Effect<void> {
-  return Effect.all(
-    [
-      ctx.deps.saveParseTime(processed.lastSuccessfulParseAt),
-      ctx.deps.storeLastImportState(processed),
-    ].map((save) => Effect.ignore(save)),
-    { concurrency: "unbounded", discard: true },
-  );
-}
-
 /**
- * Finishes also after the page closes. A newer import or a new start replaces
- * it, and then it saves nothing.
+ * Gives `save` the import. Finishes also after the page closes. A newer import
+ * or a new start replaces it, and then there is nothing to save.
  */
 export function processKindleClippingsTextEffect(
   ctx: ProcessContext,
-  text: string,
-): Effect.Effect<void> {
+  options: { text: string; save: (processed: ProcessedImport) => void },
+): Effect.Effect<void, unknown> {
   const { inputs } = ctx;
-  return Effect.gen(function* () {
-    ctx.setState({ parseState: "running", parseError: null });
-    const trimmedText = text.trim();
-    if (!trimmedText) {
-      ctx.setState({
-        parseState: "error",
-        parseError: "Paste or upload a My Clippings.txt file first.",
-        error: "Paste or upload a My Clippings.txt file first.",
-        status: "error",
-      });
-      return;
-    }
-
+  const { text, save } = options;
+  const importEffect = Effect.gen(function* () {
     ctx.setState({
       sourceText: text,
       status: "parsing",
@@ -135,10 +103,9 @@ export function processKindleClippingsTextEffect(
       notice: null,
     });
     const parsed = yield* Effect.try({
-      try: () => parseText(ctx, trimmedText),
+      try: () => parseText(ctx, text.trim()),
       catch: (error) => error,
     });
-    if (!parsed) return;
 
     const plain: CompiledResult = {
       books: buildCompiledResultState({
@@ -179,7 +146,7 @@ export function processKindleClippingsTextEffect(
       status: "success",
       bookMetadataEnrichmentStatus: result.enrichmentStatus,
     });
-    yield* saveProcessedImportEffect(ctx, {
+    save({
       sourceText: text,
       parsed,
       ...result.books,
@@ -189,26 +156,25 @@ export function processKindleClippingsTextEffect(
       status: "success",
       notice: result.notice,
     });
-    if (ctx.getState().parsed === parsed) {
-      ctx.setState({ parseState: "success" });
-    }
   }).pipe(
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to parse this clipping file.";
+    Effect.tapError((error) =>
+      Effect.sync(() =>
         ctx.setState({
-          parseState: "error",
-          parseError: message,
           parsed: null,
           ...getEmptyCompiledResultState(inputs.uiCapabilities),
-          error: message,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Failed to parse this clipping file.",
           status: "error",
-        });
-      }),
+        }),
+      ),
     ),
-    Effect.uninterruptible,
   );
+  return Effect.suspend(() => {
+    if (text.trim()) return importEffect;
+    const error = "Paste or upload a My Clippings.txt file first.";
+    ctx.setState({ error, status: "error" });
+    return Effect.fail(new Error(error));
+  }).pipe(Effect.uninterruptible);
 }

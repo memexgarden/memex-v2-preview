@@ -125,7 +125,7 @@ export async function openKindleClippingsStorage() {
     storage,
     rows: () => page.evaluate(readRows),
     /** The browser then refuses the older database version of the Storage. */
-    upgradeInOtherTab: () => page.evaluate(upgradeDatabase),
+    upgradeDatabase: () => page.evaluate(upgradeDatabase),
     close: () => page.close(),
   };
 }

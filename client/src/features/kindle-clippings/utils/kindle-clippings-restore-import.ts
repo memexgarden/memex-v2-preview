@@ -49,11 +49,12 @@ export function restoreImportEffect(
   ctx: KindleClippingsLandingOperationContext,
   options: {
     persistence: Persistence;
-    refreshBooks: (parsed: KindleClippingsParseResult) => Promise<void>;
+    /** Gets the restored import when its books need a new search. */
+    onStaleBooks: (parsed: KindleClippingsParseResult) => void;
     signal: AbortSignal;
   },
 ): Effect.Effect<void, unknown> {
-  const { persistence, refreshBooks, signal } = options;
+  const { persistence, onStaleBooks, signal } = options;
   return Effect.gen(function* () {
     const storedImportState = yield* Effect.tryPromise({
       try: () => withRpcSignal(persistence, signal).getLastImportState(),
@@ -70,7 +71,7 @@ export function restoreImportEffect(
     });
     ctx.setState(restored);
     if (shouldRefreshRestoredImportState(storedImportState)) {
-      yield* Effect.promise(() => refreshBooks(storedImportState.parsed));
+      onStaleBooks(storedImportState.parsed);
     }
   }).pipe(
     Effect.tapError((error) =>
@@ -87,13 +88,10 @@ export function restoreImportEffect(
 /** Finishes also after the page closes, so that the books are saved. */
 export function refreshRestoredImportEffect(
   ctx: KindleClippingsLandingOperationContext,
-  options: { parsed: KindleClippingsParseResult; signal: AbortSignal },
+  options: Parameters<typeof enrichImportEffect>[1] & { signal: AbortSignal },
 ): Effect.Effect<void, unknown> {
   const { parsed, signal } = options;
-  return Effect.suspend(() => {
-    ctx.setState({ status: "enriching" });
-    return enrichImportEffect(ctx, parsed);
-  }).pipe(
+  return enrichImportEffect(ctx, options).pipe(
     Effect.tapError((error) =>
       Effect.sync(() => {
         // A restart takes this state change, so it ends the enriching status.

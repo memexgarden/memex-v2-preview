@@ -15,4 +15,9 @@ export class TaskQueue {
       ),
     );
   }
+
+  /** A failure rejects. The tasks that wait still run. */
+  runEffect<A, E>(task: () => Effect.Effect<A, E>): Promise<A> {
+    return Effect.runPromise(this.lock.withPermit(Effect.suspend(task)));
+  }
 }

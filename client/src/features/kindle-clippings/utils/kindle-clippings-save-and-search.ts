@@ -7,8 +7,7 @@ import type { StoreLastImportStateOverrides } from "./kindle-clippings-landing-s
 
 /**
  * Saves the import with its start time, also after the page closes. Only an
- * open page goes to the dashboard. `storeLastImportState` reports its own
- * failure.
+ * open page goes to the dashboard.
  */
 export function saveAndSearchEffect(options: {
   inputs: Pick<
@@ -17,16 +16,11 @@ export function saveAndSearchEffect(options: {
   > & { now: () => Date };
   getState: () => KindleClippingsToolLandingLogicState;
   signal: AbortSignal;
-  storeLastImportState: (
-    overrides: StoreLastImportStateOverrides,
-  ) => Effect.Effect<void, unknown>;
+  saveImport: (startTimes: StoreLastImportStateOverrides) => Promise<void>;
   openDashboard: () => void;
   reportError: (error: unknown) => void;
 }): Effect.Effect<void, unknown> {
-  const { inputs, getState, signal, storeLastImportState } = options;
-  const report = Effect.tapError((error: unknown) =>
-    Effect.sync(() => options.reportError(error)),
-  );
+  const { inputs, getState, signal, saveImport } = options;
   return Effect.gen(function* () {
     const { persistence, persistImportState } = inputs;
     if (!persistence || persistImportState === false) {
@@ -44,18 +38,19 @@ export function saveAndSearchEffect(options: {
       try: () => persistence.getLastManualImportStartedAt(),
       catch: (error) => error,
     });
-    return { manualImportStartedAt, previousManualImportStartedAt };
+    yield* Effect.tryPromise({
+      try: () =>
+        saveImport({ manualImportStartedAt, previousManualImportStartedAt }),
+      catch: (error) => error,
+    });
+    yield* Effect.try({
+      try: () => {
+        if (!signal.aborted) options.openDashboard();
+      },
+      catch: (error) => error,
+    });
   }).pipe(
-    report,
-    Effect.flatMap(storeLastImportState),
-    Effect.flatMap(() =>
-      Effect.try({
-        try: () => {
-          if (!signal.aborted) options.openDashboard();
-        },
-        catch: (error) => error,
-      }).pipe(report),
-    ),
+    Effect.tapError((error) => Effect.sync(() => options.reportError(error))),
     Effect.uninterruptible,
   );
 }

@@ -23,9 +23,10 @@ describe("KindleClippingsToolLandingLogic view settings", () => {
     logic.selectFormat("json");
     expect(logic.state.format).toBe("json");
     logic.setFormat("csv");
-    await settled();
 
-    expect(saved.map((state) => state.format)).toEqual(["csv", "json", "csv"]);
+    await expect
+      .poll(() => saved.map((state) => state.format))
+      .toEqual(["csv", "json", "csv"]);
   });
 
   it("does not save the format before a parse", async () => {
@@ -61,8 +62,8 @@ describe("KindleClippingsToolLandingLogic view settings", () => {
     logic.setQuery("");
     logic.setSelectedBookKey(ATOMIC_KEY);
     expect(logic.state.selectedBook?.title).toBe("Atomic Habits");
-    await settled();
 
+    await expect.poll(() => saved).toHaveLength(5);
     expect(
       saved.map(({ query, selectedBookKey }) => [query, selectedBookKey]),
     ).toEqual([
@@ -268,8 +269,7 @@ describe("KindleClippingsToolLandingLogic actions", () => {
 
     logic.setFormat("csv");
     logic.setQuery("habits");
-    await settled();
-    await settled();
+    await expect.poll(() => saved).toHaveLength(1);
 
     expect(capturedErrors).toEqual([
       {

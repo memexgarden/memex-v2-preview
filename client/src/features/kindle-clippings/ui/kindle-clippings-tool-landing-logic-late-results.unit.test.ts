@@ -95,7 +95,7 @@ async function setup() {
   return {
     logic,
     createLogic,
-    upgradeInOtherTab: clippings.upgradeInOtherTab,
+    upgradeDatabase: clippings.upgradeDatabase,
     openedUrls,
     capturedErrors: app.capturedErrors,
     searches,
@@ -209,18 +209,19 @@ it.each([
   60000,
 );
 
+const choose = (logic: KindleClippingsToolLandingLogic, file: File) =>
+  logic.onDrop({
+    preventDefault: () => undefined,
+    dataTransfer: { files: [file] },
+  } as never);
+
 it("keeps the file that the user chose last", async () => {
   const { logic, savedImport, bookKeys } = await setup();
   logic.onEnrichChange(false);
   const older = deferred<string>();
-  const choose = (file: File) =>
-    logic.onDrop({
-      preventDefault: () => undefined,
-      dataTransfer: { files: [file] },
-    } as never);
 
-  choose(textFile("older.txt", older.promise));
-  choose(textFile("newer.txt", Promise.resolve(ATOMIC_TEXT)));
+  choose(logic, textFile("older.txt", older.promise));
+  choose(logic, textFile("newer.txt", Promise.resolve(ATOMIC_TEXT)));
   await vi.waitFor(async () =>
     expect(await savedImport()).toMatchObject({ filename: "newer.txt" }),
   );
@@ -230,6 +231,21 @@ it("keeps the file that the user chose last", async () => {
   expect(logic.state.filename).toBe("newer.txt");
   expect(bookKeys()).toEqual([ATOMIC_KEY]);
   expect(await savedImport()).toMatchObject({ filename: "newer.txt" });
+}, 60000);
+
+it("keeps the text that the user parses while a file still loads", async () => {
+  const { logic, savedImport, bookKeys } = await setup();
+  logic.onEnrichChange(false);
+  const file = deferred<string>();
+  choose(logic, textFile("older.txt", file.promise));
+
+  await logic.processText(ATOMIC_TEXT);
+  file.resolve(CLIPPINGS_TEXT);
+  await settled();
+
+  expect(logic.state.readFileState).toBe("pristine");
+  expect(bookKeys()).toEqual([ATOMIC_KEY]);
+  expect(await savedImport()).toMatchObject({ sourceText: ATOMIC_TEXT });
 }, 60000);
 
 it("keeps the newer import when the book refresh of a restored import ends late", async () => {
@@ -276,11 +292,10 @@ it("saves the start of the import when the page closes, but opens no dashboard",
 }, 60000);
 
 it("reports a failed save and search one time", async () => {
-  const { logic, upgradeInOtherTab, openedUrls, capturedErrors } =
-    await setup();
+  const { logic, upgradeDatabase, openedUrls, capturedErrors } = await setup();
   logic.onEnrichChange(false);
   await logic.processText(ATOMIC_TEXT);
-  await upgradeInOtherTab();
+  await upgradeDatabase();
 
   await logic.onSaveAndSearchClick();
 
@@ -291,7 +306,7 @@ it("reports a failed save and search one time", async () => {
   expect(capturedErrors).toMatchObject([
     {
       type: "captureError",
-      options: { context: "kindle-clippings:write-import-state" },
+      options: { context: "kindle-clippings:save-and-search" },
     },
   ]);
   expect(openedUrls).toEqual([]);
