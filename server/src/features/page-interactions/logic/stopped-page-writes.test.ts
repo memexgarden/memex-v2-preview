@@ -1,5 +1,5 @@
 /**
- * Deletes of the common page Logic that stop after one of their database
+ * Deletes of pages, notes and chats that stop after one of their database
  * writes and then run again, on the isolated backend. Only the stop is a test
  * double.
  */
@@ -7,15 +7,22 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
 import { composePageInteractionsStorage } from "@app/common/features/core/live/compose-page-interactions-storage";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import type { BackendDatabase } from "../../core/database/database";
+import { createBackendStorage } from "../../core/live/backend-storage";
+import { openObjectStorage } from "../../core/live/object-storage";
 import {
   createTestBackend,
   type TestBackend,
   type TestUser,
 } from "../../core/tests/api";
+import { createTestBackendServices } from "../../core/tests/test-services";
+import { createTestBackendWorkflows } from "../../core/tests/test-workflows";
+import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
+import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
 
 // The page and the quotes come from a real paper. The recording names its source file.
 const { expected } = JSON.parse(
@@ -47,14 +54,8 @@ beforeAll(async () => {
 
 afterAll(() => backend.close());
 
-/**
- * The page Storage with its Logic, as a cloud function has it, or as the app
- * of `user` has it. No request leaves after `stopAfter` writes.
- */
-function createPages({
-  user,
-  stopAfter = Infinity,
-}: { user?: TestUser; stopAfter?: number } = {}) {
+/** The database client of a cloud function. No request leaves after `stopAfter` writes. */
+function createDb(stopAfter = Infinity) {
   const { stack } = backend;
   let writes = 0;
   const stoppingFetch: typeof fetch = async (input, init) => {
@@ -63,27 +64,53 @@ function createPages({
     if (init?.method !== "GET") writes += 1;
     return response;
   };
-  const client = createClient<BackendDatabase>(
-    stack.baseUrl,
-    user ? stack.publishableKey : stack.serviceRoleKey,
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: {
-        fetch: withMemexApiRequests(stoppingFetch, [stack.baseUrl]),
-        ...(user
-          ? { headers: { Authorization: `Bearer ${user.accessToken}` } }
-          : {}),
-      },
-    },
+  return createClient<BackendDatabase>(stack.baseUrl, stack.serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: withMemexApiRequests(stoppingFetch, [stack.baseUrl]) },
+  });
+}
+
+/** The page Storage with its Logic. */
+const createPages = (stopAfter?: number) =>
+  composePageInteractionsStorage(
+    new PageInteractionsStorage({ storage: createDb(stopAfter) }),
   );
-  return composePageInteractionsStorage(
-    new PageInteractionsStorage({ storage: client }),
-  );
+
+/** The delete of a chat, as the cloud function `delete-content-entity` runs it. */
+function deleteChat(threadId: string, stopAfter?: number) {
+  const { stack } = backend;
+  const db = createDb(stopAfter);
+  const storage = createBackendStorage({
+    db,
+    initDb: () => undefined,
+    getServerTimestamp: Date.now,
+    ...openObjectStorage({
+      publicOrigin: stack.baseUrl,
+      serviceKey: stack.serviceRoleKey,
+      fetch,
+    }),
+    xSync: new XSyncStorage({ db, encryptionKey: "" }),
+    searchQdrant: new QdrantSearchStorage({
+      endpoint: stack.qdrantUrl,
+      apiKey: stack.qdrantApiKey,
+      collection: stack.qdrantCollection,
+    }),
+  });
+  const { pageInteractionsRuntimeWorkflow } = createTestBackendWorkflows({
+    db,
+    storage,
+    services: createTestBackendServices({ db }),
+    getServerTimestamp: Date.now,
+  });
+  return pageInteractionsRuntimeWorkflow.deleteContentEntity({
+    input: { kind: "chatThread", threadId },
+    userId: owner.id,
+  });
 }
 
 type Pages = ReturnType<typeof createPages>;
 
-/** Runs `operation` and tells if the stop ended it. */
+/** Any failure other than the stop is a fault of the operation, and fails the test. */
 async function isStopped(operation: Promise<unknown>): Promise<boolean> {
   try {
     await operation;
@@ -192,6 +219,40 @@ async function addNoteWithSharedHighlights() {
   };
 }
 
+/** A chat about a page, with its summary, stored as the app stores it. */
+async function addChatWithSummary() {
+  const [page, thread, summary] = [await addPage(), randomUUID(), randomUUID()];
+  const chats = new AIChatStorage({ storage: owner.client });
+  const createdAt = new Date().toISOString();
+  await chats.persistThreadState({
+    userId: owner.id,
+    threadId: thread,
+    metadata: { title: paper.title },
+    expectedRevision: 0,
+    createdAt,
+    idempotencyKey: randomUUID(),
+  });
+  await chats.upsertSummarySelector({
+    id: summary,
+    userId: owner.id,
+    externalId: thread,
+    quote,
+    createdAt,
+    updatedAt: createdAt,
+  });
+  await chats.upsertUserContentEntityLink({
+    id: summary,
+    userId: owner.id,
+    createdAt,
+  });
+  await chats.upsertRelationships([
+    { source_id: thread, target_id: page, relationship_type: "reference" },
+    { source_id: thread, target_id: summary, relationship_type: "selector" },
+    { source_id: summary, target_id: page, relationship_type: "chunks" },
+  ]);
+  return { page, thread, summary };
+}
+
 /** The stored rows of the content, with names instead of IDs. */
 async function readRows(content: Record<string, string>) {
   const names = new Map(
@@ -285,7 +346,7 @@ describe("a delete that stops after one of its writes and runs again", () => {
       const results: unknown[] = [];
       for (let stopAfter = 1, stopped = true; stopped; stopAfter += 1) {
         const ids = await addNoteWithSharedHighlights();
-        stopped = await isStopped(remove(createPages({ stopAfter }), ids));
+        stopped = await isStopped(remove(createPages(stopAfter), ids));
         if (stopped) await remove(createPages(), ids);
         results.push({ stopAfter, stopped, ...(await readRows(ids)) });
       }
@@ -299,4 +360,29 @@ describe("a delete that stops after one of its writes and runs again", () => {
       );
     },
   );
+
+  it("leaves no row of a chat and its summary, and keeps the page", async () => {
+    const results: unknown[] = [];
+    for (let stopAfter = 1, stopped = true; stopped; stopAfter += 1) {
+      const ids = await addChatWithSummary();
+      expect(await readRows(ids)).toEqual({
+        content: ["page", "summary", "thread"],
+        library: ["page", "summary", "thread"],
+        links: ["summary > page", "thread > page", "thread > summary"],
+      });
+      stopped = await isStopped(deleteChat(ids.thread, stopAfter));
+      if (stopped) await deleteChat(ids.thread);
+      results.push({ stopAfter, stopped, ...(await readRows(ids)) });
+    }
+    expect(results.length).toBeGreaterThan(2);
+    expect(results).toEqual(
+      results.map((_, index) => ({
+        stopAfter: index + 1,
+        stopped: index + 1 < results.length,
+        content: ["page"],
+        library: ["page"],
+        links: [],
+      })),
+    );
+  });
 });

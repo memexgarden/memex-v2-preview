@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
@@ -56,7 +57,7 @@ export class DeleteContentEntityLogic extends Logic<
       case "selector":
         return this.deleteSelector(input.selectorId, userId);
       case "chatThread":
-        return this.deleteChatThread(input.threadId, userId);
+        return runBoundaryEffect(this.deleteChatThread(input.threadId, userId));
       default:
         throw new Error("Unsupported delete content entity kind");
     }
@@ -262,85 +263,94 @@ export class DeleteContentEntityLogic extends Logic<
     return EMPTY_DELETE_RESULT;
   }
 
-  private async deleteChatThread(
+  /**
+   * Only the links of the thread lead to its summary selectors. So the
+   * selectors go first, and the foreign keys delete the links with the
+   * content rows. After a stop at any point, a repeat finds what remains.
+   */
+  private deleteChatThread(
     rawThreadId: string,
     userId: string,
-  ): Promise<DeleteContentEntityOutput> {
-    const threadId = typeof rawThreadId === "string" ? rawThreadId.trim() : "";
-    if (!threadId) {
-      throw new Error("threadId is required");
-    }
-
-    const storage = this.deps.storage.pageInteractions;
-    const libraryRow = await storage.lookupUserLibraryRowByAnyId({
-      userId,
-      idOrContentId: threadId,
-    });
-    const candidateId =
-      libraryRow?.content_id ?? (isUuidString(threadId) ? threadId : undefined);
-    if (!candidateId) {
-      return EMPTY_DELETE_RESULT;
-    }
-
-    const entity = await storage.getStoredContentEntity({
-      contentEntityId: candidateId,
-    });
-
-    if (entity && entity.type === "chatThread" && entity.user_id === userId) {
-      const summarySelectorIds = await storage.getThreadSummarySelectorIds({
-        userId,
-        threadId: entity.id,
-      });
-      const contentIdsToDelete = [
-        ...new Set([entity.id, ...summarySelectorIds]),
-      ];
-
-      await storage.deleteUserLibraryLinksForContentIds({
-        userId,
-        contentIds: contentIdsToDelete,
-      });
-      await storage.deleteRelationshipsForContentIds(contentIdsToDelete);
-      if (summarySelectorIds.length > 0) {
-        await storage.deleteUserOwnedContentEntityRows({
-          userId,
-          contentIds: summarySelectorIds,
-          type: "selector",
-        });
+  ): Effect.Effect<DeleteContentEntityOutput, Error> {
+    return Effect.gen({ self: this }, function* () {
+      const threadId =
+        typeof rawThreadId === "string" ? rawThreadId.trim() : "";
+      if (!threadId) {
+        return yield* Effect.fail(new Error("threadId is required"));
       }
-      await storage.deleteUserOwnedContentEntityRows({
-        userId,
-        contentIds: [entity.id],
-        type: "chatThread",
-      });
 
-      await Promise.all(
-        contentIdsToDelete.map((contentId) =>
-          this.deps.pageInteractionsRuntimeWorkflow.deleteSearchContentPoints({
-            deps: this.deps,
-            contentId,
-          }),
-        ),
+      const storage = this.deps.storage.pageInteractions;
+      const workflow = this.deps.pageInteractionsRuntimeWorkflow;
+      const libraryRow = yield* Effect.promise(() =>
+        storage.lookupUserLibraryRowByAnyId({
+          userId,
+          idOrContentId: threadId,
+        }),
+      );
+      const candidateId =
+        libraryRow?.content_id ??
+        (isUuidString(threadId) ? threadId : undefined);
+      if (!candidateId) return EMPTY_DELETE_RESULT;
+
+      const entity = yield* Effect.promise(() =>
+        storage.getStoredContentEntity({ contentEntityId: candidateId }),
       );
 
-      return {
-        deletedAnnotationContentIds: [],
-        deletedSelectorContentIds: summarySelectorIds,
-        deletedPageContentIds: [],
-        deletedChatThreadContentIds: [entity.id],
-      };
-    }
+      if (entity && entity.type === "chatThread" && entity.user_id === userId) {
+        const summarySelectorIds = yield* Effect.promise(() =>
+          storage.getThreadSummarySelectorIds({ userId, threadId: entity.id }),
+        );
+        for (const content of [
+          { contentIds: summarySelectorIds, type: "selector" as const },
+          { contentIds: [entity.id], type: "chatThread" as const },
+        ]) {
+          yield* Effect.promise(() =>
+            storage.deleteUserLibraryLinksForContentIds({
+              userId,
+              contentIds: content.contentIds,
+            }),
+          );
+          yield* Effect.promise(() =>
+            storage.deleteUserOwnedContentEntityRows({ userId, ...content }),
+          );
+        }
 
-    if (libraryRow && (!entity || entity.type === "chatThread")) {
-      await storage.deleteUserLibraryLinksForContentIds({
-        userId,
-        contentIds: [candidateId],
-      });
-      await this.deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-        deps: this.deps,
-        contentId: candidateId,
-      });
-    }
+        yield* Effect.forEach(
+          [entity.id, ...summarySelectorIds],
+          (contentId) =>
+            Effect.promise(() =>
+              workflow.deleteSearchContentPoints({
+                deps: this.deps,
+                contentId,
+              }),
+            ),
+          { concurrency: "unbounded", discard: true },
+        );
 
-    return EMPTY_DELETE_RESULT;
+        return {
+          deletedAnnotationContentIds: [],
+          deletedSelectorContentIds: summarySelectorIds,
+          deletedPageContentIds: [],
+          deletedChatThreadContentIds: [entity.id],
+        };
+      }
+
+      if (libraryRow && (!entity || entity.type === "chatThread")) {
+        yield* Effect.promise(() =>
+          storage.deleteUserLibraryLinksForContentIds({
+            userId,
+            contentIds: [candidateId],
+          }),
+        );
+        yield* Effect.promise(() =>
+          workflow.syncSearchContentUserIds({
+            deps: this.deps,
+            contentId: candidateId,
+          }),
+        );
+      }
+
+      return EMPTY_DELETE_RESULT;
+    });
   }
 }
