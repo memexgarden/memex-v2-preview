@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type {
   SharedLibraryEntryLinkListItem,
@@ -8,6 +9,7 @@ import type {
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
 import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
@@ -181,13 +183,20 @@ export class NotesSharePlugin extends LogicPlugin<
     super({ deps, initialState: {} });
   }
 
-  private async loadShareGrants(sharedResourceId: string): Promise<void> {
-    const signal = this.deps.getSignal();
-    const result = await this.deps.search.listSharedResourceGrants({
-      sharedResourceId,
-    });
-    if (signal.aborted) return;
-    this.deps.view.setState({ shareGrants: result.grants });
+  private loadShareGrants(sharedResourceId: string): Promise<void> {
+    const { globalLogic, search, view } = this.deps;
+    const userId = globalLogic.state.user?.id;
+    return runCacheRead(
+      cacheRead((signal) =>
+        search.listSharedResourceGrants({ sharedResourceId }, { signal }),
+      ).pipe(
+        Effect.map(({ grants }) => {
+          if (userId != null && globalLogic.state.user?.id !== userId) return;
+          view.setState({ shareGrants: grants });
+        }),
+      ),
+      this.deps.getSignal(),
+    );
   }
 
   ensureViewerShareLink =

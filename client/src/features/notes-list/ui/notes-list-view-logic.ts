@@ -1,4 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { observeResize } from "@/features/core/logic/observe-resize";
 import type {
   SharedLibraryEntryLinkListItem,
@@ -13,6 +14,7 @@ import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import {
   getInitialNotesListViewState,
+  initialNotesShareState,
   type NotesListViewLogicProps,
   type NotesListViewLogicState,
 } from "../utils/notes-list-view-state";
@@ -96,6 +98,7 @@ export class NotesListViewLogic extends Logic<
   };
   /** What the share operations in `ui/` read and write through. */
   private readonly share: NotesListShareCore = {
+    deps: this.deps,
     getSignal: () => this.signal,
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
@@ -149,6 +152,12 @@ export class NotesListViewLogic extends Logic<
       this.setShareState("idle");
       this.setShareDropdownOpen(false);
     }
+    // A write that ended while the list was closed could not reset these.
+    this.setState({
+      isSharePermissionSaving: false,
+      isShareTitleSaving: false,
+      removingGrantUserId: null,
+    });
     this.applyDashboardViewType();
     loadNotesNamedEntitiesForInputs(this.namedEntities);
     this.hydrateCurrentUserPublicProfileIfMissing();
@@ -157,6 +166,12 @@ export class NotesListViewLogic extends Logic<
 
   protected onInputsChange(previous: NotesListViewLogicProps): void {
     const inputs = this.currentInputs;
+    if (
+      previous.currentUserId != null &&
+      previous.currentUserId !== inputs.currentUserId
+    ) {
+      this.setState(initialNotesShareState);
+    }
     if (previous.dashboardViewType !== inputs.dashboardViewType) {
       this.applyDashboardViewType();
     }
@@ -468,19 +483,19 @@ export class NotesListViewLogic extends Logic<
   };
 
   ensureViewerShareLink = (params: EnsureViewerShareLinkParams) =>
-    ensureNotesViewerShareLink(this.share, params);
+    runBoundaryEffect(ensureNotesViewerShareLink(this.share, params));
 
   copyShareInviteLink = (params: CopyShareInviteLinkParams) =>
-    copyNotesShareInviteLink(this.share, params);
+    runBoundaryEffect(copyNotesShareInviteLink(this.share, params));
 
   saveShareTitle = (params: SaveShareTitleParams) =>
-    saveNotesShareTitle(this.share, params);
+    runBoundaryEffect(saveNotesShareTitle(this.share, params));
 
   updateSharePermission = (params: UpdateSharePermissionParams) =>
-    updateNotesSharePermission(this.share, params);
+    runBoundaryEffect(updateNotesSharePermission(this.share, params));
 
   removeShareGrant = (params: RemoveShareGrantParams) =>
-    removeNotesShareGrant(this.share, params);
+    runBoundaryEffect(removeNotesShareGrant(this.share, params));
 
   setAnonymousDisplayNameGateOpen = (
     isAnonymousDisplayNameGateOpen: boolean,
