@@ -181,7 +181,7 @@ export class GlobalUINoteActionsController {
     id: AnnotationEntity["id"],
   ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const isSameAccount = trackAccount(this);
+      const isSameAccount = trackAccount(() => this.state);
       yield* failOnThrow(
         Effect.gen({ self: this }, function* () {
           const restore = this.removeAnnotationFromCache(id);

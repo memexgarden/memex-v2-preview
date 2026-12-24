@@ -68,7 +68,7 @@ export class GlobalUIImageUploadController {
     params: UploadImageParams,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const isSameAccount = trackAccount(this);
+      const isSameAccount = trackAccount(() => this.state);
       yield* failOnThrow(
         Effect.gen({ self: this }, function* () {
           const { file } = params;

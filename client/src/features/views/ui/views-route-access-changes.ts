@@ -24,7 +24,7 @@ function trackShareModal(core: AccessChangeCore) {
   const signal = core.getSignal();
   const generation = core.getShareModalGeneration();
   return {
-    isSameAccount: trackAccount(core.deps.globalReader),
+    isSameAccount: trackAccount(() => core.deps.globalReader.state),
     isOpen: () =>
       !signal.aborted && generation === core.getShareModalGeneration(),
   };

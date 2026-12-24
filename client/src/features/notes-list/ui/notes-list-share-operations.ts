@@ -71,7 +71,7 @@ export const ensureNotesViewerShareLink = (
 ): Effect.Effect<SharedLibraryEntryLinkListItem | null> =>
   Effect.gen(function* () {
     const signal = core.getSignal();
-    const isSameAccount = trackAccount(core.deps.globalLogic);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     const ensured = yield* submittedWrite({
       deps: core.deps,
       context: "notes-list:create-share-link-failed",
@@ -144,7 +144,7 @@ export const copyNotesShareInviteLink = (
   Effect.gen(function* () {
     const { permission, sharePermission } = params;
     const isInvite = sharePermission === "invite_required";
-    const isSameAccount = trackAccount(core.deps.globalLogic);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     const copied = yield* submittedWrite({
       deps: core.deps,
       context: "notes-list:copy-share-link-failed",
@@ -196,7 +196,7 @@ export const saveNotesShareTitle = (
   params: SaveShareTitleParams,
 ): Effect.Effect<SharedLibraryEntryLinkListItem | null> =>
   Effect.gen(function* () {
-    const isSameAccount = trackAccount(core.deps.globalLogic);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     const currentLink =
       params.shareLink ??
       (yield* Effect.promise(() => params.ensureViewerShareLink()));
@@ -255,7 +255,7 @@ export const updateNotesSharePermission = (
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     const { permission } = params;
-    const isSameAccount = trackAccount(core.deps.globalLogic);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     const currentLink =
       params.shareLink ??
       (yield* Effect.promise(() => params.ensureViewerShareLink()));
@@ -327,7 +327,7 @@ export const removeNotesShareGrant = (
       return;
     }
 
-    const isSameAccount = trackAccount(core.deps.globalLogic);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     core.setState({ removingGrantUserId: grant.userId, shareError: null });
     const removed = yield* submittedWrite({
       deps: core.deps,

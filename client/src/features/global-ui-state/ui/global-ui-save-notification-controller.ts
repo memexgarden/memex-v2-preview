@@ -146,7 +146,7 @@ export class GlobalUISaveNotificationController {
     if (saveRequest && params.type !== "highlightTooltip") {
       if (params.status === "saving") {
         this.feedSaveRequests.set(saveRequest.id, {
-          isSameAccount: trackAccount(this),
+          isSameAccount: trackAccount(() => this.state),
           request: saveRequest,
           status: "saving",
           confirmedTagIds: new Set(),

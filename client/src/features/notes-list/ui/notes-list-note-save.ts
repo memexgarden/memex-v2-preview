@@ -271,7 +271,7 @@ export async function retryNotesListUnsavedNotes(
   }
 
   const { globalLogic } = core.deps;
-  const isSameAccount = trackAccount(globalLogic);
+  const isSameAccount = trackAccount(() => globalLogic.state);
   let failure: { error: unknown } | undefined;
   await core.executeTask("unsavedNotesRetry", () =>
     Effect.gen(function* () {
@@ -316,7 +316,7 @@ export function deleteNotesListNote({
   id: AnnotationEntity["id"];
 }): Effect.Effect<void> {
   return Effect.gen(function* () {
-    const isSameAccount = trackAccount(globalLogic);
+    const isSameAccount = trackAccount(() => globalLogic.state);
     const isConfirmed = yield* Effect.promise(() =>
       confirmation.request({
         title: "Delete note",

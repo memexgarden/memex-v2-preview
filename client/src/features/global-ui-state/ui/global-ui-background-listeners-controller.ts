@@ -373,7 +373,7 @@ export class GlobalUIBackgroundListenersController {
         }
       }
       this.processedAgentStateChangeEventIds.add(eventId);
-      const isSameAccount = trackAccount(this);
+      const isSameAccount = trackAccount(() => this.state);
       const { contentEntityIds, tagEntityIds } = stateChanges;
       const { pageInteractions } = this.deps.bgModules;
       yield* Effect.all(

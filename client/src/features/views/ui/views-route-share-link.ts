@@ -155,7 +155,7 @@ function shareView(
     const { bgModules, events, globalReader, services } = core.deps;
     const signal = core.getSignal();
     const generation = core.getShareModalGeneration();
-    const isSameAccount = trackAccount(globalReader);
+    const isSameAccount = trackAccount(() => globalReader.state);
     const isCurrentModal = () =>
       !signal.aborted && generation === core.getShareModalGeneration();
     yield* failOnThrow(
@@ -242,7 +242,7 @@ export async function createViewShareLinkWithDisplayNameGate(
   });
   await core.executeTask("sharingIdentity", () =>
     Effect.gen(function* () {
-      const isSameAccount = trackAccount(globalReader);
+      const isSameAccount = trackAccount(() => globalReader.state);
       const generation = core.getShareModalGeneration();
       const displayName = yield* loadCurrentUserSharingDisplayName(core);
       // The name belongs to the account and the View that asked for a link.

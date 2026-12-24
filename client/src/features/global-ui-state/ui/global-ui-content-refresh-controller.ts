@@ -50,7 +50,7 @@ export class GlobalUIContentRefreshController {
     contentIds: string[],
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const isSameAccount = trackAccount(this);
+      const isSameAccount = trackAccount(() => this.state);
       const uniqueIds = [...new Set(contentIds)];
       const cachedIds = uniqueIds.filter(
         (id) => this.state.contentEntities[id] != null,

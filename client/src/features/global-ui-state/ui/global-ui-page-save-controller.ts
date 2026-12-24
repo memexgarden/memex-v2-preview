@@ -231,7 +231,7 @@ export class GlobalUIPageSaveController {
         return false;
       }
 
-      const isSameAccount = trackAccount(this);
+      const isSameAccount = trackAccount(() => this.state);
       const currentContentEntityId = resolveCurrentContentEntity(
         this.state,
       )?.id;
@@ -334,7 +334,7 @@ export class GlobalUIPageSaveController {
         return false;
       }
 
-      const accountIsSame = trackAccount(this);
+      const accountIsSame = trackAccount(() => this.state);
       this.deps.setSharedState({ deletePageState: "running" });
       const pageIds = new Set([pageId]);
       for (const [key, entity] of Object.entries(this.state.contentEntities)) {
