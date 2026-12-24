@@ -7,9 +7,8 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Effect } from "effect";
 import { attempt, attemptSync } from "../../core/utils/attempt";
-import { RequestCancelledError } from "../../core/utils/boundary-effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { SelfHostedServerConfig } from "./config";
-import { runUntilDisconnect } from "./http";
 
 const RESERVED_PATH_PREFIXES = [
   "/api/",
@@ -147,6 +146,16 @@ function resolveDirectoryIndex(
   });
 }
 
+// A file that cannot be read closes the response too, so only the error of the
+// stream tells if the client left.
+function isClientDisconnect(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    error.code === "ERR_STREAM_PREMATURE_CLOSE"
+  );
+}
+
 function sendFile(params: {
   request: IncomingMessage;
   response: ServerResponse;
@@ -170,9 +179,10 @@ function sendFile(params: {
       params.response.end();
       return;
     }
+    if (params.response.destroyed) return;
     yield* attempt(() =>
       pipeline(createReadStream(params.filePath), params.response),
-    );
+    ).pipe(Effect.catchIf(isClientDisconnect, () => Effect.void));
   });
 }
 
@@ -330,13 +340,7 @@ export function createSelfHostedStaticWebRuntime(
     });
 
   return {
-    async serve(params: Parameters<typeof serveFile>[0]): Promise<boolean> {
-      try {
-        return await runUntilDisconnect(params.response, serveFile(params));
-      } catch (error) {
-        if (error instanceof RequestCancelledError) return true;
-        throw error;
-      }
-    },
+    serve: (params: Parameters<typeof serveFile>[0]): Promise<boolean> =>
+      runBoundaryEffect(serveFile(params)),
   };
 }

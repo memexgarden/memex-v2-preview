@@ -1,8 +1,10 @@
 import { once } from "node:events";
+import * as fs from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import {
   request as httpRequest,
   createServer,
+  type ClientRequest,
   type IncomingMessage,
   type Server,
 } from "node:http";
@@ -12,6 +14,11 @@ import path from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { loadSelfHostedServerConfig } from "./config";
 import { createSelfHostedServer } from "./server";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof fs>();
+  return { ...actual, createReadStream: vi.fn(actual.createReadStream) };
+});
 
 async function listen(server: Server): Promise<string> {
   server.listen(0, "127.0.0.1");
@@ -90,16 +97,60 @@ it("stops the readiness checks when the client leaves", async () => {
   expect(errors).not.toHaveBeenCalled();
 });
 
-it("does not report an error when a browser cancels a file", async () => {
-  const { root, get, errors } = await startServer();
-  await writeFile(path.join(root, "video.mp4"), Buffer.alloc(32 * 1024 * 1024));
-  const { client, closed } = get("/video.mp4");
-  const [answer] = (await once(client, "response")) as [IncomingMessage];
-  await once(answer, "data");
+it.each([
+  ["closes", (client: ClientRequest) => client.destroy()],
+  ["resets", (client: ClientRequest) => client.socket!.resetAndDestroy()],
+])(
+  "does not report an error when a browser %s the connection of a file",
+  async (_name, leave) => {
+    const { root, get, errors } = await startServer();
+    await writeFile(
+      path.join(root, "video.mp4"),
+      Buffer.alloc(32 * 1024 * 1024),
+    );
+    const { client, closed } = get("/video.mp4");
+    const [answer] = (await once(client, "response")) as [IncomingMessage];
+    answer.on("error", () => undefined);
+    await once(answer, "data");
 
-  client.destroy();
+    leave(client);
+
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(errors).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ["before the first byte", 0],
+  ["after the answer started", 2],
+])("reports a file that cannot be read %s", async (_name, goodReads) => {
+  const { root, get, errors } = await startServer();
+  await writeFile(path.join(root, "video.mp4"), Buffer.alloc(1024 * 1024));
+  const { createReadStream, read, ...files } =
+    await vi.importActual<typeof fs>("node:fs");
+  let reads = 0;
+  // The disk fails after these reads. All else is the real file.
+  const failingRead = (...args: Parameters<typeof read>) => {
+    reads += 1;
+    if (reads <= goodReads) return read(...args);
+    (args.at(-1) as (error: Error) => void)(new Error("The disk failed"));
+  };
+  vi.mocked(fs.createReadStream).mockImplementationOnce((file) =>
+    createReadStream(file, { fs: { ...files, read: failingRead } } as never),
+  );
+
+  const { client, closed } = get("/video.mp4");
+  client.on("response", (answer) => {
+    answer.on("error", () => undefined);
+    answer.resume();
+  });
 
   await closed;
+  await vi.waitFor(() => expect(errors).toHaveBeenCalled());
   await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(errors).not.toHaveBeenCalled();
+  expect(errors).toHaveBeenCalledTimes(1);
+  expect(String(errors.mock.calls[0])).toContain(
+    "Unhandled self-hosted server request error",
+  );
 });
