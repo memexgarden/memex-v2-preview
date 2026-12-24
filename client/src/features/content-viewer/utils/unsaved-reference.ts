@@ -83,10 +83,5 @@ export async function buildPdfUnsavedReference(params: {
     bytes,
   });
 
-  return {
-    ...reference,
-    clientReferenceId:
-      pdfSourceStorage.temporaryUploadId ?? reference.clientReferenceId,
-    pdfSourceStorage,
-  };
+  return { ...reference, pdfSourceStorage };
 }

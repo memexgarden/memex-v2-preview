@@ -106,8 +106,8 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
             pdfEntity.source_urls ??
             (params.sourceUrl ? [params.sourceUrl] : undefined),
         },
-        ...(unsavedReference.pdfSource
-          ? { pdfSource: unsavedReference.pdfSource }
+        ...(unsavedReference.pdfSourceStorage
+          ? { pdfSourceStorage: unsavedReference.pdfSourceStorage }
           : {}),
       });
     }
