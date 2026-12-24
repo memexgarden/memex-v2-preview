@@ -236,19 +236,18 @@ export async function createTagByName(
         Effect.match({
           onSuccess: () => undefined,
           onFailure: (error) =>
-            logEntryFailure(ctx, "Tag creation failed", error),
+            logCreationFailure(ctx, { error, inFolder: false }),
         }),
       ),
   );
 }
 
 /** The tags plugin shows and reports a refused save. This logs a failure of the picker itself. */
-function logEntryFailure(
+function logCreationFailure(
   ctx: TagPickerEntryOperationsDeps,
-  message: string,
-  error: unknown,
+  details: { error: unknown; inFolder: boolean },
 ): void {
-  ctx.deps.services.logger.error(message, { error });
+  ctx.deps.services.logger.error("Tag creation failed", details);
 }
 
 export function initiateChildCreation(
@@ -331,7 +330,7 @@ export async function confirmNewEntry(ctx: TagPickerEntryOperationsDeps) {
         Effect.match({
           onSuccess: () => undefined,
           onFailure: (error) =>
-            logEntryFailure(ctx, "Tag creation in folder failed", error),
+            logCreationFailure(ctx, { error, inFolder: true }),
         }),
       ),
   );
