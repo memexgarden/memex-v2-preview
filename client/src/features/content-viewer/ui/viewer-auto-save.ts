@@ -121,15 +121,12 @@ export function autoSaveViewerDocument({
     save.pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
-          const { events, services } = deps.getContext();
-          services.logger.error("Error auto-saving viewer entity", { error });
+          deps
+            .getContext()
+            .services.logger.error("Error auto-saving viewer entity", {
+              error,
+            });
           requestKeys.delete(requestKey);
-          if (signal.aborted || !isSameAccount()) return;
-          events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: "Could not save this document.",
-          });
         }),
       ),
       Effect.ensuring(

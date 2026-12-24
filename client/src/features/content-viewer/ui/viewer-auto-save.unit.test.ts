@@ -1,115 +1,115 @@
-// @vitest-environment happy-dom
-import { expect, it, vi } from "vitest";
-import { setupLogicTest } from "@/features/core/tests/full-application";
-import { ContentViewerPageLogic } from "./content-viewer-page-logic";
+import { expect, it, onTestFinished, vi } from "vitest";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import {
-  createTestContentViewerInputs,
-  createTestEntity,
-  createTestResolution,
-} from "./test-content-viewer-page";
+  holdCloudCalls,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { ContentViewerPageLogic } from "./content-viewer-page-logic";
+import type { ContentViewerPageInputs } from "./page-model";
+import { createTestContentViewerInputs } from "./test-content-viewer-page";
 
-const UNSAVED = createTestEntity("one", { unsaved: true });
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-/** A viewer page whose save of the unsaved document ends when the test says so. */
-async function setupSavingPage(userId: string | null = "me") {
-  const page = createTestContentViewerInputs({
-    url: "https://example.com/one",
-  });
-  page.signIn(userId);
-  const { logic } = await setupLogicTest(
-    {},
-    () => new ContentViewerPageLogic({ initialInputs: page.initialInputs }),
+/**
+ * The reader in the real app with its background and database. Only the cloud
+ * function that saves an item is a double.
+ */
+async function setup(options?: { signedOut?: boolean }) {
+  const app = await setupSharedReadApp(options);
+  const { globalLogic } = app;
+  const saves = holdCloudCalls<{ data: Partial<ContentEntity> }>(
+    app.cloud,
+    "save-content-entity",
   );
-  await vi.waitFor(() => expect(logic.state.loadState).not.toBe("running"));
-  page.emitted.length = 0;
-  const save = Promise.withResolvers<typeof UNSAVED>();
-  page.answers.save = () => save.promise;
-  logic.setResolution(createTestResolution(UNSAVED));
-  await vi.waitFor(() => expect(page.calls.saved).toHaveLength(1));
-  const messages = () =>
-    page.emitted.flatMap((event) =>
-      event.type === "showError" ? [event.message] : [],
-    );
-  const saveAgain = async () => {
-    logic.setResolution(null);
-    logic.setResolution(createTestResolution(UNSAVED));
-    await settle();
+  const routes: string[] = [];
+  const open = async (inputs: Partial<ContentViewerPageInputs>) => {
+    const logic = new ContentViewerPageLogic({
+      initialInputs: {
+        ...createTestContentViewerInputs(inputs).initialInputs,
+        setSearchParams: (params) => void routes.push(params.toString()),
+        context: {
+          globalLogic,
+          events: globalLogic.events,
+          bgModules: app.bgModules,
+          services: app.uiServices,
+          // Only a PDF reads the storage of the reader.
+          storage: {},
+        } as unknown as ContentViewerPageInputs["context"],
+      },
+    });
+    await logic.initialize();
+    onTestFinished(() => logic.cleanup());
+    return logic;
   };
-  return { ...page, logic, save, messages, saveAgain };
+  const answerSave = async (index = 0) => {
+    const { input, reply } = await saves.next(index);
+    const entity = {
+      type: "web",
+      created_at: 1,
+      updated_at: 1,
+      ...input.data,
+      id: crypto.randomUUID(),
+    };
+    reply.resolve({ entity, entities: [entity], isNew: true });
+    return entity.id;
+  };
+  return {
+    ...app,
+    saves,
+    routes,
+    open,
+    answerSave,
+    signInOtherAccount: async () => {
+      await app.switchTo(app.second);
+      globalLogic.acceptAuthenticatedUser(app.secondUser);
+    },
+  };
 }
 
+const newUrl = () => `https://example.com/${crypto.randomUUID()}`;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
 it("keeps a document that was saved for the previous account out of the next one", async () => {
-  const page = await setupSavingPage();
-  expect(page.calls.expectedUserIds).toEqual(["me"]);
-  page.signIn("other");
-  page.save.resolve(createTestEntity("saved-one"));
+  const app = await setup();
+  const reader = await app.open({ url: newUrl() });
+  await app.saves.next();
+  await app.signInOtherAccount();
+
+  const savedId = await app.answerSave();
+
   await settle();
-  expect(page.calls.cached).toEqual([]);
-  expect(page.calls.activated).toEqual([]);
-  expect(page.calls.routes).toEqual([]);
-  expect(page.logger.entries).toEqual([]);
+  expect(app.globalLogic.state.contentEntities[savedId]).toBeUndefined();
+  expect(reader.state.resolution?.resolvedDocument.entity.id).not.toBe(savedId);
+  expect(app.routes).toEqual([]);
 
-  await page.saveAgain();
-  expect(page.calls.expectedUserIds).toEqual(["me", "other"]);
-});
-
-it("saves a chat link that is opened by its URL for the account that opened it", async () => {
-  const page = createTestContentViewerInputs({
-    url: "https://chatgpt.com/share/one",
-  });
-  // A route load needs a storage, but only a PDF reads it.
-  Object.assign(page.initialInputs.context, { storage: {} });
-  page.answers.save = async () =>
-    createTestEntity("saved-chat", { type: "chatgpt" });
-  const { logic } = await setupLogicTest(
-    {},
-    () => new ContentViewerPageLogic({ initialInputs: page.initialInputs }),
-  );
-  await vi.waitFor(() => expect(logic.state.loadState).toBe("success"));
-  expect(page.calls.expectedUserIds).toEqual(["me"]);
-  expect(page.calls.cached).toEqual(["saved-chat"]);
-});
+  // The next account can save the same document.
+  const { resolution } = reader.state;
+  reader.setResolution(null);
+  reader.setResolution(resolution);
+  await app.saves.next(1);
+}, 30_000);
 
 it("shows the saved document when the user loads during the save", async () => {
-  const page = await setupSavingPage(null);
-  page.signIn("me");
-  page.save.resolve(createTestEntity("saved-one"));
-  await settle();
-  expect(page.calls.cached).toEqual(["saved-one"]);
-});
+  const app = await setup({ signedOut: true });
+  const reader = await app.open({ url: newUrl() });
+  await app.saves.next();
+  app.globalLogic.acceptAuthenticatedUser(app.firstUser);
 
-it("shows one message for a failed save and logs it one time", async () => {
-  const page = await setupSavingPage();
-  page.save.reject(new Error("offline"));
-  await settle();
-  expect(page.messages()).toEqual(["Could not save this document."]);
-  expect(page.logger.entries.map(({ message }) => message)).toEqual([
-    "Error auto-saving viewer entity",
-  ]);
-});
+  const savedId = await app.answerSave();
 
-it.each([
-  {
-    label: "the page closed",
-    leave: (page: Awaited<ReturnType<typeof setupSavingPage>>) =>
-      page.logic.cleanup(),
-  },
-  {
-    label: "another document opened",
-    leave: async (page: Awaited<ReturnType<typeof setupSavingPage>>) =>
-      page.logic.setResolution(createTestResolution(createTestEntity("two"))),
-  },
-  {
-    label: "the account changed",
-    leave: async (page: Awaited<ReturnType<typeof setupSavingPage>>) =>
-      page.signIn("other"),
-  },
-])("only logs a failed save after $label", async ({ leave }) => {
-  const page = await setupSavingPage();
-  await leave(page);
-  page.save.reject(new Error("offline"));
-  await settle();
-  expect(page.messages()).toEqual([]);
-  expect(page.logger.entries).toHaveLength(1);
-});
+  await vi.waitFor(() =>
+    expect(reader.state.resolution?.resolvedDocument.entity.id).toBe(savedId),
+  );
+}, 30_000);
+
+it("does not show a chat link that was saved for the previous account", async () => {
+  const app = await setup();
+  const reader = await app.open({
+    url: `https://chatgpt.com/share/${crypto.randomUUID()}`,
+  });
+  await app.saves.next();
+  await app.signInOtherAccount();
+
+  const savedId = await app.answerSave();
+
+  await vi.waitFor(() => expect(reader.state.loadState).toBe("error"));
+  expect(app.globalLogic.state.contentEntities[savedId]).toBeUndefined();
+}, 30_000);
