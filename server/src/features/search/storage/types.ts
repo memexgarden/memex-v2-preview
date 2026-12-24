@@ -338,6 +338,10 @@ export interface SearchStorageInterface {
     keepSelectorContentIds: string[];
     pruneStaleSelectorRows: boolean;
   }): Promise<void>;
+  deleteContentIndexSelectors(params: {
+    contentIds: string[];
+    externalIds: string[];
+  }): Promise<void>;
   hasPriorContentIndexRows(params: {
     parentContentEntityId: string;
     pruneStaleSelectorRows: boolean;

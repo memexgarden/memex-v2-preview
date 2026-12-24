@@ -4,9 +4,12 @@ import type {
   DeleteContentEntityInput,
   DeleteContentEntityOutput,
 } from "@app/common/features/page-interactions/handlers/types";
+import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "~/features/core/handlers/page-interactions-workflow-types";
+
+const LOOKUP_BATCH_SIZE = 100;
 
 const EMPTY_DELETE_RESULT: DeleteContentEntityOutput = {
   deletedAnnotationContentIds: [],
@@ -77,13 +80,21 @@ export class DeleteContentEntityLogic extends Logic<
   private deletePage(
     rawPageId: string,
     userId: string,
-  ): Effect.Effect<DeleteContentEntityOutput, Error> {
+  ): Effect.Effect<DeleteContentEntityOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
       const pageId = yield* requireId(rawPageId, "pageId");
-      const result = yield* Effect.promise(() =>
-        this.deps.storage.pageInteractions.deletePageForUser(pageId, {
-          user_id: userId,
-        }),
+      const storage = this.deps.storage.pageInteractions;
+      const libraryRow = yield* Effect.promise(() =>
+        storage.lookupUserLibraryRowByAnyId({ userId, idOrContentId: pageId }),
+      );
+      const noteIds = libraryRow
+        ? yield* this.findNoteIds(libraryRow.content_id, userId)
+        : [];
+      const result = yield* this.deleteWithIndexSelectors(
+        noteIds,
+        Effect.promise(() =>
+          storage.deletePageForUser(pageId, { user_id: userId }),
+        ),
       );
 
       const { pageContentId } = result;
@@ -126,8 +137,11 @@ export class DeleteContentEntityLogic extends Logic<
             userId,
           }),
         );
-        yield* Effect.promise(() =>
-          storage.deleteAnnotationByContentId(contentId, { user_id: userId }),
+        yield* this.deleteWithIndexSelectors(
+          [contentId],
+          Effect.promise(() =>
+            storage.deleteAnnotationByContentId(contentId, { user_id: userId }),
+          ),
         );
 
         const remainingSelectorIds = new Set(
@@ -197,7 +211,7 @@ export class DeleteContentEntityLogic extends Logic<
   private deleteChatThread(
     rawThreadId: string,
     userId: string,
-  ): Effect.Effect<DeleteContentEntityOutput, Error> {
+  ): Effect.Effect<DeleteContentEntityOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
       const threadId = yield* requireId(rawThreadId, "threadId");
       const { contentId, entity, isInLibrary } = yield* this.findContent(
@@ -211,20 +225,23 @@ export class DeleteContentEntityLogic extends Logic<
         const summarySelectorIds = yield* Effect.promise(() =>
           storage.getThreadSummarySelectorIds({ userId, threadId: contentId }),
         );
-        for (const content of [
-          { contentIds: summarySelectorIds, type: "selector" as const },
-          { contentIds: [contentId], type: "chatThread" as const },
-        ]) {
-          yield* Effect.promise(() =>
-            storage.deleteUserLibraryLinksForContentIds({
-              userId,
-              contentIds: content.contentIds,
-            }),
-          );
-          yield* Effect.promise(() =>
-            storage.deleteUserOwnedContentEntityRows({ userId, ...content }),
-          );
-        }
+        const deleteRows = Effect.gen(function* () {
+          for (const content of [
+            { contentIds: summarySelectorIds, type: "selector" as const },
+            { contentIds: [contentId], type: "chatThread" as const },
+          ]) {
+            yield* Effect.promise(() =>
+              storage.deleteUserLibraryLinksForContentIds({
+                userId,
+                contentIds: content.contentIds,
+              }),
+            );
+            yield* Effect.promise(() =>
+              storage.deleteUserOwnedContentEntityRows({ userId, ...content }),
+            );
+          }
+        });
+        yield* this.deleteWithIndexSelectors([contentId], deleteRows);
         yield* this.deleteSearchPoints([contentId, ...summarySelectorIds]);
 
         return {
@@ -240,6 +257,57 @@ export class DeleteContentEntityLogic extends Logic<
       }
       return EMPTY_DELETE_RESULT;
     });
+  }
+
+  /**
+   * Deletes content rows and the selectors that indexing made from their text.
+   * The selectors go first, while a repeat still finds the content. The second
+   * cleanup removes what an indexing job wrote in between. Later jobs cannot
+   * write, because the foreign key refuses a link to deleted content.
+   */
+  private deleteWithIndexSelectors<Result>(
+    contentIds: string[],
+    deleteRows: Effect.Effect<Result>,
+  ): Effect.Effect<Result, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = yield* this.lookUpContent(contentIds);
+      const externalIds = [
+        ...contentIds,
+        ...rows.flatMap((row) => row.external_id?.trim() || []),
+      ];
+      const deleteSelectors = Effect.promise(() =>
+        this.deps.storage.search.deleteContentIndexSelectors({
+          contentIds,
+          externalIds,
+        }),
+      );
+      yield* deleteSelectors;
+      const result = yield* deleteRows;
+      yield* deleteSelectors;
+      return result;
+    });
+  }
+
+  /** The notes that go with the page when the user deletes it. */
+  private findNoteIds(pageContentId: string, userId: string) {
+    return Effect.promise(() =>
+      this.deps.storage.search.getRelationshipSources(pageContentId),
+    ).pipe(
+      Effect.flatMap((sourceIds) => this.lookUpContent(sourceIds)),
+      Effect.map((rows) =>
+        rows
+          .filter((row) => row.type === "annotation" && row.user_id === userId)
+          .map((row) => row.id),
+      ),
+    );
+  }
+
+  private lookUpContent(contentIds: string[]) {
+    return Effect.forEach(
+      chunkArray([...new Set(contentIds)], LOOKUP_BATCH_SIZE),
+      (ids) =>
+        this.deps.storage.pageInteractions.listContentEntityLookupRows(ids),
+    ).pipe(Effect.map((batches) => batches.flat()));
   }
 
   private findContent(id: string, userId: string) {

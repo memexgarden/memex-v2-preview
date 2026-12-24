@@ -36,7 +36,7 @@ const { expected } = JSON.parse(
 );
 const paper: { title: string; abstract: string } =
   expected.contentEntities[0].metadata;
-const [quote, noteText] = paper.abstract.split(/(?<=\.) /);
+export const [quote, noteText] = paper.abstract.split(/(?<=\.) /);
 
 const STOP_MESSAGE = "The process stopped";
 
@@ -56,12 +56,32 @@ export function useDeleteBackend() {
   afterAll(() => backend.close());
 }
 
-/** The database client of a cloud function. No request leaves after `stopAfter` writes. */
-export function createDb(stopAfter = Infinity) {
+type DbOptions = {
+  /** No request leaves after this number of writes. */
+  stopAfter?: number;
+  /** Runs before the rows of this content type are deleted. */
+  beforeDelete?: { type: string; run: () => Promise<unknown> };
+};
+
+/** The database client of a cloud function. */
+export function createDb({
+  stopAfter = Infinity,
+  beforeDelete,
+}: DbOptions = {}) {
   const { stack } = backend;
   let writes = 0;
   const stoppingFetch: typeof fetch = async (input, init) => {
     if (writes >= stopAfter) throw new Error(STOP_MESSAGE);
+    const { searchParams } = new URL(
+      input instanceof Request ? input.url : input,
+    );
+    if (
+      beforeDelete &&
+      init?.method === "DELETE" &&
+      searchParams.get("type") === `eq.${beforeDelete.type}`
+    ) {
+      await beforeDelete.run();
+    }
     const response = await fetch(input, init);
     if (init?.method !== "GET") writes += 1;
     return response;
@@ -74,19 +94,16 @@ export function createDb(stopAfter = Infinity) {
 
 export const createPages = (stopAfter?: number) =>
   composePageInteractionsStorage(
-    new PageInteractionsStorage({ storage: createDb(stopAfter) }),
+    new PageInteractionsStorage({ storage: createDb({ stopAfter }) }),
   );
 
 /** Runs the workflow of the cloud function `delete-content-entity`. */
 export function deleteContent(
   input: DeleteContentEntityInput,
-  {
-    userId = owner.id,
-    stopAfter,
-  }: { userId?: string; stopAfter?: number } = {},
+  { userId = owner.id, ...dbOptions }: { userId?: string } & DbOptions = {},
 ) {
   const { stack } = backend;
-  const db = createDb(stopAfter);
+  const db = createDb(dbOptions);
   const storage = createBackendStorage({
     db,
     initDb: () => undefined,
@@ -258,6 +275,47 @@ export async function addChatWithSummary() {
     { source_id: summary, target_id: page, relationship_type: "chunks" },
   ]);
   return { page, thread, summary };
+}
+
+/**
+ * Indexes the content with the deployed function. Returns the search rows that
+ * now hold its title and text.
+ */
+export async function indexContent(contentId: string, user = owner) {
+  const { error } = await user.client.functions.invoke("index-content", {
+    body: { content_entity_id: contentId },
+  });
+  expect(error).toBeNull();
+  const { rows } = await backend.db.query<{
+    id: string;
+    external_id: string;
+    metadata: { quote: string };
+  }>(
+    `select selector.id, selector.external_id, selector.metadata
+       from public.content_entities selector
+       join public.content_entities_relationships link on link.source_id = selector.id
+      where link.target_id = $1 and link.relationship_type = 'chunks'
+        and selector.type = 'selector' and selector.user_id is null`,
+    [contentId],
+  );
+  expect(rows).not.toEqual([]);
+  return rows;
+}
+
+export async function readStoredIds(ids: string[]) {
+  const { rows } = await backend.db.query<{ id: string }>(
+    "select id from public.content_entities where id = any($1) order by id",
+    [ids],
+  );
+  return rows.map(({ id }) => id);
+}
+
+/** Gives a note the ID that its source gave it, as an import does. */
+export async function setExternalId(contentId: string, externalId: string) {
+  await backend.db.query(
+    "update public.content_entities set external_id = $2 where id = $1",
+    [contentId, externalId],
+  );
 }
 
 /**
