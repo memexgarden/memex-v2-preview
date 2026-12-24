@@ -1,7 +1,9 @@
 import { Effect } from "effect";
-import type {
-  PendingSettingConfigMutation,
-  SettingsOperationContext,
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import {
+  request,
+  type PendingSettingConfigMutation,
+  type SettingsOperationContext,
 } from "./settings-operation-context";
 import {
   hydrateUserSettingsFromStorage,
@@ -11,9 +13,11 @@ import type { UserSettings } from "@app/common/features/users/types";
 import {
   runAtomicSettingsMutation,
   getAccountSettings,
+  getChangedConfig,
   getCurrentRouteSettings,
   saveRouteSettingsEffect,
   mergeSettingConfig,
+  type SettingConfigChange,
 } from "./settings-route-operations";
 
 export type SettingConfigContext = Pick<
@@ -32,30 +36,48 @@ export type SettingConfigContext = Pick<
  * saved settings replace the state once the last pending change returns. The
  * result is false when the change was not saved.
  */
-export async function mutateSettingConfig(
+export function mutateSettingConfigEffect(
   ctx: SettingConfigContext,
   settingId: string,
-  config: Partial<Record<string, unknown>>,
-): Promise<boolean> {
-  const mutation: SettingMutation = {
-    pendingMutations: ctx.runtime.pendingSettingConfigMutations,
-    userId: ctx.deps.globalLogic.state.user?.id,
-    settingId,
-    config,
-  };
-  // The save loads missing settings first, and then shows the change.
-  if (getAccountSettings(ctx)) showPendingMutation(ctx, mutation);
-  let didSave = false;
-  await runAtomicSettingsMutation(ctx, () =>
-    savePendingMutationEffect(ctx, mutation).pipe(
-      Effect.map(() => {
-        didSave = true;
-      }),
-    ),
-  ).catch(() => {
-    // The task shows and reports the failure after the rollback.
+  change: SettingConfigChange,
+): Effect.Effect<boolean> {
+  return Effect.suspend(() => {
+    const mutation: SettingMutation = {
+      pendingMutations: ctx.runtime.pendingSettingConfigMutations,
+      userId: ctx.deps.globalLogic.state.user?.id,
+      settingId,
+      change,
+    };
+    // The save loads missing settings first, and then shows the change.
+    const settings = getAccountSettings(ctx);
+    if (settings) {
+      mutation.pending = showPendingMutation(ctx, settings, mutation);
+      mutation.pendingMutations.push(mutation.pending);
+    }
+    let didSave = false;
+    return request(() =>
+      runAtomicSettingsMutation(ctx, () =>
+        savePendingMutationEffect(ctx, mutation).pipe(
+          Effect.map(() => {
+            didSave = true;
+          }),
+        ),
+      ),
+    ).pipe(
+      // The task shows and reports the failure after the rollback.
+      Effect.catch(() => Effect.void),
+      Effect.map(() => didSave),
+    );
   });
-  return didSave;
+}
+
+/** `mutateSettingConfigEffect` for the public methods of the Logic. */
+export function mutateSettingConfig(
+  ctx: SettingConfigContext,
+  settingId: string,
+  change: SettingConfigChange,
+): Promise<boolean> {
+  return runBoundaryEffect(mutateSettingConfigEffect(ctx, settingId, change));
 }
 
 interface SettingMutation {
@@ -63,44 +85,47 @@ interface SettingMutation {
   pendingMutations: PendingSettingConfigMutation[];
   userId: string | undefined;
   settingId: string;
-  config: Partial<Record<string, unknown>>;
+  change: SettingConfigChange;
   pending?: PendingSettingConfigMutation;
 }
 
 function showPendingMutation(
   ctx: SettingConfigContext,
-  mutation: SettingMutation,
+  settings: UserSettings,
+  { settingId, change }: SettingMutation,
 ): PendingSettingConfigMutation {
-  const { settingId, config, pendingMutations } = mutation;
-  const storedBefore = serializeUserSettingsForStorage(
-    getCurrentRouteSettings(ctx),
-  )[settingId] as Record<string, unknown> | undefined;
+  const config = getChangedConfig(change, settings);
+  const storedBefore = serializeUserSettingsForStorage(settings)[settingId] as
+    Record<string, unknown> | undefined;
   const previousValues: Record<string, unknown> = {};
   for (const key of Object.keys(config)) {
     previousValues[key] = storedBefore?.[key];
   }
   ctx.setState({
-    settingsForSettingsRoute: mergeSettingConfig(ctx, settingId, config),
+    settingsForSettingsRoute: mergeSettingConfig(settings, settingId, config),
   });
-  const pending = { settingId, config, previousValues };
-  mutation.pending = pending;
-  pendingMutations.push(pending);
-  return pending;
+  return { settingId, config, previousValues };
 }
 
-/** The save and its rollback finish also after the page closes. */
+/** The save finishes also after the page closes. An open page rolls back. */
 function savePendingMutationEffect(
   ctx: SettingConfigContext,
   mutation: SettingMutation,
 ): Effect.Effect<void, unknown> {
   const { pendingMutations, userId } = mutation;
   return saveRouteSettingsEffect(ctx, {
-    getSettings: () =>
-      settingsWithoutLaterEdits(
-        ctx,
-        mutation.pending ?? showPendingMutation(ctx, mutation),
+    getSettings: (settings) => {
+      if (!mutation.pending) {
+        mutation.pending = showPendingMutation(ctx, settings, mutation);
+        // It is older than the changes made since the settings loaded.
+        pendingMutations.unshift(mutation.pending);
+      }
+      return settingsWithoutLaterEdits(
+        settings,
+        mutation.pending,
         pendingMutations,
-      ),
+      );
+    },
     shouldApplyResult: () => pendingMutations.length === 1,
   }).pipe(
     Effect.tapError(() =>
@@ -134,11 +159,11 @@ function savePendingMutationEffect(
  * UI and each gets its own write.
  */
 function settingsWithoutLaterEdits(
-  ctx: SettingConfigContext,
+  settings: UserSettings,
   { settingId, config }: PendingSettingConfigMutation,
   pendingMutations: PendingSettingConfigMutation[],
 ): UserSettings {
-  const stored = serializeUserSettingsForStorage(getCurrentRouteSettings(ctx));
+  const stored = serializeUserSettingsForStorage(settings);
   for (const later of pendingMutations.slice(1).toReversed()) {
     const current = { ...stored[later.settingId] };
     for (const key of Object.keys(later.config)) {

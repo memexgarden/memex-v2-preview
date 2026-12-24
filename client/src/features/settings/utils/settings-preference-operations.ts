@@ -16,6 +16,7 @@ import {
   type SettingConfigContext,
 } from "./settings-config-mutation";
 import {
+  getAccountSettings,
   getCurrentRouteSettings,
   showSavedMessage,
   updateSettingConfigEffect,
@@ -55,9 +56,10 @@ export async function setHighlightColor(
   colorId: string,
   value: string,
 ) {
-  const { colors } = getCurrentRouteSettings(ctx).highlightColors.config;
+  // Before the load, a preview would show the defaults as saved settings.
+  const colors = getAccountSettings(ctx)?.highlightColors.config.colors;
   const id = Number(colorId);
-  if (!Number.isFinite(id) || !colors[id]) {
+  if (!Number.isFinite(id) || !colors?.[id]) {
     return;
   }
   ctx.runtime.colorsBeforeChoice ??= colors;
@@ -202,60 +204,60 @@ export async function saveHighlightColor(
   colorId: string,
   value: string,
 ) {
-  const { highlightColors } = getCurrentRouteSettings(ctx);
-  const { colors } = highlightColors.config;
+  const shownColors = getAccountSettings(ctx)?.highlightColors.config.colors;
   const id = Number(colorId);
   const colorsBeforeChoice = ctx.runtime.colorsBeforeChoice;
   if (colorsBeforeChoice) {
     ctx.runtime.colorsBeforeChoice = null;
     showHighlightColors(ctx, colorsBeforeChoice);
   }
-  await mutateSettingConfig(ctx, SETTINGS_CONFIG.highlightColors.id, {
-    colors: Number.isFinite(id)
-      ? {
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.highlightColors.id,
+    ({ highlightColors }) => {
+      const colors = shownColors ?? highlightColors.config.colors;
+      if (!Number.isFinite(id)) return { colors };
+      const label = colors[id]?.label ?? colorId;
+      return {
+        colors: {
           ...colors,
-          [id]: {
-            ...colors[id],
-            label: colors[id]?.label ?? colorId,
-            id: colorId,
-            value,
-          },
-        }
-      : colors,
-  });
+          [id]: { ...colors[id], label, id: colorId, value },
+        },
+      };
+    },
+  );
 }
 
-export async function setShortcutActionEnabled(
+export function setShortcutActionEnabled(
   ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   enabled: boolean,
 ) {
-  const action = getCurrentRouteSettings(ctx).shortcuts.actions.find(
-    (shortcutAction) => shortcutAction.id === actionId,
-  );
-  if (!action) {
-    return;
-  }
-  await mutateSettingConfig(ctx, action.id, {
-    enabled,
-    shortcut: action.config.shortcut,
-  });
+  return changeShortcutAction(ctx, actionId, { enabled });
 }
 
-export async function setShortcutActionShortcut(
+export function setShortcutActionShortcut(
   ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   shortcut: [string, string],
 ) {
-  const action = getCurrentRouteSettings(ctx).shortcuts.actions.find(
-    (shortcutAction) => shortcutAction.id === actionId,
-  );
+  return changeShortcutAction(ctx, actionId, { shortcut });
+}
+
+async function changeShortcutAction(
+  ctx: SettingConfigContext,
+  actionId: ShortcutActionId,
+  change: { enabled: boolean } | { shortcut: [string, string] },
+) {
+  const findAction = ({ shortcuts }: UserSettings) =>
+    shortcuts.actions.find(({ id }) => id === actionId);
+  const action = findAction(getCurrentRouteSettings(ctx));
   if (!action) {
     return;
   }
-  await mutateSettingConfig(ctx, action.id, {
-    shortcut,
-    enabled: action.config.enabled,
+  await mutateSettingConfig(ctx, action.id, (settings) => {
+    const { enabled, shortcut } = (findAction(settings) ?? action).config;
+    return { enabled, shortcut, ...change };
   });
 }
 

@@ -18,9 +18,9 @@ import {
 } from "../ui/social-integration-helpers";
 import {
   mutateSettingConfig,
+  mutateSettingConfigEffect,
   type SettingConfigContext,
 } from "./settings-config-mutation";
-import { getCurrentRouteSettings } from "./settings-route-operations";
 import { runXSyncAction } from "./settings-x-sync-operations";
 
 export async function setXIntegrationEnabled(
@@ -39,17 +39,20 @@ export function setXIntegrationSaveTypeEnabled(
   enabled: boolean,
 ): Promise<void> {
   const { globalLogic } = ctx.deps;
-  const userId = globalLogic.state.user?.id;
-  const save = mutateSettingConfig(ctx, SETTINGS_CONFIG.xIntegration.id, {
-    enabledSaveTypes: buildNextXIntegrationSaveTypes(
-      getCurrentRouteSettings(ctx),
-      saveType,
-      enabled,
-    ),
-  });
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const didSave = yield* request(() => save);
+      const userId = globalLogic.state.user?.id;
+      const didSave = yield* mutateSettingConfigEffect(
+        ctx,
+        SETTINGS_CONFIG.xIntegration.id,
+        (settings) => ({
+          enabledSaveTypes: buildNextXIntegrationSaveTypes(
+            settings,
+            saveType,
+            enabled,
+          ),
+        }),
+      );
       if (
         didSave &&
         globalLogic.state.user?.id === userId &&
@@ -68,13 +71,17 @@ export async function setInstagramIntegrationSaveTypeEnabled(
   saveType: InstagramSaveType,
   enabled: boolean,
 ) {
-  await mutateSettingConfig(ctx, SETTINGS_CONFIG.instagramIntegration.id, {
-    enabledSaveTypes: buildNextInstagramIntegrationSaveTypes(
-      getCurrentRouteSettings(ctx),
-      saveType,
-      enabled,
-    ),
-  });
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.instagramIntegration.id,
+    (settings) => ({
+      enabledSaveTypes: buildNextInstagramIntegrationSaveTypes(
+        settings,
+        saveType,
+        enabled,
+      ),
+    }),
+  );
 }
 
 export async function setTikTokIntegrationSaveTypeEnabled(
@@ -82,13 +89,17 @@ export async function setTikTokIntegrationSaveTypeEnabled(
   saveType: TikTokSaveType,
   enabled: boolean,
 ) {
-  await mutateSettingConfig(ctx, SETTINGS_CONFIG.tiktokIntegration.id, {
-    enabledSaveTypes: buildNextTikTokIntegrationSaveTypes(
-      getCurrentRouteSettings(ctx),
-      saveType,
-      enabled,
-    ),
-  });
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.tiktokIntegration.id,
+    (settings) => ({
+      enabledSaveTypes: buildNextTikTokIntegrationSaveTypes(
+        settings,
+        saveType,
+        enabled,
+      ),
+    }),
+  );
 }
 
 export async function setFacebookReelsIntegrationSaveTypeEnabled(
@@ -96,13 +107,17 @@ export async function setFacebookReelsIntegrationSaveTypeEnabled(
   saveType: FacebookReelSaveType,
   enabled: boolean,
 ) {
-  await mutateSettingConfig(ctx, SETTINGS_CONFIG.facebookReelsIntegration.id, {
-    enabledSaveTypes: buildNextFacebookReelsIntegrationSaveTypes(
-      getCurrentRouteSettings(ctx),
-      saveType,
-      enabled,
-    ),
-  });
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.facebookReelsIntegration.id,
+    (settings) => ({
+      enabledSaveTypes: buildNextFacebookReelsIntegrationSaveTypes(
+        settings,
+        saveType,
+        enabled,
+      ),
+    }),
+  );
 }
 
 export async function setYoutubeShortsIntegrationSaveTypeEnabled(
@@ -110,11 +125,15 @@ export async function setYoutubeShortsIntegrationSaveTypeEnabled(
   saveType: YoutubeShortsSaveType,
   enabled: boolean,
 ) {
-  await mutateSettingConfig(ctx, SETTINGS_CONFIG.youtubeShortsIntegration.id, {
-    enabledSaveTypes: buildNextYoutubeShortsIntegrationSaveTypes(
-      getCurrentRouteSettings(ctx),
-      saveType,
-      enabled,
-    ),
-  });
+  await mutateSettingConfig(
+    ctx,
+    SETTINGS_CONFIG.youtubeShortsIntegration.id,
+    (settings) => ({
+      enabledSaveTypes: buildNextYoutubeShortsIntegrationSaveTypes(
+        settings,
+        saveType,
+        enabled,
+      ),
+    }),
+  );
 }

@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
+import {
+  hydrateUserSettingsFromStorage,
+  serializeUserSettingsForStorage,
+} from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { XDeveloperCredentialStatus } from "@app/common/features/twitter/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
@@ -64,6 +67,16 @@ async function openSettings() {
     holdNextSave: () => {
       storage.user.clearUserCache();
       return holdNext("user_profiles");
+    },
+    storeSettings: async (settings: typeof SETTINGS_CONFIG) => {
+      await sql.query(
+        "update public.user_profiles set settings=$2 where id=$1",
+        [
+          app.secondUser.id,
+          JSON.stringify(serializeUserSettingsForStorage(settings)),
+        ],
+      );
+      storage.user.clearUserCache();
     },
     /** The session changes before the page gets the new account. */
     switchSession: () => app.switchTo(app.second),
@@ -271,6 +284,52 @@ it("does not store the settings of the previous account with a change of the nex
     stored.inpageUi.find(({ id }) => id === "sidebarTrigger")?.localConfig,
   ).toMatchObject({ position: "top" });
 }, 30000);
+
+/** Settings that differ from the defaults in each field with more parts. */
+function customSettings() {
+  const settings = structuredClone(SETTINGS_CONFIG);
+  settings.xIntegration.config.enabledSaveTypes = ["like"];
+  settings.highlightColors.config.colors[2].value = "#123456";
+  settings.shortcuts.actions[0].config.shortcut = ["Alt", "9"];
+  return settings;
+}
+
+it.each([false, true])(
+  "keeps the stored settings of an account when a change comes before their load (page closes: %s)",
+  async (closes) => {
+    const page = await openSettings();
+    const settings = customSettings();
+    await page.storeSettings(settings);
+    const [action] = settings.shortcuts.actions;
+
+    await page.signInSecond();
+    expect(page.logic.state.settingsForSettingsRoute).toBeUndefined();
+    const changes = [
+      page.logic.setXIntegrationSaveTypeEnabled("bookmark", true),
+      page.logic.setHighlightColor("3", "#333333"),
+      page.logic.saveHighlightColor("3", "#333333"),
+      page.logic.setShortcutActionEnabled(action.id, false),
+    ];
+    if (closes) await page.logic.cleanup();
+    await Promise.all(changes);
+
+    const stored = hydrateUserSettingsFromStorage(
+      await page.storedSettings("secondUser"),
+    );
+    expect(stored.xIntegration.config.enabledSaveTypes.toSorted()).toEqual([
+      "bookmark",
+      "like",
+    ]);
+    expect(stored.highlightColors.config.colors[2].value).toBe("#123456");
+    expect(stored.highlightColors.config.colors[3].value).toBe("#333333");
+    expect(stored.shortcuts.actions[0].config).toEqual({
+      ...action.config,
+      enabled: false,
+    });
+    expect(page.failures).toEqual([]);
+  },
+  30000,
+);
 
 it("does not store a change for an account whose session starts first", async () => {
   const page = await openSettings();

@@ -47,6 +47,19 @@ export function runAtomicSettingsMutation(
   );
 }
 
+export type SettingConfig = Partial<Record<string, unknown>>;
+
+/** New values, or how to make them from the settings of the account. */
+export type SettingConfigChange =
+  SettingConfig | ((settings: UserSettings) => SettingConfig);
+
+export function getChangedConfig(
+  change: SettingConfigChange,
+  settings: UserSettings,
+): SettingConfig {
+  return typeof change === "function" ? change(settings) : change;
+}
+
 /** The settings on the page, when they belong to the signed-in account. */
 export function getAccountSettings({
   deps: { globalLogic },
@@ -155,19 +168,23 @@ function persistRouteSettings(
 
 /**
  * Without the settings of the account, a change would replace its stored
- * settings with the defaults.
+ * settings with the defaults. A closed page has no new state, so the caller
+ * gets the loaded settings.
  */
 function requireAccountSettings(
   ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
-): Effect.Effect<void, unknown> {
+): Effect.Effect<UserSettings, unknown> {
   return Effect.gen(function* () {
-    if (getAccountSettings(ctx)) return;
-    yield* showToSameAccount(ctx, readRouteSettings(ctx), (settings) =>
-      ctx.setState({ settingsForSettingsRoute: settings ?? SETTINGS_CONFIG }),
-    );
-    if (!getAccountSettings(ctx)) {
-      return yield* Effect.fail(new Error("The settings are not loaded."));
+    const shownSettings = getAccountSettings(ctx);
+    if (shownSettings) return shownSettings;
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    const settings = (yield* readRouteSettings(ctx)) ?? SETTINGS_CONFIG;
+    if (globalLogic.state.user?.id !== userId) {
+      return yield* Effect.fail(new AccountChangedError());
     }
+    ctx.setState({ settingsForSettingsRoute: settings });
+    return settings;
   });
 }
 
@@ -181,7 +198,8 @@ export function saveRouteSettingsEffect(
     getSettings,
     shouldApplyResult = () => true,
   }: {
-    getSettings: () => UserSettings;
+    /** Gets the settings of the account, also when the page has none. */
+    getSettings: (settings: UserSettings) => UserSettings;
     shouldApplyResult?: () => boolean;
   },
 ): Effect.Effect<UserSettings, unknown> {
@@ -195,12 +213,12 @@ export function saveRouteSettingsEffect(
           userId,
         );
       }
-      yield* requireAccountSettings(ctx);
+      const settings = yield* requireAccountSettings(ctx);
       const persistedSettings = yield* request(async () => {
         if (globalLogic.state.user?.id !== userId) {
           throw new AccountChangedError();
         }
-        return persistRouteSettings(ctx, getSettings());
+        return persistRouteSettings(ctx, getSettings(settings));
       });
       const settingsForSettingsRoute = yield* Effect.try({
         try: () => hydrateUserSettingsFromStorage(persistedSettings),
@@ -215,13 +233,11 @@ export function saveRouteSettingsEffect(
 }
 
 export function mergeSettingConfig(
-  ctx: Pick<SettingsOperationContext, "deps" | "getState">,
+  settings: UserSettings,
   settingId: string,
-  config: Partial<Record<string, unknown>>,
+  config: SettingConfig,
 ): UserSettings {
-  const storedConfigs = serializeUserSettingsForStorage(
-    getCurrentRouteSettings(ctx),
-  );
+  const storedConfigs = serializeUserSettingsForStorage(settings);
   storedConfigs[settingId] = {
     ...storedConfigs[settingId],
     ...config,
@@ -232,11 +248,16 @@ export function mergeSettingConfig(
 export function updateSettingConfigEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
   settingId: string,
-  config: Partial<Record<string, unknown>>,
+  change: SettingConfigChange,
 ): Effect.Effect<void, unknown> {
   return Effect.asVoid(
     saveRouteSettingsEffect(ctx, {
-      getSettings: () => mergeSettingConfig(ctx, settingId, config),
+      getSettings: (settings) =>
+        mergeSettingConfig(
+          settings,
+          settingId,
+          getChangedConfig(change, settings),
+        ),
     }),
   );
 }

@@ -14,7 +14,10 @@ import type {
 } from "@app/common/features/ai-runtime/types";
 import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
 import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
-import { SETTINGS_CONFIG } from "@app/common/features/users/types";
+import {
+  SETTINGS_CONFIG,
+  type UserSettings,
+} from "@app/common/features/users/types";
 import {
   getCurrentRouteSettings,
   updateSettingConfigEffect,
@@ -183,17 +186,20 @@ function saveRefreshedModels(
       try: () => ctx.deps.bgModules.aiExecutions.listConnections(),
       catch: toError,
     });
-    const providerRuntime = yield* Effect.try({
-      try: () => withRefreshedModels(ctx, refreshed, activeConnections),
-      catch: toError,
-    });
-    if (!providerRuntime) return;
+    const current = refreshed.filter(({ connection }) =>
+      isUnchangedConnection(connection, activeConnections),
+    );
+    if (current.length === 0) return;
     yield* Effect.uninterruptible(
       Effect.gen(function* () {
         const saved = yield* Effect.result(
-          updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
-            providerRuntime,
-          }),
+          updateSettingConfigEffect(
+            ctx,
+            SETTINGS_CONFIG.aiChat.id,
+            (settings) => ({
+              providerRuntime: withRefreshedModels(settings, current),
+            }),
+          ),
         );
         if (Result.isSuccess(saved)) return;
         // The caller reports a failure while the page is open.
@@ -217,35 +223,35 @@ function saveRefreshedModels(
   });
 }
 
-/** The settings with the new lists, or `undefined` when each connection changed. */
-function withRefreshedModels(
-  ctx: ModelRefreshContext,
-  refreshed: RefreshedModels[],
+function isUnchangedConnection(
+  connection: AiRuntimeConnection,
   activeConnections: AiRuntimeConnection[],
+): boolean {
+  const active = activeConnections.find((item) => item.id === connection.id);
+  return (
+    active?.status === "connected" &&
+    active.provider === connection.provider &&
+    active.authMode === connection.authMode &&
+    active.credential?.id === connection.credential?.id
+  );
+}
+
+function withRefreshedModels(
+  { aiChat }: UserSettings,
+  refreshed: RefreshedModels[],
 ) {
-  const { providerRuntime } = getCurrentRouteSettings(ctx).aiChat.config;
+  const { providerRuntime } = aiChat.config;
   const connections = { ...providerRuntime.connections };
   const modelsUpdatedAt = Date.now();
-  let changed = false;
   for (const { connection, models } of refreshed) {
-    const active = activeConnections.find((item) => item.id === connection.id);
-    if (
-      active?.status !== "connected" ||
-      active.provider !== connection.provider ||
-      active.authMode !== connection.authMode ||
-      active.credential?.id !== connection.credential?.id
-    ) {
-      continue;
-    }
     connections[connection.id] = {
       provider: connection.provider,
       selectedModelId: connections[connection.id]?.selectedModelId ?? null,
       availableModels: models,
       modelsUpdatedAt,
     };
-    changed = true;
   }
-  return changed ? { ...providerRuntime, connections } : undefined;
+  return { ...providerRuntime, connections };
 }
 
 export function openAiProviderConnection(
@@ -507,19 +513,20 @@ export async function setAskButtonProvider(
     .runSettingsWrite("aiRuntime", () =>
       showToSameAccount(
         ctx,
-        Effect.suspend(() => {
-          const currentPreference =
-            getCurrentRouteSettings(ctx).aiChat.config
-              .externalAgentLaunchPreference;
-          return updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
+        updateSettingConfigEffect(
+          ctx,
+          SETTINGS_CONFIG.aiChat.id,
+          ({ aiChat }) => ({
             externalAgentLaunchPreference: provider
               ? {
                   provider,
-                  destination: currentPreference?.destination ?? "web",
+                  destination:
+                    aiChat.config.externalAgentLaunchPreference?.destination ??
+                    "web",
                 }
               : null,
-          });
-        }),
+          }),
+        ),
         () => showSavedMessage(ctx),
       ),
     )
