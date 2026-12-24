@@ -158,6 +158,14 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     );
   }
 
+  /** For a command whose answer has no body that the client needs. */
+  private commandEffect(
+    path: string,
+    init: RequestInit,
+  ): Effect.Effect<void, unknown> {
+    return Effect.asVoid(this.requestEffect(path, init));
+  }
+
   private getBaseUrl(): string {
     if (!isProviderRuntimeEnabled()) {
       throw new AiRuntimeConfigurationError("Provider runtime is disabled");
@@ -400,7 +408,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
 
   cancelSubscription(ceremonyId: string): Promise<void> {
     return runAiRuntimeEffect(
-      this.requestEffect(
+      this.commandEffect(
         `/connections/subscription/${encodeURIComponent(ceremonyId)}/cancel`,
         { method: "POST" },
       ),
@@ -418,7 +426,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
 
   deleteConnection(connectionId: string): Promise<void> {
     return runAiRuntimeEffect(
-      this.requestEffect(`/connections/${encodeURIComponent(connectionId)}`, {
+      this.commandEffect(`/connections/${encodeURIComponent(connectionId)}`, {
         method: "DELETE",
       }),
     );
@@ -546,7 +554,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     input: AiRuntimeApprovalDecisionInput,
   ): Promise<void> {
     return runAiRuntimeEffect(
-      this.requestEffect(
+      this.commandEffect(
         `/executions/${encodeURIComponent(
           executionId,
         )}/approvals/${encodeURIComponent(approvalId)}/decision`,
@@ -557,7 +565,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
 
   cancelExecution(executionId: string): Promise<void> {
     return runAiRuntimeEffect(
-      this.requestEffect(
+      this.commandEffect(
         `/executions/${encodeURIComponent(executionId)}/cancel`,
         { method: "POST" },
       ),
@@ -566,7 +574,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
 
   steerExecution(executionId: string, text: string): Promise<void> {
     return runAiRuntimeEffect(
-      this.requestEffect(
+      this.commandEffect(
         `/executions/${encodeURIComponent(executionId)}/steer`,
         jsonInit("POST", { text }),
       ),

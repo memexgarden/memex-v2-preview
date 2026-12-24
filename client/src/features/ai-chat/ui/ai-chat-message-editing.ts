@@ -256,7 +256,7 @@ export function quoteAssistantMessage(
       ctx.deps.globalLogic.setActiveEditorId(editorId);
       editor.focusEndWithoutHostScroll(true);
       yield* Effect.tryPromise({
-        try: () =>
+        try: async () =>
           editor.addMention({
             contentId: threadId,
             chatMessageId: persistedMessageId,

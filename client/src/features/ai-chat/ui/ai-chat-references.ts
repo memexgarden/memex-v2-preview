@@ -320,7 +320,7 @@ function insertReferenceEffect(
 
     ctx.deps.globalLogic.setActiveEditorId(params.editorId);
     yield* Effect.tryPromise({
-      try: () =>
+      try: async () =>
         editor.addMention({
           contentId: params.contentEntityId,
           searchChunkContext: params.searchChunkContext,
