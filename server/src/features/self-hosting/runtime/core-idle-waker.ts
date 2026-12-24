@@ -121,6 +121,27 @@ exists (
 )
 `.trim();
 
+/**
+ * A chat has no record of an interrupted index run, so its last change decides.
+ * The idle restart comes only after a full idle period, so a chat that changed
+ * within that period belongs to a process that crashed. When the database has
+ * just started too, the whole server was down, and all chats of the last day
+ * count. Without this limit each idle restart would load the functions again.
+ */
+const interruptedChatsExistSql = (idleMinutes: number) =>
+  `
+exists (
+    select 1
+    from public.content_entities
+    where type = 'chatThread'
+      and updated_at >= now() - interval '24 hours'
+      and (
+          updated_at >= now() - interval '${idleMinutes} minutes'
+          or pg_postmaster_start_time() >= now() - interval '${idleMinutes} minutes'
+      )
+)
+`.trim();
+
 const PENDING_SEARCH_CHUNK_EMBEDDINGS_EXISTS_SQL = `
 exists (
     select 1
@@ -141,14 +162,20 @@ function areContentEmbeddingsDisabledInEnv(env: NodeJS.ProcessEnv): boolean {
  */
 export function buildCoreIdleWakerStartupChecks(
   env: NodeJS.ProcessEnv,
+  idleMinutes: number,
   resumeInterruptedSaves: () => Promise<void>,
 ): IdleWakerStartupCheck[] {
+  const interruptedWork = [
+    INTERRUPTED_SAVES_EXISTS_SQL,
+    interruptedChatsExistSql(idleMinutes),
+  ];
+  if (!areContentEmbeddingsDisabledInEnv(env)) {
+    interruptedWork.push(PENDING_SEARCH_CHUNK_EMBEDDINGS_EXISTS_SQL);
+  }
   return [
     {
       name: "interrupted-saves",
-      onlyIfSql: areContentEmbeddingsDisabledInEnv(env)
-        ? `select ${INTERRUPTED_SAVES_EXISTS_SQL} as has_interrupted_saves`
-        : `select (${INTERRUPTED_SAVES_EXISTS_SQL} or ${PENDING_SEARCH_CHUNK_EMBEDDINGS_EXISTS_SQL}) as has_interrupted_saves`,
+      onlyIfSql: `select (${interruptedWork.join(" or ")}) as has_interrupted_saves`,
       resume: resumeInterruptedSaves,
     },
     {
@@ -253,7 +280,8 @@ export function startCoreIdleWaker(
   env: NodeJS.ProcessEnv,
   options: { resumeInterruptedSaves: () => Promise<void> },
 ): IdleWakerHandle | null {
-  if (parseIdleSleepMinutes(env.MEMEX_IDLE_SLEEP_MINUTES) === null) return null;
+  const idleMinutes = parseIdleSleepMinutes(env.MEMEX_IDLE_SLEEP_MINUTES);
+  if (idleMinutes === null) return null;
 
   const connectionString = env.MEMEX_DATABASE_URL?.trim() || "";
   if (!connectionString) {
@@ -269,6 +297,7 @@ export function startCoreIdleWaker(
     schedules: buildCoreIdleWakerSchedules(),
     startupChecks: buildCoreIdleWakerStartupChecks(
       env,
+      idleMinutes,
       options.resumeInterruptedSaves,
     ),
     isDue: createDueCheck(connectionString),
