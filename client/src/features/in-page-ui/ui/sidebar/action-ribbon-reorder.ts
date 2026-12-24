@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ActionRibbonItemId } from "@app/common/features/users/types";
 import {
   completeActionRibbonDrag,
@@ -227,5 +228,5 @@ function finishActionRibbonReorderEffect(
 export function finishActionRibbonReorder(
   deps: ActionRibbonReorderDeps,
 ): Promise<void> {
-  return Effect.runPromise(finishActionRibbonReorderEffect(deps));
+  return runBoundaryEffect(finishActionRibbonReorderEffect(deps));
 }

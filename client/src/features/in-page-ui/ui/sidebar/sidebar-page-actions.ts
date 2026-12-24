@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode-storage";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { SidebarLogicDependencies } from "./logic-state";
@@ -62,7 +63,7 @@ export function grantAutoUpdatePermission(
     >;
   },
 ): Promise<void> {
-  return Effect.runPromise(
+  return runBoundaryEffect(
     reportSidebarWriteFailure(
       deps,
       Effect.tryPromise({

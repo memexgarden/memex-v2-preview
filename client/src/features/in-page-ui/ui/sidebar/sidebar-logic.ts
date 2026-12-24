@@ -1,4 +1,5 @@
 import { Effect, Fiber } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
@@ -138,7 +139,7 @@ export class SidebarLogic extends Logic<
    * Rule W: each call starts its own write, and the end of the sidebar does not
    * stop it. The task only shows its state. The caller gets its result.
    */
-  private async trackWrite<A>(
+  private trackWrite<A>(
     name:
       | "confirmPageDelete"
       | "openDashboard"
@@ -147,11 +148,18 @@ export class SidebarLogic extends Logic<
       | "toggleTheme",
     write: () => Promise<A>,
   ): Promise<A> {
-    const running = Effect.runFork(
-      Effect.tryPromise({ try: write, catch: (error) => error }),
+    const showState = (running: Fiber.Fiber<A, unknown>) =>
+      this.executeTask(name, () => Fiber.join(running).pipe(Effect.asVoid));
+    return runBoundaryEffect(
+      Effect.gen(function* () {
+        const running = yield* Effect.forkDetach(
+          Effect.tryPromise({ try: write, catch: (error) => error }),
+          { startImmediately: true },
+        );
+        yield* Effect.promise(() => showState(running));
+        return yield* Fiber.join(running);
+      }),
     );
-    await this.executeTask(name, () => Fiber.join(running).pipe(Effect.asVoid));
-    return Effect.runPromise(Fiber.join(running));
   }
 
   constructor(deps: SidebarLogicDeps) {
@@ -506,7 +514,7 @@ export class SidebarLogic extends Logic<
   };
 
   setDefaultHighlightColor = async (colorId: number): Promise<void> => {
-    await Effect.runPromise(
+    await runBoundaryEffect(
       reportedSidebarWrite(this.deps, {
         write: () =>
           this.deps.globalLogic.plugins.settings.updateHighlightDefaultColorLocal(

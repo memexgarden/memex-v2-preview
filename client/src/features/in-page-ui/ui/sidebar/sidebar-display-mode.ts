@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SidebarModeLocalConfig } from "@app/common/features/users/types";
 import type {
   SidebarLogicDependencies,
@@ -57,7 +58,7 @@ export function saveSidebarDisplayMode(
   deps: SidebarDisplayModeDeps,
   mode: SidebarMode,
 ): Promise<void> {
-  return Effect.runPromise(
+  return runBoundaryEffect(
     Effect.gen(function* () {
       deps.configured.mode = mode;
       deps.setState({
