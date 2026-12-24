@@ -67,15 +67,9 @@ export class UploadUserAvatarLogic extends Logic<
         catch: (error) => error,
       });
       const path = getMemexUserAvatarAssetPath(userId);
-      yield* Effect.tryPromise({
-        try: () =>
-          storage.users.uploadUserImageAsset({
-            path,
-            bytes: buffer,
-            contentType,
-          }),
-        catch: (error) => error,
-      }).pipe(Effect.uninterruptible);
+      yield* storage.users
+        .uploadUserImageAsset({ path, bytes: buffer, contentType })
+        .pipe(Effect.uninterruptible);
 
       return {
         path,

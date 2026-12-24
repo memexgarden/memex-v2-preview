@@ -66,14 +66,10 @@ function createInsufficientCreditsPaymentLinkEffect(
   userId: string,
 ): Effect.Effect<string | null, unknown> {
   return Effect.gen(function* () {
-    const result = yield* Effect.tryPromise({
-      try: () =>
-        deps.checkoutWorkflow.checkout({
-          userId,
-          payload: { planId: SMALLEST_CREDIT_PACK.id },
-          isSignedInSession: false,
-        }),
-      catch: (error) => error,
+    const result = yield* deps.checkoutWorkflow.checkout({
+      userId,
+      payload: { planId: SMALLEST_CREDIT_PACK.id },
+      isSignedInSession: false,
     });
     if (result.status !== "payment_link") {
       return yield* Effect.fail(
