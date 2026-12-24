@@ -1,4 +1,5 @@
 import { Effect, Result } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   getErrorMessage,
   reportActionFailure,
@@ -305,16 +306,14 @@ export async function removeAiRuntimeConnection(
   });
 }
 
+type ConnectionValidationContext = Pick<
+  SettingsOperationContext,
+  "deps" | "getSignal" | "getState" | "setState" | "runSettingsEffect"
+>;
+
+/** The server stores the result, so a started validation finishes. */
 export async function validateAiRuntimeConnection(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-    | "runSettingsEffect"
-  >,
+  ctx: ConnectionValidationContext,
   connectionId: string,
 ): Promise<void> {
   if (ctx.getState().aiRuntimeValidatingConnections[connectionId]) return;
@@ -322,42 +321,72 @@ export async function validateAiRuntimeConnection(
     ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config.aiProviderConnections.find(
       (entry) => entry.id === connectionId,
     );
+  ctx.setState({ aiRuntimeError: null });
+  if (
+    connection?.authMode === "subscription" &&
+    connection.status === "reauthentication_required" &&
+    connection.provider !== "openrouter"
+  ) {
+    showValidating(ctx, connectionId, false);
+    openAiProviderConnection(ctx, connection.provider, "connection-failed");
+    return;
+  }
+  showValidating(ctx, connectionId, true);
+  await runBoundaryEffect(validateConnection(ctx, connectionId));
+}
+
+function showValidating(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+  connectionId: string,
+  isValidating: boolean,
+): void {
   ctx.setState({
-    aiRuntimeError: null,
     aiRuntimeValidatingConnections: {
       ...ctx.getState().aiRuntimeValidatingConnections,
-      [connectionId]: true,
+      [connectionId]: isValidating,
     },
   });
-  try {
-    if (
-      connection?.authMode === "subscription" &&
-      connection.status === "reauthentication_required" &&
-      connection.provider !== "openrouter"
-    ) {
-      openAiProviderConnection(ctx, connection.provider, "connection-failed");
-      return;
-    }
-    try {
-      await ctx.deps.bgModules.aiExecutions.validateConnection(connectionId);
-    } finally {
-      await refreshAiRuntimeSettings(ctx);
-    }
-    await refreshAiRuntimeModels(ctx, {
-      onlyMissing: true,
-    }).catch(() => undefined);
-  } catch (error) {
-    ctx.setState({
-      aiRuntimeError: error instanceof Error ? error.message : String(error),
-    });
-  } finally {
-    ctx.setState({
-      aiRuntimeValidatingConnections: {
-        ...ctx.getState().aiRuntimeValidatingConnections,
-        [connectionId]: false,
-      },
-    });
-  }
+}
+
+function validateConnection(
+  ctx: ConnectionValidationContext,
+  connectionId: string,
+): Effect.Effect<void> {
+  const { aiExecutions } = ctx.deps.bgModules;
+  const { globalLogic } = ctx.deps;
+  return Effect.suspend(() => {
+    const userId = globalLogic.state.user?.id;
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    return Effect.gen(function* () {
+      const validated = yield* Effect.result(
+        request(() => aiExecutions.validateConnection(connectionId)),
+      );
+      // The next account loads its own preferences and models.
+      const refreshed = isSameAccount()
+        ? yield* Effect.result(request(() => refreshAiRuntimeSettings(ctx)))
+        : Result.succeed(undefined);
+      yield* Effect.fromResult(validated);
+      yield* Effect.fromResult(refreshed);
+      if (!isSameAccount()) return;
+      // The refresh reports and shows its own failure.
+      yield* Effect.ignore(
+        request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
+      );
+    }).pipe(
+      reportActionFailure(ctx, {
+        context: "settings-ai-runtime-validation-failed",
+        userId,
+      }),
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
+        ),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => showValidating(ctx, connectionId, false)),
+      ),
+    );
+  });
 }
 
 export function updateAiRuntimeTaskPreference(

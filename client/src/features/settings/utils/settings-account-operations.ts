@@ -1,4 +1,5 @@
 import { Effect, Exit, Fiber } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import {
   getErrorMessage,
   reportActionFailure,
@@ -16,6 +17,10 @@ import {
   readSensitiveSettingHints,
 } from "./settings-route-operations";
 
+/**
+ * `signal` belongs to the newest check. The access opens only on the answer of
+ * the server for the account that is still signed in.
+ */
 export async function checkInstanceAdminAccess(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "getInputs">,
   signal: AbortSignal,
@@ -26,31 +31,52 @@ export async function checkInstanceAdminAccess(
     instanceAdminAccessError: false,
   });
   if (!context) return;
-  try {
-    const session = await ctx.deps.bgModules.auth.refreshIdToken();
-    if (signal.aborted) return;
-    const status = await ctx.deps.services.adminUpdate.status({
-      publicOrigin: context.publicOrigin,
-      accessToken: session.accessToken,
-      signal,
-    });
-    if (signal.aborted) return;
-    ctx.setState({ instanceAdminAccess: status != null });
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "settings-instance-admin-access",
-        errorClass: "yellow",
-      },
-    });
-    ctx.setState({
-      instanceAdminAccess: false,
-      instanceAdminAccessError: true,
-    });
-  }
+  await runTask({
+    name: "instanceAdminAccess",
+    deps: ctx.deps,
+    signal,
+    task: () => readInstanceAdminAccess(ctx, context),
+  });
+}
+
+function readInstanceAdminAccess(
+  { deps, setState }: Pick<SettingsOperationContext, "deps" | "setState">,
+  { publicOrigin }: { publicOrigin: string },
+): Effect.Effect<void> {
+  const { bgModules, globalLogic, services } = deps;
+  return Effect.suspend(() => {
+    const userId = globalLogic.state.user?.id;
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    return Effect.gen(function* () {
+      const { accessToken } = yield* request(() =>
+        bgModules.auth.refreshIdToken(),
+      );
+      const status = yield* Effect.tryPromise({
+        try: (signal) =>
+          services.adminUpdate.status({ publicOrigin, accessToken, signal }),
+        catch: (error) => error,
+      });
+      if (isSameAccount()) setState({ instanceAdminAccess: status != null });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "settings-instance-admin-access",
+              errorClass: "yellow",
+            },
+          });
+          if (!isSameAccount()) return;
+          setState({
+            instanceAdminAccess: false,
+            instanceAdminAccessError: true,
+          });
+        }),
+      ),
+    );
+  });
 }
 
 export function openBillingPortal(
