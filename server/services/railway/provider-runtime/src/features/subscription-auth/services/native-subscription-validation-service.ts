@@ -26,33 +26,35 @@ interface NativeSubscriptionValidationServiceDeps {
 export class NativeSubscriptionValidationService implements SubscriptionConnectionValidationServiceInterface {
   constructor(private readonly deps: NativeSubscriptionValidationServiceDeps) {}
 
-  async validate(params: SubscriptionValidationInput): Promise<void> {
-    if (!params.nativeHome)
-      throw new Error("Subscription validation requires the credential owner");
-    if (params.provider === "muse") {
-      params.signal?.throwIfAborted();
-      try {
-        await runRuntimeEffect(
-          this.validateMuse(params.nativeHome, params.signal),
-          { signal: params.signal },
-        );
-      } catch (error) {
-        params.signal?.throwIfAborted();
-        throw error;
-      }
-      return;
+  validate(params: SubscriptionValidationInput): Promise<void> {
+    return runRuntimeEffect(this.validateEffect(params));
+  }
+
+  private validateEffect(
+    params: SubscriptionValidationInput,
+  ): Effect.Effect<void, unknown> {
+    const { nativeHome, provider, signal } = params;
+    if (!nativeHome)
+      return Effect.fail(
+        new Error("Subscription validation requires the credential owner"),
+      );
+    if (provider === "muse") {
+      return this.validateMuse(nativeHome, signal).pipe(
+        // The abort ends the process, so its own error hides the reason.
+        Effect.mapError((error) => (signal?.aborted ? signal.reason : error)),
+      );
     }
-    if (params.provider === "codex") {
-      await this.run(
+    if (provider === "codex") {
+      return this.runCommand(
         {
           command: this.deps.commands.codex,
           args: ["app-server", "-c", 'cli_auth_credentials_store="file"'],
-          cwd: params.nativeHome,
+          cwd: nativeHome,
           env: {
-            HOME: params.nativeHome,
-            CODEX_HOME: params.nativeHome,
+            HOME: nativeHome,
+            CODEX_HOME: nativeHome,
           },
-          signal: params.signal,
+          signal,
           initialMessages: [
             {
               jsonrpc: "2.0",
@@ -69,12 +71,11 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
         },
         (handle) => this.readCodexValidation(handle),
       );
-      return;
     }
-    if (params.provider === "claude") {
+    if (provider === "claude") {
       // `auth status` only inspects local state. A tool-free native request
       // exercises the CLI's real authentication and refresh path.
-      await this.run(
+      return this.runCommand(
         {
           command: this.deps.commands.claude,
           args: [
@@ -97,19 +98,30 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
             "Reply with OK.",
             "Reply with OK.",
           ],
-          cwd: params.nativeHome,
+          cwd: nativeHome,
           env: {
-            HOME: params.nativeHome,
-            CLAUDE_CONFIG_DIR: params.nativeHome,
+            HOME: nativeHome,
+            CLAUDE_CONFIG_DIR: nativeHome,
             CLAUDE_CODE_NO_AUTO_UPDATE: "1",
           },
-          signal: params.signal,
+          signal,
         },
         (handle) => this.readClaudeValidation(handle),
       );
-      return;
     }
-    throw new Error("Unsupported native subscription validation provider");
+    return Effect.fail(
+      new Error("Unsupported native subscription validation provider"),
+    );
+  }
+
+  private runCommand(
+    spec: ProcessLaunchSpec,
+    read: (handle: RuntimeProcessHandle) => Promise<void>,
+  ): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () => this.run(spec, read),
+      catch: (error) => error,
+    });
   }
 
   private validateMuse(
@@ -142,7 +154,7 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
           return yield* Effect.fail(
             new Error("Muse validation did not create a session"),
           );
-        const completed = host.expectNotification("turn/completed", {
+        const completed = yield* host.listen("turn/completed", {
           timeoutMs: 60_000,
           timeoutMessage: "Muse validation timed out",
         });

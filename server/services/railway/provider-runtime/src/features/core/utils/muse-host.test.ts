@@ -130,3 +130,39 @@ it("releases an aborted validation while the turn runs", async () => {
   expect(processes.running).toBe(0);
   expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
 });
+
+it("completes a device login when the notification comes before the response", async () => {
+  const processes = setup((message) => {
+    if (message.method === "account/loginStart") {
+      return [
+        { method: "account/loginCompleted", params: { outcome: "granted" } },
+        {
+          id: message.id,
+          result: {
+            verificationUrl: "https://example.test/device",
+            userCode: "CODE",
+          },
+        },
+      ];
+    }
+    if (message.method === "account/read") {
+      return [{ id: message.id, result: { state: "accountLogin" } }];
+    }
+    return message.id ? accept(message.id) : [];
+  });
+  const onVerification = vi.fn();
+  await runRuntimeEffect(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const host = yield* MuseHost.open({
+          processes,
+          command: "muse-bin",
+          nativeHome: "/native/home",
+        });
+        yield* host.loginDevice(onVerification);
+      }),
+    ),
+  );
+  expect(onVerification).toHaveBeenCalledOnce();
+  expect(processes.running).toBe(0);
+});

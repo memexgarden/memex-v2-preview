@@ -135,14 +135,19 @@ export class MuseHost {
     });
   }
 
-  /** Registers at once, because the notification can precede a response. */
-  expectNotification(
+  /**
+   * Starts to listen, and gives the wait for the notification. A caller listens
+   * before its request, because the notification can precede the response.
+   */
+  listen(
     method: string,
     timeout?: { timeoutMs: number; timeoutMessage: string },
-  ): Effect.Effect<MuseRecord, Error> {
-    const notification = Deferred.makeUnsafe<MuseRecord, Error>();
-    this.notifications.set(method, notification);
-    return this.waitFor(notification, timeout);
+  ): Effect.Effect<Effect.Effect<MuseRecord, Error>> {
+    return Effect.sync(() => {
+      const notification = Deferred.makeUnsafe<MuseRecord, Error>();
+      this.notifications.set(method, notification);
+      return this.waitFor(notification, timeout);
+    });
   }
 
   loginDevice(
@@ -152,7 +157,7 @@ export class MuseHost {
     }) => void,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const completed = this.expectNotification("account/loginCompleted");
+      const completed = yield* this.listen("account/loginCompleted");
       const result = yield* this.request("account/loginStart", {
         type: "deviceCode",
       });
