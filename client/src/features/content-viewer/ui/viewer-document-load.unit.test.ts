@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
-import type { CachedContentViewerFile } from "../storage/types";
+import { openTestContentViewerFilesStorage } from "../storage/open-test-content-viewer-files-storage";
 import type { PdfViewerDocument } from "../utils/pdf-resolve";
 import { ContentViewerPageLogic } from "./content-viewer-page-logic";
 import type { ContentViewerPageInputs } from "./page-model";
@@ -23,14 +23,14 @@ const LOCAL_PDF = createTestEntity("pdf", {
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The real page Logic. The background, the file cache and the network are doubles. */
-function setup({
+/** The real page Logic and file Storage. The background and the network are doubles. */
+async function setup({
   entity,
   ...inputs
 }: Partial<ContentViewerPageInputs> & { entity?: ContentEntity }) {
   const page = createTestContentViewerInputs(inputs);
-  const files = new Map<string, CachedContentViewerFile>();
-  const reads = { contentOptions: [] as RpcCallOptions[], files: 0 };
+  const files = await openTestContentViewerFilesStorage();
+  const contentReads: RpcCallOptions[] = [];
   const answers = {
     content: async (): Promise<ContentEntity[]> => (entity ? [entity] : []),
     sourceUrl: async (): Promise<{ sourceUrl: string | null }> => ({
@@ -42,24 +42,12 @@ function setup({
   const { context } = page.initialInputs;
   Object.assign(context.bgModules.pageInteractions, {
     getContentEntities: (_params: unknown, options: RpcCallOptions) => {
-      reads.contentOptions.push(options);
+      contentReads.push(options);
       return answers.content();
     },
     getPdfViewerSourceUrl: () => answers.sourceUrl(),
   });
-  Object.assign(context, {
-    storage: {
-      contentViewerFiles: {
-        getFile: async (keys: string[]) => {
-          reads.files += 1;
-          const key = keys.find((candidate) => files.has(candidate));
-          return key ? files.get(key) : null;
-        },
-        saveFile: async (file: CachedContentViewerFile) =>
-          void files.set(file.cacheKey, file),
-      },
-    },
-  });
+  Object.assign(context, { storage: { contentViewerFiles: files.storage } });
   Object.assign(context.services, {
     pdfSource: { fetchPdfSource: () => answers.download() },
   });
@@ -69,12 +57,12 @@ function setup({
   onTestFinished(() => logic.cleanup());
   const whenLoaded = () =>
     vi.waitFor(() => expect(logic.state.loadState).not.toBe("running"));
-  return { ...page, answers, files, logic, reads, whenLoaded };
+  return { ...page, answers, contentReads, files, logic, whenLoaded };
 }
 
 describe("loading the document of the viewer", () => {
   it("shows a remote PDF and keeps its file", async () => {
-    const page = setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
     await page.logic.initialize();
     await page.whenLoaded();
 
@@ -83,18 +71,18 @@ describe("loading the document of the viewer", () => {
     expect(resolved?.entity).toEqual(REMOTE_PDF);
     const document = resolved?.document as PdfViewerDocument;
     expect(await document.getBytes()).toBe(PDF_BYTES);
-    expect([...page.files.values()]).toEqual([
+    expect(await page.files.rows()).toEqual([
       expect.objectContaining({ sourceUrl: REMOTE_PDF.url, bytes: PDF_BYTES }),
     ]);
     expect(page.reports).toEqual([]);
   });
 
   it("ends the content read when the viewer closes", async () => {
-    const page = setup({ contentId: "pdf" });
+    const page = await setup({ contentId: "pdf" });
     page.answers.content = () => new Promise(() => undefined);
     await page.logic.initialize();
-    await vi.waitFor(() => expect(page.reads.contentOptions).toHaveLength(1));
-    const [options] = page.reads.contentOptions;
+    await vi.waitFor(() => expect(page.contentReads).toHaveLength(1));
+    const [options] = page.contentReads;
     expect(options?.signal?.aborted).toBe(false);
 
     await page.logic.cleanup();
@@ -104,7 +92,7 @@ describe("loading the document of the viewer", () => {
   });
 
   it("starts no later step after the viewer closes", async () => {
-    const page = setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
     const source = Promise.withResolvers<{ sourceUrl: string }>();
     const asked = vi.fn(() => source.promise);
     page.answers.sourceUrl = asked;
@@ -115,36 +103,62 @@ describe("loading the document of the viewer", () => {
     source.resolve({ sourceUrl: "https://files.example.com/paper.pdf" });
     await settle();
 
-    expect(page.reads.files).toBe(0);
-    expect(page.files.size).toBe(0);
+    expect(page.files.reads()).toBe(0);
+    expect(await page.files.rows()).toEqual([]);
     expect(page.reports).toEqual([]);
   });
 
-  it("asks for a local PDF, and keeps the chosen file after the viewer closes", async () => {
-    const page = setup({ contentId: "pdf", entity: LOCAL_PDF });
+  it("asks for a local PDF", async () => {
+    const page = await setup({ contentId: "pdf", entity: LOCAL_PDF });
     await page.logic.initialize();
     await page.whenLoaded();
+
     expect(page.logic.state.fileRequest?.message).toBe(
       'Choose "paper.pdf" to load this local PDF.',
     );
-
-    const content = Promise.withResolvers<ArrayBuffer>();
-    const file = new File([PDF_BYTES], "paper.pdf");
-    const read = vi.spyOn(file, "arrayBuffer").mockReturnValue(content.promise);
-    page.logic.setSelectedLocalFile(file);
-    await vi.waitFor(() => expect(read).toHaveBeenCalled());
-    await page.logic.cleanup();
-    content.resolve(PDF_BYTES.slice().buffer);
-
-    await vi.waitFor(() =>
-      expect([...page.files.values()]).toEqual([
-        expect.objectContaining({ sourceUrl: LOCAL_PDF.url, bytes: PDF_BYTES }),
-      ]),
-    );
   });
 
+  it.each(["cache read", "file read"])(
+    "keeps the chosen file when the viewer closes during the %s",
+    async (step) => {
+      const page = await setup({ contentId: "pdf", entity: LOCAL_PDF });
+      await page.logic.initialize();
+      await page.whenLoaded();
+      const file = new File([PDF_BYTES], "paper.pdf");
+      const held = Promise.withResolvers<void>();
+      const { getFile } = page.files.storage;
+      const read =
+        step === "cache read"
+          ? vi
+              .spyOn(page.files.storage, "getFile")
+              .mockImplementation((keys) =>
+                held.promise.then(() => getFile(keys)),
+              )
+          : vi
+              .spyOn(file, "arrayBuffer")
+              .mockImplementation(() =>
+                held.promise.then(() => PDF_BYTES.slice().buffer),
+              );
+      page.logic.setSelectedLocalFile(file);
+      await vi.waitFor(() => expect(read).toHaveBeenCalled());
+
+      const closed = page.logic.cleanup();
+      held.resolve();
+      await closed;
+
+      await vi.waitFor(async () =>
+        expect(await page.files.rows()).toEqual([
+          expect.objectContaining({
+            sourceUrl: LOCAL_PDF.url,
+            bytes: PDF_BYTES,
+          }),
+        ]),
+      );
+    },
+  );
+
   it("shows and reports a failed download once", async () => {
-    const page = setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
     const error = new Error("download is broken");
     page.answers.download = () => Effect.fail(error);
     await page.logic.initialize();
@@ -165,7 +179,7 @@ describe("loading the document of the viewer", () => {
   });
 
   it("shows and reports a PDF whose stored file has no address", async () => {
-    const page = setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
     const error = new Error("offline");
     page.answers.sourceUrl = () => Promise.reject(error);
     await page.logic.initialize();
@@ -187,7 +201,7 @@ describe("loading the document of the viewer", () => {
   });
 
   it("shows and reports a saved page that has no source", async () => {
-    const page = setup({
+    const page = await setup({
       contentId: "web",
       entity: createTestEntity("web", { type: "chatgpt", url: undefined }),
     });

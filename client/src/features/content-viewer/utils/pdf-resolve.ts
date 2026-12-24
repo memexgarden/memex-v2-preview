@@ -302,23 +302,18 @@ function readPdfContentFileBytes(params: {
         return yield* Effect.fail(new LocalFileRequiredError());
       }
 
-      // The person chose this file. The cache keeps it, also after they
-      // leave, so they do not have to choose it again.
-      return yield* Effect.uninterruptible(
-        pdfStep(async () => {
-          const bytes = new Uint8Array(await localFile.arrayBuffer());
-          await cachePdfContentFileBytes({
-            cacheKeys,
-            sourceUrl: url,
-            bytes,
-            storage,
-          });
-          return bytes;
-        }),
+      const bytes = new Uint8Array(
+        yield* pdfStep(() => localFile.arrayBuffer()),
       );
+      yield* pdfStep(() =>
+        cachePdfContentFileBytes({ cacheKeys, sourceUrl: url, bytes, storage }),
+      );
+      return bytes;
     }
 
-    const bytes = yield* pdfSourceService.fetchPdfSource(url);
+    const bytes = yield* Effect.interruptible(
+      pdfSourceService.fetchPdfSource(url),
+    );
     yield* pdfStep(() =>
       cachePdfContentFileBytes({ cacheKeys, sourceUrl: url, bytes, storage }),
     );
@@ -614,7 +609,7 @@ function resolveSavedPdfDocument(params: {
 export function resolvePdfViewerDocument(
   params: PdfViewerResolveParams,
 ): Effect.Effect<PdfViewerDocumentResolution, unknown> {
-  return Effect.gen(function* () {
+  const resolution = Effect.gen(function* () {
     const storage = yield* Effect.try({
       try: () => getContentViewerFilesStorage(params.storage),
       catch: (error) => error,
@@ -685,4 +680,7 @@ export function resolvePdfViewerDocument(
       resolvedDocument: { entity, sourceUrl, document },
     };
   });
+  // The person chose this file. The cache keeps it, also after they leave, so
+  // they do not have to choose it again.
+  return params.localFile ? Effect.uninterruptible(resolution) : resolution;
 }
