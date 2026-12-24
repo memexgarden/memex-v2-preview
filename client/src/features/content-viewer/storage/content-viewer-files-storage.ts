@@ -1,176 +1,116 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 import type {
   CachedContentViewerFile,
   ContentViewerFilesStorageInterface,
 } from "./types";
 
-const INDEXED_DB_UNAVAILABLE_ERROR = "IndexedDB is unavailable in this runtime";
+const STORE_NAME = "files";
 
 function normalizeCachedBytes(bytes: Uint8Array | ArrayBuffer): Uint8Array {
   return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
 }
 
+function getIndexedDBFactory(): IDBFactory | undefined {
+  if (typeof globalThis.indexedDB !== "undefined") {
+    return globalThis.indexedDB;
+  }
+
+  try {
+    return (globalThis as { self?: { indexedDB?: IDBFactory } }).self
+      ?.indexedDB;
+  } catch {
+    return undefined;
+  }
+}
+
 export class ContentViewerFilesStorage implements ContentViewerFilesStorageInterface {
-  private dbName = "content-viewer-file-cache";
-  private storeName = "files";
-  private version = 1;
-  private db: IDBDatabase | null = null;
+  private readonly db = new IndexedDbAdapter({
+    dbName: "content-viewer-file-cache",
+    version: 1,
+    getIndexedDBFactory,
+    stores: [
+      {
+        name: STORE_NAME,
+        keyPath: "cacheKey",
+        indexes: [{ name: "lastAccessed", keyPath: "lastAccessed" }],
+      },
+    ],
+  });
 
   constructor(private readonly deps: { logger: LoggerServiceInterface }) {}
 
-  private getIndexedDB(): IDBFactory | undefined {
-    if (typeof globalThis.indexedDB !== "undefined") {
-      return globalThis.indexedDB;
-    }
-
-    try {
-      return (globalThis as { self?: { indexedDB?: IDBFactory } }).self
-        ?.indexedDB;
-    } catch {
-      return undefined;
+  /** The viewer also works without its cache, so a failure is only logged. */
+  private logFailure(message: string, error: unknown): void {
+    if (!this.db.isUnavailableError(error)) {
+      this.deps.logger.error(message, { error });
     }
   }
 
-  private isIndexedDBUnavailableError(error: unknown): boolean {
-    return (
-      error instanceof Error && error.message === INDEXED_DB_UNAVAILABLE_ERROR
+  getFile(cacheKeys: string[]): Promise<CachedContentViewerFile | null> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        for (const cacheKey of cacheKeys) {
+          const file = yield* this.touchFile(cacheKey);
+          if (file) return file;
+        }
+        return null;
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            this.logFailure("Error getting cached content file", error);
+            return null;
+          }),
+        ),
+      ),
     );
   }
 
-  private async getDB(): Promise<IDBDatabase> {
-    if (this.db) {
-      return this.db;
-    }
-
-    const indexedDB = this.getIndexedDB();
-    if (!indexedDB) {
-      throw new Error(INDEXED_DB_UNAVAILABLE_ERROR);
-    }
-
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, this.version);
-
-      request.onupgradeneeded = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-        if (!db.objectStoreNames.contains(this.storeName)) {
-          const store = db.createObjectStore(this.storeName, {
-            keyPath: "cacheKey",
-          });
-          store.createIndex("lastAccessed", "lastAccessed", {
-            unique: false,
-          });
-        }
-      };
-
-      request.onsuccess = (event) => {
-        this.db = (event.target as IDBOpenDBRequest).result;
-        resolve(this.db);
-      };
-
-      request.onerror = () => {
-        reject(request.error);
-      };
-    });
-  }
-
-  async getFile(cacheKeys: string[]): Promise<CachedContentViewerFile | null> {
-    try {
-      const db = await this.getDB();
-      for (const cacheKey of cacheKeys) {
-        const cached = await new Promise<CachedContentViewerFile | null>(
-          (resolve, reject) => {
-            const transaction = db.transaction(this.storeName, "readwrite");
-            const store = transaction.objectStore(this.storeName);
+  /** Reads a file and updates its access time in one transaction. */
+  private touchFile(
+    cacheKey: string,
+  ): Effect.Effect<CachedContentViewerFile | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const db = yield* Effect.tryPromise({
+        try: () => this.db.open(),
+        catch: (error) => error,
+      });
+      return yield* Effect.tryPromise({
+        try: () =>
+          new Promise<CachedContentViewerFile | null>((resolve, reject) => {
+            const transaction = db.transaction(STORE_NAME, "readwrite");
+            const store = transaction.objectStore(STORE_NAME);
             const request = store.get(cacheKey);
             let file: CachedContentViewerFile | null = null;
-
             request.onsuccess = () => {
               const cached = request.result as
                 CachedContentViewerFile | undefined;
-              if (cached) {
-                file = {
-                  ...cached,
-                  bytes: normalizeCachedBytes(cached.bytes),
-                  lastAccessed: Date.now(),
-                };
-                store.put(file);
-              }
+              if (!cached) return;
+              file = {
+                ...cached,
+                bytes: normalizeCachedBytes(cached.bytes),
+                lastAccessed: Date.now(),
+              };
+              store.put(file);
             };
-
-            transaction.oncomplete = () => {
-              resolve(file);
-            };
-            transaction.onabort = () => {
-              reject(transaction.error);
-            };
-          },
-        );
-
-        if (cached) {
-          return cached;
-        }
-      }
-    } catch (error) {
-      if (!this.isIndexedDBUnavailableError(error)) {
-        this.deps.logger.error("Error getting cached content file", {
-          error,
-        });
-      }
-    }
-
-    return null;
+            transaction.oncomplete = () => resolve(file);
+            transaction.onabort = () => reject(transaction.error);
+          }),
+        catch: (error) => error,
+      });
+    });
   }
 
   async saveFile(file: CachedContentViewerFile): Promise<void> {
     try {
-      const db = await this.getDB();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        store.put({
-          ...file,
-          bytes: normalizeCachedBytes(file.bytes),
-        });
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        transaction.onerror = () => {
-          reject(transaction.error);
-        };
+      await this.db.put(STORE_NAME, {
+        ...file,
+        bytes: normalizeCachedBytes(file.bytes),
       });
     } catch (error) {
-      if (!this.isIndexedDBUnavailableError(error)) {
-        this.deps.logger.error("Failed to cache content file", {
-          error,
-        });
-      }
-    }
-  }
-
-  async deleteFile(cacheKey: string): Promise<void> {
-    try {
-      const db = await this.getDB();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.delete(cacheKey);
-
-        request.onsuccess = () => {
-          resolve();
-        };
-
-        request.onerror = () => {
-          reject(request.error);
-        };
-      });
-    } catch (error) {
-      if (!this.isIndexedDBUnavailableError(error)) {
-        this.deps.logger.error("Error deleting cached content file", {
-          error,
-        });
-      }
+      this.logFailure("Failed to cache content file", error);
     }
   }
 }

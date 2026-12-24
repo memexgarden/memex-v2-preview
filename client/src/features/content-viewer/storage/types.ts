@@ -12,5 +12,4 @@ export type CachedContentViewerFile = {
 export interface ContentViewerFilesStorageInterface {
   getFile(cacheKeys: string[]): Promise<CachedContentViewerFile | null>;
   saveFile(file: CachedContentViewerFile): Promise<void>;
-  deleteFile(cacheKey: string): Promise<void>;
 }

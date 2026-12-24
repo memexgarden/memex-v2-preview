@@ -65,29 +65,7 @@ export class ImageSupportStorage {
 
   async cacheImage(image: CachedImage): Promise<void> {
     try {
-      const db = await this.db.open();
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.put(image);
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        transaction.onerror = (event) => {
-          this.deps.logger.error("Transaction error in cacheImage", {
-            error: transaction.error,
-          });
-          reject(transaction.error);
-        };
-
-        request.onerror = () => {
-          this.deps.logger.error("Put request error in cacheImage", {
-            error: request.error,
-          });
-        };
-      });
+      await this.db.put(this.storeName, image);
     } catch (e) {
       if (!this.db.isUnavailableError(e)) {
         this.deps.logger.error("Failed to cache image", { error: e });
@@ -97,20 +75,7 @@ export class ImageSupportStorage {
 
   async deleteImage(url: string): Promise<void> {
     try {
-      const db = await this.db.open();
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.delete(url);
-
-        request.onsuccess = () => {
-          resolve();
-        };
-
-        request.onerror = () => {
-          reject(request.error);
-        };
-      });
+      await this.db.delete(this.storeName, url);
     } catch (e) {
       if (!this.db.isUnavailableError(e)) {
         this.deps.logger.error("Error deleting image", { error: e });

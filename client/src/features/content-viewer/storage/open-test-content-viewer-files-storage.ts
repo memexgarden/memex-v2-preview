@@ -65,14 +65,22 @@ export async function openTestContentViewerFilesStorage() {
       return store.evaluate((db, keys) => db.getFile(keys), cacheKeys);
     },
     saveFile: (file) => store.evaluate((db, input) => db.saveFile(input), file),
-    deleteFile: (cacheKey) =>
-      store.evaluate((db, key) => db.deleteFile(key), cacheKey),
   };
   // The first read makes the database, so that the rows can be read.
-  await store.evaluate((db) => db.getFile([]));
+  await store.evaluate((db) => db.getFile(["none"]));
   return {
     storage,
     rows: () => page.evaluate(readRows),
     reads: () => reads,
+    /** The browser takes each file but does not store it, as with a full disk. */
+    refuseWrites: () =>
+      page.evaluate(() => {
+        const { put } = IDBObjectStore.prototype;
+        IDBObjectStore.prototype.put = function (...args) {
+          const request = put.apply(this, args);
+          request.addEventListener("success", () => this.transaction.abort());
+          return request;
+        };
+      }),
   };
 }

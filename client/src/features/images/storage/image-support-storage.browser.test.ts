@@ -242,3 +242,23 @@ test("invalidation waits for the submitted put to commit before deleting the ima
     cached: [],
   });
 });
+
+test("a write that the browser does not store ends and keeps the other images", async () => {
+  const result = await check(async () => {
+    await storage.cacheImage(image);
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      request.addEventListener("success", () => this.transaction.abort());
+      return request;
+    };
+    const ended = await Promise.race([
+      storage
+        .cacheImage({ ...image, url: "https://localhost/other" })
+        .then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 1_000)),
+    ]);
+    return { ended, urls: (await rows()).map(({ url }) => url === image.url) };
+  });
+  expect(result).toEqual({ ended: true, urls: [true] });
+});
