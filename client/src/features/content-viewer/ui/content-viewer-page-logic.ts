@@ -64,6 +64,8 @@ export class ContentViewerPageLogic extends Logic<
   viewerAuthSessionPromiseRef = createRef<Promise<{
     id: string;
   } | null> | null>(null);
+  /** Undefined when the user was still loading. */
+  private documentUserId: string | undefined;
   sharedReaderInviteClaimPromiseRef = createRef<SharedReaderInviteClaim | null>(
     null,
   );
@@ -259,6 +261,11 @@ export class ContentViewerPageLogic extends Logic<
     }
 
     this.rememberLoadedDocument(null);
+    const userId = this.currentInputs.context.globalLogic.state.user?.id;
+    if (userId !== this.documentUserId) {
+      this.rememberViewerAuthSession(null);
+    }
+    this.documentUserId = userId;
     void this.loadViewerDocument(this.documentLoadRequest.start());
   }
 
@@ -273,6 +280,7 @@ export class ContentViewerPageLogic extends Logic<
           this.rememberLoadedDocument(document),
         setResolution: this.setResolution,
       },
+      documentUserId: this.documentUserId,
       inputs: this.currentInputs,
       requestKeys: this.viewerAutoSaveRequestKeysRef.current,
       resolution: this.state.resolution,

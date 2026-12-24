@@ -488,6 +488,12 @@
             "testing/e2e/scenarios/content-viewer/read-saved-web-page.e2e.ts"
           ]
         },
+        "save-opened-link-for-its-account": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/auth/switch-account-during-reader-save.e2e.ts"
+          ]
+        },
         "read-pdf": {
           "status": "covered",
           "scenarios": [

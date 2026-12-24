@@ -61,12 +61,15 @@ type ViewerAutoSaveDeps = {
  */
 export function autoSaveViewerDocument({
   deps,
+  documentUserId,
   inputs,
   requestKeys,
   resolution,
   startRequest,
 }: {
   deps: ViewerAutoSaveDeps;
+  /** The account that opened the document. */
+  documentUserId: string | undefined;
   inputs: ViewerAutoSaveInputs;
   requestKeys: Set<string>;
   resolution: ViewerResolution | null;
@@ -96,14 +99,18 @@ export function autoSaveViewerDocument({
   if (requestKeys.has(requestKey)) {
     return;
   }
-  requestKeys.add(requestKey);
 
-  const signal = startRequest();
-  const userId = deps.getContext().globalLogic.state.user?.id;
+  const userId = documentUserId ?? deps.getContext().globalLogic.state.user?.id;
   // The user can still load when the save starts.
   const isSameAccount = () =>
     userId === undefined ||
     deps.getContext().globalLogic.state.user?.id === userId;
+  if (!isSameAccount()) {
+    return;
+  }
+  requestKeys.add(requestKey);
+
+  const signal = startRequest();
   const save =
     entity.type === "pdf"
       ? saveCurrentPdf(deps)
