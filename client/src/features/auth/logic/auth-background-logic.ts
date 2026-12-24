@@ -363,7 +363,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     userId: string;
     settings: UserSettings;
   }): Promise<void> {
-    return updateStoredUserSettings(this.operationContext(), params);
+    return Effect.runPromise(
+      updateStoredUserSettings(this.operationContext(), params),
+    );
   }
   async updateCachedCurrentUserOnboardingPath(
     onboardingPath: OnboardingPathDoc,
@@ -510,10 +512,19 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   ): Promise<{
     url?: string;
   } | void> {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser) {
-      return this.requestOAuth(provider, options);
-    }
-    return this.deps.services.auth.linkOAuthIdentity(provider, options);
+    const { auth } = this.deps.services;
+    const call = <A>(work: () => Promise<A>) =>
+      Effect.tryPromise({ try: work, catch: (error) => error });
+    return Effect.runPromise(
+      call(() => auth.getCurrentUser()).pipe(
+        Effect.flatMap((authUser) =>
+          call(() =>
+            authUser
+              ? auth.linkOAuthIdentity(provider, options)
+              : this.requestOAuth(provider, options),
+          ),
+        ),
+      ),
+    );
   }
 }

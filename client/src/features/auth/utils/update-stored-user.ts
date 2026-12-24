@@ -8,25 +8,32 @@ type UpdateStoredUserContext = Pick<
   "currentUser" | "getCurrentAuthUser"
 >;
 
-export async function updateStoredUserSettings(
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
+export function updateStoredUserSettings(
   { currentUser, getCurrentAuthUser }: UpdateStoredUserContext,
   params: {
     userId: string;
     settings: UserSettings;
   },
-): Promise<void> {
-  const cachedUser =
-    currentUser.user == null ? await currentUser.readStoredUser() : null;
-  const authUser = await getCurrentAuthUser();
-  const user = currentUser.user ?? cachedUser;
-  if (authUser?.uid !== params.userId || user?.id !== params.userId) {
-    return;
-  }
-  currentUser.setUser({
-    ...user,
-    settings: params.settings,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const cachedUser =
+      currentUser.user == null
+        ? yield* call(() => currentUser.readStoredUser())
+        : null;
+    const authUser = yield* call(() => getCurrentAuthUser());
+    const user = currentUser.user ?? cachedUser;
+    if (authUser?.uid !== params.userId || user?.id !== params.userId) {
+      return;
+    }
+    currentUser.setUser({
+      ...user,
+      settings: params.settings,
+    });
+    yield* call(() => currentUser.persist());
   });
-  await currentUser.persist();
 }
 
 /**
