@@ -156,7 +156,7 @@ export class OptionsPageLogic extends Logic<
     }
 
     const signal = this.signal;
-    void Effect.runPromise(this.loadInitialTheme(), { signal }).catch(
+    void Effect.runPromise(this.loadInitialTheme(signal), { signal }).catch(
       (error) => {
         if (signal.aborted) return;
         this.deps.logger.error("Failed to load initial theme", { error });
@@ -212,10 +212,11 @@ export class OptionsPageLogic extends Logic<
   };
 
   /** Reads the stored theme, which can need some tries while the worker starts. */
-  private loadInitialTheme(): Effect.Effect<void> {
+  private loadInitialTheme(signal: AbortSignal): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       let storedTheme: unknown = null;
       for (let i = 0; i < 5; i++) {
+        if (signal.aborted) return;
         storedTheme = yield* Effect.tryPromise({
           try: () => this.deps.bgModules.settings.getLocalSetting("ui-theme"),
           catch: (error) => error,
