@@ -21,7 +21,9 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
     instanceId: string;
   }) {
     return Effect.gen(function* () {
-      const response = yield* attempt((signal) =>
+      // The own signal of an attempt ends with the headers, before the body.
+      const signal = yield* Effect.abortSignal;
+      const response = yield* attempt(() =>
         fetch(resolveMemexApiUrl(publicOrigin, "compatibility"), {
           cache: "no-store",
           signal,
@@ -42,7 +44,7 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
             : memexCompatibilityResponseSchema.parse(raw),
         catch: (error) => error,
       });
-    });
+    }).pipe(Effect.scoped);
   }
 
   exchangePairingCode({
@@ -57,7 +59,8 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
     code: string;
   }) {
     return Effect.gen(function* () {
-      const response = yield* attempt((signal) =>
+      const signal = yield* Effect.abortSignal;
+      const response = yield* attempt(() =>
         fetch(`${publicOrigin}/api/auth/extension-pairing/exchange`, {
           method: "POST",
           signal,
@@ -75,6 +78,6 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
         try: () => memexExchangePairingCodeResponseSchema.parse(raw),
         catch: (error) => error,
       });
-    });
+    }).pipe(Effect.scoped);
   }
 }
