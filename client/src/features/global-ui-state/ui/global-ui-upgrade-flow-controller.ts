@@ -1,4 +1,4 @@
-import { Deferred, Effect, Result } from "effect";
+import { Deferred, Effect, Fiber, Result } from "effect";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
@@ -17,6 +17,19 @@ export type UpgradeFlowParams = {
   source: string;
   /** False when the caller shows the loading and success states itself. */
   showResultOverlay?: boolean;
+  /** Aborts when the view that asked closes. The purchase itself goes on. */
+  signal?: AbortSignal;
+};
+
+/** One request to the phone app for its store sheet. */
+type NativePurchase = {
+  params: UpgradeFlowParams;
+  userId: string | undefined;
+  hasAnswer: boolean;
+  /** A later request took its place before the app answered. */
+  isReplaced: boolean;
+  result: Deferred.Deferred<UpgradeFlowResult, unknown>;
+  fiber: Fiber.Fiber<UpgradeFlowResult, unknown> | null;
 };
 
 export class AccountChangedError extends Error {
@@ -53,10 +66,9 @@ type GlobalUIUpgradeFlowControllerDeps = Pick<
 export class GlobalUIUpgradeFlowController {
   constructor(private readonly deps: GlobalUIUpgradeFlowControllerDeps) {}
 
-  private activeUpgradeFlow: {
-    userId: string | undefined;
-    result: Deferred.Deferred<UpgradeFlowResult, unknown>;
-  } | null = null;
+  private activePurchase: NativePurchase | null = null;
+  /** Replaced purchases that the app can still answer, oldest first. */
+  private replacedPurchases: NativePurchase[] = [];
   /** The upgrade that shows the status overlay, so only that one closes it. */
   private statusOverlayOwner: string | null = null;
 
@@ -74,43 +86,128 @@ export class GlobalUIUpgradeFlowController {
       }
 
       const userId = this.deps.getState().user?.id;
-      if (this.activeUpgradeFlow && this.activeUpgradeFlow.userId === userId) {
-        return yield* Deferred.await(this.activeUpgradeFlow.result);
+      const current = this.activePurchase;
+      // The user paid already. A new request would open the store again.
+      if (current?.hasAnswer && current.userId === userId) {
+        return yield* Deferred.await(current.result);
       }
 
-      const activeFlow = {
+      const purchase: NativePurchase = {
+        params,
         userId,
+        hasAnswer: false,
+        isReplaced: false,
         result: yield* Deferred.make<UpgradeFlowResult, unknown>(),
+        fiber: null,
       };
-      this.activeUpgradeFlow = activeFlow;
-      return yield* this.nativeUpgradeEffect(params, userId).pipe(
+      this.activePurchase = purchase;
+      if (current && !current.hasAnswer) {
+        yield* this.replaceEffect(current, purchase);
+      }
+      // The purchase does not belong to the view that asked for it.
+      purchase.fiber = yield* this.nativeUpgradeEffect(purchase).pipe(
         Effect.onExit((exit) => {
-          if (this.activeUpgradeFlow === activeFlow) {
-            this.activeUpgradeFlow = null;
-          }
-          return Deferred.done(activeFlow.result, exit);
+          if (this.activePurchase === purchase) this.activePurchase = null;
+          return Deferred.done(purchase.result, exit);
         }),
+        Effect.forkDetach({ startImmediately: true }),
+      );
+      return yield* Deferred.await(purchase.result);
+    });
+  }
+
+  /**
+   * The app may never answer, so a new request does not wait for an earlier
+   * one. The app opens one store sheet for both, so callers of the same
+   * account get the result of the new request.
+   */
+  private replaceEffect(
+    earlier: NativePurchase,
+    purchase: NativePurchase,
+  ): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      earlier.isReplaced = true;
+      this.replacedPurchases.push(earlier);
+      return Deferred.completeWith(
+        earlier.result,
+        earlier.userId === purchase.userId
+          ? Deferred.await(purchase.result)
+          : Effect.succeed({
+              requestId: generateUUID(),
+              source: earlier.params.source,
+              status: "cancelled" as const,
+            }),
       );
     });
   }
 
-  // Rule W: the user bought credits, so this work takes no signal and finishes
-  // after cleanup. After an account change the store still completes the
+  /**
+   * The app shows one store sheet at a time, so after this answer no answer
+   * to an earlier request follows.
+   */
+  private acceptAnswerEffect(purchase: NativePurchase): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      purchase.hasAnswer = true;
+      const index = this.replacedPurchases.indexOf(purchase);
+      const settled = this.replacedPurchases.splice(
+        0,
+        index < 0 ? this.replacedPurchases.length : index + 1,
+      );
+      return Effect.forEach(
+        settled,
+        ({ fiber }) =>
+          fiber && fiber !== purchase.fiber
+            ? Fiber.interrupt(fiber)
+            : Effect.void,
+        { discard: true },
+      );
+    });
+  }
+
+  private showsOverlay({ params, isReplaced }: NativePurchase): boolean {
+    return params.showResultOverlay !== false && !isReplaced;
+  }
+
+  /** No open view and no later request takes care of the result. */
+  private isLeftBehind({ params, isReplaced }: NativePurchase): boolean {
+    return isReplaced || params.signal?.aborted === true;
+  }
+
+  /** The view that asked shows and reports a failure while it is open. */
+  private reportFailure(purchase: NativePurchase, message?: string): void {
+    const isShownByView =
+      purchase.params.showResultOverlay === false &&
+      !purchase.params.signal?.aborted;
+    if (purchase.isReplaced || isShownByView) return;
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error: new Error(message ?? "The purchase did not complete"),
+      options: { context: "native-purchase", errorClass: "red" },
+    });
+  }
+
+  // Rule W: the user bought credits, so this work finishes after the view and
+  // the page state close. After an account change the store still completes the
   // purchase for its buyer, but nothing here may touch the next account.
   private nativeUpgradeEffect(
-    params: UpgradeFlowParams,
-    userId: string | undefined,
+    purchase: NativePurchase,
   ): Effect.Effect<UpgradeFlowResult, unknown> {
     return Effect.gen({ self: this }, function* () {
+      const { params, userId } = purchase;
       const previousEntitlements = this.deps.getCurrentEntitlements();
       const result = yield* Effect.tryPromise({
-        try: () =>
+        try: (signal) =>
           this.deps.services.upgradeFlow.requestUpgradeFlow({
             source: params.source,
             userId,
+            signal,
           }),
         catch: (error) => error,
       });
+      yield* this.acceptAnswerEffect(purchase);
+      if (result.status === "error") {
+        this.reportFailure(purchase, result.error);
+      }
       if (
         (result.status !== "purchased" && result.status !== "restored") ||
         !this.deps.getState().hasAuthSession ||
@@ -122,7 +219,7 @@ export class GlobalUIUpgradeFlowController {
       const entitlementsBeforeSync =
         this.deps.getCurrentEntitlements() ?? previousEntitlements;
       const sync = yield* Effect.result(
-        this.syncPurchaseEffect({ params, userId, previousEntitlements }),
+        this.syncPurchaseEffect(purchase, previousEntitlements),
       );
       const syncError = Result.isFailure(sync) ? sync.failure : null;
       if (syncError != null) {
@@ -131,15 +228,16 @@ export class GlobalUIUpgradeFlowController {
           { error: syncError },
         );
       }
+      const isLeftBehind = this.isLeftBehind(purchase);
       if (
         !this.deps.isCurrentAccount(userId) ||
-        params.showResultOverlay === false ||
+        (params.showResultOverlay === false && !isLeftBehind) ||
         (Result.isSuccess(sync) && sync.success.isComplete)
       ) {
         return result;
       }
 
-      const showRefreshedCredits = this.deps
+      const refreshCredits = this.deps
         .refreshFromSourceOfTruthEffect({
           previousEntitlements: Result.isSuccess(sync)
             ? (sync.success.entitlements ?? previousEntitlements)
@@ -150,26 +248,28 @@ export class GlobalUIUpgradeFlowController {
         })
         .pipe(
           Effect.flatMap((entitlements) =>
-            this.showCreditsEffect(entitlements),
+            this.showsOverlay(purchase)
+              ? this.showCreditsEffect(entitlements)
+              : Effect.void,
           ),
         );
 
       const waitsForCredits =
-        params.source === "action-gate" ||
-        params.source === "shared-url-import";
+        !isLeftBehind &&
+        (params.source === "action-gate" ||
+          params.source === "shared-url-import");
       if (!waitsForCredits) {
-        void Effect.runPromise(
-          showRefreshedCredits.pipe(
-            Effect.catch((error) =>
-              Effect.sync(() => {
-                if (error instanceof AccountChangedError) return;
-                this.deps.services.logger.error(
-                  "Failed to refresh entitlements after mobile upgrade",
-                  { error: syncError ?? error },
-                );
-              }),
-            ),
+        yield* refreshCredits.pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              if (error instanceof AccountChangedError) return;
+              this.deps.services.logger.error(
+                "Failed to refresh entitlements after mobile upgrade",
+                { error: syncError ?? error },
+              );
+            }),
           ),
+          Effect.forkDetach({ startImmediately: true }),
         );
         return result;
       }
@@ -177,7 +277,7 @@ export class GlobalUIUpgradeFlowController {
       const overlayOwner = generateUUID();
       this.statusOverlayOwner = overlayOwner;
       this.deps.showUpgradeStatusOverlay("syncing");
-      return yield* showRefreshedCredits.pipe(
+      return yield* refreshCredits.pipe(
         Effect.as(result),
         Effect.catch((error) =>
           error instanceof AccountChangedError
@@ -194,15 +294,10 @@ export class GlobalUIUpgradeFlowController {
   }
 
   /** Applies the synced credits. Complete when they show the purchase. */
-  private syncPurchaseEffect({
-    params,
-    userId,
-    previousEntitlements,
-  }: {
-    params: UpgradeFlowParams;
-    userId: string | undefined;
-    previousEntitlements: UsageEntitlement | null;
-  }): Effect.Effect<
+  private syncPurchaseEffect(
+    purchase: NativePurchase,
+    previousEntitlements: UsageEntitlement | null,
+  ): Effect.Effect<
     { isComplete: boolean; entitlements: UsageEntitlement | null },
     unknown
   > {
@@ -211,7 +306,7 @@ export class GlobalUIUpgradeFlowController {
         try: () => this.deps.bgModules.entitlements.syncMobilePurchase(),
         catch: (error) => error,
       });
-      if (!this.deps.isCurrentAccount(userId)) {
+      if (!this.deps.isCurrentAccount(purchase.userId)) {
         return { isComplete: false, entitlements: null };
       }
       // Transitional outcomes can contain stale snapshots while
@@ -230,10 +325,10 @@ export class GlobalUIUpgradeFlowController {
         (isTrusted ? entitlement : null) ?? this.deps.getCurrentEntitlements();
       const isComplete =
         isTrusted &&
-        this.deps.isCurrentAccount(userId) &&
+        this.deps.isCurrentAccount(purchase.userId) &&
         this.deps.didEntitlementsChange(previousEntitlements, entitlements) &&
         this.deps.hasCreditsRemaining(entitlements);
-      if (isComplete && params.showResultOverlay !== false) {
+      if (isComplete && this.showsOverlay(purchase)) {
         yield* this.showCreditsEffect(entitlements);
       }
       return { isComplete, entitlements };

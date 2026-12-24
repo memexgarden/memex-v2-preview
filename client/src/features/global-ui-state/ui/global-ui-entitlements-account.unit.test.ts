@@ -11,7 +11,15 @@ import {
   EntitlementsBackgroundLogic,
   type Deps as EntitlementsDeps,
 } from "@/features/entitlements/logic/entitlements-background-logic";
-import type { UpgradeFlowResult } from "@/features/entitlements/types";
+import { BrowserUpgradeFlowService } from "@/features/entitlements/services/browser-upgrade-flow-service";
+import {
+  MOBILE_UPGRADE_RESULT_EVENT_TYPE,
+  type UpgradeFlowResult,
+} from "@/features/entitlements/types";
+import {
+  answerFromPhoneApp,
+  openInPhoneApp,
+} from "@/features/entitlements/utils/test-phone-app-bridge";
 import {
   buildTestUser,
   setupGlobalUILogicTest,
@@ -60,15 +68,16 @@ async function setup() {
     ...background.deps,
     getCachedCurrentUser: () => background.logic.getCachedCurrentUser(),
   } as unknown as EntitlementsDeps);
-  const { globalLogic, services } = await setupGlobalUILogicTest({
-    initialUser: firstUser,
-    modules: {
-      auth: background.logic,
-      entitlements,
-      errorHandling: { events: new EventEmitter(), remoteInterface: {} },
-      onboarding: { events: new EventEmitter(), remoteInterface: {} },
-    } as unknown as CoreBackgroundModules,
-  });
+  const { globalLogic, services, capturedErrors } =
+    await setupGlobalUILogicTest({
+      initialUser: firstUser,
+      modules: {
+        auth: background.logic,
+        entitlements,
+        errorHandling: { events: new EventEmitter(), remoteInterface: {} },
+        onboarding: { events: new EventEmitter(), remoteInterface: {} },
+      } as unknown as CoreBackgroundModules,
+    });
   /** What the server has for the first account from now on. */
   const setFirstAccountCredits = (value: UsageEntitlement) =>
     background.users.set("user-1", { ...firstUser, entitlements: value });
@@ -98,6 +107,7 @@ async function setup() {
     background,
     globalLogic,
     services,
+    capturedErrors,
     setFirstAccountCredits,
     switchAccount,
     buyNatively,
@@ -259,6 +269,7 @@ describe("global UI entitlements after an account change", () => {
     const purchases = [
       Promise.withResolvers<UpgradeFlowResult>(),
       Promise.withResolvers<UpgradeFlowResult>(),
+      Promise.withResolvers<UpgradeFlowResult>(),
     ];
     const buyers: Array<string | undefined> = [];
     t.services.upgradeFlow = {
@@ -285,18 +296,232 @@ describe("global UI entitlements after an account change", () => {
     );
     t.expectSecondAccountUntouched();
 
-    // The end of the earlier purchase leaves the current one shared.
-    const joined = t.globalLogic.requestUpgradeFlow({ source: "settings" });
-    expect(buyers).toHaveLength(2);
+    // The phone app opens one store sheet for all requests that it gets, so
+    // both callers of the account get the answer to its newest request.
+    const newest = t.globalLogic.requestUpgradeFlow({ source: "settings" });
+    expect(buyers).toEqual(["user-1", "user-2", "user-2"]);
     const cancelled: UpgradeFlowResult = {
-      requestId: "purchase-2",
+      requestId: "purchase-3",
       source: "settings",
       status: "cancelled",
     };
-    purchases[1].resolve(cancelled);
-    await expect(Promise.all([secondUpgrade, joined])).resolves.toEqual([
+    purchases[2].resolve(cancelled);
+    await expect(Promise.all([secondUpgrade, newest])).resolves.toEqual([
       cancelled,
       cancelled,
     ]);
+  });
+});
+
+describe("a purchase that the phone app answers late or never", () => {
+  async function setupInPhoneApp() {
+    const t = await setup();
+    t.services.upgradeFlow = new BrowserUpgradeFlowService({
+      isMobileAppWebView: () => true,
+    });
+    const app = openInPhoneApp(MOBILE_UPGRADE_RESULT_EVENT_TYPE);
+    const waitForRequests = (count: number) =>
+      vi.waitFor(() => expect(app.messages).toHaveLength(count));
+    const answer = (request: number, status: string, error?: string) =>
+      answerFromPhoneApp(MOBILE_UPGRADE_RESULT_EVENT_TYPE, {
+        requestId: app.messages[request].requestId,
+        source: "action-gate",
+        status,
+        ...(error ? { error } : {}),
+      });
+    const syncCount = () =>
+      t.background.trace.filter((entry) => entry.includes(SYNC)).length;
+    const setSync = (outcome: string, entitlement: UsageEntitlement | null) => {
+      t.background.server.functionResults[SYNC] = { outcome, entitlement };
+    };
+    const closeSuccessOverlay = async () => {
+      const { fullScreenOverlayStore } = t.globalLogic;
+      await vi.waitFor(() =>
+        expect(fullScreenOverlayStore.getSnapshot()).toMatchObject({
+          type: "upgrade-status",
+          props: { mode: "success" },
+        }),
+      );
+      const { props } = fullScreenOverlayStore.getSnapshot() as {
+        props: unknown;
+      };
+      (props as { onClose: () => void }).onClose();
+    };
+    return {
+      ...t,
+      app,
+      waitForRequests,
+      answer,
+      syncCount,
+      setSync,
+      closeSuccessOverlay,
+    };
+  }
+
+  it("lets the user buy again when no answer came", async () => {
+    const t = await setupInPhoneApp();
+    t.setSync("up_to_date", FIRST_ACCOUNT_CREDITS);
+    const unanswered = t.globalLogic.requestUpgradeFlow({
+      source: "action-gate",
+    });
+    await t.waitForRequests(1);
+
+    const retry = t.globalLogic.requestUpgradeFlow({ source: "action-gate" });
+    await t.waitForRequests(2);
+    t.answer(1, "purchased");
+    await t.closeSuccessOverlay();
+
+    await expect(Promise.all([unanswered, retry])).resolves.toMatchObject([
+      { requestId: t.app.messages[1].requestId, status: "purchased" },
+      { requestId: t.app.messages[1].requestId, status: "purchased" },
+    ]);
+    expect(t.globalLogic.state.user?.entitlements).toEqual(
+      FIRST_ACCOUNT_CREDITS,
+    );
+    expect(t.app.listenerCount()).toBe(0);
+  });
+
+  it("adds the credits of an earlier request without an end of the later one", async () => {
+    const t = await setupInPhoneApp();
+    t.setSync("up_to_date", FIRST_ACCOUNT_CREDITS);
+    void t.globalLogic.requestUpgradeFlow({ source: "action-gate" });
+    await t.waitForRequests(1);
+    let isLaterDone = false;
+    const later = t.globalLogic
+      .requestUpgradeFlow({ source: "action-gate" })
+      .finally(() => {
+        isLaterDone = true;
+      });
+    await t.waitForRequests(2);
+
+    t.answer(0, "purchased");
+    await vi.waitFor(() =>
+      expect(t.globalLogic.state.user?.entitlements).toEqual(
+        FIRST_ACCOUNT_CREDITS,
+      ),
+    );
+    expect(isLaterDone).toBe(false);
+    expect(t.globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+
+    t.answer(1, "cancelled");
+    await expect(later).resolves.toMatchObject({ status: "cancelled" });
+    expect(t.app.listenerCount()).toBe(0);
+  });
+
+  it("shows one result when the phone app answers both requests with one purchase", async () => {
+    const t = await setupInPhoneApp();
+    t.setSync("up_to_date", FIRST_ACCOUNT_CREDITS);
+    const purchases = Promise.all([
+      t.globalLogic.requestUpgradeFlow({ source: "action-gate" }),
+      t
+        .waitForRequests(1)
+        .then(() =>
+          t.globalLogic.requestUpgradeFlow({ source: "action-gate" }),
+        ),
+    ]);
+    await t.waitForRequests(2);
+
+    t.answer(0, "purchased");
+    t.answer(1, "purchased");
+    await t.closeSuccessOverlay();
+
+    await expect(purchases).resolves.toMatchObject([
+      { status: "purchased" },
+      { status: "purchased" },
+    ]);
+    await vi.waitFor(() => expect(t.syncCount()).toBe(2));
+    // The one overlay is closed or in its closing animation.
+    const overlay = t.globalLogic.fullScreenOverlayStore.getSnapshot();
+    expect(overlay?.closing ?? true).toBe(true);
+    expect(t.app.listenerCount()).toBe(0);
+  });
+
+  it("does not open the store again while the paid credits load", async () => {
+    const t = await setupInPhoneApp();
+    t.setSync("up_to_date", FIRST_ACCOUNT_CREDITS);
+    const releaseSync = t.background.hold(`function.${SYNC}`);
+    const purchase = t.globalLogic.requestUpgradeFlow({
+      source: "action-gate",
+    });
+    await t.waitForRequests(1);
+    t.answer(0, "purchased");
+    await waitForCall(t.background.trace, `function.${SYNC}`);
+
+    const joined = t.globalLogic.requestUpgradeFlow({ source: "settings" });
+    releaseSync();
+    await t.closeSuccessOverlay();
+
+    const results = await Promise.all([purchase, joined]);
+    expect(results[1]).toEqual(results[0]);
+    expect(t.app.messages).toHaveLength(1);
+    expect(t.syncCount()).toBe(1);
+  });
+
+  it("adds the credits after the view that asked has closed", async () => {
+    const t = await setupInPhoneApp();
+    t.setSync("transfer_pending", null);
+    const view = new AbortController();
+    const purchase = t.globalLogic.requestUpgradeFlow({
+      source: "memex-menu-add-credits",
+      showResultOverlay: false,
+      signal: view.signal,
+    });
+    await t.waitForRequests(1);
+    view.abort();
+    await expect(purchase).rejects.toThrow();
+
+    t.setFirstAccountCredits(FIRST_ACCOUNT_CREDITS);
+    await t.background.logic.getCurrentUser();
+    t.answer(0, "purchased");
+
+    await vi.waitFor(() =>
+      expect(t.globalLogic.state.user?.entitlements).toEqual(
+        FIRST_ACCOUNT_CREDITS,
+      ),
+    );
+    expect(t.globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+    expect(t.app.listenerCount()).toBe(0);
+    expect(t.syncCount()).toBe(1);
+  });
+
+  it("reports one time that a purchase failed after its view closed", async () => {
+    const t = await setupInPhoneApp();
+    const view = new AbortController();
+    const purchase = t.globalLogic.requestUpgradeFlow({
+      source: "memex-menu-add-credits",
+      showResultOverlay: false,
+      signal: view.signal,
+    });
+    await t.waitForRequests(1);
+    view.abort();
+    await expect(purchase).rejects.toThrow();
+
+    t.answer(0, "error", "The App Store is not available");
+
+    await vi.waitFor(() => expect(t.capturedErrors).toHaveLength(1));
+    expect(t.capturedErrors[0]).toMatchObject({
+      error: { message: "The App Store is not available" },
+    });
+  });
+
+  it("does not touch the next account when the answer comes after the view closed", async () => {
+    const t = await setupInPhoneApp();
+    t.setSync("up_to_date", FIRST_ACCOUNT_CREDITS);
+    const view = new AbortController();
+    const purchase = t.globalLogic.requestUpgradeFlow({
+      source: "memex-menu-add-credits",
+      showResultOverlay: false,
+      signal: view.signal,
+    });
+    await t.waitForRequests(1);
+    view.abort();
+    await expect(purchase).rejects.toThrow();
+    await t.switchAccount();
+
+    t.answer(0, "purchased");
+    await vi.waitFor(() => expect(t.app.listenerCount()).toBe(0));
+
+    expect(t.syncCount()).toBe(0);
+    t.expectSecondAccountUntouched();
   });
 });

@@ -277,7 +277,9 @@ export class GlobalUIEntitlementsController {
   requestUpgradeFlow = (
     params: UpgradeFlowParams,
   ): Promise<UpgradeFlowResult> =>
-    Effect.runPromise(this.upgradeFlow.requestEffect(params));
+    Effect.runPromise(this.upgradeFlow.requestEffect(params), {
+      signal: params.signal,
+    });
 
   ensureCreditsOrPromptUpgrade = (params: {
     source: string;
