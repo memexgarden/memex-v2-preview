@@ -361,4 +361,10 @@ describe("CI passed", () => {
       );
     }
   });
+
+  test("does not accept a skipped backend test job without an earlier pass", () => {
+    const skipped = { results: { "backend-tests": "skipped" } };
+    assert.equal(blocked(skipped), true);
+    assert.equal(blocked({ ...skipped, outputs: { passed: "true" } }), false);
+  });
 });

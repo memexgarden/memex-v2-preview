@@ -197,18 +197,40 @@ jobs:
         with:
           key: ${{ needs.plan.outputs.build-key }}
 
-  # Shards 1 to 3 split the client suite. Only shard 4 needs the backend.
+  # Shards 1 to 3 split the client suite and do not wait for the build. Only
+  # shard 4 needs the backend.
   tests:
     name: Tests ${{ matrix.shard }} of 4
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    needs: plan
+    if: ${{ needs.plan.outputs.passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
       # Report the failures of each shard, not only of the first one.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run tests
+        run: pnpm run test:app --shard=${{ matrix.shard }}/4
+
+  backend-tests:
+    name: Tests 4 of 4
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -222,7 +244,6 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Get the test build
-        if: ${{ matrix.shard == 4 }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/e2e/_build
@@ -230,13 +251,12 @@ jobs:
 
       # The database and the other programs of the test backend.
       - name: Get the backend programs
-        if: ${{ matrix.shard == 4 }}
         uses: ./.github/actions/backend-programs
 
       - name: Run tests
         env:
           MEMEX_BACKEND_TEST_WORKERS: 2
-        run: pnpm run test:app --shard=${{ matrix.shard }}/4
+        run: pnpm run test:app --shard=4/4
 
   # Web and backend changes build in the job above. The native apps have
   # release workflows. This job gets no secret and publishes nothing.
@@ -356,7 +376,17 @@ jobs:
   passed:
     name: ${{ github.event.action == 'labeled' && (!github.event.pull_request.draft || github.event.label.name != 'remote-babysit') && 'Ignored label' || 'CI passed' }}
     needs:
-      [plan, checks, scripts, build, tests, distributions, browser, performance]
+      [
+        plan,
+        checks,
+        scripts,
+        build,
+        tests,
+        backend-tests,
+        distributions,
+        browser,
+        performance,
+      ]
     if: ${{ always() && (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -370,6 +400,7 @@ jobs:
             !(needs.checks.result == 'success' || (needs.checks.result == 'skipped' && needs.plan.outputs.draft-passed == 'true')) ||
             !(needs.scripts.result == 'success' || (needs.scripts.result == 'skipped' && needs.plan.outputs.scripts-passed == 'true')) ||
             !(needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
+            !(needs.backend-tests.result == 'success' || (needs.backend-tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
             !(needs.distributions.result == 'success' || (needs.distributions.result == 'skipped' && needs.plan.outputs.distributions == 'false')) ||
             !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true' && needs.plan.outputs.live-start-passed == 'true')) ||
             !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && (github.event_name != 'pull_request' || needs.plan.outputs.draft-passed == 'true')))

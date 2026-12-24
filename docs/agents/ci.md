@@ -66,8 +66,8 @@ extension locations.
   of CI, add its name to that exclusion.
 - **Script tests** runs `test:scripts`, the tests of the files in `scripts/`.
 - **Build the test backend** builds the backend and the web app one time, and
-  saves the build under a key of the hashes of both parts. The next two jobs use
-  that build. The job does not run when a build with that key exists. On the
+  saves the build under a key of the hashes of both parts. Tests 4 and the
+  browser tests use that build. Tests 1 to 3 do not wait for it. The job does not run when a build with that key exists. On the
   first attempt of a run, the job first restores the newest build of the same
   runtime part, or else of the same platform, and builds only the parts whose
   hashes differ (`staleParts` in `testing/e2e/scripts/namespace-build.mjs`).

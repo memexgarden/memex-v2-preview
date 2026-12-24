@@ -48,10 +48,17 @@ test("the hosted shards cover the local app suite once and start one backend", (
     "utf8",
   );
   const matrix = JSON.parse(workflow.match(/shard: (\[.*\])/)![1]!) as number[];
-  const option = workflow.match(/pnpm run test:app (--shard=.*)/)![1]!;
-  const groups = matrix.map((n) =>
-    commands(option.replace("${{ matrix.shard }}", String(n))),
-  );
+  // The client shards are a matrix, and shard 4 is a job that waits for the build.
+  const [clients, backend] = [
+    ...workflow.matchAll(/pnpm run test:app (--shard=.*)/g),
+  ].map((match) => match[1]!);
+  assert.equal(backend, "--shard=4/4");
+  const groups = [
+    ...matrix.map((n) =>
+      commands(clients!.replace("${{ matrix.shard }}", String(n))),
+    ),
+    commands(backend),
+  ];
   const hosted = groups.flat();
   const client = (args: string[]) => args[1] === "test:ext";
   assert.deepEqual(

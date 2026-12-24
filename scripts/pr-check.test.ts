@@ -419,7 +419,7 @@ test("each command of the hosted CI jobs runs in the contributor check", (contex
       /^\s+run: (pnpm (?:run|exec) [^\n]+)$/gm,
     ),
   ].map((match) => match[1]!.replace(/ --shard=.*$/, ""));
-  assert.equal(hosted.length, 7);
+  assert.equal(hosted.length, 8);
   for (const command of hosted) {
     assert.ok(ran.includes(command), `${command}\n${ran.join("\n")}`);
   }
