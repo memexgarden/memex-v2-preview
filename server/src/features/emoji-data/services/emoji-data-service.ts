@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { EmojiDataServiceInterface } from "./types";
 
 const EMOJIBASE_CDN_BASE_URL =
@@ -6,11 +7,24 @@ const EMOJI_DATA_CACHE_CONTROL =
   "public, max-age=604800, stale-while-revalidate=86400";
 const EMOJI_DATA_FETCH_TIMEOUT_MS = 15_000;
 
+type EmojiDataRequest = Parameters<
+  EmojiDataServiceInterface["fetchEmojiData"]
+>[0];
+
 export class EmojiDataService implements EmojiDataServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
-  async fetchEmojiData(
-    params: Parameters<EmojiDataServiceInterface["fetchEmojiData"]>[0],
+  /** A reader that leaves ends the CDN request. */
+  fetchEmojiData(params: EmojiDataRequest): Effect.Effect<Response, unknown> {
+    return Effect.tryPromise({
+      try: (signal) => this.request(params, signal),
+      catch: (error) => error,
+    });
+  }
+
+  private async request(
+    params: EmojiDataRequest,
+    signal: AbortSignal,
   ): Promise<Response> {
     const controller = new AbortController();
     const timeoutId = setTimeout(
@@ -32,7 +46,7 @@ export class EmojiDataService implements EmojiDataServiceInterface {
         {
           method: params.method,
           headers,
-          signal: controller.signal,
+          signal: AbortSignal.any([signal, controller.signal]),
         },
       );
       const responseHeaders = this.buildResponseHeaders(upstreamResponse);
