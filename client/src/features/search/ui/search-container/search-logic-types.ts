@@ -92,6 +92,8 @@ export interface SearchLogicState {
   selectedIndex?: number;
   loadState: TaskState;
   errorMessage: string | null;
+  /** The shown results that match the query itself, not only its topic. */
+  goodMatchResultIds?: SearchContentMeta["goodMatchResultIds"];
   searchQualityWarning?: SearchContentMeta["searchQualityWarning"];
   searchPaginationWarning?: SearchContentMeta["searchPaginationWarning"];
   initLoadState: TaskState;
@@ -150,6 +152,7 @@ export interface SearchLogicState {
   isShareModalOpen: boolean;
   isExternalAgentConnectionGateOpen: boolean;
   externalAgentConnectionGateProvider: AgentPluginId | null;
+  isOpenRouterOfferedInAgentSetup: boolean;
   isExternalAgentConnectionGateSubscriptionConnected: boolean;
   shareCreationState: TaskState;
   shareUrl?: string;

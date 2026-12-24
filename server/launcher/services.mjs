@@ -128,6 +128,11 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
 
   const realtimeTenantName = config.env.SELF_HOST_TENANT_NAME || "realtime-dev";
   const useLocalWatch = shouldWatchLocalRuntime(config);
+  // An isolated test backend answers provider calls from recordings.
+  const providerPreload =
+    config.isolatedEnv && config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD
+      ? ["--import", config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD]
+      : [];
   const services = [
     ...databaseServices({
       config,
@@ -386,7 +391,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       args: existsSync(bundledProviderEntry)
         ? useLocalWatch
           ? ["--watch", bundledProviderEntry]
-          : [bundledProviderEntry]
+          : [...providerPreload, bundledProviderEntry]
         : [
             "--import",
             "tsx",

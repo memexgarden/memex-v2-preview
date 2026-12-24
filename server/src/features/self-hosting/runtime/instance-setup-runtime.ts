@@ -65,6 +65,21 @@ export class InstanceRestartError extends Error {
   }
 }
 
+/** Restarts the services. A failure names the command that does it by hand. */
+export function restartInstance(
+  restartService: InstanceRestartService,
+): Effect.Effect<void, InstanceRestartError> {
+  return restartService
+    .restart()
+    .pipe(
+      Effect.catch((cause) =>
+        Effect.flatMap(restartService.managedBySystemd(), (managedBySystemd) =>
+          Effect.fail(new InstanceRestartError(managedBySystemd, { cause })),
+        ),
+      ),
+    );
+}
+
 const PROVIDER_SETTING_NAMES = [
   "GOOGLE_CLIENT_ID",
   "GITHUB_CLIENT_ID",
@@ -120,9 +135,6 @@ function parseVerifiedFeatures(
   return features;
 }
 
-const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
-  Effect.tryPromise({ try: run, catch: (error) => error });
-
 // First-run setup of a self-hosted instance: the first admin claims it, then
 // chooses its sign-up providers, AI and social content settings.
 export function createInstanceSetupRuntime(params: {
@@ -142,7 +154,7 @@ export function createInstanceSetupRuntime(params: {
 
   const isInstanceSetupPending = Effect.suspend(() =>
     params.config.adminEmails.length > 0 && params.storage.canWriteEnvironment
-      ? attempt(() => params.storage.isInstanceSetupPending())
+      ? params.storage.isInstanceSetupPending()
       : Effect.succeed(false),
   );
 
@@ -154,16 +166,12 @@ export function createInstanceSetupRuntime(params: {
     unknown
   > =>
     Effect.gen(function* () {
-      const result = yield* attempt(() =>
-        authAdmin.createConfirmedUser({ email, password }),
-      );
+      const result = yield* authAdmin.createConfirmedUser({ email, password });
       // A public sign-up could have taken this address. Only reuse
       // it when the password belongs to its confirmed account.
       if (
         result === "exists" &&
-        !(yield* attempt(() =>
-          authAdmin.isConfirmedPasswordAccount({ email, password }),
-        ))
+        !(yield* authAdmin.isConfirmedPasswordAccount({ email, password }))
       ) {
         return yield* Effect.fail(
           new RequestBodyError(
@@ -175,15 +183,13 @@ export function createInstanceSetupRuntime(params: {
       // The settings form starts empty, so finishing it would clear
       // provider settings that were set by hand.
       if (
-        !(yield* attempt(() =>
-          params.storage.hasEnvironmentValue(PROVIDER_SETTING_NAMES),
-        ))
+        !(yield* params.storage.hasEnvironmentValue(PROVIDER_SETTING_NAMES))
       ) {
-        yield* attempt(() => params.storage.writeInstanceSetupPending());
+        yield* params.storage.writeInstanceSetupPending();
       }
-      yield* attempt(() =>
-        params.storage.updateEnvironment({ MEMEX_ADMIN_EMAILS: email }),
-      );
+      yield* params.storage.updateEnvironment(() => ({
+        MEMEX_ADMIN_EMAILS: email,
+      }));
       params.config.adminEmails.splice(
         0,
         params.config.adminEmails.length,
@@ -198,33 +204,17 @@ export function createInstanceSetupRuntime(params: {
   ): Effect.Effect<{ restarting: boolean }, unknown> =>
     Effect.gen(function* () {
       const values = buildFeatureEnvironment(features);
-      const changed = yield* attempt(() =>
-        params.storage.updateEnvironment(values),
-      );
+      const changed = yield* params.storage.updateEnvironment(() => values);
       const restarting =
         changed ||
         Object.entries(values).some(
           ([name, value]) => (env[name] ?? "") !== value,
         );
-      yield* attempt(() =>
-        params.storage.writeInstanceSetupComplete(adminEmail),
-      );
+      yield* params.storage.writeInstanceSetupComplete(adminEmail);
       if (restarting) {
-        yield* attempt(() => params.restartService.restart()).pipe(
-          Effect.catch((cause) =>
-            Effect.gen(function* () {
-              // The step stays open so the admin can retry.
-              yield* attempt(() => params.storage.writeInstanceSetupPending());
-              return yield* Effect.fail(
-                new InstanceRestartError(
-                  yield* attempt(() =>
-                    params.restartService.managedBySystemd(),
-                  ),
-                  { cause },
-                ),
-              );
-            }),
-          ),
+        // The step stays open so the admin can retry.
+        yield* restartInstance(params.restartService).pipe(
+          Effect.tapError(() => params.storage.writeInstanceSetupPending()),
         );
         restartRequested = true;
       }

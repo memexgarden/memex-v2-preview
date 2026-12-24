@@ -1,6 +1,9 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TwitterBotBackgroundTaskServiceInterface } from "../services/types";
 import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { call, callWrite, catchFailure } from "../utils/bot-effects";
 import { callInternalCloudFunction } from "../utils/internal-call-cloud-function";
 import type {
   TwitterBotBackendDeps,
@@ -82,62 +85,61 @@ function normalizeString(value: unknown): string | null {
     : null;
 }
 
-async function persistMentionWebhookReceipt(params: {
+function persistMentionWebhookReceipt(params: {
   deps: TwitterBotWebhookDeps;
   event: TwitterBotMentionWebhookEvent;
-}): Promise<void> {
-  const existingRow = await params.deps.storage.twitterBot.loadMentionReceipt(
-    params.event.tweetId,
-  );
+}): Effect.Effect<void, unknown> {
+  const { event } = params;
+  const { twitterBot } = params.deps.storage;
+  return Effect.gen(function* () {
+    const existingRow = yield* twitterBot.loadMentionReceipt(event.tweetId);
 
-  if (!existingRow?.id) {
-    await params.deps.storage.twitterBot.upsertMentionReceipt(
-      {
-        tweet_id: params.event.tweetId,
-        mention_text: params.event.text,
-        in_reply_to_tweet_id: params.event.inReplyToTweetId ?? null,
-        twitter_user_id: params.event.twitterUserId,
-        twitter_handle: params.event.twitterHandle,
-        status: "received",
-        failure_reason: null,
-      },
-      { ignoreDuplicates: true },
-    );
+    if (!existingRow?.id) {
+      yield* twitterBot.upsertMentionReceipt(
+        {
+          tweet_id: event.tweetId,
+          mention_text: event.text,
+          in_reply_to_tweet_id: event.inReplyToTweetId ?? null,
+          twitter_user_id: event.twitterUserId,
+          twitter_handle: event.twitterHandle,
+          status: "received",
+          failure_reason: null,
+        },
+        { ignoreDuplicates: true },
+      );
 
-    return;
-  }
+      return;
+    }
 
-  const receiptUpdates: {
-    mention_text?: string;
-    in_reply_to_tweet_id?: string | null;
-    twitter_user_id?: string;
-    twitter_handle?: string;
-  } = {};
+    const receiptUpdates: {
+      mention_text?: string;
+      in_reply_to_tweet_id?: string | null;
+      twitter_user_id?: string;
+      twitter_handle?: string;
+    } = {};
 
-  if (!normalizeString(existingRow.mention_text)) {
-    receiptUpdates.mention_text = params.event.text;
-  }
-  if (
-    existingRow.in_reply_to_tweet_id == null &&
-    params.event.inReplyToTweetId !== undefined
-  ) {
-    receiptUpdates.in_reply_to_tweet_id = params.event.inReplyToTweetId;
-  }
-  if (!normalizeString(existingRow.twitter_user_id)) {
-    receiptUpdates.twitter_user_id = params.event.twitterUserId;
-  }
-  if (!normalizeString(existingRow.twitter_handle)) {
-    receiptUpdates.twitter_handle = params.event.twitterHandle;
-  }
+    if (!normalizeString(existingRow.mention_text)) {
+      receiptUpdates.mention_text = event.text;
+    }
+    if (
+      existingRow.in_reply_to_tweet_id == null &&
+      event.inReplyToTweetId !== undefined
+    ) {
+      receiptUpdates.in_reply_to_tweet_id = event.inReplyToTweetId;
+    }
+    if (!normalizeString(existingRow.twitter_user_id)) {
+      receiptUpdates.twitter_user_id = event.twitterUserId;
+    }
+    if (!normalizeString(existingRow.twitter_handle)) {
+      receiptUpdates.twitter_handle = event.twitterHandle;
+    }
 
-  if (Object.keys(receiptUpdates).length === 0) {
-    return;
-  }
+    if (Object.keys(receiptUpdates).length === 0) {
+      return;
+    }
 
-  await params.deps.storage.twitterBot.updateMentionReceipt(
-    existingRow.id,
-    receiptUpdates,
-  );
+    yield* twitterBot.updateMentionReceipt(existingRow.id, receiptUpdates);
+  });
 }
 
 function normalizeTwitterHandle(
@@ -213,142 +215,141 @@ function getIgnoredMentionReason(
   return null;
 }
 
-async function resolveV2MentionAuthor(params: {
+function resolveV2MentionAuthor(params: {
   deps: TwitterBotWebhookDeps;
   tweetId: string;
-  twitterUserId: string;
   twitterHandle: string | null;
   twitterName: string | null;
-}): Promise<{
+}): Effect.Effect<{
   twitterHandle: string | null;
   twitterName: string | null;
 }> {
-  if (params.twitterHandle) {
-    return {
-      twitterHandle: params.twitterHandle,
-      twitterName: params.twitterName,
-    };
+  const { deps, tweetId, twitterHandle, twitterName } = params;
+  if (twitterHandle) {
+    return Effect.succeed({ twitterHandle, twitterName });
   }
 
-  try {
-    const tweetPayload = await params.deps.services.twitter.fetchTweet(
-      params.tweetId,
-    );
-    const parsedTweet = params.deps.parseTweetPayload(
-      tweetPayload,
-      params.tweetId,
+  return call(async () => {
+    const parsedTweet = deps.parseTweetPayload(
+      await deps.services.twitter.fetchTweet(tweetId),
+      tweetId,
     );
 
     return {
       twitterHandle: normalizeString(parsedTweet.author_handle),
-      twitterName:
-        params.twitterName ?? normalizeString(parsedTweet.author_name),
+      twitterName: twitterName ?? normalizeString(parsedTweet.author_name),
     };
-  } catch (error) {
-    return {
-      twitterHandle: params.twitterHandle,
-      twitterName: params.twitterName,
-    };
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.backendSentry.captureException(error, {
+          context: "twitter-bot:webhook:resolve-mention-author",
+          extras: { tweetId },
+        });
+        return { twitterHandle, twitterName };
+      }),
+    ),
+  );
 }
 
-async function extractV2WebhookEvents(
+function extractV2WebhookEvents(
   payload: V2MentionPayload,
   deps: TwitterBotWebhookDeps,
-): Promise<TwitterBotMentionWebhookEvent[]> {
-  const usersById = new Map(
-    (payload.includes?.users ?? [])
-      .map((user) => {
-        const id = normalizeString(user.id);
-        if (!id) {
-          return null;
-        }
-        return [
-          id,
-          {
-            handle: normalizeString(user.username),
-            name: normalizeString(user.name),
-          },
-        ] as const;
-      })
-      .filter(
+): Effect.Effect<TwitterBotMentionWebhookEvent[]> {
+  return Effect.gen(function* () {
+    const usersById = new Map(
+      (payload.includes?.users ?? [])
+        .map((user) => {
+          const id = normalizeString(user.id);
+          if (!id) {
+            return null;
+          }
+          return [
+            id,
+            {
+              handle: normalizeString(user.username),
+              name: normalizeString(user.name),
+            },
+          ] as const;
+        })
+        .filter(
+          (
+            entry,
+          ): entry is readonly [
+            string,
+            { handle: string | null; name: string | null },
+          ] => entry != null,
+        ),
+    );
+
+    const entries = Array.isArray(payload.data) ? payload.data : [payload.data];
+    const events: TwitterBotMentionWebhookEvent[] = [];
+
+    for (const entry of entries) {
+      if (!entry || typeof entry !== "object") {
+        continue;
+      }
+
+      const tweetId = normalizeString((entry as { id?: unknown }).id);
+      const text = normalizeString((entry as { text?: unknown }).text);
+      const inReplyToTweetId = normalizeString(
+        (entry as { in_reply_to_tweet_id?: unknown }).in_reply_to_tweet_id,
+      );
+      const inReplyToTwitterUserId = normalizeString(
+        (entry as { in_reply_to_user_id?: unknown }).in_reply_to_user_id,
+      );
+      const twitterUserId = normalizeString(
+        (entry as { author_id?: unknown }).author_id,
+      );
+      const mentionedHandles = (
         (
-          entry,
-        ): entry is readonly [
-          string,
-          { handle: string | null; name: string | null },
-        ] => entry != null,
-      ),
-  );
-
-  const entries = Array.isArray(payload.data) ? payload.data : [payload.data];
-  const events: TwitterBotMentionWebhookEvent[] = [];
-
-  for (const entry of entries) {
-    if (!entry || typeof entry !== "object") {
-      continue;
-    }
-
-    const tweetId = normalizeString((entry as { id?: unknown }).id);
-    const text = normalizeString((entry as { text?: unknown }).text);
-    const inReplyToTweetId = normalizeString(
-      (entry as { in_reply_to_tweet_id?: unknown }).in_reply_to_tweet_id,
-    );
-    const inReplyToTwitterUserId = normalizeString(
-      (entry as { in_reply_to_user_id?: unknown }).in_reply_to_user_id,
-    );
-    const twitterUserId = normalizeString(
-      (entry as { author_id?: unknown }).author_id,
-    );
-    const mentionedHandles = (
-      (
-        entry as {
-          entities?: {
-            mentions?: MentionEntity[];
-          };
-        }
-      ).entities?.mentions ?? []
-    )
-      .map(
-        (mention) =>
-          normalizeString(mention.username) ??
-          normalizeString(mention.screen_name),
+          entry as {
+            entities?: {
+              mentions?: MentionEntity[];
+            };
+          }
+        ).entities?.mentions ?? []
       )
-      .filter((handle): handle is string => !!handle);
-    const author = twitterUserId ? usersById.get(twitterUserId) : null;
-    const replyTarget = inReplyToTwitterUserId
-      ? usersById.get(inReplyToTwitterUserId)
-      : null;
-    if (!tweetId || !text || !twitterUserId) {
-      continue;
+        .map(
+          (mention) =>
+            normalizeString(mention.username) ??
+            normalizeString(mention.screen_name),
+        )
+        .filter((handle): handle is string => !!handle);
+      const author = twitterUserId ? usersById.get(twitterUserId) : null;
+      const replyTarget = inReplyToTwitterUserId
+        ? usersById.get(inReplyToTwitterUserId)
+        : null;
+      if (!tweetId || !text || !twitterUserId) {
+        continue;
+      }
+
+      const resolvedAuthor = yield* resolveV2MentionAuthor({
+        deps,
+        tweetId,
+        twitterHandle: author?.handle ?? null,
+        twitterName: author?.name ?? null,
+      });
+
+      if (!resolvedAuthor.twitterHandle) {
+        continue;
+      }
+
+      events.push({
+        tweetId,
+        text,
+        inReplyToTweetId,
+        replyTargetTwitterUserId: inReplyToTwitterUserId,
+        replyTargetTwitterHandle: replyTarget?.handle ?? null,
+        twitterUserId,
+        twitterHandle: resolvedAuthor.twitterHandle,
+        twitterName: resolvedAuthor.twitterName,
+        mentionedHandles,
+      });
     }
 
-    const resolvedAuthor = await resolveV2MentionAuthor({
-      deps,
-      tweetId,
-      twitterUserId,
-      twitterHandle: author?.handle ?? null,
-      twitterName: author?.name ?? null,
-    });
-
-    if (!resolvedAuthor.twitterHandle) {
-      continue;
-    }
-
-    events.push({
-      tweetId,
-      text,
-      inReplyToTweetId,
-      replyTargetTwitterUserId: inReplyToTwitterUserId,
-      replyTargetTwitterHandle: replyTarget?.handle ?? null,
-      twitterUserId,
-      twitterHandle: resolvedAuthor.twitterHandle,
-      twitterName: resolvedAuthor.twitterName,
-      mentionedHandles,
-    });
-  }
-
-  return events;
+    return events;
+  });
 }
 
 function extractAccountActivityEvents(
@@ -393,30 +394,21 @@ function extractAccountActivityEvents(
   });
 }
 
-async function extractWebhookEvents(
+function extractWebhookEvents(
   payload: unknown,
   deps: TwitterBotWebhookDeps,
-): Promise<TwitterBotMentionWebhookEvent[]> {
+): Effect.Effect<TwitterBotMentionWebhookEvent[]> {
   if (!payload || typeof payload !== "object") {
-    return [];
+    return Effect.succeed([]);
   }
 
-  const v2Events = await extractV2WebhookEvents(
-    payload as V2MentionPayload,
-    deps,
+  return extractV2WebhookEvents(payload as V2MentionPayload, deps).pipe(
+    Effect.map((v2Events) =>
+      v2Events.length > 0
+        ? v2Events
+        : extractAccountActivityEvents(payload as AccountActivityPayload),
+    ),
   );
-  if (v2Events.length > 0) {
-    return v2Events;
-  }
-
-  const activityEvents = extractAccountActivityEvents(
-    payload as AccountActivityPayload,
-  );
-  if (activityEvents.length > 0) {
-    return activityEvents;
-  }
-
-  return [];
 }
 
 function normalizeDispatchErrorMessage(error: unknown): string {
@@ -432,139 +424,143 @@ function normalizeDispatchErrorMessage(error: unknown): string {
     : "Failed to dispatch process-twitter-mention";
 }
 
-async function markMentionDispatchFailed(params: {
-  deps: TwitterBotWebhookDeps;
-  tweetId: string;
-  error: unknown;
-}): Promise<void> {
-  await params.deps.storage.twitterBot.markMentionDispatchFailed(
-    params.tweetId,
-    normalizeDispatchErrorMessage(params.error),
-  );
-}
-
-async function invokeProcessTwitterMentionFunction(params: {
+function invokeProcessTwitterMentionFunction(params: {
   deps: TwitterBotWebhookDeps;
   payload: ProcessTwitterMentionPayload;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   const workerToken = params.deps.config.workerToken;
   if (!workerToken) {
-    throw new Error(`Missing ${backgroundWorkerServiceAuth.envVar}`);
+    return Effect.fail(
+      new Error(`Missing ${backgroundWorkerServiceAuth.envVar}`),
+    );
   }
 
   // Sent without an Authorization header: the worker from before the
   // worker-token release rejects the SDK's project-key bearer, and the
   // current worker only reads the token. One request works with both, so
   // this webhook can ship before the worker.
-  await callInternalCloudFunction(params.deps.services.cloudFunctions, {
-    functionName: "process-twitter-mention",
-    data: params.payload,
-    headers: {
-      "x-relay-async": "true",
-      [backgroundWorkerServiceAuth.headerName]: workerToken,
-    },
-  });
+  return callWrite(() =>
+    callInternalCloudFunction(params.deps.services.cloudFunctions, {
+      functionName: "process-twitter-mention",
+      data: params.payload,
+      headers: {
+        "x-relay-async": "true",
+        [backgroundWorkerServiceAuth.headerName]: workerToken,
+      },
+    }),
+  ).pipe(Effect.asVoid);
 }
 
-async function scheduleProcessTwitterMention(params: {
+function scheduleProcessTwitterMention(params: {
   deps: TwitterBotWebhookDeps;
   payload: ProcessTwitterMentionPayload;
-}): Promise<void> {
-  try {
-    await invokeProcessTwitterMentionFunction(params);
-  } catch (error) {
-    params.deps.services.backendSentry.captureException(error, {
-      context: "twitter-bot:webhook:schedule-process-twitter-mention",
-      extras: {
-        tweetId: params.payload.tweetId,
-        deliveryMethod: "function-invoke",
-      },
-    });
-    await markMentionDispatchFailed({
-      deps: params.deps,
-      tweetId: params.payload.tweetId,
-      error,
-    }).catch((updateError: unknown) => {
-      params.deps.services.backendSentry.captureException(updateError, {
-        context:
-          "twitter-bot:webhook:schedule-process-twitter-mention-mark-failed",
-        extras: {
-          tweetId: params.payload.tweetId,
-        },
-      });
-      params.deps.services.logger.error(
-        "Error marking twitter bot mention dispatch failure",
-        { error: updateError },
-      );
-    });
-    params.deps.services.logger.error(
-      "Error triggering process-twitter-mention from twitter-bot-webhook",
-      { error },
-    );
-  }
+}): Effect.Effect<void, unknown> {
+  const { services, storage } = params.deps;
+  const { tweetId } = params.payload;
+  return invokeProcessTwitterMentionFunction(params).pipe(
+    Effect.catch((error) =>
+      Effect.gen(function* () {
+        services.backendSentry.captureException(error, {
+          context: "twitter-bot:webhook:schedule-process-twitter-mention",
+          extras: {
+            tweetId,
+            deliveryMethod: "function-invoke",
+          },
+        });
+        yield* storage.twitterBot
+          .markMentionDispatchFailed(
+            tweetId,
+            normalizeDispatchErrorMessage(error),
+          )
+          .pipe(
+            Effect.catch((updateError) =>
+              Effect.sync(() => {
+                services.backendSentry.captureException(updateError, {
+                  context:
+                    "twitter-bot:webhook:schedule-process-twitter-mention-mark-failed",
+                  extras: { tweetId },
+                });
+                services.logger.error(
+                  "Error marking twitter bot mention dispatch failure",
+                  { error: updateError },
+                );
+              }),
+            ),
+          );
+        services.logger.error(
+          "Error triggering process-twitter-mention from twitter-bot-webhook",
+          { error },
+        );
+      }),
+    ),
+  );
 }
 
+/** The runtime owns the dispatch, so it does not stop with the webhook request. */
 function scheduleProcessTwitterMentionInBackground(params: {
   deps: TwitterBotWebhookDeps;
   payload: ProcessTwitterMentionPayload;
 }): void {
-  const scheduledPromise = scheduleProcessTwitterMention(params).catch(
-    (error: unknown) => {
-      params.deps.services.logger.error(
-        "Unexpected error dispatching process-twitter-mention in background",
-        { error },
-      );
-    },
+  params.deps.backgroundTask.waitUntil(
+    runBoundaryEffect(
+      scheduleProcessTwitterMention(params).pipe(
+        catchFailure((error) =>
+          Effect.sync(() =>
+            params.deps.services.logger.error(
+              "Unexpected error dispatching process-twitter-mention in background",
+              { error },
+            ),
+          ),
+        ),
+      ),
+    ),
   );
-  params.deps.backgroundTask.waitUntil(scheduledPromise);
 }
 
-async function processWebhook(
+function processWebhook(
   params: { payload: unknown; webhookStartedAt: number },
   deps: TwitterBotWebhookDeps,
-): Promise<{ ok: true; processedMentions: number }> {
+): Effect.Effect<{ ok: true; processedMentions: number }, unknown> {
   const { payload, webhookStartedAt } = params;
-  const extractedMentionEvents = await extractWebhookEvents(payload, deps);
-  const mentionEvents = extractedMentionEvents.filter((event) => {
-    const ignoredReason = getIgnoredMentionReason(event, deps.config);
-    if (!ignoredReason) {
-      return true;
+  return Effect.gen(function* () {
+    const extractedMentionEvents = yield* extractWebhookEvents(payload, deps);
+    const mentionEvents = extractedMentionEvents.filter(
+      (event) => !getIgnoredMentionReason(event, deps.config),
+    );
+    if (deps.config.debugWebhook) {
+      deps.services.logger.debug(
+        "Twitter bot webhook extracted mention events",
+        {
+          mentionCount: mentionEvents.length,
+        },
+      );
     }
 
-    return false;
-  });
-  if (deps.config.debugWebhook) {
-    deps.services.logger.debug("Twitter bot webhook extracted mention events", {
-      mentionCount: mentionEvents.length,
-    });
-  }
+    for (const mentionEvent of mentionEvents) {
+      yield* persistMentionWebhookReceipt({
+        deps,
+        event: mentionEvent,
+      });
 
-  for (const mentionEvent of mentionEvents) {
-    await persistMentionWebhookReceipt({
-      deps,
-      event: mentionEvent,
-    });
+      scheduleProcessTwitterMentionInBackground({
+        deps,
+        payload: {
+          tweetId: mentionEvent.tweetId,
+          mentionText: mentionEvent.text,
+          inReplyToTweetId: mentionEvent.inReplyToTweetId ?? null,
+          twitterUserId: mentionEvent.twitterUserId,
+          twitterHandle: mentionEvent.twitterHandle,
+          twitterName: mentionEvent.twitterName ?? null,
+          webhookStartedAt,
+        },
+      });
+    }
 
-    const processPayload = {
-      tweetId: mentionEvent.tweetId,
-      mentionText: mentionEvent.text,
-      inReplyToTweetId: mentionEvent.inReplyToTweetId ?? null,
-      twitterUserId: mentionEvent.twitterUserId,
-      twitterHandle: mentionEvent.twitterHandle,
-      twitterName: mentionEvent.twitterName ?? null,
-      webhookStartedAt,
+    return {
+      ok: true as const,
+      processedMentions: mentionEvents.length,
     };
-
-    scheduleProcessTwitterMentionInBackground({
-      deps,
-      payload: processPayload,
-    });
-  }
-
-  return {
-    ok: true,
-    processedMentions: mentionEvents.length,
-  };
+  });
 }
 
 export class TwitterBotWebhookLogic extends Logic<

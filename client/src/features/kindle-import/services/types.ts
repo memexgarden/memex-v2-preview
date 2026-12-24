@@ -44,9 +44,9 @@ export interface KindleImportHttpServiceInterface {
   fetchLibrarySearchPage(params: {
     marketplaceDomain: string;
     paginationToken?: string;
-  }): Promise<string>;
-  fetchNotebookPage(marketplaceDomain: string): Promise<string>;
-  fetchDigitalLibraryPage(url: string): Promise<string>;
+  }): Effect.Effect<string, unknown>;
+  fetchNotebookPage(marketplaceDomain: string): Effect.Effect<string, unknown>;
+  fetchDigitalLibraryPage(url: string): Effect.Effect<string, unknown>;
 }
 
 export interface KindleImportBridgeServiceInterface {

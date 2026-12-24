@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   StructuredVideoChapters,
   StructuredVideoSummary,
@@ -17,6 +18,7 @@ import {
   updatePrimaryYoutubeVideoEntry,
 } from "@app/common/features/core/utils/social-media/youtube-media";
 import type { ProcessTwitterMentionDeps } from "../logic/types";
+import { callWrite } from "./bot-effects";
 import type { TranscriptSourceBundle } from "./twitter-mention-transcript-sources";
 
 type VideoDataStorageDeps = Pick<ProcessTwitterMentionDeps, "storage">;
@@ -135,13 +137,25 @@ export function selectNativeStructuredChapterData(params: {
   return selectedChapterData?.value ?? null;
 }
 
-export async function persistNativeStructuredSummaryData(params: {
+function patchMedia(
+  params: { deps: VideoDataStorageDeps; contentEntityId: string },
+  media: unknown,
+): Effect.Effect<void, unknown> {
+  return callWrite(() =>
+    params.deps.storage.pageInteractions.patchContentEntityMetadata({
+      contentEntityId: params.contentEntityId,
+      patch: { media },
+    }),
+  );
+}
+
+export function persistNativeStructuredSummaryData(params: {
   deps: VideoDataStorageDeps;
   contentEntityId: string;
   entity: TweetContentEntity;
   group: ReturnType<typeof extractTwitterVideoTranscriptGroups>[number];
   summaryData: StructuredVideoSummary;
-}): Promise<TweetContentEntity> {
+}): Effect.Effect<TweetContentEntity, unknown> {
   const media = withNativeVideoStructuredSummaryData({
     media: params.entity.media,
     videoIndex: params.group.videoIndex,
@@ -149,25 +163,17 @@ export async function persistNativeStructuredSummaryData(params: {
     summaryData: params.summaryData,
   });
 
-  await params.deps.storage.pageInteractions.patchContentEntityMetadata({
-    contentEntityId: params.contentEntityId,
-    patch: { media },
-  });
-
-  return {
-    ...params.entity,
-    media,
-  };
+  return patchMedia(params, media).pipe(Effect.as({ ...params.entity, media }));
 }
 
-export async function persistNativeStructuredChapterData(params: {
+export function persistNativeStructuredChapterData(params: {
   deps: VideoDataStorageDeps;
   contentEntityId: string;
   entity: TweetContentEntity;
   group: ReturnType<typeof extractTwitterVideoTranscriptGroups>[number];
   language: string;
   chapterData: StructuredVideoChapters;
-}): Promise<TweetContentEntity> {
+}): Effect.Effect<TweetContentEntity, unknown> {
   const media = withNativeVideoStructuredChapterData({
     media: params.entity.media,
     videoIndex: params.group.videoIndex,
@@ -175,15 +181,7 @@ export async function persistNativeStructuredChapterData(params: {
     chapterData: params.chapterData,
   });
 
-  await params.deps.storage.pageInteractions.patchContentEntityMetadata({
-    contentEntityId: params.contentEntityId,
-    patch: { media },
-  });
-
-  return {
-    ...params.entity,
-    media,
-  };
+  return patchMedia(params, media).pipe(Effect.as({ ...params.entity, media }));
 }
 
 export function selectYoutubeStructuredSummaryData(params: {
@@ -206,13 +204,13 @@ export function selectYoutubeStructuredChapterData(params: {
   );
 }
 
-export async function persistYoutubeStructuredSummaryData(params: {
+export function persistYoutubeStructuredSummaryData(params: {
   deps: VideoDataStorageDeps;
   contentEntityId: string;
   metadata: Partial<YoutubeContentEntity> | null | undefined;
   language: string;
   summaryData: StructuredVideoSummary;
-}): Promise<Partial<YoutubeContentEntity>> {
+}): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
   const media = updatePrimaryYoutubeVideoEntry(params.metadata, (video) => ({
     type: "video",
     ...video,
@@ -223,24 +221,21 @@ export async function persistYoutubeStructuredSummaryData(params: {
     ),
   }));
 
-  await params.deps.storage.pageInteractions.patchContentEntityMetadata({
-    contentEntityId: params.contentEntityId,
-    patch: { media },
-  });
-
-  return {
-    ...(params.metadata ?? {}),
-    ...(media ? { media } : {}),
-  };
+  return patchMedia(params, media).pipe(
+    Effect.as({
+      ...(params.metadata ?? {}),
+      ...(media ? { media } : {}),
+    }),
+  );
 }
 
-export async function persistYoutubeStructuredChapterData(params: {
+export function persistYoutubeStructuredChapterData(params: {
   deps: VideoDataStorageDeps;
   contentEntityId: string;
   metadata: Partial<YoutubeContentEntity> | null | undefined;
   language: string;
   chapterData: StructuredVideoChapters;
-}): Promise<Partial<YoutubeContentEntity>> {
+}): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
   const media = updatePrimaryYoutubeVideoEntry(params.metadata, (video) => ({
     type: "video",
     ...video,
@@ -251,15 +246,12 @@ export async function persistYoutubeStructuredChapterData(params: {
     ),
   }));
 
-  await params.deps.storage.pageInteractions.patchContentEntityMetadata({
-    contentEntityId: params.contentEntityId,
-    patch: { media },
-  });
-
-  return {
-    ...(params.metadata ?? {}),
-    ...(media ? { media } : {}),
-  };
+  return patchMedia(params, media).pipe(
+    Effect.as({
+      ...(params.metadata ?? {}),
+      ...(media ? { media } : {}),
+    }),
+  );
 }
 
 export function captureSummaryDataPersistenceError(params: {

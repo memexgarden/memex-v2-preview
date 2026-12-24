@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendStorageModules } from "../../core/types";
 import type {
@@ -42,6 +43,11 @@ export type ApplyAutoTaggingForUsersInput = {
   ruleIds?: string[];
 };
 
+/** The service and the writes take no signal: accepted tagging is not cancelled. */
+function attempt<A>(step: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: step, catch: (error) => error });
+}
+
 export class AutoTaggingLogic extends Logic<
   AutoTaggingLogicDeps,
   Record<string, never>
@@ -50,368 +56,400 @@ export class AutoTaggingLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async applyAutoTagging(
+  applyAutoTagging(
     input: ApplyAutoTaggingInput,
-  ): Promise<ApplyAutoTaggingResult> {
-    const userId = input.userId?.trim();
-    if (!userId) {
-      return { appliedTagIds: [], aiEvaluations: [] };
-    }
+  ): Effect.Effect<ApplyAutoTaggingResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = input.userId?.trim();
+      if (!userId) {
+        return { appliedTagIds: [], aiEvaluations: [] };
+      }
 
-    const [rules, context] = await Promise.all([
-      input.ruleIds
-        ? this.deps.storage.getEnabledRulesByIds({
+      const [rules, context] = yield* Effect.all(
+        [
+          input.ruleIds
+            ? this.deps.storage.getEnabledRulesByIds({
+                userId,
+                ruleIds: input.ruleIds,
+              })
+            : this.deps.storage.getActiveRules(userId),
+          getAutoTagContentContext({
+            storage: this.deps.storage,
+            contentBodies: this.deps.contentBodies,
             userId,
-            ruleIds: input.ruleIds,
-          })
-        : this.deps.storage.getActiveRules(userId),
-      getAutoTagContentContext({
-        storage: this.deps.storage,
-        contentBodies: this.deps.contentBodies,
-        userId,
-        contentEntityId: input.contentEntityId,
-      }),
-    ]);
+            contentEntityId: input.contentEntityId,
+          }),
+        ],
+        { concurrency: "unbounded" },
+      );
 
-    if (rules.length === 0) {
-      return { appliedTagIds: [], aiEvaluations: [] };
-    }
-    if (!context) {
-      throw new Error("Auto-tagging content could not be loaded");
-    }
+      if (rules.length === 0) {
+        return { appliedTagIds: [], aiEvaluations: [] };
+      }
+      if (!context) {
+        return yield* Effect.fail(
+          new Error("Auto-tagging content could not be loaded"),
+        );
+      }
 
-    return this.applyRulesForUser({
-      userId,
-      contentEntityId: input.contentEntityId,
-      context,
-      rules,
-    });
-  }
-
-  async applyAutoTaggingForUsers(
-    input: ApplyAutoTaggingForUsersInput,
-  ): Promise<{
-    appliedTagIdsByUserId: Record<string, string[]>;
-    skippedAiReasonsByUserId: Record<string, string>;
-  }> {
-    const userIds = [
-      ...new Set(
-        input.userIds
-          .map((userId) => userId.trim())
-          .filter((userId) => userId.length > 0),
-      ),
-    ];
-    if (userIds.length === 0) {
-      return { appliedTagIdsByUserId: {}, skippedAiReasonsByUserId: {} };
-    }
-
-    const rulesByUserIdEntries = await Promise.all(
-      userIds.map(
-        async (userId) =>
-          [
-            userId,
-            input.ruleIds
-              ? await this.deps.storage.getEnabledRulesByIds({
-                  userId,
-                  ruleIds: input.ruleIds,
-                })
-              : await this.deps.storage.getActiveRules(userId),
-          ] as const,
-      ),
-    );
-
-    const appliedTagIdsByUserId: Record<string, string[]> = {};
-    const skippedAiReasonsByUserId: Record<string, string> = {};
-    for (const [userId, rules] of rulesByUserIdEntries) {
-      const context = await getAutoTagContentContext({
-        storage: this.deps.storage,
-        contentBodies: this.deps.contentBodies,
-        userId,
-        contentEntityId: input.contentEntityId,
-      });
-      if (!context) continue;
-      const result = await this.applyRulesForUser({
+      return yield* this.applyRulesForUser({
         userId,
         contentEntityId: input.contentEntityId,
         context,
         rules,
       });
-      if (result.appliedTagIds.length > 0) {
-        appliedTagIdsByUserId[userId] = result.appliedTagIds;
-      }
-      if (result.skippedAiReason) {
-        skippedAiReasonsByUserId[userId] = result.skippedAiReason;
-      }
-    }
-
-    return { appliedTagIdsByUserId, skippedAiReasonsByUserId };
+    });
   }
 
-  private async applyRulesForUser(params: {
+  applyAutoTaggingForUsers(input: ApplyAutoTaggingForUsersInput): Effect.Effect<
+    {
+      appliedTagIdsByUserId: Record<string, string[]>;
+      skippedAiReasonsByUserId: Record<string, string>;
+    },
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      const userIds = [
+        ...new Set(
+          input.userIds
+            .map((userId) => userId.trim())
+            .filter((userId) => userId.length > 0),
+        ),
+      ];
+      if (userIds.length === 0) {
+        return { appliedTagIdsByUserId: {}, skippedAiReasonsByUserId: {} };
+      }
+
+      const rulesByUserIdEntries = yield* Effect.forEach(
+        userIds,
+        (userId) =>
+          Effect.map(
+            input.ruleIds
+              ? this.deps.storage.getEnabledRulesByIds({
+                  userId,
+                  ruleIds: input.ruleIds,
+                })
+              : this.deps.storage.getActiveRules(userId),
+            (rules) => [userId, rules] as const,
+          ),
+        { concurrency: "unbounded" },
+      );
+
+      const appliedTagIdsByUserId: Record<string, string[]> = {};
+      const skippedAiReasonsByUserId: Record<string, string> = {};
+      for (const [userId, rules] of rulesByUserIdEntries) {
+        const context = yield* getAutoTagContentContext({
+          storage: this.deps.storage,
+          contentBodies: this.deps.contentBodies,
+          userId,
+          contentEntityId: input.contentEntityId,
+        });
+        if (!context) continue;
+        const result = yield* this.applyRulesForUser({
+          userId,
+          contentEntityId: input.contentEntityId,
+          context,
+          rules,
+        });
+        if (result.appliedTagIds.length > 0) {
+          appliedTagIdsByUserId[userId] = result.appliedTagIds;
+        }
+        if (result.skippedAiReason) {
+          skippedAiReasonsByUserId[userId] = result.skippedAiReason;
+        }
+      }
+
+      return { appliedTagIdsByUserId, skippedAiReasonsByUserId };
+    });
+  }
+
+  private applyRulesForUser(params: {
     userId: string;
     contentEntityId: string;
     context: AutoTagContentContext;
     rules: AutoTagRuleRow[];
-  }): Promise<ApplyAutoTaggingResult> {
-    if (params.context.contentType === "selector") {
-      return { appliedTagIds: [], aiEvaluations: [] };
-    }
-
-    if (params.rules.length === 0) {
-      return { appliedTagIds: [], aiEvaluations: [] };
-    }
-    if (
-      needsRequiredMediaEnrichment({
-        ...params.context.metadata,
-        type: params.context.contentType,
-      } as Partial<ContentEntity>)
-    ) {
-      throw new Error("Auto-tagging requires completed media enrichment");
-    }
-
-    const eligibleRules = params.rules.filter((rule) =>
-      rule.condition_expression
-        ? true
-        : ruleAllowsContentType(rule, params.context.contentType),
-    );
-    if (eligibleRules.length === 0) {
-      return { appliedTagIds: [], aiEvaluations: [] };
-    }
-
-    const fullMatchText = buildFullMatchText(params.context);
-    const tagIds = new Set(
-      await this.deps.storage.getContentTagIds({
-        userId: params.userId,
-        contentEntityId: params.contentEntityId,
-      }),
-    );
-    const rulesWithExpressions = eligibleRules.map((rule) => ({
-      rule,
-      expression:
-        rule.condition_expression ?? legacyRuleToConditionExpression(rule),
-    }));
-    const preAiMatchedRules: AutoTagRuleRow[] = [];
-    const aiRules: AutoTagRuleRow[] = [];
-    for (const { rule, expression } of rulesWithExpressions) {
-      const evaluation = evaluateConditionExpression({
-        expression,
-        context: params.context,
-        fullMatchText,
-        tagIds,
-        ruleId: rule.id,
-      });
-      if (evaluation === true) {
-        preAiMatchedRules.push(rule);
-      } else if (evaluation === "needs-ai") {
-        aiRules.push(rule);
+  }): Effect.Effect<ApplyAutoTaggingResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (params.context.contentType === "selector") {
+        return { appliedTagIds: [], aiEvaluations: [] };
       }
-    }
 
-    const aiTasks = aiRules.flatMap((rule) =>
-      collectAiPromptTasks({
+      if (params.rules.length === 0) {
+        return { appliedTagIds: [], aiEvaluations: [] };
+      }
+      if (
+        needsRequiredMediaEnrichment({
+          ...params.context.metadata,
+          type: params.context.contentType,
+        } as Partial<ContentEntity>)
+      ) {
+        return yield* Effect.fail(
+          new Error("Auto-tagging requires completed media enrichment"),
+        );
+      }
+
+      const eligibleRules = params.rules.filter((rule) =>
+        rule.condition_expression
+          ? true
+          : ruleAllowsContentType(rule, params.context.contentType),
+      );
+      if (eligibleRules.length === 0) {
+        return { appliedTagIds: [], aiEvaluations: [] };
+      }
+
+      const fullMatchText = buildFullMatchText(params.context);
+      const tagIds = new Set(
+        yield* attempt(() =>
+          this.deps.storage.getContentTagIds({
+            userId: params.userId,
+            contentEntityId: params.contentEntityId,
+          }),
+        ),
+      );
+      const rulesWithExpressions = eligibleRules.map((rule) => ({
         rule,
         expression:
           rule.condition_expression ?? legacyRuleToConditionExpression(rule),
-      }),
-    );
-    let aiMatchedTaskIds = new Set<string>();
-    const aiDecisionByTaskId = new Map<string, AutoTagDecision>();
-    let aiEvaluations: AutoTaggingAiEvaluation[] = [];
-
-    if (aiTasks.length > 0) {
-      const contentContext = buildAiContext({ context: params.context });
-      if (!contentContext.trim()) {
-        throw new Error(
-          "Auto-tagging requires source text or completed media enrichment",
-        );
-      }
-      const runnableTasks = aiTasks.map((task) => ({
-        ...task,
-        context: contentContext,
       }));
-      const aiService =
-        this.deps.getAiServiceForUser?.(params.userId) ?? this.deps.aiService;
-      if (!aiService) {
-        throw new Error("Auto-tagging AI service is not configured");
+      const preAiMatchedRules: AutoTagRuleRow[] = [];
+      const aiRules: AutoTagRuleRow[] = [];
+      for (const { rule, expression } of rulesWithExpressions) {
+        const evaluation = evaluateConditionExpression({
+          expression,
+          context: params.context,
+          fullMatchText,
+          tagIds,
+          ruleId: rule.id,
+        });
+        if (evaluation === true) {
+          preAiMatchedRules.push(rule);
+        } else if (evaluation === "needs-ai") {
+          aiRules.push(rule);
+        }
       }
-      const aiResults = await aiService.classifyTags({
-        tags: runnableTasks.map((task) => ({
-          taskId: task.taskId,
-          ruleId: task.ruleId,
-          tagName: task.tagName,
-          prompt: task.prompt,
-          ...(task.relevanceRubric
-            ? {
-                relevanceRubric: task.relevanceRubric,
-              }
-            : {}),
-          contentContext: task.context,
-        })),
-      });
-      const evaluatedTaskIds = new Set(
-        aiResults.map((result) => result.taskId),
+
+      const aiTasks = aiRules.flatMap((rule) =>
+        collectAiPromptTasks({
+          rule,
+          expression:
+            rule.condition_expression ?? legacyRuleToConditionExpression(rule),
+        }),
       );
-      if (
-        aiResults.length !== runnableTasks.length ||
-        runnableTasks.some((task) => !evaluatedTaskIds.has(task.taskId))
-      ) {
-        throw new Error(
-          "Auto-tagging did not evaluate every applicable AI rule",
-        );
-      }
+      let aiMatchedTaskIds = new Set<string>();
+      const aiDecisionByTaskId = new Map<string, AutoTagDecision>();
+      let aiEvaluations: AutoTaggingAiEvaluation[] = [];
 
-      const billableAiResults: AutoTagClassificationResult = aiResults;
-      const rulesById = new Map(aiRules.map((rule) => [rule.id, rule]));
-      await this.deps.storage.removeTagsFromContentEntity({
-        userId: params.userId,
-        contentEntityId: params.contentEntityId,
-        tagIds: billableAiResults.flatMap((result) => {
-          const rule = rulesById.get(result.ruleId);
-          return rule?.relevance_rubric && !result.shouldApply
-            ? rule.add_tag_ids
-            : [];
-        }),
-      });
-      await this.deps.storage.upsertRelevanceClassifications({
-        userId: params.userId,
-        contentEntityId: params.contentEntityId,
-        classifications: billableAiResults.flatMap((result) => {
-          const rule = rulesById.get(result.ruleId);
-          if (
-            !rule?.relevance_rubric ||
-            rule.classification_revision == null ||
-            !rule.relevance_view_id ||
-            !rule.relevance_ai_filter_id
-          ) {
-            return [];
-          }
-          return [
-            {
-              ruleId: rule.id,
-              viewId: rule.relevance_view_id,
-              aiFilterId: rule.relevance_ai_filter_id,
-              revision: rule.classification_revision,
-              relevanceScore: result.relevanceScore ?? null,
-              explanation: result.reason,
-            },
-          ];
-        }),
-      });
-      aiEvaluations = billableAiResults
-        .filter(
-          (
-            result,
-          ): result is AutoTagClassificationResult[number] & {
-            taskId: string;
-          } => typeof result.taskId === "string",
-        )
-        .map((result) => ({
-          taskId: result.taskId,
-          ruleId: result.ruleId,
-          shouldApply: result.shouldApply,
-          confidence: result.confidence,
-          reason: result.reason,
+      if (aiTasks.length > 0) {
+        const contentContext = buildAiContext({ context: params.context });
+        if (!contentContext.trim()) {
+          return yield* Effect.fail(
+            new Error(
+              "Auto-tagging requires source text or completed media enrichment",
+            ),
+          );
+        }
+        const runnableTasks = aiTasks.map((task) => ({
+          ...task,
+          context: contentContext,
         }));
+        const aiService = yield* Effect.try({
+          try: () =>
+            this.deps.getAiServiceForUser?.(params.userId) ??
+            this.deps.aiService,
+          catch: (error) => error,
+        });
+        if (!aiService) {
+          return yield* Effect.fail(
+            new Error("Auto-tagging AI service is not configured"),
+          );
+        }
+        const aiResults = yield* attempt(() =>
+          aiService.classifyTags({
+            tags: runnableTasks.map((task) => ({
+              taskId: task.taskId,
+              ruleId: task.ruleId,
+              tagName: task.tagName,
+              prompt: task.prompt,
+              ...(task.relevanceRubric
+                ? {
+                    relevanceRubric: task.relevanceRubric,
+                  }
+                : {}),
+              contentContext: task.context,
+            })),
+          }),
+        );
+        const evaluatedTaskIds = new Set(
+          aiResults.map((result) => result.taskId),
+        );
+        if (
+          aiResults.length !== runnableTasks.length ||
+          runnableTasks.some((task) => !evaluatedTaskIds.has(task.taskId))
+        ) {
+          return yield* Effect.fail(
+            new Error("Auto-tagging did not evaluate every applicable AI rule"),
+          );
+        }
 
-      aiMatchedTaskIds = new Set(
-        billableAiResults
+        const billableAiResults: AutoTagClassificationResult = aiResults;
+        const rulesById = new Map(aiRules.map((rule) => [rule.id, rule]));
+        yield* attempt(() =>
+          this.deps.storage.removeTagsFromContentEntity({
+            userId: params.userId,
+            contentEntityId: params.contentEntityId,
+            tagIds: billableAiResults.flatMap((result) => {
+              const rule = rulesById.get(result.ruleId);
+              return rule?.relevance_rubric && !result.shouldApply
+                ? rule.add_tag_ids
+                : [];
+            }),
+          }),
+        );
+        yield* attempt(() =>
+          this.deps.storage.upsertRelevanceClassifications({
+            userId: params.userId,
+            contentEntityId: params.contentEntityId,
+            classifications: billableAiResults.flatMap((result) => {
+              const rule = rulesById.get(result.ruleId);
+              if (
+                !rule?.relevance_rubric ||
+                rule.classification_revision == null ||
+                !rule.relevance_view_id ||
+                !rule.relevance_ai_filter_id
+              ) {
+                return [];
+              }
+              return [
+                {
+                  ruleId: rule.id,
+                  viewId: rule.relevance_view_id,
+                  aiFilterId: rule.relevance_ai_filter_id,
+                  revision: rule.classification_revision,
+                  relevanceScore: result.relevanceScore ?? null,
+                  explanation: result.reason,
+                },
+              ];
+            }),
+          }),
+        );
+        aiEvaluations = billableAiResults
           .filter(
             (
               result,
             ): result is AutoTagClassificationResult[number] & {
               taskId: string;
-            } => result.shouldApply && typeof result.taskId === "string",
+            } => typeof result.taskId === "string",
           )
-          .map((result) => result.taskId),
-      );
-      for (const result of billableAiResults) {
-        if (result.shouldApply && typeof result.taskId === "string") {
-          aiDecisionByTaskId.set(result.taskId, {
+          .map((result) => ({
+            taskId: result.taskId,
+            ruleId: result.ruleId,
+            shouldApply: result.shouldApply,
             confidence: result.confidence,
             reason: result.reason,
-          });
+          }));
+
+        aiMatchedTaskIds = new Set(
+          billableAiResults
+            .filter(
+              (
+                result,
+              ): result is AutoTagClassificationResult[number] & {
+                taskId: string;
+              } => result.shouldApply && typeof result.taskId === "string",
+            )
+            .map((result) => result.taskId),
+        );
+        for (const result of billableAiResults) {
+          if (result.shouldApply && typeof result.taskId === "string") {
+            aiDecisionByTaskId.set(result.taskId, {
+              confidence: result.confidence,
+              reason: result.reason,
+            });
+          }
         }
       }
-    }
 
-    const postAiMatchedRules = aiRules.filter((rule) => {
-      const expression =
-        rule.condition_expression ?? legacyRuleToConditionExpression(rule);
-      return (
-        evaluateConditionExpression({
-          expression,
-          context: params.context,
-          fullMatchText,
-          tagIds,
-          aiMatchedTaskIds,
-          ruleId: rule.id,
-        }) === true
-      );
-    });
-    const tagDecisionById = new Map<string, AutoTagDecision>();
-    for (const rule of postAiMatchedRules) {
-      const decision = collectAiPromptTasks({
-        rule,
-        expression:
-          rule.condition_expression ?? legacyRuleToConditionExpression(rule),
-      }).reduce<AutoTagDecision | undefined>((highestDecision, task) => {
-        const taskDecision = aiDecisionByTaskId.get(task.taskId);
-        if (taskDecision == null) {
-          return highestDecision;
-        }
-        if (
-          highestDecision == null ||
-          taskDecision.confidence > highestDecision.confidence
-        ) {
-          return taskDecision;
-        }
-        return highestDecision;
-      }, undefined);
-
-      mergeTagDecision({
-        tagDecisionById,
-        tagIds: rule.add_tag_ids,
-        decision,
+      const postAiMatchedRules = aiRules.filter((rule) => {
+        const expression =
+          rule.condition_expression ?? legacyRuleToConditionExpression(rule);
+        return (
+          evaluateConditionExpression({
+            expression,
+            context: params.context,
+            fullMatchText,
+            tagIds,
+            aiMatchedTaskIds,
+            ruleId: rule.id,
+          }) === true
+        );
       });
-    }
-    const appliedTagIds = [
-      ...new Set(
-        [...preAiMatchedRules, ...postAiMatchedRules].flatMap(
-          (rule) => rule.add_tag_ids,
-        ),
-      ),
-    ];
-    await this.deps.storage.addTagsToContentEntity({
-      userId: params.userId,
-      contentEntityId: params.contentEntityId,
-      tagIds: appliedTagIds,
-      tagConfidences: Object.fromEntries(
-        [...tagDecisionById].map(([tagId, decision]) => [
-          tagId,
-          decision.confidence,
-        ]),
-      ),
-      tagReasons: Object.fromEntries(
-        [...tagDecisionById].map(([tagId, decision]) => [
-          tagId,
-          decision.reason,
-        ]),
-      ),
-      tagClassificationRevisions: Object.fromEntries(
-        postAiMatchedRules.flatMap((rule) =>
-          rule.classification_revision == null
-            ? []
-            : rule.add_tag_ids.map((tagId) => [
-                tagId,
-                rule.classification_revision!,
-              ]),
-        ),
-      ),
-    });
+      const tagDecisionById = new Map<string, AutoTagDecision>();
+      for (const rule of postAiMatchedRules) {
+        const decision = collectAiPromptTasks({
+          rule,
+          expression:
+            rule.condition_expression ?? legacyRuleToConditionExpression(rule),
+        }).reduce<AutoTagDecision | undefined>((highestDecision, task) => {
+          const taskDecision = aiDecisionByTaskId.get(task.taskId);
+          if (taskDecision == null) {
+            return highestDecision;
+          }
+          if (
+            highestDecision == null ||
+            taskDecision.confidence > highestDecision.confidence
+          ) {
+            return taskDecision;
+          }
+          return highestDecision;
+        }, undefined);
 
-    return {
-      appliedTagIds,
-      aiEvaluations,
-    };
+        mergeTagDecision({
+          tagDecisionById,
+          tagIds: rule.add_tag_ids,
+          decision,
+        });
+      }
+      const appliedTagIds = [
+        ...new Set(
+          [...preAiMatchedRules, ...postAiMatchedRules].flatMap(
+            (rule) => rule.add_tag_ids,
+          ),
+        ),
+      ];
+      yield* attempt(() =>
+        this.deps.storage.addTagsToContentEntity({
+          userId: params.userId,
+          contentEntityId: params.contentEntityId,
+          tagIds: appliedTagIds,
+          tagConfidences: Object.fromEntries(
+            [...tagDecisionById].map(([tagId, decision]) => [
+              tagId,
+              decision.confidence,
+            ]),
+          ),
+          tagReasons: Object.fromEntries(
+            [...tagDecisionById].map(([tagId, decision]) => [
+              tagId,
+              decision.reason,
+            ]),
+          ),
+          tagClassificationRevisions: Object.fromEntries(
+            postAiMatchedRules.flatMap((rule) =>
+              rule.classification_revision == null
+                ? []
+                : rule.add_tag_ids.map((tagId) => [
+                    tagId,
+                    rule.classification_revision!,
+                  ]),
+            ),
+          ),
+        }),
+      );
+
+      return {
+        appliedTagIds,
+        aiEvaluations,
+      };
+    });
   }
 }

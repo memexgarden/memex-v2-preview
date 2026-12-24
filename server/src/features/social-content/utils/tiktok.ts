@@ -1,4 +1,8 @@
-import type { TiktokServiceInterface } from "~/features/tiktok/types";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
+import type {
+  DirectTiktokServiceInterface,
+  TiktokServiceInterface,
+} from "~/features/tiktok/types";
 import { SocialContentProviderError } from "./provider-config";
 import {
   asRecord,
@@ -114,7 +118,7 @@ function toTiktokPayload(payload: unknown, videoId: string): unknown {
 
 export function wrapTiktokService(params: {
   acquire: AcquireSocialContent;
-  legacy: TiktokServiceInterface;
+  direct: DirectTiktokServiceInterface;
 }): TiktokServiceInterface {
   return {
     fetchPostDetail: async (videoId) =>
@@ -124,7 +128,8 @@ export function wrapTiktokService(params: {
         }),
         videoId,
       ),
-    fetchRemoteAsset: (sourceUrl) => params.legacy.fetchRemoteAsset(sourceUrl),
-    fetchSubtitle: (subtitleUrl) => params.legacy.fetchSubtitle(subtitleUrl),
+    fetchRemoteAsset: (sourceUrl) => params.direct.fetchRemoteAsset(sourceUrl),
+    fetchSubtitle: (subtitleUrl) =>
+      runBoundaryEffect(params.direct.fetchSubtitleEffect(subtitleUrl)),
   };
 }

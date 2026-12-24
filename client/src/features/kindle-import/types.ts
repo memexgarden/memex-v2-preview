@@ -19,6 +19,8 @@ export type KindleDashboardImportModule = {
     state: StoredKindleClippingsImportStateForDashboard,
   ) => Promise<PreparedKindleDashboardImport>;
   formatSkippedBooksMessage: typeof formatSkippedKindleImportBooksMessage;
-  savePreparedDashboardImport: typeof savePreparedKindleDashboardImport;
+  savePreparedDashboardImport: (
+    params: Parameters<typeof savePreparedKindleDashboardImport>[0],
+  ) => Promise<void>;
   updateDashboardImportContentEntitySaveState: typeof updateKindleImportContentEntitySaveState;
 };

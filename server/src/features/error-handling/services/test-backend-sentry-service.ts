@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   BackendSentryCaptureOptions,
   BackendSentryServiceInterface,
@@ -11,11 +12,13 @@ export class TestBackendSentryService implements BackendSentryServiceInterface {
     this.reports.push({ error, options });
   }
 
-  async captureExceptionAndFlush(
+  captureExceptionAndFlush(
     error: unknown,
     options: BackendSentryCaptureOptions,
-  ): Promise<boolean> {
-    this.captureException(error, options);
-    return true;
+  ): Effect.Effect<boolean> {
+    return Effect.sync(() => {
+      this.captureException(error, options);
+      return true;
+    });
   }
 }

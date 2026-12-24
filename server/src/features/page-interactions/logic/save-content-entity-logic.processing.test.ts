@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { ContentProcessingPendingError } from "../../content-processing/types";
 import { saveContentEntity } from "./save-content-entity-logic";
@@ -203,10 +204,8 @@ describe("the processing after a save", () => {
     const backend = createTestSaveContentBackend({
       respond: {
         "social.getInstagramPostData": async () => reel,
-        "storage.autoTagging.getContentEntityRow": async () => ({
-          type: reel.type,
-          metadata: reel,
-        }),
+        "storage.autoTagging.getContentEntityRow": () =>
+          Effect.succeed({ type: reel.type, metadata: reel }),
         [processing("findActiveContentProcessingRequestForContentEntity")]:
           async () => ({ id: "active-1", current_stage: "enrichment" }),
         [processing("waitForContentProcessingStage")]: () => enriched,
@@ -374,10 +373,11 @@ describe("the processing after a save", () => {
 
   test("tags fetched text at once, unless the user has no rules", async () => {
     const respond = {
-      "storage.autoTagging.getContentEntityRow": async () => ({
-        type: "web",
-        metadata: { full_text: "Sourdough is a type of bread" },
-      }),
+      "storage.autoTagging.getContentEntityRow": () =>
+        Effect.succeed({
+          type: "web",
+          metadata: { full_text: "Sourdough is a type of bread" },
+        }),
       "workflow.preparation.hasUsableFetchedAutoTaggingContent": async () =>
         true,
     };

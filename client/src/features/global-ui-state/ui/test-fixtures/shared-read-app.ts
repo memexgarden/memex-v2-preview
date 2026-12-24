@@ -56,6 +56,26 @@ afterAll(async () => {
   await connection?.close();
 });
 
+/**
+ * PostgREST takes only a table with both keys in its primary key as a junction.
+ * The test server takes each table with both keys, and then refuses a library
+ * read with its content as ambiguous. The name of the key gives it the same row.
+ */
+function namesContentKey(request: Request): Request {
+  const url = new URL(request.url);
+  const select = url.searchParams.get("select");
+  if (!url.pathname.endsWith("/user_content_entities") || !select)
+    return request;
+  url.searchParams.set(
+    "select",
+    select.replace(
+      "content_entities!inner",
+      "content_entities!user_content_entities_content_id_fkey!inner",
+    ),
+  );
+  return new Request(url, request);
+}
+
 async function setupSharedBackground(options?: {
   entitlements?: UsageEntitlement;
   /** The composer of the chat host that Memex runs in. */
@@ -86,7 +106,7 @@ async function setupSharedBackground(options?: {
     },
     global: {
       fetch: async (input, init) => {
-        const request = new Request(input, init);
+        const request = namesContentKey(new Request(input, init));
         const path = new URL(request.url).pathname.split("/").at(-1)!;
         paths.push(path);
         const hold = held.get(path);

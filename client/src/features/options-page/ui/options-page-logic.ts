@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   DEFAULT_UI_THEME_PREFERENCE,
@@ -94,26 +95,29 @@ export function getViewerRedirectUrlFromLocation(): string | null {
     : null;
 }
 
-async function reinjectContentScriptIfNeeded(logger: LoggerServiceInterface) {
-  try {
+/** A failure is only logged: the page can also load the script again itself. */
+function reinjectContentScriptEffect(
+  logger: LoggerServiceInterface,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
     let targetTabId = getRequestedTabId() ?? undefined;
-
     if (!targetTabId) {
-      const tabs = await chrome.tabs.query({ active: true });
-      const currentWindow = await chrome.windows.getCurrent();
-      const targetTab = tabs.find((tab) => tab.windowId !== currentWindow.id);
-      targetTabId = targetTab?.id;
+      const tabs = yield* cacheRead(() => chrome.tabs.query({ active: true }));
+      const currentWindow = yield* cacheRead(() => chrome.windows.getCurrent());
+      targetTabId = tabs.find((tab) => tab.windowId !== currentWindow.id)?.id;
     }
-
-    if (targetTabId) {
-      await chrome.scripting.executeScript({
-        target: { tabId: targetTabId },
-        files: ["content-script.js"],
-      });
-    }
-  } catch (error) {
-    logger.error("Failed to reinject content script", { error });
-  }
+    if (!targetTabId) return;
+    const target = { tabId: targetTabId };
+    yield* cacheRead(() =>
+      chrome.scripting.executeScript({ target, files: ["content-script.js"] }),
+    );
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        logger.error("Failed to reinject content script", { error }),
+      ),
+    ),
+  );
 }
 
 export interface OptionsPageState {
@@ -156,15 +160,13 @@ export class OptionsPageLogic extends Logic<
     }
 
     const signal = this.signal;
-    void Effect.runPromise(this.loadInitialTheme(signal), { signal }).catch(
-      (error) => {
-        if (signal.aborted) return;
-        this.deps.logger.error("Failed to load initial theme", { error });
-        this.setState({
-          initialTheme: resolveUIThemePreference(DEFAULT_UI_THEME_PREFERENCE),
-        });
-      },
-    );
+    void runCacheRead(this.loadInitialTheme(signal), signal).catch((error) => {
+      if (signal.aborted) return;
+      this.deps.logger.error("Failed to load initial theme", { error });
+      this.setState({
+        initialTheme: resolveUIThemePreference(DEFAULT_UI_THEME_PREFERENCE),
+      });
+    });
 
     const isAutoUpdateReq =
       new URLSearchParams(window.location.search).get("request_auto_update") ===
@@ -178,22 +180,7 @@ export class OptionsPageLogic extends Logic<
         isPermissionProcessing: true,
       });
 
-      chrome.permissions
-        .request({
-          origins: ["<all_urls>"],
-          permissions: ["scripting"],
-        })
-        .then(async (granted) => {
-          if (!granted) {
-            this.markPermissionAttemptFailed();
-            return;
-          }
-
-          await this.completePermissionGrant();
-        })
-        .catch(() => {
-          this.markPermissionAttemptFailed();
-        });
+      void this.requestPermissionAccess();
     }
 
     window.addEventListener("hashchange", this.handleHashChange);
@@ -236,35 +223,36 @@ export class OptionsPageLogic extends Logic<
     });
   }
 
-  private markPermissionAttemptFailed(): void {
-    this.setState({
-      isPermissionProcessing: false,
-      autoAttemptFailed: true,
-    });
-  }
+  /** The grant is a change of the user, so it finishes after the page closes. */
+  private requestPermissionAccess(): Promise<void> {
+    const { bgModules, logger } = this.deps;
+    const showFailedAttempt = () =>
+      this.setState({ isPermissionProcessing: false, autoAttemptFailed: true });
+    return runCacheRead(
+      Effect.gen(function* () {
+        // Chrome needs the click, so nothing can wait before this request.
+        const granted = yield* cacheRead(() =>
+          chrome.permissions.request({
+            origins: ["<all_urls>"],
+            permissions: ["scripting"],
+          }),
+        );
+        if (!granted) return showFailedAttempt();
 
-  private async completePermissionGrant(): Promise<void> {
-    await this.deps.bgModules.onboarding.onAutoUpdatePermissionGranted();
-    await reinjectContentScriptIfNeeded(this.deps.logger);
-    window.close();
-  }
-
-  private async requestPermissionAccess(): Promise<void> {
-    try {
-      const granted = await chrome.permissions.request({
-        origins: ["<all_urls>"],
-        permissions: ["scripting"],
-      });
-
-      if (!granted) {
-        this.markPermissionAttemptFailed();
-        return;
-      }
-
-      await this.completePermissionGrant();
-    } catch (error) {
-      this.markPermissionAttemptFailed();
-    }
+        yield* cacheRead(() =>
+          bgModules.onboarding.onAutoUpdatePermissionGranted(),
+        );
+        yield* reinjectContentScriptEffect(logger);
+        window.close();
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            logger.error("Failed to grant the page permission", { error });
+            showFailedAttempt();
+          }),
+        ),
+      ),
+    );
   }
 
   grantPermission = async (): Promise<void> => {

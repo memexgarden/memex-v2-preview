@@ -50,6 +50,8 @@ type DashboardInPageMcpApi = {
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+const methodNotFound = new Error("Method not found");
+
 const asRecord = (value: unknown): Record<string, unknown> => {
   if (value == null) {
     return {};
@@ -74,20 +76,17 @@ export class InPageMcpService implements InPageMcpServiceInterface {
     // Browser agents can discover the endpoint immediately. Load schemas on its
     // first call, or when the browser supports native tool registration.
     const loadTarget = this.compileTarget();
-    const getToolDefinitions = () =>
-      runBoundaryEffect(
-        loadTarget.pipe(
-          Effect.map(({ tools }) =>
-            tools.map((tool) => ({
-              name: tool.name,
-              title: tool.title,
-              description: tool.description,
-              annotations: tool.annotations,
-              inputSchema: tool.jsonSchema,
-            })),
-          ),
-        ),
-      );
+    const loadToolDefinitions = loadTarget.pipe(
+      Effect.map(({ tools }) =>
+        tools.map((tool) => ({
+          name: tool.name,
+          title: tool.title,
+          description: tool.description,
+          annotations: tool.annotations,
+          inputSchema: tool.jsonSchema,
+        })),
+      ),
+    );
 
     const mounted = new AbortController();
     this.mounted = mounted;
@@ -99,52 +98,57 @@ export class InPageMcpService implements InPageMcpServiceInterface {
           call(name, args).pipe(Effect.map(toWebMcpToolResult)),
       });
 
-    const request = async (
-      rpcRequest: JsonRpcRequest,
-    ): Promise<JsonRpcResponse> => {
-      const id = rpcRequest?.id ?? null;
-      if (rpcRequest?.jsonrpc !== "2.0" || !rpcRequest.method) {
-        return {
-          jsonrpc: "2.0",
-          id,
-          error: { code: -32600, message: "Invalid Request" },
-        };
+    const runMethod = ({
+      method,
+      params: rawParams,
+    }: JsonRpcRequest): Effect.Effect<unknown, unknown> => {
+      if (method === "tools/list") {
+        return runPageTool({
+          signal: mounted.signal,
+          load: loadToolDefinitions,
+          execute: (tools) => Effect.succeed({ tools }),
+        });
       }
-
-      try {
-        if (rpcRequest.method === "tools/list") {
-          return {
-            jsonrpc: "2.0",
-            id,
-            result: { tools: await getToolDefinitions() },
-          };
-        }
-        if (rpcRequest.method === "tools/call") {
-          const params = asRecord(rpcRequest.params);
-          if (typeof params.name !== "string") {
+      if (method !== "tools/call") return Effect.fail(methodNotFound);
+      return Effect.try({
+        try: () => {
+          const { name, arguments: args } = asRecord(rawParams);
+          if (typeof name !== "string") {
             throw new Error("tools/call requires a tool name");
           }
-          return {
-            jsonrpc: "2.0",
-            id,
-            result: await callTool(params.name, asRecord(params.arguments)),
-          };
-        }
-        return {
-          jsonrpc: "2.0",
-          id,
-          error: { code: -32601, message: "Method not found" },
-        };
-      } catch (error) {
-        return {
-          jsonrpc: "2.0",
-          id,
-          error: {
-            code: -32602,
-            message: getErrorMessage(error),
-          },
-        };
+          return { name, args: asRecord(args) };
+        },
+        catch: (error) => error,
+      }).pipe(Effect.flatMap(({ name, args }) => callTool(name, args)));
+    };
+
+    const request = (rpcRequest: JsonRpcRequest): Promise<JsonRpcResponse> => {
+      const id = rpcRequest?.id ?? null;
+      const fail = (code: number, message: string): JsonRpcResponse => ({
+        jsonrpc: "2.0",
+        id,
+        error: { code, message },
+      });
+      if (rpcRequest?.jsonrpc !== "2.0" || !rpcRequest.method) {
+        return Promise.resolve(fail(-32600, "Invalid Request"));
       }
+      return runBoundaryEffect(
+        runMethod(rpcRequest).pipe(
+          // The page agent gets an answer also when a tool throws.
+          Effect.catchDefect(Effect.fail),
+          Effect.match({
+            onSuccess: (result): JsonRpcResponse => ({
+              jsonrpc: "2.0",
+              id,
+              result,
+            }),
+            onFailure: (error) =>
+              error === methodNotFound
+                ? fail(-32601, methodNotFound.message)
+                : fail(-32602, getErrorMessage(error)),
+          }),
+        ),
+      );
     };
 
     this.api = Object.freeze({
@@ -171,11 +175,11 @@ export class InPageMcpService implements InPageMcpServiceInterface {
       return [];
     }
     const api = this.api;
-    const toolDefinitions = await getToolDefinitions();
+    const toolDefinitions = await runBoundaryEffect(loadToolDefinitions);
     if (this.api !== api) return [];
     return toolDefinitions.map((tool) => ({
       ...tool,
-      execute: (input) => callTool(tool.name, input),
+      execute: (input) => runBoundaryEffect(callTool(tool.name, input)),
     }));
   }
 

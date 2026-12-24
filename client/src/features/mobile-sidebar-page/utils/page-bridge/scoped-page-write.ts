@@ -1,0 +1,87 @@
+import { Effect } from "effect";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { runCacheRead } from "@/features/core/utils/cache-read";
+import type {
+  PageHelperScopeAccess,
+  ResolvedMobileSidebarPageScope,
+} from "../../types";
+import { reject } from "./scoped-module-sanitizers";
+
+/** The account of the page when its request came in. */
+export interface PageAccount {
+  /** False after another account signed in. */
+  isCurrent(): boolean;
+  /** Throws after another account signed in. */
+  require(): void;
+}
+
+export interface PageAccountDeps {
+  globalLogic: {
+    state: Pick<OptionsContextType["globalLogic"]["state"], "user">;
+  };
+  /** The account that the page has; undefined is unknown, null is signed out. */
+  getPageUserId(): string | null | undefined;
+}
+
+/**
+ * A request does not say which account it is for, so read this at once when
+ * the request comes in, before the first wait.
+ */
+export function readPageAccount({
+  globalLogic,
+  getPageUserId,
+}: PageAccountDeps): PageAccount {
+  const pageUserId = getPageUserId();
+  const isCurrent = () => (globalLogic.state.user?.id ?? null) === pageUserId;
+  return {
+    isCurrent,
+    require: () => {
+      if (!isCurrent()) reject("the account changed");
+    },
+  };
+}
+
+interface PageWrite<Sent, Answer> {
+  /** Reads and checks the request. The returned function sends the write. */
+  check(
+    scope: ResolvedMobileSidebarPageScope,
+    params: unknown,
+  ): () => Promise<Sent>;
+  /** Makes the answer for the page after the write. */
+  finish(scope: ResolvedMobileSidebarPageScope, sent: Sent): Answer;
+}
+
+/** Makes a write that the page can ask for, only for the account it had then. */
+export function createPageWrites(
+  deps: PageAccountDeps & {
+    scopeAccess: Pick<PageHelperScopeAccess, "requireScope">;
+  },
+) {
+  return <Sent, Answer>({ check, finish }: PageWrite<Sent, Answer>) =>
+    (params: unknown): Promise<Answer> => {
+      const account = readPageAccount(deps);
+      return runCacheRead(
+        Effect.gen(function* () {
+          const scope = yield* Effect.tryPromise({
+            try: () => deps.scopeAccess.requireScope(),
+            catch: (error) => error,
+          });
+          const send = yield* Effect.try({
+            try: () => {
+              account.require();
+              return check(scope, params);
+            },
+            catch: (error) => error,
+          });
+          const sent = yield* Effect.tryPromise({
+            try: send,
+            catch: (error) => error,
+          });
+          return yield* Effect.try({
+            try: () => finish(scope, sent),
+            catch: (error) => error,
+          });
+        }),
+      );
+    };
+}

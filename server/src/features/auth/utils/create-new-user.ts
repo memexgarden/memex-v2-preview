@@ -75,18 +75,15 @@ function storeRemoteSignupAvatar(params: {
   }
 
   return Effect.gen(function* () {
-    const { bytes, contentType } = yield* attempt(() =>
-      params.service.fetchSignupAvatar(remoteAvatarUrl),
-    );
+    const { bytes, contentType } =
+      yield* params.service.fetchSignupAvatar(remoteAvatarUrl);
 
     const assetPath = `${AVATAR_ASSET_BASE_PATH}/${params.userId}/avatar`;
-    yield* attempt(() =>
-      params.storage.uploadSignupAvatar({
-        assetPath,
-        bytes,
-        contentType,
-      }),
-    );
+    yield* params.storage.uploadSignupAvatar({
+      assetPath,
+      bytes,
+      contentType,
+    });
 
     return yield* Effect.try({
       try: () =>
@@ -147,11 +144,11 @@ const wrapError = (err: unknown, context: string): Error => {
   return new Error(`${context}: ${String(err)}`);
 };
 
-async function createDefaultTagPickerStructure(
+function createDefaultTagPickerStructure(
   authStorage: BackendStorageModules["auth"],
   userId: string,
   now: number,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const nowIso = new Date(now).toISOString();
   const rootFolderId = generateUUID();
   const specialTagRows = SPECIAL_TAG_TYPES.map((specialType) => ({
@@ -163,7 +160,7 @@ async function createDefaultTagPickerStructure(
     updated_at: nowIso,
   }));
 
-  await authStorage.createDefaultTagPickerStructure({
+  return authStorage.createDefaultTagPickerStructure({
     tags: specialTagRows,
     folders: [
       {
@@ -341,9 +338,7 @@ function createProfile({
       }),
     ).pipe(
       Effect.andThen(
-        attempt(() =>
-          createDefaultTagPickerStructure(storage.auth, userId, now),
-        ),
+        createDefaultTagPickerStructure(storage.auth, userId, now),
       ),
       Effect.as(true),
       Effect.catch((createUserError) =>
@@ -359,14 +354,16 @@ function createProfile({
         backgroundTaskTracker: input.backgroundTaskTracker,
         contextLabel: "Register the new user with Featurebase",
         payload: { userId },
-        promise: registerFeaturebaseContact({
-          services,
-          storage,
-          userId,
-          email,
-          name,
-          picture,
-        }),
+        promise: runBoundaryEffect(
+          registerFeaturebaseContact({
+            services,
+            storage,
+            userId,
+            email,
+            name,
+            picture,
+          }),
+        ),
       });
     }
 
@@ -435,13 +432,13 @@ function updateExistingProfile({
 }): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     const { storage, email, now, isClaimablePlaceholder } = input;
-    const profileRow = yield* attempt(() =>
-      storage.auth.getUserInitializationProfile(finalUserId),
-    ).pipe(
-      Effect.mapError((error) =>
-        wrapError(error, "Failed to inspect user entitlements"),
-      ),
-    );
+    const profileRow = yield* storage.auth
+      .getUserInitializationProfile(finalUserId)
+      .pipe(
+        Effect.mapError((error) =>
+          wrapError(error, "Failed to inspect user entitlements"),
+        ),
+      );
     const hydratedProfile = yield* storage.user.getUserEffect(finalUserId);
 
     const updates: Partial<UserDoc> = {};

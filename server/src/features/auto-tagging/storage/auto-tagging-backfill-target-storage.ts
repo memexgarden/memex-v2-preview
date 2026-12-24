@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import {
   toCommonJson,
   toRecord,
@@ -11,90 +13,94 @@ import type {
   AutoTaggingViewRow,
 } from "./types";
 
-export async function listBackfillFolderRows(
+export function listBackfillFolderRows(
   db: BackendDatabaseClient,
   folderIds: string[],
-): Promise<AutoTaggingFolderRow[]> {
-  const ids = normalizeStringIds(folderIds);
-  if (ids.length === 0) {
-    return [];
-  }
-  const { data, error } = await db
-    .from("user_folders")
-    .select("id, user_id, members")
-    .in("id", ids);
-
-  if (error) {
-    throw error;
-  }
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    userId: row.user_id,
-    members: Array.isArray(row.members) ? row.members : [],
-  }));
+): Effect.Effect<AutoTaggingFolderRow[], unknown> {
+  return Effect.gen(function* () {
+    const ids = normalizeStringIds(folderIds);
+    if (ids.length === 0) {
+      return [];
+    }
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("user_folders")
+        .select("id, user_id, members")
+        .in("id", ids)
+        .abortSignal(signal),
+    );
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      userId: row.user_id,
+      members: Array.isArray(row.members) ? row.members : [],
+    }));
+  });
 }
 
-export async function getBackfillView(
+export function getBackfillView(
   db: BackendDatabaseClient,
   viewId: string,
-): Promise<AutoTaggingViewRow | null> {
-  const { data, error } = await db
-    .from("views")
-    .select("id, user_id, scope")
-    .eq("id", viewId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-  return data
-    ? {
-        id: data.id,
-        userId: data.user_id,
-        expression: toRecord(data.scope).expression,
-      }
-    : null;
+): Effect.Effect<AutoTaggingViewRow | null, unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("views")
+        .select("id, user_id, scope")
+        .eq("id", viewId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
+    return data
+      ? {
+          id: data.id,
+          userId: data.user_id,
+          expression: toRecord(data.scope).expression,
+        }
+      : null;
+  });
 }
 
-export async function getSharedViewResourceId(
+export function getSharedViewResourceId(
   db: BackendDatabaseClient,
   viewId: string,
-): Promise<string | null> {
-  const { data, error } = await db
-    .from("shared_resources")
-    .select("id")
-    .eq("resource_type", "view")
-    .eq("view_id", viewId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-  return data?.id ?? null;
+): Effect.Effect<string | null, unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("shared_resources")
+        .select("id")
+        .eq("resource_type", "view")
+        .eq("view_id", viewId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
+    return data?.id ?? null;
+  });
 }
 
-export async function hasActiveSharedViewGrant(
+export function hasActiveSharedViewGrant(
   db: BackendDatabaseClient,
   params: {
     userId: string;
     sharedResourceId: string;
   },
-): Promise<boolean> {
-  const { data, error } = await db
-    .from("shared_resource_grants")
-    .select("id")
-    .eq("shared_resource_id", params.sharedResourceId)
-    .eq("grantee_user_id", params.userId)
-    .is("revoked_at", null)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-  return Boolean(data?.id);
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("shared_resource_grants")
+        .select("id")
+        .eq("shared_resource_id", params.sharedResourceId)
+        .eq("grantee_user_id", params.userId)
+        .is("revoked_at", null)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
+    return Boolean(data?.id);
+  });
 }
 
-export async function listViewExpressionContentEntityIds(
+export function listViewExpressionContentEntityIds(
   db: BackendDatabaseClient,
   params: {
     expression: unknown;
@@ -102,26 +108,25 @@ export async function listViewExpressionContentEntityIds(
     tagUserIds: string[];
     universeContentEntityIds: string[];
   },
-): Promise<string[]> {
-  const { data, error } = await db.rpc(
-    "memex_search_view_expression_content_ids",
-    {
-      p_expression: toCommonJson(params.expression),
-      p_view_owner_id: params.viewOwnerId,
-      p_tag_user_ids: normalizeStringIds(params.tagUserIds),
-      p_universe_content_ids: params.universeContentEntityIds,
-    },
-  );
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .rpc("memex_search_view_expression_content_ids", {
+          p_expression: toCommonJson(params.expression),
+          p_view_owner_id: params.viewOwnerId,
+          p_tag_user_ids: normalizeStringIds(params.tagUserIds),
+          p_universe_content_ids: params.universeContentEntityIds,
+        })
+        .abortSignal(signal),
+    );
 
-  if (error) {
-    throw error;
-  }
-
-  return normalizeStringIds(
-    (data ?? [])
-      .map((row) => row.content_id)
-      .filter((id): id is string => typeof id === "string"),
-  );
+    return normalizeStringIds(
+      (data ?? [])
+        .map((row) => row.content_id)
+        .filter((id): id is string => typeof id === "string"),
+    );
+  });
 }
 
 /** Connected AI runtime accounts, without credentials. */

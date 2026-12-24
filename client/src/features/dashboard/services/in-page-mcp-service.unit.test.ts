@@ -76,3 +76,15 @@ it("refuses a tool that the browser still holds after the close", async () => {
   ).rejects.toThrow("The Memex dashboard closed before the tool ran");
   expect(handlers.openSettings).not.toHaveBeenCalled();
 });
+
+it("answers with the error of a tool that throws", async () => {
+  const { handlers, openSettings } = await setup();
+  handlers.openSettings.mockImplementation(() => {
+    throw new Error("Settings are not available");
+  });
+
+  expect(await openSettings()).toMatchObject({
+    id: 1,
+    error: { code: -32602, message: "Settings are not available" },
+  });
+});

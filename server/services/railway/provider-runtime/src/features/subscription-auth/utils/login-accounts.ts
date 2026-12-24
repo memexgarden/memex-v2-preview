@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   AiRuntimeCapabilitySnapshot,
@@ -7,11 +8,11 @@ import type {
   ConnectCodexSubscriptionParams,
   CreateConnectionParams,
 } from "../../provider-state/types";
+import { attempt } from "./subscription-credential-helpers";
 
 type AuthAdmin = SupabaseClient["auth"]["admin"];
 
 interface LoginAccountDeps {
-  authAdmin: Pick<AuthAdmin, "updateUserById">;
   capabilities(
     provider: "codex" | "claude" | "grok",
   ): AiRuntimeCapabilitySnapshot;
@@ -19,44 +20,46 @@ interface LoginAccountDeps {
   onConnected(connection: AiRuntimeConnection): void;
 }
 
-interface FinishedLogin {
-  userId: string;
-  identity: { email: string | null; emailVerified: boolean };
-  credential: string;
-}
-
 /** The subjects of the user's identities at one login provider. */
-export async function getLoginSubjects(
+export function getLoginSubjects(
   authAdmin: Pick<AuthAdmin, "getUserById">,
   userId: string,
   provider: string,
-): Promise<Set<string>> {
-  const { data, error } = await authAdmin.getUserById(userId);
-  if (error) throw error;
-  const subjects = new Set<string>();
-  for (const entry of data.user.identities ?? []) {
-    const subject = entry.identity_data?.sub;
-    if (entry.provider === provider && typeof subject === "string" && subject)
-      subjects.add(subject);
-  }
-  return subjects;
+): Effect.Effect<Set<string>, unknown> {
+  return Effect.gen(function* () {
+    const { data, error } = yield* attempt(() => authAdmin.getUserById(userId));
+    if (error) return yield* Effect.fail(error);
+    const subjects = new Set<string>();
+    for (const entry of data.user.identities ?? []) {
+      const subject = entry.identity_data?.sub;
+      if (entry.provider === provider && typeof subject === "string" && subject)
+        subjects.add(subject);
+    }
+    return subjects;
+  });
 }
 
-async function saveLoginContact(
-  authAdmin: LoginAccountDeps["authAdmin"],
-  { userId, identity }: FinishedLogin,
-): Promise<void> {
-  const updated = await authAdmin.updateUserById(userId, {
-    user_metadata: {
-      contact_email: identity.email,
-      contact_email_verified: identity.emailVerified,
-    },
+/** Keeps the email of the login account beside the user's own email. */
+export function saveLoginContact(
+  authAdmin: Pick<AuthAdmin, "updateUserById">,
+  userId: string,
+  identity: { email: string | null; emailVerified: boolean },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const updated = yield* attempt(() =>
+      authAdmin.updateUserById(userId, {
+        user_metadata: {
+          contact_email: identity.email,
+          contact_email_verified: identity.emailVerified,
+        },
+      }),
+    );
+    if (updated.error) return yield* Effect.fail(updated.error);
   });
-  if (updated.error) throw updated.error;
 }
 
 /** Connects the ChatGPT account that the user signed in with. */
-export async function attachChatgptLogin(
+export function connectChatgptLogin(
   deps: LoginAccountDeps & {
     storage: {
       connectCodexSubscription(
@@ -64,23 +67,22 @@ export async function attachChatgptLogin(
       ): Promise<AiRuntimeConnection>;
     };
   },
-  login: FinishedLogin,
-): Promise<void> {
-  const connection = await deps.storage.connectCodexSubscription({
-    userId: login.userId,
-    displayName: "ChatGPT",
-    credential: login.credential,
-    capabilities: deps.capabilities("codex"),
-  });
-  deps.onConnected(connection);
-  await saveLoginContact(deps.authAdmin, login);
+  login: { userId: string; credential: string },
+): Effect.Effect<void, unknown> {
+  return attempt(() =>
+    deps.storage.connectCodexSubscription({
+      ...login,
+      displayName: "ChatGPT",
+      capabilities: deps.capabilities("codex"),
+    }),
+  ).pipe(Effect.map((connection) => deps.onConnected(connection)));
 }
 
 /**
  * Connects the account that the user signed in with, unless the user already
  * has a connected subscription of that provider.
  */
-export async function attachSubscriptionLogin(
+export function connectSubscriptionLogin(
   deps: LoginAccountDeps & {
     storage: {
       listConnections(userId: string): Promise<AiRuntimeConnection[]>;
@@ -89,30 +91,32 @@ export async function attachSubscriptionLogin(
       ): Promise<AiRuntimeConnection>;
     };
   },
-  login: FinishedLogin & {
+  login: {
+    userId: string;
+    credential: string;
     provider: "claude" | "grok";
     displayName: string;
   },
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { userId, provider } = login;
-  const existing = await deps.storage.listConnections(userId);
-  if (
-    !existing.some(
-      (entry) =>
-        entry.provider === provider &&
-        entry.authMode === "subscription" &&
-        entry.status === "connected",
+  return Effect.gen(function* () {
+    const existing = yield* attempt(() => deps.storage.listConnections(userId));
+    if (
+      existing.some(
+        (entry) =>
+          entry.provider === provider &&
+          entry.authMode === "subscription" &&
+          entry.status === "connected",
+      )
     )
-  ) {
-    const connection = await deps.storage.createConnection({
-      userId,
-      provider,
-      authMode: "subscription",
-      displayName: login.displayName,
-      credential: login.credential,
-      capabilities: deps.capabilities(provider),
-    });
+      return;
+    const connection = yield* attempt(() =>
+      deps.storage.createConnection({
+        ...login,
+        authMode: "subscription",
+        capabilities: deps.capabilities(provider),
+      }),
+    );
     deps.onConnected(connection);
-  }
-  await saveLoginContact(deps.authAdmin, login);
+  });
 }

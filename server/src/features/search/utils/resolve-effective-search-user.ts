@@ -1,5 +1,6 @@
 import { isDemoUserId } from "@app/common/features/demo-mode/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 // Shared searches replace the effective user with the library owner. Keep
 // the verified caller's read-only policy when that owner is a different user.
@@ -59,10 +60,12 @@ export async function resolveEffectiveSearchUser(params: {
   const { resolveLandingDemoOwnerUserId } = params.deps.searchRuntimeWorkflow;
   const tid = normalizeTid(params.twitterBotDashboardTid);
   if (tid) {
-    const viewer = await params.deps.twitterBotWorkflow.resolveDashboardViewer({
-      tid,
-      userId: params.deps.userId,
-    });
+    const viewer = await runBoundaryEffect(
+      params.deps.twitterBotWorkflow.resolveDashboardViewer({
+        tid,
+        userId: params.deps.userId,
+      }),
+    );
     if (viewer.status !== "active") {
       return {
         effectiveUserId: null,

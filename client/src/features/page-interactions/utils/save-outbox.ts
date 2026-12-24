@@ -400,9 +400,13 @@ function replayQueuedSaveRequests({
   });
 }
 
+/** The account of the last replay. The next one skips the same account. */
+export type ReplayedAccount = { userId?: string };
+
 export function replayQueuedSaveRequestsAndReport(
   ctx: SaveContext,
   signal: AbortSignal,
+  replayed: ReplayedAccount,
 ) {
   // A pending interruption can hide a failure when the claim finishes.
   // Keep reporting inside the mask and release only the account lookup.
@@ -412,7 +416,8 @@ export function replayQueuedSaveRequestsAndReport(
         tryAsync(() => ctx.deps.services.auth.getCurrentUser()),
       );
       if (signal.aborted) return yield* Effect.interrupt;
-      if (!user?.uid) return;
+      if (!user?.uid || user.uid === replayed.userId) return;
+      replayed.userId = user.uid;
       yield* replayQueuedSaveRequests({ ctx, signal, userId: user.uid });
     }).pipe(
       Effect.tapCause((cause) =>

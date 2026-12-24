@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import * as functionNames from "~/features/cloud-functions/utils/registry";
 import type { BackendServicesModules } from "../types";
+import { backgroundWorkerServiceAuth } from "../utils/background-worker-service-auth";
 import { loadSelfHostedServerConfig } from "../../self-hosting/runtime/config";
 import { createSelfHostedFunctionRuntime } from "../../self-hosting/runtime/function-runtime";
 import type { TestStack } from "./index";
@@ -20,7 +21,9 @@ export async function startTestFunctionRuntime(
   const encryptionKey = Buffer.from(
     crypto.getRandomValues(new Uint8Array(32)),
   ).toString("base64");
+  const workerToken = crypto.randomUUID();
   const env = {
+    [backgroundWorkerServiceAuth.envVar]: workerToken,
     MEMEX_API_URL: stack.apiUrl,
     MEMEX_SERVICE_ROLE_KEY: stack.serviceRoleKey,
     MEMEX_AUTH_KEY: stack.serviceRoleKey,
@@ -59,6 +62,8 @@ export async function startTestFunctionRuntime(
   const { port } = server.address() as AddressInfo;
   return {
     functionsUrl: `http://127.0.0.1:${port}/api/v1/functions`,
+    workerHeaders: { [backgroundWorkerServiceAuth.headerName]: workerToken },
+    waitForBackgroundTasks: runtime.waitForBackgroundTasks,
     async close() {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

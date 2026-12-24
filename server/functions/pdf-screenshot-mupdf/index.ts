@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import type { Effect } from "effect";
 import {
   createFunctionHandler,
   type WrapperDeps,
@@ -41,10 +42,10 @@ export function resolvePdfSource(
   return resolvePdfSourceWithService(input, createPdfSourceService());
 }
 
-async function screenshotPdf(
+function screenshotPdf(
   input: PdfScreenshotInput,
   { services }: WrapperDeps,
-): Promise<PdfScreenshotOutput> {
+): Effect.Effect<PdfScreenshotOutput, unknown> {
   const logic = new PdfScreenshotLogic(
     new PdfScreenshotStorage(
       createObjectStorageService({ logger: services.logger, fetch }),

@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import { createImagesService } from "../../core/live/create-images-service";
 import { openObjectStorage } from "../../core/live/object-storage";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
-import { ImagesService } from "../services/images-service";
 import { ImagesStorage } from "../storage/images-storage";
 import { ImageAnalysisLogic } from "./image-analysis-logic";
 
@@ -45,7 +45,7 @@ it("reads the stored image when the transform endpoint is unreachable", async ()
   const logic = new ImageAnalysisLogic({
     services: {
       ...services,
-      images: new ImagesService({
+      images: createImagesService({
         fetch,
         outbound: services.safeOutboundRequests,
       }),

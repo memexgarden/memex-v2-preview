@@ -148,3 +148,27 @@ it("does not sync the X profile of one account for the next account", async () =
 
   expect(syncs.calls).toEqual([]);
 }, 30000);
+
+it("does not start a queued X sync or picture upload for the next account", async () => {
+  const page = await openProfile();
+  const syncs = page.hold("sync-x-profile");
+  const avatars = page.hold("upload-user-avatar");
+  const file = new File(["image"], "photo.png", { type: "image/png" });
+  const fetches = [
+    page.logic.fetchProfileFromX(),
+    page.logic.fetchProfileFromX(),
+  ];
+  const uploads = [
+    page.logic.uploadUserAvatarFile(file),
+    page.logic.uploadUserAvatarFile(file),
+  ];
+  const { reply } = await syncs.next();
+
+  await page.signInSecond();
+  page.conversion.resolve(file);
+  reply.resolve({ profile: { bio: null, twitterHandle: null } });
+  await Promise.all([...fetches, ...uploads]);
+
+  expect(syncs.calls).toHaveLength(1);
+  expect(avatars.calls).toEqual([]);
+}, 30000);

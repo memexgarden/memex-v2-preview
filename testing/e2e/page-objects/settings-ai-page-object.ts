@@ -25,6 +25,14 @@ export class SettingsAiPageObject {
       .click();
   }
 
+  /** Model choices: where Ask and Add to AI go by default. */
+  get askButtonProviderSelect(): Locator {
+    return this.#screen.getByRole("combobox", {
+      name: "Ask button provider",
+      exact: true,
+    });
+  }
+
   get accountsSection(): Locator {
     return this.#screen.getByRole("region", {
       name: "Your AI subscriptions and API keys",
