@@ -100,6 +100,27 @@ test("a changed description blocks remote publication", (t) => {
   assert.equal(result.status, 1);
   assert.doesNotMatch(x.calls(), /agent-review-local-pass|gh pr ready/);
 });
+test("remote publication stops only when main moves to a conflict during the review", (t) => {
+  for (const file of ["main.txt", "file.txt"]) {
+    const x = setup(t);
+    writeFileSync(path.join(x.root, "file.txt"), "branch\n");
+    git(x.root, "commit", "-am", "Change the file");
+    const result = x.run("ship-all --remote", {
+      ...draft(x.root),
+      MOVE_FILE: file,
+      MOVE_DURING: "run review:local",
+    });
+    if (file === "main.txt") {
+      assert.equal(result.status, 0, result.output);
+      assert.match(x.calls(), /gh pr ready 7/);
+    } else {
+      assert.equal(result.status, 1);
+      assert.match(result.output, /conflicts with origin\/main:\nfile\.txt/);
+      assert.doesNotMatch(x.calls(), /--method POST|gh pr ready/);
+    }
+  }
+});
+
 test("a ready update requires confirmed draft status before pushing", (t) => {
   const x = setup(t);
   const result = x.run("push-all --remote", {

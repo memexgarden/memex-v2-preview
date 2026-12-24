@@ -10,6 +10,7 @@ shortcut's name. If the source is ambiguous, ask before fetching.
 ## Check before new work
 
 Check afresh before every new change, including standing instructions.
+[Fast mode](fast-mode.md) postpones this check until hardening.
 Do not start another check when resuming the same work, publishing or
 entering the change workflow from a sync.
 

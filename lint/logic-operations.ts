@@ -30,7 +30,11 @@ export interface SourceCode {
 }
 
 interface TypeNode extends TypeReference {
-  members?: { key?: { name?: string } }[];
+  members?: {
+    key?: { name?: string };
+    optional?: boolean;
+    typeAnnotation?: { typeAnnotation?: TypeNode };
+  }[];
   types?: TypeNode[];
 }
 
@@ -40,8 +44,9 @@ interface Parameter extends AstNode {
 }
 
 /**
- * What an expression is: a dependency object, one of the members below, a
- * thing `outside` the Logic, or a `callback` that leaves it.
+ * What an expression is: a context or one of its members, a `dependency` from
+ * `deps` (eligible for the uninterruptible command exemption), an `input` from
+ * `inputs` or `getInputs()`, or a `callback` that leaves the Logic.
  */
 type Kind =
   | "context"
@@ -49,7 +54,8 @@ type Kind =
   | "inputs"
   | "getInputs"
   | "events"
-  | "outside"
+  | "dependency"
+  | "input"
   | "callback";
 
 export const signalNames = new Set(["signal", "getSignal"]);
@@ -76,28 +82,39 @@ const memberKind = (kind: Kind | undefined, name: string): Kind | undefined => {
   if (kind === "events") {
     return name === "emit" || name === "emitDetached" ? "callback" : undefined;
   }
-  return kind === "deps" || kind === "inputs" || kind === "outside"
-    ? "outside"
-    : undefined;
+  if (kind === "deps" || kind === "dependency") {
+    return "dependency";
+  }
+  if (kind === "inputs" || kind === "input") {
+    return "input";
+  }
+  return undefined;
 };
 
 /** `const { onSaved } = ctx.inputs` holds a callback, `const { id } = ctx.deps` mostly data. */
 const constantKind = (kind: Kind | undefined, name: string) => {
   const member = memberKind(kind, name);
-  if (member !== "outside") {
+  if (member !== "dependency" && member !== "input") {
     return member;
   }
   return kind === "inputs" ? "callback" : undefined;
 };
 
-const keyOf = (node: { computed?: boolean; key?: { name?: string } }) =>
-  node.computed ? "[]" : (node.key?.name ?? "[]");
+export const keyOf = (node: {
+  computed?: boolean | undefined;
+  key?: { name?: string; value?: unknown } | undefined;
+}) =>
+  typeof node.key?.value === "string"
+    ? node.key.value
+    : node.computed
+      ? "[]"
+      : (node.key?.name ?? "[]");
 
-const memberName = ({ computed, property }: AstNode) =>
-  computed ? "[]" : (property?.name ?? "[]");
+export const memberName = ({ computed, property }: AstNode) =>
+  keyOf({ computed, key: property });
 
 /** The keys from a pattern down to a name: `a`, `b` for `x` in `{ a: { b: x } }`. */
-const patternKeys = ({ name, node: owner }: Definition) => {
+export const patternKeys = ({ name, node: owner }: Definition) => {
   const keys: string[] = [];
   for (let node: Node | undefined = name; node; node = node.parent) {
     if (node === owner) {
@@ -124,8 +141,37 @@ export const definitionOf = (sourceCode: SourceCode, identifier: AstNode) => {
   return undefined;
 };
 
+/** Resolve local aliases and destructuring without following call results. */
+export function memberPath(source: SourceCode, expression: AstNode) {
+  const keys: string[] = [];
+  const seen = new Set<Node>();
+  let root = unwrap(expression);
+  let aliased = false;
+  while (root && !seen.has(root)) {
+    seen.add(root);
+    if (root.type === "MemberExpression") {
+      keys.unshift(memberName(root));
+      root = unwrap(root.object);
+    } else if (root.type === "ChainExpression") {
+      root = unwrap(root.expression);
+    } else if (root.type === "Identifier") {
+      const def = definitionOf(source, root);
+      if (def?.type !== "Variable" || !def.node.init) {
+        break;
+      }
+      aliased = true;
+      keys.unshift(...patternKeys(def));
+      root = unwrap(def.node.init);
+    } else {
+      break;
+    }
+  }
+  return { root, keys, aliased };
+}
+
 /** Collects the operation functions of a file while the rule visits it. */
 export const operationFunctions = (sourceCode: SourceCode) => {
+  const contexts = new Set<Node>();
   const reads: { object: AstNode; names: string[] }[] = [];
   const declaredTypes = new Map<string, TypeNode>();
   const kinds = new Map<Definition, Kind | undefined>();
@@ -146,7 +192,9 @@ export const operationFunctions = (sourceCode: SourceCode) => {
       init?.type === "MemberExpression"
         ? constantKind(kindOf(init.object), memberName(init))
         : kindOf(init);
-    return kind === "outside" ? undefined : keys.reduce(constantKind, kind);
+    return kind === "dependency" || kind === "input"
+      ? undefined
+      : keys.reduce(constantKind, kind);
   };
 
   const kindOf = (node: AstNode | null | undefined): Kind | undefined => {
@@ -195,6 +243,29 @@ export const operationFunctions = (sourceCode: SourceCode) => {
     return typeMembers(declaredTypes.get(name), [...seen, name]);
   };
 
+  /** Whether the declared type of a parameter has a `signal: AbortSignal`. */
+  const declaresSignal = (
+    type: TypeNode | undefined,
+    seen: string[] = [],
+  ): boolean => {
+    const name = type?.typeName?.name;
+    if (name) {
+      return (
+        !seen.includes(name) &&
+        declaresSignal(declaredTypes.get(name), [...seen, name])
+      );
+    }
+    return type?.type === "TSIntersectionType"
+      ? (type.types ?? []).some((part) => declaresSignal(part, seen))
+      : (type?.members ?? []).some(
+          (member) =>
+            keyOf(member) === "signal" &&
+            !member.optional &&
+            member.typeAnnotation?.typeAnnotation?.typeName?.name ===
+              "AbortSignal",
+        );
+  };
+
   const parameterNames = (parameter: Parameter): string[] => {
     const target = (parameter.left ??
       parameter.parameter ??
@@ -236,13 +307,14 @@ export const operationFunctions = (sourceCode: SourceCode) => {
   };
 
   return {
-    readMember({ object, property, computed }: MemberExpression) {
+    readMember(member: MemberExpression) {
+      const object = unwrap(member.object);
+      const name = memberName(member);
       if (
-        !computed &&
-        object.type === "Identifier" &&
-        logicMembers.has(property.name ?? "")
+        object?.type === "Identifier" &&
+        (logicMembers.has(name) || contextMembers.has(name))
       ) {
-        reads.push({ object, names: [property.name ?? ""] });
+        reads.push({ object, names: [name] });
       }
     },
     readPattern({ id, init }: VariableDeclarator) {
@@ -261,10 +333,27 @@ export const operationFunctions = (sourceCode: SourceCode) => {
       for (const { object, names } of reads) {
         const parameter = parameterOf(object);
         if (parameter) {
+          if (
+            names.some(
+              (name) =>
+                !signalNames.has(name) &&
+                (logicMembers.has(name) || contextMembers.has(name)),
+            )
+          ) {
+            contexts.add(parameter.name);
+          }
           const received = namesOf(parameter.node);
           names.forEach((name) => received.add(name));
         }
       }
+    },
+    holdsSignal: (name: Parameter) =>
+      declaresSignal(name.typeAnnotation?.typeAnnotation),
+    isContext(name: AstNode) {
+      return (
+        contexts.has(name) ||
+        parameterNames(name).some((key) => signalNames.has(key))
+      );
     },
     /** The members of a Logic that the functions around the node receive. */
     received(node: Node) {
@@ -281,9 +370,19 @@ export const operationFunctions = (sourceCode: SourceCode) => {
       return names;
     },
     /** Whether the callee belongs to the dependencies, inputs, or events of the Logic. */
-    leavesLogic(callee: AstNode) {
-      const kind = kindOf(callee);
-      return kind === "outside" || kind === "callback";
+    callKind(
+      callee: AstNode,
+      followAliases: boolean,
+    ): "dependency" | "signal" | undefined {
+      let kind = kindOf(callee);
+      if (!kind && followAliases) {
+        const { root, keys } = memberPath(sourceCode, callee);
+        kind = keys.reduce(memberKind, kindOf(root));
+      }
+      if (kind === "dependency") {
+        return "dependency";
+      }
+      return kind === "input" || kind === "callback" ? "signal" : undefined;
     },
   };
 };

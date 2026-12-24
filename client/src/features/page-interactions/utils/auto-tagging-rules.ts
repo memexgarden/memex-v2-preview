@@ -9,26 +9,28 @@ import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
 
+function readAutoTaggingRules(ctx: OperationContext, signal: AbortSignal) {
+  return Effect.gen(function* () {
+    const userId = yield* Effect.tryPromise({
+      try: () => requireCurrentUserId(ctx.deps),
+      catch: (error) => error,
+    });
+    if (signal.aborted) return yield* Effect.interrupt;
+    return yield* Effect.tryPromise({
+      try: () =>
+        ctx.deps.storage.pageInteractions.getAutoTaggingRules({
+          user_id: userId,
+        }),
+      catch: (error) => error,
+    });
+  });
+}
+
 export async function getAutoTaggingRules(
   ctx: OperationContext,
 ): Promise<AutoTaggingRuleEntity[]> {
   return ctx.withRpcReadSignal((signal) =>
-    runRpcRead(
-      Effect.gen(function* () {
-        const userId = yield* Effect.tryPromise({
-          try: () => requireCurrentUserId(ctx.deps),
-          catch: (error) => error,
-        });
-        return yield* Effect.tryPromise({
-          try: () =>
-            ctx.deps.storage.pageInteractions.getAutoTaggingRules({
-              user_id: userId,
-            }),
-          catch: (error) => error,
-        });
-      }),
-      signal,
-    ),
+    runRpcRead(readAutoTaggingRules(ctx, signal), signal),
   );
 }
 
