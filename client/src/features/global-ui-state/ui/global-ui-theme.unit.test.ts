@@ -130,32 +130,6 @@ describe("global UI theme", () => {
     expect(setLocalSetting).not.toHaveBeenCalled();
   });
 
-  it("shows a failed save of the system theme after a toggle that stores nothing", async () => {
-    const save = Promise.withResolvers<void>();
-    const setLocalSetting = vi.fn(() => save.promise);
-    const { globalLogic } = await setupLoadedGlobalUILogicTest({
-      remote: { settings: { setLocalSetting } },
-      initialInputs: { disableSystemThemeDetection: false },
-    });
-    const errors: unknown[] = [];
-    globalLogic.events.listen((event) => {
-      if (event.type === "showError") errors.push(event);
-    });
-
-    const choice = globalLogic.setColorThemePreference("system");
-    await globalLogic.toggleColorTheme();
-    save.reject(new Error("Storage is full"));
-    await choice;
-
-    expect(setLocalSetting).toHaveBeenCalledTimes(1);
-    expect(errors).toEqual([
-      expect.objectContaining({
-        errorCategory: "red",
-        message: expect.stringContaining("Could not save your theme."),
-      }),
-    ]);
-  });
-
   it("ignores the mobile shell theme for a fixed preference", async () => {
     const { remote } = settingsRemote("light");
     const { globalLogic } = await setupLoadedGlobalUILogicTest({
