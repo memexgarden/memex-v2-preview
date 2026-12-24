@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   AnnotationEntity,
@@ -295,6 +297,39 @@ export class SavedPageLogic extends Logic<
     });
   };
 
+  /** Each press runs, also while an earlier one still waits for its answer. */
+  private async leave(
+    name: "back" | "annotate",
+    open: () => Promise<void>,
+  ): Promise<void> {
+    const operation = runTask({
+      name,
+      deps: this.deps,
+      task: () => this.leaveEffect(open),
+    }).then((outcome) => {
+      if (outcome.kind === "error" || outcome.kind === "defect") {
+        throw outcome.error;
+      }
+    });
+    await this.executeTask(name, () => operation);
+    await operation;
+  }
+
+  private leaveEffect(open: () => Promise<void>): Effect.Effect<void, unknown> {
+    const { signal } = this;
+    return Effect.gen({ self: this }, function* () {
+      if (this.hasNoteChanges(this.state)) {
+        const isDiscarded = yield* Effect.tryPromise({
+          try: () => this.confirmDiscard(),
+          catch: (error) => error,
+        });
+        if (!isDiscarded) return;
+      }
+      if (signal.aborted) return;
+      yield* Effect.tryPromise({ try: open, catch: (error) => error });
+    });
+  }
+
   back = async () => {
     if (
       this.state.saveNoteState === "running" ||
@@ -312,14 +347,7 @@ export class SavedPageLogic extends Logic<
       });
       return;
     }
-    const operation = (async () => {
-      if (this.hasNoteChanges(this.state) && !(await this.confirmDiscard()))
-        return;
-      if (this.signal.aborted) return;
-      await this.deps.bridge.onBack();
-    })();
-    await this.executeTask("back", () => operation);
-    await operation;
+    await this.leave("back", () => this.deps.bridge.onBack());
   };
   annotate = async () => {
     if (
@@ -327,13 +355,6 @@ export class SavedPageLogic extends Logic<
       this.state.saveTagsState === "running"
     )
       return;
-    const operation = (async () => {
-      if (this.hasNoteChanges(this.state) && !(await this.confirmDiscard()))
-        return;
-      if (this.signal.aborted) return;
-      await this.deps.bridge.onAnnotate();
-    })();
-    await this.executeTask("annotate", () => operation);
-    await operation;
+    await this.leave("annotate", () => this.deps.bridge.onAnnotate());
   };
 }
