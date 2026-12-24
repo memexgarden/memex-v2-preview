@@ -17,7 +17,7 @@ import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   getCurrentRouteSettings,
   updateSettingConfigEffect,
-  readRouteSettings,
+  loadSettingsForSettingsRoute,
   showSavedMessage,
 } from "./settings-route-operations";
 
@@ -33,40 +33,26 @@ export function refreshAiRuntimeSettings(
     "deps" | "setState" | "runSettingsEffect"
   >,
 ): Promise<void> {
-  return ctx.runSettingsEffect("aiRuntime", () => showTaskPreferences(ctx));
-}
-
-/** A failed read shows in the model choices, also when another task reads. */
-function showTaskPreferences(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
-): Effect.Effect<void, unknown> {
-  return Effect.sync(() => ctx.setState({ aiRuntimeError: null })).pipe(
-    Effect.andThen(
-      showToSameAccount(
-        ctx,
-        Effect.forEach(
-          TASK_KINDS,
-          (taskKind) =>
-            request(() =>
-              ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
-            ),
-          { concurrency: "unbounded" },
-        ),
-        (preferences) =>
-          ctx.setState({
-            aiRuntimePreferences: Object.fromEntries(
-              TASK_KINDS.map((taskKind, index) => [
-                taskKind,
-                preferences[index] ?? null,
-              ]),
-            ),
-          }),
+  return ctx.runSettingsEffect("aiRuntime", () =>
+    showToSameAccount(
+      ctx,
+      Effect.forEach(
+        TASK_KINDS,
+        (taskKind) =>
+          request(() =>
+            ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
+          ),
+        { concurrency: "unbounded" },
       ),
-    ),
-    Effect.tapError((error) =>
-      Effect.sync(() =>
-        ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
-      ),
+      (preferences) =>
+        ctx.setState({
+          aiRuntimePreferences: Object.fromEntries(
+            TASK_KINDS.map((taskKind, index) => [
+              taskKind,
+              preferences[index] ?? null,
+            ]),
+          ),
+        }),
     ),
   );
 }
@@ -103,7 +89,6 @@ function refreshModels(
     const { globalLogic } = ctx.deps;
     const userId = globalLogic.state.user?.id;
     return Effect.gen(function* () {
-      ctx.setState({ aiRuntimeError: null });
       const results = yield* readConnectionModels(ctx, options);
       const isSameAccount = globalLogic.state.user?.id === userId;
       const refreshed = results.flatMap((result) =>
@@ -128,11 +113,6 @@ function refreshModels(
       }
     }).pipe(
       reportActionFailure(ctx, { context: MODEL_REFRESH_FAILED, userId }),
-      Effect.tapError((error) =>
-        Effect.sync(() =>
-          ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
-        ),
-      ),
     );
   });
 }
@@ -288,8 +268,7 @@ export function closeAiProviderConnection(
   });
 }
 
-/** Closing the page stops these reads. */
-export function onAiProviderConnected(
+export async function onAiProviderConnected(
   ctx: Pick<
     SettingsOperationContext,
     | "deps"
@@ -300,43 +279,30 @@ export function onAiProviderConnected(
     | "runSettingsEffect"
   >,
 ): Promise<void> {
-  return ctx.runSettingsEffect("aiProviderConnected", () =>
-    Effect.gen(function* () {
-      yield* request(() =>
-        ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
-      );
-      yield* showToSameAccount(
-        ctx,
-        readRouteSettings(ctx),
-        (settingsForSettingsRoute) =>
-          ctx.setState({ settingsForSettingsRoute }),
-      );
-      yield* showTaskPreferences(ctx);
-      yield* Effect.ignore(refreshModels(ctx, { onlyMissing: true }));
-      closeAiProviderConnection(ctx);
-    }),
-  );
+  return ctx.runSettingsTask("aiProviderConnected", async () => {
+    await ctx.deps.bgModules.settings.refreshSettings({
+      afterPending: true,
+    });
+    await loadSettingsForSettingsRoute(ctx);
+    await refreshAiRuntimeSettings(ctx);
+    await refreshAiRuntimeModels(ctx, {
+      onlyMissing: true,
+    }).catch(() => undefined);
+    closeAiProviderConnection(ctx);
+  });
 }
 
-export function removeAiRuntimeConnection(
+export async function removeAiRuntimeConnection(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getSignal" | "setState" | "runSettingsWrite"
+    "deps" | "setState" | "runSettingsTask" | "runSettingsEffect"
   >,
   connectionId: string,
 ): Promise<void> {
-  const signal = ctx.getSignal();
-  return ctx.runSettingsWrite("removeAiRuntimeConnection", () =>
-    request(() =>
-      ctx.deps.bgModules.aiExecutions.deleteConnection(connectionId),
-    ).pipe(
-      Effect.andThen(
-        Effect.suspend(() =>
-          signal.aborted ? Effect.void : showTaskPreferences(ctx),
-        ),
-      ),
-    ),
-  );
+  return ctx.runSettingsTask("removeAiRuntimeConnection", async () => {
+    await ctx.deps.bgModules.aiExecutions.deleteConnection(connectionId);
+    await refreshAiRuntimeSettings(ctx);
+  });
 }
 
 export async function validateAiRuntimeConnection(

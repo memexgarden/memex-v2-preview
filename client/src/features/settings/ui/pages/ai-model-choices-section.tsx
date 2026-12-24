@@ -46,11 +46,6 @@ export function AiModelChoicesSection({
 > & {
   aiProviderConnections: AiProviderConnectionSummary[];
 }) {
-  const isReadingModels = [
-    state.aiRuntimeState,
-    state.aiProviderConnectedState,
-    state.removeAiRuntimeConnectionState,
-  ].includes("running");
   const selectOverlay0 = useResponsiveOverlay({
     kind: "select",
     isOpen: viewState.openSettingsSelect === "ai-0",
@@ -129,9 +124,10 @@ export function AiModelChoicesSection({
               onClick={() => {
                 void logic.refreshAiRuntimeModels().catch(() => undefined);
               }}
-              loading={isReadingModels}
+              loading={state.aiRuntimeState === "running"}
               disabled={
-                isReadingModels || !hasConnectedProviderRuntimeConnection
+                state.aiRuntimeState === "running" ||
+                !hasConnectedProviderRuntimeConnection
               }
               variant={"outline"}
               size={"sm"}
@@ -195,7 +191,7 @@ export function AiModelChoicesSection({
                             settings.aiChat.config.externalAgentLaunchPreference
                               ?.provider ?? null
                           }
-                          disabled={isReadingModels}
+                          disabled={state.aiRuntimeState === "running"}
                           onOpenChange={(open, details) =>
                             viewLogic.handleSettingsSelectOpenChange(
                               "ai-0",
