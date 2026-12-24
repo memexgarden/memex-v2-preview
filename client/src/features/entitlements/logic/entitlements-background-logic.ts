@@ -1,4 +1,6 @@
 import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { ConnectSelfHostedInstanceInput } from "@app/common/features/memex-services/types";
 import type {
   EntitlementsBackgroundEvent,
@@ -52,25 +54,38 @@ export class EntitlementsBackgroundLogic extends LogicWithRPC<
   redirectUrl = getMemexUrl("/upgradeSuccessful");
   pricingUrl = getMemexUrl("/dashboard?pricing=1");
 
-  async getEntitlements() {
-    const cachedUser = await this.deps.getCachedCurrentUser?.();
-    if (cachedUser) {
-      return cachedUser.entitlements ?? null;
-    }
-
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return null;
-    }
-    return this.deps.storage.user.getCurrentUserEntitlement(user.uid);
+  getEntitlements() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const getCachedUser = this.deps.getCachedCurrentUser;
+          const cachedUser = getCachedUser
+            ? yield* cacheRead(() => getCachedUser())
+            : null;
+          if (cachedUser) return cachedUser.entitlements ?? null;
+          return yield* this.readEntitlements();
+        }),
+        signal,
+      ),
+    );
   }
 
-  async getFreshEntitlements() {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return null;
-    }
-    return this.deps.storage.user.getCurrentUserEntitlement(user.uid);
+  getFreshEntitlements() {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.readEntitlements(), signal),
+    );
+  }
+
+  private readEntitlements() {
+    return Effect.gen({ self: this }, function* () {
+      const user = yield* cacheRead(() =>
+        this.deps.services.auth.getCurrentUser(),
+      );
+      if (!user) return null;
+      return yield* cacheRead((signal) =>
+        this.deps.storage.user.getCurrentUserEntitlement(user.uid, { signal }),
+      );
+    });
   }
 
   async getAvailablePlans() {

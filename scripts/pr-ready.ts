@@ -23,11 +23,13 @@ import { evidence } from "./pr-ready-evidence.ts";
 import {
   clean,
   command,
+  conflictsWithMain,
   containsMain,
   head,
   recordAt,
   recordFile,
   recordOfHead,
+  requireNoConflict,
   requireUnchanged,
   root,
 } from "./pr-ready-state.ts";
@@ -69,6 +71,12 @@ function merge() {
     console.log("The branch has origin/main already.");
     return;
   }
+  if (conflictsWithMain().length === 0) {
+    console.log(
+      "The branch has no conflict with origin/main, so it keeps its base.",
+    );
+    return;
+  }
   const result = git({
     root,
     args: ["merge", "--no-edit", "origin/main"],
@@ -92,8 +100,8 @@ function check() {
     requireUnchanged(expected);
   }
   const saved = readSavedRecord(recordFile());
-  // An explicit rerun on a HEAD that already passed re-verifies against
-  // origin/main; a new commit or retry after failure reuses earlier passes.
+  // An explicit rerun on a HEAD that already passed re-verifies against its
+  // base; a new commit or retry after failure reuses earlier passes.
   const reuse = saved && (saved.head !== sourceHead || !saved.checks.check);
   const reusable: PassedInputs = reuse ? { ...saved.passedInputs } : {};
   const reusableHeads: PassedHeads = reuse ? { ...saved.passedHeads } : {};
@@ -129,9 +137,7 @@ function check() {
 }
 function localRecord() {
   clean();
-  if (!containsMain()) {
-    fail("Run the merge step first. The branch does not contain origin/main.");
-  }
+  requireNoConflict();
   const file = command("rev-parse", "--git-path", "pr-ready.json").stdout;
   if (!existsSync(file)) {
     fail("Run check first. No check record exists.");
@@ -162,7 +168,7 @@ function reportLocal() {
       ].join("\n")
     : "- local CI checks: passed";
   console.log(
-    `Checks at ${head().slice(0, 12)}, after a merge of origin/main (${command("rev-parse", "origin/main").stdout.slice(0, 12)}):\n- \`pnpm run review:local\`: passed\n${checkLines}${blackBoxCoverageLine(root)}\n- Ready to ship with \`pnpm run pr:ship\` (CI runs Checks, Tests, and Browser tests and live start once ready).`,
+    `Checks at ${head().slice(0, 12)}, on base ${command("merge-base", "HEAD", "origin/main").stdout.slice(0, 12)}, with no conflict with origin/main (${command("rev-parse", "origin/main").stdout.slice(0, 12)}):\n- \`pnpm run review:local\`: passed\n${checkLines}${blackBoxCoverageLine(root)}\n- Ready to ship with \`pnpm run pr:ship\` (CI runs Checks, Tests, and Browser tests and live start once ready).`,
   );
 }
 function report() {
@@ -320,9 +326,7 @@ function ship() {
   if (!branch || branch === "main") {
     fail("Use a feature branch. HEAD must not be detached or on main.");
   }
-  if (!containsMain()) {
-    fail("Run the merge step first. The branch does not contain origin/main.");
-  }
+  requireNoConflict();
   const file = command("rev-parse", "--git-path", "pr-ready.json").stdout;
   if (!existsSync(file)) {
     fail("Run the review and check steps first. No record exists.");
@@ -385,9 +389,7 @@ function push() {
   if (!branch || branch === "main") {
     fail("Use a feature branch. HEAD must not be detached or on main.");
   }
-  if (!containsMain()) {
-    fail("Run the merge step first. The branch does not contain origin/main.");
-  }
+  requireNoConflict();
   const passed = recordOfHead()?.checks;
   if (!passed?.review || !passed.check) {
     fail("Run the review and the check first. They have no pass for HEAD.");

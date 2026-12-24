@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
+import { timeDashboardLoadEffect } from "@/features/core/utils/dashboard-load-benchmark";
 import {
   isDeletedAccountError,
   isRecentlyCreatedAuthUser,
@@ -11,8 +11,8 @@ import {
 import type { AuthOperationContext } from "./operation-context";
 import {
   isCachedCurrentUserStale,
-  readUserDoc,
-  waitForUserDoc,
+  readUserDocEffect,
+  waitForUserDocEffect,
 } from "./read-user-doc";
 import { redirectNewUser } from "./redirect-new-user";
 
@@ -87,9 +87,7 @@ function runHydration(
       if (
         !authUser ||
         !cached ||
-        !(yield* call(() =>
-          isCachedCurrentUserStale(context, authUser, cached),
-        ))
+        !(yield* isCachedCurrentUserStale(context, authUser, cached))
       ) {
         return cached;
       }
@@ -124,9 +122,7 @@ function runHydration(
       if (restoredUser) currentUser.setUser(restoredUser);
       if (
         restoredUser &&
-        !(yield* call(() =>
-          isCachedCurrentUserStale(context, authUser, restoredUser),
-        ))
+        !(yield* isCachedCurrentUserStale(context, authUser, restoredUser))
       ) {
         if (signal.aborted) return null;
         currentUser.setHydratedAuthUserId(authUser.uid);
@@ -139,9 +135,7 @@ function runHydration(
       }
     }
     let effectiveAuthUser = authUser;
-    let user = authUser
-      ? yield* call(() => readUserDoc(context, authUser))
-      : null;
+    let user = authUser ? yield* readUserDocEffect(context, authUser) : null;
 
     if (authUser && !user) {
       const clearedDeletedAccount = yield* Effect.gen(function* () {
@@ -162,10 +156,9 @@ function runHydration(
             }),
           );
         }
-        const profile = yield* call(() =>
-          timeDashboardLoad(
+        const profile = yield* waitForUserDocEffect(context, authUser).pipe(
+          timeDashboardLoadEffect(
             "auth.handle-auth-user-update:wait-for-user-doc",
-            () => waitForUserDoc(context, authUser),
           ),
         );
         if (!profile) {
