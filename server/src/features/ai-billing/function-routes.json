@@ -12,17 +12,17 @@
   "get-model-credit-activity": {
     "source": "handlers/model-billing.ts",
     "handler": "getModelCreditActivity",
-    "options": "authenticatedModelBillingOptions"
+    "options": "modelBillingReadOptions"
   },
   "get-model-credit-balance": {
     "source": "handlers/model-billing.ts",
     "handler": "getModelCreditBalanceFunction",
-    "options": "authenticatedModelBillingOptions"
+    "options": "modelBillingReadOptions"
   },
   "get-openrouter-credential-status": {
     "source": "handlers/model-billing.ts",
     "handler": "getOpenRouterCredentialStatus",
-    "options": "authenticatedModelBillingOptions"
+    "options": "modelBillingReadOptions"
   },
   "set-openrouter-credential": {
     "source": "handlers/model-billing.ts",
