@@ -130,6 +130,7 @@ type KindleClippingsToolLandingLogicDeps = {
 export class KindleClippingsToolLandingLogic extends Logic<
   KindleClippingsToolLandingLogicDeps,
   KindleClippingsToolLandingLogicState,
+  never,
   { saves: KeyedSavesPlugin }
 > {
   private inputs: KindleClippingsToolLandingLogicDependencies;
