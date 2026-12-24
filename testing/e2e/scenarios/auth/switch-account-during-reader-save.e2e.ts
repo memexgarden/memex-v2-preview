@@ -1,9 +1,11 @@
+import { fileURLToPath } from "node:url";
 import { type Browser, describe, type WebApp } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
 import {
   type BackendProbe,
   holdContentLookups,
   holdContentSaves,
+  holdPdfUploads,
   signIn,
   type TestAccount,
   test,
@@ -19,6 +21,14 @@ const VIDEO_ID = "B1WP3jgavbA";
 const VIDEO_TITLE =
   "Quantum Paradoxes: 5 Ways to Test the Multiverse | Maria Violaris";
 const VIDEO_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
+// A real paper of the development library. The reader opens it as a local file.
+const PAPER_FILE = fileURLToPath(
+  new URL(
+    "../../../../server/database/seed/object-storage/pdf-assets/0f31ca5d-9734-5273-ac4a-090d208e45dd/NIPS-2017-attention-is-all-you-need-Paper.pdf",
+    import.meta.url,
+  ),
+);
+const PAPER_PAGES = 11;
 // A well-formed id that no content has.
 const MISSING_CONTENT_ID = "00000000-0000-4000-8000-000000000000";
 
@@ -124,5 +134,42 @@ describe("another account signs in while the reader saves a link", () => {
     await expect(viewer.title(VIDEO_TITLE)).toBeVisible({ timeout: 30_000 });
     expect(saves.sent()).toBe(1);
     expect(await savedVideoIds(backend, second)).toEqual([VIDEO_ID]);
+  });
+});
+
+describe("another account signs in while the reader uploads a local PDF", () => {
+  test("does not save the PDF for the next account", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const first = await accounts.create();
+    const second = await accounts.create();
+    await signIn(app, browser, first);
+    const viewer = new ViewerPageObject(app, screen, browser);
+    const [readerTab] = browser.tabs();
+    const uploads = await holdPdfUploads(browser);
+    const saves = await holdContentSaves(browser);
+    saves.release();
+    await viewer.openLink(`file://${PAPER_FILE}`);
+    await viewer.choosePdfFile(PAPER_FILE);
+    await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible();
+    await expect.poll(uploads.handled, { timeout: 30_000 }).toBe(1);
+    await expect(viewer.savePageButton).toBeHidden();
+
+    await switchAccountInNewTab({ app, browser, screen }, second);
+    await readerTab!.activate();
+    uploads.release();
+
+    // The upload ends, and the reader offers the PDF as not saved.
+    await expect(viewer.savePageButton).toBeVisible({ timeout: 30_000 });
+    expect(saves.sent()).toBe(0);
+    // The next account opens the PDF itself. This is the only save.
+    await browser.reload();
+    await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible();
+    await expect.poll(uploads.delivered, { timeout: 30_000 }).toBe(2);
+    await expect.poll(saves.handled, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(saves.sent()).toBe(1);
   });
 });
