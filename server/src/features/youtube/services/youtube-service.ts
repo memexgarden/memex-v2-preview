@@ -5,8 +5,9 @@ export class YoutubeService implements YoutubeServiceInterface {
 
   async fetchChannelAvatar(
     avatarUrl: string,
+    signal?: AbortSignal,
   ): Promise<{ bytes: Uint8Array; contentType: string }> {
-    const response = await this.deps.fetch(avatarUrl);
+    const response = await this.deps.fetch(avatarUrl, { signal });
     if (!response.ok) {
       throw new Error(
         `Failed to fetch channel avatar (status ${response.status})`,

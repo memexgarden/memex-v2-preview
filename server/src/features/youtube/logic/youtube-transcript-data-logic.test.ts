@@ -240,6 +240,30 @@ describe("metadata of a video", () => {
     expect(result.channel_avatar_path).toMatch(/^avatars\/youtube-channel\//);
   });
 
+  it("keeps the video when the avatar request does not answer", async () => {
+    vi.useFakeTimers();
+    try {
+      let request: AbortSignal | undefined;
+      const world = createLogic({
+        "services.youtube.fetchChannelAvatar": (
+          _url: string,
+          signal: AbortSignal,
+        ) => {
+          request = signal;
+          return new Promise(() => {});
+        },
+      });
+
+      const read = world.logic.getYoutubeMetadataData("reader", videoId);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect((await read).title).toBe(videoInfo.title);
+      expect(request?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports a failed channel and avatar and keeps the video", async () => {
     const channelFailure = createLogic({
       "services.youtubeTranscripts.fetchVideoInfo": async () => ({

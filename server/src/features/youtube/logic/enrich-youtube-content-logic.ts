@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   EnrichYoutubeContentPorts,
@@ -11,6 +12,7 @@ import type {
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { TranscriptSegment as StorageTranscriptSegment } from "@app/common/features/transcript-display/types";
+import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import {
   getYoutubePrimarySummaryMap,
@@ -31,10 +33,13 @@ import {
 import { getErrorMessage } from "../../core/utils/error-message";
 import { ensureYoutubeChannelSaved } from "../utils/ensure-youtube-channel-saved";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
+import { attempt } from "../../core/utils/attempt";
 import {
-  createDeferredEnrichContentResult,
-  type RecoverableEnrichContentOutput,
+  runEnrichment,
+  storePaidResult,
   type EnrichContentResult,
+  type EnrichmentPlan,
+  type RecoverableEnrichContentOutput,
 } from "../../core/utils/deferred-enrichment";
 import {
   analyzeYoutubeThumbnail,
@@ -46,8 +51,6 @@ import {
   persistYoutubeMetadataUpdates,
   updateYoutubeEntityMetadata,
 } from "../utils/youtube-metadata-updates";
-
-type EnrichYoutubeContentOutput = RecoverableEnrichContentOutput;
 
 function toNumber(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -95,470 +98,27 @@ function hasAnyTranscriptSegments(
   );
 }
 
-async function executeEnrichYoutubeContent({
-  payload,
-  deps,
-  ports,
-}: {
-  payload: EnrichYoutubeContentInput;
-  deps: FunctionHandlerDeps;
-  ports: EnrichYoutubeContentPorts;
-}): Promise<EnrichContentResult> {
-  const entityId = payload.entity_id?.trim();
-
-  try {
-    if (!entityId) {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: missing entity_id",
-      };
-    }
-
-    const row = await deps.storage.youtube.getContentEntity(entityId);
-
-    if (
-      !row ||
-      (row.type !== "youtube" && row.type !== "youtubeShorts") ||
-      !row.external_id?.trim()
-    ) {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: YouTube entity not found",
-      };
-    }
-    const youtubeId = row.external_id;
-    const rowContentType: YoutubeVideoContentType =
-      row.type === "youtubeShorts" ? "youtubeShorts" : "youtube";
-
-    // The stored transcript is needed to decide what is missing and to
-    // write the summary.
-    const existingMetadata =
-      await deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
-        toYoutubeMetadata(row.metadata),
-        deps,
-      );
-    const transcriptMissing = !hasYoutubeTranscriptKey(existingMetadata);
-    const summaryMissing = !hasYoutubeSummaryKey(existingMetadata);
-    const thumbnailDescriptionMissing =
-      hasMissingYoutubeThumbnailDescription(existingMetadata);
-    const hasDoneStatus = row.lifecycle_status === ENRICHMENT_DONE_STATUS;
-
-    if (!transcriptMissing && !summaryMissing && !thumbnailDescriptionMissing) {
-      const channelSavedUpdated = await ensureYoutubeChannelSaved({
-        deps,
-        metadata: existingMetadata,
-      });
-      if (!hasDoneStatus) {
-        await updateYoutubeEntityMetadata({
-          deps,
-          entityId: row.id,
-          youtubeId,
-          contentType: rowContentType,
-          baseMetadata: existingMetadata,
-          updates: {},
-        });
-      }
-      await deps.pageInteractionsRuntimeWorkflow.failureInbox.clearAsyncIngestionFailure(
-        {
-          entityId: row.id,
-        },
-      );
-      return {
-        success: true,
-        updated: channelSavedUpdated,
-        message: "No-op: youtube already enriched",
-        ...(payload.waitForEnrichment
-          ? {
-              entity: {
-                ...existingMetadata,
-                id: row.id,
-                type: rowContentType,
-                external_id: row.external_id,
-              } as YoutubeVideoLikeContentEntity,
-            }
-          : {}),
-      };
-    }
-
-    const transcriptData = transcriptMissing
-      ? await deps.youtubeTranscriptWorkflow.getCaptions(
-          {
-            youtubeId,
-            language: "en",
-            currentEntity: {
-              ...existingMetadata,
-              id: row.id,
-            },
-          },
-          deps,
-        )
-      : {
-          media: existingMetadata.media,
-        };
-
-    const transcriptMetadataUpdates: Partial<YoutubeContentEntity> =
-      hasYoutubeTranscriptKey(transcriptData)
-        ? { media: transcriptData.media }
-        : {};
-    const awaitedMetadata: Partial<YoutubeContentEntity> = {
-      ...existingMetadata,
-      ...transcriptMetadataUpdates,
-    };
-    const transcriptUpdated =
-      transcriptMissing &&
-      hasAnyTranscriptSegments(getYoutubePrimaryTranscriptMap(transcriptData));
-    const requiredStatePromise = (async () => {
-      const initialVideoInfo = await deps.services.youtubeTranscripts
-        .fetchVideoInfo(youtubeId)
-        .catch((error) => {
-          deps.services.logger.error(
-            "Failed to fetch YouTube video metadata before channel save",
-            { error },
-          );
-          reportYoutubeEnrichmentIssue({
-            backendSentry: deps.services.backendSentry,
-            error,
-            stage: "fetch-video-info",
-            entityId: row.id,
-            youtubeId,
-            userId: deps.userId,
-          });
-          return undefined;
-        });
-      const metadataData = await deps.youtubeTranscriptWorkflow
-        .getMetadata(
-          deps,
-          youtubeId,
-          {
-            ...awaitedMetadata,
-            id: row.id,
-          },
-          {
-            ...(initialVideoInfo !== undefined ? { initialVideoInfo } : {}),
-            persistAssets: true,
-          },
-        )
-        .catch((error) => {
-          deps.services.logger.error(
-            "YouTube post-processing could not hydrate metadata/transcript",
-            { error },
-          );
-          reportYoutubeEnrichmentIssue({
-            backendSentry: deps.services.backendSentry,
-            error,
-            stage: "hydrate-transcript-metadata",
-            entityId: row.id,
-            youtubeId,
-            userId: deps.userId,
-          });
-          return {} as Partial<YoutubeContentEntity>;
-        });
-      const thumbnailAnalysis = await analyzeYoutubeThumbnail({
-        deps,
-        entityId: row.id,
-        youtubeId,
-        metadata: {
-          ...awaitedMetadata,
-          ...metadataData,
-        },
-      });
-      const metadataWithThumbnailAnalysis: Partial<YoutubeContentEntity> = {
-        ...metadataData,
-        ...(thumbnailAnalysis.updated
-          ? { media: thumbnailAnalysis.media }
-          : {}),
-      };
-      await ensureYoutubeChannelSaved({
-        deps,
-        metadata: {
-          ...awaitedMetadata,
-          ...metadataData,
-        },
-        videoInfo: initialVideoInfo ?? null,
-      });
-      const mergedRequiredMetadata = mergeYoutubeCompletionMetadata({
-        baseMetadata: awaitedMetadata,
-        overlayMetadata: metadataWithThumbnailAnalysis,
-      });
-
-      let metadataUpdated = await persistYoutubeMetadataUpdates({
-        deps,
-        entityId: row.id,
-        youtubeId,
-        contentType: rowContentType,
-        baseMetadata: mergedRequiredMetadata,
-        pendingUpdates: {
-          ...mergedRequiredMetadata,
-          ...transcriptMetadataUpdates,
-        },
-        markDone: true,
-      });
-
-      if (!metadataUpdated && !hasDoneStatus) {
-        await updateYoutubeEntityMetadata({
-          deps,
-          entityId: row.id,
-          youtubeId,
-          contentType: rowContentType,
-          baseMetadata: existingMetadata,
-          updates: {},
-        });
-        metadataUpdated = true;
-      }
-
-      await deps.pageInteractionsRuntimeWorkflow.failureInbox.clearAsyncIngestionFailure(
-        {
-          entityId: row.id,
-        },
-      );
-
-      return {
-        metadataData,
-        mergedRequiredMetadata,
-        thumbnailUpdated: thumbnailAnalysis.updated,
-        thumbnailError: thumbnailAnalysis.error,
-        metadataUpdated,
-      };
-    })();
-    const completionStatePromise = requiredStatePromise.then(async (state) => ({
-      ...state,
-      channelSavedUpdated: await ensureYoutubeChannelSaved({
-        deps,
-        metadata: state.mergedRequiredMetadata,
-      }),
-    }));
-
-    const requiredPromise = (async (): Promise<EnrichYoutubeContentOutput> => {
-      const {
-        mergedRequiredMetadata,
-        thumbnailUpdated,
-        thumbnailError,
-        metadataUpdated,
-        channelSavedUpdated,
-      } = await completionStatePromise;
-      const requiredUpdated =
-        transcriptUpdated ||
-        thumbnailUpdated ||
-        metadataUpdated ||
-        channelSavedUpdated;
-
-      return {
-        success: true,
-        updated: requiredUpdated,
-        message:
-          thumbnailError ??
-          (!requiredUpdated && transcriptMissing
-            ? "No-op: transcript unavailable"
-            : undefined),
-        ...(thumbnailError
-          ? {
-              recoverableError: {
-                stage: "youtube-thumbnail-analysis",
-                message: thumbnailError,
-              },
-            }
-          : {}),
-        ...(payload.waitForEnrichment
-          ? {
-              entity: {
-                ...awaitedMetadata,
-                ...mergedRequiredMetadata,
-                status: ENRICHMENT_DONE_STATUS,
-                id: row.id,
-                type: rowContentType,
-                external_id: row.external_id,
-              } as YoutubeVideoLikeContentEntity,
-            }
-          : {}),
-      };
-    })();
-
-    const backgroundPromise =
-      (async (): Promise<EnrichYoutubeContentOutput> => {
-        const {
-          metadataData,
-          mergedRequiredMetadata,
-          thumbnailUpdated,
-          metadataUpdated,
-          channelSavedUpdated,
-        } = await completionStatePromise;
-        const transcriptMap = normalizeLocalizedTranscriptMap(
-          getYoutubePrimaryTranscriptMap(awaitedMetadata),
-          {
-            defaultLanguage: "en",
-          },
-        );
-        const summaryMap = normalizeLocalizedSummaryMap(
-          getYoutubePrimarySummaryMap(existingMetadata),
-          {
-            defaultLanguage: "en",
-          },
-        );
-        const selectedTranscript = selectPreferredLocalizedTranscriptValue(
-          transcriptMap,
-          "en",
-        );
-        const resolvedDescription =
-          metadataData.description ?? awaitedMetadata.description;
-        const resolvedTitle = metadataData.title ?? awaitedMetadata.title;
-        let summaryUpdated = false;
-        const fallbackSummary = buildYoutubeFallbackSummary({
-          description: resolvedDescription,
-          title: resolvedTitle,
-        });
-
-        if (!summaryMap.en && !selectedTranscript && fallbackSummary) {
-          summaryMap.en = fallbackSummary;
-          summaryUpdated = true;
-        }
-
-        if (selectedTranscript && !summaryMap[selectedTranscript.language]) {
-          if (isYoutubeNoSpeechTranscript(selectedTranscript.value)) {
-            if (fallbackSummary) {
-              summaryMap[selectedTranscript.language] = fallbackSummary;
-              summaryUpdated = true;
-            }
-          } else {
-            try {
-              const { summary } =
-                await deps.youtubeTranscriptWorkflow.summarizeTranscript(
-                  {
-                    transcript: toRuntimeTranscript(selectedTranscript.value),
-                    description: resolvedDescription,
-                    entityId: row.id,
-                    youtubeId,
-                    userId: deps.userId,
-                    onSummaryError: (error) =>
-                      ports.recordSummaryAiConnectionUnavailable({
-                        deps,
-                        requestId: payload.processingRequestId,
-                        contentEntityId: row.id,
-                        error,
-                      }),
-                  },
-                  deps,
-                );
-              if (summary?.trim().length) {
-                summaryMap[selectedTranscript.language] = summary;
-                summaryUpdated = true;
-              }
-            } catch (summaryError) {
-              deps.services.logger.error(
-                "YouTube post-processing could not generate summary",
-                { error: summaryError },
-              );
-              reportYoutubeEnrichmentIssue({
-                backendSentry: deps.services.backendSentry,
-                error: summaryError,
-                stage: "generate-summary",
-                entityId: row.id,
-                youtubeId,
-                userId: deps.userId,
-              });
-            }
-          }
-        }
-
-        const summaryMedia =
-          Object.keys(summaryMap).length > 0
-            ? updatePrimaryYoutubeVideoEntry(
-                mergedRequiredMetadata,
-                (currentVideo) => ({
-                  type: "video",
-                  ...currentVideo,
-                  summary: summaryMap,
-                }),
-              )
-            : mergedRequiredMetadata.media;
-
-        if (summaryUpdated) {
-          await persistYoutubeMetadataUpdates({
-            deps,
-            entityId: row.id,
-            youtubeId,
-            contentType: rowContentType,
-            baseMetadata: {
-              ...mergedRequiredMetadata,
-              ...(summaryMedia ? { media: summaryMedia } : {}),
-            },
-            pendingUpdates: summaryMedia ? { media: summaryMedia } : {},
-            markDone: false,
-          });
-        }
-
-        return {
-          success: true,
-          updated:
-            transcriptUpdated ||
-            summaryUpdated ||
-            thumbnailUpdated ||
-            metadataUpdated ||
-            channelSavedUpdated,
-          message:
-            !transcriptUpdated &&
-            !summaryUpdated &&
-            !thumbnailUpdated &&
-            !metadataUpdated &&
-            !channelSavedUpdated
-              ? "No-op: no YouTube post-processing changes"
-              : undefined,
-          ...(payload.waitForEnrichment
-            ? {
-                entity: {
-                  ...awaitedMetadata,
-                  ...mergedRequiredMetadata,
-                  ...(summaryMedia ? { media: summaryMedia } : {}),
-                  status: ENRICHMENT_DONE_STATUS,
-                  id: row.id,
-                  type: rowContentType,
-                  external_id: row.external_id,
-                } as YoutubeVideoLikeContentEntity,
-              }
-            : {}),
-        };
-      })();
-
-    if (!payload.waitForEnrichment) {
-      const [, result] = await Promise.all([
-        requiredPromise,
-        backgroundPromise,
-      ]);
-      return result;
-    }
-
-    return createDeferredEnrichContentResult({
-      requiredResult: requiredPromise,
-      backgroundResult: backgroundPromise,
-    });
-  } catch (error) {
-    reportYoutubeEnrichmentIssue({
-      backendSentry: deps.services.backendSentry,
-      error,
-      stage: "enrich-youtube-content",
-      entityId,
-      userId: deps.userId,
-    });
-
-    if (entityId) {
-      await deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
-        {
-          entityId,
-          failureCode: "youtube-enrich-failed",
-          failureMessage: await getErrorMessage(error),
-        },
-      );
-    }
-
-    throw error;
-  }
-}
-
 type EnrichYoutubeContentDeps = Omit<
   FunctionHandlerDeps,
   keyof FunctionRequestContext
 > & { ports: EnrichYoutubeContentPorts };
+
+/** One run for one stored video. */
+type YoutubeVideoRun = {
+  deps: FunctionHandlerDeps;
+  payload: EnrichYoutubeContentInput;
+  entityId: string;
+  youtubeId: string;
+  contentType: YoutubeVideoContentType;
+  isDone: boolean;
+  existingMetadata: Partial<YoutubeContentEntity>;
+};
+
+type CompletedYoutubeVideo = {
+  metadata: Partial<YoutubeContentEntity>;
+  thumbnailError?: string;
+  updated: boolean;
+};
 
 export class EnrichYoutubeContentLogic extends Logic<
   EnrichYoutubeContentDeps,
@@ -568,14 +128,490 @@ export class EnrichYoutubeContentLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
+  /** The enrichment workflow gives a Promise to its callers. */
   execute(
     payload: EnrichYoutubeContentInput,
     request: FunctionRequestContext,
-  ): ReturnType<typeof executeEnrichYoutubeContent> {
-    return executeEnrichYoutubeContent({
+  ): Promise<EnrichContentResult> {
+    const deps: FunctionHandlerDeps = { ...this.deps, ...request };
+    const entityId = payload.entity_id?.trim();
+    return runEnrichment(
+      this.prepare({ payload, deps, entityId }).pipe(
+        Effect.tapError((error) => this.recordFailure(deps, entityId, error)),
+        Effect.map((plan) => {
+          if (!("required" in plan)) return plan;
+          const recorded = <A>(part: Effect.Effect<A, unknown>) =>
+            part.pipe(
+              Effect.tapError((error) =>
+                this.recordFailure(deps, entityId, error),
+              ),
+            );
+          return {
+            required: recorded(plan.required),
+            // The caller that waits reports a failed background part itself.
+            background: payload.waitForEnrichment
+              ? plan.background
+              : (output: EnrichContentOutput) =>
+                  recorded(plan.background(output)),
+          };
+        }),
+      ),
       payload,
-      deps: { ...this.deps, ...request },
-      ports: this.deps.ports,
+    );
+  }
+
+  private recordFailure(
+    deps: FunctionHandlerDeps,
+    entityId: string | undefined,
+    error: unknown,
+  ): Effect.Effect<void> {
+    return Effect.gen(function* () {
+      reportYoutubeEnrichmentIssue({
+        backendSentry: deps.services.backendSentry,
+        error,
+        stage: "enrich-youtube-content",
+        entityId,
+        userId: deps.userId,
+      });
+      if (!entityId) return;
+      yield* attempt(async () =>
+        deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
+          {
+            entityId,
+            failureCode: "youtube-enrich-failed",
+            failureMessage: await getErrorMessage(error),
+          },
+        ),
+      ).pipe(
+        // The caller must get the first failure, not this one.
+        Effect.catch((inboxError) =>
+          Effect.sync(() => {
+            deps.services.logger.error(
+              "Failed to record a YouTube enrichment failure",
+              { error: inboxError },
+            );
+          }),
+        ),
+      );
+    });
+  }
+
+  private prepare({
+    payload,
+    deps,
+    entityId,
+  }: {
+    payload: EnrichYoutubeContentInput;
+    deps: FunctionHandlerDeps;
+    entityId: string | undefined;
+  }): Effect.Effect<EnrichContentOutput | EnrichmentPlan, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!entityId) {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: missing entity_id",
+        };
+      }
+
+      const row = yield* attempt(async () =>
+        deps.storage.youtube.getContentEntity(entityId),
+      );
+      if (
+        !row ||
+        (row.type !== "youtube" && row.type !== "youtubeShorts") ||
+        !row.external_id?.trim()
+      ) {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: YouTube entity not found",
+        };
+      }
+
+      // The stored transcript is needed to decide what is missing and to
+      // write the summary.
+      const existingMetadata = yield* attempt(async () =>
+        deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
+          toYoutubeMetadata(row.metadata),
+          deps,
+        ),
+      );
+      const run: YoutubeVideoRun = {
+        deps,
+        payload,
+        entityId: row.id,
+        youtubeId: row.external_id,
+        contentType: row.type === "youtubeShorts" ? "youtubeShorts" : "youtube",
+        isDone: row.lifecycle_status === ENRICHMENT_DONE_STATUS,
+        existingMetadata,
+      };
+      if (
+        hasYoutubeTranscriptKey(existingMetadata) &&
+        hasYoutubeSummaryKey(existingMetadata) &&
+        !hasMissingYoutubeThumbnailDescription(existingMetadata)
+      ) {
+        return yield* this.finishCompleteVideo(run);
+      }
+
+      const { metadata, updated: transcriptUpdated } =
+        yield* this.addCaptions(run);
+      let completed: CompletedYoutubeVideo | undefined;
+      const required = this.completeVideo(run, metadata).pipe(
+        Effect.map((video): RecoverableEnrichContentOutput => {
+          const { thumbnailError } = video;
+          completed = {
+            ...video,
+            updated: transcriptUpdated || video.updated,
+          };
+          return {
+            success: true,
+            updated: completed.updated,
+            message:
+              thumbnailError ??
+              (!completed.updated && !hasYoutubeTranscriptKey(existingMetadata)
+                ? "No-op: transcript unavailable"
+                : undefined),
+            ...(thumbnailError
+              ? {
+                  recoverableError: {
+                    stage: "youtube-thumbnail-analysis",
+                    message: thumbnailError,
+                  },
+                }
+              : {}),
+            ...this.buildEntity(run, video.metadata, ENRICHMENT_DONE_STATUS),
+          };
+        }),
+      );
+
+      return {
+        required,
+        background: (output) =>
+          completed
+            ? this.addSummary(run, completed, metadata)
+            : Effect.succeed(output),
+      };
+    });
+  }
+
+  private buildEntity(
+    { contentType, entityId, payload, youtubeId }: YoutubeVideoRun,
+    metadata: Partial<YoutubeContentEntity>,
+    status?: string,
+  ): Pick<EnrichContentOutput, "entity"> {
+    if (!payload.waitForEnrichment) return {};
+    return {
+      entity: {
+        ...metadata,
+        ...(status ? { status } : {}),
+        id: entityId,
+        type: contentType,
+        external_id: youtubeId,
+      } as YoutubeVideoLikeContentEntity,
+    };
+  }
+
+  private markDone(run: YoutubeVideoRun): Effect.Effect<void, unknown> {
+    return Effect.uninterruptible(
+      attempt(() =>
+        updateYoutubeEntityMetadata({
+          deps: run.deps,
+          entityId: run.entityId,
+          youtubeId: run.youtubeId,
+          contentType: run.contentType,
+          baseMetadata: run.existingMetadata,
+          updates: {},
+        }),
+      ),
+    );
+  }
+
+  private clearFailure({
+    deps,
+    entityId,
+  }: YoutubeVideoRun): Effect.Effect<void, unknown> {
+    return Effect.uninterruptible(
+      attempt(async () => {
+        await deps.pageInteractionsRuntimeWorkflow.failureInbox.clearAsyncIngestionFailure(
+          { entityId },
+        );
+      }),
+    );
+  }
+
+  private finishCompleteVideo(
+    run: YoutubeVideoRun,
+  ): Effect.Effect<EnrichContentOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const updated = yield* ensureYoutubeChannelSaved({
+        deps: run.deps,
+        metadata: run.existingMetadata,
+      });
+      if (!run.isDone) yield* this.markDone(run);
+      yield* this.clearFailure(run);
+      return {
+        success: true,
+        updated,
+        message: "No-op: youtube already enriched",
+        ...this.buildEntity(run, run.existingMetadata),
+      };
+    });
+  }
+
+  private addCaptions({
+    deps,
+    entityId,
+    existingMetadata,
+    youtubeId,
+  }: YoutubeVideoRun): Effect.Effect<
+    { metadata: Partial<YoutubeContentEntity>; updated: boolean },
+    unknown
+  > {
+    if (hasYoutubeTranscriptKey(existingMetadata)) {
+      return Effect.succeed({ metadata: existingMetadata, updated: false });
+    }
+    return attempt(async () =>
+      deps.youtubeTranscriptWorkflow.getCaptions(
+        {
+          youtubeId,
+          language: "en",
+          currentEntity: { ...existingMetadata, id: entityId },
+        },
+        deps,
+      ),
+    ).pipe(
+      Effect.map((captions) => ({
+        metadata: hasYoutubeTranscriptKey(captions)
+          ? { ...existingMetadata, media: captions.media }
+          : existingMetadata,
+        updated: hasAnyTranscriptSegments(
+          getYoutubePrimaryTranscriptMap(captions),
+        ),
+      })),
+    );
+  }
+
+  private reportStep(
+    { deps, entityId, youtubeId }: YoutubeVideoRun,
+    step: { error: unknown; stage: string; log: (error: unknown) => void },
+  ): Effect.Effect<void> {
+    return Effect.sync(() => {
+      const { error, stage } = step;
+      step.log(error);
+      reportYoutubeEnrichmentIssue({
+        backendSentry: deps.services.backendSentry,
+        error,
+        stage,
+        entityId,
+        youtubeId,
+        userId: deps.userId,
+      });
+    });
+  }
+
+  /** Reads the metadata and the thumbnail text, and stores them. */
+  private completeVideo(
+    run: YoutubeVideoRun,
+    awaitedMetadata: Partial<YoutubeContentEntity>,
+  ): Effect.Effect<CompletedYoutubeVideo, unknown> {
+    const { deps, entityId, youtubeId } = run;
+    return Effect.gen({ self: this }, function* () {
+      const initialVideoInfo = yield* attempt(async () =>
+        deps.services.youtubeTranscripts.fetchVideoInfo(youtubeId),
+      ).pipe(
+        Effect.catch((error) =>
+          this.reportStep(run, {
+            error,
+            stage: "fetch-video-info",
+            log: (cause) =>
+              deps.services.logger.error(
+                "Failed to fetch YouTube video metadata before channel save",
+                { error: cause },
+              ),
+          }).pipe(Effect.as(undefined)),
+        ),
+      );
+      const metadataData = yield* attempt(async () =>
+        deps.youtubeTranscriptWorkflow.getMetadata(
+          deps,
+          youtubeId,
+          { ...awaitedMetadata, id: entityId },
+          {
+            ...(initialVideoInfo !== undefined ? { initialVideoInfo } : {}),
+            persistAssets: true,
+          },
+        ),
+      ).pipe(
+        Effect.catch((error) =>
+          this.reportStep(run, {
+            error,
+            stage: "hydrate-transcript-metadata",
+            log: (cause) =>
+              deps.services.logger.error(
+                "YouTube post-processing could not hydrate metadata/transcript",
+                { error: cause },
+              ),
+          }).pipe(Effect.as<Partial<YoutubeContentEntity>>({})),
+        ),
+      );
+      const thumbnail = yield* analyzeYoutubeThumbnail({
+        deps,
+        entityId,
+        youtubeId,
+        metadata: { ...awaitedMetadata, ...metadataData },
+      });
+      const channel = yield* Effect.result(
+        ensureYoutubeChannelSaved({
+          deps,
+          metadata: { ...awaitedMetadata, ...metadataData },
+          videoInfo: initialVideoInfo ?? null,
+        }),
+      );
+      const metadata = mergeYoutubeCompletionMetadata({
+        baseMetadata: awaitedMetadata,
+        overlayMetadata: {
+          ...metadataData,
+          ...(thumbnail.updated ? { media: thumbnail.media } : {}),
+        },
+      });
+
+      // A failed channel does not lose the captions and the thumbnail text.
+      let metadataUpdated = yield* storePaidResult(() =>
+        persistYoutubeMetadataUpdates({
+          deps,
+          entityId,
+          youtubeId,
+          contentType: run.contentType,
+          baseMetadata: metadata,
+          pendingUpdates: metadata,
+          markDone: Result.isSuccess(channel),
+        }),
+      );
+      if (Result.isFailure(channel)) return yield* Effect.fail(channel.failure);
+      if (!metadataUpdated && !run.isDone) {
+        yield* this.markDone(run);
+        metadataUpdated = true;
+      }
+      yield* this.clearFailure(run);
+
+      const channelSavedUpdated = yield* ensureYoutubeChannelSaved({
+        deps,
+        metadata,
+      });
+      return {
+        metadata,
+        thumbnailError: thumbnail.error,
+        updated: thumbnail.updated || metadataUpdated || channelSavedUpdated,
+      };
+    });
+  }
+
+  private summarize(
+    run: YoutubeVideoRun,
+    transcript: StorageTranscriptSegment[],
+    description: string | undefined,
+  ): Effect.Effect<string | undefined> {
+    const { deps, entityId, payload, youtubeId } = run;
+    return attempt(async () =>
+      deps.youtubeTranscriptWorkflow.summarizeTranscript(
+        {
+          transcript: toRuntimeTranscript(transcript),
+          description,
+          entityId,
+          youtubeId,
+          userId: deps.userId,
+          onSummaryError: (error) =>
+            this.deps.ports.recordSummaryAiConnectionUnavailable({
+              deps,
+              requestId: payload.processingRequestId,
+              contentEntityId: entityId,
+              error,
+            }),
+        },
+        deps,
+      ),
+    ).pipe(
+      Effect.map(({ summary }) =>
+        summary?.trim().length ? summary : undefined,
+      ),
+      Effect.catch((error) =>
+        this.reportStep(run, {
+          error,
+          stage: "generate-summary",
+          log: (cause) =>
+            deps.services.logger.error(
+              "YouTube post-processing could not generate summary",
+              { error: cause },
+            ),
+        }).pipe(Effect.as(undefined)),
+      ),
+    );
+  }
+
+  private addSummary(
+    run: YoutubeVideoRun,
+    video: CompletedYoutubeVideo,
+    awaitedMetadata: Partial<YoutubeContentEntity>,
+  ): Effect.Effect<EnrichContentOutput, unknown> {
+    const { metadata } = video;
+    return Effect.gen({ self: this }, function* () {
+      const selectedTranscript = selectPreferredLocalizedTranscriptValue(
+        normalizeLocalizedTranscriptMap(
+          getYoutubePrimaryTranscriptMap(awaitedMetadata),
+          { defaultLanguage: "en" },
+        ),
+        "en",
+      );
+      const summaries = normalizeLocalizedSummaryMap(
+        getYoutubePrimarySummaryMap(run.existingMetadata),
+        { defaultLanguage: "en" },
+      );
+      const language = selectedTranscript?.language ?? "en";
+      const description = metadata.description ?? awaitedMetadata.description;
+      const summary = summaries[language]
+        ? undefined
+        : selectedTranscript &&
+            !isYoutubeNoSpeechTranscript(selectedTranscript.value)
+          ? yield* this.summarize(run, selectedTranscript.value, description)
+          : buildYoutubeFallbackSummary({
+              description,
+              title: metadata.title ?? awaitedMetadata.title,
+            });
+      if (summary) summaries[language] = summary;
+
+      const media =
+        Object.keys(summaries).length > 0
+          ? updatePrimaryYoutubeVideoEntry(metadata, (currentVideo) => ({
+              type: "video",
+              ...currentVideo,
+              summary: summaries,
+            }))
+          : metadata.media;
+      const nextMetadata = { ...metadata, ...(media ? { media } : {}) };
+      if (summary) {
+        yield* storePaidResult(() =>
+          persistYoutubeMetadataUpdates({
+            deps: run.deps,
+            entityId: run.entityId,
+            youtubeId: run.youtubeId,
+            contentType: run.contentType,
+            baseMetadata: nextMetadata,
+            pendingUpdates: media ? { media } : {},
+            markDone: false,
+          }),
+        );
+      }
+
+      const updated = video.updated || Boolean(summary);
+      return {
+        success: true,
+        updated,
+        message: updated
+          ? undefined
+          : "No-op: no YouTube post-processing changes",
+        ...this.buildEntity(run, nextMetadata, ENRICHMENT_DONE_STATUS),
+      };
     });
   }
 }
