@@ -1,3 +1,4 @@
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect.ts";
 import {
   createFunctionHandler,
   type WrapperDeps,
@@ -17,8 +18,11 @@ async function resolveShortUrl(
   input: ResolveShortUrlInput,
   deps: WrapperDeps,
 ): Promise<ResolveShortUrlOutput> {
-  return new ShortUrlResolverLogic(deps.services.safeOutboundRequests).execute(
-    input,
+  return runHandlerEffect(
+    new ShortUrlResolverLogic(deps.services.safeOutboundRequests).execute(
+      input,
+    ),
+    deps.request,
   );
 }
 

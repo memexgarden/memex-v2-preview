@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { TiktokContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { EnrichContentResult } from "../core/utils/deferred-enrichment";
@@ -9,6 +10,14 @@ export interface TiktokServiceInterface {
     contentType: string;
   }>;
   fetchSubtitle(subtitleUrl: string): Promise<string>;
+}
+
+/** Requests that go to TikTok without the social content provider. */
+export interface DirectTiktokServiceInterface extends Pick<
+  TiktokServiceInterface,
+  "fetchRemoteAsset"
+> {
+  fetchSubtitleEffect(subtitleUrl: string): Effect.Effect<string, unknown>;
 }
 
 export type EnrichTiktokContentInput = {

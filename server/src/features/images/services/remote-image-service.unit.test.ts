@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 import { ONE_PIXEL_PNG_BYTES } from "../../core/tests/test-service-images";
 import {
-  fetchRemoteRasterImage,
   fetchRemoteRasterImageEffect,
   RemoteImageService,
 } from "./remote-image-service";
@@ -56,10 +55,10 @@ describe("RemoteImageService", () => {
     });
     expect(errors).toEqual([]);
 
-    const asset = await fetchRemoteRasterImage(
-      outbound,
-      "https://example.com/pixel.png",
-      { failureMessage: "Failed to fetch image" },
+    const asset = await Effect.runPromise(
+      fetchRemoteRasterImageEffect(outbound, "https://example.com/pixel.png", {
+        failureMessage: "Failed to fetch image",
+      }),
     );
     expect(asset.contentType).toBe("image/png");
     expect(

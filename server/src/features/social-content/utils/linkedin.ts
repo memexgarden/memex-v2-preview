@@ -1,5 +1,7 @@
 import { getCanonicalLinkedInCompanyUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
+  DirectLinkedInServiceInterface,
   LinkedInCompanyAcquisition,
   LinkedInPostAcquisition,
   LinkedInServiceInterface,
@@ -193,7 +195,7 @@ export function wrapLinkedInService(params: {
   config: SocialContentProviderConfig;
   acquire: AcquireSocialContent;
   currentProviderMode: ProviderResponseTape["currentProviderMode"];
-  legacy: LinkedInServiceInterface;
+  direct: DirectLinkedInServiceInterface;
 }): LinkedInServiceInterface {
   return {
     fetchPublicPost: async (url) =>
@@ -208,7 +210,7 @@ export function wrapLinkedInService(params: {
       ),
     fetchPublicPostHtml: async (url) => {
       if (params.currentProviderMode(params.config.mode) !== "memex") {
-        return params.legacy.fetchPublicPostHtml(url);
+        return runBoundaryEffect(params.direct.fetchPublicPostHtmlEffect(url));
       }
       const result = asRecord(
         await params.acquire("linkedin-profile", { url }),

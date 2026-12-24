@@ -87,30 +87,20 @@ export interface SafeOutboundRequestServiceInterface {
     rawUrl: string | URL,
     options?: OutboundRequestOptions,
   ): Effect.Effect<Response, unknown>;
-  assertAllowedDestinationEffect(
+  /**
+   * Gives the response to `read` and cancels its body when `read` fails or the
+   * caller stops, so `read` can refuse a response before it loads the body.
+   */
+  readResponseEffect<T>(
     rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Effect.Effect<void, unknown>;
-  fetchText(
-    rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Promise<SafeOutboundResponse>;
+    options: OutboundRequestOptions,
+    read: (response: Response) => Effect.Effect<T, unknown>,
+  ): Effect.Effect<T, unknown>;
+  /** For the PDF ingestion job, which awaits its steps. */
   fetchBytes(
     rawUrl: string | URL,
     options?: OutboundRequestOptions,
   ): Promise<SafeOutboundBytesResponse>;
-  /**
-   * Returns a `Response` whose `url` is the final hop and whose body enforces
-   * the byte limit and total deadline while it is read.
-   */
-  fetchResponse(
-    rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Promise<Response>;
-  assertAllowedDestination(
-    rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Promise<void>;
 }
 
 export interface AssemblyAIServiceInterface {

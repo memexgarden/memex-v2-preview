@@ -1,5 +1,6 @@
 import type {
   Reddit3PostResponse,
+  DirectRedditServiceInterface,
   RedditServiceInterface,
   RedditSubredditInfoResponse,
   UnsavedRedditContentEntity,
@@ -20,6 +21,7 @@ import {
   normalizeMediaEntries,
   normalizeEpochSeconds,
 } from "./payload-helpers";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { AcquireSocialContent, ProviderResponseTape } from "../types";
 
 type NormalizedRedditComment =
@@ -324,7 +326,7 @@ export function wrapRedditService(params: {
   config: SocialContentProviderConfig;
   acquire: AcquireSocialContent;
   currentProviderMode: ProviderResponseTape["currentProviderMode"];
-  legacy: RedditServiceInterface;
+  direct: DirectRedditServiceInterface;
   mapReddit3PostToEntity: (
     response: Reddit3PostResponse,
   ) => UnsavedRedditContentEntity;
@@ -396,9 +398,10 @@ export function wrapRedditService(params: {
         }),
       };
     },
-    fetchRemoteAsset: (sourceUrl) => params.legacy.fetchRemoteAsset(sourceUrl),
+    fetchRemoteAsset: (sourceUrl) =>
+      runBoundaryEffect(params.direct.fetchRemoteAssetEffect(sourceUrl)),
     resolveVideoAudioFileUrl: (videoUrl) =>
-      params.legacy.resolveVideoAudioFileUrl(videoUrl),
-    resolveShareUrl: (url) => params.legacy.resolveShareUrl(url),
+      runBoundaryEffect(params.direct.resolveVideoAudioFileUrlEffect(videoUrl)),
+    resolveShareUrl: (url) => params.direct.resolveShareUrl(url),
   };
 }

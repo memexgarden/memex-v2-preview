@@ -330,14 +330,18 @@ export class SafeOutboundRequestService implements SafeOutboundRequestServiceInt
     options: OutboundRequestOptions = {},
   ): Effect.Effect<SafeOutboundResponse, unknown> {
     return this.readResponseEffect(rawUrl, options, (response) =>
-      response.text(),
-    ).pipe(
-      Effect.map(({ response, value }) => ({
-        url: new URL(response.url),
-        status: response.status,
-        headers: response.headers,
-        body: value,
-      })),
+      Effect.map(
+        Effect.tryPromise({
+          try: () => response.text(),
+          catch: (error) => error,
+        }),
+        (body) => ({
+          url: new URL(response.url),
+          status: response.status,
+          headers: response.headers,
+          body,
+        }),
+      ),
     );
   }
 
@@ -346,28 +350,18 @@ export class SafeOutboundRequestService implements SafeOutboundRequestServiceInt
     options: OutboundRequestOptions = {},
   ): Effect.Effect<SafeOutboundBytesResponse, unknown> {
     return this.readResponseEffect(rawUrl, options, (response) =>
-      response.arrayBuffer(),
-    ).pipe(
-      Effect.map(({ response, value }) => ({
-        url: new URL(response.url),
-        status: response.status,
-        headers: response.headers,
-        bytes: new Uint8Array(value),
-      })),
-    );
-  }
-
-  assertAllowedDestinationEffect(
-    rawUrl: string | URL,
-    options: OutboundRequestOptions = {},
-  ): Effect.Effect<void, unknown> {
-    return raceWithSignal(
-      Effect.tryPromise({
-        try: () =>
-          resolveOutboundDestination(rawUrl, options, this.resolveHostname),
-        catch: (error) => error,
-      }).pipe(Effect.asVoid),
-      options.signal,
+      Effect.map(
+        Effect.tryPromise({
+          try: () => response.arrayBuffer(),
+          catch: (error) => error,
+        }),
+        (body) => ({
+          url: new URL(response.url),
+          status: response.status,
+          headers: response.headers,
+          bytes: new Uint8Array(body),
+        }),
+      ),
     );
   }
 
@@ -378,13 +372,6 @@ export class SafeOutboundRequestService implements SafeOutboundRequestServiceInt
     return this.fetchResponseWithScopeEffect(rawUrl, options);
   }
 
-  fetchText(
-    rawUrl: string | URL,
-    options: OutboundRequestOptions = {},
-  ): Promise<SafeOutboundResponse> {
-    return runBoundaryEffect(this.fetchTextEffect(rawUrl, options));
-  }
-
   fetchBytes(
     rawUrl: string | URL,
     options: OutboundRequestOptions = {},
@@ -392,27 +379,11 @@ export class SafeOutboundRequestService implements SafeOutboundRequestServiceInt
     return runBoundaryEffect(this.fetchBytesEffect(rawUrl, options));
   }
 
-  assertAllowedDestination(
-    rawUrl: string | URL,
-    options: OutboundRequestOptions = {},
-  ): Promise<void> {
-    return runBoundaryEffect(
-      this.assertAllowedDestinationEffect(rawUrl, options),
-    );
-  }
-
-  fetchResponse(
-    rawUrl: string | URL,
-    options: OutboundRequestOptions = {},
-  ): Promise<Response> {
-    return runBoundaryEffect(this.fetchResponseEffect(rawUrl, options));
-  }
-
-  private readResponseEffect<T>(
+  readResponseEffect<T>(
     rawUrl: string | URL,
     options: OutboundRequestOptions,
-    read: (response: Response) => Promise<T>,
-  ): Effect.Effect<{ response: Response; value: T }, unknown> {
+    read: (response: Response) => Effect.Effect<T, unknown>,
+  ): Effect.Effect<T, unknown> {
     return Effect.acquireUseRelease(
       Effect.sync(() => new AbortController()),
       (bodyAbort) =>
@@ -422,11 +393,7 @@ export class SafeOutboundRequestService implements SafeOutboundRequestServiceInt
             options,
             bodyAbort.signal,
           );
-          const value = yield* Effect.tryPromise({
-            try: () => read(response),
-            catch: (error) => error,
-          });
-          return { response, value };
+          return yield* read(response);
         }),
       (bodyAbort, exit) =>
         Exit.isFailure(exit)
