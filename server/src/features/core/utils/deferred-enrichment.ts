@@ -1,6 +1,5 @@
-import { Effect, Schedule } from "effect";
+import { Effect } from "effect";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
-import { attempt } from "./attempt";
 import { runBoundaryEffect } from "./boundary-effect";
 
 type RecoverableEnrichContentError = {
@@ -73,17 +72,4 @@ export async function runEnrichment(
       }),
     ),
   });
-}
-
-/**
- * Stores results that cost credits. A new run would pay for them again, so a
- * short loss of the database must not lose them. The write must be repeatable.
- */
-export function storePaidResult<A>(
-  write: () => PromiseLike<A>,
-): Effect.Effect<A, unknown> {
-  return attempt(async () => write()).pipe(
-    Effect.retry({ times: 2, schedule: Schedule.exponential("500 millis") }),
-    Effect.uninterruptible,
-  );
 }

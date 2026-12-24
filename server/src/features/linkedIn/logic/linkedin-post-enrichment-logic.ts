@@ -16,11 +16,8 @@ import type {
   LinkedInUploadRemoteImage,
 } from "../../core/handlers/types";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
-import { attempt } from "../../core/utils/attempt";
-import {
-  storePaidResult,
-  type EnrichmentPlan,
-} from "../../core/utils/deferred-enrichment";
+import { attempt, databaseStep } from "../../core/utils/attempt";
+import { type EnrichmentPlan } from "../../core/utils/deferred-enrichment";
 import {
   getLinkedInAuthorAvatarAssetPath,
   getLinkedInMediaAssetPath,
@@ -468,7 +465,7 @@ export class LinkedInPostEnrichmentLogic extends Logic<
 
       return {
         required: (updated
-          ? storePaidResult(() =>
+          ? databaseStep(() =>
               this.deps.storage.pageInteractions.patchContentEntityMetadata({
                 contentEntityId: row.id,
                 patch: { media: enriched.media },

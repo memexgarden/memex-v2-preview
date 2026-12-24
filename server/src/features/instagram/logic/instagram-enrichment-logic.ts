@@ -14,11 +14,8 @@ import type {
   FunctionHandlerDeps,
   SocialSaveWorkflow,
 } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
-import {
-  storePaidResult,
-  type EnrichmentPlan,
-} from "../../core/utils/deferred-enrichment";
+import { attempt, databaseStep } from "../../core/utils/attempt";
+import { type EnrichmentPlan } from "../../core/utils/deferred-enrichment";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type {
@@ -216,7 +213,7 @@ export class InstagramEnrichmentLogic extends Logic<
     contentEntityId: string,
     patch: Partial<InstagramContentEntity | InstagramProfileContentEntity>,
   ): Effect.Effect<void, unknown> {
-    return storePaidResult(() =>
+    return databaseStep(() =>
       this.deps.storage.pageInteractions.patchContentEntityMetadata({
         contentEntityId,
         patch,

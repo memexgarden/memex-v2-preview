@@ -4,10 +4,9 @@ import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/soc
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import {
   runEnrichment,
-  storePaidResult,
   type EnrichContentResult,
   type EnrichmentPlan,
   type RecoverableEnrichContentOutput,
@@ -380,7 +379,7 @@ function storeRedditMedia(
   contentEntityId: string,
   media: RedditMedia,
 ): Effect.Effect<void, unknown> {
-  return storePaidResult(() =>
+  return databaseStep(() =>
     deps.storage.pageInteractions.patchContentEntityMetadata({
       contentEntityId,
       patch: { media },
@@ -394,7 +393,7 @@ function storeLatestRedditMedia(
   contentEntityId: string,
   media: RedditMedia,
 ): Effect.Effect<void, unknown> {
-  return storePaidResult(() =>
+  return databaseStep(() =>
     deps.storage.reddit.getRedditContentEntity(contentEntityId),
   ).pipe(
     Effect.flatMap((latestRow) =>

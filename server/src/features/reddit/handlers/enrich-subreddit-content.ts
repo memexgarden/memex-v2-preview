@@ -6,10 +6,9 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import {
   runEnrichment,
-  storePaidResult,
   type EnrichContentResult,
   type EnrichmentPlan,
 } from "../../core/utils/deferred-enrichment";
@@ -450,7 +449,7 @@ function prepareSubredditEnrichment(
         message: hasWork ? undefined : "No-op: subreddit already enriched",
         includeEntity,
       });
-    const store = storePaidResult(() =>
+    const store = databaseStep(() =>
       deps.storage.pageInteractions.patchContentEntityMetadata({
         contentEntityId: row.id,
         patch: { media },

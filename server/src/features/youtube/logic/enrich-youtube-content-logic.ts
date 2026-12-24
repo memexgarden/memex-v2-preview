@@ -33,10 +33,9 @@ import {
 import { getErrorMessage } from "../../core/utils/error-message";
 import { ensureYoutubeChannelSaved } from "../utils/ensure-youtube-channel-saved";
 import { reportYoutubeEnrichmentIssue } from "../utils/enrichment-error-reporting";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import {
   runEnrichment,
-  storePaidResult,
   type EnrichContentResult,
   type EnrichmentPlan,
   type RecoverableEnrichContentOutput,
@@ -477,7 +476,7 @@ export class EnrichYoutubeContentLogic extends Logic<
       });
 
       // A failed channel does not lose the captions and the thumbnail text.
-      let metadataUpdated = yield* storePaidResult(() =>
+      let metadataUpdated = yield* databaseStep(() =>
         persistYoutubeMetadataUpdates({
           deps,
           entityId,
@@ -590,7 +589,7 @@ export class EnrichYoutubeContentLogic extends Logic<
           : metadata.media;
       const nextMetadata = { ...metadata, ...(media ? { media } : {}) };
       if (summary) {
-        yield* storePaidResult(() =>
+        yield* databaseStep(() =>
           persistYoutubeMetadataUpdates({
             deps: run.deps,
             entityId: run.entityId,

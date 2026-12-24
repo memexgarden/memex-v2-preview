@@ -22,10 +22,9 @@ import type {
 } from "../types";
 import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import {
   runEnrichment,
-  storePaidResult,
   type EnrichContentResult,
   type EnrichmentPlan,
   type RecoverableEnrichContentOutput,
@@ -252,7 +251,7 @@ export class TiktokLogic
     contentEntityId: string,
     patch: Partial<TiktokContentEntity>,
   ): Effect.Effect<void, unknown> {
-    return storePaidResult(() =>
+    return databaseStep(() =>
       this.deps.storage.pageInteractions.patchContentEntityMetadata({
         contentEntityId,
         patch,

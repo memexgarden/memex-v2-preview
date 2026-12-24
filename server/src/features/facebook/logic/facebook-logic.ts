@@ -4,11 +4,8 @@ import type { FacebookContentEntity } from "@app/common/features/page-interactio
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
-import {
-  storePaidResult,
-  type EnrichmentPlan,
-} from "../../core/utils/deferred-enrichment";
+import { attempt, databaseStep } from "../../core/utils/attempt";
+import { type EnrichmentPlan } from "../../core/utils/deferred-enrichment";
 import type { RecoverableEnrichContentOutput } from "../../content-enrichment/types";
 import {
   getFacebookAvatarAssetPath,
@@ -290,7 +287,7 @@ export class FacebookLogic extends Logic<
     media: FacebookContentEntity["media"],
   ): Effect.Effect<void, unknown> {
     const { pageInteractions } = this.deps.handler.storage;
-    return storePaidResult(() =>
+    return databaseStep(() =>
       pageInteractions.patchContentEntityMetadata({
         contentEntityId,
         patch: { media },

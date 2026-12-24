@@ -3,10 +3,9 @@ import type { ImageContentEntity } from "@app/common/features/page-interactions/
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import {
   runEnrichment,
-  storePaidResult,
   type EnrichContentResult,
   type EnrichmentPlan,
 } from "../../core/utils/deferred-enrichment";
@@ -148,7 +147,7 @@ function prepareImageEnrichment(
     });
 
     return {
-      required: storePaidResult(() =>
+      required: databaseStep(() =>
         deps.storage.pageInteractions.patchContentEntityMetadata({
           contentEntityId: row.id,
           patch,
