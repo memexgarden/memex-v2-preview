@@ -70,6 +70,8 @@ export class GlobalUIPreferencesController {
   private askAiDebugPreference = false;
   /** Counts the theme choices of the person, to find one during a read. */
   private themeChoices = 0;
+  /** Counts the saves: a toggle of the system theme stores nothing. */
+  private themeWrites = 0;
 
   private normalizeThemePreference(
     themePreference: UIThemePreference,
@@ -320,7 +322,8 @@ export class GlobalUIPreferencesController {
   ): Promise<void> =>
     runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
-        const choice = ++this.themeChoices;
+        this.themeChoices += 1;
+        const write = ++this.themeWrites;
         const normalizedThemePreference =
           this.normalizeThemePreference(themePreference);
         const resolvedTheme = this.resolveThemePreference(
@@ -348,11 +351,12 @@ export class GlobalUIPreferencesController {
                 "save-theme-preference",
               );
               // A newer choice has its own write.
-              if (this.themeChoices !== choice) return;
+              if (this.themeWrites !== write) return;
               this.deps.emitSharedEvent({
                 type: "showError",
                 errorCategory: "red",
-                message: "Could not save the theme preference.",
+                message:
+                  "Could not save your theme. Your earlier theme may return at your next visit. Choose the theme again to retry.",
               });
             }),
           ),
