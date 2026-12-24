@@ -43,9 +43,9 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
   constructor(private readonly deps: { logger: LoggerServiceInterface }) {}
 
   /** The viewer also works without its cache, so a failure is only logged. */
-  private logFailure(message: string, error: unknown): void {
+  private logFailure(operation: "read" | "save", error: unknown): void {
     if (!this.db.isUnavailableError(error)) {
-      this.deps.logger.error(message, { error });
+      this.deps.logger.error("Viewer file cache failed", { operation, error });
     }
   }
 
@@ -60,7 +60,7 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
-            this.logFailure("Error getting cached content file", error);
+            this.logFailure("read", error);
             return null;
           }),
         ),
@@ -110,7 +110,7 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
         bytes: normalizeCachedBytes(file.bytes),
       });
     } catch (error) {
-      this.logFailure("Failed to cache content file", error);
+      this.logFailure("save", error);
     }
   }
 }
