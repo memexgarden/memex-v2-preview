@@ -9,7 +9,6 @@ import { runRuntimeEffect } from "./runtime-scope";
 
 type ProcessScript = ConstructorParameters<typeof ScriptedProcessExecutor>[0];
 
-/** A session host that rejects `method`, or never answers it. */
 function setup(answer: ProcessScript["answer"]) {
   const processes = new ScriptedProcessExecutor({ answer });
   const start = processes.start.bind(processes);
