@@ -61,7 +61,7 @@ function setUp() {
   const errors: unknown[] = [];
   const ownership = new InMemoryWorkOwnershipService();
   const repaired: string[] = [];
-  const unused = () => Promise.reject(new Error("Unexpected operation"));
+  const unused = () => Effect.fail(new Error("Unexpected operation"));
   const runner = createUserDataMigrationRunner({
     consoleLike: { log() {}, error() {} },
     recovery: new MemexV1MigrationRecoveryLogic({
@@ -81,20 +81,21 @@ function setUp() {
             await new Promise<void>((resolve) => releases.push(resolve));
             return "completed" as const;
           }),
-        repairImportedAnnotations: async (runId) => {
-          repaired.push(runId);
-          return {
-            projected: 0,
-            repaired: 0,
-            deletedEmpty: 0,
-            notYetImported: 0,
-            retries: 0,
-            dryRun: false,
-            images: 0,
-            screenshotSelectors: 0,
-            missingParents: 0,
-          };
-        },
+        repairImportedAnnotations: (runId) =>
+          Effect.sync(() => {
+            repaired.push(runId);
+            return {
+              projected: 0,
+              repaired: 0,
+              deletedEmpty: 0,
+              notYetImported: 0,
+              retries: 0,
+              dryRun: false,
+              images: 0,
+              screenshotSelectors: 0,
+              missingParents: 0,
+            };
+          }),
         retryFailedContentItems: unused,
         repairMissingAnnotationParents: unused,
         runFocusedPendingContentItems: unused,

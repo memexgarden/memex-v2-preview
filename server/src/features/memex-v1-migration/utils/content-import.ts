@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import {
   contentPayloadForItem,
   isWebSnapshot,
@@ -6,6 +6,7 @@ import {
   stageRequestSeed,
   stagingBatches,
 } from "./content-payload";
+import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import type { MemexV1ProjectedContent, MemexV1Projection } from "./contracts";
 import { earliestContentItems } from "./memex-v1-migration-worker-helpers";
 import { getMigrationErrorMessage } from "./migration-error-message";
@@ -26,20 +27,9 @@ import type {
 import { confirmRunActive, MigrationStoppedError } from "./migration-run-state";
 import { saveWithProgress } from "./save-progress";
 import { isRetryableSaveDatabaseError, saveWithLockRetry } from "./save-retry";
-import { createSaveWork } from "./save-work";
+import { createSaveWork, type SaveWork } from "./save-work";
 
 const MEMEX_V1_CONTENT_CONCURRENCY = 200;
-
-/** A stopped run is an expected failure, so it must not become a defect. */
-function confirmActive(
-  context: Pick<MigrationWorkerContext, "db" | "activity">,
-  runId: string,
-): Effect.Effect<void, unknown> {
-  return Effect.tryPromise({
-    try: () => confirmRunActive(context, runId),
-    catch: (error) => error,
-  });
-}
 
 function stageContentRequests(
   context: Pick<
@@ -95,7 +85,7 @@ function stageContentRequests(
         { concurrency: 8 },
       );
       yield* context.progressStorage.seedRequests(seeds.flat());
-      yield* confirmActive(context, run.id);
+      yield* confirmRunActive(context, run.id);
     }
     yield* loadRequests(context, run.id);
   });
@@ -145,51 +135,71 @@ export function persistContent(
     }
     let pendingError: Error | null = null;
     let deferredItems = 0;
-    const saveItem = (item: MemexV1ProjectedContent) =>
-      Effect.gen(function* () {
-        const { deps, settled } = createSaveWork(
-          context,
-          run.destination_user_id,
-        );
-        const savePayload = yield* prepareContentPayloadForItem({
-          source: context.source,
-          requestId: context.progress.requests.get(item.contentId)?.id,
+    const saveItem = (
+      item: MemexV1ProjectedContent,
+      savePayload: SaveContentItemInput,
+      { deps, settled }: SaveWork,
+    ) => {
+      const forced = options.forceItemIds?.has(item.contentId);
+      return saveWithLockRetry(
+        saveMigrationItem(context, {
           run,
-          item,
+          itemId: item.contentId,
+          kind: "content",
+          payload: savePayload,
           deps,
-        });
-        const forced = options.forceItemIds?.has(item.contentId);
-        const saved = yield* Effect.result(
-          saveWithLockRetry(
-            () =>
-              saveMigrationItem(context, {
-                run,
-                itemId: item.contentId,
-                kind: "content",
-                payload: savePayload,
-                deps,
-                durable: shouldPersistProgress,
-                reprocess: forced,
-                resumeProcessing: !forced,
-              }),
-            (attempt, delayMs) =>
-              context.backendContext.services.logger.warn(
-                "[user-data-migration-worker] retrying save after transient database timeout",
-                {
-                  runId: run.id,
-                  itemId: item.contentId,
-                  url: savePayload.data.url,
-                  attempt,
-                  delayMs,
-                },
-              ),
+          durable: shouldPersistProgress,
+          reprocess: forced,
+          resumeProcessing: !forced,
+        }),
+        (attempt, delayMs) =>
+          context.backendContext.services.logger.warn(
+            "[user-data-migration-worker] retrying save after transient database timeout",
+            {
+              runId: run.id,
+              itemId: item.contentId,
+              url: savePayload.data.url,
+              attempt,
+              delayMs,
+            },
           ),
-        );
-        yield* settled;
-        return Result.isSuccess(saved)
-          ? saved.success
-          : yield* Effect.fail(saved.failure);
+      ).pipe(Effect.ensuring(settled));
+    };
+    /** Reads what the save needs. A stop can cut this part. */
+    const prepareItem = (item: MemexV1ProjectedContent, { deps }: SaveWork) =>
+      prepareContentPayloadForItem({
+        source: context.source,
+        requestId: context.progress.requests.get(item.contentId)?.id,
+        run,
+        item,
+        deps,
       });
+    // The end of a save and its entry in the progress belong together, so
+    // that a stop does not leave a saved item to be imported again.
+    const importItem = (item: MemexV1ProjectedContent) =>
+      Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          if (context.activity.stopped) return;
+          const work = createSaveWork(context, run.destination_user_id);
+          const payload = yield* restore(prepareItem(item, work));
+          const contentId = yield* saveItem(item, payload, work);
+          resolvedContentIds.set(item.contentId, contentId);
+          context.progress.itemFailures.delete(item.contentId);
+          checkpointItem(context, item.contentId, null, contentId);
+        }).pipe(
+          Effect.catch((error) => {
+            if (error instanceof MigrationStoppedError) return Effect.void;
+            if (isContentProcessingPending(error)) {
+              pendingError = error;
+              deferredItems += 1;
+              return Effect.void;
+            }
+            if (!options.continueOnError) return Effect.fail(error);
+            recordItemFailure(context, run, item.contentId, error);
+            return Effect.void;
+          }),
+        ),
+      );
     const pending = contentItems.filter(
       (item) =>
         (!resolvedContentIds.has(item.contentId) ||
@@ -207,36 +217,14 @@ export function persistContent(
         ? Effect.suspend(() =>
             context.activity.stopped
               ? Effect.fail(context.activity.stopped)
-              : Effect.tryPromise({
-                  try: () => persistProgress(context, run.id),
-                  catch: (error) => error,
-                }),
+              : persistProgress(context, run.id),
           )
         : undefined,
-      save: (item) =>
-        Effect.gen(function* () {
-          if (context.activity.stopped) return;
-          const result = yield* Effect.result(saveItem(item));
-          if (Result.isSuccess(result)) {
-            resolvedContentIds.set(item.contentId, result.success);
-            context.progress.itemFailures.delete(item.contentId);
-            checkpointItem(context, item.contentId, null, result.success);
-            return;
-          }
-          const error = result.failure;
-          if (error instanceof MigrationStoppedError) return;
-          if (isContentProcessingPending(error)) {
-            pendingError = error;
-            deferredItems += 1;
-            return;
-          }
-          if (!options.continueOnError) return yield* Effect.fail(error);
-          recordItemFailure(context, run, item.contentId, error);
-        }),
+      save: importItem,
     });
     if (context.activity.stopped)
       return yield* Effect.fail(context.activity.stopped);
-    yield* confirmActive(context, run.id);
+    yield* confirmRunActive(context, run.id);
     if (pendingError) {
       context.backendContext.services.logger.warn(
         "[user-data-migration-worker] deferred pending content",

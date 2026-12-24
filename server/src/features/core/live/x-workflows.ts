@@ -310,13 +310,14 @@ export function createXSyncWorkflow(config: XSyncConfig) {
             Parameters<XSyncLogic["handleWebhookEvent"]>[0],
             "saveBatch"
           >,
-        ) => logic.handleWebhookEvent({ ...event, saveBatch }),
+        ) =>
+          runBoundaryEffect(logic.handleWebhookEvent({ ...event, saveBatch })),
         beforeOwnKeysChange: (userId: string) =>
           runBoundaryEffect(logic.beforeOwnKeysChange(userId)),
         afterOwnKeysChange: (userId: string) =>
           runBoundaryEffect(logic.afterOwnKeysChange(userId)),
         sweep: (input: Parameters<XSyncLogic["sweep"]>[0]) =>
-          runBoundaryEffect(logic.sweep(input, saveBatch)),
+          logic.sweep(input, saveBatch),
         listUnfinishedImportUserIds: () => logic.listUnfinishedImportUserIds(),
         runImport: (input: Parameters<XSyncLogic["runImport"]>[0]) =>
           logic.runImport(input, saveBatch),

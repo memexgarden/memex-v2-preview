@@ -11,7 +11,9 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import type { createTestBackend, TestBackend } from "../../core/tests/api";
 import { createDatabase } from "../../core/tests/index";
+import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
 import {
@@ -127,8 +129,8 @@ export const OWN_KEYS = {
 /** What X returns for the keys above, which readers save without a token. */
 export const OWN_BEARER_TOKEN = "own-bearer";
 
-const createContext = () =>
-  setupDatabaseDeps({ services: createTestBackendServices() });
+const createContext = (options: { fetch?: typeof fetch } = {}) =>
+  setupDatabaseDeps({ services: createTestBackendServices(), ...options });
 
 const saveOwnKeys = (userId: string) =>
   createContext().storage.twitterCredentials.saveCredentials({
@@ -139,7 +141,6 @@ const saveOwnKeys = (userId: string) =>
 type StoredConnection = ConnectionRow & {
   last_active_at: string;
   last_daily_check_on: string | null;
-  last_attempt_at: string | null;
   lease_expires_at: string | null;
   updated_at: string;
 };
@@ -296,7 +297,13 @@ export async function createXSyncWorld({
       [reader.userId, balanceMicros],
     );
   }
-  const context = createContext();
+  const stopPoint = createStopPoint();
+  const context = createContext({
+    fetch: async (input, init) => {
+      await stopPoint.reach(describeRequest(input, init));
+      return fetch(input, init);
+    },
+  });
   const events: RecordedCall[] = [];
   const answers: Record<string, unknown> = {
     "services.logger.warn": undefined,
@@ -328,13 +335,25 @@ export async function createXSyncWorld({
     "services.xSync.deleteWebhook": undefined,
     ...givenAnswers,
   };
-  // The X service always answers with a promise.
-  for (const [path, answer] of Object.entries(answers)) {
-    if (!path.startsWith("services.xSync.")) continue;
-    answers[path] = async (...args: unknown[]) =>
-      typeof answer === "function" ? answer(...args) : answer;
-  }
-  const recorded = createRecordedDeps({ events, answers });
+  const recorded = createRecordedDeps({
+    events,
+    answers: new Proxy(answers, {
+      // The X service always answers with an Effect.
+      get: (_target, path: string) =>
+        path.startsWith("services.xSync.")
+          ? (...args: unknown[]) =>
+              attempt(async () => {
+                await stopPoint.reach(path);
+                const answer = answers[path];
+                const result = await (typeof answer === "function"
+                  ? answer(...args)
+                  : answer);
+                await stopPoint.reach(`answer to ${path}`);
+                return result;
+              })
+          : answers[path],
+    }),
+  });
   const { services } = recorded.deps as Pick<FunctionHandlerDeps, "services"> &
     XSyncLogicDeps;
   const logic = new XSyncLogic({
@@ -363,6 +382,10 @@ export async function createXSyncWorld({
       isServiceRequest: true,
       getApiUrl: () => backend.stack.apiUrl,
       invokeRegisteredFunction: () => Promise.resolve({}),
+      // The enrichment after a save ends with the process of the test.
+      backgroundTaskTracker: {
+        track: ({ promise }) => void promise.catch(() => {}),
+      },
     };
     return context.pageInteractionsRuntimeWorkflow.saveContentEntityFunction(
       { items },
@@ -370,7 +393,8 @@ export async function createXSyncWorld({
     );
   };
   const batches: Parameters<SaveXSyncBatch>[0]["items"][] = [];
-  const save: SaveXSyncBatch = (params) => {
+  const save: SaveXSyncBatch = async (params) => {
+    await stopPoint.reach("save");
     batches.push(params.items);
     return (saveBatch ?? saveContent)(params);
   };
@@ -394,8 +418,17 @@ export async function createXSyncWorld({
         ),
       handleWebhookEvent: (
         ...args: Parameters<XSyncLogic["handleWebhookEvent"]>
-      ) => logic.handleWebhookEvent(...args),
+      ) => runBoundaryEffect(logic.handleWebhookEvent(...args)),
     },
+    /** The same work as in `logic`, for a test that stops it. */
+    work: {
+      sweep: () => logic.sweep({}, save),
+      runImport: (resumed = false) =>
+        logic.runImport({ userId: reader.userId, resumed }, save),
+    },
+    /** Stops the worker at the first call or request that contains `text`. */
+    runUntil: (work: Effect.Effect<unknown, unknown>, text: string) =>
+      stopPoint.runUntil(work, (point) => point.includes(text)),
     /** The Logic itself, for a caller that runs its Effects. */
     syncLogic: logic,
     databaseUrl: backend.stack.databaseUrl,

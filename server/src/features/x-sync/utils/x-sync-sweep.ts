@@ -5,12 +5,18 @@ import type {
 } from "@app/common/features/x-sync/types";
 import type { XSyncConnection, XSyncStorageInterface } from "../storage/types";
 import type { SaveXSyncBatch, XSyncFeed } from "../types";
-import { fromPromise } from "./from-promise";
+import { onStop } from "../../core/utils/stop-within";
 import { getEnabledFeeds } from "./x-feed-settings";
 import { reconcileLikeSubscription } from "./x-key-source";
 import { deleteLikeSubscription } from "./x-like-listener";
 import { recordSyncFailure } from "./x-sync-failure";
-import { runClaimedSync, type XSyncRunDeps } from "./x-sync-run";
+import {
+  claimAndSync,
+  runClaimedSync,
+  undoAtStop,
+  withClaims,
+  type XSyncRunDeps,
+} from "./x-sync-run";
 
 const INACTIVITY_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_SWEEP_BATCH_SIZE = 10;
@@ -23,7 +29,7 @@ type XSyncSweepDeps = XSyncRunDeps & {
       | "claimDueConnections"
       | "listConnectionsToPause"
       | "listPausedConnections"
-      | "setPaused"
+      | "setPausedAt"
     >;
   };
 };
@@ -64,12 +70,10 @@ export function sweepConnections(
   const { xSync } = deps.storage;
 
   return Effect.gen(function* () {
-    const inactive = yield* fromPromise(() =>
-      xSync.listConnectionsToPause({
-        limit: batchSize,
-        cutoff: new Date(Date.now() - INACTIVITY_PERIOD_MS).toISOString(),
-      }),
-    );
+    const inactive = yield* xSync.listConnectionsToPause({
+      limit: batchSize,
+      cutoff: new Date(Date.now() - INACTIVITY_PERIOD_MS).toISOString(),
+    });
     for (const connection of inactive) {
       yield* pause(deps, connection).pipe(
         Effect.tap(() =>
@@ -81,27 +85,27 @@ export function sweepConnections(
       );
     }
 
-    const active = yield* fromPromise(() =>
-      xSync.listPausedConnections({
-        limit: batchSize,
-        shouldResume: ({ pausedAt, lastMemexActiveAt }) =>
-          !!pausedAt && lastMemexActiveAt > pausedAt,
-      }),
-    );
+    const active = yield* xSync.listPausedConnections({
+      limit: batchSize,
+      shouldResume: ({ pausedAt, lastMemexActiveAt }) =>
+        !!pausedAt && lastMemexActiveAt > pausedAt,
+    });
     for (const connection of active) {
       yield* resume(deps, { connection, output, saveBatch }).pipe(
         countFailure("resume", connection.userId),
       );
     }
 
-    const claimed = yield* fromPromise(() =>
-      xSync.claimDueConnections(batchSize),
+    yield* withClaims(deps, xSync.claimDueConnections(batchSize), (claimed) =>
+      Effect.forEach(
+        claimed,
+        (connection) =>
+          syncAllFeeds(deps, { connection, output, saveBatch }).pipe(
+            countFailure("sync", connection.userId),
+          ),
+        { discard: true },
+      ),
     );
-    for (const connection of claimed) {
-      yield* syncAllFeeds(deps, { connection, output, saveBatch }).pipe(
-        countFailure("sync", connection.userId),
-      );
-    }
     return output;
   });
 }
@@ -111,9 +115,7 @@ function syncAllFeeds(
   { connection, output, saveBatch }: SweptConnection,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    const feeds = yield* fromPromise(() =>
-      allFeedsForConnection(deps, connection),
-    );
+    const feeds = yield* allFeedsForConnection(deps, connection);
     output.savedItemCount += yield* runClaimedSync(deps, {
       connection,
       feeds,
@@ -128,61 +130,84 @@ function pause(
   connection: XSyncConnection,
 ): Effect.Effect<void, unknown> {
   const { userId } = connection;
-  return fromPromise(async () => {
-    await deleteLikeSubscription(deps, connection);
-    await deps.storage.xSync.setPaused({ userId, paused: true });
-  }).pipe(Effect.tapError((error) => recordSyncFailure(deps, userId, error)));
+  return deleteLikeSubscription(deps, connection).pipe(
+    Effect.andThen(
+      deps.storage.xSync.setPausedAt({
+        userId,
+        pausedAt: new Date().toISOString(),
+      }),
+    ),
+    Effect.tapError((error) => recordSyncFailure(deps, userId, error)),
+  );
 }
 
 function resume(
   deps: XSyncSweepDeps,
-  { connection: { userId }, output, saveBatch }: SweptConnection,
+  { connection: { userId, pausedAt }, output, saveBatch }: SweptConnection,
 ): Effect.Effect<void, unknown> {
-  return Effect.gen(function* () {
-    const { xSync } = deps.storage;
-    yield* fromPromise(() => xSync.setPaused({ userId, paused: false }));
-    const claimed = yield* fromPromise(() => xSync.claimConnection(userId));
-    if (!claimed) {
-      return;
-    }
-
-    // Likes missed during the pause are read once, then the webhook
-    // takes over again.
-    const feeds = yield* fromPromise(async () => {
-      const all = await allFeedsForConnection(deps, claimed);
-      return (await getEnabledFeeds(deps, userId)).includes("like")
+  const { xSync } = deps.storage;
+  // X bills the likes listener, which the last step makes, so a connection
+  // that has one stays active.
+  const pauseAgain = xSync
+    .getConnection(userId)
+    .pipe(
+      Effect.flatMap((connection) =>
+        connection?.likeSubscriptionId
+          ? Effect.void
+          : xSync.setPausedAt({ userId, pausedAt }),
+      ),
+    );
+  const sync = claimAndSync(deps, userId, (claimed) =>
+    Effect.gen(function* () {
+      // Likes missed during the pause are read once, then the webhook
+      // takes over again.
+      const all = yield* allFeedsForConnection(deps, claimed);
+      const feeds = (yield* getEnabledFeeds(deps, userId)).includes("like")
         ? [...new Set<XSyncFeed>([...all, "like"])]
         : all;
-    });
-    output.savedItemCount += yield* runClaimedSync(deps, {
-      connection: claimed,
-      feeds,
-      saveBatch,
-    });
-    yield* fromPromise(() => reconcileLikeSubscription(deps, userId)).pipe(
-      Effect.tapError((error) => recordSyncFailure(deps, userId, error)),
-    );
-    output.processedUserCount += 1;
-  });
+      output.savedItemCount += yield* runClaimedSync(deps, {
+        connection: claimed,
+        feeds,
+        saveBatch,
+      });
+      yield* reconcileLikeSubscription(deps, userId).pipe(
+        Effect.tapError((error) => recordSyncFailure(deps, userId, error)),
+      );
+      output.processedUserCount += 1;
+    }),
+  );
+  return Effect.uninterruptibleMask((restore) =>
+    xSync.setPausedAt({ userId, pausedAt: null }).pipe(
+      // Only a paused connection gets this step, so a stop before its likes
+      // listener exists pauses it again.
+      Effect.andThen(
+        onStop(restore(sync), () => undoAtStop(deps, userId, pauseAgain)),
+      ),
+      Effect.asVoid,
+    ),
+  );
 }
 
-async function allFeedsForConnection(
+function allFeedsForConnection(
   deps: XSyncSweepDeps,
   connection: XSyncConnection,
-): Promise<XSyncFeed[]> {
-  const enabled = await getEnabledFeeds(deps, connection.userId);
-  return enabled.filter((feed) => {
-    if (feed === "like") {
-      // Likes arrive by webhook; a read only runs to catch up after
-      // a pause.
-      return false;
-    }
-    if (feed === "following" || feed === "follower") {
-      return (
-        connection.authMode === "own_keys" &&
-        connection.importState[feed]?.status === "completed"
-      );
-    }
-    return true;
-  });
+): Effect.Effect<XSyncFeed[], unknown> {
+  return getEnabledFeeds(deps, connection.userId).pipe(
+    Effect.map((enabled) =>
+      enabled.filter((feed) => {
+        if (feed === "like") {
+          // Likes arrive by webhook; a read only runs to catch up after
+          // a pause.
+          return false;
+        }
+        if (feed === "following" || feed === "follower") {
+          return (
+            connection.authMode === "own_keys" &&
+            connection.importState[feed]?.status === "completed"
+          );
+        }
+        return true;
+      }),
+    ),
+  );
 }

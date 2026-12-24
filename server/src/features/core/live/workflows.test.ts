@@ -293,7 +293,7 @@ describe("user workflows", () => {
 
 describe("agent and MCP workflows", () => {
   test("records the use of Memex for the X sync", async () => {
-    const touchActivity = vi.fn(async () => {});
+    const touchActivity = vi.fn(() => Effect.void);
     const { workflows } = createFakeBackend({
       storage: { xSync: { touchActivity } },
     });

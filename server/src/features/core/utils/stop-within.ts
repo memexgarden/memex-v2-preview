@@ -1,6 +1,13 @@
 import { Cause, type Duration, Effect, Exit, Fiber, Option } from "effect";
 
 /**
+ * How long the steps of a background job that must not be cut may hold a stop.
+ * The launcher kills a worker 10 seconds after it asked it to stop, and the
+ * end of the process itself needs a part of that time.
+ */
+export const JOB_STOP_LIMIT = "8 seconds";
+
+/**
  * Runs work of which some steps must not be cut, such as a payment and its
  * record. A stop ends the work at its next interruptible step and waits for
  * the steps before it, but not longer than `limit`: the process has to end

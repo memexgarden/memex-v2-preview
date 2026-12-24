@@ -42,7 +42,7 @@ export function createXSyncSweepRunner({
   createDependencies?: () => {
     sentry: Pick<BackendSentryServiceInterface, "captureException">;
     lock: Pick<BackgroundWorkerLockService, "runExclusive">;
-    sweep: () => Promise<SweepXSyncOutput>;
+    sweep: () => Effect.Effect<SweepXSyncOutput, unknown>;
   };
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
@@ -58,43 +58,43 @@ export function createXSyncSweepRunner({
     });
   }
 
-  function runSweep() {
+  const sweepOnce = Effect.suspend(() => {
     const finishCheck = activity?.beginWorkCheck("x-sync-sweep");
     let didWork = false;
-    return runBoundaryEffect(
-      lock
-        .runExclusive({
-          lockName: LOCK_NAME,
-          onClientError: reportError,
-          job: attempt(sweep),
-        })
-        .pipe(
-          Effect.tap((outcome) =>
-            Effect.sync(() => {
-              if (!outcome.acquired) return;
-              const {
-                processedUserCount,
-                failedUserCount,
-                pausedUserCount,
-                savedItemCount,
-              } = outcome.result;
-              didWork =
-                processedUserCount > 0 ||
-                failedUserCount > 0 ||
-                pausedUserCount > 0 ||
-                savedItemCount > 0;
-              logger.info("[x-sync-sweep-runner] swept", {
-                ...outcome.result,
-              });
-            }),
-          ),
-          Effect.ensuring(
-            Effect.sync(() =>
-              finishCheck?.({ didWork, hasPendingWork: false }),
-            ),
-          ),
+    return lock
+      .runExclusive({
+        lockName: LOCK_NAME,
+        onClientError: reportError,
+        job: Effect.suspend(sweep),
+      })
+      .pipe(
+        Effect.tap((outcome) =>
+          Effect.sync(() => {
+            if (!outcome.acquired) return;
+            const {
+              processedUserCount,
+              failedUserCount,
+              pausedUserCount,
+              savedItemCount,
+            } = outcome.result;
+            didWork =
+              processedUserCount > 0 ||
+              failedUserCount > 0 ||
+              pausedUserCount > 0 ||
+              savedItemCount > 0;
+            logger.info("[x-sync-sweep-runner] swept", {
+              ...outcome.result,
+            });
+          }),
         ),
-    );
+        Effect.ensuring(
+          Effect.sync(() => finishCheck?.({ didWork, hasPendingWork: false })),
+        ),
+      );
+  });
+
+  function runSweep() {
+    return runBoundaryEffect(sweepOnce, { signal: lifetime.signal });
   }
 
   function run() {
@@ -116,9 +116,8 @@ export function createXSyncSweepRunner({
       ).catch(() => {});
     },
     async stop() {
+      // A sweep that is cut gives its connections back for the next start.
       lifetime.abort();
-      // A sweep that runs ends by itself: it has claimed its connections, and
-      // a cut would leave them claimed and without their sync of the day.
       await Promise.allSettled([schedule, activeSweep]);
     },
     run,

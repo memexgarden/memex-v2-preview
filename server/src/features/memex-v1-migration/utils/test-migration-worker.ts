@@ -278,6 +278,7 @@ const EXPECTED_LOGS = [
   "enrich-content invocation failed",
   "Failed to analyze YouTube screenshot",
   RUN_STOPPED_LOG,
+  "stopped before all items were stored",
 ];
 
 /** Records the expected logs. Another log still fails the test. */
@@ -335,7 +336,9 @@ export function createTestMigration(run: TestRow = {}) {
   const logs = recordExpectedLogs();
   const backend = new TestMigrationBackend();
   activeBackend = backend;
-  vi.stubGlobal("fetch", backend.fetch);
+  const fetch: typeof globalThis.fetch = (input, init) =>
+    backend.transport(input, init);
+  vi.stubGlobal("fetch", fetch);
   addProviderRoutes(backend);
   addLibraryDocuments(backend);
   const row: TestRow = {

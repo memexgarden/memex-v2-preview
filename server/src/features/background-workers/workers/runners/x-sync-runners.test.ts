@@ -57,30 +57,35 @@ async function setUpSweep(answers: Record<string, unknown>) {
     createClient: () => new Client({ connectionString: connection.url }),
   });
   const { reports, sentry } = recordReports();
-  const runner = createXSyncSweepRunner({
-    consoleLike,
-    createDependencies: () => ({
-      sentry,
-      // The setup of these tests holds the lock of the real sweep.
-      lock: {
-        runExclusive: (params) =>
-          lock.runExclusive({
-            ...params,
-            lockName: `${params.lockName}:${world.userId}`,
-          }),
-      },
-      sweep: () => world.logic.sweep({ batchSize: 500 }, world.save),
-    }),
-  });
-  onTestFinished(() => runner.stop());
+  const createRunner = () => {
+    const runner = createXSyncSweepRunner({
+      consoleLike,
+      createDependencies: () => ({
+        sentry,
+        // The setup of these tests holds the lock of the real sweep.
+        lock: {
+          runExclusive: (params) =>
+            lock.runExclusive({
+              ...params,
+              lockName: `${params.lockName}:${world.userId}`,
+            }),
+        },
+        sweep: () => world.syncLogic.sweep({ batchSize: 500 }, world.save),
+      }),
+    });
+    onTestFinished(() => runner.stop());
+    return runner;
+  };
   takeOverTimers();
-  return { world, runner, reports, connection, databaseUrl };
+  return { world, createRunner, reports, connection, databaseUrl };
 }
 
 it("sweeps at the start and every 15 minutes, also after a failure", async () => {
-  const { world, runner, reports, connection, databaseUrl } = await setUpSweep({
-    "services.xSync.listBookmarks": postPage(post("First")),
-  });
+  const { world, createRunner, reports, connection, databaseUrl } =
+    await setUpSweep({
+      "services.xSync.listBookmarks": postPage(post("First")),
+    });
+  const runner = createRunner();
   connection.url = "postgres://127.0.0.1:1/unavailable";
   await runner.start();
   await vi.waitFor(() => expect(reports).not.toHaveLength(0));
@@ -100,30 +105,35 @@ it("sweeps at the start and every 15 minutes, also after a failure", async () =>
   expect((await world.connection())?.last_daily_check_on).toBeNull();
 });
 
-it("finishes the sweep that runs, and starts no other, when it stops", async () => {
+it("leaves a sweep that a stop cuts to the next start, and starts no other", async () => {
   const reading = createGate();
-  const answer = createGate();
-  const { world, runner, reports } = await setUpSweep({
-    "services.xSync.listBookmarks": async () => {
+  let isAnswering = false;
+  const { world, createRunner, reports } = await setUpSweep({
+    "services.xSync.listBookmarks": () => {
+      if (isAnswering) return postPage(post("First"));
       reading.open();
-      await answer.opened;
-      return postPage(post("First"));
+      return new Promise<never>(() => {});
     },
   });
+  const runner = createRunner();
   await runner.start();
   await reading.opened;
-  let hasStopped = false;
-  const stop = runner.stop().then(() => {
-    hasStopped = true;
+  await runner.stop();
+  expect(await world.connection()).toMatchObject({
+    last_daily_check_on: null,
+    lease_expires_at: null,
   });
+
+  isAnswering = true;
   await vi.advanceTimersByTimeAsync(4 * QUARTER_HOUR);
   await letWorkHappen();
-  expect(hasStopped).toBe(false);
+  expect(await world.library()).toEqual([]);
 
-  answer.open();
-  await stop;
-  expect(await world.library()).toEqual(["First bookmark"]);
-  expect((await world.connection())?.lease_expires_at).toBeNull();
+  await createRunner().start();
+  await vi.waitFor(
+    async () => expect(await world.library()).toEqual(["First bookmark"]),
+    { timeout: 10_000 },
+  );
   expect(reports).toEqual([]);
 });
 

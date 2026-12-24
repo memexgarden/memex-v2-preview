@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
-import { fromPromise } from "./from-promise";
 import { failUnfinishedImports } from "./x-import-state";
 import {
   deleteLikeSubscription,
@@ -30,12 +29,10 @@ export function recordSyncFailure(
 ): Effect.Effect<void, unknown> {
   return isCredentialsFailure(error)
     ? turnOffSync(deps, userId, error)
-    : fromPromise(() =>
-        deps.storage.xSync.failSync({
-          userId,
-          errorMessage: describeError(error),
-        }),
-      );
+    : deps.storage.xSync.failSync({
+        userId,
+        errorMessage: describeError(error),
+      });
 }
 
 /** Turns X sync off for a credentials failure and passes on all others. */
@@ -55,21 +52,24 @@ function turnOffSync(
   reason: unknown,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    const connection = yield* fromPromise(() =>
-      deps.storage.xSync.getConnection(userId),
-    );
+    const connection = yield* deps.storage.xSync.getConnection(userId);
     if (!connection?.enabled) {
       return;
     }
     const errorMessage = describeError(reason);
-    yield* deps.storage.xSync.turnOff({
-      userId,
-      errorMessage,
-      importState: failUnfinishedImports(connection.importState, errorMessage),
-    });
+    yield* deps.storage.xSync
+      .turnOff({
+        userId,
+        errorMessage,
+        importState: failUnfinishedImports(
+          connection.importState,
+          errorMessage,
+        ),
+      })
+      .pipe(Effect.uninterruptible);
     // X bills each like event until the subscription is gone. X can refuse this
     // with the same credentials; a reconnect or disconnect then removes it.
-    yield* fromPromise(() => deleteLikeSubscription(deps, connection)).pipe(
+    yield* deleteLikeSubscription(deps, connection).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
           deps.services.logger.warn(
@@ -91,7 +91,7 @@ export function releaseListener(
   deps: XSyncFailureDeps,
   connection: XSyncConnection,
 ): Effect.Effect<void, unknown> {
-  return fromPromise(() => releaseLikeListener(deps, connection)).pipe(
+  return releaseLikeListener(deps, connection).pipe(
     Effect.catch((error) => {
       if (
         connection.enabled ||
@@ -104,18 +104,16 @@ export function releaseListener(
         userId: connection.userId,
         error,
       });
-      return fromPromise(async () => {
-        const { userId } = connection;
-        await deps.storage.xSync.setLikeSubscriptionId({
-          userId,
-          subscriptionId: null,
-        });
-        await deps.storage.xSync.setOwnWebhook({
-          userId,
-          webhookId: null,
-          webhookKey: null,
-        });
-      });
+      const { userId } = connection;
+      const { xSync } = deps.storage;
+      return xSync
+        .setLikeSubscriptionId({ userId, subscriptionId: null })
+        .pipe(
+          Effect.andThen(
+            xSync.setOwnWebhook({ userId, webhookId: null, webhookKey: null }),
+          ),
+          Effect.uninterruptible,
+        );
     }),
   );
 }

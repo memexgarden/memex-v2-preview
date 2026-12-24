@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { MigrationWorkerContext } from "./migration-worker-context";
 
-type SaveWork = {
+export type SaveWork = {
   deps: FunctionHandlerDeps;
   /** Ends when the enrichment and indexing that the saves started have ended. */
   settled: Effect.Effect<void>;

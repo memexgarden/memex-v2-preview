@@ -5,8 +5,11 @@ import type {
 } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { MigrationRun } from "../utils/migration-worker-context";
-import { attempt } from "../../core/utils/attempt";
-import { readPostgrestOrDieEffect } from "../../core/storage/backend-read-query";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
+import {
+  readPostgrestEffect,
+  readPostgrestOrDieEffect,
+} from "../../core/storage/backend-read-query";
 
 type RequestTable =
   CommonDatabase["public"]["Tables"]["content_processing_requests"];
@@ -84,28 +87,33 @@ export function failedRunValues(failure: { code: string; message: string }) {
 export class MemexV1MigrationProgressStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
-  async markAnnotationImagesMapped(
+  markAnnotationImagesMapped(
     request: MigrationProcessingRequestProgress,
-  ): Promise<void> {
-    const { data, error: readError } = await this.deps.db
-      .from("content_processing_requests")
-      .select("result_payload")
-      .eq("id", request.id)
-      .single();
-    if (readError) throw readError;
-    const result = data.result_payload;
-    const { error } = await this.deps.db
-      .from("content_processing_requests")
-      .update({
-        result_payload: {
-          ...(result && typeof result === "object" && !Array.isArray(result)
-            ? result
-            : {}),
-          annotationImageMappingVersion: 1,
-        },
-      })
-      .eq("id", request.id);
-    if (error) throw error;
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { result_payload: result } = yield* readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("content_processing_requests")
+          .select("result_payload")
+          .eq("id", request.id)
+          .abortSignal(signal)
+          .single(),
+      );
+      yield* attemptWrite(async () => {
+        const { error } = await this.deps.db
+          .from("content_processing_requests")
+          .update({
+            result_payload: {
+              ...(result && typeof result === "object" && !Array.isArray(result)
+                ? result
+                : {}),
+              annotationImageMappingVersion: 1,
+            },
+          })
+          .eq("id", request.id);
+        if (error) throw error;
+      });
+    });
   }
 
   /** Whether a worker may start more items of the run. */
@@ -171,31 +179,34 @@ export class MemexV1MigrationProgressStorage {
     });
   }
 
-  async listAttemptedItemIds(params: {
+  listAttemptedItemIds(params: {
     runId: string;
     since: string;
-  }): Promise<Set<string>> {
-    const itemIds = new Set<string>();
-    const pageSize = 1_000;
-    let afterId: string | undefined;
-    for (;;) {
-      let query = this.deps.db
-        .from("content_processing_requests")
-        .select("id,migration_item_id")
-        .eq("migration_run_id", params.runId)
-        .gte("created_at", params.since)
-        .not("migration_item_id", "is", null)
-        .order("id")
-        .limit(pageSize);
-      if (afterId) query = query.gt("id", afterId);
-      const { data, error } = await query;
-      if (error) throw error;
-      for (const row of data) {
-        if (row.migration_item_id) itemIds.add(row.migration_item_id);
+  }): Effect.Effect<Set<string>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const itemIds = new Set<string>();
+      const pageSize = 1_000;
+      let afterId: string | undefined;
+      for (;;) {
+        let query = this.deps.db
+          .from("content_processing_requests")
+          .select("id,migration_item_id")
+          .eq("migration_run_id", params.runId)
+          .gte("created_at", params.since)
+          .not("migration_item_id", "is", null)
+          .order("id")
+          .limit(pageSize);
+        if (afterId) query = query.gt("id", afterId);
+        const data = yield* readPostgrestEffect((signal) =>
+          query.abortSignal(signal),
+        );
+        for (const row of data) {
+          if (row.migration_item_id) itemIds.add(row.migration_item_id);
+        }
+        if (data.length < pageSize) return itemIds;
+        afterId = data[data.length - 1].id;
       }
-      if (data.length < pageSize) return itemIds;
-      afterId = data[data.length - 1].id;
-    }
+    });
   }
 
   checkpointRequests(
@@ -218,13 +229,12 @@ export class MemexV1MigrationProgressStorage {
     });
   }
 
-  async getSummary(runId: string) {
-    const { data, error } = await this.deps.db.rpc(
-      "get_migration_processing_summary",
-      { p_run_id: runId },
+  getSummary(runId: string) {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .rpc("get_migration_processing_summary", { p_run_id: runId })
+        .abortSignal(signal),
     );
-    if (error) throw error;
-    return data;
   }
 
   /** The runs that a stopped process may have left, without the paused ones. */

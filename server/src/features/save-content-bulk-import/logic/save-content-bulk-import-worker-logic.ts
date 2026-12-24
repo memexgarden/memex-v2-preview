@@ -1,7 +1,9 @@
 import { Effect, Schedule, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { attempt, DATABASE_RETRY } from "../../core/utils/attempt";
 import { getContentProcessingOwnershipKey } from "../../core/utils/content-processing-ownership";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { JOB_STOP_LIMIT, stopWithin } from "../../core/utils/stop-within";
 import {
   SaveFunctionUnavailableError,
   type SaveContentBulkImportItemOutcome,
@@ -10,10 +12,6 @@ import {
 import type { SaveContentBulkImportStorageInterface } from "../storage/save-content-bulk-import-storage";
 
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
-const DATABASE_RETRY = {
-  times: 2,
-  schedule: Schedule.exponential("500 millis"),
-};
 // Covers a restart of the save service.
 const SAVE_RETRY = { times: 4, schedule: Schedule.exponential("1 second") };
 
@@ -36,10 +34,6 @@ type SaveContentBulkImportWorkerLogicDeps = {
   /** Items in progress at one time, for all imports together. */
   concurrency: number;
 };
-
-function attempt<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: work, catch: (error) => error });
-}
 
 export class SaveContentBulkImportWorkerLogic extends Logic<
   SaveContentBulkImportWorkerLogicDeps,
@@ -87,7 +81,16 @@ export class SaveContentBulkImportWorkerLogic extends Logic<
         failed,
         skipped: outcomes.length - started,
       };
-    });
+    }).pipe((work) =>
+      stopWithin(work, {
+        limit: JOB_STOP_LIMIT,
+        onLimit: () =>
+          this.deps.functionDeps.services.logger.warn(
+            "[save-content-bulk-import] stopped before a failure was stored",
+            { parentRequestId: call.parentRequestId },
+          ),
+      }),
+    );
   }
 
   private processItem(
@@ -133,26 +136,38 @@ export class SaveContentBulkImportWorkerLogic extends Logic<
     return deps.services.workOwnership
       .runIfFree(
         getContentProcessingOwnershipKey(itemRequestId),
-        attempt(async () => {
-          const request = await contentProcessing.loadContentProcessingRequest({
-            deps,
-            requestId: itemRequestId,
-          });
+        Effect.gen(function* () {
+          const request = yield* attempt(() =>
+            contentProcessing.loadContentProcessingRequest({
+              deps,
+              requestId: itemRequestId,
+            }),
+          );
           if (
             request?.fetch_status !== "pending" &&
             request?.fetch_status !== "running"
           ) {
             return { started: false, failed: false };
           }
-          await contentProcessing.failCurrentContentProcessingStage({
-            deps,
-            requestId: itemRequestId,
-            error,
-          });
-          await workflow.refreshSaveContentBulkImportParent({
-            deps,
-            parentRequestId: call.parentRequestId,
-          });
+          // The next start takes up only imports with an unfinished item, so a
+          // stop must not come between the last item and its import.
+          yield* attempt(() =>
+            contentProcessing.failCurrentContentProcessingStage({
+              deps,
+              requestId: itemRequestId,
+              error,
+            }),
+          ).pipe(
+            Effect.andThen(
+              attempt(() =>
+                workflow.refreshSaveContentBulkImportParent({
+                  deps,
+                  parentRequestId: call.parentRequestId,
+                }),
+              ),
+            ),
+            Effect.uninterruptible,
+          );
           return { started: true, failed: true };
         }),
       )

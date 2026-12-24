@@ -4,7 +4,11 @@ import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
 import { DATABASE_RETRY } from "../../core/utils/attempt";
 import { getErrorMessage } from "../../core/utils/error-message";
-import { onStop, stopWithin } from "../../core/utils/stop-within";
+import {
+  JOB_STOP_LIMIT,
+  onStop,
+  stopWithin,
+} from "../../core/utils/stop-within";
 import type { NamedEntityIndexingJobUpdate } from "../storage/types";
 import type {
   NamedEntityBatchLimits,
@@ -37,9 +41,6 @@ import { loadStagedMentions } from "../utils/staged-mentions";
 
 const RETRY_BASE_DELAY_MS = 1_000;
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1_000;
-// The watchdog of the launcher kills the worker 10 seconds after it asked it
-// to stop.
-const STOP_LIMIT = "8 seconds";
 
 type NamedEntityIndexingLogicProps = BackendLogicProps<
   "namedEntitiesIndexing",
@@ -87,7 +88,7 @@ export class NamedEntityIndexingLogic extends Logic<
     jobId: string,
   ): Effect.Effect<JobOutcome | "already_ended", unknown> {
     return stopWithin(this.runJob(jobId), {
-      limit: STOP_LIMIT,
+      limit: JOB_STOP_LIMIT,
       onLimit: () =>
         this.deps.services.logger.warn(
           "Named entity indexing stopped before a write ended",
