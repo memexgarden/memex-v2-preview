@@ -51,3 +51,44 @@ export async function setupViewsPage(options?: { savedTitle?: string }) {
   };
   return { ...app, logic, titles, cachedTitles, confirm, signInSecondAccount };
 }
+
+/**
+ * A views page whose saved view has one public link. The cloud function that
+ * removes a link answers when the test calls `finish` or `fail`.
+ */
+export async function setupLinkedViewPage() {
+  const page = await setupViewsPage({ savedTitle: "Linked" });
+  const { logic, globalLogic, sql, cloud, firstUser } = page;
+  await sql.query(
+    "insert into public.shared_resources (owner_user_id, resource_type, view_id, access_mode, public_token, public_token_hash) values ($1, 'view', $2, 'public_link', $3, $3)",
+    [firstUser.id, logic.state.views[0]!.id, crypto.randomUUID()],
+  );
+  await logic.loadViews({ force: true });
+  const reached = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  cloud.setMockResponse(
+    "delete-shared-view-link",
+    async (input: { sharedResourceId: string }) => {
+      reached.resolve();
+      await answer.promise;
+      await sql.query("delete from public.shared_resources where id = $1", [
+        input.sharedResourceId,
+      ]);
+      return { success: true };
+    },
+  );
+  const cachedLinks = () =>
+    globalLogic.plugins.views.state.views.flatMap((view) =>
+      logic.getSharingLinks(view),
+    );
+  return {
+    ...page,
+    link: logic.getSharingLinks(logic.state.views[0]!)[0]!,
+    cachedLinks,
+    removal: {
+      reached: reached.promise,
+      finish: answer.resolve,
+      fail: answer.reject,
+    },
+  };
+}
