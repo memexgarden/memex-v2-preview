@@ -96,6 +96,7 @@ async function setup() {
     logic,
     createLogic,
     upgradeDatabase: clippings.upgradeDatabase,
+    fillLocalStorage: clippings.fillLocalStorage,
     openedUrls,
     capturedErrors: app.capturedErrors,
     searches,
@@ -310,4 +311,68 @@ it("reports a failed save and search one time", async () => {
     },
   ]);
   expect(openedUrls).toEqual([]);
+}, 60000);
+
+const reportOf = (context: string) => ({
+  type: "captureError",
+  options: { context },
+});
+
+it("keeps the import on the page when its save fails, and reports it one time", async () => {
+  const { logic, upgradeDatabase, savedImport, bookKeys, capturedErrors } =
+    await setup();
+  logic.onEnrichChange(false);
+  await upgradeDatabase();
+
+  await logic.processText(CLIPPINGS_TEXT);
+
+  expect(logic.state).toMatchObject({
+    status: "success",
+    parseState: "success",
+    persistImportState: "error",
+    persistImportError: expect.stringContaining("version"),
+    saveTimestampState: "success",
+  });
+  expect(bookKeys()).toEqual([THINKING_KEY, ATOMIC_KEY]);
+  expect(await savedImport()).toBeUndefined();
+  expect(capturedErrors).toMatchObject([
+    reportOf("kindle-clippings:write-import-state"),
+  ]);
+}, 60000);
+
+it("saves the import of a closed page when the save of the parse time fails", async () => {
+  const { logic, searches, answerSearch, savedImport, ...page } = await setup();
+  const processing = logic.processText(CLIPPINGS_TEXT);
+  await searches.next(0);
+  await page.fillLocalStorage();
+
+  await logic.cleanup();
+  await answerSearch(0);
+  await processing;
+
+  expect(await savedImport()).toMatchObject({ sourceText: CLIPPINGS_TEXT });
+  expect(page.capturedErrors).toMatchObject([
+    reportOf("kindle-clippings:save-timestamp"),
+  ]);
+}, 60000);
+
+it("reports a failed save of a closed page one time", async () => {
+  const { logic, searches, answerSearch, savedImport, ...page } = await setup();
+  logic.onEnrichChange(false);
+  await logic.processText(CLIPPINGS_TEXT);
+  const before = await savedImport();
+  logic.onEnrichChange(true);
+  await searches.next(0);
+  await page.upgradeDatabase();
+
+  await logic.cleanup();
+  await answerSearch(0);
+  await vi.waitFor(() => expect(page.capturedErrors).toHaveLength(1));
+  // A second try would add its report after this read of the browser.
+  expect(await savedImport()).toEqual(before);
+  await settled();
+
+  expect(page.capturedErrors).toMatchObject([
+    reportOf("kindle-clippings:write-import-state"),
+  ]);
 }, 60000);

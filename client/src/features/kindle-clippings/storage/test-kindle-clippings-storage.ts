@@ -68,6 +68,18 @@ function upgradeDatabase(): Promise<void> {
   });
 }
 
+function fillLocalStorage(): void {
+  for (let size = 1024 * 1024; size >= 1; size = Math.floor(size / 2)) {
+    try {
+      for (let index = 0; ; index += 1) {
+        localStorage.setItem(`${size}-${index}`, "x".repeat(size));
+      }
+    } catch {
+      // The storage has no room for this size.
+    }
+  }
+}
+
 /** The real clippings Storage on the IndexedDB of a new browser context. */
 export async function openKindleClippingsStorage() {
   const page = await browser.newPage();
@@ -140,6 +152,8 @@ export async function openKindleClippingsStorage() {
     rows: () => page.evaluate(readRows),
     /** The browser then refuses the older database version of the Storage. */
     upgradeDatabase: () => page.evaluate(upgradeDatabase),
+    /** The browser then refuses each new value in its local storage. */
+    fillLocalStorage: () => page.evaluate(fillLocalStorage),
     close: () => page.close(),
   };
 }
