@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { readDashboardBenchmarkPreference } from "@/features/core/storage/dashboard-benchmark-preference-storage";
 
 type DashboardBenchmarkPhase = {
@@ -144,4 +145,14 @@ export async function timeDashboardLoad<T>(
   }
 
   return benchmark.time(name, fn);
+}
+
+export function timeDashboardLoadEffect(name: string) {
+  return <A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    Effect.suspend(() => {
+      const benchmark = getDashboardLoadBenchmark();
+      if (benchmark == null) return work;
+      benchmark.begin(name);
+      return work.pipe(Effect.ensuring(Effect.sync(() => benchmark.end(name))));
+    });
 }
