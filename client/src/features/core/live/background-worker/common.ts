@@ -9,12 +9,15 @@ import type { ComposerServiceInterface } from "@/features/chatgpt-composer/types
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { OnboardingBackgroundRemoteInterface } from "@/features/onboarding/logic/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
+import type { WakeEvents } from "@/features/web-extension-api/utils/wake-event";
 import { isOnboardingContentType } from "@app/common/features/core/utils/onboarding/onboarding-content-types";
 
 export type { RemotelyCallableInterface as BackgroundModuleRemoteInterface };
 
 export interface BackgroundModuleDeps {
   webExtAPIs: typeof chrome;
+  /** Only the extension's service worker stops and starts again. */
+  wakeEvents?: WakeEvents;
   services: BackgroundServices;
   storage: StorageModules;
   contentScriptRpcClient: RemoteClient<ContentScriptRemoteInterface>;

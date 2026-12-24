@@ -128,6 +128,11 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
 
   const realtimeTenantName = config.env.SELF_HOST_TENANT_NAME || "realtime-dev";
   const useLocalWatch = shouldWatchLocalRuntime(config);
+  // An isolated test backend answers provider calls from recordings.
+  const providerPreload =
+    config.isolatedEnv && config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD
+      ? ["--import", config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD]
+      : [];
   const services = [
     ...databaseServices({
       config,
@@ -366,7 +371,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
         MEMEX_RUNTIME_MODE: config.mode,
         ENABLED_BACKGROUND_RUNNERS:
           config.env.ENABLED_BACKGROUND_RUNNERS ||
-          "pdf-ingestion,auto-tagging-backfill,named-entity-indexing,save-content-bulk-import,media-transcription,chat-thread-indexing",
+          "pdf-ingestion,auto-tagging-backfill,named-entity-indexing,save-content-bulk-import,media-transcription",
         // The workers load <root>/server/services/local/.env for
         // unset keys; an isolated stack points them at its home,
         // which has no such file.
@@ -386,7 +391,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       args: existsSync(bundledProviderEntry)
         ? useLocalWatch
           ? ["--watch", bundledProviderEntry]
-          : [bundledProviderEntry]
+          : [...providerPreload, bundledProviderEntry]
         : [
             "--import",
             "tsx",

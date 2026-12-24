@@ -4,7 +4,7 @@ import type { ProcessTwitterMentionInput } from "../types";
 
 export type { ProcessTwitterMentionInput };
 
-export async function processTwitterMention(
+export function processTwitterMention(
   payload: ProcessTwitterMentionInput,
   deps: WrapperDeps,
 ) {

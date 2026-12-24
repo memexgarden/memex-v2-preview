@@ -124,7 +124,7 @@ export type MediaCandidateOperations = {
   ) => Promise<MediaCandidateTranscriptionResult<T>>;
 };
 
-export type MediaCandidateTranscriptionDeps = {
+type MediaCandidateTranscriptionDeps = {
   services: Pick<
     BackendServicesModules,
     "backendSentry" | "logger" | "mediaTranscription" | "xaiSpeechToText"
@@ -144,9 +144,9 @@ export type MediaCandidateBilling = {
   details?: Record<string, unknown>;
 };
 
-export type EmptyTranscriptionResult<T> = T | null | undefined;
+type EmptyTranscriptionResult<T> = T | null | undefined;
 
-export type TranscriptionCandidateSuccess<T> = {
+type TranscriptionCandidateSuccess<T> = {
   status: "success";
   usedUrl: string;
   transcription: MediaTranscriptionResponse;

@@ -1,9 +1,11 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type {
   ContentEntity,
   PdfDocumentPage,
 } from "@app/common/features/page-interactions/types";
-import type { RemotePdfSource } from "../services/types";
 import { getContentEntities } from "./content-entity-queries";
 import type {
   OperationContext,
@@ -18,62 +20,75 @@ import { RemoteMediaHttpError } from "./remote-media-http-error";
 import { SignedObjectUploadError } from "./signed-object-upload-error";
 import { requireCurrentUserId } from "./require-current-user-id";
 
-async function uploadSignedObject(
+const tryAsync = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+function uploadSignedObject(
   deps: PageInteractionsBackgroundDeps,
-  params: {
+  {
+    failureMessage,
+    ...upload
+  }: {
     signedUploadUrl: string;
     bytes: Uint8Array;
     mimeType: string;
     failureMessage: string;
   },
-): Promise<void> {
-  try {
-    await deps.signedObjectUploadStorage.upload({
-      signedUploadUrl: params.signedUploadUrl,
-      bytes: params.bytes,
-      mimeType: params.mimeType,
-    });
-  } catch (error) {
-    if (error instanceof SignedObjectUploadError) {
-      throw new Error(`${params.failureMessage}: ${error.status}`);
-    }
-    throw error;
-  }
+): Effect.Effect<void, unknown> {
+  return deps.signedObjectUploadStorage
+    .upload(upload)
+    .pipe(
+      Effect.mapError((error) =>
+        error instanceof SignedObjectUploadError
+          ? new Error(`${failureMessage}: ${error.status}`)
+          : error,
+      ),
+    );
 }
 
-export async function uploadPdfSourceForIngestion(
+/** The user adds this file, so the upload also ends after the view closes. */
+export function uploadPdfSourceForIngestion(
   ctx: OperationContext,
   params: {
     sourceFileName?: string;
     bytes: Uint8Array;
   },
 ): Promise<PdfSourceStorageReference> {
-  const upload = await ctx.deps.services.cloudFunctions.callFunction(
-    "prepare-pdf-source-upload",
-    {
-      sourceFileName: params.sourceFileName,
-    },
-  );
-  const bytes =
-    params.bytes instanceof Uint8Array
-      ? params.bytes
-      : new Uint8Array(params.bytes);
-  await uploadSignedObject(ctx.deps, {
-    signedUploadUrl: upload.signedUploadUrl,
-    bytes,
-    mimeType: "application/pdf",
-    failureMessage: "Failed to upload PDF source",
-  });
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const upload = yield* tryAsync(() =>
+        ctx.deps.services.cloudFunctions.callFunction(
+          "prepare-pdf-source-upload",
+          {
+            sourceFileName: params.sourceFileName,
+          },
+        ),
+      );
+      const bytes =
+        params.bytes instanceof Uint8Array
+          ? params.bytes
+          : new Uint8Array(params.bytes);
+      yield* uploadSignedObject(ctx.deps, {
+        signedUploadUrl: upload.signedUploadUrl,
+        bytes,
+        mimeType: "application/pdf",
+        failureMessage: "Failed to upload PDF source",
+      });
 
-  return {
-    bucket: upload.bucket,
-    temporaryUploadId: upload.temporaryUploadId,
-    storagePath: upload.storagePath,
-    ...(params.sourceFileName ? { sourceFileName: params.sourceFileName } : {}),
-  };
+      return {
+        bucket: upload.bucket,
+        temporaryUploadId: upload.temporaryUploadId,
+        storagePath: upload.storagePath,
+        ...(params.sourceFileName
+          ? { sourceFileName: params.sourceFileName }
+          : {}),
+      };
+    }),
+  );
 }
 
-export async function fetchPdfBytesByUrl(
+/** Downloads the PDF until the caller or the background stops. */
+export function fetchPdfBytesByUrl(
   ctx: OperationContext,
   params: { url: string },
 ): Promise<{
@@ -81,38 +96,46 @@ export async function fetchPdfBytesByUrl(
   sourceUrl: string;
   sourceFileName?: string;
 }> {
-  const sourceUrl = params.url.trim();
-  if (!sourceUrl) {
-    throw new Error("PDF URL is required");
-  }
+  return ctx.withRpcReadSignal((signal) =>
+    runRpcRead(
+      Effect.gen(function* () {
+        const requestedUrl = params.url.trim();
+        if (!requestedUrl) {
+          return yield* Effect.fail(new Error("PDF URL is required"));
+        }
 
-  let remotePdf: RemotePdfSource;
-  try {
-    remotePdf = await ctx.deps.remoteMediaService.fetchPdfSource(sourceUrl);
-  } catch (error) {
-    if (error instanceof RemoteMediaHttpError && error.operation === "pdf") {
-      throw new Error(
-        `Failed to fetch PDF (${error.status} ${error.statusText})`,
-      );
-    }
-    throw error;
-  }
-  const bytes = remotePdf.bytes;
-  if (bytes.byteLength === 0) {
-    throw new Error("Fetched PDF is empty");
-  }
+        const {
+          bytes,
+          contentDisposition,
+          resolvedSourceUrl: sourceUrl,
+        } = yield* ctx.deps.remoteMediaService
+          .fetchPdfSource(requestedUrl)
+          .pipe(
+            Effect.mapError((error) =>
+              error instanceof RemoteMediaHttpError && error.operation === "pdf"
+                ? new Error(
+                    `Failed to fetch PDF (${error.status} ${error.statusText})`,
+                  )
+                : error,
+            ),
+          );
+        if (bytes.byteLength === 0) {
+          return yield* Effect.fail(new Error("Fetched PDF is empty"));
+        }
 
-  const resolvedSourceUrl = remotePdf.resolvedSourceUrl;
-  const sourceFileName = inferPdfSourceFileName({
-    contentDisposition: remotePdf.contentDisposition,
-    sourceUrl: resolvedSourceUrl,
-  });
-
-  return {
-    pdfBase64: encodeBytesToBase64(bytes),
-    sourceUrl: resolvedSourceUrl,
-    ...(sourceFileName ? { sourceFileName } : {}),
-  };
+        const sourceFileName = inferPdfSourceFileName({
+          contentDisposition,
+          sourceUrl,
+        });
+        return {
+          pdfBase64: encodeBytesToBase64(bytes),
+          sourceUrl,
+          ...(sourceFileName ? { sourceFileName } : {}),
+        };
+      }),
+      signal,
+    ),
+  );
 }
 
 export async function getPdfSearchSnippets(
@@ -139,7 +162,7 @@ export async function getPdfSearchSnippets(
   return result.snippetsByContentId;
 }
 
-export async function getPdfDocumentData(
+export function getPdfDocumentData(
   ctx: OperationContext,
   params: {
     contentId: string;
@@ -147,28 +170,32 @@ export async function getPdfDocumentData(
     sharedResourceId?: string;
   },
 ): Promise<{ entity: ContentEntity | null; pages: PdfDocumentPage[] }> {
-  if (params.publicToken?.trim() || params.sharedResourceId?.trim()) {
-    const [entity] = await getContentEntities(ctx, {
-      contentIds: [params.contentId],
-      publicToken: params.publicToken,
-      sharedResourceId: params.sharedResourceId,
-    });
-    return {
-      entity: entity ?? null,
-      pages: [],
-    };
-  }
+  return ctx.withRpcReadSignal((signal) =>
+    runRpcRead(
+      Effect.gen(function* () {
+        if (params.publicToken?.trim() || params.sharedResourceId?.trim()) {
+          const [entity] = yield* tryAsync(() =>
+            getContentEntities(ctx, {
+              contentIds: [params.contentId],
+              publicToken: params.publicToken,
+              sharedResourceId: params.sharedResourceId,
+            }),
+          );
+          return { entity: entity ?? null, pages: [] };
+        }
 
-  const userId = await requireCurrentUserId(ctx.deps);
-  const { entity, pages } =
-    await ctx.deps.storage.pageInteractions.getPdfDocumentData(
-      params.contentId,
-      { user_id: userId },
-    );
-  return {
-    entity: entity ?? null,
-    pages,
-  };
+        const userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
+        const { entity, pages } = yield* tryAsync(() =>
+          ctx.deps.storage.pageInteractions.getPdfDocumentData(
+            params.contentId,
+            { user_id: userId },
+          ),
+        );
+        return { entity: entity ?? null, pages };
+      }),
+      signal,
+    ),
+  );
 }
 
 export async function getPdfViewerSourceUrl(

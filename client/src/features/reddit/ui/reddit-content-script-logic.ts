@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { RedditContentEntity } from "@app/common/features/page-interactions/types";
@@ -29,7 +30,7 @@ export class RedditContentScriptLogic extends Logic<
 
     this.deps.document.addEventListener(
       "click",
-      async (event) => {
+      (event) => {
         const target = event.target as HTMLElement;
         const button = target.closest(
           'button[data-testid*="reddit-bookmark"]',
@@ -50,19 +51,7 @@ export class RedditContentScriptLogic extends Logic<
           return;
         }
 
-        const redditPost = await this.getPostDataByPermalink(permalink);
-
-        try {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the click saves a post for the user, so the save must finish after a stop.
-          await this.deps.bgModules.pageInteractions.createPageFromData({
-            data: {
-              ...redditPost,
-              url: permalink,
-            },
-          });
-        } catch (error) {
-          console.error("Memex: Failed to save reddit post:", error);
-        }
+        void Effect.runPromise(savePostEffect(permalink, this.deps));
       },
       { capture: true, signal: this.signal },
     );
@@ -77,4 +66,36 @@ export class RedditContentScriptLogic extends Logic<
   ): Promise<RedditContentEntity> {
     return this.deps.redditHttp.getPostDataByPermalink(permalink);
   }
+}
+
+/** The click saves a post for the user, so the save and its failure report finish also after a stop. */
+function savePostEffect(
+  permalink: string,
+  { bgModules, redditHttp }: RedditContentScriptLogicDeps,
+): Effect.Effect<void> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const post = yield* Effect.tryPromise({
+        try: () => redditHttp.getPostDataByPermalink(permalink),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () =>
+          bgModules.pageInteractions.createPageFromData({
+            data: { ...post, url: permalink },
+          }),
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: { context: "cs-reddit-post-save", errorClass: "red" },
+          }),
+        ),
+      ),
+    ),
+  );
 }

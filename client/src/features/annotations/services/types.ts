@@ -73,7 +73,7 @@ export interface AnnotationHighlightingServiceInterface {
     externalId: string,
     userId: string,
     color?: number,
-  ): Promise<TextSelectorEntity | null>;
+  ): Effect.Effect<TextSelectorEntity | null, unknown>;
 }
 
 export interface AnnotationsServiceInterface extends AnnotationHighlightingServiceInterface {

@@ -1,4 +1,8 @@
-import type { SettingsOperationContext } from "./settings-operation-context";
+import { Effect } from "effect";
+import {
+  request,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import { getMemexUserAvatarUrl } from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -11,16 +15,22 @@ import {
   getProfileFromXErrorMessage,
   isMissingLinkedXProfileMetadataError,
 } from "./x-profile-errors";
-import { mapUserDocToPublicProfile } from "../ui/public-profile";
-import type { SettingsLogicDependencies } from "../ui/logic-types";
 import { showSavedMessage } from "./settings-route-operations";
-import { getCurrentProfileEditSnapshot } from "./settings-profile-edit-operations";
+import {
+  getCurrentProfileEditSnapshot,
+  requireSameAccountEffect,
+  showSavedUserEffect,
+} from "./settings-profile-edit-operations";
 
 const HOSTED_X_LINK_POPUP_POLL_INTERVAL_MS = 250;
 
-async function requestLinkedXSession(
-  ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
-): Promise<AuthSessionPayload | null> {
+interface XLinkPopup {
+  popup: Window;
+  relayOrigin: string;
+  requestId: string;
+}
+
+function openXLinkPopup(): XLinkPopup {
   const requestId = generateUUID();
   const popupUrl = buildXLinkAuthRelayUrl(getMemexUrl("/dashboard"), requestId);
   if (typeof window === "undefined") {
@@ -38,233 +48,175 @@ async function requestLinkedXSession(
   if (!popup) {
     throw new Error("Failed to open X account linking window");
   }
-  const relayOrigin = new URL(popupUrl).origin;
-  const relayTokensLoad = ctx
-    .getInputs()
-    .uiCapabilities.auth.loadRelayProviderTokens();
-  // The return of the popup reports a failed load.
-  relayTokensLoad.catch(() => {});
-  return new Promise<AuthSessionPayload>((resolve, reject) => {
-    let pollId: number | null = null;
+  return { popup, relayOrigin: new URL(popupUrl).origin, requestId };
+}
+
+/**
+ * Waits until the popup sends a session or returns to the Memex relay page.
+ * The result is null when the relay page has the session.
+ */
+function waitForXLinkPopup({
+  popup,
+  relayOrigin,
+  requestId,
+}: XLinkPopup): Effect.Effect<AuthSessionPayload | null, Error> {
+  return Effect.callback((resume) => {
     const cleanup = () => {
       window.removeEventListener("message", handleMessage);
-      if (pollId != null) {
-        window.clearInterval(pollId);
-      }
+      window.clearInterval(pollId);
+    };
+    const finish = (
+      result: Effect.Effect<AuthSessionPayload | null, Error>,
+    ) => {
+      cleanup();
+      popup.close();
+      resume(result);
     };
     const handleMessage = (event: MessageEvent) => {
       if (
-        event.origin !== relayOrigin ||
-        event.data?.type !== "MEMEX_AUTH_TOKEN" ||
-        event.data?.requestId !== requestId ||
-        !event.data.session
+        event.origin === relayOrigin &&
+        event.data?.type === "MEMEX_AUTH_TOKEN" &&
+        event.data?.requestId === requestId &&
+        event.data.session
+      ) {
+        finish(Effect.succeed(event.data.session as AuthSessionPayload));
+      }
+    };
+    const readPopupUrl = () => {
+      try {
+        return new URL(popup.location.href);
+      } catch {
+        // The provider pages have another origin until the popup returns.
+        return null;
+      }
+    };
+    window.addEventListener("message", handleMessage);
+    const pollId = window.setInterval(() => {
+      if (popup.closed) {
+        finish(Effect.fail(new Error("X account linking window was closed")));
+        return;
+      }
+      const url = readPopupUrl();
+      if (
+        url?.origin !== relayOrigin ||
+        url.searchParams.get("requestId") !== requestId
       ) {
         return;
       }
-      cleanup();
-      popup.close();
-      void ctx.deps.bgModules.auth
-        .loginWithToken(event.data.session)
-        .then(() => {
-          resolve(event.data.session as AuthSessionPayload);
-        })
-        .catch((error) => {
-          reject(error instanceof Error ? error : new Error(String(error)));
-        });
-    };
-    window.addEventListener("message", handleMessage);
-    pollId = window.setInterval(() => {
-      if (popup.closed) {
-        cleanup();
-        reject(new Error("X account linking window was closed"));
-        return;
-      }
-      try {
-        const currentUrl = new URL(popup.location.href);
-        if (
-          currentUrl.origin !== relayOrigin ||
-          currentUrl.searchParams.get("requestId") !== requestId
-        ) {
-          return;
-        }
-        const callbackError =
-          currentUrl.searchParams.get("error_description") ||
-          currentUrl.searchParams.get("error");
-        if (callbackError) {
-          cleanup();
-          popup.close();
-          reject(new Error(callbackError));
-          return;
-        }
-        cleanup();
-        popup.close();
-        void Promise.all([
-          ctx.deps.bgModules.auth.refreshIdToken(),
-          relayTokensLoad,
-        ])
-          .then(([session, relayTokens]) => {
-            const providerTokens =
-              relayTokens.consumeOAuthRelayProviderTokenFromWindow({
-                requestId,
-                windowObject: popup,
-              });
-            resolve(
-              providerTokens?.providerToken
-                ? {
-                    ...session,
-                    ...providerTokens,
-                  }
-                : session,
-            );
-          })
-          .catch((error) => {
-            reject(error instanceof Error ? error : new Error(String(error)));
-          });
-      } catch {
-        // Ignore cross-origin provider pages until the popup
-        // returns to the Memex relay URL.
-      }
+      const callbackError =
+        url.searchParams.get("error_description") ||
+        url.searchParams.get("error");
+      finish(
+        callbackError
+          ? Effect.fail(new Error(callbackError))
+          : Effect.succeed(null),
+      );
     }, HOSTED_X_LINK_POPUP_POLL_INTERVAL_MS);
+    return Effect.sync(cleanup);
   });
 }
 
-async function getCurrentXProviderToken(
-  ctx: Pick<SettingsOperationContext, "deps">,
-): Promise<string | null> {
-  const existingSession = await ctx.deps.bgModules.auth
-    .refreshIdToken()
-    .catch(() => null);
-  if (existingSession?.providerToken) {
-    return existingSession.providerToken;
-  }
-  return null;
-}
-
-async function resolveLinkedXProviderToken(
+function requestLinkedXSessionEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
-): Promise<string | null> {
-  const linkedSession = await requestLinkedXSession(ctx);
-  if (linkedSession?.providerToken) {
-    return linkedSession.providerToken;
-  }
-  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync needs this token also when the page has closed.
-  const refreshedSession = await ctx.deps.bgModules.auth.refreshIdToken();
-  if (refreshedSession.providerToken) {
-    return refreshedSession.providerToken;
-  }
-  return null;
+): Effect.Effect<AuthSessionPayload, unknown> {
+  const { auth } = ctx.deps.bgModules;
+  return Effect.gen(function* () {
+    const { link, relayTokensLoad } = yield* Effect.try({
+      try: () => {
+        const openedLink = openXLinkPopup();
+        const load = ctx
+          .getInputs()
+          .uiCapabilities.auth.loadRelayProviderTokens();
+        // The return of the popup reports a failed load.
+        load.catch(() => {});
+        return { link: openedLink, relayTokensLoad: load };
+      },
+      catch: (error) => error,
+    });
+    const linkedSession = yield* waitForXLinkPopup(link);
+    if (linkedSession) {
+      yield* request(() => auth.loginWithToken(linkedSession));
+      return linkedSession;
+    }
+    const [session, relayTokens] = yield* Effect.all(
+      [request(() => auth.refreshIdToken()), request(() => relayTokensLoad)],
+      { concurrency: "unbounded" },
+    );
+    const providerTokens = yield* Effect.try({
+      try: () =>
+        relayTokens.consumeOAuthRelayProviderTokenFromWindow({
+          requestId: link.requestId,
+          windowObject: link.popup,
+        }),
+      catch: (error) => error,
+    });
+    return providerTokens?.providerToken
+      ? { ...session, ...providerTokens }
+      : session;
+  });
 }
 
-export async function fetchProfileFromX(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "runSettingsTask"
-  >,
+function linkedXProviderTokenEffect(
+  ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
+): Effect.Effect<string | null, unknown> {
+  return Effect.gen(function* () {
+    const { providerToken } = yield* requestLinkedXSessionEffect(ctx);
+    if (providerToken) return providerToken;
+    const refreshed = yield* request(() =>
+      ctx.deps.bgModules.auth.refreshIdToken(),
+    );
+    return refreshed.providerToken || null;
+  });
+}
+
+type XProfileContext = Pick<
+  SettingsOperationContext,
+  | "deps"
+  | "runtime"
+  | "getSignal"
+  | "getState"
+  | "setState"
+  | "getInputs"
+  | "runSettingsWrite"
+>;
+
+/** Links X in a popup first when the account has no linked X profile. */
+function syncXProfileEffect(
+  ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
+  userId: string | undefined,
 ) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
+  const sync = (providerToken: string | null) =>
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        yield* requireSameAccountEffect(ctx, userId);
+        return yield* Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.userProfile.syncXProfile({ providerToken }),
+          catch: (error) => error,
+        });
+      }),
+    );
+  return request(() => ctx.deps.bgModules.auth.refreshIdToken()).pipe(
+    Effect.map((session) => session?.providerToken || null),
+    // Without a stored token, the sync itself finds out what is missing.
+    Effect.catch(() => Effect.succeed(null)),
+    Effect.flatMap((providerToken) =>
+      providerToken
+        ? sync(providerToken)
+        : sync(null).pipe(
+            Effect.catch((error) =>
+              isMissingLinkedXProfileMetadataError(error)
+                ? linkedXProviderTokenEffect(ctx).pipe(Effect.flatMap(sync))
+                : Effect.fail(error),
+            ),
+          ),
+    ),
+  );
+}
+
+export async function fetchProfileFromX(ctx: XProfileContext): Promise<void> {
   await ctx
-    .runSettingsTask("fetchXProfile", async () => {
-      try {
-        const providerToken = await getCurrentXProviderToken(ctx);
-        let result: Awaited<
-          ReturnType<
-            SettingsLogicDependencies["bgModules"]["userProfile"]["syncXProfile"]
-          >
-        >;
-        if (providerToken) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
-          result = await ctx.deps.bgModules.userProfile.syncXProfile({
-            providerToken,
-          });
-        } else {
-          try {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
-            result = await ctx.deps.bgModules.userProfile.syncXProfile({
-              providerToken: null,
-            });
-          } catch (error) {
-            if (!isMissingLinkedXProfileMetadataError(error)) {
-              throw error;
-            }
-            const linkedProviderToken = await resolveLinkedXProviderToken(ctx);
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
-            result = await ctx.deps.bgModules.userProfile.syncXProfile({
-              providerToken: linkedProviderToken,
-            });
-          }
-        }
-        const syncedDisplayName =
-          result.user?.twitterProfile?.displayName?.trim() || null;
-        ctx.setState({
-          ...(syncedDisplayName
-            ? {
-                editDisplayName: syncedDisplayName,
-              }
-            : {}),
-          editBio: result.profile.bio ?? "",
-          editTwitterHandle: result.profile.twitterHandle ?? "",
-        });
-        const userId = ctx.deps.globalLogic.state.user?.id;
-        if (result.profile.profileImageUrl && userId) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached avatar must match the X profile also when the page has closed.
-          await ctx.deps.bgModules.imageSupport.invalidateImage(
-            getMemexUserAvatarUrl(userId, ctx.deps.services.runtimeConfig),
-          );
-          ctx.setState({
-            avatarRefreshKey: ctx.getState().avatarRefreshKey + 1,
-          });
-        }
-        if (result.user) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed. A sign-out during the save can set the old user again; tracked in memex-l94s.
-          ctx.deps.globalLogic.setCurrentUser(result.user);
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
-          ctx.deps.globalLogic.cachePublicUserProfile?.(
-            mapUserDocToPublicProfile(result.user),
-          );
-        } else {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
-          await ctx.deps.globalLogic.getCurrentUser?.();
-          if (userId) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
-            ctx.deps.globalLogic.clearPublicUserProfileCache?.(userId);
-          }
-        }
-        const { profileEditSnapshot } = ctx.getState();
-        ctx.setState({
-          profileEditSnapshot: profileEditSnapshot
-            ? {
-                ...profileEditSnapshot,
-                ...(syncedDisplayName
-                  ? {
-                      displayName: syncedDisplayName,
-                    }
-                  : {}),
-                bio: result.profile.bio ?? "",
-                twitterHandle: result.profile.twitterHandle ?? "",
-              }
-            : getCurrentProfileEditSnapshot(ctx),
-        });
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    })
+    .runSettingsWrite("fetchXProfile", () => fetchProfileFromXEffect(ctx))
     .catch((error) => {
       ctx.setState({
         profileEditError: getProfileFromXErrorMessage(error),
@@ -272,69 +224,80 @@ export async function fetchProfileFromX(
     });
 }
 
-export async function unlinkProfileFromX(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "runSettingsTask"
-  >,
-) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("unlinkXProfile", async () => {
-      try {
-        const result = await ctx.deps.bgModules.userProfile.unlinkXProfile();
-        const userId = ctx.deps.globalLogic.state.user?.id;
-        const { profileEditSnapshot } = ctx.getState();
-        ctx.setState({
-          editTwitterHandle: "",
-          profileEditSnapshot: profileEditSnapshot
-            ? {
-                ...profileEditSnapshot,
-                twitterHandle: "",
-              }
-            : getCurrentProfileEditSnapshot(ctx),
-          profileEditError: null,
+function fetchProfileFromXEffect(
+  ctx: XProfileContext,
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const userId = ctx.deps.globalLogic.state.user?.id;
+      const { profile, user } = yield* syncXProfileEffect(ctx, userId);
+      if (profile.profileImageUrl && userId) {
+        yield* Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.imageSupport.invalidateImage(
+              getMemexUserAvatarUrl(userId, ctx.deps.services.runtimeConfig),
+            ),
+          catch: (error) => error,
         });
-        if (result.user) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed. A sign-out during the save can set the old user again; tracked in memex-l94s.
-          ctx.deps.globalLogic.setCurrentUser(result.user);
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
-          ctx.deps.globalLogic.cachePublicUserProfile?.(
-            mapUserDocToPublicProfile(result.user),
-          );
-        } else {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
-          await ctx.deps.globalLogic.getCurrentUser?.();
-          if (userId) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
-            ctx.deps.globalLogic.clearPublicUserProfileCache?.(userId);
-          }
-        }
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
       }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    })
+      if (!(yield* showSavedUserEffect(ctx, { userId, user }))) return;
+      const { avatarRefreshKey, profileEditSnapshot } = ctx.getState();
+      const syncedName = user?.twitterProfile?.displayName?.trim();
+      const bio = profile.bio ?? "";
+      const twitterHandle = profile.twitterHandle ?? "";
+      ctx.setState({
+        ...(syncedName ? { editDisplayName: syncedName } : {}),
+        editBio: bio,
+        editTwitterHandle: twitterHandle,
+        ...(profile.profileImageUrl && userId
+          ? { avatarRefreshKey: avatarRefreshKey + 1 }
+          : {}),
+      });
+      ctx.setState({
+        profileEditSnapshot: profileEditSnapshot
+          ? {
+              ...profileEditSnapshot,
+              ...(syncedName ? { displayName: syncedName } : {}),
+              bio,
+              twitterHandle,
+            }
+          : getCurrentProfileEditSnapshot(ctx),
+      });
+      showSavedMessage(ctx);
+    }),
+  );
+}
+
+export async function unlinkProfileFromX(ctx: XProfileContext): Promise<void> {
+  await ctx
+    .runSettingsWrite("unlinkXProfile", () => unlinkProfileFromXEffect(ctx))
     .catch((error) => {
       ctx.setState({
         profileEditError:
           error instanceof Error ? error.message : "Failed to unlink X profile",
       });
     });
+}
+
+function unlinkProfileFromXEffect(
+  ctx: XProfileContext,
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const userId = ctx.deps.globalLogic.state.user?.id;
+      const { user } = yield* Effect.tryPromise({
+        try: () => ctx.deps.bgModules.userProfile.unlinkXProfile(),
+        catch: (error) => error,
+      });
+      if (!(yield* showSavedUserEffect(ctx, { userId, user }))) return;
+      ctx.setState({ editTwitterHandle: "", profileEditError: null });
+      const { profileEditSnapshot } = ctx.getState();
+      ctx.setState({
+        profileEditSnapshot: profileEditSnapshot
+          ? { ...profileEditSnapshot, twitterHandle: "" }
+          : getCurrentProfileEditSnapshot(ctx),
+      });
+      showSavedMessage(ctx);
+    }),
+  );
 }

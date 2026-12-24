@@ -1,7 +1,6 @@
 import type { GetAutoTaggingBackfillEstimateInput } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { AutoTagRuleRow } from "../storage/auto-tagging-storage";
-import type { AutoTaggingStorageInterface } from "../storage/types";
 
 export type BackfillSelection = {
   rule: AutoTagRuleRow | null;
@@ -16,18 +15,7 @@ export type BackfillSelection = {
   alreadyTaggedCount: number;
 };
 
-export type BackfillClaim = Awaited<
-  ReturnType<AutoTaggingStorageInterface["claimBackfillRequests"]>
->[number];
-
 export type CheapConditionEvaluation = boolean | "unknown";
-
-export type BackfillDrainConfig = {
-  initialClaimBatchSize: number;
-  refillBatchSize: number;
-  concurrency: number;
-  staleAfterMinutes: number;
-};
 
 export function requireUserId(deps: FunctionHandlerDeps): string {
   const userId = deps.userId?.trim();

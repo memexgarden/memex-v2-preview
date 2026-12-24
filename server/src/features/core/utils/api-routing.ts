@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { createConsoleLogger } from "../../core/live/create-console-logger";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import {
   resolveFunctionsEndpoint,
@@ -136,7 +135,9 @@ function withServiceWake({
       if (!isConnectFailure(error) || body instanceof ReadableStream) {
         throw error;
       }
-      logger.warn("Waking functions service", { url });
+      // The query of a call can hold a token.
+      const { origin, pathname } = new URL(url);
+      logger.warn("Waking functions service", { url: origin + pathname });
       const awake = await runFetchEffect(
         waitUntilAwake(fetchImpl, pingUrl),
         input,
@@ -273,7 +274,7 @@ export function resolveApiRouting(read: (name: string) => string | undefined) {
     functionBases,
     resolveFunctionEndpoint,
     routeApiFetch,
-    clientFetch(fetchImpl: typeof fetch) {
+    clientFetch(fetchImpl: typeof fetch, logger: LoggerServiceInterface) {
       const apiFetch = routeApiFetch(fetchImpl);
       const memexOrigins = [
         publicUrl,
@@ -291,7 +292,7 @@ export function resolveApiRouting(read: (name: string) => string | undefined) {
                 withServiceWake({
                   fetchImpl: apiFetch,
                   functionsUrl: serverlessFunctionsUrl,
-                  logger: createConsoleLogger(),
+                  logger,
                 }),
                 functionBases,
                 resolveFunctionEndpoint,

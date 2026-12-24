@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { isAiProviderGatewayErrorCode } from "@app/common/features/entitlements/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
@@ -21,16 +22,27 @@ import {
   isAIProviderConnectionRequiredError,
 } from "@app/common/features/core/utils/ai-connection-errors";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import type { SearchRerankLogicDeps } from "../utils/search-rerank-helpers";
 
 export const MAX_RERANK_WINDOW = 100;
 const RERANK_TIMEOUT_MS = 10_000;
 
+type ProviderSelection = Extract<
+  SearchRerankModelSelection,
+  { source: "provider" }
+>;
+type OpenRouterSelection = Extract<
+  SearchRerankModelSelection,
+  { source: "openrouter" }
+>;
+
 export type SearchRerankDeps = SearchRerankRequest & {
   searchWorkflow: Pick<
     FunctionHandlerDeps["searchWorkflow"],
-    "rerankCandidates" | "rerankJev"
+    "rerankCandidates" | "rerankJev" | "findGoodMatchesJev"
   >;
   services: Pick<
     FunctionHandlerDeps["services"],
@@ -100,29 +112,26 @@ function selectLowCostRerankModel(
     )[0]?.model.id;
 }
 
-async function resolveProviderRerankModel(
+const resolveProviderRerankModel = Effect.fnUntraced(function* (
   deps: Pick<SearchRerankRequest, "userId"> &
     Pick<SearchRerankLogicDeps, "services">,
-): Promise<
-  Extract<SearchRerankModelSelection, { source: "provider" }> | undefined
-> {
+): Effect.fn.Return<ProviderSelection | undefined, unknown> {
   const providerRuntime = deps.services.providerRuntime;
-  if (!deps.userId || !providerRuntime?.listConnectionModelsForUser) {
+  const { userId } = deps;
+  if (!userId || !providerRuntime?.listConnectionModelsForUser) {
     return undefined;
   }
 
-  const { connection } = await providerRuntime.resolveTaskSelectionForUser({
-    userId: deps.userId,
-    taskKind: "chat",
-  });
-
-  const model = selectLowCostRerankModel(
-    connection,
-    await providerRuntime.listConnectionModelsForUser({
-      userId: deps.userId,
+  const { connection } = yield* readEffect(() =>
+    providerRuntime.resolveTaskSelectionForUser({ userId, taskKind: "chat" }),
+  );
+  const models = yield* readEffect(() =>
+    providerRuntime.listConnectionModelsForUser!({
+      userId,
       connectionId: connection.id,
     }),
   );
+  const model = selectLowCostRerankModel(connection, models);
   return model
     ? {
         source: "provider",
@@ -130,7 +139,7 @@ async function resolveProviderRerankModel(
         provider: connection.provider,
       }
     : undefined;
-}
+});
 
 export function isAiBillingError(error: unknown): boolean {
   return Boolean(
@@ -185,31 +194,56 @@ function applyRerankIdOrder(
   return orderedIds;
 }
 
+type RerankCandidatesInput = SearchRerankRequest & {
+  query: string;
+  candidates: SearchRerankCandidateSummary[];
+  rerankProfile?: SearchRerankProfile;
+  rerankModelSelection?: SearchRerankModelSelection;
+  maxRankedIds?: number;
+};
+
+type RerankCandidatesResult = {
+  status: "applied" | "invalid_response";
+  rankedIds: string[];
+  rerankModelSelection: SearchRerankModelSelection;
+};
+
 export class SearchRerankLogic extends Logic<SearchRerankLogicDeps, object> {
   constructor(deps: SearchRerankLogicDeps) {
     super({ deps, initialState: {} });
   }
 
-  async rerankCandidates(
-    params: SearchRerankRequest & {
-      query: string;
-      candidates: SearchRerankCandidateSummary[];
-      rerankProfile?: SearchRerankProfile;
-      rerankModelSelection?: SearchRerankModelSelection;
-      maxRankedIds?: number;
-    },
-  ): Promise<
-    | {
-        status: "applied";
-        rankedIds: string[];
-        rerankModelSelection: SearchRerankModelSelection;
-      }
-    | {
-        status: "invalid_response";
-        rankedIds: string[];
-        rerankModelSelection: SearchRerankModelSelection;
-      }
-  > {
+  rerankCandidates(
+    params: RerankCandidatesInput,
+  ): Promise<RerankCandidatesResult> {
+    const timeoutMs =
+      params.candidates.length > 30 ? RERANK_TIMEOUT_MS * 2 : RERANK_TIMEOUT_MS;
+    return runBoundaryEffect(
+      this.rerank(params).pipe(
+        Effect.timeoutOrElse({
+          duration: timeoutMs,
+          orElse: () =>
+            Effect.fail(
+              new Error(`Search reranking timed out after ${timeoutMs}ms`),
+            ),
+        }),
+      ),
+      { signal: params.request?.signal },
+    );
+  }
+
+  private readonly rerank = Effect.fnUntraced(function* (
+    this: SearchRerankLogic,
+    params: RerankCandidatesInput,
+  ): Effect.fn.Return<RerankCandidatesResult, unknown> {
+    const { services, aiBillingWorkflow, executeProviderRuntimeTask } =
+      this.deps;
+    const { userId } = params;
+    if (!userId) {
+      return yield* Effect.fail(
+        new Error("Search reranking requires an authenticated user"),
+      );
+    }
     const candidateIds = params.candidates.map((candidate) => candidate.id);
     const maxRankedIds =
       params.maxRankedIds == null
@@ -238,23 +272,9 @@ export class SearchRerankLogic extends Logic<SearchRerankLogicDeps, object> {
       : "";
     const rerankInstructions = `${SEARCH_RERANK_SYSTEM_PROMPTS[params.rerankProfile ?? "default"]} ${namedEntityInstructions}For remembered or paraphrased content, rank the relationship and meaning, not literal word overlap: customers and users, or writing and communicating, can express the same intent. Respect explicit quotes and exclusions. Retrieval date filters have already been applied; do not infer save dates from dates mentioned in the content. ${resultInstructions} Return only valid JSON in the format {"rankedIds":["id1","id2"]}. Copy candidate ids exactly and do not include explanations.`;
     const rerankInput = `Original query:\n${params.query}\n\nCandidates:\n${JSON.stringify(promptCandidates)}`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(
-      () => controller.abort(),
-      params.candidates.length > 30 ? RERANK_TIMEOUT_MS * 2 : RERANK_TIMEOUT_MS,
-    );
-    try {
-      if (!params.userId) {
-        throw new Error("Search reranking requires an authenticated user");
-      }
-      const userId = params.userId;
-      const executeProviderRerank = async (
-        rerankModelSelection: Extract<
-          SearchRerankModelSelection,
-          { source: "provider" }
-        >,
-      ): Promise<string> => {
-        const result = await this.deps.executeProviderRuntimeTask({
+    const executeProviderRerank = (selection: ProviderSelection) =>
+      readEffect((signal) =>
+        executeProviderRuntimeTask({
           userId,
           taskKind: "chat",
           input: rerankInput,
@@ -278,234 +298,205 @@ export class SearchRerankLogic extends Logic<SearchRerankLogicDeps, object> {
               required: ["rankedIds"],
             },
           },
-          signal: controller.signal,
+          signal,
           metadata: {
             source: "search_rerank",
             model: createProviderRuntimeModelSelectionValue(
-              rerankModelSelection.provider,
-              rerankModelSelection.model,
+              selection.provider,
+              selection.model,
             ),
             thinkingLevel: "none",
           },
-        });
-        return JSON.stringify(result.structuredResult);
-      };
+        }),
+      ).pipe(
+        Effect.map(({ structuredResult }) => ({
+          result: JSON.stringify(structuredResult),
+        })),
+      );
 
-      const executeOpenRouterRerank = async (
-        rerankModelSelection: Extract<
-          SearchRerankModelSelection,
-          { source: "openrouter" }
-        >,
-      ): Promise<string> => {
-        const result = await this.deps.services.openRouter.chat({
-          model: createOpenRouterChatModelConfig(rerankModelSelection.model, {
+    const executeOpenRouterRerank = (selection: OpenRouterSelection) =>
+      readEffect((signal) =>
+        services.openRouter.chat({
+          model: createOpenRouterChatModelConfig(selection.model, {
             fallback: false,
           }),
           messages: [
-            {
-              role: "system",
-              content: rerankInstructions,
-            },
-            {
-              role: "user",
-              content: rerankInput,
-            },
+            { role: "system", content: rerankInstructions },
+            { role: "user", content: rerankInput },
           ],
           provider: {
             allow_fallbacks: false,
             require_parameters: true,
           },
-          signal: controller.signal,
+          signal,
           reasoning: false,
           disableFallback: true,
           temperature: 0,
           maxTokens: 1_200,
           responseFormat: { type: "json_object" },
-          billingContext:
-            this.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-              request: params.request,
-              userId,
-            }),
-        });
-        return result.content;
-      };
+          billingContext: aiBillingWorkflow.getRequestUserActionBillingContext({
+            request: params.request,
+            userId,
+          }),
+        }),
+      ).pipe(
+        Effect.map((response) => ({
+          result: response.content,
+          rerankModelSelection: selection,
+        })),
+      );
 
-      const executeOpenRouterRerankWithModelFallback = async (
-        rerankModelSelection: Extract<
-          SearchRerankModelSelection,
-          { source: "openrouter" }
-        >,
-      ): Promise<{
-        result: string;
-        rerankModelSelection: Extract<
-          SearchRerankModelSelection,
-          { source: "openrouter" }
-        >;
-      }> => {
-        try {
-          return {
-            result: await executeOpenRouterRerank(rerankModelSelection),
-            rerankModelSelection,
-          };
-        } catch (error) {
-          if (rerankModelSelection.model === OPENROUTER_RERANK_FALLBACK_MODEL) {
-            throw error;
+    const executeOpenRouterRerankWithModelFallback = (
+      selection: OpenRouterSelection,
+    ) =>
+      executeOpenRouterRerank(selection).pipe(
+        Effect.catch((error) => {
+          if (selection.model === OPENROUTER_RERANK_FALLBACK_MODEL) {
+            return Effect.fail(error);
           }
-          const fallbackSelection: Extract<
-            SearchRerankModelSelection,
-            { source: "openrouter" }
-          > = {
-            source: "openrouter",
-            model: OPENROUTER_RERANK_FALLBACK_MODEL,
-          };
-          this.deps.services.backendSentry.captureException(error, {
+          services.backendSentry.captureException(error, {
             context: "search:rerank-openrouter-model-fallback",
             extras: {
-              primaryModel: rerankModelSelection.model,
-              fallbackModel: fallbackSelection.model,
-            },
-          });
-          return {
-            result: await executeOpenRouterRerank(fallbackSelection),
-            rerankModelSelection: fallbackSelection,
-          };
-        }
-      };
-
-      let rerankModelSelection = params.rerankModelSelection;
-      if (!rerankModelSelection) {
-        try {
-          rerankModelSelection = await resolveProviderRerankModel({
-            services: this.deps.services,
-            userId: params.userId,
-          });
-        } catch (error) {
-          if (isAIProviderConnectionRequiredError(error)) {
-            throw error;
-          }
-          this.deps.services.backendSentry.captureException(error, {
-            context:
-              "search:rerank-provider-model-resolution-openrouter-fallback",
-          });
-        }
-      }
-      rerankModelSelection ??= {
-        source: "openrouter",
-        model: OPENROUTER_RERANK_MODEL,
-      };
-      let result = "";
-      if (rerankModelSelection.source === "provider") {
-        try {
-          result = await executeProviderRerank(rerankModelSelection);
-        } catch (error) {
-          if (isAIProviderConnectionRequiredError(error)) {
-            throw new AIProviderConnectionRequiredError(
-              error instanceof Error ? error.message : undefined,
-              rerankModelSelection.provider,
-            );
-          }
-          this.deps.services.backendSentry.captureException(error, {
-            context: "search:rerank-provider-to-openrouter-fallback",
-            extras: {
-              provider: rerankModelSelection.provider,
-              providerModel: rerankModelSelection.model,
-              openRouterModel: OPENROUTER_RERANK_MODEL,
-            },
-          });
-          rerankModelSelection = {
-            source: "openrouter",
-            model: OPENROUTER_RERANK_MODEL,
-          };
-        }
-      }
-      if (rerankModelSelection.source === "openrouter") {
-        const openRouterResult =
-          await executeOpenRouterRerankWithModelFallback(rerankModelSelection);
-        result = openRouterResult.result;
-        rerankModelSelection = openRouterResult.rerankModelSelection;
-      }
-
-      let rankedIds = parseRerankIds(result);
-      if (rankedIds == null && rerankModelSelection.source === "provider") {
-        this.deps.services.backendSentry.captureException(
-          new Error("Search rerank provider returned an invalid response"),
-          {
-            context:
-              "search:rerank-provider-to-openrouter-invalid-response-fallback",
-            extras: {
-              provider: rerankModelSelection.provider,
-              providerModel: rerankModelSelection.model,
-              openRouterModel: OPENROUTER_RERANK_MODEL,
-            },
-          },
-        );
-        const openRouterResult = await executeOpenRouterRerankWithModelFallback(
-          {
-            source: "openrouter",
-            model: OPENROUTER_RERANK_MODEL,
-          },
-        );
-        rerankModelSelection = openRouterResult.rerankModelSelection;
-        rankedIds = parseRerankIds(openRouterResult.result);
-      }
-      if (
-        rankedIds == null &&
-        rerankModelSelection.source === "openrouter" &&
-        rerankModelSelection.model === OPENROUTER_RERANK_MODEL
-      ) {
-        this.deps.services.backendSentry.captureException(
-          new Error("OpenRouter rerank model returned an invalid response"),
-          {
-            context: "search:rerank-openrouter-invalid-response-model-fallback",
-            extras: {
-              primaryModel: rerankModelSelection.model,
+              primaryModel: selection.model,
               fallbackModel: OPENROUTER_RERANK_FALLBACK_MODEL,
             },
-          },
-        );
+          });
+          return executeOpenRouterRerank({
+            source: "openrouter",
+            model: OPENROUTER_RERANK_FALLBACK_MODEL,
+          });
+        }),
+      );
+
+    let rerankModelSelection: SearchRerankModelSelection =
+      params.rerankModelSelection ??
+        (yield* resolveProviderRerankModel({ services, userId }).pipe(
+          Effect.catch((error) => {
+            if (isAIProviderConnectionRequiredError(error)) {
+              return Effect.fail(error);
+            }
+            services.backendSentry.captureException(error, {
+              context:
+                "search:rerank-provider-model-resolution-openrouter-fallback",
+            });
+            return Effect.succeed(undefined);
+          }),
+        )) ?? { source: "openrouter", model: OPENROUTER_RERANK_MODEL };
+    let result = "";
+    if (rerankModelSelection.source === "provider") {
+      const selection = rerankModelSelection;
+      const providerResult = yield* executeProviderRerank(selection).pipe(
+        Effect.catch((error) => {
+          if (isAIProviderConnectionRequiredError(error)) {
+            return Effect.fail(
+              new AIProviderConnectionRequiredError(
+                error instanceof Error ? error.message : undefined,
+                selection.provider,
+              ),
+            );
+          }
+          services.backendSentry.captureException(error, {
+            context: "search:rerank-provider-to-openrouter-fallback",
+            extras: {
+              provider: selection.provider,
+              providerModel: selection.model,
+              openRouterModel: OPENROUTER_RERANK_MODEL,
+            },
+          });
+          return Effect.succeed(undefined);
+        }),
+      );
+      if (providerResult) {
+        result = providerResult.result;
+      } else {
         rerankModelSelection = {
           source: "openrouter",
-          model: OPENROUTER_RERANK_FALLBACK_MODEL,
-        };
-        rankedIds = parseRerankIds(
-          await executeOpenRouterRerank(rerankModelSelection),
-        );
-      }
-      if (rankedIds == null) {
-        return {
-          status: "invalid_response",
-          rankedIds: candidateIds,
-          rerankModelSelection,
+          model: OPENROUTER_RERANK_MODEL,
         };
       }
+    }
+    if (rerankModelSelection.source === "openrouter") {
+      const openRouterResult =
+        yield* executeOpenRouterRerankWithModelFallback(rerankModelSelection);
+      result = openRouterResult.result;
+      rerankModelSelection = openRouterResult.rerankModelSelection;
+    }
 
-      const mappedRankedIds = rankedIds.flatMap((id) => {
-        const candidateId = originalCandidateIdByPromptId.get(id);
-        return candidateId == null ? [] : [candidateId];
+    let rankedIds = parseRerankIds(result);
+    if (rankedIds == null && rerankModelSelection.source === "provider") {
+      services.backendSentry.captureException(
+        new Error("Search rerank provider returned an invalid response"),
+        {
+          context:
+            "search:rerank-provider-to-openrouter-invalid-response-fallback",
+          extras: {
+            provider: rerankModelSelection.provider,
+            providerModel: rerankModelSelection.model,
+            openRouterModel: OPENROUTER_RERANK_MODEL,
+          },
+        },
+      );
+      const openRouterResult = yield* executeOpenRouterRerankWithModelFallback({
+        source: "openrouter",
+        model: OPENROUTER_RERANK_MODEL,
       });
-      if (
-        maxRankedIds != null &&
-        rankedIds.length > 0 &&
-        mappedRankedIds.length === 0
-      ) {
-        return {
-          status: "invalid_response",
-          rankedIds: candidateIds,
-          rerankModelSelection,
-        };
-      }
-
+      rerankModelSelection = openRouterResult.rerankModelSelection;
+      rankedIds = parseRerankIds(openRouterResult.result);
+    }
+    if (
+      rankedIds == null &&
+      rerankModelSelection.source === "openrouter" &&
+      rerankModelSelection.model === OPENROUTER_RERANK_MODEL
+    ) {
+      services.backendSentry.captureException(
+        new Error("OpenRouter rerank model returned an invalid response"),
+        {
+          context: "search:rerank-openrouter-invalid-response-model-fallback",
+          extras: {
+            primaryModel: rerankModelSelection.model,
+            fallbackModel: OPENROUTER_RERANK_FALLBACK_MODEL,
+          },
+        },
+      );
+      rerankModelSelection = {
+        source: "openrouter",
+        model: OPENROUTER_RERANK_FALLBACK_MODEL,
+      };
+      const fallback = yield* executeOpenRouterRerank(rerankModelSelection);
+      rankedIds = parseRerankIds(fallback.result);
+    }
+    if (rankedIds == null) {
       return {
-        status: "applied",
-        rankedIds: applyRerankIdOrder(
-          candidateIds,
-          mappedRankedIds,
-          maxRankedIds == null,
-        ).slice(0, maxRankedIds),
+        status: "invalid_response",
+        rankedIds: candidateIds,
         rerankModelSelection,
       };
-    } finally {
-      clearTimeout(timeoutId);
     }
-  }
+
+    const mappedRankedIds = rankedIds.flatMap((id) => {
+      const candidateId = originalCandidateIdByPromptId.get(id);
+      return candidateId == null ? [] : [candidateId];
+    });
+    if (
+      maxRankedIds != null &&
+      rankedIds.length > 0 &&
+      mappedRankedIds.length === 0
+    ) {
+      return {
+        status: "invalid_response",
+        rankedIds: candidateIds,
+        rerankModelSelection,
+      };
+    }
+
+    return {
+      status: "applied",
+      rankedIds: applyRerankIdOrder(
+        candidateIds,
+        mappedRankedIds,
+        maxRankedIds == null,
+      ).slice(0, maxRankedIds),
+      rerankModelSelection,
+    };
+  });
 }

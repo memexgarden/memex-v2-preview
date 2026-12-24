@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { getMemexUserBannerAssetPath } from "~/features/users/utils/user-avatar-url";
 import type { UsersStorageInterface } from "../storage/types";
@@ -13,32 +14,37 @@ export class UserBannerPlugin extends LogicPlugin<
     super({ deps, initialState: {} });
   }
 
-  async upload(params: {
+  upload(params: {
     userId: string;
     bytes: ArrayBuffer | Buffer | Uint8Array;
     mimeType: string;
     backupExisting?: boolean;
     now?: number;
-  }): Promise<{ path: string; mimeType: string }> {
-    const { storage } = this.deps;
-    const path = getMemexUserBannerAssetPath(params.userId);
-    const contentType = normalizeBannerMimeType(params.mimeType);
-    if (params.backupExisting) {
-      if (await storage.hasUserImageAsset(path)) {
+  }): Effect.Effect<{ path: string; mimeType: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { storage } = this.deps;
+      const path = getMemexUserBannerAssetPath(params.userId);
+      const contentType = yield* Effect.try({
+        try: () => normalizeBannerMimeType(params.mimeType),
+        catch: (error) => error,
+      });
+      const hasBanner =
+        params.backupExisting && (yield* storage.hasUserImageAsset(path));
+      if (hasBanner) {
         const unixTimestamp = Math.floor((params.now ?? Date.now()) / 1000);
-        await storage.moveUserImageAsset(path, `${path}_${unixTimestamp}`);
+        yield* storage.moveUserImageAsset(path, `${path}_${unixTimestamp}`);
       }
-    }
 
-    await storage.uploadUserImageAsset({
-      path,
-      bytes: params.bytes,
-      contentType,
-    });
+      yield* storage.uploadUserImageAsset({
+        path,
+        bytes: params.bytes,
+        contentType,
+      });
 
-    return {
-      path,
-      mimeType: contentType,
-    };
+      return {
+        path,
+        mimeType: contentType,
+      };
+    }).pipe(Effect.uninterruptible);
   }
 }

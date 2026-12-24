@@ -6,6 +6,7 @@ import {
   normalizeNamedEntityText,
   type NamedEntityKind,
 } from "@app/common/features/named-entities/types";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import type { BackendServicesModules } from "../../core/types";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
@@ -45,11 +46,13 @@ export async function extractNamedEntityBatch(params: {
   openRouter: Pick<BackendServicesModules["openRouter"], "chat">;
   contentType: string;
   batch: ExtractionUnit[];
+  signal?: AbortSignal;
 }): Promise<ExtractedMention[]> {
+  const timeout = AbortSignal.timeout(EXTRACTION_REQUEST_TIMEOUT_MS);
   const response = await params.openRouter.chat({
     model: createOpenRouterChatModelConfig(NAMED_ENTITY_EXTRACTION_MODEL),
     reasoning: false,
-    signal: AbortSignal.timeout(EXTRACTION_REQUEST_TIMEOUT_MS),
+    signal: params.signal ? combineSignals(params.signal, timeout) : timeout,
     responseFormat: { type: "json_object" },
     messages: [
       {

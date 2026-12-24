@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import { countSearchQueryTerms } from "@app/common/features/search/utils";
@@ -8,7 +9,9 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import { isMissingOpenRouterConfigError } from "./embedding-failure";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
+import { readEffect } from "../../core/utils/read-effect";
 import {
   type SearchRerankDeps,
   MAX_RERANK_WINDOW,
@@ -74,70 +77,79 @@ function applyRerankOrder(
   return reordered;
 }
 
-async function rerankSearchResultsWithLLMOutcome(
-  deps: SearchRerankDeps,
-  params: {
-    query: string;
-    candidates: ContentEntity[];
-    rerankProfile?: SearchRerankProfile;
-    chunkMatchContextsByResultId?: SearchChunkMatchContextsByResultId;
-    rerankModelSelection?: SearchRerankModelSelection;
-  },
-): Promise<
-  | {
-      status: "applied";
-      results: ContentEntity[];
-      rerankModelSelection: SearchRerankModelSelection;
-    }
-  | {
-      status: "invalid_response";
-      results: ContentEntity[];
-      rerankModelSelection: SearchRerankModelSelection;
-    }
-> {
-  const candidateSummaries = await Promise.all(
-    params.candidates.map((entity) =>
-      summarizeEntityForChunkAwareRerank(
-        entity,
-        params.chunkMatchContextsByResultId,
+const summarizeCandidates = (
+  candidates: ContentEntity[],
+  chunkMatchContextsByResultId?: SearchChunkMatchContextsByResultId,
+) =>
+  readEffect(() =>
+    Promise.all(
+      candidates.map((entity) =>
+        summarizeEntityForChunkAwareRerank(
+          entity,
+          chunkMatchContextsByResultId,
+        ),
       ),
     ),
   );
-  const outcome = await deps.searchWorkflow.rerankCandidates({
-    request: deps.request,
-    userId: deps.userId,
-    query: params.query,
-    candidates: candidateSummaries,
-    rerankProfile: params.rerankProfile,
-    rerankModelSelection: params.rerankModelSelection,
-    maxRankedIds: candidateSummaries.length,
-  });
+
+type LegacyRerankInput = {
+  query: string;
+  candidates: ContentEntity[];
+  rerankProfile?: SearchRerankProfile;
+  chunkMatchContextsByResultId?: SearchChunkMatchContextsByResultId;
+  rerankModelSelection?: SearchRerankModelSelection;
+};
+
+const rerankSearchResultsWithLLMOutcome = Effect.fnUntraced(function* (
+  deps: SearchRerankDeps,
+  params: LegacyRerankInput,
+): Effect.fn.Return<
+  {
+    status: "applied" | "invalid_response";
+    results: ContentEntity[];
+    rerankModelSelection: SearchRerankModelSelection;
+  },
+  unknown
+> {
+  const candidateSummaries = yield* summarizeCandidates(
+    params.candidates,
+    params.chunkMatchContextsByResultId,
+  );
+  const outcome = yield* readEffect(() =>
+    deps.searchWorkflow.rerankCandidates({
+      request: deps.request,
+      userId: deps.userId,
+      query: params.query,
+      candidates: candidateSummaries,
+      rerankProfile: params.rerankProfile,
+      rerankModelSelection: params.rerankModelSelection,
+      maxRankedIds: candidateSummaries.length,
+    }),
+  );
 
   return {
     status: outcome.status,
     results: applyRerankOrder(params.candidates, outcome.rankedIds, false),
     rerankModelSelection: outcome.rerankModelSelection,
   };
-}
+});
 
-export async function rerankSearchResultsWithLLM(
+export const rerankSearchResultsWithLLM = (
   deps: SearchRerankDeps,
-  params: {
-    query: string;
-    candidates: ContentEntity[];
-    rerankProfile?: SearchRerankProfile;
-    chunkMatchContextsByResultId?: SearchChunkMatchContextsByResultId;
-    rerankModelSelection?: SearchRerankModelSelection;
-  },
-): Promise<ContentEntity[]> {
-  return (await rerankSearchResultsWithLLMOutcome(deps, params)).results;
-}
+  params: LegacyRerankInput,
+): Promise<ContentEntity[]> =>
+  runBoundaryEffect(
+    rerankSearchResultsWithLLMOutcome(deps, params).pipe(
+      Effect.map((outcome) => outcome.results),
+    ),
+    { signal: deps.request?.signal },
+  );
 
-async function loadChunkMatchContextsForResults(params: {
+const loadChunkMatchContextsForResults = Effect.fnUntraced(function* (params: {
   deps: SearchRerankDeps;
   chunkMatches: SearchChunkMatch[];
   results: Array<{ id: string }>;
-}): Promise<SearchChunkMatchContextsByResultId> {
+}): Effect.fn.Return<SearchChunkMatchContextsByResultId, unknown> {
   const resultIds = new Set(params.results.map((result) => result.id));
   const resultChunkMatches = params.chunkMatches.filter((match) =>
     resultIds.has(match.resultId),
@@ -146,37 +158,42 @@ async function loadChunkMatchContextsForResults(params: {
     return {};
   }
 
-  try {
-    return await params.deps.storage.pageInteractions.getSearchChunkMatchContexts(
-      {
-        matches: resultChunkMatches,
-        neighborRadius: 1,
-      },
-    );
-  } catch (error) {
-    params.deps.services.logger.error("Failed to load search chunk contexts", {
-      error,
-    });
-    if (resultChunkMatches.some((match) => match.namedEntityEvidence?.length)) {
-      throw error;
-    }
-    return {};
-  }
-}
+  return yield* readEffect(() =>
+    params.deps.storage.pageInteractions.getSearchChunkMatchContexts({
+      matches: resultChunkMatches,
+      neighborRadius: 1,
+    }),
+  ).pipe(
+    Effect.catch((error) => {
+      params.deps.services.logger.error(
+        "Failed to load search chunk contexts",
+        { error },
+      );
+      return resultChunkMatches.some(
+        (match) => match.namedEntityEvidence?.length,
+      )
+        ? Effect.fail(error)
+        : Effect.succeed({});
+    }),
+  );
+});
 
 /**
  * Fetches each result's first matched title text and first matched text, in
  * match order, by chunk ID. A chunk whose text is blank or gone passes the
  * lookup to that result's next matched chunk.
  */
-export async function loadRankingEvidence(params: {
+export const loadRankingEvidence = Effect.fnUntraced(function* (params: {
   deps: Pick<FunctionHandlerDeps, "storage">;
   resultIds: string[];
   matchedChunksByResultId: Record<string, RankingMatchedChunk[]>;
-}): Promise<{
-  textByResultId: Record<string, string[]>;
-  titleByResultId: Record<string, string>;
-}> {
+}): Effect.fn.Return<
+  {
+    textByResultId: Record<string, string[]>;
+    titleByResultId: Record<string, string>;
+  },
+  unknown
+> {
   const textByResultId: Record<string, string[]> = {};
   const titleByResultId: Record<string, string> = {};
   const textByChunkId = new Map<string, string>();
@@ -205,8 +222,9 @@ export async function loadRankingEvidence(params: {
           .filter((searchChunkId) => !textByChunkId.has(searchChunkId)),
       ),
     ];
-    const rows =
-      await params.deps.storage.search.getSearchChunkTexts(unreadChunkIds);
+    const rows = yield* readEffect(() =>
+      params.deps.storage.search.getSearchChunkTexts(unreadChunkIds),
+    );
     for (const searchChunkId of unreadChunkIds)
       textByChunkId.set(searchChunkId, "");
     for (const row of rows) textByChunkId.set(row.id, row.text.trim());
@@ -223,12 +241,13 @@ export async function loadRankingEvidence(params: {
     }
   }
   return { textByResultId, titleByResultId };
-}
+});
 
-export async function rerankSearchResultPage(params: {
+type RerankPageInput = {
   deps: SearchPageRerankDeps;
   query?: string;
   shouldRerank: boolean;
+  shouldFindGoodMatches: boolean;
   rerankWindow: number;
   rerankProfile?: SearchRerankProfile;
   rerankModelSelection?: SearchPageRerankModelSelection;
@@ -240,13 +259,23 @@ export async function rerankSearchResultPage(params: {
     PreparedSearchRequest["searchParams"],
     "queryText" | "queryTextMatchMode" | "strictIntentApplied"
   >;
-}): Promise<{
+};
+
+export type RerankedSearchPage = {
   results: SearchResultEntity[];
   rerankApplied: boolean;
   qualityDegraded: boolean;
   chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId;
   rerankModelSelection?: SearchPageRerankModelSelection;
-}> {
+  /** The reranked results that are about what the query asks for. */
+  judgedGoodMatchIds?: string[];
+  /** The judge gave no answer, so no result can be named a good match. */
+  judgeFailed?: boolean;
+};
+
+export const rerankSearchResultPageEffect = Effect.fnUntraced(function* (
+  params: RerankPageInput,
+): Effect.fn.Return<RerankedSearchPage, unknown> {
   const query = params.query?.trim();
   if (!params.shouldRerank || !query || params.results.length <= 1) {
     return {
@@ -263,20 +292,25 @@ export async function rerankSearchResultPage(params: {
   );
   const rerankProvider = getEnv("SEARCH_RERANK_PROVIDER").trim() || "jev";
   if (rerankProvider !== "jev" && rerankProvider !== "legacy") {
-    throw new Error("SEARCH_RERANK_PROVIDER must be jev or legacy");
+    return yield* Effect.fail(
+      new Error("SEARCH_RERANK_PROVIDER must be jev or legacy"),
+    );
   }
   const useLightweightCandidateText =
     rerankProvider === "jev" && params.candidateTextByResultId != null;
   const chunkMatchContextsByResultId = useLightweightCandidateText
     ? {}
-    : await loadChunkMatchContextsForResults({
+    : yield* loadChunkMatchContextsForResults({
         deps: params.deps,
         chunkMatches: params.chunkMatches,
         results: candidates,
       });
   if (rerankProvider === "jev" && params.rerankProfile !== "source-discovery") {
-    if (!params.deps.userId) {
-      throw new Error("Search reranking requires an authenticated user");
+    const { userId } = params.deps;
+    if (!userId) {
+      return yield* Effect.fail(
+        new Error("Search reranking requires an authenticated user"),
+      );
     }
     const candidateSummaries = useLightweightCandidateText
       ? candidates.map((entity) =>
@@ -285,38 +319,58 @@ export async function rerankSearchResultPage(params: {
             params.candidateTextByResultId?.[entity.id],
           ),
         )
-      : await Promise.all(
-          candidates.map((entity) =>
-            summarizeEntityForChunkAwareRerank(
-              entity,
-              chunkMatchContextsByResultId,
-            ),
-          ),
-        );
-    const outcome = await params.deps.searchWorkflow
-      .rerankJev({
-        billingContext:
-          params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-            request: params.deps.request,
-            userId: params.deps.userId,
-          }),
+      : yield* summarizeCandidates(candidates, chunkMatchContextsByResultId);
+    const billingContext =
+      params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
+        request: params.deps.request,
+        userId,
+      });
+    const judgeCandidates = readEffect((signal) =>
+      params.deps.searchWorkflow.findGoodMatchesJev({
+        billingContext,
+        query,
+        candidates: candidateSummaries,
+        signal,
+      }),
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          params.deps.services.backendSentry.captureException(error, {
+            context: "search:judge-matches-failed",
+            extras: { candidateCount: candidates.length },
+          });
+          return undefined;
+        }),
+      ),
+    );
+    const rerankCandidates = readEffect((signal) =>
+      params.deps.searchWorkflow.rerankJev({
+        billingContext,
         query,
         candidates: candidateSummaries,
         model:
           params.rerankModelSelection?.source === "typesafe"
             ? params.rerankModelSelection.model
             : undefined,
-        signal: params.deps.request.signal,
-      })
-      .catch((error: unknown) => {
-        if (!params.deps.request.signal.aborted) {
+        signal,
+      }),
+    ).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
           params.deps.services.backendSentry.captureException(error, {
             context: "search:rerank-jev-failed",
             extras: { candidateCount: candidates.length },
           });
-        }
-        throw error;
-      });
+        }),
+      ),
+    );
+    const [outcome, judgedIds] = yield* Effect.all(
+      [
+        rerankCandidates,
+        params.shouldFindGoodMatches ? judgeCandidates : Effect.succeed([]),
+      ],
+      { concurrency: "unbounded" },
+    );
     const { rankedIds } = outcome;
     const retrievalQuery = params.retrievalQuery;
     if (
@@ -351,64 +405,78 @@ export async function rerankSearchResultPage(params: {
       qualityDegraded: false,
       chunkMatchContextsByResultId,
       rerankModelSelection: outcome.rerankModelSelection,
+      ...(judgedIds
+        ? {
+            judgedGoodMatchIds: [
+              ...new Set([...judgedIds, ...outcome.confidentIds]),
+            ],
+          }
+        : { judgeFailed: true }),
     };
   }
 
-  try {
-    const rerankOutcome = await rerankSearchResultsWithLLMOutcome(params.deps, {
-      query,
-      candidates,
-      rerankProfile: params.rerankProfile,
-      chunkMatchContextsByResultId,
-      rerankModelSelection:
-        params.rerankModelSelection &&
-        isLegacyRerankModelSelection(params.rerankModelSelection)
-          ? params.rerankModelSelection
-          : undefined,
-    });
-
-    if (rerankOutcome.status === "invalid_response") {
-      params.deps.services.backendSentry.captureException(
-        new Error("Search rerank provider returned an invalid response"),
-        { context: "search:rerank-invalid-response-fallback" },
-      );
+  return yield* rerankSearchResultsWithLLMOutcome(params.deps, {
+    query,
+    candidates,
+    rerankProfile: params.rerankProfile,
+    chunkMatchContextsByResultId,
+    rerankModelSelection:
+      params.rerankModelSelection &&
+      isLegacyRerankModelSelection(params.rerankModelSelection)
+        ? params.rerankModelSelection
+        : undefined,
+  }).pipe(
+    Effect.map((rerankOutcome): RerankedSearchPage => {
+      if (rerankOutcome.status === "invalid_response") {
+        params.deps.services.backendSentry.captureException(
+          new Error("Search rerank provider returned an invalid response"),
+          { context: "search:rerank-invalid-response-fallback" },
+        );
+        return {
+          results: params.results,
+          rerankApplied: false,
+          qualityDegraded: true,
+          chunkMatchContextsByResultId,
+          rerankModelSelection: rerankOutcome.rerankModelSelection,
+        };
+      }
       return {
+        results: [
+          ...(rerankOutcome.results as SearchResultEntity[]),
+          ...params.results.slice(candidates.length),
+        ],
+        rerankApplied: true,
+        qualityDegraded: false,
+        chunkMatchContextsByResultId,
+        rerankModelSelection: rerankOutcome.rerankModelSelection,
+      };
+    }),
+    Effect.catch((rerankError) => {
+      if (isAiBillingError(rerankError)) {
+        return Effect.fail(rerankError);
+      }
+      params.deps.services.logger.error(
+        "Search flow rerank error, falling back to default ranking",
+        { error: rerankError },
+      );
+      if (!isMissingOpenRouterConfigError(rerankError)) {
+        params.deps.services.backendSentry.captureException(rerankError, {
+          context: "search:rerank-provider-fallback",
+        });
+      }
+      return Effect.succeed<RerankedSearchPage>({
         results: params.results,
         rerankApplied: false,
         qualityDegraded: true,
         chunkMatchContextsByResultId,
-        rerankModelSelection: rerankOutcome.rerankModelSelection,
-      };
-    }
-
-    return {
-      results: [
-        ...(rerankOutcome.results as SearchResultEntity[]),
-        ...params.results.slice(candidates.length),
-      ],
-      rerankApplied: true,
-      qualityDegraded: false,
-      chunkMatchContextsByResultId,
-      rerankModelSelection: rerankOutcome.rerankModelSelection,
-    };
-  } catch (rerankError) {
-    if (isAiBillingError(rerankError)) {
-      throw rerankError;
-    }
-    params.deps.services.logger.error(
-      "Search flow rerank error, falling back to default ranking",
-      { error: rerankError },
-    );
-    if (!isMissingOpenRouterConfigError(rerankError)) {
-      params.deps.services.backendSentry.captureException(rerankError, {
-        context: "search:rerank-provider-fallback",
       });
-    }
-    return {
-      results: params.results,
-      rerankApplied: false,
-      qualityDegraded: true,
-      chunkMatchContextsByResultId,
-    };
-  }
-}
+    }),
+  );
+});
+
+export const rerankSearchResultPage = (
+  params: RerankPageInput,
+): Promise<RerankedSearchPage> =>
+  runBoundaryEffect(rerankSearchResultPageEffect(params), {
+    signal: params.deps.request?.signal,
+  });

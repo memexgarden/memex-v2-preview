@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RetainReaderNotesProfileLogic } from "../../../../touchpoints/web/auth/retain-reader-notes-profile-logic";
+import { RetainReaderNotesProfileLogic } from "./retain-reader-notes-profile-logic";
 import { ShareDisplayNameGateLogic } from "@/features/app-runtime/ui/share-display-name-gate/share-display-name-gate-logic";
 import { createSettingsLogic, savedUser } from "./test-settings-logic";
 
@@ -52,6 +52,41 @@ describe("SettingsLogic subclasses", () => {
       expect.objectContaining({ displayName: "Grace" }),
     );
     expect(onSaved).toHaveBeenCalled();
+    await logic.cleanup();
+  });
+
+  it("does not share after the user leaves the name gate during the save", async () => {
+    const { deps, bgModules } = createSettingsLogic();
+    const onSaved = vi.fn(async () => undefined);
+    const initialInputs = {
+      ...deps.initialInputs,
+      user: savedUser({ name: "", memexHandle: "gracehandle" }),
+      isOpen: true,
+      onCancel: vi.fn(),
+      onSaved,
+      displayNameRequiredError: "Name needed",
+    };
+    const logic = new ShareDisplayNameGateLogic({
+      ...deps,
+      initialInputs,
+    } as never);
+    await logic.initialize();
+    logic.setEditDisplayName("Grace");
+    const { updateUserProfile } = bgModules.userProfile;
+    const answer = Promise.withResolvers<void>();
+    const save = updateUserProfile.getMockImplementation()!;
+    updateUserProfile.mockImplementation(async (...args) => {
+      await answer.promise;
+      return save(...args);
+    });
+
+    const saving = logic.saveAndContinue();
+    await vi.waitFor(() => expect(updateUserProfile).toHaveBeenCalled());
+    logic.receiveInputs({ ...initialInputs, isOpen: false } as never);
+    answer.resolve();
+    await saving;
+
+    expect(onSaved).not.toHaveBeenCalled();
     await logic.cleanup();
   });
 });

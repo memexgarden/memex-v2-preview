@@ -72,12 +72,13 @@ function createStreamHarness(
   if (options?.onBeforeListEvents || options?.onAfterListEvents) {
     const originalListAfter = eventPublisher.listAfter.bind(eventPublisher);
     vi.spyOn(eventPublisher, "listAfter").mockImplementation(
-      async (userId, executionId, after) => {
-        await options.onBeforeListEvents?.();
-        const result = await originalListAfter(userId, executionId, after);
-        options.onAfterListEvents?.();
-        return result;
-      },
+      (userId, executionId, after) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(async () => options.onBeforeListEvents?.());
+          const result = yield* originalListAfter(userId, executionId, after);
+          options.onAfterListEvents?.();
+          return result;
+        }),
     );
   }
 
@@ -490,7 +491,7 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
       [4, "completed"],
     ]);
     expect(harness.requests).toContain(
-      "GET ai_runtime_events?select=*&execution_id=eq.execution-1&user_id=eq.user-1&sequence=gt.2&order=sequence.asc&limit=500",
+      "GET ai_runtime_events?select=*&execution_id=eq.execution-1&user_id=eq.user-1&sequence=gt.2&order=sequence.asc&limit=500 (has signal)",
     );
     await harness.eventPublisher.flush("execution-1");
 

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import type { PrefetchedXProfile } from "@app/common/features/page-interactions/handlers/types";
+import { Effect } from "effect";
 import type { PoolClient } from "pg";
 import { afterEach, beforeEach, vi } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
@@ -11,6 +12,7 @@ import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import type { createTestBackend, TestBackend } from "../../core/tests/api";
 import { createDatabase } from "../../core/tests/index";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { decryptToken, encryptToken } from "../../core/utils/token-encryption";
 import {
   createRecordedDeps,
@@ -35,8 +37,8 @@ let testId = "";
 /**
  * Connects each test of the file to the isolated backend and stops the clock at
  * the present time, because the claim functions of the database use its own
- * clock. A sweep and an import claim the rows of all readers, so one X sync
- * test runs at a time. The lock is the one of the sweep worker, which then
+ * clock. A sweep claims the rows of all readers, so one X sync test runs at a
+ * time. The lock is the one of the sweep worker, which then
  * skips its run.
  *
  * Each test file gives `createTestBackend` itself, because `run-tests.mjs`
@@ -139,7 +141,7 @@ type StoredConnection = ConnectionRow & {
   last_daily_check_on: string | null;
   last_attempt_at: string | null;
   lease_expires_at: string | null;
-  import_lease_expires_at: string | null;
+  updated_at: string;
 };
 export type ConnectionSeed = Partial<StoredConnection> & {
   /** Stored encrypted. */
@@ -228,6 +230,18 @@ export async function createXSyncReader({
     userId,
     xUserId: connection?.x_user_id ?? `x-${userId}`,
     connection: () => readConnection(userId),
+    replaceRefreshToken: async (token: string) => {
+      const { ciphertext, iv } = await encryptToken({
+        token,
+        ...TOKEN_ENCRYPTION,
+      });
+      await query(
+        `update public.x_sync_connections
+            set refresh_token_ciphertext = $2, refresh_token_iv = $3
+          where user_id = $1`,
+        [userId, ciphertext, iv],
+      );
+    },
     /** The saved items as "<X ID> <tags>", in the order of the IDs. */
     library: async () =>
       (
@@ -286,6 +300,7 @@ export async function createXSyncWorld({
   const events: RecordedCall[] = [];
   const answers: Record<string, unknown> = {
     "services.logger.warn": undefined,
+    "services.xHistoryImportRunner.trigger": () => Effect.void,
     "services.xOwnKeys.requestAppBearerToken": () =>
       Promise.resolve(OWN_BEARER_TOKEN),
     "services.xSync.getAccount": {
@@ -313,6 +328,12 @@ export async function createXSyncWorld({
     "services.xSync.deleteWebhook": undefined,
     ...givenAnswers,
   };
+  // The X service always answers with a promise.
+  for (const [path, answer] of Object.entries(answers)) {
+    if (!path.startsWith("services.xSync.")) continue;
+    answers[path] = async (...args: unknown[]) =>
+      typeof answer === "function" ? answer(...args) : answer;
+  }
   const recorded = createRecordedDeps({ events, answers });
   const { services } = recorded.deps as Pick<FunctionHandlerDeps, "services"> &
     XSyncLogicDeps;
@@ -358,7 +379,26 @@ export async function createXSyncWorld({
     ...recorded,
     ...reader,
     answers,
-    logic,
+    logic: {
+      sweep: (...args: Parameters<XSyncLogic["sweep"]>) =>
+        runBoundaryEffect(logic.sweep(...args)),
+      beforeOwnKeysChange: (userId: string) =>
+        runBoundaryEffect(logic.beforeOwnKeysChange(userId)),
+      afterOwnKeysChange: (userId: string) =>
+        runBoundaryEffect(logic.afterOwnKeysChange(userId)),
+      listUnfinishedImportUserIds: () =>
+        runBoundaryEffect(logic.listUnfinishedImportUserIds()),
+      runImport: (resumed = false) =>
+        runBoundaryEffect(
+          logic.runImport({ userId: reader.userId, resumed }, save),
+        ),
+      handleWebhookEvent: (
+        ...args: Parameters<XSyncLogic["handleWebhookEvent"]>
+      ) => logic.handleWebhookEvent(...args),
+    },
+    /** The Logic itself, for a caller that runs its Effects. */
+    syncLogic: logic,
+    databaseUrl: backend.stack.databaseUrl,
     save,
     batches,
     /** The X IDs of each saved batch, in the order of the save. */
@@ -369,7 +409,11 @@ export async function createXSyncWorld({
         ),
       ),
     manage: (input: Parameters<XSyncLogic["manage"]>[0]["input"]) =>
-      logic.manage({ input, userId: reader.userId, saveBatch: save }),
+      runBoundaryEffect(
+        logic.manage({ input, userId: reader.userId, saveBatch: save }),
+      ),
+    manageSignedOut: (input: Parameters<XSyncLogic["manage"]>[0]["input"]) =>
+      runBoundaryEffect(logic.manage({ input, userId: null, saveBatch: save })),
     /** The calls that change something at X, in order. */
     xWrites: () =>
       events

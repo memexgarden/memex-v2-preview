@@ -30,14 +30,22 @@ export interface StripeCreditPackCharge {
   userId?: string;
 }
 
+export interface StripeDisputeContext {
+  disputeId: string;
+  chargeId: string;
+  amountCents: number;
+  currency: string;
+  status: string;
+}
+
 export interface StripeServiceInterface {
   isConfigured?(): boolean;
   cancelUserSubscriptions(options: {
     userId: string;
     subscriptionId?: string | null;
-  }): Promise<void>;
-  hasCustomerWithEmail(email: string): Promise<boolean>;
-  listCustomerEmails(): Promise<Set<string>>;
+  }): Effect.Effect<void, unknown>;
+  hasCustomerWithEmail(email: string): Effect.Effect<boolean, unknown>;
+  listCustomerEmails(): Effect.Effect<Set<string>, unknown>;
   createCheckout(options: {
     userId: string;
     variantId: string | number;
@@ -53,30 +61,26 @@ export interface StripeServiceInterface {
       amountCents: number;
       stripePriceId?: string;
     };
-  }): Promise<{ checkoutUrl: string }>;
+  }): Effect.Effect<{ checkoutUrl: string }, unknown>;
   createBillingPortalSession(options: {
     subscriptionId: string;
     returnUrl: string;
-  }): Promise<{ portalUrl: string }>;
+  }): Effect.Effect<{ portalUrl: string }, unknown>;
   createModelCreditCheckout?(options: {
     userId: string;
     email?: string;
     purchaseId: string;
     creditAmountMicros: number;
-  }): Promise<{ checkoutUrl: string }>;
+  }): Effect.Effect<{ checkoutUrl: string }, unknown>;
   getModelCreditPaymentContextForCharge?(
     chargeId: string,
-  ): Promise<StripeModelCreditPaymentContext | null>;
+  ): Effect.Effect<StripeModelCreditPaymentContext | null, unknown>;
   getCreditPackCharge?(
     chargeId: string,
-  ): Promise<StripeCreditPackCharge | null>;
-  getDisputeContext?(disputeId: string): Promise<{
-    disputeId: string;
-    chargeId: string;
-    amountCents: number;
-    currency: string;
-    status: string;
-  }>;
+  ): Effect.Effect<StripeCreditPackCharge | null, unknown>;
+  getDisputeContext?(
+    disputeId: string,
+  ): Effect.Effect<StripeDisputeContext, unknown>;
   createAgenticPayment(options: {
     userId: string;
     priceId: string;
@@ -86,18 +90,29 @@ export interface StripeServiceInterface {
     metadata?: Record<string, string>;
     idempotencyKey?: string;
   }): Effect.Effect<{ paymentIntentId: string; status: string }, unknown>;
-  getCheckoutSessionPriceIds(sessionId: string): Promise<string[]>;
-  getSubscriptionPriceIds(subscriptionId: string): Promise<string[]>;
-  getSubscriptionUserId(subscriptionId: string): Promise<string | null>;
-  createCustomer?(options: { userId: string; email?: string }): Promise<string>;
-  getSavedCard?(customerId: string): Promise<StripeSavedCard | null>;
+  getCheckoutSessionPriceIds(
+    sessionId: string,
+  ): Effect.Effect<string[], unknown>;
+  getSubscriptionPriceIds(
+    subscriptionId: string,
+  ): Effect.Effect<string[], unknown>;
+  getSubscriptionUserId(
+    subscriptionId: string,
+  ): Effect.Effect<string | null, unknown>;
+  createCustomer?(options: {
+    userId: string;
+    email?: string;
+  }): Effect.Effect<string, unknown>;
+  getSavedCard?(
+    customerId: string,
+  ): Effect.Effect<StripeSavedCard | null, unknown>;
   chargeSavedCard?(options: {
     customerId: string;
     paymentMethodId: string;
     amountCents: number;
     metadata: Record<string, string>;
     idempotencyKey: string;
-  }): Promise<StripeSavedCardChargeResult>;
+  }): Effect.Effect<StripeSavedCardChargeResult, unknown>;
 }
 
 export interface RevenueCatCustomerState {

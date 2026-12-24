@@ -57,6 +57,19 @@ it("shows the tags of the new account when the account changes during a search",
   );
 });
 
+it("gives no tags of the old account when the account changes during their load", async () => {
+  const picker = await setupPicker();
+  const { tags } = picker.globalLogic.plugins;
+  const id = await picker.addTag(picker.firstUser, "old");
+  const read = picker.holdNext("user_tags");
+  const loading = tags.ensureTagEntitiesLoaded([id]);
+  await read.reached;
+  await picker.useSecondAccount();
+  read.release();
+  expect(await loading).toEqual([]);
+  expect(tags.state.tagEntities).not.toHaveProperty(id);
+});
+
 it("shows the tags when the folder load fails first", async () => {
   const picker = await setupPicker();
   const { logic, holdNext, firstUser } = picker;

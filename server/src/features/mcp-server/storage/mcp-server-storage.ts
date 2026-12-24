@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   Json,
   Database,
 } from "@app/common/features/core/database/database.types";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import type { McpActiveClient, McpActiveClientStorage } from "../types";
 import type {
   OAuthClientRow,
@@ -297,34 +299,34 @@ export class McpServerStorage
     }
   }
 
-  async listActiveClientsForUser(userId: string): Promise<McpActiveClient[]> {
-    const { data: tokens, error: tokensError } = await this.deps.db
-      .from("mcp_oauth_refresh_tokens")
-      .select("client_id")
-      .eq("user_id", userId)
-      .is("revoked_at", null)
-      .is("rotated_at", null)
-      .gte("expires_at", new Date().toISOString());
+  listActiveClientsForUser(
+    userId: string,
+  ): Effect.Effect<McpActiveClient[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const tokens = yield* readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("mcp_oauth_refresh_tokens")
+          .select("client_id")
+          .eq("user_id", userId)
+          .is("revoked_at", null)
+          .is("rotated_at", null)
+          .gte("expires_at", new Date().toISOString())
+          .abortSignal(signal),
+      );
+      const clientIds = [...new Set((tokens ?? []).map((t) => t.client_id))];
+      if (clientIds.length === 0) {
+        return [];
+      }
 
-    if (tokensError) {
-      throw tokensError;
-    }
-
-    const clientIds = [...new Set((tokens ?? []).map((t) => t.client_id))];
-    if (clientIds.length === 0) {
-      return [];
-    }
-
-    const { data: clients, error: clientsError } = await this.deps.db
-      .from("mcp_oauth_clients")
-      .select("client_name, redirect_uris, metadata")
-      .in("client_id", clientIds);
-
-    if (clientsError) {
-      throw clientsError;
-    }
-
-    return clients ?? [];
+      const clients = yield* readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("mcp_oauth_clients")
+          .select("client_name, redirect_uris, metadata")
+          .in("client_id", clientIds)
+          .abortSignal(signal),
+      );
+      return clients ?? [];
+    });
   }
 
   async getRuntimeMcpTokenByHash(

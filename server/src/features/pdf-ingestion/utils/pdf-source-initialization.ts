@@ -1,11 +1,9 @@
-import {
-  triggerIndexContentBestEffort,
-  triggerAutoTagContentBestEffort,
-} from "./pdf-content-dispatch";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   findPdfContentEntityByFingerprint,
   loadPdfContentEntityForInitialize,
   insertCanonicalPdfContentEntity,
+  patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
 import { savePdfCoverImageBestEffort } from "./pdf-cover-saving";
 import { isUniqueConstraintError } from "./pdf-ingestion-errors";
@@ -50,10 +48,8 @@ type PdfSourceInitializationDeps = Pick<
 export async function initializePdfSource(
   deps: PdfSourceInitializationDeps,
   {
-    triggerIndexContent = (input) => triggerIndexContentBestEffort(deps, input),
-    triggerAutoTagContent = (input) =>
-      triggerAutoTagContentBestEffort(deps, input),
     payload,
+    startIngestion,
     pageJobMaxAttempts = DEFAULT_PAGE_JOB_MAX_ATTEMPTS,
   }: PdfInitializeSourceOptions,
 ): Promise<PdfInitializeSourceResult> {
@@ -120,15 +116,26 @@ export async function initializePdfSource(
               ? payload.processingRequestId
               : undefined,
         });
-        const initialization = await initializePdfIngestionJob(deps, {
-          jobId,
-          pageJobMaxAttempts,
-          openJobDocument: async () => openedDocument,
-          ownsJobDocument: false,
-        });
+        if (existingEntity.lifecycle_status === "failed") {
+          await patchContentEntityMetadata(deps, {
+            contentEntityId: existingEntity.id,
+            metadataPatch: {
+              status: "indexing-started",
+              ingestion_error: null,
+            },
+          });
+        }
+        const initialization = await runBoundaryEffect(
+          initializePdfIngestionJob(deps, {
+            jobId,
+            pageJobMaxAttempts,
+            openedDocument,
+          }),
+        );
         if (!initialization.success) {
           throw new Error(initialization.message);
         }
+        startIngestion(jobId);
         const refreshedEntity = await loadPdfContentEntityForInitialize(deps, {
           contentEntityId: existingEntity.id,
         });
@@ -141,6 +148,8 @@ export async function initializePdfSource(
           sourceStoragePath,
         };
       }
+      // The job can be left over from a worker that stopped long ago.
+      if (existingActiveJob?.id) startIngestion(existingActiveJob.id);
       if (loadedSource.sourceKind === "storage") {
         await removePdfSourceObjectBestEffort(deps, {
           bucket: loadedSource.sourceStorage.bucket,
@@ -237,15 +246,17 @@ export async function initializePdfSource(
           ? payload.processingRequestId
           : undefined,
     });
-    const initialization = await initializePdfIngestionJob(deps, {
-      jobId,
-      pageJobMaxAttempts,
-      openJobDocument: async () => openedDocument,
-      ownsJobDocument: false,
-    });
+    const initialization = await runBoundaryEffect(
+      initializePdfIngestionJob(deps, {
+        jobId,
+        pageJobMaxAttempts,
+        openedDocument,
+      }),
+    );
     if (!initialization.success) {
       throw new Error(initialization.message);
     }
+    startIngestion(jobId);
 
     const entity = await loadPdfContentEntityForInitialize(deps, {
       contentEntityId,

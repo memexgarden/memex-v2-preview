@@ -1,9 +1,12 @@
 import { Effect } from "effect";
+import type { UserSettings } from "@app/common/features/users/types";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { YOUTUBE_STORAGE_KEYS } from "@/features/in-page-ui/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { getSiteButtonSite, isSameSiteUrl } from "./page-scope";
+import { readPageAccount } from "./scoped-page-write";
 import { getPageVisibleSettings } from "./state-sync";
 import {
   isPlainObject,
@@ -20,21 +23,35 @@ export function createScopedSettingsModule(deps: {
   bgModules: BackgroundModuleRemoteInterfaces;
   globalLogic: GlobalLogic;
   requireScope(): Promise<ResolvedMobileSidebarPageScope>;
+  /** The account that the page has; undefined is unknown, null is signed out. */
+  getPageUserId(): string | null | undefined;
   answer<T>(scope: ResolvedMobileSidebarPageScope, value: T): T;
 }): RegisteredModule {
-  const { bgModules, globalLogic, requireScope, answer } = deps;
+  const { bgModules, globalLogic, requireScope, getPageUserId, answer } = deps;
 
   return toModule({
-    updateSettings: async (params: unknown) => {
-      const scope = await requireScope();
-      await applyPageSettingsChanges({
-        globalLogic,
-        pageUrl: scope.pageUrl,
-        requested: requireObject(params, "settings"),
-      });
-      return answer(
-        scope,
-        getPageVisibleSettings(globalLogic.plugins.settings.state.settings),
+    updateSettings: (params: unknown) => {
+      const account = readPageAccount({ globalLogic, getPageUserId });
+      return runCacheRead(
+        Effect.gen(function* () {
+          const scope = yield* cacheRead(() => requireScope());
+          yield* applyPageSettingsChangesEffect({
+            globalLogic,
+            requirePageAccount: () => account.require(),
+            pageUrl: scope.pageUrl,
+            params,
+          });
+          return yield* Effect.try({
+            try: () =>
+              answer(
+                scope,
+                getPageVisibleSettings(
+                  globalLogic.plugins.settings.state.settings,
+                ),
+              ),
+            catch: (error) => error,
+          });
+        }),
       );
     },
     getLocalSetting: async (key: unknown) => {
@@ -125,14 +142,57 @@ export function createScopedSettingsModule(deps: {
  * highlight tooltip on or off, block list entries of the page's own site,
  * and the remembered highlight colour. Everything else is ignored.
  */
-async function applyPageSettingsChanges(params: {
+function applyPageSettingsChangesEffect({
+  globalLogic,
+  requirePageAccount,
+  pageUrl,
+  params,
+}: {
   globalLogic: GlobalLogic;
+  /** Throws after another account signed in. */
+  requirePageAccount(): void;
+  pageUrl: string;
+  params: unknown;
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const settingsPlugin = globalLogic.plugins.settings;
+    const { tooltipChanges, defaultColor } = yield* Effect.try({
+      try: () => {
+        requirePageAccount();
+        return getPageSettingsChanges({
+          current: settingsPlugin.getSettingsOf(globalLogic.state.user?.id),
+          pageUrl,
+          requested: requireObject(params, "settings"),
+        });
+      },
+      catch: (error) => error,
+    });
+    if (Object.keys(tooltipChanges).length > 0) {
+      yield* cacheRead(() =>
+        settingsPlugin.updateSettingConfig("highlightTooltip", tooltipChanges),
+      );
+    }
+    if (defaultColor === undefined) return;
+    yield* cacheRead(async () => {
+      // It can change while the tooltip change is saved.
+      requirePageAccount();
+      await settingsPlugin.updateHighlightDefaultColorLocal(defaultColor);
+    });
+  });
+}
+
+function getPageSettingsChanges({
+  current,
+  pageUrl,
+  requested,
+}: {
+  current: UserSettings | undefined;
   pageUrl: string;
   requested: Record<string, unknown>;
-}): Promise<void> {
-  const { globalLogic, pageUrl, requested } = params;
-  const settingsPlugin = globalLogic.plugins.settings;
-  const current = settingsPlugin.state.settings;
+}): {
+  tooltipChanges: { enabled?: boolean; blocklist?: string[] };
+  defaultColor?: number;
+} {
   if (!current) {
     reject("settings are not loaded");
   }
@@ -178,30 +238,19 @@ async function applyPageSettingsChanges(params: {
       tooltipChanges.blocklist = nextList;
     }
   }
-  if (Object.keys(tooltipChanges).length > 0) {
-    await settingsPlugin.updateSettingConfig(
-      "highlightTooltip",
-      tooltipChanges,
-    );
-  }
 
   const requestedColors = isPlainObject(requested.highlightColors)
     ? requested.highlightColors
     : undefined;
-  const requestedDefaultColor = isPlainObject(requestedColors?.localConfig)
+  const defaultColor = isPlainObject(requestedColors?.localConfig)
     ? requestedColors.localConfig.defaultColor
     : undefined;
-  if (
-    typeof requestedDefaultColor === "number" &&
-    requestedDefaultColor !==
-      current.highlightColors.localConfig?.defaultColor &&
+  const isNewColor =
+    typeof defaultColor === "number" &&
+    defaultColor !== current.highlightColors.localConfig?.defaultColor &&
     Object.prototype.hasOwnProperty.call(
       current.highlightColors.config.colors,
-      requestedDefaultColor,
-    )
-  ) {
-    await settingsPlugin.updateHighlightDefaultColorLocal(
-      requestedDefaultColor,
+      defaultColor,
     );
-  }
+  return isNewColor ? { tooltipChanges, defaultColor } : { tooltipChanges };
 }

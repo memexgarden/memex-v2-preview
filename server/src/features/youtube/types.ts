@@ -97,16 +97,11 @@ export interface SummarizeYoutubeTranscriptInput {
   onSummaryError?: (error: unknown) => Promise<void>;
 }
 
-type YoutubeCaptionOperations = {
-  readYoutubeCaptions: (
-    deps: YoutubeCaptionsDeps,
-    params: {
-      userId: string | null;
-      youtubeId: string;
-      language?: string;
-      currentEntity?: Partial<YoutubeVideoLikeContentEntity> | null;
-    },
-  ) => Promise<Partial<YoutubeContentEntity>>;
+type YoutubeCaptionsParams = {
+  userId: string | null;
+  youtubeId: string;
+  language?: string;
+  currentEntity?: Partial<YoutubeVideoLikeContentEntity> | null;
 };
 
 export type YoutubeCaptionsDeps = Pick<
@@ -155,7 +150,7 @@ export interface YoutubeTranscriptDataLogicInterface {
     options?: YoutubeVideoMetadataOptions,
   ): Promise<Partial<YoutubeContentEntity>>;
   getYoutubeTranscriptDataOnly(
-    params: Parameters<YoutubeCaptionOperations["readYoutubeCaptions"]>[1],
+    params: YoutubeCaptionsParams,
   ): Promise<Partial<YoutubeContentEntity>>;
   /**
    * Transcribes the audio of a video without captions, on the user's request

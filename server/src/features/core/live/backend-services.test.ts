@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BackendDatabaseClient } from "../database/database";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { createBackendServices } from "./backend-services";
 
 type SentRequest = { url: string; headers: Headers; body: unknown };
@@ -162,16 +163,20 @@ describe("transcription services", () => {
 
     expect(
       await requestsOf(() =>
-        services.mediaTranscription.transcribeMediaUrl(audio),
+        runBoundaryEffect(
+          services.mediaTranscription.transcribeMediaUrl(audio),
+        ),
       ),
     ).toEqual(["https://transcribe.test/transcribe"]);
     expect(sent[0]!.headers.get("authorization")).toBe("Bearer media-token");
     expect(
       await requestsOf(() =>
-        services.mediaTranscription.transcribeMediaBytes({
-          bytes: new Uint8Array([1]),
-          mimeType: "audio/mpeg",
-        }),
+        runBoundaryEffect(
+          services.mediaTranscription.transcribeMediaBytes({
+            bytes: new Uint8Array([1]),
+            mimeType: "audio/mpeg",
+          }),
+        ),
       ),
     ).toHaveLength(1);
   });
@@ -185,7 +190,7 @@ describe("transcription services", () => {
     respond = hang;
 
     await expect(
-      services.mediaTranscription.transcribeMediaUrl(audio),
+      runBoundaryEffect(services.mediaTranscription.transcribeMediaUrl(audio)),
     ).rejects.toThrow();
   });
 
@@ -197,7 +202,7 @@ describe("transcription services", () => {
     respond = hang;
 
     await expect(
-      services.xaiSpeechToText.transcribeMediaUrl(audio),
+      runBoundaryEffect(services.xaiSpeechToText.transcribeMediaUrl(audio)),
     ).rejects.toThrow();
     expect(sent.map((request) => request.url)).toEqual([
       "https://api.x.ai/v1/stt",
@@ -224,9 +229,20 @@ describe("background worker runners", () => {
       requestsOfRunner(() =>
         services.pdfIngestionRunner.initializePdfSource(pdfInput),
       ),
-      requestsOfRunner(() => services.autoTaggingBackfillRunner.trigger()),
-      requestsOfRunner(() => services.saveContentBulkImportRunner.trigger()),
-      requestsOfRunner(() => services.mediaTranscriptionRunner.trigger()),
+      requestsOfRunner(() =>
+        services.autoTaggingBackfillRunner.trigger({ batchId: "batch-1" }),
+      ),
+      requestsOfRunner(() =>
+        services.saveContentBulkImportRunner.trigger({
+          parentRequestId: "request-1",
+        }),
+      ),
+      requestsOfRunner(() =>
+        services.mediaTranscriptionRunner.trigger({
+          contentEntityId: "content-1",
+          requestIds: ["request-1"],
+        }),
+      ),
     ]);
   }
   /** The origin and token of the one request that a runner sends. */

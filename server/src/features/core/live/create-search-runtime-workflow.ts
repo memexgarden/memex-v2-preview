@@ -6,12 +6,13 @@ import {
   patchContentProcessingResult,
 } from "~/features/content-processing/utils/processing-requests";
 import { JevEvaluationLogic } from "~/features/typesafe/logic/jev-evaluation-logic";
-import { isFeatureEnabledForUser } from "~/features/feature-flags/logic/feature-flags-logic";
+import { FeatureFlagsLogic } from "~/features/feature-flags/logic/feature-flags-logic";
 import { resolveLandingDemoOwnerUserId } from "~/features/auth/utils/landing-demo";
 import { resolveMediaRangeTextFromYoutubeEntity } from "~/features/page-interactions/utils/media-range-selector-text";
 import { normalizeWebContentEntitiesForResponse } from "~/features/page-interactions/utils/normalize-web-content-entity";
 import { recordUserQueryEvent } from "~/features/query-tracking/utils/record-user-query-event";
 import { resolveApiRouting } from "~/features/core/utils/api-routing";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import {
   clearViewReadAccessCache,
   invalidateViewReadAccessCache,
@@ -35,7 +36,8 @@ export function createSearchRuntimeWorkflow({
     markContentProcessingStageRunning,
     markContentProcessingStageSkipped,
     patchContentProcessingResult,
-    isFeatureEnabledForUser,
+    isFeatureEnabledForUser: (deps, userId, flagId) =>
+      new FeatureFlagsLogic(deps).isFeatureEnabledForUser(userId, flagId),
     executeProviderRuntimeTask,
     recordUserQueryEvent,
     resolveApiRouting,
@@ -44,7 +46,9 @@ export function createSearchRuntimeWorkflow({
     assertViewsAccessible: (deps, viewIds) =>
       deps.viewReadAccessWorkflow.assertViewsAccessible(viewIds, deps.userId),
     executeViewSearch: (deps, input) =>
-      deps.viewsWorkflow.executeViewSearch(input, deps),
+      runBoundaryEffect(deps.viewsWorkflow.executeViewSearch(input, deps), {
+        signal: deps.request?.signal,
+      }),
     createJevEvaluator: (deps) => new JevEvaluationLogic(deps),
     createScopedPageInteractionsStorage: (deps, db, executor) =>
       createPageInteractionsStorage({

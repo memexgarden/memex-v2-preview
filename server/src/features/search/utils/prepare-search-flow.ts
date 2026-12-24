@@ -2,14 +2,12 @@ import { Effect } from "effect";
 import { resolveHybridSearchRankingConfig } from "@app/common/features/core/utils/search/search-ranking-config";
 import {
   getSearchResultPageSize,
-  isMemoryStyleSearchQuery,
   shouldEnableSearchRerank,
 } from "@app/common/features/search/utils";
 import { extractPeopleSearchTerms } from "@app/common/features/search/utils/stream-search";
 import { collectViewExpressionTagIds } from "@app/common/features/views/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getEnv } from "../../core/utils/env";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { hasJevKeyEffect } from "./has-jev-key";
 import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
 import { resolveSearchRetrievalBackend } from "./retrieval-backend";
@@ -26,8 +24,7 @@ import type {
 } from "./types";
 
 const DEFAULT_LIMIT = 30;
-const DEFAULT_RERANK_WINDOW = 15;
-const MEMORY_QUERY_RERANK_WINDOW = 30;
+const DEFAULT_RERANK_WINDOW = 30;
 
 export type SearchFlowOptions = {
   isPublicSharedSearch?: boolean;
@@ -119,7 +116,7 @@ const resolveSearchSessionBaseInput = (params: {
   };
 };
 
-function prepareSearchFlowEffect(
+export function prepareSearchFlow(
   input: SearchFlowInput,
   deps: FunctionHandlerDeps,
   options: SearchFlowOptions = {},
@@ -138,12 +135,9 @@ function prepareSearchFlowEffect(
       input.limit ?? getSearchResultPageSize(input.query) ?? DEFAULT_LIMIT,
     );
     const searchMode = input.searchMode ?? "hybrid";
-    const defaultRerankWindow = isMemoryStyleSearchQuery(input.query)
-      ? MEMORY_QUERY_RERANK_WINDOW
-      : DEFAULT_RERANK_WINDOW;
     const rerankWindow = Math.min(
       MAX_RERANK_WINDOW,
-      Math.max(1, input.rerankWindow ?? defaultRerankWindow),
+      Math.max(1, input.rerankWindow ?? DEFAULT_RERANK_WINDOW),
     );
     const shouldRerank =
       (yield* hasJevKeyEffect(deps)) &&
@@ -309,16 +303,6 @@ function prepareSearchFlowEffect(
   });
 }
 
-export function prepareSearchFlow(
-  input: SearchFlowInput,
-  deps: FunctionHandlerDeps,
-  options: SearchFlowOptions = {},
-  helpers: PrepareSearchFlowHelpers,
-) {
-  return runBoundaryEffect(
-    prepareSearchFlowEffect(input, deps, options, helpers),
-    { signal: deps.request?.signal },
-  );
-}
-
-export type SearchFlowContext = Awaited<ReturnType<typeof prepareSearchFlow>>;
+export type SearchFlowContext = Effect.Success<
+  ReturnType<typeof prepareSearchFlow>
+>;

@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type CreatePostParams = {
   text: string;
   inReplyToTweetId?: string;
@@ -9,7 +11,7 @@ export interface TwitterBotServiceInterface {
     rawBody: string,
     signatureHeader: string | null,
   ): boolean;
-  createPost(params: CreatePostParams): Promise<{ id: string }>;
+  createPost(params: CreatePostParams): Effect.Effect<{ id: string }, unknown>;
 }
 
 export interface TwitterBotBackgroundTaskServiceInterface {

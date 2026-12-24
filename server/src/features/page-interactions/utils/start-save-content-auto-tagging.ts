@@ -1,4 +1,5 @@
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   ContentEntity,
   FunctionHandlerDeps,
@@ -30,8 +31,9 @@ export async function startSaveContentAutoTagging(params: {
     authUserId,
     deps,
   } = params;
-  const persistedAutoTaggingRow =
-    await deps.storage.autoTagging.getContentEntityRow(contentEntityId);
+  const persistedAutoTaggingRow = await runBoundaryEffect(
+    deps.storage.autoTagging.getContentEntityRow(contentEntityId),
+  );
   const persistedAutoTaggingEntity = persistedAutoTaggingRow
     ? ({
         ...persistedAutoTaggingRow.metadata,

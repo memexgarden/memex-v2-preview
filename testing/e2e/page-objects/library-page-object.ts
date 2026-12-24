@@ -47,19 +47,21 @@ export class LibraryPageObject {
   /** What Ask shows before an AI connection exists. */
   get askConnectorGate(): Locator {
     return this.#screen.getByRole("heading", {
-      name: "Set up an MCP connector to use Ask",
+      name: "Connect your AI to use Ask",
       exact: true,
     });
   }
 
   get agentSetup(): Locator {
     return this.#screen.getByRole("dialog", {
-      name: "Set up an MCP connector to use Ask",
+      name: "Connect your AI to use Ask",
       exact: true,
     });
   }
 
-  agentSetupButton(name: "ChatGPT" | "Claude" | "Grok" | "Close"): Locator {
+  agentSetupButton(
+    name: "ChatGPT" | "Claude" | "Grok" | "OpenRouter" | "Close",
+  ): Locator {
     return this.agentSetup.getByRole("button", { name, exact: true });
   }
 
@@ -71,6 +73,10 @@ export class LibraryPageObject {
   /** The result card of a saved item, named by its title. */
   card(title: string): Locator {
     return this.#screen.getByRole("article", { name: title, exact: true });
+  }
+
+  resultsSectionTitle(name: "Good matches" | "Loosely related"): Locator {
+    return this.#screen.getByRole("heading", { name, exact: true });
   }
 
   cardActionsButton(title: string): Locator {
@@ -157,6 +163,12 @@ export class LibraryPageObject {
 
   get endOfResults(): Locator {
     return this.#screen.getByText("End of results", { exact: true });
+  }
+
+  get searchError(): Locator {
+    return this.#screen.getByText("Search stream closed before completion", {
+      exact: true,
+    });
   }
 
   get clearFiltersButton(): Locator {
@@ -317,6 +329,12 @@ export class LibraryPageObject {
     await this.selectionActionsMenu
       .getByRole("menuitem", { name: action, exact: true })
       .click();
+  }
+
+  notification(text: string | RegExp): Locator {
+    return this.#screen
+      .getByRole("region", { name: "Notifications" })
+      .getByText(text, { exact: true });
   }
 
   /** The confirmation that a delete asks for, such as "Delete items". */

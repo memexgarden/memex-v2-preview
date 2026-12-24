@@ -1,4 +1,5 @@
-import { notifyHostedOAuthOpener } from "@/features/auth/ui/hosted-oauth-popup";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { relaySessionToOpenerEffect } from "@/features/auth/ui/hosted-oauth-popup";
 import {
   buildXLinkAuthRelayUrl,
   X_LINK_START_QUERY_PARAM,
@@ -6,15 +7,17 @@ import {
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
-import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
 import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/features/core/utils/open-in-viewer";
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { websiteSessionBackground } from "./website-session";
+import { takeTwitterClaimNoticeEffect } from "@/features/auth/utils/take-twitter-claim-notice";
+import { openPricingLinkEffect } from "@/features/entitlements/utils/open-pricing-link";
+import { runReportedTask } from "./run-reported-task";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
-import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/utils/config";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import {
@@ -26,7 +29,7 @@ import {
   getAuthRelayKey,
   readPendingDashboardAuthRedirect,
   postMobileAuthStateSync,
-  postMobileAuthSessionSync,
+  syncMobileAuthSessionEffect,
 } from "./web-app-mobile-auth-sync";
 
 type GlobalState = OptionsContextType["globalState"];
@@ -80,10 +83,13 @@ export class WebAppInnerLogic extends Logic<
   private hasOpenedPricing = false;
   private hasStartedXLink = false;
   private isReady = false;
-  private lastMobileAuthSessionSyncUserId: string | null = null;
+  private readonly authRelay = new LatestRequest(() => this.signal);
+  private readonly mobileSessionRequest = new LatestRequest(() => this.signal);
+  private mobileSessionSync: { userId: string } | null = null;
   private twitterBotViewerRunId = 0;
   private twitterBotViewerInFlightTid: string | null = null;
   private twitterBotViewerSettledTid: string | null = null;
+  private readonly recoveryRequest = new LatestRequest(() => this.signal);
   private missingUserRecovery:
     | (Pick<WebAppInnerLogicInputs, "auth" | "globalLogic"> & {
         signal: AbortSignal;
@@ -214,35 +220,17 @@ export class WebAppInnerLogic extends Logic<
     if (this.signal.aborted || this.hasOpenedPricing || !user) return;
 
     this.hasOpenedPricing = true;
-    await this.executeTask("openPricing", async () => {
-      try {
-        if (isLandingDemoPricingHandoffSearch(search)) {
-          const result = await bgModules.onboarding.completeCurrentOnboarding();
-          if (this.signal.aborted) return;
-          if (!result) {
-            throw new Error("Onboarding completion could not be resolved");
-          }
-          globalLogic.applyPricingOnboardingCompletion(result);
-        }
-        if (
-          this.currentInputs.pathname !== pathname ||
-          this.currentInputs.search !== search
-        )
-          return;
-        await globalLogic.requestUpgradeFlow({ source: "pricing-link" });
-        if (this.signal.aborted) return;
-      } catch (error) {
-        bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "open pricing from URL",
-            errorClass: "red",
-          },
-        });
-        throw error;
-      }
-    });
+    await this.executeTask("openPricing", () =>
+      openPricingLinkEffect({
+        search,
+        globalLogic,
+        bgModules,
+        getSignal: () => this.signal,
+        isCurrentPage: () =>
+          this.currentInputs.pathname === pathname &&
+          this.currentInputs.search === search,
+      }),
+    );
   }
 
   private navigateToMobileDashboardTarget(event: Event): void {
@@ -321,8 +309,6 @@ export class WebAppInnerLogic extends Logic<
     const runId = this.twitterBotViewerRunId;
     this.twitterBotViewerInFlightTid = twitterBotDashboardTid;
     this.twitterBotViewerSettledTid = null;
-    const isCurrent = () =>
-      runId === this.twitterBotViewerRunId && !this.signal.aborted;
     const settle = () => {
       this.twitterBotViewerInFlightTid = null;
       this.twitterBotViewerSettledTid = twitterBotDashboardTid;
@@ -343,7 +329,7 @@ export class WebAppInnerLogic extends Logic<
         tid: twitterBotDashboardTid,
       })
       .then((viewerState) => {
-        if (!isCurrent()) {
+        if (runId !== this.twitterBotViewerRunId || this.signal.aborted) {
           return;
         }
         settle();
@@ -353,7 +339,7 @@ export class WebAppInnerLogic extends Logic<
         });
       })
       .catch((error: unknown) => {
-        if (!isCurrent()) {
+        if (runId !== this.twitterBotViewerRunId || this.signal.aborted) {
           return;
         }
         settle();
@@ -373,8 +359,15 @@ export class WebAppInnerLogic extends Logic<
 
   /** Signs out a session whose user profile never appears, so boot cannot hang. */
   private recoverMissingDashboardUser(): void {
-    const { auth, globalLogic, hasAuthSession, loadState, pathname, user } =
-      this.currentInputs;
+    const {
+      auth,
+      bgModules,
+      globalLogic,
+      hasAuthSession,
+      loadState,
+      pathname,
+      user,
+    } = this.currentInputs;
     if (
       (!isDashboardRootTarget(pathname) && !isAuthLikePath(pathname)) ||
       loadState !== "success" ||
@@ -383,6 +376,7 @@ export class WebAppInnerLogic extends Logic<
       typeof auth.getCurrentUser !== "function"
     ) {
       this.missingUserRecovery = null;
+      this.recoveryRequest.cancel();
       return;
     }
     const signal = this.signal;
@@ -395,26 +389,21 @@ export class WebAppInnerLogic extends Logic<
     }
     const recovery = { auth, globalLogic, signal };
     this.missingUserRecovery = recovery;
-    const isCurrent = () =>
-      this.missingUserRecovery === recovery && !signal.aborted;
-    void (async () => {
-      try {
-        await recoverMissingUserProfile({ auth, globalLogic, isCurrent });
-      } catch (error) {
-        console.error(
-          "Failed to resolve missing dashboard user during boot",
-          error,
-        );
-      } finally {
-        if (this.missingUserRecovery === recovery) {
-          this.missingUserRecovery = null;
-        }
+    void runReportedTask({
+      deps: this.deps,
+      errorHandling: bgModules.errorHandling,
+      name: "recoverMissingUser",
+      signal: this.recoveryRequest.start(),
+      work: recoverMissingUserProfile({ auth, globalLogic }),
+    }).then(() => {
+      if (this.missingUserRecovery === recovery) {
+        this.missingUserRecovery = null;
       }
-    })();
+    });
   }
 
   private syncMobileAuthState(): void {
-    const { auth, hasAuthSession, user } = this.currentInputs;
+    const { auth, bgModules, hasAuthSession, user } = this.currentInputs;
     if (
       typeof window === "undefined" ||
       hasAuthSession == null ||
@@ -433,29 +422,33 @@ export class WebAppInnerLogic extends Logic<
           : undefined,
     });
     if (!hasAuthSession || !user) {
-      this.lastMobileAuthSessionSyncUserId = null;
+      this.mobileSessionSync = null;
+      this.mobileSessionRequest.cancel();
       return;
     }
-    if (this.lastMobileAuthSessionSyncUserId === user.id) {
+    if (this.mobileSessionSync?.userId === user.id) {
       return;
     }
-    this.lastMobileAuthSessionSyncUserId = user.id;
-    void auth
-      .refreshIdToken()
-      .then((session) => {
-        postMobileAuthSessionSync({
-          windowObject: window,
-          session,
-        });
-      })
-      .catch((error) => {
-        this.lastMobileAuthSessionSyncUserId = null;
-        console.error("Failed to sync mobile auth session", error);
-      });
+    const sync = { userId: user.id };
+    this.mobileSessionSync = sync;
+    void runReportedTask({
+      deps: this.deps,
+      errorHandling: bgModules.errorHandling,
+      name: "syncMobileAuthSession",
+      signal: this.mobileSessionRequest.start(),
+      work: syncMobileAuthSessionEffect({ auth, windowObject: window }),
+    }).then((completed) => {
+      if (!completed && this.mobileSessionSync === sync) {
+        this.mobileSessionSync = null;
+      }
+    });
   }
 
   private handleSignedInUser(): void {
-    const { auth, user, search, pathname, hasAuthSession } = this.currentInputs;
+    const { auth, bgModules, user, search, pathname, hasAuthSession } =
+      this.currentInputs;
+    // Only the present account and request can send a session to the opener.
+    this.authRelay.cancel();
     if (!user) {
       return;
     }
@@ -477,20 +470,16 @@ export class WebAppInnerLogic extends Logic<
     if (!authSyncConfig.shouldHandleAuthRelay) {
       return;
     }
-    const requestId = authSyncConfig.requestId!;
-    const handleAuthRelay = async () => {
-      const session = await auth.refreshIdToken();
-      notifyHostedOAuthOpener(window, {
-        type: "MEMEX_AUTH_TOKEN",
-        requestId,
-        session: applyOAuthRelayProviderToken(session, requestId),
-      });
-      setTimeout(() => {
-        window.close();
-      }, 1000);
-    };
-    void handleAuthRelay().catch((error) => {
-      console.error("Auth relay failed", error);
+    void runReportedTask({
+      deps: this.deps,
+      errorHandling: bgModules.errorHandling,
+      name: "relayAuthSession",
+      signal: this.authRelay.start(),
+      work: relaySessionToOpenerEffect({
+        auth,
+        browserWindow: window,
+        requestId: authSyncConfig.requestId!,
+      }),
     });
   }
 
@@ -550,32 +539,29 @@ export class WebAppInnerLogic extends Logic<
     ) {
       return;
     }
-    void auth
-      .consumeTwitterClaimDashboardNotice()
-      .then((mismatchNotice) => {
-        if (
-          runId !== this.twitterClaimNoticeRunId ||
-          this.signal.aborted ||
-          mismatchNotice == null
-        ) {
-          return;
-        }
-        globalLogic.setTwitterClaimDashboardNotice(mismatchNotice);
-      })
-      .catch((error) => {
-        bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "web-app:twitter-claim-dashboard-notice",
-            errorClass: "yellow",
+    const { signal } = this;
+    const isCurrent = () =>
+      runId === this.twitterClaimNoticeRunId && !signal.aborted;
+    // The next account or page starts its own read during this one, which
+    // executeTask refuses.
+    void runTask({
+      name: "takeTwitterClaimNotice",
+      signal,
+      deps: this.deps,
+      task: () =>
+        takeTwitterClaimNoticeEffect({
+          auth,
+          errorHandling: bgModules.errorHandling,
+          onNotice: (notice) => {
+            if (!isCurrent() || notice == null) return;
+            globalLogic.setTwitterClaimDashboardNotice(notice);
           },
-        });
-        if (runId !== this.twitterClaimNoticeRunId || this.signal.aborted) {
-          return;
-        }
-        this.setState({ twitterClaimNoticeError: true });
-      });
+        }),
+    }).then((outcome) => {
+      if (!isCurrent()) return;
+      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
+      this.setState({ twitterClaimNoticeError: true });
+    });
   }
 
   /** Clears the stored redirect when the boot state starts asking for it. */

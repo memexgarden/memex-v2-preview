@@ -14,9 +14,7 @@ export class AnnotationHighlightingTestService implements AnnotationsServiceInte
     };
   styleHighlights: AnnotationsServiceInterface["styleHighlights"] = () => {};
   createHighlightSelector: AnnotationsServiceInterface["createHighlightSelector"] =
-    async () => {
-      return null;
-    };
+    () => Effect.succeed(null);
   removeHighlights: AnnotationsServiceInterface["removeHighlights"] = () => {};
   setHighlightFocus: AnnotationsServiceInterface["setHighlightFocus"] =
     () => {};

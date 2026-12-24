@@ -292,12 +292,11 @@ testing/e2e/extension.config.ts <file>`.
   ([build cache, UI evidence](ui-evidence.md)).
 - `extension/chrome-provider.ts` launches Playwright's Chrome for Testing
   (new headless runs MV3 extensions) with the build loaded, a namespace
-  profile and a DevTools port, waits for the service worker and hands the
-  CDP endpoint to the runner. Extension ID `jafcdndekgfbdajgmkiogbjackacckdp`.
-- Profiles: `fresh-install/` wipes the profile before each attempt (a newly
-  installed, signed-out extension); `signed-in/` keeps one profile for the
-  run, signed in once through the extension's own sign-in screen. One worker
-  per namespace.
+  profile and a DevTools port, waits for the service worker and gives
+  the runner the CDP endpoint. Extension ID `jafcdndekgfbdajgmkiogbjackacckdp`.
+- Profiles: `fresh-install/` wipes the profile before each attempt (newly
+  installed, signed out); `signed-in/` keeps one profile for the run, signed
+  in once through its sign-in screen. One worker per namespace.
 - Fixtures (`extension/fixtures.ts`): `signedInExtension`, `extensionUser`,
   `extensionDb.query()` (read-only transaction on the namespace database),
   and `extension` helpers: `openWebsite()` (waits until the in-page UI is
@@ -305,10 +304,10 @@ testing/e2e/extension.config.ts <file>`.
   role, label and text queries on it search its open shadow root),
   `openPage()` / `openOptions()` for `chrome-extension://` pages,
   `serviceWorker()`.
-- The headless browser has no toolbar: use the in-page UI, the keyboard
-  shortcuts (Alt+N notes, Alt+S save, Alt+T tag, Alt+F search, Alt+K ask AI)
-  or `openOptions()`. Never reload the extension. Use a different real page
-  per scenario, because `signed-in/` shares one account.
+- Use `clickToolbarButton()`, the in-page UI, the keyboard shortcuts (Alt+N
+  notes, Alt+S save, Alt+T tag, Alt+F search, Alt+K ask AI) or
+  `openOptions()`. Reload only with `unloadFromOpenTabs()`, as the last step.
+  Use a different real page per scenario: `signed-in/` shares one account.
 - Output: `testing/e2e/.artifacts/extension-<ns>-<fresh|shared>/`; Chrome
   logs in `.cache/e2e/<ns>/chrome-<mode>.log`.
 

@@ -1,177 +1,215 @@
+import { Effect } from "effect";
 import type {
   AuthSessionPayload,
   AuthUser,
   CompletedOAuthSessionPayload,
 } from "@app/common/features/auth/services/types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
+import type { UserDoc } from "@app/common/features/users/types";
 import { isRecentlyCreatedAuthUser } from "./auth-user-checks";
-import { commitCurrentUser } from "./commit-current-user";
+import { commitCurrentUserEffect } from "./commit-current-user";
 import {
   hydrateCurrentUser,
   type HydrationContext,
 } from "./hydrate-current-user";
 import type { AuthOperationContext } from "./operation-context";
-import { readUserDoc, waitForUserDoc } from "./read-user-doc";
+import { readUserDocEffect, waitForUserDocEffect } from "./read-user-doc";
+import {
+  watchSignIn,
+  type SignInAccountCheck,
+} from "./require-sign-in-account";
 
 type ProviderSignInContext = HydrationContext &
   Pick<AuthOperationContext, "cloudFunctions">;
 
-export async function loginWithToken(
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
+/**
+ * Takes a session that another page or the native app got. Fails when the
+ * session of another account or a sign-out comes before the last step.
+ */
+export function loginWithToken(
   context: Pick<
     AuthOperationContext,
-    "auth" | "cloudFunctions" | "logger" | "userInitialization"
+    "auth" | "authSession" | "cloudFunctions" | "logger" | "userInitialization"
   >,
   session: AuthSessionPayload,
   options?: { skipUserInitialization?: boolean },
-) {
-  const { auth, logger, userInitialization } = context;
-  try {
-    const authUser = await auth.loginWithCustomToken(session);
-    const refreshedSession = await auth.refreshIdToken().catch(() => null);
-    const isNewUser = isRecentlyCreatedAuthUser(authUser);
+): Effect.Effect<{ isNewUser: boolean; session: AuthSessionPayload }, unknown> {
+  const { auth, authSession, logger, userInitialization } = context;
+  return Effect.gen(function* () {
+    const requireAccountOf = watchSignIn(authSession);
+    const authUser = yield* call(() => auth.loginWithCustomToken(session));
+    const requireSameAccount = requireAccountOf(authUser.uid);
+    const refreshedSession = yield* call(() =>
+      auth.refreshIdToken().catch(() => null),
+    );
+    yield* requireSameAccount;
     if (!options?.skipUserInitialization) {
-      await userInitialization.initializeOnce({
-        userId: authUser.uid,
-        accessToken: refreshedSession?.accessToken,
-      });
+      yield* call(() =>
+        userInitialization.initializeOnce({
+          userId: authUser.uid,
+          accessToken: refreshedSession?.accessToken,
+        }),
+      );
+      yield* requireSameAccount;
     }
-    await syncLinkedXProfile(
+    yield* syncLinkedXProfile(
       context,
       refreshedSession?.providerToken ?? session.providerToken,
       refreshedSession?.accessToken ?? session.accessToken,
     );
+    yield* requireSameAccount;
     return {
-      isNewUser,
+      isNewUser: isRecentlyCreatedAuthUser(authUser),
       session: refreshedSession ?? session,
     };
-  } catch (e) {
-    logger.error("Failed to log in with token", {
-      error: e,
-    });
-    throw e;
-  }
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => logger.error("Failed to log in with token", { error })),
+    ),
+  );
 }
 
-export async function completeOAuthFromCallbackUrl(
+export function completeOAuthFromCallbackUrl(
   context: ProviderSignInContext,
   callbackUrl: string,
-) {
-  const { auth } = context;
-  const completedSession = await auth.completeOAuthFromCallbackUrl(callbackUrl);
-  const providerAuthUser = await auth.getCurrentUser();
-  const { isNewUser } = await finishProviderSignIn(
-    context,
-    completedSession,
-    providerAuthUser,
-  );
-  return { isNewUser };
+): Effect.Effect<{ isNewUser: boolean }, unknown> {
+  const { auth, authSession } = context;
+  return Effect.gen(function* () {
+    const requireAccountOf = watchSignIn(authSession);
+    const { user: authUser, ...session } = yield* call(() =>
+      auth.completeOAuthFromCallbackUrl(callbackUrl),
+    );
+    const { isNewUser } = yield* finishProviderSignIn(context, {
+      session,
+      authUser,
+      requireSameAccount: requireAccountOf(authUser.uid),
+    });
+    return { isNewUser };
+  });
 }
 
-/** Initializes and loads the profile of a session that a provider confirmed. */
-export async function finishProviderSignIn(
+/**
+ * Initializes and loads the profile of a session that a provider confirmed.
+ * Fails when another account takes the session before the last step.
+ */
+export function finishProviderSignIn(
   context: ProviderSignInContext,
-  completedSession: CompletedOAuthSessionPayload,
-  providerAuthUser: AuthUser | null,
-) {
+  {
+    session,
+    authUser,
+    requireSameAccount,
+  }: {
+    session: CompletedOAuthSessionPayload;
+    authUser: AuthUser;
+    requireSameAccount: SignInAccountCheck;
+  },
+): Effect.Effect<{ isNewUser: boolean; user: UserDoc }, unknown> {
   const { userInitialization } = context;
-  if (completedSession.providerId === "twitter") {
-    const authUser = providerAuthUser;
-    if (authUser?.uid) {
-      await userInitialization.initializeOnce({
-        userId: authUser.uid,
-        accessToken: completedSession.accessToken,
-        providerId: completedSession.providerId,
-        providerToken: completedSession.providerToken,
-      });
-      await syncLinkedXProfile(
-        context,
-        completedSession.providerToken,
-        completedSession.accessToken,
+  const { providerId, providerToken, accessToken } = session;
+  return Effect.gen(function* () {
+    yield* requireSameAccount;
+    if (
+      providerId === "twitter" ||
+      providerId === "google" ||
+      providerId === "chatgpt" ||
+      providerId === "claude" ||
+      providerId === "grok"
+    ) {
+      yield* call(() =>
+        userInitialization.initializeOnce({
+          userId: authUser.uid,
+          accessToken,
+          providerId,
+          providerToken,
+        }),
+      );
+      yield* requireSameAccount;
+    }
+    if (providerId === "twitter") {
+      yield* syncLinkedXProfile(context, providerToken, accessToken);
+      yield* requireSameAccount;
+      yield* claimTwitterBotAccount(context, {});
+      yield* requireSameAccount;
+    }
+    const user = yield* call(() => hydrateCurrentUser(context, authUser));
+    yield* requireSameAccount;
+    if (!user) {
+      return yield* Effect.fail(
+        new Error(
+          "Authenticated session created, but user profile could not be loaded",
+        ),
       );
     }
-    await claimTwitterBotAccount(context, {});
-  }
-  if (
-    (completedSession.providerId === "google" ||
-      completedSession.providerId === "chatgpt" ||
-      completedSession.providerId === "claude" ||
-      completedSession.providerId === "grok") &&
-    providerAuthUser?.uid
-  ) {
-    await userInitialization.initializeOnce({
-      userId: providerAuthUser.uid,
-      accessToken: completedSession.accessToken,
-      providerId: completedSession.providerId,
-      providerToken: completedSession.providerToken,
-    });
-  }
-  const authUser = providerAuthUser;
-  const isNewUser = authUser ? isRecentlyCreatedAuthUser(authUser) : false;
-  const user = await hydrateCurrentUser(context, authUser);
-  if (authUser && !user) {
-    throw new Error(
-      "Authenticated session created, but user profile could not be loaded",
-    );
-  }
-  return {
-    isNewUser,
-    user,
-  };
+    return { isNewUser: isRecentlyCreatedAuthUser(authUser), user };
+  });
 }
 
-export async function claimTwitterBotAccount(
-  context: Pick<
-    AuthOperationContext,
-    "auth" | "cloudFunctions" | "userStorage" | "currentUser" | "events"
-  >,
-  params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
+type TwitterClaimContext = Pick<
+  AuthOperationContext,
+  | "auth"
+  | "authSession"
+  | "cloudFunctions"
+  | "userStorage"
+  | "currentUser"
+  | "events"
+>;
+type TwitterClaimInput = CloudFunctionMap["claim-twitter-bot-account"]["input"];
+
+export function claimTwitterBotAccount(
+  context: TwitterClaimContext,
+  params: TwitterClaimInput,
 ) {
-  const { auth, cloudFunctions } = context;
-  const result = await cloudFunctions.callFunction(
-    "claim-twitter-bot-account",
-    params,
-  );
-  const authUser = await auth.getCurrentUser();
-  if (!authUser) {
+  const { auth, authSession, cloudFunctions } = context;
+  return Effect.gen(function* () {
+    const authUser = yield* call(() => auth.getCurrentUser());
+    const signal = authUser && authSession.profileSignal(authUser.uid);
+    const result = yield* call(() =>
+      cloudFunctions.callFunction("claim-twitter-bot-account", params),
+    );
+    // The claim is done. Another account loads its own profile.
+    if (!authUser || !signal || signal.aborted) {
+      return result;
+    }
+    const refreshedUser =
+      (yield* readUserDocEffect(context, authUser)) ??
+      (yield* waitForUserDocEffect(context, authUser, 1));
+    if (refreshedUser) {
+      yield* commitCurrentUserEffect(context, {
+        user: refreshedUser,
+        authUserId: authUser.uid,
+        signal,
+      });
+    }
     return result;
-  }
-  const refreshedUser =
-    (await readUserDoc(context, authUser)) ??
-    (await waitForUserDoc(context, authUser, 1));
-  if (refreshedUser) {
-    await commitCurrentUser(context, {
-      user: refreshedUser,
-      authUserId: authUser.uid,
-    });
-  }
-  return result;
+  });
 }
 
-async function syncLinkedXProfile(
+/** The sign-in is good without the X profile, so a failure is only logged. */
+function syncLinkedXProfile(
   {
     cloudFunctions,
     logger,
   }: Pick<ProviderSignInContext, "cloudFunctions" | "logger">,
   providerToken: string | null | undefined,
-  accessToken?: string,
-): Promise<void> {
+  accessToken: string | undefined,
+): Effect.Effect<void> {
   const normalizedProviderToken = providerToken?.trim();
-  if (!normalizedProviderToken) {
-    return;
-  }
-  try {
-    await cloudFunctions.call(
+  if (!normalizedProviderToken) return Effect.void;
+  return call(() =>
+    cloudFunctions.call(
       "sync-x-profile",
-      {
-        providerToken: normalizedProviderToken,
-      },
-      {
-        accessToken,
-      },
-    );
-  } catch (error) {
-    logger.error("Failed to sync linked X profile", {
-      error,
-    });
-  }
+      { providerToken: normalizedProviderToken },
+      { accessToken },
+    ),
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        logger.error("Failed to sync linked X profile", { error }),
+      ),
+    ),
+    Effect.asVoid,
+  );
 }

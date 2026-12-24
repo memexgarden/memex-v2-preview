@@ -1,8 +1,9 @@
+import { Effect } from "effect";
+import { parseIdleSleepMinutes } from "@app/common/features/core/utils/runtime-idle-sleep";
 import { backendLogger } from "../../core/live/backend-logger";
 import { createConsoleLogger } from "../../core/live/create-console-logger";
-import { parseIdleSleepMinutes } from "@app/common/features/core/utils/runtime-idle-sleep";
+import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import {
-  IDLE_WAKER_WORKER_CHANNELS,
   nextScheduleSlotMs,
   startIdleWaker,
   type IdleWakerHandle,
@@ -14,53 +15,18 @@ import {
   type CoreIdleRestartHandle,
   type CoreIdleRestartOptions,
 } from "./idle-restart";
-import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 
-const DEFAULT_DEBOUNCE_MS = 2_000;
-const DEFAULT_WAKE_TIMEOUT_MS = 15_000;
 const DEFAULT_WORKERS_PORT = 8082;
-const DEFAULT_PROVIDER_RUNTIME_PORT = 18084;
-
 const X_SYNC_SWEEP_INTERVAL_MS = 15 * 60_000;
-
-const DAILY_MODEL_CATALOG_REFRESH_UTC = { hour: 3, minute: 0 };
-const DAILY_PROVIDER_MODEL_CATALOG_REFRESH_UTC = { hour: 3, minute: 5 };
-
-export type CoreIdleWakerDailySchedule = {
-  name: string;
-  utcHour: number;
-  utcMinute: number;
-  target: "workers" | "provider-runtime";
-};
-
-export const CORE_IDLE_WAKER_DAILY_SCHEDULES: readonly CoreIdleWakerDailySchedule[] =
-  [
-    {
-      name: "model-catalog-refresh",
-      utcHour: DAILY_MODEL_CATALOG_REFRESH_UTC.hour,
-      utcMinute: DAILY_MODEL_CATALOG_REFRESH_UTC.minute,
-      target: "workers",
-    },
-    {
-      name: "provider-runtime-model-catalog-refresh",
-      utcHour: DAILY_PROVIDER_MODEL_CATALOG_REFRESH_UTC.hour,
-      utcMinute: DAILY_PROVIDER_MODEL_CATALOG_REFRESH_UTC.minute,
-      target: "provider-runtime",
-    },
-  ];
-
-const X_SYNC_SWEEP_ONLY_IF_SQL =
-  "select exists (select 1 from public.x_sync_connections where enabled = true)";
 
 /**
  * A restart must not overlap a scheduled wake: core is down for a few seconds
- * while it restarts, and a wake that is still debounced or in flight when core
- * exits is dropped. The window covers the restart before the slot and the
- * debounce, the `onlyIfSql` check and the wake request after it.
+ * while it restarts, and a wake that is still in flight when core exits is
+ * dropped. The window covers the restart before the slot, and the check and the
+ * wake request after it.
  */
 const SCHEDULED_WAKE_GUARD_BEFORE_MS = 60_000;
 const SCHEDULED_WAKE_GUARD_AFTER_MS = 30_000;
-const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * The work an X sync sweep would do now, as `XSyncLogic.sweep` finds it:
@@ -71,9 +37,10 @@ const X_SYNC_SWEEP_DUE_SQL = `
 select exists (
     select 1
     from public.x_sync_connections connections
-    where (
-            connections.enabled = true
-            and connections.paused_at is null
+    where connections.enabled = true
+      and (
+        (
+            connections.paused_at is null
             and connections.last_active_at >= now() - interval '24 hours'
             and connections.last_memex_active_at >= now() - interval '30 days'
             and (
@@ -94,97 +61,82 @@ select exists (
             connections.paused_at is not null
             and connections.last_memex_active_at > connections.paused_at
         )
+      )
 ) as has_due_x_sync
 `.trim();
 
-/**
- * Pending work for each NOTIFY channel the waker listens on, written as the
- * candidate conditions of the claim each runner drains on start. A NOTIFY
- * sent while core is down (its restart, a crash, a stop) is lost; these find
- * the work it announced. The stale-claim intervals are the claims' defaults.
- */
-// named_entity_extraction_jobs: public.claim_named_entity_extraction_jobs
-const PENDING_NAMED_ENTITY_EXTRACTION_SQL = `
+// Work that a stopped worker left. Each runner continues it on start, within
+// the same 24 hours.
+const UNFINISHED_NAMED_ENTITIES_SQL = `
 select exists (
     select 1
-    from public.named_entity_indexing_jobs jobs
-    where (
-            jobs.status = 'pending_extraction'
-            and coalesce(jobs.next_retry_at, to_timestamp(0)) <= now()
+    from public.named_entity_indexing_jobs
+    where status in (
+            'pending_extraction', 'extracting', 'pending_resolution', 'resolving'
         )
-        or (
-            jobs.status = 'extracting'
-            and jobs.updated_at < now() - interval '20 minutes'
-        )
-) as has_pending_extraction
+      and updated_at >= now() - interval '24 hours'
+) as has_unfinished_named_entities
 `.trim();
 
-// named_entity_resolution_jobs: public.claim_named_entity_resolution_job
-const PENDING_NAMED_ENTITY_RESOLUTION_SQL = `
-select (
-    not exists (
-        select 1
-        from public.named_entity_indexing_jobs jobs
-        where jobs.status = 'resolving'
-          and jobs.updated_at >= now() - interval '20 minutes'
-    )
-    and exists (
-        select 1
-        from public.named_entity_indexing_jobs jobs
-        where jobs.status = 'pending_resolution'
-           or (
-               jobs.status = 'resolving'
-               and jobs.updated_at < now() - interval '20 minutes'
-           )
-    )
-) as has_pending_resolution
-`.trim();
-
-// pdf_ingestion_pending: public.claim_pdf_ingestion_jobs
-const PENDING_PDF_INGESTION_SQL = `
+const UNFINISHED_PDF_INGESTION_SQL = `
 select exists (
     select 1
-    from public.pdf_ingestion_jobs j
-    where j.status = 'pending'
-       or (
-           j.status = 'running'
-           and j.updated_at < now() - interval '20 minutes'
-           and not exists (
-               select 1
-               from public.pdf_ingestion_page_jobs pj
-               where pj.ingestion_job_id = j.id
-           )
-       )
-) as has_pending_pdf_ingestion
+    from public.pdf_ingestion_jobs
+    where status in ('pending', 'running')
+      and updated_at >= now() - interval '24 hours'
+) as has_unfinished_pdf_ingestion
 `.trim();
 
-// memex_chat_thread_indexing: public.claim_chat_thread_indexing_jobs
-const PENDING_CHAT_THREAD_INDEXING_SQL = `
+const UNFINISHED_WORKER_REQUESTS_SQL = `
 select exists (
     select 1
-    from public.chat_thread_indexing_queue q
-    where q.revision > q.indexed_revision
-      and q.available_at <= now()
-      and (q.claim_id is null or q.lease_expires_at <= now())
-) as has_pending_chat_thread_indexing
+    from public.content_processing_requests
+    where overall_status in ('queued', 'running')
+      and updated_at >= now() - interval '24 hours'
+      and (
+          source in ('media-transcription', 'auto-tagging-backfill')
+          or (
+              source = 'save-content-bulk-import-item'
+              and fetch_status in ('pending', 'running')
+          )
+      )
+) as has_unfinished_worker_requests
 `.trim();
 
-const UNFINISHED_CONTENT_INDEXING_REQUESTS_EXISTS_SQL = `
+// The saves that `ContentProcessingRecoveryLogic` continues in core.
+const INTERRUPTED_SAVES_EXISTS_SQL = `
 exists (
     select 1
     from public.content_processing_requests
     where overall_status = 'running'
       and updated_at >= now() - interval '24 hours'
-      and source <> 'media-transcription'
+      and source not in (
+          'media-transcription', 'auto-tagging-backfill', 'save-content-bulk-import'
+      )
       and source not like 'memex-v1-%'
-      and content_entity_id is not null
       and (
-          indexing_status = 'running'
-          or (
-              fetch_status = 'completed'
-              and enrichment_status in ('completed', 'skipped')
-              and indexing_status = 'pending'
-          )
+          source <> 'save-content-bulk-import-item'
+          or fetch_status not in ('pending', 'running')
+      )
+)
+`.trim();
+
+/**
+ * A chat has no record of an interrupted index run, so its last change decides.
+ * The idle restart comes only after a full idle period, so a chat that changed
+ * within that period belongs to a process that crashed. When the database has
+ * just started too, the whole server was down, and all chats of the last day
+ * count. Without this limit each idle restart would load the functions again.
+ */
+const interruptedChatsExistSql = (idleMinutes: number) =>
+  `
+exists (
+    select 1
+    from memex.last_chat_change_at() as chats(changed_at)
+    where chats.changed_at >= now() - interval '24 hours'
+      and (
+          chats.changed_at >= now() - interval '${idleMinutes} minutes'
+          or pg_postmaster_start_time() >= now() - interval '${idleMinutes} minutes'
       )
 )
 `.trim();
@@ -204,69 +156,50 @@ function areContentEmbeddingsDisabledInEnv(env: NodeJS.ProcessEnv): boolean {
 }
 
 /**
- * One-shot startup checks passed to `startIdleWaker`.
- *
- * When idle sleep is enabled, workers start on demand behind socket activation.
- * Checking once on core start wakes workers if a prior restart or crash left
- * interrupted content indexing or pending chunk embeddings behind, if a NOTIFY
- * the waker missed while core was down announced work that is still pending,
- * or if an X sync sweep has work that a sweep missed meanwhile would have
- * done, without waking workers on a clean idle boot.
- *
- * `ai_runtime_connection_connected` has no check: its runner acts only on the
- * notification's user id, and a worker that starts finds nothing to resume.
+ * Checked once when core starts, because a crash or a stop can leave work that
+ * no later call names. A clean start wakes nothing and loads no functions.
  */
 export function buildCoreIdleWakerStartupChecks(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
+  idleMinutes: number,
+  resumeInterruptedSaves: () => Promise<void>,
 ): IdleWakerStartupCheck[] {
-  const onlyIfSql = areContentEmbeddingsDisabledInEnv(env)
-    ? `select (${UNFINISHED_CONTENT_INDEXING_REQUESTS_EXISTS_SQL}) as has_unfinished_indexing`
-    : `select ((${UNFINISHED_CONTENT_INDEXING_REQUESTS_EXISTS_SQL}) or (${PENDING_SEARCH_CHUNK_EMBEDDINGS_EXISTS_SQL})) as has_unfinished_indexing`;
+  const interruptedWork = [
+    INTERRUPTED_SAVES_EXISTS_SQL,
+    interruptedChatsExistSql(idleMinutes),
+  ];
+  if (!areContentEmbeddingsDisabledInEnv(env)) {
+    interruptedWork.push(PENDING_SEARCH_CHUNK_EMBEDDINGS_EXISTS_SQL);
+  }
   return [
     {
-      name: "content-indexing-resume",
-      onlyIfSql,
+      name: "interrupted-saves",
+      onlyIfSql: `select (${interruptedWork.join(" or ")}) as has_interrupted_saves`,
+      resume: resumeInterruptedSaves,
     },
     {
-      name: "named-entity-extraction-pending",
-      onlyIfSql: PENDING_NAMED_ENTITY_EXTRACTION_SQL,
+      name: "named-entities-unfinished",
+      onlyIfSql: UNFINISHED_NAMED_ENTITIES_SQL,
     },
     {
-      name: "named-entity-resolution-pending",
-      onlyIfSql: PENDING_NAMED_ENTITY_RESOLUTION_SQL,
+      name: "pdf-ingestion-unfinished",
+      onlyIfSql: UNFINISHED_PDF_INGESTION_SQL,
     },
     {
-      name: "pdf-ingestion-pending",
-      onlyIfSql: PENDING_PDF_INGESTION_SQL,
+      name: "worker-requests-unfinished",
+      onlyIfSql: UNFINISHED_WORKER_REQUESTS_SQL,
     },
-    {
-      name: "chat-thread-indexing-pending",
-      onlyIfSql: PENDING_CHAT_THREAD_INDEXING_SQL,
-    },
-    {
-      name: "x-sync-sweep-due",
-      onlyIfSql: X_SYNC_SWEEP_DUE_SQL,
-    },
+    { name: "x-sync-sweep-due", onlyIfSql: X_SYNC_SWEEP_DUE_SQL },
   ];
 }
 
-/**
- * Periodic worker schedules passed to `startIdleWaker`.
- *
- * Short poll/fallback sweeps (5 s / 30 s / 60 s) are intentionally excluded
- * because workers drain all pending work immediately on start and NOTIFY
- * channels wake workers on new work. Only long-interval cron-like sweeps live
- * here (plus the daily UTC wall-clock schedules in `CORE_IDLE_WAKER_DAILY_SCHEDULES`):
- * - `x-sync-sweep`: every 15 min (`900_000` ms) on the wall-clock quarter
- *   hours, guarded by `onlyIfSql` so it only wakes workers when an enabled X
- *   sync connection exists
- */
+/** The only schedule that wakes the workers. It wakes them only for due work. */
 export function buildCoreIdleWakerSchedules(): IdleWakerSchedule[] {
   return [
     {
       name: "x-sync-sweep",
       intervalMs: X_SYNC_SWEEP_INTERVAL_MS,
-      onlyIfSql: X_SYNC_SWEEP_ONLY_IF_SQL,
+      onlyIfSql: X_SYNC_SWEEP_DUE_SQL,
     },
   ];
 }
@@ -288,46 +221,6 @@ export function resolveWorkersWakeUrl(
   return `http://127.0.0.1:${port}/ping`;
 }
 
-export function resolveProviderRuntimeWakeUrl(
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  const rawOrigin = env.PROVIDER_RUNTIME_URL?.trim();
-  if (rawOrigin) {
-    const normalized = rawOrigin.replace(/\/+$/, "");
-    return normalized.endsWith("/health") ? normalized : `${normalized}/health`;
-  }
-  const rawPort = env.MEMEX_PROVIDER_RUNTIME_PORT?.trim();
-  const parsedPort = rawPort ? Number.parseInt(rawPort, 10) : Number.NaN;
-  const port =
-    Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535
-      ? parsedPort
-      : DEFAULT_PROVIDER_RUNTIME_PORT;
-  return `http://127.0.0.1:${port}/health`;
-}
-
-export function computeDelayUntilNextUtcTimeMs(
-  utcHour: number,
-  utcMinute: number,
-  nowMs = Date.now(),
-): number {
-  const now = new Date(nowMs);
-  const next = new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-      utcHour,
-      utcMinute,
-      0,
-      0,
-    ),
-  );
-  if (next.getTime() <= nowMs) {
-    next.setUTCDate(next.getUTCDate() + 1);
-  }
-  return Math.max(1_000, next.getTime() - nowMs);
-}
-
 export function isCoreScheduledWakeNear(nowMs = Date.now()): boolean {
   const isNear = (slotMs: number) =>
     slotMs - SCHEDULED_WAKE_GUARD_BEFORE_MS <= nowMs &&
@@ -335,18 +228,6 @@ export function isCoreScheduledWakeNear(nowMs = Date.now()): boolean {
   for (const schedule of buildCoreIdleWakerSchedules()) {
     const nextSlotMs = nextScheduleSlotMs(schedule.intervalMs, nowMs);
     if (isNear(nextSlotMs) || isNear(nextSlotMs - schedule.intervalMs)) {
-      return true;
-    }
-  }
-  for (const schedule of CORE_IDLE_WAKER_DAILY_SCHEDULES) {
-    const nextSlotMs =
-      nowMs +
-      computeDelayUntilNextUtcTimeMs(
-        schedule.utcHour,
-        schedule.utcMinute,
-        nowMs,
-      );
-    if (isNear(nextSlotMs) || isNear(nextSlotMs - DAY_MS)) {
       return true;
     }
   }
@@ -367,104 +248,39 @@ export function startCoreIdleRestart(
   });
 }
 
-function startDailyUtcWakeScheduler(params: {
-  name: string;
-  url: string;
-  utcHour: number;
-  utcMinute: number;
-}): IdleWakerHandle {
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let activeAbort: AbortController | undefined;
-  let inFlight: Promise<void> | undefined;
-
-  const triggerWake = async () => {
-    if (stopped) return;
-    const controller = new AbortController();
-    activeAbort = controller;
-    const timeout = setTimeout(
-      () => controller.abort(),
-      DEFAULT_WAKE_TIMEOUT_MS,
-    );
-    timeout.unref?.();
-    try {
-      const response = await fetch(params.url, {
-        method: "GET",
-        signal: controller.signal,
-      });
-      try {
-        if (!response.ok) {
-          const snippet = await response
-            .text()
-            .then((text) => text.slice(0, 200))
-            .catch(() => "");
-          throw new Error(
-            `Daily wake GET ${params.url} (${params.name}) returned HTTP ${response.status}${snippet ? `: ${snippet}` : ""}`,
-          );
+/** Each check opens its own connection, so an idle core holds none. */
+function createDueCheck(connectionString: string) {
+  return (sql: string): Effect.Effect<boolean, unknown> =>
+    Effect.tryPromise({
+      try: async () => {
+        const { Client } = await import("pg");
+        const client = new Client({
+          connectionString,
+          application_name: "memex-idle-waker",
+          connectionTimeoutMillis: 10_000,
+          query_timeout: 10_000,
+        });
+        // The query that runs rejects with the same connection error.
+        client.on("error", () => undefined);
+        try {
+          await client.connect();
+          const { rows } = await client.query<Record<string, unknown>>(sql);
+          return rows[0] ? Object.values(rows[0])[0] === true : false;
+        } finally {
+          await client.end().catch(() => undefined);
         }
-      } finally {
-        await response.body?.cancel().catch(() => undefined);
-      }
-    } catch (error) {
-      if (stopped && controller.signal.aborted) return;
-      backendLogger.error("[core:idle-waker] daily wake failed", {
-        name: params.name,
-        error,
-      });
-      void captureBackendSentryException(error, {
-        context: "self-hosting:idle-waker:daily-wake",
-        extras: {
-          schedule: params.name,
-          url: params.url,
-        },
-      });
-    } finally {
-      clearTimeout(timeout);
-      if (activeAbort === controller) {
-        activeAbort = undefined;
-      }
-    }
-  };
-
-  const scheduleNext = () => {
-    if (stopped) return;
-    const delayMs = computeDelayUntilNextUtcTimeMs(
-      params.utcHour,
-      params.utcMinute,
-    );
-    timer = setTimeout(() => {
-      timer = undefined;
-      if (stopped) return;
-      inFlight = triggerWake().finally(() => {
-        inFlight = undefined;
-        scheduleNext();
-      });
-    }, delayMs);
-    timer.unref?.();
-  };
-
-  scheduleNext();
-
-  return {
-    async stop(): Promise<void> {
-      stopped = true;
-      if (timer) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-      activeAbort?.abort();
-      await Promise.allSettled([inFlight ?? Promise.resolve()]);
-    },
-  };
+      },
+      catch: (error) => error,
+    });
 }
 
+/** Returns null when idle sleep is off or the database address is missing. */
 export function startCoreIdleWaker(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
+  options: { resumeInterruptedSaves: () => Promise<void> },
 ): IdleWakerHandle | null {
   const idleMinutes = parseIdleSleepMinutes(env.MEMEX_IDLE_SLEEP_MINUTES);
-  if (idleMinutes === null) {
-    return null;
-  }
+  if (idleMinutes === null) return null;
 
   const connectionString = env.MEMEX_DATABASE_URL?.trim() || "";
   if (!connectionString) {
@@ -474,39 +290,16 @@ export function startCoreIdleWaker(
     return null;
   }
 
-  const workersWakeUrl = resolveWorkersWakeUrl(env);
-  const providerRuntimeWakeUrl = resolveProviderRuntimeWakeUrl(env);
-  const schedules = buildCoreIdleWakerSchedules();
-  const startupChecks = buildCoreIdleWakerStartupChecks(env);
-
-  const workerWaker = startIdleWaker({
+  return startIdleWaker({
     logger: createConsoleLogger(),
-    connectionString,
-    workersWakeUrl,
-    channels: IDLE_WAKER_WORKER_CHANNELS,
-    schedules,
-    startupChecks,
-    debounceMs: DEFAULT_DEBOUNCE_MS,
-    captureError: (error, options) =>
-      captureBackendSentryException(error, options),
+    workersWakeUrl: resolveWorkersWakeUrl(env),
+    schedules: buildCoreIdleWakerSchedules(),
+    startupChecks: buildCoreIdleWakerStartupChecks(
+      env,
+      idleMinutes,
+      options.resumeInterruptedSaves,
+    ),
+    isDue: createDueCheck(connectionString),
+    captureError: captureBackendSentryException,
   });
-
-  const dailySchedulers = CORE_IDLE_WAKER_DAILY_SCHEDULES.map((schedule) =>
-    startDailyUtcWakeScheduler({
-      name: schedule.name,
-      url:
-        schedule.target === "workers" ? workersWakeUrl : providerRuntimeWakeUrl,
-      utcHour: schedule.utcHour,
-      utcMinute: schedule.utcMinute,
-    }),
-  );
-
-  return {
-    async stop(): Promise<void> {
-      await Promise.allSettled([
-        workerWaker.stop(),
-        ...dailySchedulers.map((scheduler) => scheduler.stop()),
-      ]);
-    },
-  };
 }

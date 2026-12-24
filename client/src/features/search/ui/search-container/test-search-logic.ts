@@ -141,7 +141,7 @@ type SearchPage = {
   results: SearchResultEntity[];
   hasMore?: boolean;
   nextOffset?: number;
-  /** The meta of a `complete` event after the results, when given. */
+  /** Changes the meta of the `complete` event, which ends each stream. */
   complete?: Partial<SearchContentMeta>;
   /** Fails the stream with this error before it gives results. */
   error?: Error;
@@ -235,30 +235,23 @@ export async function createSearchLogicHarness(options?: {
     }
     return (async function* (): AsyncGenerator<SearchStreamEvent> {
       if (page.error) throw page.error;
+      const meta = {
+        offset,
+        limit: 20,
+        returnedCount: page.results.length,
+        hasMore: page.hasMore ?? false,
+        nextOffset: page.nextOffset,
+      };
+      yield { type: "results", results: page.results, meta };
       yield {
-        type: "results",
-        results: page.results,
+        type: "complete",
         meta: {
-          offset,
-          limit: 20,
-          returnedCount: page.results.length,
-          hasMore: page.hasMore ?? false,
-          nextOffset: page.nextOffset,
+          ...meta,
+          rerankApplied: false,
+          usageMicrosCharged: 0,
+          ...page.complete,
         },
       };
-      if (page.complete) {
-        yield {
-          type: "complete",
-          meta: {
-            offset,
-            limit: 20,
-            returnedCount: page.results.length,
-            rerankApplied: false,
-            usageMicrosCharged: 0,
-            ...page.complete,
-          },
-        };
-      }
     })();
   };
   const search = new Proxy(rpcBgModules.search, {

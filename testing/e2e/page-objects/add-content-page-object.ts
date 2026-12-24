@@ -260,6 +260,11 @@ export class AddContentPageObject {
     });
   }
 
+  /** The title of the import summary while more than one import runs. */
+  importsRunning(count: number): Locator {
+    return this.#screen.getByText(`${count} imports running`, { exact: true });
+  }
+
   get importsFinished(): Locator {
     return this.#screen.getByText("Imports finished", { exact: true });
   }

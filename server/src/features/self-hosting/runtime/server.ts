@@ -22,9 +22,15 @@ import {
   loadSelfHostedServerConfig,
   type SelfHostedServerConfig,
 } from "./config";
-import { corsHeaders, readHeader, writeJson } from "./http";
+import { corsHeaders, readHeader, runUntilDisconnect, writeJson } from "./http";
+import { startInstanceSchedules } from "./instance-schedules";
 import { createPublicGatewayRuntime } from "./public-gateway-runtime";
 import { createSelfHostedServerDependencies } from "../../core/live/create-self-hosted-server-dependencies";
+import { attempt } from "../../core/utils/attempt";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 import { installNodeOutboundTransport } from "../../core/live/install-node-outbound-transport";
 
 const VIEWER_PROXY_PATH = "/api/proxy";
@@ -32,9 +38,6 @@ const PAIRING_PATHS = new Set([
   "/api/auth/extension-pairing/code",
   "/api/auth/extension-pairing/exchange",
 ]);
-const AUTO_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
-const AUTO_UPDATE_INITIAL_DELAY_MS = 60 * 1000;
-const BACKUP_CHECK_INTERVAL_MS = 60 * 1000;
 
 function createLazyLoader<T>(load: () => Promise<T>): () => Promise<T> {
   let promise: Promise<T> | null = null;
@@ -95,7 +98,6 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     return createReleaseRuntime({
       config,
       updatePreferencesStorage,
-      logger,
     });
   });
   const getDiagnosticsRuntime = createLazyLoader(async () => {
@@ -106,6 +108,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     return createDiagnosticsRuntime({
       config,
       releaseRuntime,
+      logger,
     });
   });
   const getPerformanceRuntime = createLazyLoader(async () => {
@@ -297,7 +300,10 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
 
     if (request.method === "GET" && url.pathname === "/readyz") {
       const diagnosticsRuntime = await getDiagnosticsRuntime();
-      const readiness = await diagnosticsRuntime.publicReadiness();
+      const readiness = await runUntilDisconnect(
+        response,
+        diagnosticsRuntime.publicReadiness(),
+      );
       writeJson(response, readiness.ready ? 200 : 503, readiness);
       return;
     }
@@ -373,6 +379,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
 
   const server = createServer((request, response) => {
     void handleRequest(request, response).catch((error: unknown) => {
+      if (error instanceof RequestCancelledError) return;
       logger.error("Unhandled self-hosted server request error", {
         error,
       });
@@ -403,57 +410,39 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     config.stateRoot,
     "update-preferences.json",
   );
-  const runScheduledAutomaticUpdateCheck = async (): Promise<void> => {
-    try {
-      await access(updatePreferencesPath);
-    } catch (error) {
-      if (
+  const checkForUpdate = Effect.gen(function* () {
+    const hasPreferences = yield* attempt(() =>
+      access(updatePreferencesPath),
+    ).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
         error &&
         typeof error === "object" &&
         "code" in error &&
         error.code === "ENOENT"
-      ) {
-        return;
-      }
-      throw error;
-    }
-    const releaseRuntime = await getReleaseRuntime();
-    await releaseRuntime.runAutomaticUpdateCheck();
-  };
-  const triggerAutomaticUpdateCheck = () => {
-    void runScheduledAutomaticUpdateCheck().catch((error) => {
-      logger.error("Automatic Memex update check failed", { error });
-    });
-  };
-  const initialUpdateTimer = setTimeout(
-    triggerAutomaticUpdateCheck,
-    AUTO_UPDATE_INITIAL_DELAY_MS,
-  );
-  const intervalUpdateTimer = setInterval(
-    triggerAutomaticUpdateCheck,
-    AUTO_UPDATE_CHECK_INTERVAL_MS,
-  );
+          ? Effect.succeed(false)
+          : Effect.fail(error),
+      ),
+    );
+    if (!hasPreferences) return;
+    const releaseRuntime = yield* attempt(getReleaseRuntime);
+    yield* releaseRuntime.runAutomaticUpdateCheck();
+  });
   // The backup code loads only on an instance that has backups set up.
   const backupSettingsPath = path.join(
     config.stateRoot,
     "backup-settings.json",
   );
-  const backupTimer = setInterval(() => {
-    if (!existsSync(backupSettingsPath)) return;
-    void getBackupRuntime()
-      .then((runtime) => runtime.runDue())
-      .catch((error) => {
-        logger.error("Backup check failed", { error });
-      });
-  }, BACKUP_CHECK_INTERVAL_MS);
-  initialUpdateTimer.unref();
-  intervalUpdateTimer.unref();
-  backupTimer.unref();
-  server.once("close", () => {
-    clearTimeout(initialUpdateTimer);
-    clearInterval(intervalUpdateTimer);
-    clearInterval(backupTimer);
+  const schedules = startInstanceSchedules({
+    logger,
+    checkForUpdate,
+    runDueBackup: Effect.gen(function* () {
+      if (!existsSync(backupSettingsPath)) return;
+      const backupRuntime = yield* attempt(getBackupRuntime);
+      backupRuntime.runDue();
+    }),
   });
+  server.once("close", schedules.stop);
   return server;
 }
 

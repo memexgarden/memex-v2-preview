@@ -1,8 +1,22 @@
-import { mkdir, open, readFile, rename, rm, chmod } from "node:fs/promises";
+import { Effect } from "effect";
+import {
+  chmod,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+} from "node:fs/promises";
 import { join, isAbsolute, dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { RuntimeEncryption } from "../../core/utils/encryption";
-import type { SubscriptionCredentialFilesInterface } from "../types";
+import type {
+  SubscriptionCredentialFilesInterface,
+  SubscriptionCredentialWork,
+} from "../types";
+
+const OWNER_ID = /^[a-f0-9-]{36}$/i;
 
 /** Recovery files must live on the service's persistent, encrypted volume. */
 export class SubscriptionCredentialFiles implements SubscriptionCredentialFilesInterface {
@@ -17,8 +31,7 @@ export class SubscriptionCredentialFiles implements SubscriptionCredentialFilesI
 
   directory(userId: string, connectionId: string, workId: string): string {
     for (const id of [userId, connectionId, workId]) {
-      if (!/^[a-f0-9-]{36}$/i.test(id))
-        throw new Error("Invalid credential owner id");
+      if (!OWNER_ID.test(id)) throw new Error("Invalid credential owner id");
     }
     return join(this.root, userId, connectionId, workId, "home");
   }
@@ -69,8 +82,38 @@ export class SubscriptionCredentialFiles implements SubscriptionCredentialFilesI
     await this.syncDirectory(dirname(join(path, fileName)));
   }
 
+  list(): Effect.Effect<SubscriptionCredentialWork[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const work: SubscriptionCredentialWork[] = [];
+      for (const userId of yield* this.readIds(this.root)) {
+        const userDirectory = join(this.root, userId);
+        for (const connectionId of yield* this.readIds(userDirectory)) {
+          const directory = join(userDirectory, connectionId);
+          for (const workId of yield* this.readIds(directory))
+            work.push({ userId, connectionId, workId });
+        }
+      }
+      return work;
+    });
+  }
+
   async remove(path: string): Promise<void> {
     await rm(dirname(path), { recursive: true, force: true });
+  }
+
+  private readIds(directory: string): Effect.Effect<string[], unknown> {
+    return Effect.tryPromise({
+      try: () => readdir(directory),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((names) => names.filter((name) => OWNER_ID.test(name))),
+      // Nothing was written yet, or a session removed its home just now.
+      Effect.catchIf(
+        (error) =>
+          error instanceof Error && "code" in error && error.code === "ENOENT",
+        () => Effect.succeed([]),
+      ),
+    );
   }
 
   private async syncDirectory(path: string): Promise<void> {

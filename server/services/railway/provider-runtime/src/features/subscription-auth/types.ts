@@ -12,10 +12,10 @@ export interface ChatgptIdentity {
 }
 
 export interface ChatgptIdentityServiceInterface {
-  verifyFreshLogin(
+  verifyLogin(
     credential: string,
     startedAt: number,
-  ): Promise<ChatgptIdentity>;
+  ): Effect.Effect<ChatgptIdentity, unknown>;
 }
 
 export interface ClaudeIdentity {
@@ -26,7 +26,7 @@ export interface ClaudeIdentity {
 }
 
 export interface ClaudeIdentityServiceInterface {
-  verifyFreshLogin(credential: string): Promise<ClaudeIdentity>;
+  verifyLogin(credential: string): Effect.Effect<ClaudeIdentity, unknown>;
 }
 
 export interface GrokIdentity {
@@ -37,7 +37,7 @@ export interface GrokIdentity {
 }
 
 export interface GrokIdentityServiceInterface {
-  verifyFreshLogin(credential: string): Promise<GrokIdentity>;
+  verifyLogin(credential: string): Effect.Effect<GrokIdentity, unknown>;
 }
 
 export interface RefreshSubscriptionConnectionResult {
@@ -64,7 +64,7 @@ export interface SubscriptionCredentialOwner {
     forValidation?: boolean;
     prepare?: (path: string) => Promise<void>;
   }): Promise<SubscriptionCredentialLease>;
-  refreshConnectionIfNeeded(params: {
+  refreshIfNeeded(params: {
     userId: string;
     connectionId: string;
     connectionCredential?: AiRuntimeConnectionCredential;
@@ -72,7 +72,9 @@ export interface SubscriptionCredentialOwner {
     keepAliveAfterMs?: number;
     force?: boolean;
     signal?: AbortSignal;
-  }): Promise<RefreshSubscriptionConnectionResult>;
+  }): Effect.Effect<RefreshSubscriptionConnectionResult, unknown>;
+  /** Reports its failures. The next call tries them again. */
+  removeObsoleteRecoveryFiles(signal: AbortSignal): Effect.Effect<void>;
   shutdown(): void;
 }
 

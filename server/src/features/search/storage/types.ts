@@ -28,24 +28,11 @@ import type {
 } from "@app/common/features/core/database/database.types";
 
 export interface ChatThreadIndexingStorageInterface {
-  claimJobs(params?: {
-    limit?: number;
-    leaseDuration?: string;
-  }): Promise<ChatThreadIndexingJob[]>;
-  finishJob(params: {
-    threadId: string;
-    claimId: string;
-    succeeded: boolean;
-    errorMessage?: string;
-    retryDelay?: string;
-  }): Promise<boolean>;
-}
-
-export interface ChatThreadIndexingJob {
-  thread_id: string;
-  claim_id: string;
-  claim_revision: number;
-  attempts: number;
+  /** Every write to a chat that search can show moves this time. */
+  getThreadChangedAt(threadId: string): Effect.Effect<string | null, unknown>;
+  listThreadIdsChangedSince(
+    changedSince: string,
+  ): Effect.Effect<string[], unknown>;
 }
 
 export interface SearchStorageInterface {
@@ -187,9 +174,11 @@ export interface SearchStorageInterface {
       started_at?: string | null;
       finished_at?: string | null;
       last_error?: string | null;
-      next_retry_at?: string | null;
     };
   }): Promise<void>;
+  listPdfProcessingRequestIds(
+    entityId: string,
+  ): Effect.Effect<string[], unknown>;
   getContentEntityIdentity(contentEntityId: string): Promise<{
     id: string;
     type: string;
@@ -215,15 +204,8 @@ export interface SearchStorageInterface {
     userId: string;
     indexingGenerationId: string;
     maxAttempts: number;
-  }): Promise<void>;
-  getRelationshipTargets(
-    sourceId: string,
-    relationshipType?: "reference",
-  ): Promise<string[]>;
+  }): Promise<string>;
   getRelationshipSources(targetId: string): Promise<string[]>;
-  getRelationshipSourcesForTargets(
-    targetIds: string[],
-  ): Promise<Array<{ source_id: string | null; target_id: string }>>;
   getRelationshipsInvolvingContentEntity(
     contentEntityId: string,
   ): Promise<Array<{ source_id: string; target_id: string }>>;
@@ -250,13 +232,6 @@ export interface SearchStorageInterface {
   getContentEntityTypeAndMetadata(
     contentEntityId: string,
   ): Promise<{ type: string; metadata: CommonJson | null } | null>;
-  clearSearchChunkEmbeddingsForEntityIds(
-    contentEntityIds: string[],
-  ): Promise<void>;
-  clearSearchChunkEmbeddingsForChunkIds(
-    searchChunkIds: string[],
-  ): Promise<void>;
-  getSearchChunkIdsForEntityIds(contentEntityIds: string[]): Promise<string[]>;
   updateSearchChunkEmbedding(params: {
     searchChunkId: string;
     modelVersion: string;
@@ -306,19 +281,6 @@ export interface SearchStorageInterface {
     last_error_chunk_id: string;
     total: number;
   }>;
-  listUnfinishedContentIndexingRequests(params: {
-    updatedSince: string;
-    excludedSource: string;
-    excludedSourcePattern: string;
-  }): Promise<
-    Array<{
-      id: string;
-      content_entity_id: string;
-      content_type: string | null;
-      user_id: string | null;
-      created_at: string;
-    }>
-  >;
   listRunningContentIndexingEntityIds(
     entityIds: string[],
   ): Promise<Set<string>>;
@@ -352,6 +314,9 @@ export interface SearchStorageInterface {
     keepSelectorContentIds: string[];
     pruneStaleSelectorRows: boolean;
   }): Promise<void>;
+  deleteContentIndexSelectors(
+    contentIds: string[],
+  ): Effect.Effect<void, unknown>;
   hasPriorContentIndexRows(params: {
     parentContentEntityId: string;
     pruneStaleSelectorRows: boolean;
@@ -423,7 +388,6 @@ export interface QdrantSearchStorageInterface {
   getExistingPointIds(ids: string[]): Promise<Set<string>>;
   getDenseVectors(ids: string[]): Promise<Map<string, number[]>>;
   updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void>;
-  deleteDenseVectors(ids: string[]): Promise<void>;
   deleteContentPoints(
     contentId: string,
     keepPointIds?: string[],
@@ -470,7 +434,7 @@ export interface QdrantSearchStorageInterface {
   createSnapshot(): Promise<QdrantSnapshot>;
   listSnapshots(): Promise<QdrantSnapshot[]>;
   deleteSnapshot(name: string): Promise<void>;
-  warmLibraryIndex(filter: QdrantFilter, signal: AbortSignal): Promise<void>;
+  warmLibraryIndex(filter: QdrantFilter): Effect.Effect<void, unknown>;
   warmConnection(options?: {
     timeoutMs?: number;
     signal?: AbortSignal;
@@ -478,28 +442,32 @@ export interface QdrantSearchStorageInterface {
 }
 
 export interface SearchViewKeywordsStorageInterface {
-  listViewsByIds(viewIds: string[]): Promise<ViewExpressionLookupRow[]>;
+  listViewsByIds(
+    viewIds: string[],
+  ): Effect.Effect<ViewExpressionLookupRow[], unknown>;
   listAccessibleSharedViewIds(params: {
     userId: string;
     viewIds: string[];
-  }): Promise<Set<string>>;
-  listViewWriterUserIds(viewId: string): Promise<string[]>;
-  listUserLibraryContentIds(userId: string): Promise<string[]>;
-  listContentIdsByPositiveTagIds(tagIds: string[]): Promise<string[]>;
+  }): Effect.Effect<Set<string>, unknown>;
+  listViewWriterUserIds(viewId: string): Effect.Effect<string[], unknown>;
+  listUserLibraryContentIds(userId: string): Effect.Effect<string[], unknown>;
+  listContentIdsByPositiveTagIds(
+    tagIds: string[],
+  ): Effect.Effect<string[], unknown>;
   isContentEntityInLibrary(params: {
     userId: string;
     contentEntityId: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   hasAnyContentEntityTag(params: {
     contentEntityId: string;
     tagIds: string[];
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   evaluateViewExpressionContentIds(params: {
     expression: unknown;
     viewOwnerId: string;
     tagUserIds: string[];
     universeContentIds: string[];
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
 }
 
 export interface ViewExpressionLookupRow {

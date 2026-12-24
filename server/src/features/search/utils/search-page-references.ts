@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   mergeContentEntityReferences,
   type ContentEntity,
@@ -5,6 +6,7 @@ import {
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { ReferencesByResultId } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { readEffect } from "../../core/utils/read-effect";
 import {
   getContentEntityValue,
   collectSocialTarget,
@@ -27,8 +29,7 @@ export function toReferencesByResultId(
   );
 }
 
-/** Collects the social targets of the page and starts to load their backlinks. */
-export function requestSocialBacklinks({
+export function prepareSocialBacklinks({
   deps,
   userId,
   includeSocialBacklinks,
@@ -53,11 +54,13 @@ export function requestSocialBacklinks({
       entity.id,
     );
   });
-  const backlinks =
+  const loadBacklinks =
     includeSocialBacklinks && targets.size
-      ? deps.storage.search.getSocialBacklinks(userId, targets, projection)
-      : undefined;
-  return { pagedResults, backlinks };
+      ? readEffect(() =>
+          deps.storage.search.getSocialBacklinks(userId, targets, projection),
+        )
+      : Effect.succeed(undefined);
+  return { pagedResults, loadBacklinks };
 }
 
 /** Adds the loaded backlinks to the references and entities of the page. */
@@ -67,7 +70,7 @@ export function mergeSocialBacklinks({
   referencesByResultId,
 }: {
   related: NonNullable<
-    Awaited<ReturnType<typeof requestSocialBacklinks>["backlinks"]>
+    Effect.Success<ReturnType<typeof prepareSocialBacklinks>["loadBacklinks"]>
   >;
   referencedEntities: ContentEntity[];
   referencesByResultId: ReferencesByResultId;

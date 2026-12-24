@@ -234,6 +234,12 @@ export class SearchStorage {
     return indexingWork.updatePdfEmbeddingJob(this.deps.db, ...args);
   }
 
+  listPdfProcessingRequestIds(
+    ...args: Args<typeof indexingWork.listPdfProcessingRequestIds>
+  ) {
+    return indexingWork.listPdfProcessingRequestIds(this.deps.db, ...args);
+  }
+
   getContentEntityIdentity(
     ...args: Args<typeof entities.getContentEntityIdentity>
   ) {
@@ -262,22 +268,10 @@ export class SearchStorage {
     return indexingWork.enqueueNamedEntityIndexingJob(this.deps.db, ...args);
   }
 
-  getRelationshipTargets(
-    ...args: Args<typeof entities.getRelationshipTargets>
-  ) {
-    return entities.getRelationshipTargets(this.deps.db, ...args);
-  }
-
   getRelationshipSources(
     ...args: Args<typeof entities.getRelationshipSources>
   ) {
     return entities.getRelationshipSources(this.deps.db, ...args);
-  }
-
-  getRelationshipSourcesForTargets(
-    ...args: Args<typeof entities.getRelationshipSourcesForTargets>
-  ) {
-    return entities.getRelationshipSourcesForTargets(this.deps.db, ...args);
   }
 
   getRelationshipsInvolvingContentEntity(
@@ -333,30 +327,6 @@ export class SearchStorage {
     return entities.getContentEntityTypeAndMetadata(this.deps.db, ...args);
   }
 
-  clearSearchChunkEmbeddingsForEntityIds(
-    ...args: Args<typeof embeddings.clearSearchChunkEmbeddingsForEntityIds>
-  ) {
-    return embeddings.clearSearchChunkEmbeddingsForEntityIds(
-      this.deps.db,
-      ...args,
-    );
-  }
-
-  clearSearchChunkEmbeddingsForChunkIds(
-    ...args: Args<typeof embeddings.clearSearchChunkEmbeddingsForChunkIds>
-  ) {
-    return embeddings.clearSearchChunkEmbeddingsForChunkIds(
-      this.deps.db,
-      ...args,
-    );
-  }
-
-  getSearchChunkIdsForEntityIds(
-    ...args: Args<typeof chunks.getSearchChunkIdsForEntityIds>
-  ) {
-    return chunks.getSearchChunkIdsForEntityIds(this.deps.db, ...args);
-  }
-
   updateSearchChunkEmbedding(
     ...args: Args<typeof embeddings.updateSearchChunkEmbedding>
   ) {
@@ -403,15 +373,6 @@ export class SearchStorage {
     ...args: Args<typeof indexingWork.getContentEmbeddingQueueSummary>
   ) {
     return indexingWork.getContentEmbeddingQueueSummary(this.deps.db, ...args);
-  }
-
-  listUnfinishedContentIndexingRequests(
-    ...args: Args<typeof indexingWork.listUnfinishedContentIndexingRequests>
-  ) {
-    return indexingWork.listUnfinishedContentIndexingRequests(
-      this.deps.db,
-      ...args,
-    );
   }
 
   listRunningContentIndexingEntityIds(
@@ -465,6 +426,12 @@ export class SearchStorage {
     ...args: Args<typeof chunks.cleanupStaleContentIndexRows>
   ) {
     return chunks.cleanupStaleContentIndexRows(this.deps.db, ...args);
+  }
+
+  deleteContentIndexSelectors(
+    ...args: Args<typeof chunks.deleteContentIndexSelectors>
+  ) {
+    return chunks.deleteContentIndexSelectors(this.deps.db, ...args);
   }
 
   hasPriorContentIndexRows(

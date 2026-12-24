@@ -24,18 +24,29 @@ export type ImagesFetchAttempt =
   { ok: false; status: number } | ({ ok: true } & ImagesFetchedBase64Asset);
 
 export interface ImagesServiceInterface {
+  /** For the image enrichment and the v1 migration, which await their steps. */
   fetchRemoteImageAsset(sourceUrl: string): Promise<ImagesFetchedAsset>;
   fetchImageProxyAsset(
     sourceUrl: string,
     signal: AbortSignal,
-  ): Promise<ImagesFetchedBase64Asset>;
+  ): Effect.Effect<ImagesFetchedBase64Asset, unknown>;
   tryFetchTransformedImageAsset(params: {
     sourceUrl: string;
     timeoutMs: number;
-  }): Promise<ImagesFetchAttempt>;
+  }): Effect.Effect<ImagesFetchAttempt, unknown>;
   fetchRemoteImageForAnalysis(
     sourceUrl: string,
-  ): Promise<ImagesFetchedBase64Asset>;
+  ): Effect.Effect<ImagesFetchedBase64Asset, unknown>;
+}
+
+/** The image Service without the Promise that the composition root adds. */
+export interface DirectImagesServiceInterface extends Omit<
+  ImagesServiceInterface,
+  "fetchRemoteImageAsset"
+> {
+  fetchRemoteImageAssetEffect(
+    sourceUrl: string,
+  ): Effect.Effect<ImagesFetchedAsset, unknown>;
 }
 
 export type ImageRenderSourceFetchResult = {
@@ -73,7 +84,4 @@ export interface RemoteImageServiceInterface {
     { bytesBase64: string; mimeType: string } | undefined,
     never
   >;
-  downloadAsBase64(
-    url: string,
-  ): Promise<{ bytesBase64: string; mimeType: string } | undefined>;
 }

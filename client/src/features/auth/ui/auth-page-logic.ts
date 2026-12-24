@@ -1,5 +1,9 @@
+import { Effect } from "effect";
 import type { AuthPageProps as CommonAuthPageProps } from "@/features/auth/ui";
-import type { OAuthProviderId } from "@app/common/features/auth/services/types";
+import type {
+  AuthMethod,
+  OAuthProviderId,
+} from "@app/common/features/auth/services/types";
 import {
   type AuthPageRuntimeConfig,
   getAuthPageRuntimeConfig,
@@ -90,18 +94,22 @@ export class AuthPageLogic extends Logic<
           deps.themePreference.state.colorThemePreference ?? "system",
         supportChatState: "pristine",
         supportChatError: null,
+        startHostedPopupState: "pristine",
+        startHostedPopupError: null,
       },
     });
   }
   protected async onInitialize(): Promise<void> {
     this.setupMobileOAuthResultListener();
-    startHostedPopupOAuth({
-      auth: this.deps.bgModules.auth,
-      getSignal: () => this.signal,
-      getRuntimeConfig: () => this.getRuntimeConfig(),
-      signIn: this.signInWithOAuth,
-      reportError: (error, context) => this.reportError(error, context),
-    });
+    void this.executeTask("startHostedPopup", () =>
+      startHostedPopupOAuth({
+        auth: this.deps.bgModules.auth,
+        getSignal: () => this.signal,
+        getRuntimeConfig: () => this.getRuntimeConfig(),
+        signIn: this.signInWithOAuth,
+        reportError: (error, context) => this.reportError(error, context),
+      }),
+    );
     this.registerCleanup(
       this.deps.themePreference.subscribe(() => {
         this.setState({
@@ -174,14 +182,16 @@ export class AuthPageLogic extends Logic<
         runtimeConfig.oauthMode === "mobile-bridge"
           ? {
               requestOAuth: (providerId) =>
-                requestMobileOAuth({
-                  providerId,
-                  returnUrl: mobileOAuthCallbackUrl,
-                  auth: this.deps.bgModules.auth,
-                  nativeAuthBridge: this.deps.services.nativeAuthBridge,
-                  pendingRequest: this.pendingMobileOAuthRequest,
-                  getSignal: () => this.signal,
-                }),
+                Effect.runPromise(
+                  requestMobileOAuth({
+                    providerId,
+                    returnUrl: mobileOAuthCallbackUrl,
+                    auth: this.deps.bgModules.auth,
+                    nativeAuthBridge: this.deps.services.nativeAuthBridge,
+                    pendingRequest: this.pendingMobileOAuthRequest,
+                    getSignal: () => this.signal,
+                  }),
+                ),
             }
           : undefined,
       preflight: runtimeConfig.shouldEnableExtensionPreflight
@@ -237,19 +247,10 @@ export class AuthPageLogic extends Logic<
     runtimeConfig: AuthPageRuntimeConfig,
   ): CommonAuthPageProps["authService"] {
     return {
-      authWithEmailAndPassword: async (email, password, method) => {
-        const auth = this.deps.bgModules.auth;
-        const currentUser = await auth.getCurrentAuthUser();
-        const user =
-          method === "signup" && currentUser?.isAnonymous
-            ? await auth.convertAnonymousUserWithEmailAndPassword(
-                email,
-                password,
-              )
-            : await auth.authWithEmailAndPassword(email, password, method);
-        await this.syncMobileAuthSession(runtimeConfig);
-        return { isNewUser: user.isNewUser, user };
-      },
+      authWithEmailAndPassword: (email, password, method) =>
+        Effect.runPromise(
+          this.signInWithEmail({ email, password, method, runtimeConfig }),
+        ),
       sendPasswordResetEmail: (email) =>
         this.deps.bgModules.auth.sendPasswordResetEmail(email),
       updatePassword: (password) =>
@@ -262,6 +263,43 @@ export class AuthPageLogic extends Logic<
         this.getSubscriptionLoginUrl(providerId, runtimeConfig),
       getCurrentUser: () => this.deps.bgModules.auth.getCurrentAuthUser(),
     };
+  }
+  /** Rule W: a submitted sign-in and its failure report finish also when the page closes. */
+  private signInWithEmail({
+    email,
+    password,
+    method,
+    runtimeConfig,
+  }: {
+    email: string;
+    password: string;
+    method: AuthMethod;
+    runtimeConfig: AuthPageRuntimeConfig;
+  }): Effect.Effect<AuthSuccessPayload, unknown> {
+    const { auth } = this.deps.bgModules;
+    return Effect.gen({ self: this }, function* () {
+      const currentUser = yield* Effect.tryPromise({
+        try: () => auth.getCurrentAuthUser(),
+        catch: (error) => error,
+      });
+      const user = yield* Effect.tryPromise({
+        try: () =>
+          method === "signup" && currentUser?.isAnonymous
+            ? auth.convertAnonymousUserWithEmailAndPassword(email, password)
+            : auth.authWithEmailAndPassword(email, password, method),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () => this.syncMobileAuthSession(runtimeConfig),
+        catch: (error) => error,
+      });
+      return { isNewUser: user.isNewUser, user };
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => this.reportError(error, "Email sign-in")),
+      ),
+      Effect.uninterruptible,
+    );
   }
   /**
    * The authorize URL for a ChatGPT, Claude or Grok login, so the page can

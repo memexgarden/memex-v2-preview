@@ -32,12 +32,18 @@ export function bindSearchWorkflow({
     ...searchWorkflow,
     retrieve: ({ signal, ...input }) =>
       runBoundaryEffect(retrieval.execute(input), { signal }),
-    resolveSearchFilterViewKeywords: (input) =>
-      resolveSearchFilterViewKeywords({ ...input, ...viewKeywordsDeps }),
-    resolveViewExpressionContentEntityIds: (input) =>
-      resolveViewExpressionContentEntityIds({
-        ...input,
-        ...viewKeywordsDeps,
-      }),
+    resolveSearchFilterViewKeywords: ({ signal, ...input }) =>
+      runBoundaryEffect(
+        resolveSearchFilterViewKeywords({ ...input, ...viewKeywordsDeps }),
+        { signal },
+      ),
+    resolveViewExpressionContentEntityIds: ({ signal, ...input }) =>
+      runBoundaryEffect(
+        resolveViewExpressionContentEntityIds({
+          ...input,
+          ...viewKeywordsDeps,
+        }),
+        { signal },
+      ),
   };
 }

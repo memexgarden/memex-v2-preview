@@ -1,13 +1,18 @@
+import { Effect } from "effect";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import {
   isMemexGetStartedPage,
   isMemexUrl,
   getMemexUrl,
 } from "@/features/core/utils/memex-url-utils";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildSharedExternalUrlPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { detectContentType } from "@app/common/features/core/utils/content/content-entity-utils";
 import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/core/utils/onboarding/extension-onboarding-progress";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
 export function setupExtensionInstallAuthNavigation({
   webExtAPIs,
@@ -21,38 +26,39 @@ export function setupExtensionInstallAuthNavigation({
       return;
     }
 
-    void openExtensionOnboarding(webExtAPIs).catch((error) => {
-      logger.error("Failed to open extension onboarding", { error });
-    });
+    void runBoundaryEffect(openExtensionOnboarding(webExtAPIs)).catch(
+      (error) => {
+        logger.error("Failed to open extension onboarding", { error });
+      },
+    );
   });
 }
 
-async function openExtensionOnboarding(
+function openExtensionOnboarding(
   webExtAPIs: typeof chrome,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { tabs } = webExtAPIs;
   // The auth page syncs the web login into the extension; the auth background then hands off to the tutorial.
   const onboardingUrl = getMemexUrl(
     `/auth?${EXTENSION_ONBOARDING_QUERY_PARAM}=1`,
   );
-  const existingTabs = await tabs.query({});
-  const getStartedTab = existingTabs.find((tab) => {
-    const tabUrl = tab.url ?? tab.pendingUrl;
-    return (
-      tab.id != null &&
-      typeof tabUrl === "string" &&
-      isMemexGetStartedPage(tabUrl)
+  return Effect.gen(function* () {
+    const existingTabs = yield* call(() => tabs.query({}));
+    const getStartedTabId = existingTabs.find((tab) => {
+      const tabUrl = tab.url ?? tab.pendingUrl;
+      return (
+        tab.id != null &&
+        typeof tabUrl === "string" &&
+        isMemexGetStartedPage(tabUrl)
+      );
+    })?.id;
+    const page = { url: onboardingUrl, active: true };
+    yield* call(() =>
+      getStartedTabId != null
+        ? tabs.update(getStartedTabId, page)
+        : tabs.create(page),
     );
   });
-
-  if (getStartedTab?.id != null) {
-    await tabs.update(getStartedTab.id, {
-      url: onboardingUrl,
-      active: true,
-    });
-    return;
-  }
-  await tabs.create({ url: onboardingUrl, active: true });
 }
 
 function resolvePdfSourceUrlFromTabUrl(tabUrl: string): string | null {
@@ -121,7 +127,7 @@ function resolvePdfViewerRedirectUrlForAction(params: {
 }
 
 /** Handles a click on the extension button in the browser toolbar. */
-export async function openFromExtensionAction({
+export function openFromExtensionAction({
   tab,
   onboardingUrl,
   auth,
@@ -134,32 +140,32 @@ export async function openFromExtensionAction({
 } & Pick<
   BackgroundModuleDeps,
   "webExtAPIs" | "contentScriptRpcClient"
->): Promise<void> {
-  const user = await auth.getCurrentUser();
-  if (!user) {
-    await webExtAPIs.tabs.create({ url: onboardingUrl });
-    return;
-  }
+>): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const user = yield* call(() => auth.getCurrentUser());
+    if (!user) {
+      yield* call(() => webExtAPIs.tabs.create({ url: onboardingUrl }));
+      return;
+    }
 
-  if (!tab.id) {
-    return;
-  }
+    const tabId = tab.id;
+    if (!tabId) {
+      return;
+    }
 
-  const viewerRedirectUrl = resolvePdfViewerRedirectUrlForAction({
-    tabUrl: tab.url ?? tab.pendingUrl,
+    const viewerRedirectUrl = resolvePdfViewerRedirectUrlForAction({
+      tabUrl: tab.url ?? tab.pendingUrl,
+    });
+    if (viewerRedirectUrl) {
+      yield* call(() =>
+        webExtAPIs.tabs.update(tabId, { url: viewerRedirectUrl }),
+      );
+      return;
+    }
+
+    // The content script can be not ready, or the tab not accessible.
+    yield* call(() =>
+      contentScriptRpcClient({ tabId }).ui.toggleSidebar({ forceOpen: true }),
+    ).pipe(Effect.ignore);
   });
-  if (viewerRedirectUrl) {
-    await webExtAPIs.tabs.update(tab.id, {
-      url: viewerRedirectUrl,
-    });
-    return;
-  }
-
-  contentScriptRpcClient({ tabId: tab.id })
-    .ui.toggleSidebar({
-      forceOpen: true,
-    })
-    .catch(() => {
-      // Ignore errors if content script is not ready or tab is not accessible
-    });
 }

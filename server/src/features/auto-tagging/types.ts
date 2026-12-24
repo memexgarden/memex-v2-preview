@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { OpenRouterUsageMetadata } from "~/features/open-router/types";
 import type {
   CreateAutoTaggingRuleInput,
@@ -36,16 +37,10 @@ export interface AutoTaggingAiServiceInterface {
   ): Promise<AutoTagClassificationResult>;
 }
 
-export type AutoTaggingBackfillRunnerTriggerInput = {
-  batchSize?: number;
-  claimBatchSize?: number;
-  refillBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
-};
+export type AutoTaggingBackfillRunnerTriggerInput = { batchId: string };
 
 export interface AutoTaggingBackfillRunnerServiceInterface {
-  trigger(input?: AutoTaggingBackfillRunnerTriggerInput): Promise<void>;
+  trigger(input: AutoTaggingBackfillRunnerTriggerInput): Promise<void>;
 }
 
 export type AutoTagContentInput = {
@@ -89,11 +84,11 @@ export type ApplyAutoTaggingResult = {
 export interface AutoTaggingLogicInterface {
   applyAutoTagging(
     input: ApplyAutoTaggingInput,
-  ): Promise<ApplyAutoTaggingResult>;
+  ): Effect.Effect<ApplyAutoTaggingResult, unknown>;
 }
 
 export interface AutoTaggingRulesLogicInterface {
-  list(userId: string): Promise<ListAutoTaggingRulesOutput>;
+  list(userId: string): Effect.Effect<ListAutoTaggingRulesOutput, unknown>;
   create(
     input: CreateAutoTaggingRuleInput,
     userId: string,

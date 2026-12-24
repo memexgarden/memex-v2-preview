@@ -1,4 +1,7 @@
 import type { PdfAnnotationObject } from "@embedpdf/models";
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { AnnotationCapability } from "@embedpdf/react-pdf-viewer";
 import type {
   PdfRendererContext,
@@ -23,6 +26,11 @@ import {
 import { getDirectEmbedPdfSelectorIdCandidates } from "./embedpdf-selector-ids";
 import { getPdfTextSelectorMarkupType } from "./embedpdf-annotations";
 import { getPdfTextMarkupSubtype } from "./embedpdf-annotation-kinds";
+import { submitSelectorWrite } from "./embedpdf-selector-write-order";
+import { isLoggedDefect } from "./pdf-viewer-error-report";
+
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 function recordPendingEmbedPdfAnnotationAppearancePatch(params: {
   pendingAnnotationAppearancePatchesRef: PdfRendererRef<
@@ -87,7 +95,43 @@ function buildEmbedPdfSelectorWithAppearancePatch(params: {
   };
 }
 
-export async function persistSelectedEmbedPdfAnnotationAppearance(params: {
+/** Shows the stored appearance of the annotation again. */
+function restoreEmbedPdfAnnotationAppearance(params: {
+  annotation: PdfAnnotationObject;
+  annotationScope: Pick<
+    ReturnType<AnnotationCapability["forDocument"]>,
+    "updateAnnotations"
+  >;
+  selector: PersistedEmbedPdfSelector;
+  patch: PendingEmbedPdfAnnotationAppearancePatch;
+  context: Pick<PdfRendererContext, "globalLogic">;
+}): void {
+  const { annotation, selector, patch } = params;
+  const color = "color" in selector ? selector.color : undefined;
+  const markupStyle =
+    selector.selector_type === "text_selector"
+      ? getPdfTextSelectorMarkupType(selector)
+      : null;
+  params.annotationScope.updateAnnotations([
+    {
+      pageIndex: annotation.pageIndex,
+      id: annotation.id,
+      patch: {
+        ...(patch.textMarkupStyle && markupStyle
+          ? { type: getPdfTextMarkupSubtype(markupStyle) }
+          : {}),
+        ...(patch.color != null
+          ? buildEmbedPdfAnnotationColorPatch(
+              annotation,
+              getHighlightColorValue({ context: params.context, color }),
+            )
+          : {}),
+      },
+    },
+  ]);
+}
+
+type AppearanceSaveParams = {
   annotations: PdfAnnotationObject[];
   annotationScope?: Pick<
     ReturnType<AnnotationCapability["forDocument"]>,
@@ -102,21 +146,21 @@ export async function persistSelectedEmbedPdfAnnotationAppearance(params: {
     Map<string, PendingEmbedPdfAnnotationAppearancePatch>
   >;
   patch: PendingEmbedPdfAnnotationAppearancePatch;
-}): Promise<void> {
-  const optimisticAnnotations = params.annotations.map((annotation) => ({
-    annotation,
-    optimistic: params.annotationScope?.getAnnotationById(annotation.id)
-      ?.object,
-  }));
-  const failures: unknown[] = [];
+};
 
-  for (const { annotation, optimistic } of optimisticAnnotations) {
+/** Finds the selector to change. A new annotation gets it from its own save. */
+function findSelectorOfAppearanceChange(
+  params: AppearanceSaveParams,
+  annotation: PdfAnnotationObject,
+): Effect.Effect<PersistedEmbedPdfSelector | null, unknown> {
+  return Effect.gen(function* () {
+    const { context } = params;
     const saveKey = getEmbedPdfAnnotationSaveKey({
       documentId: params.documentId,
       annotation,
     });
     const pendingSave =
-      params.nativeAnnotationSavePromisesRef.current.has(saveKey);
+      params.nativeAnnotationSavePromisesRef.current.get(saveKey);
 
     let selector: PersistedEmbedPdfSelector | null = null;
     for (const selectorId of getDirectEmbedPdfSelectorIdCandidates(
@@ -125,12 +169,8 @@ export async function persistSelectedEmbedPdfAnnotationAppearance(params: {
       selector =
         getReferenceableEmbedPdfSelectorById({
           selectorId,
-          contentEntities: params.context.globalLogic.state.contentEntities,
-        }) ??
-        (await fetchSavedEmbedPdfSelectorById({
-          selectorId,
-          context: params.context,
-        }));
+          contentEntities: context.globalLogic.state.contentEntities,
+        }) ?? (yield* fetchSavedEmbedPdfSelectorById({ selectorId, context }));
       if (selector) {
         break;
       }
@@ -145,71 +185,137 @@ export async function persistSelectedEmbedPdfAnnotationAppearance(params: {
         patch: params.patch,
       });
     }
-
-    if (!selector) {
-      continue;
+    if (selector || !pendingSave) {
+      return selector;
     }
+    // The save can be past the point where it reads the recorded patch. The
+    // owner of the save reports its failure, and then there is no selector.
+    return yield* attempt(() => pendingSave).pipe(
+      Effect.catch(() => Effect.succeed(null)),
+    );
+  });
+}
 
-    const updatedSelector = buildEmbedPdfSelectorWithAppearancePatch({
-      selector,
-      annotation,
-      patch: params.patch,
-      context: params.context,
-    });
-    const { globalLogic } = params.context;
-    globalLogic.addContentEntitiesToCache([updatedSelector]);
-    const optimisticSelector = globalLogic.state.contentEntities[selector.id];
-    try {
-      await params.context.bgModules.pageInteractions.updateSelector({
-        selector: updatedSelector,
+function saveAppearanceOfAnnotation(
+  params: AppearanceSaveParams & { userId: string | undefined },
+  annotation: PdfAnnotationObject,
+  optimisticAnnotation: PdfAnnotationObject | undefined,
+): Effect.Effect<void, unknown> {
+  const { annotationScope, context, patch, userId } = params;
+  const { globalLogic } = context;
+  return Effect.gen(function* () {
+    const selector = yield* findSelectorOfAppearanceChange(params, annotation);
+    if (!selector) {
+      return;
+    }
+    if (userId !== undefined && globalLogic.state.user?.id !== userId) {
+      return yield* Effect.fail(new AccountChangedError());
+    }
+    const change = (base: PersistedEmbedPdfSelector) =>
+      buildEmbedPdfSelectorWithAppearancePatch({
+        selector: base,
+        annotation,
+        patch,
+        context,
       });
-    } catch (error) {
-      if (
-        globalLogic.state.contentEntities[selector.id] === optimisticSelector
-      ) {
-        globalLogic.addContentEntitiesToCache([selector]);
-      }
-      if (
-        optimistic &&
-        params.annotationScope?.getAnnotationById(annotation.id)?.object ===
-          optimistic
-      ) {
-        const persistedSelector =
+    const optimisticSelector = change(selector);
+    globalLogic.addContentEntitiesToCache([optimisticSelector]);
+    const cachedSelector = globalLogic.state.contentEntities[selector.id];
+    yield* submitSelectorWrite({
+      globalLogic,
+      selectorId: selector.id,
+      userId,
+      stored: selector,
+      undo: (storedSelector) => {
+        if (globalLogic.state.contentEntities[selector.id] === cachedSelector) {
+          if (storedSelector) {
+            globalLogic.addContentEntitiesToCache([storedSelector]);
+          } else {
+            globalLogic.removeViewerSelectorFromCache(selector.id);
+          }
+        }
+        const shownSelector =
           getReferenceableEmbedPdfSelectorById({
             selectorId: selector.id,
-            contentEntities: params.context.globalLogic.state.contentEntities,
-          }) ?? selector;
-        const color =
-          "color" in persistedSelector ? persistedSelector.color : undefined;
-        const markupStyle =
-          persistedSelector.selector_type === "text_selector"
-            ? getPdfTextSelectorMarkupType(persistedSelector)
-            : null;
-        params.annotationScope.updateAnnotations([
-          {
-            pageIndex: annotation.pageIndex,
-            id: annotation.id,
-            patch: {
-              ...(params.patch.textMarkupStyle && markupStyle
-                ? { type: getPdfTextMarkupSubtype(markupStyle) }
-                : {}),
-              ...(params.patch.color != null
-                ? buildEmbedPdfAnnotationColorPatch(
-                    annotation,
-                    getHighlightColorValue({
-                      context: params.context,
-                      color,
-                    }),
-                  )
-                : {}),
-            },
-          },
-        ]);
+            contentEntities: globalLogic.state.contentEntities,
+          }) ?? storedSelector;
+        if (
+          shownSelector &&
+          optimisticAnnotation &&
+          annotationScope?.getAnnotationById(annotation.id)?.object ===
+            optimisticAnnotation
+        ) {
+          restoreEmbedPdfAnnotationAppearance({
+            annotation,
+            annotationScope,
+            selector: shownSelector,
+            patch,
+            context,
+          });
+        }
+      },
+      write: ({ writes, isNewest, isSameAccount }) => {
+        // A save that ran before this one can have a new place or image.
+        const updatedSelector =
+          writes.rebuilt && writes.stored
+            ? change(writes.stored)
+            : optimisticSelector;
+        return attempt(() =>
+          context.bgModules.pageInteractions.updateSelector({
+            selector: updatedSelector,
+          }),
+        ).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              writes.stored = updatedSelector;
+              if (
+                updatedSelector !== optimisticSelector &&
+                isNewest() &&
+                isSameAccount()
+              ) {
+                globalLogic.addContentEntitiesToCache([updatedSelector]);
+              }
+            }),
+          ),
+        );
+      },
+    });
+  });
+}
+
+/**
+ * Saves a new color or markup style of the selected annotations. The save
+ * finishes after the viewer closes. Rejects when a selector is not saved.
+ */
+export function persistSelectedEmbedPdfAnnotationAppearance(
+  params: AppearanceSaveParams,
+): Promise<void> {
+  const userId = params.context.globalLogic.state.user?.id;
+  const changes = params.annotations.map((annotation) => ({
+    annotation,
+    optimistic: params.annotationScope?.getAnnotationById(annotation.id)
+      ?.object,
+  }));
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const failures: unknown[] = [];
+      for (const { annotation, optimistic } of changes) {
+        yield* saveAppearanceOfAnnotation(
+          { ...params, userId },
+          annotation,
+          optimistic,
+        ).pipe(
+          Effect.catch((error) => Effect.sync(() => failures.push(error))),
+        );
       }
-      failures.push(error);
-    }
-  }
-  if (failures.length > 0) {
-    throw new AggregateError(failures, "Failed to update PDF annotations");
-  }
+      if (failures.length > 0) {
+        const unlogged = failures.filter((error) => !isLoggedDefect(error));
+        return yield* Effect.fail(
+          unlogged.length > 0
+            ? new AggregateError(unlogged, "Failed to update PDF annotations")
+            : failures[0],
+        );
+      }
+    }),
+  );
 }

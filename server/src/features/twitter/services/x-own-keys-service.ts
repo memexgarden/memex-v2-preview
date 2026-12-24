@@ -31,6 +31,7 @@ export class XOwnKeysService implements XOwnKeysServiceInterface {
     if (!response.ok || typeof payload?.access_token !== "string") {
       throw new XOwnKeysUnavailableError(
         `X rejected your API key and secret (${response.status})`,
+        response.status,
       );
     }
     return payload.access_token;
@@ -73,6 +74,7 @@ export class XOwnKeysService implements XOwnKeysServiceInterface {
     ) {
       throw new XOwnKeysUnavailableError(
         `X rejected your access token and secret (${response.status})`,
+        response.status,
       );
     }
 

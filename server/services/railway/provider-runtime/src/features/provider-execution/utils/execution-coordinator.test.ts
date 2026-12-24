@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { readFileSync } from "node:fs";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
   AiExecution,
@@ -205,6 +206,7 @@ async function runScenario<
     events,
     "http://127.0.0.1:9/mcp-server",
     {} as SubscriptionCredentialOwner,
+    { start: () => undefined, settled: async () => undefined },
   );
   const now = new Date().toISOString();
   const execution: AiExecution = {
@@ -249,7 +251,7 @@ async function runScenario<
   const running = runRuntimeEffect(
     coordinator["runEffect"](
       { execution, session, authority: new AbortController() },
-      async () => undefined,
+      Effect.void,
     ),
   );
   await processStarted;
@@ -306,7 +308,7 @@ describe("ExecutionCoordinator", () => {
             id: "tool-1",
             type: "mcpToolCall",
             server: "memex",
-            tool: "read_action",
+            tool: "read",
           };
           turn.emit({
             method: "item/started",

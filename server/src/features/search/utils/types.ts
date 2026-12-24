@@ -1,3 +1,4 @@
+import type { Deferred, Effect } from "effect";
 import type { SearchRewriteResult } from "../../open-router/types";
 import type {
   JevSearchClassification,
@@ -97,9 +98,10 @@ export interface SearchSessionStoreInterface {
   coalesce(
     userId: string,
     hash: string,
-    signal: AbortSignal,
-    execute: (signal: AbortSignal) => Promise<SharedSearchExecution>,
-  ): Promise<SharedSearchExecution>;
+    execute: (
+      signal: AbortSignal,
+    ) => Effect.Effect<SharedSearchExecution, unknown>,
+  ): Effect.Effect<SharedSearchExecution, unknown>;
   isCurrent(entry: MemorySearchSession): boolean;
   setPage(
     entry: MemorySearchSession,
@@ -169,12 +171,15 @@ export type MemorySearchSession = {
   state: SearchSessionState;
   pages: Map<string, HydratedPageEntry | Promise<HydratedPageEntry>>;
   filteredViews: Map<string, SearchSessionFilteredView>;
-  blockBuilds: Map<number, Promise<void>>;
+  blockBuilds: Map<number, Deferred.Deferred<void, unknown>>;
   userQueryEventId?: string;
 };
 
 export type SearchSessionState =
-  | { status: "building"; promise: Promise<SearchSessionSnapshotPayloadV2> }
+  | {
+      status: "building";
+      result: Deferred.Deferred<SearchSessionSnapshotPayloadV2, unknown>;
+    }
   | { status: "ready"; payload: SearchSessionSnapshotPayloadV2 };
 
 export type SearchSessionSnapshotPayloadV2 = {
@@ -190,6 +195,8 @@ export type SearchSessionSnapshotPayloadV2 = {
   nextBlockStart?: number;
   retrievalBackend?: string;
   baseResultIds: string[];
+  /** The results that match the query itself, and not only its topic. */
+  goodMatchResultIds?: string[];
   resultContentIdsByResultId: Record<string, string>;
   resultTypesByResultId: Record<string, PersistedContentEntityType>;
   resultScores: SearchRetrievalDebugResultScore[];

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   PrefetchedXProfile,
   SaveContentBatchOutput,
@@ -88,6 +89,15 @@ export interface XSyncApiServiceInterface {
     signature: string | null;
     consumerSecret?: string;
   }): boolean;
+}
+
+export interface XHistoryImportRunnerInput {
+  userId: string;
+}
+
+export interface XHistoryImportRunnerServiceInterface {
+  /** Starts the import in the background worker, which answers at once. */
+  trigger(input: XHistoryImportRunnerInput): Effect.Effect<void, unknown>;
 }
 
 export interface XPageParams {

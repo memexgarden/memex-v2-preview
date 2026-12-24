@@ -11,10 +11,10 @@ import {
   addDemoContentEntities,
   addDemoReferences,
   createDemoAnnotationEntity,
-  createDemoTagEntity,
   toDemoSelectorSaveResult,
 } from "./shadow-store";
 import type { DemoShadowBackgroundLogic } from "../logic/demo-shadow-background-logic";
+import { createDemoTagEntity } from "../types";
 import type { DemoPageServiceInterface } from "../services/types";
 import {
   getDemoEntityByExternalId,
@@ -386,20 +386,22 @@ export function createDemoPageInteractionsModule(params: {
       }
       return entity;
     }) as BackgroundModuleRemoteInterfaces["pageInteractions"]["saveContentEntity"],
-    subscribeToContentProcessingRealtime: async (params) => {
+    subscribeToContentProcessingRealtime: async (params, options) => {
       if (receiptContentIds.has(params.jobId)) {
         return;
       }
       return modules.pageInteractions.subscribeToContentProcessingRealtime(
         params,
+        options,
       );
     },
-    getContentProcessingJobStatus: async ({ jobId }) => {
+    getContentProcessingJobStatus: async ({ jobId }, options) => {
       const contentEntityId = receiptContentIds.get(jobId);
       if (!contentEntityId) {
-        return modules.pageInteractions.getContentProcessingJobStatus({
-          jobId,
-        });
+        return modules.pageInteractions.getContentProcessingJobStatus(
+          { jobId },
+          options,
+        );
       }
       return {
         jobId,

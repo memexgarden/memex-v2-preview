@@ -1,90 +1,99 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import { sha256 } from "./oauth-crypto";
-import {
-  parseRevokeRequest,
-  type RevokeRequestPayload,
-} from "./oauth-request-parsing";
+import { parseRevokeRequest } from "./oauth-request-parsing";
 import { createOAuthErrorResponse } from "./oauth-responses";
 
-export async function handleTokenRevocation(
+export function handleTokenRevocation(
   request: Request,
   deps: FunctionHandlerDeps,
-): Promise<Response> {
-  const storage = deps.storage.mcpServer;
-  let payload: RevokeRequestPayload;
-  try {
-    payload = await parseRevokeRequest(request);
-  } catch (error) {
-    return createOAuthErrorResponse(
-      "invalid_request",
-      error instanceof Error
-        ? error.message
-        : "Expected a valid revocation request body.",
+): Effect.Effect<Response, unknown> {
+  return Effect.gen(function* () {
+    const storage = deps.storage.mcpServer;
+    const payload = yield* attempt(() => parseRevokeRequest(request)).pipe(
+      Effect.catch((error) =>
+        Effect.succeed(
+          createOAuthErrorResponse(
+            "invalid_request",
+            error instanceof Error
+              ? error.message
+              : "Expected a valid revocation request body.",
+          ),
+        ),
+      ),
     );
-  }
+    if (payload instanceof Response) return payload;
 
-  const token = payload.token?.trim();
-  if (!token) {
-    return createOAuthErrorResponse(
-      "invalid_request",
-      "Missing token parameter.",
-    );
-  }
-
-  const clientId = payload.clientId?.trim() || null;
-  if (clientId) {
-    const client = await storage.getClientByClientId(clientId);
-    if (!client || client.disabled_at != null) {
+    const token = payload.token?.trim();
+    if (!token) {
       return createOAuthErrorResponse(
-        "invalid_client",
-        "Unknown connector client.",
-        401,
+        "invalid_request",
+        "Missing token parameter.",
       );
     }
-  }
 
-  const tokenHash = await sha256(token);
-  const tryRevokeAccessToken = async (): Promise<boolean> => {
-    const accessToken = await storage.getAccessTokenByHash(tokenHash);
-    if (!accessToken) {
-      return false;
+    const clientId = payload.clientId?.trim() || null;
+    if (clientId) {
+      const client = yield* attempt(() =>
+        storage.getClientByClientId(clientId),
+      );
+      if (!client || client.disabled_at != null) {
+        return createOAuthErrorResponse(
+          "invalid_client",
+          "Unknown connector client.",
+          401,
+        );
+      }
     }
-    if (clientId && accessToken.client_id !== clientId) {
-      return false;
-    }
-    await storage.revokeAccessToken(tokenHash);
-    return true;
-  };
 
-  const tryRevokeRefreshToken = async (): Promise<boolean> => {
-    const refreshToken = await storage.getRefreshTokenByHash(tokenHash);
-    if (!refreshToken) {
-      return false;
-    }
-    if (clientId && refreshToken.client_id !== clientId) {
-      return false;
-    }
-    await storage.revokeRefreshToken(tokenHash);
-    return true;
-  };
+    const tokenHash = yield* attempt(() => sha256(token));
+    const tryRevokeAccessToken = Effect.gen(function* () {
+      const accessToken = yield* attempt(() =>
+        storage.getAccessTokenByHash(tokenHash),
+      );
+      if (!accessToken) {
+        return false;
+      }
+      if (clientId && accessToken.client_id !== clientId) {
+        return false;
+      }
+      yield* attempt(() => storage.revokeAccessToken(tokenHash));
+      return true;
+    });
 
-  if (payload.tokenTypeHint === "refresh_token") {
-    const revoked = await tryRevokeRefreshToken();
-    if (!revoked) {
-      await tryRevokeAccessToken();
-    }
-  } else {
-    const revoked = await tryRevokeAccessToken();
-    if (!revoked) {
-      await tryRevokeRefreshToken();
-    }
-  }
+    const tryRevokeRefreshToken = Effect.gen(function* () {
+      const refreshToken = yield* attempt(() =>
+        storage.getRefreshTokenByHash(tokenHash),
+      );
+      if (!refreshToken) {
+        return false;
+      }
+      if (clientId && refreshToken.client_id !== clientId) {
+        return false;
+      }
+      yield* attempt(() => storage.revokeRefreshToken(tokenHash));
+      return true;
+    });
 
-  return new Response(null, {
-    status: 200,
-    headers: {
-      "Cache-Control": "no-store",
-      Pragma: "no-cache",
-    },
+    if (payload.tokenTypeHint === "refresh_token") {
+      const revoked = yield* tryRevokeRefreshToken;
+      if (!revoked) {
+        yield* tryRevokeAccessToken;
+      }
+    } else {
+      const revoked = yield* tryRevokeAccessToken;
+      if (!revoked) {
+        yield* tryRevokeRefreshToken;
+      }
+    }
+
+    return new Response(null, {
+      status: 200,
+      headers: {
+        "Cache-Control": "no-store",
+        Pragma: "no-cache",
+      },
+    });
   });
 }

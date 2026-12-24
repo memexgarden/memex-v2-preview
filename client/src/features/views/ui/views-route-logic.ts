@@ -68,7 +68,26 @@ export class ViewsRouteLogic extends Logic<
     task: () => Effect.Effect<void, unknown>,
   ): Promise<void> {
     const signal = this.signal;
-    return this.mutationQueue.run(async () => {
+    const userId = this.deps.globalReader.state.user?.id;
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const isCacheOld = yield* cacheRead(() =>
+          this.mutationQueue.run(() =>
+            runCacheRead(this.runMutation(name, task, signal)),
+          ),
+        );
+        if (isCacheOld) yield* this.renewViewsCache(userId);
+      }),
+    );
+  }
+
+  /** Tells whether a stored write left the shared cache old, because no open page loads the views again. */
+  private runMutation(
+    name: TaskName<ViewsRouteState>,
+    task: () => Effect.Effect<void, unknown>,
+    signal: AbortSignal,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
       let stored = false;
       const write = () =>
         Effect.uninterruptible(
@@ -78,10 +97,32 @@ export class ViewsRouteLogic extends Logic<
             }),
           ),
         );
-      if (signal.aborted) await runCacheRead(write()).catch(() => undefined);
-      else await this.executeTask(name, write);
-      if (stored) await this.loadViews({ force: true });
+      if (signal.aborted) yield* Effect.exit(write());
+      else yield* cacheRead(() => this.executeTask(name, write));
+      if (!stored) return false;
+      if (this.signal.aborted) return true;
+      yield* cacheRead(() => this.loadViews({ force: true }));
+      return false;
     });
+  }
+
+  /**
+   * Runs outside the mutation queue, so a slow read does not hold back the
+   * next write. The cache owner replaces a pending library read, drops the
+   * answer when the account changes and reports a failure itself.
+   */
+  private renewViewsCache(userId: string | undefined): Effect.Effect<void> {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        // An account change has already emptied the cache.
+        if (userId !== this.deps.globalReader.state.user?.id) return;
+        yield* Effect.ignore(
+          Effect.tryPromise(() =>
+            this.deps.viewsReader.loadViewsIntoCache({ force: true }),
+          ),
+        );
+      }),
+    );
   }
 
   private copiedSharedViewLinkResetTimeout: ReturnType<

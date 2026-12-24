@@ -1,7 +1,6 @@
 import { resolvePdfSourceStorageBucket } from "~/features/page-interactions/utils/resolve-pdf-source-storage-bucket";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
 import type { createJevBoundary } from "./create-jev-evaluator";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { getEnv } from "~/features/core/utils/env";
 import { listAvailableTags } from "~/features/agent-actions/utils/tags";
 import {
@@ -181,8 +180,6 @@ export function createPageInteractionsWorkflow({
           ...input,
           deps: { storage, userId: input.userId },
         }),
-      completeStage: (input) =>
-        markContentProcessingStageCompleted({ ...input, deps }),
     }),
     enrichment: new SaveContentEnrichmentLogic({
       logger: services.logger,
@@ -237,8 +234,7 @@ export function createPageInteractionsWorkflow({
     buildRequiredSocialIdentitySearchChunks,
     hasRequiredSocialIdentitySearchChunks,
     indexContent,
-    listAvailableTags: (input, deps) =>
-      runBoundaryEffect(listAvailableTags(input, deps)),
+    listAvailableTags,
     saveContentBatch,
     materializeCanonicalChunks,
     signedStorageUrlConfig: {

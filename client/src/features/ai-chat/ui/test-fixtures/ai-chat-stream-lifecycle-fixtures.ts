@@ -33,7 +33,6 @@ import type {
   CommonDatabase,
   CommonDatabaseClient,
 } from "@app/common/features/core/database/database-client-types";
-import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import { ThreadPersistencePlugin } from "../../logic/thread-persistence-plugin";
 import {
   STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
@@ -350,13 +349,11 @@ class RecordingAIChatStorage extends AIChatStorage {
   override async getContentEntitiesByAnyIds(): Promise<ContentEntity[]> {
     return [steveJobsDConferenceLocalhostYoutubeEntity];
   }
-  override async persistThreadState(): Promise<void> {
+  async callFunction(name: string): Promise<{ success: true }> {
     this.persistStateEntered.resolve();
     await this.persistStateGate.promise;
-    this.operations.push("persistThreadState");
-  }
-  override async persistThreadMessages(): Promise<void> {
-    this.operations.push("persistThreadMessages");
+    this.operations.push(name);
+    return { success: true };
   }
   override async clearThreadRelationships(): Promise<void> {
     this.operations.push("clearThreadRelationships");
@@ -397,7 +394,9 @@ export function createRecordingThreadPersistence() {
   const plugin = new ThreadPersistencePlugin({
     storage,
     getCurrentUserId: async () => LOCAL_LANDING_DEMO_OWNER_USER_ID,
-    cloudFunctions: new TestCloudFunctionsService(),
+    cloudFunctions: {
+      callFunction: storage.callFunction.bind(storage) as never,
+    },
     errorHandling: { captureError: () => {} },
   });
   const threadToSave: Omit<AIChatThreadSaveInput, "created_at" | "updated_at"> =

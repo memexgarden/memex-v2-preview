@@ -1,8 +1,11 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SidebarModeLocalConfig } from "@app/common/features/users/types";
 import type {
   SidebarLogicDependencies,
   SidebarLogicState,
 } from "./logic-state";
+import { reportedSidebarWrite } from "./sidebar-write-report";
 
 type SidebarMode = "sideBySide" | "overlay";
 
@@ -51,35 +54,26 @@ export function syncSidebarDisplayModeFromSettings(
 }
 
 /** Shows the display mode and saves it on this device. */
-export async function saveSidebarDisplayMode(
+export function saveSidebarDisplayMode(
   deps: SidebarDisplayModeDeps,
   mode: SidebarMode,
-) {
-  deps.configured.mode = mode;
-  deps.setState({
-    displayMode: mode === "sideBySide" ? "sidepanel" : "overlay",
-  });
-  // Reader layout belongs to this reader, not to the extension's settings.
-  if (deps.getInputs().onHostLayoutUpdate) return;
-  try {
-    await deps.globalLogic.plugins.settings.updateSidebarModeLocalConfig({
-      mode,
-    });
-  } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's display mode is saved also after the sidebar closes, so its failure is still reported.
-    deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
+): Promise<void> {
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      deps.configured.mode = mode;
+      deps.setState({
+        displayMode: mode === "sideBySide" ? "sidepanel" : "overlay",
+      });
+      // Reader layout belongs to this reader, not to the extension's settings.
+      if (deps.getInputs().onHostLayoutUpdate) return;
+      yield* reportedSidebarWrite(deps, {
+        write: () =>
+          deps.globalLogic.plugins.settings.updateSidebarModeLocalConfig({
+            mode,
+          }),
         context: "sidebar-set-display-mode",
-        errorClass: "red",
-      },
-    });
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's display mode was not saved, and the person is told also when the sidebar closed meanwhile.
-    deps.globalLogic.events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message: "Could not save sidebar display mode.",
-    });
-  }
+        message: "Could not save sidebar display mode.",
+      }).pipe(Effect.ignore);
+    }),
+  );
 }

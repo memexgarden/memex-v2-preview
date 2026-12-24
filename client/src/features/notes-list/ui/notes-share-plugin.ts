@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type {
   SharedLibraryEntryLinkListItem,
@@ -8,6 +10,7 @@ import type {
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
 import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
@@ -181,13 +184,20 @@ export class NotesSharePlugin extends LogicPlugin<
     super({ deps, initialState: {} });
   }
 
-  private async loadShareGrants(sharedResourceId: string): Promise<void> {
-    const signal = this.deps.getSignal();
-    const result = await this.deps.search.listSharedResourceGrants({
-      sharedResourceId,
-    });
-    if (signal.aborted) return;
-    this.deps.view.setState({ shareGrants: result.grants });
+  private loadShareGrants(sharedResourceId: string): Promise<void> {
+    const { globalLogic, search, view } = this.deps;
+    const userId = globalLogic.state.user?.id;
+    return runCacheRead(
+      cacheRead((signal) =>
+        search.listSharedResourceGrants({ sharedResourceId }, { signal }),
+      ).pipe(
+        Effect.map(({ grants }) => {
+          if (userId != null && globalLogic.state.user?.id !== userId) return;
+          view.setState({ shareGrants: grants });
+        }),
+      ),
+      this.deps.getSignal(),
+    );
   }
 
   ensureViewerShareLink =
@@ -254,35 +264,40 @@ export class NotesSharePlugin extends LogicPlugin<
   }
 
   openShareDropdown = (): void => {
-    const { view } = this.deps;
-    const signal = this.deps.getSignal();
-    view.setShareDropdownOpen(true);
+    this.deps.view.setShareDropdownOpen(true);
+    void runBoundaryEffect(this.createNamedShareLink());
+  };
 
-    void (async () => {
-      if (
-        this.deps.globalLogic.state.user != null &&
-        !this.getCurrentUserSharingDisplayName()
-      ) {
-        view.setState({ shareState: "running" });
-        view.setState({ shareError: null });
+  /** Makes the link, or asks a user without a name for one first. */
+  private createNamedShareLink(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { globalLogic, view } = this.deps;
+      const signal = this.deps.getSignal();
+      const userId = globalLogic.state.user?.id;
+      if (userId != null && !this.getCurrentUserSharingDisplayName()) {
+        view.setState({ shareState: "running", shareError: null });
 
-        const currentPublicProfile =
-          await view.hydrateCurrentUserPublicProfile();
-        if (signal.aborted) return;
+        const profile = yield* cacheRead(() =>
+          view.hydrateCurrentUserPublicProfile(),
+        );
+        // The link must not belong to the next account.
+        if (signal.aborted || globalLogic.state.user?.id !== userId) return;
 
         if (
           !this.getCurrentUserSharingDisplayName() &&
-          !currentPublicProfile?.name?.trim()
+          !profile?.name?.trim()
         ) {
-          view.setState({ shareState: "idle" });
-          view.setState({ isShareDisplayNameGateOpen: true });
+          view.setState({
+            shareState: "idle",
+            isShareDisplayNameGateOpen: true,
+          });
           return;
         }
       }
 
-      await this.ensureViewerShareLink();
-    })();
-  };
+      yield* cacheRead(() => this.ensureViewerShareLink());
+    });
+  }
 
   createShareLinkAfterDisplayNameGate = async (): Promise<void> => {
     this.deps.view.setState({ isShareDisplayNameGateOpen: false });

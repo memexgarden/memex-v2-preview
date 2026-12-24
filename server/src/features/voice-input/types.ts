@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ProcessVoiceInputRequest,
   ProcessVoiceInputResult,
@@ -7,5 +8,5 @@ export interface VoiceInputWorkflow {
   processVoiceInput(
     input: ProcessVoiceInputRequest,
     userId: string | null,
-  ): Promise<ProcessVoiceInputResult>;
+  ): Effect.Effect<ProcessVoiceInputResult, unknown>;
 }

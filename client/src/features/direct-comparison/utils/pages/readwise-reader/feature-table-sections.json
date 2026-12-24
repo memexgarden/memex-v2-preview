@@ -1,0 +1,470 @@
+[
+  {
+    "type": "featureMatrix",
+    "title": "Readwise Reader vs. Memex at a glance",
+    "groups": [
+      {
+        "rows": [
+          {
+            "feature": "Reader View",
+            "memex": "Only PDFs",
+            "competitor": "All saved content"
+          },
+          {
+            "feature": "Summaries",
+            "memex": "Yes, with deep references to specific sections of videos, documents, and websites",
+            "competitor": "Yes, with limited sentence and no timestamp references"
+          },
+          {
+            "feature": "PDF Summaries",
+            "memex": "PDF summaries with references back to the source document",
+            "competitor": "Reader summaries for saved PDFs"
+          },
+          {
+            "feature": "PDF Chat",
+            "memex": "PDF chat in a broader research chat workflow",
+            "competitor": "Document chat inside Reader"
+          },
+          {
+            "feature": "Youtube Summaries",
+            "memex": "YouTube summaries with timestamped references",
+            "competitor": "Summaries without the same timestamp depth"
+          },
+          {
+            "feature": "Twitter / x.com Summaries",
+            "memex": "Twitter / x.com summaries for saved posts, threads, and media",
+            "competitor": "Limited outside cleaner reading formats"
+          },
+          {
+            "feature": "Web Article Summaries",
+            "memex": "Web article summaries with source-linked context",
+            "competitor": "Article summaries inside Reader"
+          },
+          {
+            "feature": "Chat with knowledge base",
+            "memex": "Yes",
+            "competitor": "No"
+          },
+          {
+            "feature": "Text-to-Speech",
+            "memex": "No",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "API",
+            "memex": "Yes",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "MCP",
+            "memex": "Yes",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Sync into Obsidian",
+            "memex": "Integration, not sync yet",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Sync into Notion",
+            "memex": "No",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Sync into Roam",
+            "memex": "No",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Sync into Logseq",
+            "memex": "No",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Chat Copilot",
+            "memex": "Get answers from entire knowledge base",
+            "competitor": "Semantic Search only"
+          },
+          {
+            "feature": "Search",
+            "memex": "Full-text and semantic, with automatic content type, date range, and tag filtering",
+            "competitor": "Full-text, basic UI, no semantic filter detection"
+          },
+          {
+            "feature": "Sharing",
+            "memex": "Private & public sharing lists to search & ask + annotated pages (soon). Selective notes.",
+            "competitor": "Sharing annotated bundles and annotations, public only. All or nothing notes."
+          },
+          {
+            "feature": "RSS",
+            "memex": "No",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "File upload",
+            "memex": "PDF, Images, Ebooks (soon), Videos (soon)",
+            "competitor": "PDF and ebooks"
+          },
+          {
+            "feature": "Reminders",
+            "memex": "N",
+            "competitor": "N"
+          },
+          {
+            "feature": "Batch processing",
+            "memex": "Yes",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Web Highlights",
+            "memex": "Yes",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Web Highlighter",
+            "memex": "Browser-native web highlighter on original pages",
+            "competitor": "Reader-based highlighting after saving"
+          },
+          {
+            "feature": "Custom highlight colors",
+            "memex": "Yes",
+            "competitor": "No"
+          },
+          {
+            "feature": "Browser extension",
+            "memex": "Chrome, Brave, Arc",
+            "competitor": "Chrome, Brave, Arc, Firefox, Safari"
+          },
+          {
+            "feature": "Mobile App",
+            "memex": "iOS and Android for phone and tablet",
+            "competitor": "iOS and Android for phone and tablet"
+          },
+          {
+            "feature": "Web Access",
+            "memex": "Yes",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Youtube Notes",
+            "memex": "While watching video in tab",
+            "competitor": "Only in-app"
+          },
+          {
+            "feature": "YouTube Highlights",
+            "memex": "Timestamped YouTube notes, highlights, snapshots, and transcript references",
+            "competitor": "Transcript highlighting inside Reader"
+          },
+          {
+            "feature": "Youtube Transcripts",
+            "memex": "YouTube transcripts with timestamps, search, notes, and summaries",
+            "competitor": "Text transcript workflow inside Reader"
+          },
+          {
+            "feature": "PDF Highlights",
+            "memex": "PDF highlights, drawings, rectangles, and exported annotations",
+            "competitor": "Basic PDF highlighting and rectangles"
+          },
+          {
+            "feature": "Ebook reader",
+            "memex": "Planned ebook support",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Ebook highlights",
+            "memex": "Planned ebook highlight support",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Bookmarking tools",
+            "memex": "Save links with highlights, notes, source context, and semantic search",
+            "competitor": "Save into a reading inbox"
+          },
+          {
+            "feature": "Claude Plugin",
+            "memex": "Claude plugin and MCP workflows for saved knowledge",
+            "competitor": "MCP support"
+          },
+          {
+            "feature": "Folders and subfolders",
+            "memex": "Nested tags",
+            "competitor": "Filtered views"
+          },
+          {
+            "feature": "Tags",
+            "memex": "Yes",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Spaced Repetion",
+            "memex": "No",
+            "competitor": "Yes"
+          },
+          {
+            "feature": "Pricing",
+            "memex": "Usage-token pricing from $5/month billed yearly for light-to-moderate use, $10/month for heavier use, or $450 lifetime",
+            "competitor": "$12.99/month monthly or $9.99/month billed yearly, according to Readwise pricing"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "supportedContentTypes",
+    "items": [
+      {
+        "label": "Web pages",
+        "icon": "globe",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true
+      },
+      {
+        "label": "Web annotations",
+        "icon": "highlight",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Reader's highlighting is part of its reading workflow."
+      },
+      {
+        "label": "PDFs",
+        "icon": "adobePDF",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Both systems support long-form reading workflows."
+      },
+      {
+        "label": "PDF images/charts",
+        "icon": "adobePDF",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true
+      },
+      {
+        "label": "PDF Annotations",
+        "icon": "adobePDF",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Readwise Reader supports text highlights, highlight notes, and area snapshots."
+      },
+      {
+        "label": "PDF Highlights",
+        "icon": "adobePDF",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex supports richer PDF highlights, drawings, rectangles, and annotation export."
+      },
+      {
+        "label": "PDF Summaries",
+        "icon": "adobePDF",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex emphasizes PDF summaries with source-linked references and follow-up research chat."
+      },
+      {
+        "label": "PDF Chat",
+        "icon": "adobePDF",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex treats PDF chat as part of a broader chat-with-your-knowledge-base workflow."
+      },
+      {
+        "label": "YouTube videos",
+        "icon": "youtubeLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true
+      },
+      {
+        "label": "RSS",
+        "icon": "rss",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Readwise Reader includes native RSS. Memex can capture from RSS-fed sources through web capture."
+      },
+      {
+        "label": "YouTube channels",
+        "icon": "youtubeLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false,
+        "notes": "Only Memex support here is through web content capture."
+      },
+      {
+        "label": "YouTube Notes",
+        "icon": "youtubeLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Readwise Reader supports notes on transcript highlights."
+      },
+      {
+        "label": "YouTube Highlights",
+        "icon": "youtubeLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex focuses on timestamped YouTube highlights, notes, snapshots, and source references."
+      },
+      {
+        "label": "Youtube Summaries",
+        "icon": "youtubeLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex YouTube summaries keep timestamped references back to transcript moments."
+      },
+      {
+        "label": "Youtube Transcripts",
+        "icon": "youtubeLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex supports YouTube transcripts with timestamps, search, notes, and summaries."
+      },
+      {
+        "label": "Twitter / x.com posts/articles",
+        "icon": "xLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false
+      },
+      {
+        "label": "Twitter / x.com profiles",
+        "icon": "xLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false
+      },
+      {
+        "label": "Twitter / x.com image OCR",
+        "icon": "xLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false,
+        "notes": "Image-based text extraction is handled in Memex's content pipeline."
+      },
+      {
+        "label": "Twitter / x.com video transcripts",
+        "icon": "xLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false,
+        "notes": "Video transcripts are best handled through web-native capture and analysis workflows."
+      },
+      {
+        "label": "Twitter / x.com Summaries",
+        "icon": "xLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false,
+        "notes": "Memex can summarize saved Twitter / x.com posts, threads, and supported media as part of broader social research workflows."
+      },
+      {
+        "label": "Video Transcripts",
+        "icon": "youtubeLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex emphasizes timestamped video transcripts and direct notes on specific moments."
+      },
+      {
+        "label": "Web Article Summaries",
+        "icon": "globe",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex web article summaries keep source context available for follow-up search, notes, and AI reuse."
+      },
+      {
+        "label": "Ebook reader",
+        "icon": "ebook",
+        "useOriginalIcon": true,
+        "memex": "Planned",
+        "competitor": true,
+        "notes": "Readwise Reader is currently stronger if ebook reader workflows are central."
+      },
+      {
+        "label": "Ebook highlights",
+        "icon": "ebook",
+        "useOriginalIcon": true,
+        "memex": "Planned",
+        "competitor": true,
+        "notes": "Memex positions ebook highlights as planned rather than current core support."
+      },
+      {
+        "label": "Bookmarking tools",
+        "icon": "bookmark",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": true,
+        "notes": "Memex behaves more like a research layer over bookmarking tools because saved links keep highlights, notes, and searchable source context."
+      },
+      {
+        "label": "Instagram",
+        "icon": "instagramLogo",
+        "useOriginalIcon": true,
+        "memex": "Soon",
+        "competitor": false
+      },
+      {
+        "label": "TikTok",
+        "icon": "tiktokLogo",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false
+      },
+      {
+        "label": "Facebook",
+        "icon": "facebook",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false
+      },
+      {
+        "label": "LinkedIn",
+        "icon": "linkedin",
+        "useOriginalIcon": true,
+        "memex": "Soon",
+        "competitor": false,
+        "notes": "Not part of the current Reader-focused content scope."
+      },
+      {
+        "label": "Pinterest",
+        "icon": "pinterest",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false,
+        "notes": "Current supported surface is best-effort via web capture."
+      },
+      {
+        "label": "Reddit posts",
+        "icon": "reddit",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false
+      },
+      {
+        "label": "Subreddits",
+        "icon": "reddit",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false
+      },
+      {
+        "label": "Images",
+        "icon": "imageIcon",
+        "useOriginalIcon": true,
+        "memex": true,
+        "competitor": false
+      }
+    ]
+  }
+]

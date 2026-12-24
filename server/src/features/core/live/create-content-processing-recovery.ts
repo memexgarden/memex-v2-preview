@@ -1,0 +1,189 @@
+import { Effect } from "effect";
+import { BACKFILL_QUEUE_SOURCE } from "~/features/auto-tagging/utils/auto-tagging-storage-helpers";
+import { ContentProcessingRecoveryLogic } from "~/features/content-processing/logic/content-processing-recovery-logic";
+import type { ContentProcessingRequestRow } from "~/features/content-processing/storage/types";
+import type { ContentProcessingStage } from "~/features/content-processing/types";
+import {
+  markContentProcessingStageFailed,
+  markContentProcessingStageFailedAndContinue,
+} from "~/features/content-processing/utils/processing-requests";
+import { saveContentEntityWithProcessingRequest } from "~/features/page-interactions/logic/save-content-entity-logic";
+import {
+  recordSaveFailure,
+  resumeSaveAutoTagging,
+  resumeSaveEnrichment,
+  resumeSaveFetch,
+} from "~/features/page-interactions/utils/resume-save-stages";
+import { MEDIA_TRANSCRIPTION_SOURCE } from "~/features/page-interactions/utils/media-transcription-processing-queue";
+import {
+  SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
+  SAVE_CONTENT_BULK_IMPORT_SOURCE,
+} from "~/features/page-interactions/utils/save-content-entity-shared";
+import {
+  areContentEmbeddingsDisabled,
+  logContentEmbeddingsDisabledOnce,
+} from "~/features/search/indexing/shared/embeddings";
+import { getContentEmbeddingConcurrency } from "~/features/search/utils/content-embedding-concurrency";
+import { syncAndEmbedContentEntityEffect } from "~/features/search/logic/content-entity-embedding-logic";
+import { isObjectRecord } from "~/features/search/utils/finalize-content-indexing";
+import { resumeContentIndexing } from "~/features/search/utils/resume-content-indexing";
+import type { FunctionHandlerDeps } from "../handlers/types";
+
+/**
+ * Stages hand work to the background. The recovery of one request collects
+ * that work, so the next stage and the next request start after it.
+ */
+function createTaskCollector(
+  deps: FunctionHandlerDeps,
+  processingRequestId: string,
+) {
+  const tasks = new Set<Promise<unknown>>();
+  const tracker: NonNullable<FunctionHandlerDeps["backgroundTaskTracker"]> = {
+    track: ({ promise, functionName, contextLabel }) => {
+      const task = promise
+        .catch((error: unknown) => {
+          deps.services.backendSentry.captureException(error, {
+            context: "content-processing-recovery:background-task",
+            extras: { processingRequestId, functionName, contextLabel },
+          });
+        })
+        .finally(() => tasks.delete(task));
+      tasks.add(task);
+    },
+  };
+  const finish = Effect.promise(async () => {
+    while (tasks.size > 0) await Promise.all(tasks);
+  });
+  return { tracker, finish };
+}
+
+export function createContentProcessingRecoveryLogic(
+  deps: FunctionHandlerDeps,
+): ContentProcessingRecoveryLogic {
+  const asOwner = (request: ContentProcessingRequestRow) => ({
+    ...deps,
+    userId: request.user_id,
+    isServiceRequest: true,
+  });
+  const resumeStage = (
+    request: ContentProcessingRequestRow,
+    stage: ContentProcessingStage,
+  ): Effect.Effect<void, unknown> => {
+    const { tracker, finish } = createTaskCollector(deps, request.id);
+    const params = {
+      request,
+      deps: { ...asOwner(request), backgroundTaskTracker: tracker },
+    };
+    const resume = () => {
+      switch (stage) {
+        case "fetch":
+          return resumeSaveFetch({
+            ...params,
+            save: saveContentEntityWithProcessingRequest,
+          });
+        case "enrichment":
+          return resumeSaveEnrichment(params);
+        case "indexing":
+          return resumeSaveIndexing(params);
+        case "auto_tagging":
+          return resumeSaveAutoTagging(params);
+      }
+    };
+    return resume().pipe(Effect.ensuring(finish));
+  };
+
+  return new ContentProcessingRecoveryLogic({
+    storage: {
+      contentProcessing: deps.storage.contentProcessing,
+      search: deps.storage.search,
+    },
+    services: {
+      backendSentry: deps.services.backendSentry,
+      logger: deps.services.logger,
+      workOwnership: deps.services.workOwnership,
+    },
+    concurrency: getContentEmbeddingConcurrency(
+      deps.services.contentEmbeddingConcurrency,
+    ),
+    sources: {
+      // The backfill and the media transcription have no save behind them, and
+      // a bulk import is only a parent. Their own runners recover them.
+      excluded: [
+        MEDIA_TRANSCRIPTION_SOURCE,
+        BACKFILL_QUEUE_SOURCE,
+        SAVE_CONTENT_BULK_IMPORT_SOURCE,
+      ],
+      bulkImportItem: SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
+    },
+    areEmbeddingsDisabled: () => {
+      const disabled = areContentEmbeddingsDisabled();
+      if (disabled) {
+        logContentEmbeddingsDisabledOnce({
+          context: "content-processing-recovery",
+          logger: deps.services.logger,
+        });
+      }
+      return disabled;
+    },
+    resumeStage,
+    failStage: (request, stage, error) =>
+      Effect.tryPromise({
+        try: () => {
+          // Failed tagging must not stop the indexing of the content.
+          const markFailed =
+            stage === "auto_tagging"
+              ? markContentProcessingStageFailedAndContinue
+              : markContentProcessingStageFailed;
+          return markFailed({ deps, requestId: request.id, stage, error });
+        },
+        catch: (cause) => cause,
+      }).pipe(
+        Effect.andThen(
+          recordSaveFailure({ deps: asOwner(request), request, error }),
+        ),
+      ),
+    embedPendingEntity: ({ entityId, userId }) =>
+      syncAndEmbedContentEntityEffect({
+        deps,
+        entityId,
+        billingUserId: userId,
+        embedPendingChunks: true,
+        errorLabel: "Recovery content embedding error:",
+      }),
+  });
+}
+
+function resumeSaveIndexing(params: {
+  request: ContentProcessingRequestRow;
+  deps: FunctionHandlerDeps;
+}): Effect.Effect<void, unknown> {
+  const { deps, request } = params;
+  return Effect.gen(function* () {
+    const resumed = yield* Effect.tryPromise({
+      try: async () => {
+        // Only a new indexing run counts itself. Finishing a stored one must
+        // count too, or a crash there could repeat without end.
+        if (
+          isObjectRecord(request.result_payload) &&
+          request.result_payload.indexingCheckpoint
+        ) {
+          await deps.storage.contentProcessing.updateRequest(request.id, {
+            indexing_attempts: request.indexing_attempts + 1,
+          });
+        }
+        return resumeContentIndexing({
+          deps,
+          processingRequestId: request.id,
+          ignoreStaleness: true,
+          rerunIncomplete: true,
+        });
+      },
+      catch: (error) => error,
+    });
+    if (!resumed) {
+      return yield* Effect.fail(
+        new Error("The saved content no longer exists. Save the item again."),
+      );
+    }
+  });
+}

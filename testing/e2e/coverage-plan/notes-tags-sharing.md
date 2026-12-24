@@ -28,9 +28,8 @@ Persistence facts for the Acceptance lines:
   (`PageInteractionsBackgroundLogic`).
 - Note privacy: SQL function `set_annotation_private`.
 - Tags and tag folders: `user_tags`; tag ↔ content: `user_content_entity_tags`.
-- Auto-tag rules: `user_auto_tagging_rules`; queued "apply to existing items"
-  work: `content_processing_requests` (claimed by
-  `claim_auto_tagging_backfill_requests`).
+- Auto-tag rules: `user_auto_tagging_rules`; "apply to existing items" work:
+  `content_processing_requests`.
 - Sharing: `shared_resources`, `shared_resource_invites`,
   `shared_resource_grants`, `shared_resource_visits`. Keyless view access:
   `set_view_public` inserts/deletes a `shared_resources` row
@@ -703,7 +702,7 @@ subscription).
 - Layer: black-box E2E (web).
 - Real data needed: real pages; indexing into local Qdrant.
 - Blockers: Qdrant + embedding/indexing in the test namespace (embedding
-  provider may need a key); background worker for backfill sweep.
+  provider may need a key); background worker for the backfill.
 - Priority: P1
 
 ### Workflow: edit-enable-disable-delete-rule

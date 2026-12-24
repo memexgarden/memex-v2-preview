@@ -22,6 +22,7 @@ import type {
   UpdateViewInput,
   UpdateViewOutput,
 } from "@app/common/features/views/types";
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -94,7 +95,11 @@ export const deleteView = (
 export const getView = (
   input: GetViewInput,
   deps: FunctionHandlerDeps,
-): Promise<GetViewOutput> => deps.viewsWorkflow.getView(input, deps.userId);
+): Promise<GetViewOutput> =>
+  runHandlerEffect(
+    deps.viewsWorkflow.getView(input, deps.userId),
+    deps.request,
+  );
 
 export const joinView = (
   input: JoinViewInput,
@@ -104,7 +109,8 @@ export const joinView = (
 export const listViews = (
   _input: ListViewsInput,
   deps: FunctionHandlerDeps,
-): Promise<ListViewsOutput> => deps.viewsWorkflow.listViews(deps.userId);
+): Promise<ListViewsOutput> =>
+  runHandlerEffect(deps.viewsWorkflow.listViews(deps.userId), deps.request);
 
 export const shareView = (
   input: ShareViewInput,
@@ -121,7 +127,10 @@ export const executeViewSearch = (
   input: ExecuteViewSearchInput,
   deps: FunctionHandlerDeps,
 ): Promise<ExecuteViewSearchOutput> =>
-  deps.viewsWorkflow.executeViewSearch(input, deps);
+  runHandlerEffect(
+    deps.viewsWorkflow.executeViewSearch(input, deps),
+    deps.request,
+  );
 
 export const addContentToView = (
   input: AddContentToViewInput,

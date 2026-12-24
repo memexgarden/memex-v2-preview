@@ -6,6 +6,12 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import {
+  assertListeningOnPort,
+  listenHttpServer,
+  parsePort,
+  sendJson,
+} from "./core-http.mjs";
 import { applyBackendNetworkDefaults } from "./network-defaults.mjs";
 import {
   startIdleRestartIfEnabled,
@@ -15,26 +21,6 @@ import {
 function isEnabled(value, defaultValue = true) {
   if (value == null || value === "") return defaultValue;
   return value !== "false" && value !== "0";
-}
-
-function parsePort(value, fallback, label) {
-  const raw = value == null || value === "" ? fallback : Number(value);
-  if (!Number.isInteger(raw) || raw <= 0 || raw > 65535) {
-    throw new Error(`Invalid port for ${label}: ${String(value)}`);
-  }
-  return raw;
-}
-
-function sendJson(res, statusCode, body, extraHeaders = {}) {
-  if (res.headersSent) {
-    res.destroy();
-    return;
-  }
-  res.writeHead(statusCode, {
-    "Content-Type": "application/json; charset=utf-8",
-    ...extraHeaders,
-  });
-  res.end(JSON.stringify(body));
 }
 
 // Listening sockets that core's supervisor (a systemd socket unit, or the
@@ -50,62 +36,6 @@ function resolveCoreListenFds(env) {
   if (count < 1) return null;
   return Array.from({ length: count }, (_, index) => 3 + index);
 }
-
-function assertListeningOnPort(server, { port, label, fd }) {
-  const address = server.address();
-  const actualPort =
-    address && typeof address === "object" ? address.port : null;
-  if (actualPort !== port) {
-    throw new Error(
-      `[core] fd ${fd} for ${label} listens on port ${actualPort ?? "unknown"}, expected ${port}`,
-    );
-  }
-}
-
-const listenHttpServer = Effect.fnUntraced(function* (
-  server,
-  { port, host, label, fd },
-) {
-  if (fd !== undefined) {
-    yield* io(
-      () =>
-        new Promise((resolve, reject) => {
-          server.once("error", reject);
-          server.listen({ fd }, () => {
-            server.off("error", reject);
-            resolve();
-          });
-        }),
-    );
-    assertListeningOnPort(server, { port, label, fd });
-    return;
-  }
-  yield* io(
-    () =>
-      new Promise((resolve, reject) => {
-        const onError = (error) => {
-          server.off("listening", onListening);
-          reject(
-            new Error(
-              `[core] failed to bind ${label} on ${host}:${port}: ${error.message}`,
-              { cause: error },
-            ),
-          );
-        };
-        const onListening = () => {
-          server.off("error", onError);
-          resolve();
-        };
-        server.once("error", onError);
-        server.once("listening", onListening);
-        server.listen({
-          port,
-          host,
-          ...(host === "::" ? { ipv6Only: false } : {}),
-        });
-      }),
-  );
-});
 
 const installProcessErrorHandlers = Effect.fnUntraced(function* (env) {
   const entryPath = env.MEMEX_CORE_ERROR_HANDLER_ENTRY?.trim();
@@ -397,6 +327,7 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
   let runtimePromise = null;
   let runtimeInstance = null;
   const tierHandlers = new Map();
+  const lifetime = new AbortController();
 
   const loadRuntime = Effect.fnUntraced(function* () {
     if (!runtimePromise) {
@@ -408,6 +339,9 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
             baseUrl: pathToFileURL(entry).href,
           });
           runtimeInstance = runtime;
+          runtime.resumeInterruptedSaves(serverlessManifest, {
+            signal: lifetime.signal,
+          });
           return runtime;
         }),
       ).catch((error) => {
@@ -500,6 +434,10 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
 
   return {
     modules: [alwaysOnModule, serverlessModule],
+    // The first load of the functions continues what a stopped process left.
+    resumeInterruptedSaves: () =>
+      Effect.runPromise(loadRuntime().pipe(Effect.asVoid)),
+    stopResuming: () => lifetime.abort(),
     hasBackgroundTasks: () => (runtimeInstance?.backgroundTasks?.size ?? 0) > 0,
     waitForBackgroundTasks: () =>
       Effect.runPromise(
@@ -573,6 +511,8 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
     return Promise.resolve();
   };
   let hasFunctionTasks = () => false;
+  let resumeInterruptedSaves = () => Promise.resolve();
+  let stopResuming = () => {};
 
   if (isEnabled(env.MEMEX_CORE_ENABLE_AUTH, true)) {
     modules.push(createAuthModule({ env, host }));
@@ -585,6 +525,8 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
     modules.push(...functionsGroup.modules);
     waitForFunctionTasks = functionsGroup.waitForBackgroundTasks;
     hasFunctionTasks = functionsGroup.hasBackgroundTasks;
+    resumeInterruptedSaves = functionsGroup.resumeInterruptedSaves;
+    stopResuming = functionsGroup.stopResuming;
   }
   if (isEnabled(env.MEMEX_CORE_ENABLE_SERVER, false)) {
     modules.push(
@@ -610,10 +552,18 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
   yield* io(() =>
     Promise.all(modules.map((mod, index) => mod.listen(listenFds?.[index]))),
   );
-  const idleWaker = yield* startIdleWakerIfEnabled(env);
+  const idleWaker = yield* startIdleWakerIfEnabled(env, {
+    resumeInterruptedSaves,
+  });
   process.stdout.write(
     `[core] ready (${modules.map((mod) => mod.name).join(", ")})\n`,
   );
+  // With idle sleep on, the waker loads the functions only when needed.
+  if (!idleWaker) {
+    void resumeInterruptedSaves().catch((error) =>
+      console.error("[core] interrupted saves could not resume:", error),
+    );
+  }
 
   let stopping = false;
   function shutdown() {
@@ -621,6 +571,7 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
       Effect.gen(function* () {
         if (stopping) return;
         stopping = true;
+        stopResuming();
         if (idleWaker && typeof idleWaker.stop === "function") {
           yield* io(() => idleWaker.stop().catch(() => {}));
         }
@@ -644,8 +595,10 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
     );
   }
 
-  process.once("SIGTERM", shutdown);
-  process.once("SIGINT", shutdown);
+  // systemd signals the whole service, and the supervisor then its child.
+  // Without a listener the second signal ends the drain.
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
 
   const idleRestart = yield* startIdleRestartIfEnabled(env, {
     socketActivated: listenFds !== null,

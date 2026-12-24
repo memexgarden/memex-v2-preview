@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
 import { TextQuoteAnchor } from "@/features/annotations/utils/anchoring-types";
 import type { ContentPageSiteToolsLogic } from "@/features/webmcp/logic/content-page-site-tools-logic";
@@ -6,8 +8,11 @@ type HighlightPassages = ConstructorParameters<
   typeof ContentPageSiteToolsLogic
 >[0]["highlightPassages"];
 
-/** Highlights each passage that the page contains, and saves the highlight. */
-export async function highlightPassages({
+/**
+ * Highlights each passage that the page contains, and saves the highlight. An
+ * accepted request finishes in the given order, also after the tools unmount.
+ */
+export function highlightPassages({
   passages,
   addHighlight,
   globalLogic,
@@ -22,38 +27,33 @@ export async function highlightPassages({
     "addContentEntitiesToCache" | "saveUnsavedContentEntity"
   >;
 }): ReturnType<HighlightPassages> {
-  const results = [];
-  for (const passage of passages) {
-    let range: Range;
-    try {
-      range = new TextQuoteAnchor(document.body, passage.exact, {
-        prefix: passage.prefix,
-        suffix: passage.suffix,
-      }).toRange();
-    } catch {
-      results.push({
-        exact: passage.exact,
-        status: "not-found" as const,
-      });
-      continue;
-    }
+  return runCacheRead(
+    Effect.forEach(passages, ({ exact, prefix, suffix }) =>
+      Effect.gen(function* () {
+        const notFound = { exact, status: "not-found" as const };
+        const range = yield* Effect.try({
+          try: () =>
+            new TextQuoteAnchor(document.body, exact, {
+              prefix,
+              suffix,
+            }).toRange(),
+          catch: (error) => error,
+        }).pipe(Effect.catch(() => Effect.succeed(null)));
+        if (range == null) return notFound;
 
-    const selector = await addHighlight(range);
-    if (selector == null) {
-      results.push({
-        exact: passage.exact,
-        status: "not-found" as const,
-      });
-      continue;
-    }
+        const selector = yield* cacheRead(async () => addHighlight(range));
+        if (selector == null) return notFound;
 
-    globalLogic.addContentEntitiesToCache([selector]);
-    const savedSelector = await globalLogic.saveUnsavedContentEntity(selector);
-    results.push({
-      exact: passage.exact,
-      selectorId: savedSelector?.id ?? selector.id,
-      status: "highlighted" as const,
-    });
-  }
-  return results;
+        const savedSelector = yield* cacheRead(async () => {
+          globalLogic.addContentEntitiesToCache([selector]);
+          return globalLogic.saveUnsavedContentEntity(selector);
+        });
+        return {
+          exact,
+          selectorId: savedSelector?.id ?? selector.id,
+          status: "highlighted" as const,
+        };
+      }),
+    ),
+  );
 }

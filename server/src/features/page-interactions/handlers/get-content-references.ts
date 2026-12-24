@@ -1,3 +1,5 @@
+import type { GetContentReferencesOutput } from "@app/common/features/page-interactions/handlers/types";
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -9,11 +11,14 @@ export { GetContentReferencesLogic };
 export async function getReferencesForContentId(
   input: Parameters<GetContentReferencesLogic["getReferences"]>[0]["input"],
   deps: FunctionHandlerDeps,
-): ReturnType<GetContentReferencesLogic["getReferences"]> {
-  return deps.pageInteractionsRuntimeWorkflow.getReferencesForContentId({
-    input,
-    userId: deps.userId,
-  });
+): Promise<GetContentReferencesOutput> {
+  return runHandlerEffect(
+    deps.pageInteractionsRuntimeWorkflow.getReferencesForContentId({
+      input,
+      userId: deps.userId,
+    }),
+    deps.request,
+  );
 }
 
 export async function getReferencedContentForContentId(
@@ -21,11 +26,14 @@ export async function getReferencedContentForContentId(
     GetContentReferencesLogic["getReferencedContent"]
   >[0]["input"],
   deps: FunctionHandlerDeps,
-): ReturnType<GetContentReferencesLogic["getReferencedContent"]> {
-  return deps.pageInteractionsRuntimeWorkflow.getReferencedContentForContentId({
-    input,
-    userId: deps.userId,
-  });
+): Promise<GetContentReferencesOutput> {
+  return runHandlerEffect(
+    deps.pageInteractionsRuntimeWorkflow.getReferencedContentForContentId({
+      input,
+      userId: deps.userId,
+    }),
+    deps.request,
+  );
 }
 
 export const getContentReferencesOptions: FunctionHandlerOptions = {

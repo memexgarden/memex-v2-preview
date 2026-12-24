@@ -120,7 +120,7 @@ the first heading of the document.
 Resolution: maintainer-approval
 
 The sample library of the website's landing page
-(`client/touchpoints/web/website/features/landing-page/preview-pages*.ts` and
+(`client/src/features/landing-page/utils/preview-pages*.ts` and
 the images it names under `hero-preview/`), and its copy in the landing demo
 seed (`server/database/seed/landing-demo-*.sql` and the images and avatars
 those files name under `server/database/seed/object-storage/`), show public posts and public

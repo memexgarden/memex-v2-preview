@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import type {
@@ -182,20 +183,9 @@ export type PdfFailedPageUpdate = {
   page_job_id: string;
   status: string;
   attempts: number;
-  last_error: string;
+  last_error: string | null;
   next_retry_at: string | null;
   finished_at: string | null;
-};
-export type PdfPageOutcomes = {
-  completedPageJobIds: string[];
-  failedUpdates: PdfFailedPageUpdate[];
-};
-export type PdfPageLane = {
-  laneIndex: number;
-  initialClaimSize: number;
-  activeConcurrency: number;
-  refillFromDatabase: boolean;
-  refillClaimSize: number;
 };
 export type PdfIngestionStageResult = {
   success: boolean;
@@ -206,40 +196,28 @@ export type PdfIngestionStageResult = {
 export type PdfPageBatchResult = {
   claimedCount: number;
   completedCount: number;
-  retriedOrFailedCount: number;
-  finalizedCount: number;
+  failedAttemptCount: number;
+  /** The most attempts that a page has used which failed in this batch. */
+  retryAttempt: number;
 };
-export type PdfIngestionRunPayload = { jobId?: string };
-export type PdfIngestionRunResult =
-  | {
-      mode: "single";
-      jobId: string;
-      result: PdfIngestionStageResult;
-      pageResult: PdfPageBatchResult;
-    }
-  | {
-      mode: "claim";
-      claimed: number;
-      results: Array<{ jobId: string; result: PdfIngestionStageResult }>;
-      pageResult: PdfPageBatchResult;
-    };
+export type PdfIngestionCall = {
+  jobId: string;
+  /** Started by the worker, not by a caller: only for work that nobody does. */
+  recovery: boolean;
+};
+export type PdfIngestionRunResult = {
+  jobId: string;
+  status: string;
+  message?: string;
+};
 export type PdfIngestionRunnerConfig = {
-  claimBatchSize: number;
-  staleInterval: string;
-  pageStaleInterval: string;
+  documentConcurrency: number;
   pageJobMaxAttempts: number;
   pageClaimBatchSize: number;
-  notifyChannel: string;
-  listenEnabled: boolean;
-  fallbackSweepMs: number;
 };
 export interface PdfIngestionRunner {
-  start(): Promise<void>;
-  stop(): Promise<void>;
-  run(payload?: PdfIngestionRunPayload): Promise<PdfIngestionRunResult>;
-  initializeSource(
-    payload: PdfIngestionInitializeInput,
-  ): Promise<PdfIngestionInitializeOutput>;
+  listUnfinishedJobIds(): Effect.Effect<string[], unknown>;
+  run(call: PdfIngestionCall): Effect.Effect<PdfIngestionRunResult, unknown>;
 }
 
 export type PdfIngestionInitializeInput = {
@@ -286,17 +264,8 @@ export type PdfAutoTagDispatchInput = {
 };
 
 export interface PdfIngestionServiceInterface {
-  dispatchIndexContent(contentEntityId: string): Promise<void>;
-  dispatchAutoTagContent(input: PdfAutoTagDispatchInput): Promise<void>;
-  startNotifications(input: {
-    channel: string;
-    onNotification(payload: string): void;
-    onError(error: Error): void;
-    onEnd(): void;
-  }): Promise<() => Promise<void>>;
-  startInterval(
-    callback: () => void,
-    intervalMs: number,
-  ): ReturnType<typeof setInterval>;
-  stopInterval(handle: ReturnType<typeof setInterval>): void;
+  dispatchIndexContent(contentEntityId: string): Effect.Effect<void, unknown>;
+  dispatchAutoTagContent(
+    input: PdfAutoTagDispatchInput,
+  ): Effect.Effect<void, unknown>;
 }

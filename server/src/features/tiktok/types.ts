@@ -1,5 +1,7 @@
+import type { Effect } from "effect";
 import type { TiktokContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type { MediaTranscriptionResponse } from "../media-transcription/types";
 import type { EnrichContentResult } from "../core/utils/deferred-enrichment";
 
 export interface TiktokServiceInterface {
@@ -9,6 +11,14 @@ export interface TiktokServiceInterface {
     contentType: string;
   }>;
   fetchSubtitle(subtitleUrl: string): Promise<string>;
+}
+
+/** Requests that go to TikTok without the social content provider. */
+export interface DirectTiktokServiceInterface extends Pick<
+  TiktokServiceInterface,
+  "fetchRemoteAsset"
+> {
+  fetchSubtitleEffect(subtitleUrl: string): Effect.Effect<string, unknown>;
 }
 
 export type EnrichTiktokContentInput = {
@@ -42,9 +52,7 @@ export type TiktokVideoFetchDeps = Pick<
   transcribeMediaUrl: (input: {
     url: string;
     billing: { userId: string; action: string } | null;
-  }) => ReturnType<
-    FunctionHandlerDeps["services"]["mediaTranscription"]["transcribeMediaUrl"]
-  >;
+  }) => Promise<MediaTranscriptionResponse>;
 };
 
 export interface GetTiktokVideoCoreDataOptions {

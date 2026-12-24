@@ -1,4 +1,4 @@
-import { transcribeMediaUrlCandidatesWithBilling } from "~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing";
+import { transcribeMediaUrlCandidates } from "~/features/content-enrichment/utils/transcribe-media-url-candidates-with-billing";
 import { MemexV1WebHtmlFallbackLogic } from "~/features/page-interactions/logic/memex-v1-web-html-fallback-logic";
 import { ReferencedContentSaveLogic } from "~/features/page-interactions/logic/referenced-content-save-logic";
 import { SaveEnrichmentLogic } from "~/features/page-interactions/logic/save-enrichment-logic";
@@ -8,6 +8,7 @@ import { AnnotationSaveLogic } from "~/features/page-interactions/logic/annotati
 import { UrlSaveLogic } from "~/features/page-interactions/logic/url-save-logic";
 import { SavedContentMediaLogic } from "~/features/page-interactions/logic/saved-content-media-logic";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "~/features/memex-v1-migration/types";
+import { holdContentProcessing } from "~/features/core/utils/content-processing-ownership";
 import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
 import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
@@ -39,6 +40,7 @@ type ContentSaveProps = BackendLogicProps<
   | "pageInteractions"
   | "reddit"
   | "saveContentBulkImportRunner"
+  | "workOwnership"
 >;
 
 /** The save operations. Each one runs its follow-up work through the dependencies of its request. */
@@ -58,6 +60,8 @@ export function createContentSaveWorkflow({
   const indexSavedContent = (deps: FunctionHandlerDeps) => ({
     userId: deps.userId,
     backgroundTaskTracker: deps.backgroundTaskTracker,
+    holdRequest: <T>(requestId: string | undefined, work: () => Promise<T>) =>
+      holdContentProcessing({ deps, requestId, work }),
     indexContent: (
       payload: Parameters<
         FunctionHandlerDeps["pageInteractionsRuntimeWorkflow"]["indexContent"]
@@ -120,7 +124,7 @@ export function createContentSaveWorkflow({
         ...params,
         userId: deps.userId,
         transcribe: (input) =>
-          transcribeMediaUrlCandidatesWithBilling({
+          transcribeMediaUrlCandidates({
             ...input,
             deps,
             transcriptionWorkflow: deps.mediaEnrichmentWorkflow,

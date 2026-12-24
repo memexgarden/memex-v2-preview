@@ -4,6 +4,7 @@ import type {
   ListAutoTaggingRulesInput,
   ListAutoTaggingRulesOutput,
 } from "@app/common/features/auto-tagging/types";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -31,7 +32,7 @@ export async function listAutoTaggingRules(
 ): Promise<ListAutoTaggingRulesOutput> {
   const userId = requireUserId(deps);
   const rules = await deps.autoTaggingRulesWorkflow.createLogic(deps);
-  return rules.list(userId);
+  return runHandlerEffect(rules.list(userId), deps.request);
 }
 
 export async function createAutoTaggingRule(

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { EntitlementsFunctionWorkflowDeps } from "./entitlements-workflow-types";
 import type {
   ContentBillingWorkflow as ContentBillingMethods,
@@ -247,7 +248,7 @@ export type LinkedInWorkflow = {
 };
 
 export type OnboardingWorkflow = {
-  complete(userId: string): Promise<CompleteOnboardingOutput>;
+  complete(userId: string): Effect.Effect<CompleteOnboardingOutput, unknown>;
 };
 
 export interface NonStreamingChatRequest extends AIChatNonStreamingOptions {
@@ -274,9 +275,7 @@ export type AiChatWorkflow = {
     userId: string;
     modelSelection: AIModelSelection;
   }) => Promise<string>;
-  fetchOpenRouterModels: (
-    signal: AbortSignal,
-  ) => Promise<OpenRouterModelSummary[]>;
+  fetchOpenRouterModels: () => Effect.Effect<OpenRouterModelSummary[], unknown>;
 };
 
 export type ContentProcessingTriggerWorkflow = {
@@ -342,7 +341,7 @@ export type FunctionHandlerDeps = {
   aiProviderGatewayWorkflow: Pick<AiProviderGatewayLogicInterface, "dispatch">;
   aiModelCatalogWorkflow: Pick<
     AIModelCatalogLogicInterface,
-    "refreshOpenRouterModelCatalog"
+    "requestRefresh" | "refreshCatalogs" | "requestClassRefresh"
   >;
   annotationEnrichmentWorkflow: Pick<
     AnnotationEnrichmentLogicInterface,
@@ -397,6 +396,7 @@ export type FunctionHandlerDeps = {
   autoTaggingRulesWorkflow: RequestLogicWorkflows["autoTaggingRulesWorkflow"];
   autoTaggingWorkflow: RequestLogicWorkflows["autoTaggingWorkflow"];
   contentEnrichmentRequestWorkflow: RequestLogicWorkflows["contentEnrichmentRequestWorkflow"];
+  contentProcessingRecoveryWorkflow: RequestLogicWorkflows["contentProcessingRecoveryWorkflow"];
   contentNoteWorkflow: RequestLogicWorkflows["contentNoteWorkflow"];
   currentUserSettingsWorkflow: RequestLogicWorkflows["currentUserSettingsWorkflow"];
   emojiDataWorkflow: RequestLogicWorkflows["emojiDataWorkflow"];

@@ -27,8 +27,11 @@ export interface KindleImportBrowserServiceInterface {
   canUsePopupDomSync(): boolean;
   createSyncPopup(url: string): Promise<{ windowId: number; tabId: number }>;
   closeSyncPopup(windowId: number): Promise<void>;
-  waitForTabComplete(tabId: number): Promise<void>;
-  navigateSyncPopupTab(params: { tabId: number; url: string }): Promise<void>;
+  waitForTabComplete(tabId: number): Effect.Effect<void, unknown>;
+  navigateSyncPopupTab(params: {
+    tabId: number;
+    url: string;
+  }): Effect.Effect<void, unknown>;
   sendNotebookDomRequest(
     params: NotebookDomRequest,
   ): Promise<KindleImportNotebookDomResponse>;
@@ -41,9 +44,9 @@ export interface KindleImportHttpServiceInterface {
   fetchLibrarySearchPage(params: {
     marketplaceDomain: string;
     paginationToken?: string;
-  }): Promise<string>;
-  fetchNotebookPage(marketplaceDomain: string): Promise<string>;
-  fetchDigitalLibraryPage(url: string): Promise<string>;
+  }): Effect.Effect<string, unknown>;
+  fetchNotebookPage(marketplaceDomain: string): Effect.Effect<string, unknown>;
+  fetchDigitalLibraryPage(url: string): Effect.Effect<string, unknown>;
 }
 
 export interface KindleImportBridgeServiceInterface {

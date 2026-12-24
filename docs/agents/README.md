@@ -19,6 +19,8 @@ documents in `project/` belong to Memex alone (`personOnly` in
   that break a UI or React rule on purpose (RX-04 to RX-12).
 - [Server layout](project/server-layout.md): where server and provider runtime
   code lives, the entry points and the extra roles in `lint.project.json`.
+- [Client runtimes](project/client-runtimes.md): what a client touchpoint holds,
+  the App provider, Background calls, and which boundaries are Services.
 
 - [Code architecture](code-architecture.md): the layers, the class roles, and
   where code belongs. Read before changing code in any workspace.

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 /** An input value whose fields a test reads by name. */
@@ -19,7 +20,7 @@ const nothing = async () => undefined;
 
 /** The answers of a backend that has no stored content yet. */
 const defaultResponses: Record<string, Responder> = {
-  "storage.autoTagging.getContentEntityRow": async () => null,
+  "storage.autoTagging.getContentEntityRow": () => Effect.succeed(null),
   "storage.books.findBookContentIdByAliasKeys": async () => null,
   "storage.books.upsertBookIdentityAliases": nothing,
   "storage.pageInteractions.assignContentOwnerIfUnownedOrMatching": async () =>
@@ -59,6 +60,7 @@ const defaultResponses: Record<string, Responder> = {
   "workflow.contentProcessing.failCurrentContentProcessingStage": nothing,
   "workflow.contentProcessing.findActiveContentProcessingRequestForContentEntity":
     async () => null,
+  "workflow.contentProcessing.loadContentProcessingRequest": async () => null,
   "workflow.contentProcessing.markContentProcessingStageCompleted": nothing,
   "workflow.contentProcessing.markContentProcessingStageRunning": nothing,
   "workflow.contentProcessing.markContentProcessingStageSkipped": nothing,
@@ -159,7 +161,17 @@ export function createTestSaveContentBackend({
 
   const deps = {
     storage: node("storage"),
-    services: node("services"),
+    services: new Proxy(
+      {},
+      {
+        get: (_target, key) =>
+          key === "workOwnership"
+            ? { hold: (_key: string, work: unknown) => work }
+            : typeof key === "symbol"
+              ? undefined
+              : Reflect.get(node("services"), key),
+      },
+    ),
     pageInteractionsRuntimeWorkflow: node("workflow"),
     socialSaveWorkflow: node("social"),
     tiktokSaveWorkflow: node("tiktok"),

@@ -61,6 +61,10 @@ class HeldRuntime extends AiRuntimeClientService {
     return this.connections;
   }
 
+  override async deleteConnection() {
+    throw new Error("The connection is in use");
+  }
+
   override refreshConnectionModels() {
     this.started.resolve();
     return this.models.promise;
@@ -123,6 +127,21 @@ async function startRefresh() {
   await page.runtime.started.promise;
   return { ...page, refresh };
 }
+
+it("shows and reports a failed removal of a connection one time", async () => {
+  const { app, logic } = await openSettings();
+  await logic.removeAiRuntimeConnection("c1");
+  expect(logic.state.aiRuntimeError).toBe("The connection is in use");
+  await settled();
+  expect(
+    app.capturedErrors.filter(
+      (event) =>
+        event.type === "captureError" &&
+        event.options?.context ===
+          "settings-ai-runtime-connection-removal-failed",
+    ),
+  ).toHaveLength(1);
+});
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -218,6 +237,16 @@ describe("SettingsLogic model refresh", () => {
     await refresh;
     await vi.waitFor(() => expect(reports()).toHaveLength(1));
     await settled();
+    expect(reports()).toHaveLength(1);
+  });
+
+  it("reports a failed list and does not show it to the next account", async () => {
+    const { app, logic, runtime, refresh, reports } = await startRefresh();
+    await app.switchTo(app.second);
+    app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+    runtime.models.reject(new Error("read failed"));
+    expect(await refresh).toBe("done");
+    expect(logic.state.aiRuntimeError).toBeNull();
     expect(reports()).toHaveLength(1);
   });
 });

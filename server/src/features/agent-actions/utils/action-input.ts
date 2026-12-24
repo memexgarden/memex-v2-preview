@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { getContentIdForUrl } from "~/features/core/utils/page-interactions";
 import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import { ActionInputError } from "./action-input-error";
 
 export function requireUserId(deps: FunctionHandlerDeps): string {
@@ -9,15 +10,23 @@ export function requireUserId(deps: FunctionHandlerDeps): string {
   return deps.userId;
 }
 
-export async function invoke(params: {
+/** A nested write. It gets no signal, so it finishes when the caller leaves. */
+export function invoke({
+  deps,
+  name,
+  input,
+}: {
   deps: FunctionHandlerDeps;
   name: string;
   input: Record<string, unknown>;
-}): Promise<unknown> {
-  if (!params.deps.invokeRegisteredFunction) {
-    throw new Error("Action execution is unavailable in this runtime");
+}): Effect.Effect<unknown, unknown> {
+  const { invokeRegisteredFunction } = deps;
+  if (!invokeRegisteredFunction) {
+    return Effect.fail(
+      new Error("Action execution is unavailable in this runtime"),
+    );
   }
-  return params.deps.invokeRegisteredFunction(params.name, params.input);
+  return attempt(() => invokeRegisteredFunction(name, input));
 }
 
 /** A nested read that stops with the action that needs it. */
@@ -121,7 +130,7 @@ export function buildCreateAnnotationSaveInput(input: Record<string, unknown>) {
       : undefined;
 
   if (Boolean(contentId) === Boolean(url)) {
-    throw new Error("Provide exactly one of contentId or url");
+    throw new ActionInputError("Provide exactly one of contentId or url");
   }
 
   const textRange =
@@ -129,7 +138,9 @@ export function buildCreateAnnotationSaveInput(input: Record<string, unknown>) {
   const timeRange =
     input.timeRange === undefined ? undefined : asRecord(input.timeRange);
   if (!textRange && !timeRange) {
-    throw new Error("Provide at least one of textRange or timeRange");
+    throw new ActionInputError(
+      "Provide at least one of textRange or timeRange",
+    );
   }
 
   const annotationText = getOptionalString(input.text, "text");
@@ -156,7 +167,7 @@ export function buildCreateAnnotationSaveInput(input: Record<string, unknown>) {
     const start = getOptionalFiniteNumber(textRange.start, "textRange.start");
     const end = getOptionalFiniteNumber(textRange.end, "textRange.end");
     if ((start === undefined) !== (end === undefined)) {
-      throw new Error(
+      throw new ActionInputError(
         "textRange.start and textRange.end must be provided together",
       );
     }
@@ -167,7 +178,7 @@ export function buildCreateAnnotationSaveInput(input: Record<string, unknown>) {
         !Number.isInteger(end!) ||
         end! <= start)
     ) {
-      throw new Error(
+      throw new ActionInputError(
         "textRange offsets must be non-negative integers with end greater than start",
       );
     }
@@ -212,7 +223,7 @@ export function buildCreateAnnotationSaveInput(input: Record<string, unknown>) {
       startTime < 0 ||
       endTime <= startTime
     ) {
-      throw new Error(
+      throw new ActionInputError(
         "timeRange requires non-negative startTime and endTime greater than startTime",
       );
     }

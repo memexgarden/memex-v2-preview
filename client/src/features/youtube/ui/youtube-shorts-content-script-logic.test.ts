@@ -309,6 +309,7 @@ async function setupShortsPage(
         bgModules,
         globalLogic,
         requireScope: async () => scope,
+        getPageUserId: () => null,
         answer: (_scope, value) => value,
       }),
     );
@@ -500,6 +501,19 @@ describe("YouTube Shorts content script", () => {
     });
     expect(page.statuses()).toEqual(["saving", "error"]);
     expect(page.openedUrls).toEqual([]);
+  });
+
+  it("reports a save once that fails after the script stops", async () => {
+    renderCapturedShortsDom();
+    const page = await setupShortsPage(LIKE_AND_BOOKMARK_ON);
+    page.failSavesWith(new Error("offline"));
+
+    click("shorts-bookmark-btn");
+    await page.youtubeShorts.cleanup();
+
+    await vi.waitFor(() => expect(page.capturedErrors).toHaveLength(1));
+    expect(page.saveRequests).toHaveLength(1);
+    expect(page.statuses()).toEqual(["saving", "error"]);
   });
 
   it("listens to clicks again only after a restart", async () => {

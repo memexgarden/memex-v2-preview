@@ -54,15 +54,6 @@ export const embedSearchTexts = (
     catch: (error) => error,
   });
 
-const readReusableEmbedding = (
-  semanticQueryText: string,
-  deps: FunctionHandlerDeps,
-): Effect.Effect<number[] | undefined, unknown> =>
-  Effect.tryPromise({
-    try: () => readReusableQueryEmbedding({ semanticQueryText, deps }),
-    catch: (error) => error,
-  });
-
 const generateQueryEmbedding = (
   semanticQueryText: string,
   deps: FunctionHandlerDeps,
@@ -134,10 +125,10 @@ export const generatePlannedSemanticQueryEmbedding = (params: {
       };
     }
 
-    const reusedEmbedding = yield* readReusableEmbedding(
+    const reusedEmbedding = yield* readReusableQueryEmbedding({
       semanticQueryText,
       deps,
-    );
+    });
     if (reusedEmbedding) {
       return {
         requested: true,
@@ -186,7 +177,7 @@ const resolveSpeculativeQueryEmbedding = (
       error,
       durationMs: Date.now() - startedAt,
     });
-  return readReusableEmbedding(semanticQueryText, deps).pipe(
+  return readReusableQueryEmbedding({ semanticQueryText, deps }).pipe(
     Effect.matchEffect({
       onFailure: (error) => Effect.succeed(failAt("cache_read")(error)),
       onSuccess: (reusedEmbedding) =>

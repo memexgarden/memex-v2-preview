@@ -149,3 +149,23 @@ describe("ProviderConnectionGateLogic when the gate closes", () => {
     ]);
   });
 });
+
+describe("ProviderConnectionGateLogic for one provider", () => {
+  it.each([
+    ["openrouter", "openrouter", "api_key"],
+    ["claude", null, null],
+  ] as const)(
+    "opens the key field at once only when %s has no subscription",
+    (defaultProvider, expandedProvider, connectionMethod) => {
+      const logic = new ProviderConnectionGateLogic({
+        bgModules:
+          {} as ProviderConnectionGateLogicIdentityDependencies["bgModules"],
+        services:
+          {} as ProviderConnectionGateLogicIdentityDependencies["services"],
+        initialInputs: { defaultProvider, onConnected: async () => {} },
+      });
+
+      expect(logic.state).toMatchObject({ expandedProvider, connectionMethod });
+    },
+  );
+});

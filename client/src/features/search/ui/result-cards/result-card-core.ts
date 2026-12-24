@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   LogicInputs,
   TaskName,
@@ -22,11 +23,9 @@ export interface ResultCardCore {
   /** The signal of the current run. A restart replaces it. */
   getSignal(): AbortSignal;
   getInputs(): LogicInputs<ResultCardDeps>;
-  executeTask(
+  executeTask<E>(
     name: TaskName<ResultCardLogicState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, E>,
   ): Promise<void>;
-  /** When the open action sheet opened, 0 while it is closed. */
-  getMobileActionSheetOpenedAt(): number;
   setResultCardHovered(isResultCardHovered: boolean): void;
 }

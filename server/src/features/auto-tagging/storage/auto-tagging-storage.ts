@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   AutoTaggingBackfillQueueItem,
@@ -7,7 +8,6 @@ import type {
   AutoTagRuleRow,
   AutoTaggingBackfillCandidate,
   AutoTaggingBackfillRow,
-  AutoTaggingBackfillClaim,
   AutoTaggingFailedStageRow,
   AutoTaggingOutcomeRow,
   AutoTaggingConnectedAccountRow,
@@ -35,10 +35,14 @@ import {
 import {
   upsertBackfillQueueRows,
   listBackfillQueue,
-  claimBackfillRequests,
   listFailedAutoTaggingRows,
   listAutoTaggingOutcomeRows,
 } from "./auto-tagging-backfill-queue-storage";
+import {
+  failQueuedBackfillRows,
+  listUnfinishedBackfillRequestIds,
+  listUnfinishedBackfills,
+} from "./auto-tagging-backfill-run-storage";
 import {
   getContentType,
   listSavedBackfillRows,
@@ -76,14 +80,14 @@ export class AutoTaggingStorage {
     return getContentType(this.deps.db, contentEntityId);
   }
 
-  getActiveRules(userId: string): Promise<AutoTagRuleRow[]> {
+  getActiveRules(userId: string): Effect.Effect<AutoTagRuleRow[], unknown> {
     return getActiveRules(this.deps.db, userId);
   }
 
   getEnabledRulesByIds(params: {
     userId: string;
     ruleIds: string[];
-  }): Promise<AutoTagRuleRow[]> {
+  }): Effect.Effect<AutoTagRuleRow[], unknown> {
     return getRulesByIdsForUser(this.deps.db, { ...params, enabledOnly: true });
   }
 
@@ -96,7 +100,7 @@ export class AutoTaggingStorage {
   getTagIdsByContentEntityIds(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<Map<string, Set<string>>> {
+  }): Effect.Effect<Map<string, Set<string>>, unknown> {
     return getTagIdsByContentEntityIds(this.deps.db, params);
   }
 
@@ -114,8 +118,9 @@ export class AutoTaggingStorage {
   getRelevanceClassificationsByContentEntityIds(params: {
     ruleId: string;
     contentEntityIds: string[];
-  }): Promise<
-    Map<string, { revision: number; relevanceScore: number | null }>
+  }): Effect.Effect<
+    Map<string, { revision: number; relevanceScore: number | null }>,
+    unknown
   > {
     return getRelevanceClassificationsByContentEntityIds(this.deps.db, params);
   }
@@ -158,21 +163,33 @@ export class AutoTaggingStorage {
     limit: number;
     offset: number;
     includeCompleted: boolean;
-  }): Promise<AutoTaggingBackfillQueueItem[]> {
+  }): Effect.Effect<AutoTaggingBackfillQueueItem[], unknown> {
     return listBackfillQueue(this.deps.db, params);
   }
 
-  claimBackfillRequests(params: {
-    limit: number;
-    staleAfterMinutes: number;
-  }): Promise<AutoTaggingBackfillClaim[]> {
-    return claimBackfillRequests(this.deps.db, params);
+  listUnfinishedBackfills(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown> {
+    return listUnfinishedBackfills(this.deps.db, params);
+  }
+
+  listUnfinishedBackfillRequestIds(params: {
+    batchId: string;
+  }): Effect.Effect<string[], unknown> {
+    return listUnfinishedBackfillRequestIds(this.deps.db, params);
+  }
+
+  failQueuedBackfillRows(params: {
+    batchId: string;
+    message: string;
+  }): Effect.Effect<void, unknown> {
+    return failQueuedBackfillRows(this.deps.db, params);
   }
 
   listSavedBackfillRows(params: {
     userId: string;
     contentEntityIds?: string[];
-  }): Promise<AutoTaggingBackfillRow[]> {
+  }): Effect.Effect<AutoTaggingBackfillRow[], unknown> {
     return listSavedBackfillRows(this.deps.db, params);
   }
 
@@ -180,40 +197,46 @@ export class AutoTaggingStorage {
   listReadableContentEntityIds(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<string[]> {
+  }): Effect.Effect<string[], unknown> {
     return listReadableContentEntityIds(this.deps.db, params);
   }
 
   listContentEntityBackfillRows(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<AutoTaggingBackfillRow[]> {
+  }): Effect.Effect<AutoTaggingBackfillRow[], unknown> {
     return listContentEntityBackfillRows(this.deps.db, params);
   }
 
-  listBackfillFolderRows(folderIds: string[]): Promise<AutoTaggingFolderRow[]> {
+  listBackfillFolderRows(
+    folderIds: string[],
+  ): Effect.Effect<AutoTaggingFolderRow[], unknown> {
     return listBackfillFolderRows(this.deps.db, folderIds);
   }
 
   listTagTargetContentEntityIds(params: {
     userId: string;
     tagIds: string[];
-  }): Promise<string[]> {
+  }): Effect.Effect<string[], unknown> {
     return listTagTargetContentEntityIds(this.deps.db, params);
   }
 
-  getBackfillView(viewId: string): Promise<AutoTaggingViewRow | null> {
+  getBackfillView(
+    viewId: string,
+  ): Effect.Effect<AutoTaggingViewRow | null, unknown> {
     return getBackfillView(this.deps.db, viewId);
   }
 
-  getSharedViewResourceId(viewId: string): Promise<string | null> {
+  getSharedViewResourceId(
+    viewId: string,
+  ): Effect.Effect<string | null, unknown> {
     return getSharedViewResourceId(this.deps.db, viewId);
   }
 
   hasActiveSharedViewGrant(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<boolean> {
+  }): Effect.Effect<boolean, unknown> {
     return hasActiveSharedViewGrant(this.deps.db, params);
   }
 
@@ -222,17 +245,18 @@ export class AutoTaggingStorage {
     viewOwnerId: string;
     tagUserIds: string[];
     universeContentEntityIds: string[];
-  }): Promise<string[]> {
+  }): Effect.Effect<string[], unknown> {
     return listViewExpressionContentEntityIds(this.deps.db, params);
   }
 
-  listUserLibraryContentEntityIds(userId: string): Promise<string[]> {
+  listUserLibraryContentEntityIds(
+    userId: string,
+  ): Effect.Effect<string[], unknown> {
     return listUserLibraryContentEntityIds(this.deps.db, userId);
   }
 
   listFailedAutoTaggingRows(params: {
     userId: string;
-    failedSince?: string;
   }): Promise<AutoTaggingFailedStageRow[]> {
     return listFailedAutoTaggingRows(this.deps.db, params);
   }
@@ -245,13 +269,9 @@ export class AutoTaggingStorage {
     return listAutoTaggingOutcomeRows(this.deps.db, params);
   }
 
-  /**
-   * Connected AI runtime accounts, without credentials. `connectedSince`
-   * keeps only accounts validated (or reconnected) at or after that time.
-   */
+  /** Connected AI runtime accounts, without credentials. */
   listConnectedAiRuntimeConnections(params: {
     userId?: string;
-    connectedSince?: string;
   }): Promise<AutoTaggingConnectedAccountRow[]> {
     return listConnectedAiRuntimeConnections(this.deps.db, params);
   }
@@ -265,35 +285,41 @@ export class AutoTaggingStorage {
 
   getContentEntityRow(
     contentEntityId: string,
-  ): Promise<AutoTaggingContentEntityRow | null> {
+  ): Effect.Effect<AutoTaggingContentEntityRow | null, unknown> {
     return getContentEntityRow(this.deps.db, contentEntityId);
   }
 
   listContentEntityRows(
     contentEntityIds: string[],
-  ): Promise<AutoTaggingContentEntityRow[]> {
+  ): Effect.Effect<AutoTaggingContentEntityRow[], unknown> {
     return listContentEntityRows(this.deps.db, contentEntityIds);
   }
 
   listIndexedChunkRows(
     contentEntityIds: string[],
-  ): Promise<AutoTaggingContentChunkRow[]> {
+  ): Effect.Effect<AutoTaggingContentChunkRow[], unknown> {
     return listIndexedChunkRows(this.deps.db, contentEntityIds);
   }
 
-  listAnnotationReferenceTargetIds(contentEntityId: string): Promise<string[]> {
+  listAnnotationReferenceTargetIds(
+    contentEntityId: string,
+  ): Effect.Effect<string[], unknown> {
     return listAnnotationReferenceTargetIds(this.deps.db, contentEntityId);
   }
 
-  listSelectorIds(contentEntityIds: string[]): Promise<string[]> {
+  listSelectorIds(
+    contentEntityIds: string[],
+  ): Effect.Effect<string[], unknown> {
     return listSelectorIds(this.deps.db, contentEntityIds);
   }
 
-  listRelationshipTargetIds(sourceIds: string[]): Promise<string[]> {
+  listRelationshipTargetIds(
+    sourceIds: string[],
+  ): Effect.Effect<string[], unknown> {
     return listRelationshipTargetIds(this.deps.db, sourceIds);
   }
 
-  listPdfPageTexts(contentEntityId: string): Promise<string[]> {
+  listPdfPageTexts(contentEntityId: string): Effect.Effect<string[], unknown> {
     return listPdfPageTexts(this.deps.db, contentEntityId);
   }
 

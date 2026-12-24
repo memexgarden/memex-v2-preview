@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { ModelCreditActivity } from "@app/common/features/entitlements/types";
 
 export type AiBillingModelCreditBalanceRow = {
@@ -9,6 +10,8 @@ export type AiBillingModelCreditBalanceRow = {
 export type AiBillingStorageInterface = {
   getModelCreditBalance(
     userId?: string,
-  ): Promise<AiBillingModelCreditBalanceRow>;
-  getModelCreditActivity(userId: string): Promise<ModelCreditActivity>;
+  ): Effect.Effect<AiBillingModelCreditBalanceRow, unknown>;
+  getModelCreditActivity(
+    userId: string,
+  ): Effect.Effect<ModelCreditActivity, unknown>;
 };

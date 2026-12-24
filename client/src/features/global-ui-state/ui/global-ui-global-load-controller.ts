@@ -1,10 +1,14 @@
+import { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { ExtGlobalUIState } from "../types";
+import { failOnThrow } from "../utils/fail-on-throw";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUIGlobalLoadControllerDeps = Pick<
   GlobalUIPartDeps,
   | "bootstrapCurrentUserState"
+  | "closedViewUpdates"
   | "executeTask"
   | "getSignal"
   | "getState"
@@ -52,6 +56,7 @@ export class GlobalUIGlobalLoadController {
     options: { force?: boolean } = {},
   ): Promise<void> => {
     if (this.signal.aborted) return;
+    this.deps.closedViewUpdates.applyWaiting();
     if (this.state.loadState === "running") {
       if (options.force) this.globalRefreshQueued = true;
       return;
@@ -64,101 +69,17 @@ export class GlobalUIGlobalLoadController {
     const shouldDeferBootBundle =
       !options.force && this.deps.shouldDeferInitialBootBundle();
     let initializationError: unknown;
-    await this.deps.executeTask(
-      "load" as TaskName<ExtGlobalUIState>,
-      async () => {
-        const signal = this.signal;
-        try {
-          const currentUserBootstrap = this.deps.bootstrapCurrentUserState({
-            hasAuthSession: true,
-            deferBootBundle: shouldDeferBootBundle,
-          });
-          // The theme listeners act on the stored theme preference, so
-          // they start once it is read.
-          const persistedUIStateLoad = this.deps
-            .loadPersistedUIState()
-            .then(() => {
-              if (this.signal.aborted) return;
-              this.deps.setupSystemThemeListener();
-              this.deps.setupMobileShellThemeListener();
-            });
-
-          this.deps.restartRpcServer();
-          // The dashboard shows while this load runs, so its events,
-          // Escape and resize are handled from the start.
-          this.deps.setupBackgroundListeners();
-          this.deps.setupEscapeListener();
-          this.deps.setupResizeListener();
-          this.deps.setupVisibilityListener();
-          this.deps.setupMobileDashboardBackListener();
-
-          await Promise.all([currentUserBootstrap, persistedUIStateLoad]);
-          if (this.signal.aborted) return;
-
-          const settingsInitialization =
-            this.deps.plugins.settings.loadSettings();
-          void this.deps.plugins.onboarding
-            .refreshForCurrentPage()
-            .catch((error) => {
-              if (!signal.aborted) {
-                this.deps.services.logger.error(
-                  "Failed to initialize onboarding plugin",
-                  { error },
-                );
-              }
-            });
-          void this.deps.plugins.highlightAnchoring
-            .rerenderHighlightsForCurrentState()
-            .catch((error) => {
-              if (!signal.aborted) {
-                this.deps.services.logger.error(
-                  "Failed to initialize highlight anchoring plugin",
-                  { error },
-                );
-              }
-            });
-
-          // loadLibraryResourcesIntoGlobalCache reports a failed load
-          // and ends both load states in `error`. When deferring until
-          // initial search settles, wait for releaseDeferredBootBundle().
-          if (
-            shouldDeferBootBundle &&
-            !this.deps.isDeferredBootBundleReleased() &&
-            this.state.user != null
-          ) {
-            this.deps.markDeferredLibraryResourcesPending();
-          } else {
-            if (shouldDeferBootBundle && this.state.user == null) {
-              this.deps.releaseDeferredBootBundle();
-            }
-            void this.deps
-              .loadLibraryResourcesIntoGlobalCache()
-              .catch((error) => {
-                if (!signal.aborted) {
-                  this.deps.services.logger.error(
-                    "Failed to initialize library resources",
-                    { error },
-                  );
-                }
-              });
-          }
-
-          await settingsInitialization;
-          if (this.signal.aborted) return;
-
-          this.deps.syncMobileThemeToNative(
-            this.state.colorTheme,
-            this.state.colorThemePreference,
-          );
-          this.globalUIReady = true;
-        } catch (error) {
-          initializationError = error;
-          // A failure before the library load started leaves the tags
-          // and views without a load; end them in `error`.
-          this.deps.replaceLibraryResourceLoadState(["pristine"], "error");
-          throw error;
-        }
-      },
+    await this.deps.executeTask("load" as TaskName<ExtGlobalUIState>, () =>
+      failOnThrow(this.loadGlobalState(shouldDeferBootBundle)).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            initializationError = error;
+            // A failure before the library load started leaves the tags
+            // and views without a load; end them in `error`.
+            this.deps.replaceLibraryResourceLoadState(["pristine"], "error");
+          }),
+        ),
+      ),
     );
     if (this.globalRefreshQueued && !this.signal.aborted) {
       this.globalRefreshQueued = false;
@@ -167,6 +88,101 @@ export class GlobalUIGlobalLoadController {
     }
     if (initializationError) throw initializationError;
   };
+
+  private loadGlobalState(
+    shouldDeferBootBundle: boolean,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
+      this.deps.restartRpcServer();
+      // The dashboard shows while this load runs, so its events,
+      // Escape and resize are handled from the start.
+      this.deps.setupBackgroundListeners();
+      this.deps.setupEscapeListener();
+      this.deps.setupResizeListener();
+      this.deps.setupVisibilityListener();
+      this.deps.setupMobileDashboardBackListener();
+
+      const [userLoad] = yield* Effect.all(
+        [
+          // A failed user read does not stop the read of the theme.
+          Effect.result(
+            cacheRead(() =>
+              this.deps.bootstrapCurrentUserState({
+                hasAuthSession: true,
+                deferBootBundle: shouldDeferBootBundle,
+              }),
+            ),
+          ),
+          // The theme listeners act on the stored theme preference, so
+          // they start once it is read.
+          cacheRead(() => this.deps.loadPersistedUIState()).pipe(
+            Effect.map(() => {
+              if (signal.aborted) return;
+              this.deps.setupSystemThemeListener();
+              this.deps.setupMobileShellThemeListener();
+            }),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      yield* Effect.fromResult(userLoad);
+      if (signal.aborted) return;
+
+      void this.deps.plugins.onboarding
+        .refreshForCurrentPage()
+        .catch((error) => {
+          if (!signal.aborted) {
+            this.deps.services.logger.error(
+              "Failed to initialize onboarding plugin",
+              { error },
+            );
+          }
+        });
+      void this.deps.plugins.highlightAnchoring
+        .rerenderHighlightsForCurrentState()
+        .catch((error) => {
+          if (!signal.aborted) {
+            this.deps.services.logger.error(
+              "Failed to initialize highlight anchoring plugin",
+              { error },
+            );
+          }
+        });
+
+      // loadLibraryResourcesIntoGlobalCache reports a failed load
+      // and ends both load states in `error`. When deferring until
+      // initial search settles, wait for releaseDeferredBootBundle().
+      if (
+        shouldDeferBootBundle &&
+        !this.deps.isDeferredBootBundleReleased() &&
+        this.state.user != null
+      ) {
+        this.deps.markDeferredLibraryResourcesPending();
+      } else {
+        if (shouldDeferBootBundle && this.state.user == null) {
+          this.deps.releaseDeferredBootBundle();
+        }
+        void this.deps.loadLibraryResourcesIntoGlobalCache().catch((error) => {
+          if (!signal.aborted) {
+            this.deps.services.logger.error(
+              "Failed to initialize library resources",
+              { error },
+            );
+          }
+        });
+      }
+
+      yield* cacheRead(() => this.deps.plugins.settings.loadSettings());
+      if (signal.aborted) return;
+
+      this.deps.syncMobileThemeToNative(
+        this.state.colorTheme,
+        this.state.colorThemePreference,
+      );
+      this.globalUIReady = true;
+    });
+  }
 
   refreshGlobalPlugins = async (): Promise<void> => {
     await this.deps.plugins.settings.loadSettings();

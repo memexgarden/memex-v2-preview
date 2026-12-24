@@ -4,7 +4,6 @@ import { signIn, test } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { NotesSidebarPageObject } from "../../page-objects/notes-sidebar-page-object.ts";
-import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 // Real public pages; their titles are the ones Wikipedia serves.
 const KEFIR = "https://en.wikipedia.org/wiki/Kefir";
@@ -46,8 +45,7 @@ describe("open a reference from its preview card", () => {
 
     // The new tab is the reader, showing the linked page.
     expect(new URL(await tab.url()).pathname).toMatch(/^\/read\//);
-    const viewer = new ViewerPageObject(app, screen, browser);
-    await expect(viewer.title(kefir!.title!)).toBeVisible({
+    await expect(browser).toHaveTitle(kefir!.title!, {
       timeout: 30_000,
     });
     await tab.close();
@@ -78,8 +76,7 @@ describe("open a reference from its preview card", () => {
     const tab = await browser.waitForPopup(() => card.click());
 
     expect(new URL(await tab.url()).pathname).toMatch(/^\/read\//);
-    const viewer = new ViewerPageObject(app, screen, browser);
-    await expect(viewer.title(tardigrade!.title!)).toBeVisible({
+    await expect(browser).toHaveTitle(tardigrade!.title!, {
       timeout: 30_000,
     });
     await tab.close();

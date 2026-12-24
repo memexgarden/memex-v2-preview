@@ -235,7 +235,7 @@ export function createSearchWorld({
       }),
     },
     search: {
-      executeSearchRpc: async ({ payload }: { payload: Json }) => {
+      executeSearchRpc: ({ payload }: { payload: Json }) => {
         const params = payload.p_search_params as Json;
         const ids = (params.p_content_entity_ids ?? []) as string[];
         const types = (params.p_content_types ?? []) as string[];
@@ -244,10 +244,10 @@ export function createSearchWorld({
             (!ids.length || ids.includes(contentIdOf(id))) &&
             (!types.length || types.includes(type ?? "web")),
         );
-        return {
+        return Effect.succeed({
           content_ids: passing.map(({ id }) => contentIdOf(id)),
           named_entity_content_ids: [],
-        };
+        });
       },
     },
     logger: Object.fromEntries(
@@ -317,8 +317,10 @@ export function createSearchWorld({
         candidates: Array<{ id: string }>;
       }) => ({
         rankedIds: candidates.map(({ id }) => id).toReversed(),
+        confidentIds: [],
         rerankModelSelection: modelSelection,
       }),
+      findGoodMatchesJev: async () => [],
       rerankCandidates: async ({
         candidates,
       }: {

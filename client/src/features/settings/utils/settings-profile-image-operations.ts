@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import type { ProcessedUserAvatarImage } from "@/features/user-profile/types";
 import {
@@ -11,63 +12,66 @@ import {
   USER_BANNER_MAX_DIMENSION,
   USER_PROFILE_WEBP_MIME_TYPE,
 } from "../ui/logic-types";
+import { requireSameAccountEffect } from "./settings-profile-edit-operations";
 import { showSavedMessage } from "./settings-route-operations";
 
+type ProfileImageContext = Pick<
+  SettingsOperationContext,
+  | "deps"
+  | "runtime"
+  | "getSignal"
+  | "getState"
+  | "setState"
+  | "getInputs"
+  | "runSettingsWrite"
+>;
+
+interface ProfileImageKind {
+  maxDimension: number;
+  fallbackMaxBytes: number;
+  outputName: string;
+  imageLabel: string;
+  fallbackError: string;
+  getUrl: typeof getMemexUserAvatarUrl;
+  upload: (
+    userProfile: ProfileImageContext["deps"]["bgModules"]["userProfile"],
+    image: ProcessedUserAvatarImage,
+  ) => Promise<unknown>;
+  refreshKey: "avatarRefreshKey" | "bannerRefreshKey";
+}
+
+const AVATAR: ProfileImageKind = {
+  maxDimension: USER_AVATAR_MAX_DIMENSION,
+  fallbackMaxBytes: USER_AVATAR_FALLBACK_MAX_BYTES,
+  outputName: "avatar.webp",
+  imageLabel: "Avatar",
+  fallbackError:
+    "Could not optimize profile picture. Choose an image under 600kb.",
+  getUrl: getMemexUserAvatarUrl,
+  upload: (userProfile, image) => userProfile.uploadUserAvatar(image),
+  refreshKey: "avatarRefreshKey",
+};
+
+const BANNER: ProfileImageKind = {
+  maxDimension: USER_BANNER_MAX_DIMENSION,
+  fallbackMaxBytes: USER_BANNER_FALLBACK_MAX_BYTES,
+  outputName: "banner.webp",
+  imageLabel: "Banner",
+  fallbackError:
+    "Could not optimize banner picture. Choose an image under 2mb.",
+  getUrl: getMemexUserBannerUrl,
+  upload: (userProfile, image) => userProfile.uploadUserBanner(image),
+  refreshKey: "bannerRefreshKey",
+};
+
 export async function uploadUserAvatarFile(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "runSettingsTask"
-  >,
+  ctx: ProfileImageContext,
   file: File,
-) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
+): Promise<void> {
   await ctx
-    .runSettingsTask("uploadUserAvatar", async () => {
-      try {
-        const processedImage = await processUserProfileImage(ctx, file, {
-          maxDimension: USER_AVATAR_MAX_DIMENSION,
-          fallbackMaxBytes: USER_AVATAR_FALLBACK_MAX_BYTES,
-          outputName: "avatar.webp",
-          imageLabel: "Avatar",
-          fallbackError:
-            "Could not optimize profile picture. Choose an image under 600kb.",
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the avatar upload must finish also when the page has closed.
-        await ctx.deps.bgModules.userProfile.uploadUserAvatar(processedImage);
-        const user = ctx.deps.globalLogic.state.user;
-        const userId = user?.id;
-        if (userId) {
-          const avatarUrl = getMemexUserAvatarUrl(
-            userId,
-            ctx.deps.services.runtimeConfig,
-          );
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached avatar must match the upload also when the page has closed.
-          await ctx.deps.bgModules.imageSupport.invalidateImage(avatarUrl);
-        }
-        ctx.setState({
-          avatarRefreshKey: ctx.getState().avatarRefreshKey + 1,
-        });
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    })
+    .runSettingsWrite("uploadUserAvatar", () =>
+      uploadProfileImageEffect(ctx, file, AVATAR),
+    )
     .catch((error) => {
       ctx.setState({
         profileEditError:
@@ -79,60 +83,13 @@ export async function uploadUserAvatarFile(
 }
 
 export async function uploadUserBannerFile(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "runSettingsTask"
-  >,
+  ctx: ProfileImageContext,
   file: File,
-) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
+): Promise<void> {
   await ctx
-    .runSettingsTask("uploadUserBanner", async () => {
-      try {
-        const processedImage = await processUserProfileImage(ctx, file, {
-          maxDimension: USER_BANNER_MAX_DIMENSION,
-          fallbackMaxBytes: USER_BANNER_FALLBACK_MAX_BYTES,
-          outputName: "banner.webp",
-          imageLabel: "Banner",
-          fallbackError:
-            "Could not optimize banner picture. Choose an image under 2mb.",
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the banner upload must finish also when the page has closed.
-        await ctx.deps.bgModules.userProfile.uploadUserBanner(processedImage);
-        const user = ctx.deps.globalLogic.state.user;
-        const userId = user?.id;
-        if (userId) {
-          const bannerUrl = getMemexUserBannerUrl(
-            userId,
-            ctx.deps.services.runtimeConfig,
-          );
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached banner must match the upload also when the page has closed.
-          await ctx.deps.bgModules.imageSupport.invalidateImage(bannerUrl);
-        }
-        ctx.setState({
-          bannerRefreshKey: ctx.getState().bannerRefreshKey + 1,
-        });
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    })
+    .runSettingsWrite("uploadUserBanner", () =>
+      uploadProfileImageEffect(ctx, file, BANNER),
+    )
     .catch((error) => {
       ctx.setState({
         profileEditError:
@@ -143,44 +100,73 @@ export async function uploadUserBannerFile(
     });
 }
 
-async function processUserProfileImage(
+/** A chosen picture is uploaded also after the page closes, but only for the account that chose it. */
+function uploadProfileImageEffect(
+  ctx: ProfileImageContext,
+  file: File,
+  kind: ProfileImageKind,
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const userId = ctx.deps.globalLogic.state.user?.id;
+      const image = yield* processUserProfileImageEffect(ctx, file, kind);
+      yield* requireSameAccountEffect(ctx, userId);
+      yield* Effect.tryPromise({
+        try: () => kind.upload(ctx.deps.bgModules.userProfile, image),
+        catch: (error) => error,
+      });
+      if (userId) {
+        yield* Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.imageSupport.invalidateImage(
+              kind.getUrl(userId, ctx.deps.services.runtimeConfig),
+            ),
+          catch: (error) => error,
+        });
+      }
+      ctx.setState({
+        [kind.refreshKey]: ctx.getState()[kind.refreshKey] + 1,
+      });
+      showSavedMessage(ctx);
+    }),
+  );
+}
+
+/** Uploads the original file when the browser cannot optimize it and it is small enough. */
+function processUserProfileImageEffect(
   ctx: Pick<SettingsOperationContext, "getInputs">,
   file: File,
-  policy: {
-    maxDimension: number;
-    fallbackMaxBytes: number;
-    outputName: string;
-    imageLabel: string;
-    fallbackError: string;
-  },
-): Promise<ProcessedUserAvatarImage> {
-  try {
-    const optimizedFile = await ctx
-      .getInputs()
-      .userProfileImageService.convertImage({
+  kind: ProfileImageKind,
+): Effect.Effect<ProcessedUserAvatarImage, unknown> {
+  const { userProfileImageService } = ctx.getInputs();
+  const readImage = (source: File, fallbackMimeType: string) =>
+    Effect.tryPromise({
+      try: () => userProfileImageService.readFileAsBase64(source),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((bytesBase64) => ({
+        bytesBase64,
+        mimeType: source.type || fallbackMimeType,
+      })),
+    );
+  return Effect.tryPromise({
+    try: () =>
+      userProfileImageService.convertImage({
         file,
-        maxDimension: policy.maxDimension,
-        outputName: policy.outputName,
-        imageLabel: policy.imageLabel,
+        maxDimension: kind.maxDimension,
+        outputName: kind.outputName,
+        imageLabel: kind.imageLabel,
         mimeType: USER_PROFILE_WEBP_MIME_TYPE,
-      });
-    return {
-      bytesBase64:
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload reads its file also when the page has closed.
-        await ctx
-          .getInputs()
-          .userProfileImageService.readFileAsBase64(optimizedFile),
-      mimeType: optimizedFile.type || USER_PROFILE_WEBP_MIME_TYPE,
-    };
-  } catch {
-    if (file.size > policy.fallbackMaxBytes) {
-      throw new Error(policy.fallbackError);
-    }
-    return {
-      bytesBase64:
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the upload reads its file also when the page has closed.
-        await ctx.getInputs().userProfileImageService.readFileAsBase64(file),
-      mimeType: file.type || "application/octet-stream",
-    };
-  }
+      }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.flatMap((optimizedFile) =>
+      readImage(optimizedFile, USER_PROFILE_WEBP_MIME_TYPE),
+    ),
+    Effect.catch(() =>
+      file.size > kind.fallbackMaxBytes
+        ? Effect.fail(new Error(kind.fallbackError))
+        : readImage(file, "application/octet-stream"),
+    ),
+  );
 }

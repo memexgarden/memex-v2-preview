@@ -5,7 +5,8 @@ import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AutoTaggingBackfillQueueItem } from "@app/common/features/auto-tagging/types";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import { withRpcSignal } from "../utils/with-rpc-signal";
+import { trackAccount } from "@/features/core/utils/track-account";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 
 const QUEUE_PAGE_SIZE = 50;
 const QUEUE_REFRESH_INTERVAL_MS = 10_000;
@@ -115,6 +116,9 @@ export class AutoTagBackfillQueueLogic extends Logic<
     if (signal.aborted) {
       return;
     }
+    const isSameAccount = trackAccount(
+      () => this.currentInputs.context.globalLogic.state,
+    );
     const pageIndex = this.state.pageIndex;
     this.pendingPageIndex = pageIndex;
     if (this.state.loadState === "idle") {
@@ -141,7 +145,8 @@ export class AutoTagBackfillQueueLogic extends Logic<
                 .then(({ items, hasNextPage }) => ({ items, hasNextPage })),
             catch: (error) => error,
           });
-          if (signal.aborted || !this.currentInputs.isOpen) return;
+          if (signal.aborted || !this.currentInputs.isOpen || !isSameAccount())
+            return;
           this.setState({
             ...page,
             loadState: "ready",
@@ -152,6 +157,7 @@ export class AutoTagBackfillQueueLogic extends Logic<
 
     if (!signal.aborted) {
       this.pendingPageIndex = null;
+      if (!isSameAccount()) return this.loadQueue();
     }
 
     if (
@@ -165,14 +171,7 @@ export class AutoTagBackfillQueueLogic extends Logic<
 
     const error =
       outcome.kind === "error" ? outcome.error : new Error(outcome.message);
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "Could not load auto-tagging queue",
-        errorClass: "yellow",
-      },
-    });
+    this.reportFailure("Could not load auto-tagging queue", error);
     this.setState({
       loadState: "error",
       errorMessage:
@@ -203,6 +202,7 @@ export class AutoTagBackfillQueueLogic extends Logic<
   handleHelpClick = (event: { currentTarget: Element }): void => {
     const anchor = event.currentTarget;
     void this.executeTask("help", () =>
+      // A failure answers the user's click, so it is reported also after the queue closes.
       Effect.uninterruptible(
         Effect.tryPromise({
           try: () =>
@@ -216,20 +216,24 @@ export class AutoTagBackfillQueueLogic extends Logic<
         }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {
-              this.deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
+              this.reportFailure(
+                "Failed to open auto-tagging queue support chat",
                 error,
-                options: {
-                  context: "Failed to open auto-tagging queue support chat",
-                  errorClass: "yellow",
-                },
-              });
+              );
             }),
           ),
         ),
       ),
     );
   };
+
+  private reportFailure(context: string, error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "yellow" },
+    });
+  }
 
   private clearRefreshInterval(): void {
     if (this.refreshIntervalId == null) return;

@@ -36,9 +36,6 @@ describe("SafeOutboundRequestService", () => {
 
     const textEffect = service.fetchTextEffect("https://example.com/a");
     const bytesEffect = service.fetchBytesEffect("https://example.com/b");
-    const checkEffect = service.assertAllowedDestinationEffect(
-      "https://example.com/c",
-    );
 
     expect(dnsCalls).toBe(0);
     expect(fetchCalls).toBe(0);
@@ -46,10 +43,6 @@ describe("SafeOutboundRequestService", () => {
     const result = await Effect.runPromise(textEffect);
     expect(result.body).toBe("hello");
     expect(dnsCalls).toBe(1);
-    expect(fetchCalls).toBe(1);
-
-    await Effect.runPromise(checkEffect);
-    expect(dnsCalls).toBe(2);
     expect(fetchCalls).toBe(1);
 
     const bytesResult = await Effect.runPromise(bytesEffect);
@@ -110,12 +103,11 @@ describe("SafeOutboundRequestService", () => {
       });
     }, PUBLIC_DNS);
 
-    const headersTimeoutPromise = service.fetchResponse(
-      "https://example.com/slow-headers",
-      {
+    const headersTimeoutPromise = Effect.runPromise(
+      service.fetchResponseEffect("https://example.com/slow-headers", {
         headersTimeoutMs: 50,
         timeoutMs: 500,
-      },
+      }),
     );
     const headersTimeoutAssertion = expect(
       headersTimeoutPromise,
@@ -128,12 +120,11 @@ describe("SafeOutboundRequestService", () => {
     expect(vi.getTimerCount()).toBe(0);
 
     const callerAbort = new AbortController();
-    const callerAbortPromise = service.fetchResponse(
-      "https://example.com/caller-abort",
-      {
+    const callerAbortPromise = Effect.runPromise(
+      service.fetchResponseEffect("https://example.com/caller-abort", {
         timeoutMs: 500,
         signal: callerAbort.signal,
-      },
+      }),
     );
     const callerAbortAssertion = expect(
       callerAbortPromise,
@@ -144,6 +135,37 @@ describe("SafeOutboundRequestService", () => {
     callerAbort.abort(new DOMException("Caller stopped", "AbortError"));
     await callerAbortAssertion;
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    { ending: "refuses the response", isRefused: true },
+    { ending: "stops during the read", isRefused: false },
+  ])("cancels the body when the reader $ending", async ({ isRefused }) => {
+    const bodyCancelled = Promise.withResolvers<void>();
+    const reading = Promise.withResolvers<void>();
+    const service = new SafeOutboundRequestService(
+      async () =>
+        new Response(
+          new ReadableStream({ cancel: () => bodyCancelled.resolve() }),
+        ),
+      PUBLIC_DNS,
+    );
+    const caller = new AbortController();
+    const exit = Effect.runPromiseExit(
+      service.readResponseEffect("https://example.com/", {}, (response) => {
+        if (isRefused) return Effect.fail(new Error("refused"));
+        reading.resolve();
+        return Effect.promise(() => response.text());
+      }),
+      { signal: caller.signal },
+    );
+    if (!isRefused) {
+      await reading.promise;
+      caller.abort();
+    }
+
+    expect(Exit.isFailure(await exit)).toBe(true);
+    await bodyCancelled.promise;
   });
 
   it("keeps total body timeout distinct from caller abort and cancels the body reader", async () => {
@@ -227,7 +249,9 @@ describe("SafeOutboundRequestService", () => {
     expect(vi.getTimerCount()).toBe(0);
 
     await expect(
-      service.fetchText("https://origin-a.example/downgrade"),
+      Effect.runPromise(
+        service.fetchTextEffect("https://origin-a.example/downgrade"),
+      ),
     ).rejects.toBeInstanceOf(OutboundRequestBlockedError);
     expect(vi.getTimerCount()).toBe(0);
 

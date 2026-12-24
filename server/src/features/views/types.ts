@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ExecuteViewSearchInput,
   ExecuteViewSearchOutput,
@@ -42,7 +43,7 @@ export type ViewsWorkflow = Pick<
   executeViewSearch(
     input: ExecuteViewSearchInput,
     context: FunctionHandlerDeps,
-  ): Promise<ExecuteViewSearchOutput>;
+  ): Effect.Effect<ExecuteViewSearchOutput, unknown>;
 };
 
 export type ViewReadAccessCacheOperations = {

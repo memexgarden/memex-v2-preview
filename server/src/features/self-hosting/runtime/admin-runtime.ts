@@ -51,6 +51,9 @@ export function createAdminRuntime(params: {
   const storageSettings = createStorageSettingsRuntime();
   const searchBackfill = createSearchBackfillRuntime({
     backgroundWorkersUrl: params.config.upstreams.backgroundWorkers,
+    functionsUrl:
+      params.config.upstreams.serverlessFunctions ??
+      params.config.upstreams.functions,
     backgroundWorkerServiceToken: params.config.backgroundWorkerServiceToken,
     readSettings: () => featureSettings.read(),
     storage: params.settingsDependencies.storage,
@@ -86,7 +89,9 @@ export function createAdminRuntime(params: {
 
       try {
         assertOrigin(input.request);
-        const admin = await authenticate(input.request);
+        const admin = await (
+          input.request.method === "GET" ? runRead : runWrite
+        )(authenticate(input.request));
 
         if (
           input.request.method === "GET" &&
@@ -94,7 +99,7 @@ export function createAdminRuntime(params: {
         ) {
           sendJson(200, {
             admin,
-            ...(await params.diagnosticsRuntime.snapshot()),
+            ...(await runRead(params.diagnosticsRuntime.snapshot())),
           });
           return true;
         }
@@ -103,25 +108,31 @@ export function createAdminRuntime(params: {
           input.request.method === "GET" &&
           input.url.pathname === "/api/admin/updates"
         ) {
-          sendJson(200, await params.releaseRuntime.currentForAdmin(admin.id));
+          sendJson(
+            200,
+            await runRead(params.releaseRuntime.currentForAdmin(admin.id)),
+          );
           return true;
         }
         if (
           input.request.method === "POST" &&
           input.url.pathname === "/api/admin/updates/check"
         ) {
-          sendJson(200, await params.releaseRuntime.checkForAdmin(admin.id));
+          sendJson(
+            200,
+            await runRead(params.releaseRuntime.checkForAdmin(admin.id)),
+          );
           return true;
         }
         if (
           input.request.method === "PUT" &&
           input.url.pathname === "/api/admin/updates/preferences"
         ) {
+          const body = await readJsonBody(input.request, 16 * 1024);
           sendJson(
             200,
-            await params.releaseRuntime.saveAdminChoice(
-              admin.id,
-              await readJsonBody(input.request, 16 * 1024),
+            await runWrite(
+              params.releaseRuntime.saveAdminChoice(admin.id, body),
             ),
           );
           return true;
@@ -130,7 +141,7 @@ export function createAdminRuntime(params: {
           input.request.method === "POST" &&
           input.url.pathname === "/api/admin/updates/request"
         ) {
-          sendJson(202, await params.releaseRuntime.requestUpdate());
+          sendJson(202, await runWrite(params.releaseRuntime.requestUpdate()));
           return true;
         }
 
@@ -138,7 +149,7 @@ export function createAdminRuntime(params: {
           input.request.method === "GET" &&
           input.url.pathname === "/api/admin/diagnostics"
         ) {
-          sendJson(200, await params.diagnosticsRuntime.snapshot());
+          sendJson(200, await runRead(params.diagnosticsRuntime.snapshot()));
           return true;
         }
 
@@ -174,16 +185,12 @@ export function createAdminRuntime(params: {
 
         if (input.url.pathname === "/api/admin/storage") {
           if (input.request.method === "GET") {
-            sendJson(200, await storageSettings.read());
+            sendJson(200, await runRead(storageSettings.read()));
             return true;
           }
           if (input.request.method === "PUT") {
-            sendJson(
-              200,
-              await storageSettings.save(
-                await readJsonBody(input.request, 16 * 1024),
-              ),
-            );
+            const body = await readJsonBody(input.request, 16 * 1024);
+            sendJson(200, await runWrite(storageSettings.save(body)));
             return true;
           }
         }
@@ -249,15 +256,15 @@ export function createAdminRuntime(params: {
 
         if (input.url.pathname === "/api/admin/performance") {
           if (input.request.method === "GET") {
-            sendJson(200, await params.performanceRuntime.getStatus());
+            sendJson(200, await runRead(params.performanceRuntime.getStatus()));
             return true;
           }
           if (input.request.method === "PUT") {
+            const body = await readJsonBody(input.request, 64 * 1024);
             sendJson(
               202,
-              await params.performanceRuntime.apply(
-                admin.email,
-                await readJsonBody(input.request, 64 * 1024),
+              await runWrite(
+                params.performanceRuntime.apply(admin.email, body),
               ),
             );
             return true;

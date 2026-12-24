@@ -26,8 +26,9 @@ export class AgentActionsLogic extends Logic<
   ): Effect.Effect<ExecuteMemexActionOutput, unknown> {
     const isRead = isAgentReadAction(request.actionId);
     const work = Effect.gen({ self: this }, function* () {
-      // MCP and execute-action dispatch these directly, bypassing the
-      // manage-x-developer-credentials function's session check.
+      // A direct request skips the session check of the
+      // manage-x-developer-credentials function, so check it here. The MCP
+      // server calls as a service, because it verified the user already.
       if (
         !this.deps.isServiceRequest &&
         (request.actionId === "x.credentials.status" ||
@@ -57,12 +58,7 @@ export class AgentActionsLogic extends Logic<
       if (isRead) {
         return yield* executeReadActionWorkflow(request, this.deps);
       }
-      // Legacy Promise-based actions include user writes, so keep them
-      // uninterruptible (Rule W) until converted individually.
-      return yield* Effect.tryPromise({
-        try: () => executeActionWorkflow(request, this.deps),
-        catch: (error) => error,
-      }).pipe(Effect.uninterruptible);
+      return yield* executeActionWorkflow(request, this.deps);
     });
     // Rule W: an accepted write also owns the checks that run before it.
     return isRead ? work : work.pipe(Effect.uninterruptible);

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntitySearchEvidence,
   NamedEntityKind,
@@ -138,8 +139,20 @@ export interface JevSearchRerankLogicInterface {
     signal?: AbortSignal;
   }): Promise<{
     rankedIds: string[];
+    /** The candidates that the reranker is confident are the answer. */
+    confidentIds: string[];
     rerankModelSelection: JevSearchRerankModelSelection;
   }>;
+}
+
+export interface JevSearchMatchLogicInterface {
+  /** The IDs of the candidates that are about what the query asks for. */
+  findGoodMatches(params: {
+    query: string;
+    candidates: SearchRerankCandidateSummary[];
+    billingContext: JevBillingContext;
+    signal?: AbortSignal;
+  }): Promise<string[]>;
 }
 
 export type JevSearchRerankModelSelection = {
@@ -342,11 +355,14 @@ export interface ProcessPdfEmbeddingsLogicInterface {
   execute(
     input: ProcessPdfEmbeddingsInput,
     request: PdfEmbeddingRequest,
-  ): Promise<{
-    success: boolean;
-    embeddingUpdated: boolean;
-    message?: string;
-  }>;
+  ): Effect.Effect<
+    {
+      success: boolean;
+      embeddingUpdated: boolean;
+      message?: string;
+    },
+    unknown
+  >;
 }
 
 export type ProcessPdfEmbeddingsInput = {

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import type { FaviconDiscoveryServiceInterface } from "@app/common/features/favicons/services/types";
 import { FaviconFetcherLogic } from "./favicon-fetcher-logic";
@@ -31,7 +32,9 @@ describe("FaviconFetcherLogic", () => {
       fetchPageHtml: async () => '<link rel="icon" href="/logo.png">',
     });
 
-    const result = await logic.fetch({ domain: "news.example.com" });
+    const result = await Effect.runPromise(
+      logic.fetch({ domain: "news.example.com" }),
+    );
 
     expect(result).toMatchObject({
       status: "success",
@@ -53,7 +56,9 @@ describe("FaviconFetcherLogic", () => {
       fetchDuckDuckGoIconUrl: async () => "https://localhost/icon.png",
     });
 
-    const result = await logic.fetch({ domain: "example.com" });
+    const result = await Effect.runPromise(
+      logic.fetch({ domain: "example.com" }),
+    );
 
     expect(result).toEqual({ status: "not-found", domain: "example.com" });
     expect(requestedUrls).toEqual([]);

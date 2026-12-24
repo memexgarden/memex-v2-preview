@@ -22,6 +22,10 @@ import type { UserSettings } from "@app/common/features/users/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { AiExecutionsBackgroundEvent } from "@/features/ai-runtime/logic/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import {
+  authUser,
+  createAuthBackground,
+} from "@/features/auth/utils/test-auth-background";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createEditorVoiceInputs } from "@/features/app-runtime/ui/create-editor-voice-inputs";
@@ -87,6 +91,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   listConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   refreshConnectionModels?: (connectionId: string) => Promise<AiRuntimeModel[]>;
   fetchOpenRouterModels?: () => Promise<OpenRouterModelSummary[]>;
+  refreshOpenRouterModels?: () => Promise<void>;
   /** The settings save throws this error while it is set. */
   settingsUpdate?: { error: Error | null };
   /** Each settings save waits for this before it saves or fails. */
@@ -121,6 +126,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     annotations: [],
   };
 
+  const logger = new MemoryLoggerService();
   const capturedErrors: ErrorHandlingBackgroundEvent[] = [];
   const errorWaiters: Array<{ count: number; resolve: () => void }> = [];
   const errorHandlingEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
@@ -160,6 +166,7 @@ export async function setupChatStreamLifecycleTest(options?: {
   let storedSettings: UserSettings | null = null;
   const settingsSaves: UserSettings[] = [];
   const disposeRpcServer = createRpcServer(rpcTransport, {
+    auth: createAuthBackground({ signedInAs: authUser(DEMO_USER.id) }).logic,
     chatgptComposer: {
       events: new EventEmitter<unknown>(),
       remoteInterface: { hasHostConnection: async () => false },
@@ -183,6 +190,8 @@ export async function setupChatStreamLifecycleTest(options?: {
         },
         fetchOpenRouterModels: async () =>
           options?.fetchOpenRouterModels ? options.fetchOpenRouterModels() : [],
+        refreshOpenRouterModels: async () =>
+          options?.refreshOpenRouterModels?.(),
         saveOpenRouterApiKey: async (key: string) => {
           if (!options?.saveOpenRouterApiKey) throw new Error("Not set up");
           storedSettings = await options.saveOpenRouterApiKey(key);
@@ -365,7 +374,7 @@ export async function setupChatStreamLifecycleTest(options?: {
       runtimeConfig,
       bgModules,
     }),
-    logger: new MemoryLoggerService(),
+    logger,
   };
   const globalLogic = new OptionsScriptGlobalUILogic({
     services,
@@ -434,6 +443,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     globalLogic,
     services,
     capturedErrors,
+    logger,
     uiErrors,
     startRequests,
     taskSelections,

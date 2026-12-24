@@ -3,6 +3,7 @@ import {
   runCloudFunctionTask,
   runCloudFunctionWarmUp,
 } from "../utils/cloud-function-task";
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import type { MemexAuthSession } from "@/features/auth/types";
 import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
@@ -19,7 +20,6 @@ import type {
   SaveContentFunctionOutput,
 } from "@app/common/features/page-interactions/handlers/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
-import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import {
   buildStreamFunctionRequestHeaders,
   filterFunctionRequestHeaders,
@@ -28,14 +28,14 @@ import {
 import { MEMEX_API_KEY_HEADER } from "@app/common/features/core/utils/public-endpoints";
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import {
-  isCloudFunctionReachabilityError,
   isInvalidJwtError,
   isLocalRuntimeUrl,
   isTransientFunctionError,
 } from "../utils/cloud-function-errors";
 import {
-  extractErrorMessageFromResponse,
-  normalizeFunctionInvokeError,
+  normalizeFunctionInvokeErrorEffect,
+  normalizeReachabilityError,
+  readResponseErrorEffect,
   type FunctionResponseError,
   type FunctionResponseErrorDeps,
 } from "../utils/cloud-function-response-error";
@@ -99,223 +99,157 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     };
   }
 
-  private async invokeFunctionViaDirectFetch<Name extends CloudFunctionName>(
-    name: Name,
-    input: CloudFunctionMap[Name]["input"],
-    options?: {
-      accessToken?: string;
-      signal?: AbortSignal;
-    },
-  ): Promise<{
-    data: CloudFunctionMap[Name]["output"] | null;
-    error: unknown;
-  }> {
-    const url = getCloudFunctionUrl(this.deps.getFunctionsUrl(), name);
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      ...this.getFunctionRequestHeaders(),
-    };
-    const shouldOmitAuthHeaders = this.shouldOmitLocalAnonymousAuthHeaders(
-      options?.accessToken,
-    );
-
-    if (!shouldOmitAuthHeaders) {
-      headers[MEMEX_API_KEY_HEADER] = this.deps.getPublishableKey();
-    }
-
-    if (options?.accessToken) {
-      headers.Authorization = `Bearer ${options.accessToken}`;
-    }
-
-    try {
-      const response = await (this.deps.fetch ?? fetch)(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(input ?? {}),
-        signal: options?.signal,
+  private invokeViaDirectFetchEffect(
+    name: CloudFunctionName,
+    input: CloudFunctionMap[CloudFunctionName]["input"],
+    options: { accessToken?: string; signal?: AbortSignal },
+  ) {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: async (requestSignal) => {
+          const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+            ...this.getFunctionRequestHeaders(),
+          };
+          if (!this.shouldOmitLocalAnonymousAuthHeaders(options.accessToken)) {
+            headers[MEMEX_API_KEY_HEADER] = this.deps.getPublishableKey();
+          }
+          if (options.accessToken) {
+            headers.Authorization = `Bearer ${options.accessToken}`;
+          }
+          return (this.deps.fetch ?? fetch)(
+            getCloudFunctionUrl(this.deps.getFunctionsUrl(), name),
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify(input ?? {}),
+              signal: options.signal ?? requestSignal,
+            },
+          );
+        },
+        catch: (error) => error,
       });
       if (!response.ok) {
-        return {
-          data: null,
-          error: {
-            message: "Edge Function returned a non-2xx status code",
-            context: response,
-          },
-        };
+        return yield* Effect.fail({
+          message: "Edge Function returned a non-2xx status code",
+          context: response,
+        });
       }
-
       const contentType =
         response.headers.get("content-type")?.toLowerCase() ?? "";
-      if (contentType.includes("application/json")) {
-        return {
-          data: (await response.json()) as CloudFunctionMap[Name]["output"],
-          error: null,
-        };
-      }
-
-      return {
-        data:
-          ((await response.text()) as unknown as CloudFunctionMap[Name]["output"]) ??
-          null,
-        error: null,
-      };
-    } catch (error) {
-      return {
-        data: null,
-        error,
-      };
-    }
+      const data = yield* Effect.tryPromise({
+        try: () =>
+          (contentType.includes("application/json")
+            ? response.json()
+            : response.text()) as Promise<unknown>,
+        catch: (error) => error,
+      });
+      return { data, error: null as unknown };
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.succeed({ data: null as unknown, error: error as unknown }),
+      ),
+    );
   }
 
-  private async tryRefreshAccessToken(): Promise<string | undefined> {
-    const configured = await this.deps.getAccessToken?.();
-    if (configured) return configured;
-
-    const auth = this.deps.getAuthClient();
-    if (!(await auth.getSession())) return undefined;
-    return (await auth.refreshSession()).access_token;
-  }
-
-  private async resolveStreamAccessToken(options?: {
-    accessToken?: string;
-  }): Promise<string | undefined> {
-    const configured =
-      options?.accessToken ?? (await this.deps.getAccessToken?.());
-    if (configured) return configured;
-
-    const auth = this.deps.getAuthClient();
-    return (await auth.getSession())?.access_token;
-  }
-
-  private async openStreamResponse(
+  private openStreamEffect(
     functionName: string,
     data?: Record<string, unknown>,
-    options?: {
+    options: {
       signal?: AbortSignal;
       accessToken?: string;
       skipJwtCheck?: boolean;
-    },
-  ): Promise<Response> {
-    const { errorHandling } = this.deps.getServices();
-    const url = getCloudFunctionUrl(this.deps.getFunctionsUrl(), functionName);
-    const openStream = async (accessToken?: string): Promise<Response> => {
-      const shouldOmitAuthHeaders =
-        this.shouldOmitLocalAnonymousAuthHeaders(accessToken);
-      return (this.deps.fetch ?? fetch)(url, {
-        method: "POST",
-        headers: buildStreamFunctionRequestHeaders({
-          functionRequestHeaders: this.getFunctionRequestHeaders(),
-          anonKey: this.deps.getPublishableKey(),
-          accessToken,
-          omitApiKey: shouldOmitAuthHeaders,
-        }),
-        body: JSON.stringify(data ?? {}),
-        signal: options?.signal,
-      });
-    };
-    const ensureStreamBody = (response: Response): Response => {
-      if (!response.body) {
-        throw new Error("No response body");
-      }
-      return response;
-    };
-    const throwTerminalStreamError = (
-      response: Response,
-      { message: responseMessage, errorCode, provider }: FunctionResponseError,
-    ): never => {
-      const err = new Error(
-        `Stream function failed: ${response.status} ${response.statusText}${responseMessage ? ` ${responseMessage}` : ""}`,
-      );
-      if (errorCode) {
-        (err as Error & { errorCode?: string }).errorCode = errorCode;
-      }
-      if (provider) {
-        (err as Error & { provider?: AiRuntimeProvider }).provider = provider;
-      }
-      if (options?.signal?.aborted) {
-        throw err;
-      }
-      errorHandling.captureError(err, {
-        errorClass: "red",
-        context: `[CloudFunctionsService] streamCall failed: ${functionName}`,
-      });
-      throw err;
-    };
-    const throwOpenStreamError = (error: unknown): never => {
-      if (options?.signal?.aborted) {
-        throw error;
-      }
-      const normalizedError = isCloudFunctionReachabilityError(error)
-        ? Object.assign(
-            new Error(
-              `[CloudFunctionsService] ${String(
-                functionName,
-              )} could not reach Memex. Check your internet connection and try again.`,
+    } = {},
+  ): Effect.Effect<Response, unknown> {
+    const { signal } = options;
+    const openStream = (token: Effect.Effect<string | undefined, unknown>) =>
+      Effect.gen({ self: this }, function* () {
+        const accessToken = yield* token;
+        return yield* Effect.tryPromise({
+          // The caller's signal also ends the body, after this wait.
+          try: async () =>
+            (this.deps.fetch ?? fetch)(
+              getCloudFunctionUrl(this.deps.getFunctionsUrl(), functionName),
+              {
+                method: "POST",
+                headers: buildStreamFunctionRequestHeaders({
+                  functionRequestHeaders: this.getFunctionRequestHeaders(),
+                  anonKey: this.deps.getPublishableKey(),
+                  accessToken,
+                  omitApiKey:
+                    this.shouldOmitLocalAnonymousAuthHeaders(accessToken),
+                }),
+                body: JSON.stringify(data ?? {}),
+                signal,
+              },
             ),
-            { cause: error },
+          catch: (error) => error,
+        });
+      }).pipe(
+        Effect.mapError((error) =>
+          normalizeReachabilityError(error, functionName),
+        ),
+      );
+    const readError = (response: Response) =>
+      readResponseErrorEffect(response, this.getResponseErrorDeps(signal));
+    const failStream = (
+      response: Response,
+      { message, errorCode, provider }: FunctionResponseError,
+    ) =>
+      Effect.fail(
+        Object.assign(
+          new Error(
+            `Stream function failed: ${response.status} ${response.statusText}${message ? ` ${message}` : ""}`,
+          ),
+          errorCode ? { errorCode } : {},
+          provider ? { provider } : {},
+        ),
+      );
+
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* openStream(
+        this.callTokenEffect({ accessToken: options.accessToken }),
+      );
+      if (response.ok) return response;
+
+      const details = yield* readError(response);
+      const mayRefresh =
+        !options.accessToken &&
+        !options.skipJwtCheck &&
+        isInvalidJwtError({
+          status: response.status,
+          message:
+            details.message ??
+            `${response.status} ${response.statusText}`.trim(),
+          context: response,
+        });
+      const refreshed = mayRefresh
+        ? yield* this.callTokenEffect({}, true).pipe(
+            Effect.mapError((error) =>
+              normalizeReachabilityError(error, functionName),
+            ),
           )
-        : error;
-      errorHandling.captureError(normalizedError, {
-        errorClass: "red",
-        context: `[CloudFunctionsService] streamCall failed: ${functionName}`,
-      });
-      throw normalizedError;
-    };
+        : undefined;
+      if (!refreshed) return yield* failStream(response, details);
 
-    let response!: Response;
-
-    try {
-      const accessToken = await this.resolveStreamAccessToken(options);
-      response = await openStream(accessToken);
-    } catch (error) {
-      throwOpenStreamError(error);
-    }
-
-    if (response.ok) {
-      return ensureStreamBody(response);
-    }
-
-    const errorDetails = await extractErrorMessageFromResponse(
-      response,
-      this.getResponseErrorDeps(),
-    );
-    const error = {
-      status: response.status,
-      message:
-        errorDetails.message ??
-        `${response.status} ${response.statusText}`.trim(),
-      context: response,
-    };
-
-    const shouldRetryWithRefreshedToken =
-      !options?.accessToken &&
-      !options?.skipJwtCheck &&
-      isInvalidJwtError(error);
-
-    if (!shouldRetryWithRefreshedToken) {
-      return throwTerminalStreamError(response, errorDetails);
-    }
-
-    const refreshedToken =
-      await this.tryRefreshAccessToken().catch(throwOpenStreamError);
-    if (!refreshedToken)
-      return throwTerminalStreamError(response, errorDetails);
-
-    try {
-      response = await openStream(refreshedToken);
-    } catch (retryError) {
-      throwOpenStreamError(retryError);
-    }
-
-    if (response.ok) {
-      return ensureStreamBody(response);
-    }
-
-    return throwTerminalStreamError(
-      response,
-      await extractErrorMessageFromResponse(
-        response,
-        this.getResponseErrorDeps(),
+      const retried = yield* openStream(Effect.succeed(refreshed));
+      return retried.ok
+        ? retried
+        : yield* failStream(retried, yield* readError(retried));
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal?.aborted) return;
+          this.deps.getServices().errorHandling.captureError(error, {
+            errorClass: "red",
+            context: `[CloudFunctionsService] streamCall failed: ${functionName}`,
+          });
+        }),
+      ),
+      Effect.flatMap((response) =>
+        response.body
+          ? Effect.succeed(response)
+          : Effect.fail(new Error("No response body")),
       ),
     );
   }
@@ -413,16 +347,16 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
         catch: (error) => error,
       });
 
-      const invoke = () =>
-        Effect.tryPromise({
+      const invoke = () => {
+        if (direct) {
+          return this.invokeViaDirectFetchEffect(name, input, {
+            accessToken,
+            signal,
+          });
+        }
+        return Effect.tryPromise({
           try: () => {
             signal?.throwIfAborted();
-            if (direct) {
-              return this.invokeFunctionViaDirectFetch(name, input, {
-                accessToken,
-                signal,
-              });
-            }
             return this.deps.db.functions.invoke(name, {
               body: input ?? {},
               headers: {
@@ -436,6 +370,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
           },
           catch: (error) => error,
         });
+      };
 
       let { data, error } = yield* invoke();
       if (
@@ -450,13 +385,15 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
         }
       }
 
-      for (
-        let attempt = 1;
-        attempt <= 5 && local && isTransientFunctionError(error);
-        attempt++
-      ) {
-        yield* Effect.sleep(300 * attempt);
-        ({ data, error } = yield* invoke());
+      if (local) {
+        for (
+          let attempt = 1;
+          attempt <= 5 && isTransientFunctionError(error);
+          attempt++
+        ) {
+          yield* Effect.sleep(300 * attempt);
+          ({ data, error } = yield* invoke());
+        }
       }
       if (error) return yield* Effect.fail(error);
       return data;
@@ -465,10 +402,11 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
         Effect.gen({ self: this }, function* () {
           if (signal?.aborted) return yield* Effect.interrupt;
           const deps = this.getResponseErrorDeps(signal);
-          const normalized = yield* Effect.tryPromise({
-            try: () => normalizeFunctionInvokeError(error, name, deps),
-            catch: (failure) => failure,
-          });
+          const normalized = yield* normalizeFunctionInvokeErrorEffect(
+            error,
+            name,
+            deps,
+          );
           if (options.captureError) {
             deps.captureError(normalized, {
               errorClass: "red",
@@ -482,7 +420,8 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
   }
 
   private readonly streamCalls = createStreamCalls({
-    open: (name, data, options) => this.openStreamResponse(name, data, options),
+    open: (name, data, options) =>
+      runCacheRead(this.openStreamEffect(name, data, options), options?.signal),
     isTransient: (error) => this.isTransientLocalFunctionError(error),
     report: (error) =>
       this.deps.getServices().errorHandling.captureError(error, {
@@ -497,35 +436,59 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
   fetchTweet: CloudFunctionsServiceInterface["fetchTweet"] = (input) =>
     this.callFunction("fetch-tweet", input, { captureError: true });
 
-  fetchFavicon: CloudFunctionsServiceInterface["fetchFavicon"] = async (
-    input,
-  ) => {
-    const assetPath = getFaviconAssetPathForHost(input.domain);
-    if (assetPath) {
+  fetchFavicon: CloudFunctionsServiceInterface["fetchFavicon"] = (input) =>
+    runCacheRead(
+      this.readCachedFaviconEffect(input.domain).pipe(
+        Effect.flatMap((cached) =>
+          cached
+            ? Effect.succeed(cached)
+            : Effect.tryPromise({
+                try: () =>
+                  this.callFunction("fetch-favicon", input, {
+                    captureError: true,
+                  }),
+                catch: (error) => error,
+              }),
+        ),
+      ),
+    );
+
+  private readCachedFaviconEffect(domain: string) {
+    return Effect.gen({ self: this }, function* () {
+      const assetPath = getFaviconAssetPathForHost(domain);
+      if (!assetPath) return null;
       const url = getCloudFunctionUrl(
         this.deps.getFunctionsUrl(),
         `public-image/${assetPath}`,
       );
-      try {
-        const response = await (this.deps.fetch ?? fetch)(url);
-        if (response.ok) {
-          return {
-            status: "success",
-            domain: input.domain,
-            favicon_url: url,
-            mimeType: response.headers.get("content-type") || "image/png",
-            data: new Uint8Array(await response.arrayBuffer()),
-          };
-        }
-      } catch (error) {
-        this.deps.getServices().errorHandling.captureError(error, {
-          errorClass: "yellow",
-          context: "Reading a cached favicon",
-        });
-      }
-    }
-    return this.callFunction("fetch-favicon", input, { captureError: true });
-  };
+      const response = yield* Effect.tryPromise({
+        try: (signal) => (this.deps.fetch ?? fetch)(url, { signal }),
+        catch: (error) => error,
+      });
+      if (!response.ok) return null;
+      const bytes = yield* Effect.tryPromise({
+        try: () => response.arrayBuffer(),
+        catch: (error) => error,
+      });
+      return {
+        status: "success" as const,
+        domain,
+        favicon_url: url,
+        mimeType: response.headers.get("content-type") || "image/png",
+        data: new Uint8Array(bytes),
+      };
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.deps.getServices().errorHandling.captureError(error, {
+            errorClass: "yellow",
+            context: "Reading a cached favicon",
+          });
+          return null;
+        }),
+      ),
+    );
+  }
 
   fetchYoutubeTranscript: CloudFunctionsServiceInterface["fetchYoutubeTranscript"] =
     (input) =>
@@ -581,31 +544,18 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
   ) {
     return Effect.gen({ self: this }, function* () {
       const accessToken =
-        name === "stream-search"
-          ? yield* Effect.tryPromise({
-              try: () => this.resolveStreamAccessToken(),
-              catch: (error) => error,
-            })
-          : undefined;
-      const { error } = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.invokeFunctionViaDirectFetch(name, input, {
-            accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+        name === "stream-search" ? yield* this.callTokenEffect({}) : undefined;
+      const { error } = yield* this.invokeViaDirectFetchEffect(name, input, {
+        accessToken,
       });
       if (error && !callerSignal?.aborted) {
-        const normalized = yield* Effect.tryPromise({
-          try: () =>
-            normalizeFunctionInvokeError(
-              error,
-              name,
-              this.getResponseErrorDeps(callerSignal),
-            ),
-          catch: (failure) => failure,
-        });
-        return yield* Effect.fail(normalized);
+        return yield* Effect.fail(
+          yield* normalizeFunctionInvokeErrorEffect(
+            error,
+            name,
+            this.getResponseErrorDeps(callerSignal),
+          ),
+        );
       }
     });
   }

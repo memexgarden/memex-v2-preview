@@ -1,4 +1,4 @@
-import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
+import { fetchRemoteRasterImageEffect } from "../../images/services/remote-image-service";
 import type { FetchRasterImage } from "../../images/services/types";
 import type { FacebookServiceInterface } from "../../facebook/types";
 import type { InstagramServiceInterface } from "../../instagram/types";
@@ -18,6 +18,7 @@ import type {
   YoutubeTranscriptServiceInterface,
 } from "../../youtube/types";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { getEnv } from "../utils/env";
 import { memoizeAsyncFactory } from "../utils/lazy";
 import {
@@ -31,7 +32,13 @@ function createSocialOutboundRequests(): SafeOutboundRequestService {
 }
 
 const fetchSocialRasterImage: FetchRasterImage = (sourceUrl, params) =>
-  fetchRemoteRasterImage(createSocialOutboundRequests(), sourceUrl, params);
+  runBoundaryEffect(
+    fetchRemoteRasterImageEffect(
+      createSocialOutboundRequests(),
+      sourceUrl,
+      params,
+    ),
+  );
 
 export function createYoutubeTranscriptService(
   provider: SocialContentProviderService,
@@ -84,7 +91,7 @@ export function createTwitterService(
       await import("../../twitter/services/twitter-service.js");
     return wrapTwitterService({
       provider,
-      legacy: new TwitterService({
+      direct: new TwitterService({
         rapidApiKey: getEnv("RAPIDAPI_KEY"),
         requestTimeoutMs: twitterRequestTimeoutMs,
       }),
@@ -159,7 +166,7 @@ export function createTiktokService(
       await import("../../tiktok/services/tiktok-service.js");
     return wrapTiktokService({
       acquire,
-      legacy: new TiktokService({
+      direct: new TiktokService({
         outbound: createSocialOutboundRequests(),
         fetchRasterImage: fetchSocialRasterImage,
       }),
@@ -196,7 +203,7 @@ export function createRedditService({
       acquire,
       config,
       currentProviderMode: providerResponseTape.currentProviderMode,
-      legacy: new RedditService({ outbound: createSocialOutboundRequests() }),
+      direct: new RedditService({ outbound: createSocialOutboundRequests() }),
       mapReddit3PostToEntity,
       mapSubredditAboutToEntity,
     });

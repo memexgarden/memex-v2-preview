@@ -21,7 +21,8 @@ import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 // arXiv 1706.03762v7, as content-viewer/read-pdf.e2e.ts opens it: the title
 // printed on the paper's first page, and its page count.
 const PAPER_URL = "https://arxiv.org/pdf/1706.03762v7";
-const PAPER_TITLE = "Attention Is All You Need";
+// The reader shows the file name until the server has read the printed title.
+const PAPER_TITLE = /^(?:Attention Is All You Need|1706\.03762v7\.pdf)$/;
 const PAPER_PAGES = 15;
 const DESKTOP_VIEWPORT = { width: 1440, height: 900 };
 
@@ -89,7 +90,7 @@ describe("notes beside a PDF in the reader", () => {
 
       const viewer = await openPaper(app, browser, screen, saved.id);
 
-      await expect(viewer.title(PAPER_TITLE)).toBeVisible();
+      await expect(browser).toHaveTitle(PAPER_TITLE);
       await expect(viewer.nextPageButton).toBeVisible({ timeout: 30_000 });
       await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible();
       await expect(notes.newNoteEditor).toBeVisible({ timeout: 30_000 });
