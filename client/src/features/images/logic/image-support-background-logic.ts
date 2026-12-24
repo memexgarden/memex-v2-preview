@@ -394,11 +394,14 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
     progressEventId?: string;
   }): Effect.Effect<void> {
     const { services, storage } = this.deps;
-    const deleteQueuedRequest = requestId
-      ? Effect.flatten(
-          uploadCall(() => storage.saveOutbox.deleteSaveRequest(requestId)),
-        )
-      : Effect.void;
+    const deleteQueuedRequest = (throwOnError: boolean) =>
+      requestId
+        ? Effect.flatten(
+            uploadCall(() =>
+              storage.saveOutbox.deleteSaveRequest(requestId, throwOnError),
+            ),
+          )
+        : Effect.void;
     return Effect.gen({ self: this }, function* () {
       const session = yield* uploadStep(() =>
         services.auth.getCurrentSession({ userId }),
@@ -413,7 +416,7 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
           { accessToken: session.accessToken },
         ),
       );
-      yield* deleteQueuedRequest;
+      yield* deleteQueuedRequest(false);
       this.emitUploadProgress(progressEventId, 1);
     }).pipe(
       Effect.catch((error) => {
@@ -428,7 +431,7 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
           imageId: payload.id,
           willRetry,
         });
-        return rejected ? deleteQueuedRequest : Effect.void;
+        return rejected ? deleteQueuedRequest(true) : Effect.void;
       }),
       Effect.catch((error) =>
         // The rejected upload stays in the queue.
