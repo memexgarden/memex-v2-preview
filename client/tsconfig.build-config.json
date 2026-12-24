@@ -1,0 +1,10 @@
+// The type check of the build configuration, which runs on Node. The source
+// check leaves these files out, and `tsconfig.tests.json` reads their tests.
+{
+  "extends": "./tsconfig.checker.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["build-config/**/*.ts", "touchpoints/*/vite.config.ts"],
+  "exclude": ["build-config/**/*.test.ts"]
+}

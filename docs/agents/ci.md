@@ -48,22 +48,27 @@ extension locations.
 
 ## Jobs
 
-- **Checks** runs `ci:checks:fast`. It checks types across the app,
-  SDK, scripts, agent hooks and lint plugins, React Compiler coverage, generated agent plugins, coss CSS, vendor
+- **Checks** runs `ci:checks:fast`. It checks types across the app, its
+  tests, the client build configuration, the UI end-to-end scenarios, the
+  SDK, scripts, agent hooks and lint plugins. It also checks React Compiler coverage, generated agent plugins, coss CSS, vendor
   source, template paths, the black box coverage manifest,
   [file sizes](#file-sizes) and [unused code](#unused-code). It also runs lint and the tests for agent hooks
   and lint rules. Lint runs the React Compiler rule only for the mobile app
   and the test files, which `check:react-compiler` does not cover. Lint
   includes `check:ui`, which blocks new design violations on changed lines. [UI patterns](ui-patterns.md) describes the separate
   visual review and evidence required in UI pull requests.
-  `ci:checks:fast` runs each root `check:<name>` script, two at a time. It
+  `ci:checks:fast` runs each root `check:<name>` and `check:<name>:tests`
+  script, two at a time. It
   prints the whole output of a script as one block when the script ends. Each
   check runs even after another one failed, and the command fails when any
-  check failed. Local publication runs the same script. A name with a
-  second `:` part, such as `check:ext:watch`, does not run. The regex in `ci:checks:fast` excludes
-  checks that run separately or are not enabled yet. To add a check to CI,
-  add a `check:<name>` script. To keep a check out
-  of CI, add its name to that exclusion.
+  check failed. Local publication runs the same script. A name with another
+  second part, such as `check:ext:watch`, does not run. The test programs of
+  the client, the server and the mobile app also read the source, so their
+  source checks do not run a second time. The regex in `ci:checks:fast` has
+  the exclusions, and `scripts/ci/left-out-checks.mjs` has the reason for
+  each one. To add a check to CI, add a `check:<name>` script. To keep a check
+  out of CI, add it to both. `scripts/ci-check-selection.test.ts` fails when
+  they differ.
 - **Script tests** runs `test:scripts`, the tests of the files in `scripts/`.
 - **Build the test backend** builds the backend and the web app one time, and
   saves the build under a key of the hashes of both parts. The next two jobs use

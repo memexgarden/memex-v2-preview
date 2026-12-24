@@ -70,7 +70,7 @@ function createDrawerModulesPlugin(params: {
         while (pending.length > 0) {
           const id = pending.pop()!;
           const info = this.getModuleInfo(id);
-          if (!info || info.isExternal || closure.has(id)) {
+          if (!info || closure.has(id)) {
             continue;
           }
           closure.add(id);
