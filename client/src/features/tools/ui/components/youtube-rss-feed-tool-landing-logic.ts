@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -231,33 +233,40 @@ export class YoutubeRssFeedToolLandingLogic extends Logic<
       copiedFeedUrl: null,
     });
 
-    try {
-      const response = await this.currentInputs.resolver.resolve({
-        endpoint: getResolverFunctionUrl(),
-        channelUrl,
-        signal,
-      });
-
-      if (signal.aborted) return;
-      if (!response.ok) {
-        throw new Error(await readResolverError(response));
-      }
-
-      const result = normalizeResolverResult(await response.json());
-      if (!signal.aborted) this.setState({ result, resolveState: "success" });
-    } catch (resolverError) {
-      const message =
-        resolverError instanceof Error
-          ? resolverError.message
-          : "Could not generate an RSS feed URL.";
-      if (!signal.aborted)
-        this.setState({
-          result: null,
-          resolveState: "error",
-          resolveError: message,
-        });
-    }
+    await runTask({
+      name: "resolveFeed",
+      deps: this.deps,
+      signal,
+      task: () => this.resolveFeedEffect(channelUrl),
+    });
   };
+
+  private resolveFeedEffect(channelUrl: string): Effect.Effect<void> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const response = await this.currentInputs.resolver.resolve({
+          endpoint: getResolverFunctionUrl(),
+          channelUrl,
+          signal,
+        });
+        if (!response.ok) {
+          throw new Error(await readResolverError(response));
+        }
+        return normalizeResolverResult(await response.json());
+      },
+      catch: (error) =>
+        error instanceof Error
+          ? error.message
+          : "Could not generate an RSS feed URL.",
+    }).pipe(
+      Effect.match({
+        onSuccess: (result) =>
+          this.setState({ result, resolveState: "success" }),
+        onFailure: (resolveError) =>
+          this.setState({ result: null, resolveState: "error", resolveError }),
+      }),
+    );
+  }
 
   copyFeedUrl = async (feedUrl: string): Promise<void> => {
     if (!feedUrl) {
@@ -271,15 +280,19 @@ export class YoutubeRssFeedToolLandingLogic extends Logic<
       return;
     }
 
-    await this.executeTask("copy", async () => {
-      try {
-        await this.currentInputs.clipboard.copyText(feedUrl);
-        this.setState({ copiedFeedUrl: feedUrl, resolveError: null });
-      } catch {
-        throw new Error(
-          "Copy permission was denied. Select the feed URL to copy it.",
-        );
-      }
-    });
+    await this.executeTask("copy", () => this.copyFeedUrlEffect(feedUrl));
   };
+
+  private copyFeedUrlEffect(feedUrl: string): Effect.Effect<void, Error> {
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.tryPromise({
+        try: () => this.currentInputs.clipboard.copyText(feedUrl),
+        catch: () =>
+          new Error(
+            "Copy permission was denied. Select the feed URL to copy it.",
+          ),
+      });
+      this.setState({ copiedFeedUrl: feedUrl, resolveError: null });
+    });
+  }
 }
