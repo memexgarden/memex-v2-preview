@@ -13,6 +13,7 @@ const ANDROID_SHARE_SHEET = "com.android.intentresolver";
 export class BrowserSharePageObject {
   readonly #screen: Screen;
   readonly #device: Device;
+  #pageUrl = "";
 
   constructor(screen: Screen, device: Device) {
     this.#screen = screen;
@@ -25,6 +26,7 @@ export class BrowserSharePageObject {
 
   /** Opens the page in the browser; the session then observes the browser. */
   async openPage(url: string): Promise<void> {
+    this.#pageUrl = url;
     await this.#device.openApp(this.browserApp);
     await this.#device.openLink(url, { app: this.browserApp });
   }
@@ -105,9 +107,9 @@ export class BrowserSharePageObject {
   }
 
   /**
-   * iOS sometimes reports a share sheet that shows its apps as an empty remote
-   * view, and it stays empty until the sheet closes. Close it and open it
-   * again then.
+   * After one slow read of a long page, the device tool reads Safari through a
+   * fallback for up to two minutes, and that fallback sees no apps in the share
+   * sheet. A restart of Safari ends this, so share the page again then.
    */
   async #openIosShareSheetWithTarget(): Promise<void> {
     for (let attempt = 1; attempt < 3; attempt += 1) {
@@ -116,23 +118,12 @@ export class BrowserSharePageObject {
         await this.memexTarget.waitFor({ state: "visible", timeout: 10_000 });
         return;
       } catch {
-        await this.#closeIosShareSheet();
+        await this.#device.openApp(SAFARI, { relaunch: true });
+        await this.#device.openLink(this.#pageUrl, { app: SAFARI });
       }
     }
     // The wait for the target reports a sheet that has none.
     await this.#openIosShareSheet();
-  }
-
-  /** Taps the area above the sheet, which closes it. */
-  async #closeIosShareSheet(): Promise<void> {
-    const outside = await this.#screen
-      .getByTestId("PopoverDismissRegion")
-      .boundingBox();
-    if (!outside) throw new Error("The iOS share sheet is not open.");
-    await this.#screen.tapAt({
-      x: outside.x + outside.width / 2,
-      y: outside.y + 100,
-    });
   }
 
   async #openIosShareSheet(): Promise<void> {
