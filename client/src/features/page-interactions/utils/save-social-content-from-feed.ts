@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { SaveContentReceiptOutput } from "@app/common/features/page-interactions/handlers/types";
 import type {
@@ -8,110 +9,111 @@ import type {
 } from "@app/common/features/content-tags/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import {
-  attachTagToContentWithRetry,
+  attachTagToContentEffect,
   type TagAttachContext,
 } from "./attach-tag-to-content";
-import { saveContentEntity } from "./save-content-operations";
+import { requireCurrentUserId } from "./require-current-user-id";
+import {
+  saveContentEntityEffect,
+  saveContentReceiptEffect,
+} from "./save-content-operations";
+import { reportFailure } from "./save-outbox";
 
-async function saveSocialContentFromFeed(
-  ctx: TagAttachContext,
-  params: {
-    url: string;
-    saveType: SpecialTagType;
-    responseMode: "receipt";
-  },
-): Promise<SaveContentReceiptOutput>;
-async function saveSocialContentFromFeed(
-  ctx: TagAttachContext,
-  params: {
-    url: string;
-    saveType: SpecialTagType;
-  },
-): Promise<ContentEntity>;
-async function saveSocialContentFromFeed(
-  ctx: TagAttachContext,
-  params: {
-    url: string;
-    saveType: SpecialTagType;
-    responseMode?: "receipt";
-  },
-): Promise<ContentEntity | SaveContentReceiptOutput> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
+const tryAsync = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
-  const interactionTag =
-    await ctx.deps.storage.pageInteractions.getOrCreateSpecialTagByType(
-      userId,
-      params.saveType,
+/** The account that starts the save, and its tag for this kind of save. */
+function readSaveOwner(ctx: TagAttachContext, saveType: SpecialTagType) {
+  return Effect.gen(function* () {
+    const userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
+    const tag = yield* tryAsync(() =>
+      ctx.deps.storage.pageInteractions.getOrCreateSpecialTagByType(
+        userId,
+        saveType,
+      ),
     );
-
-  if (params.responseMode === "receipt") {
-    const receipt = await saveContentEntity(ctx, {
-      data: { url: params.url },
-      tag_ids: [interactionTag.id],
-      responseMode: "receipt",
-    });
-    void ctx.recordTagUsage(interactionTag.id).catch((error) => {
-      const reportedError =
-        error instanceof Error ? error : new Error(String(error));
-      ctx.deps.services.errorHandling.captureError(reportedError, {
-        context: "page-interactions:receipt-save-tag-usage",
-        errorClass: "yellow",
-      });
-    });
-    return receipt;
-  }
-
-  const entity = await saveContentEntity(ctx, {
-    data: {
-      url: params.url,
-    },
-  });
-
-  if (entity?.tag_ids?.includes(interactionTag.id)) {
-    await ctx.recordTagUsage(interactionTag.id);
-    return entity;
-  }
-
-  return attachTagToContentWithRetry(ctx, {
-    userId,
-    targetId: entity.id,
-    savedId: (entity as ContentEntity & { contentEntityId?: string })
-      .contentEntityId,
-    url: params.url,
-    externalId: entity.external_id ?? getContentIdForUrl(params.url),
-    tagId: interactionTag.id,
-    startSaveIfMissing: false,
+    return { userId, tagId: tag.id };
   });
 }
 
-export async function saveTweetFromFeed(
+function saveReceiptFromFeed(
+  ctx: TagAttachContext,
+  { url, saveType }: { url: string; saveType: SpecialTagType },
+): Promise<SaveContentReceiptOutput> {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const { userId, tagId } = yield* readSaveOwner(ctx, saveType);
+      const receipt = yield* saveContentReceiptEffect(
+        ctx,
+        { data: { url }, tag_ids: [tagId], responseMode: "receipt" },
+        userId,
+      );
+      // The receipt does not wait for the tag usage.
+      yield* Effect.forkDetach(
+        tryAsync(() => ctx.recordTagUsage(tagId)).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              reportFailure(
+                ctx.deps,
+                "page-interactions:receipt-save-tag-usage",
+                error,
+              ),
+            ),
+          ),
+        ),
+        { startImmediately: true },
+      );
+      return receipt;
+    }),
+  );
+}
+
+export function saveTweetFromFeed(
   ctx: TagAttachContext,
   params: { url: string; saveType: "like" | "retweet" | "bookmark" },
 ): Promise<SaveContentReceiptOutput> {
-  return saveSocialContentFromFeed(ctx, { ...params, responseMode: "receipt" });
+  return saveReceiptFromFeed(ctx, params);
 }
 
-export async function saveTikTokFromFeed(
+export function saveTikTokFromFeed(
   ctx: TagAttachContext,
   params: { url: string; saveType: TikTokSaveType },
 ): Promise<SaveContentReceiptOutput> {
-  return saveSocialContentFromFeed(ctx, { ...params, responseMode: "receipt" });
+  return saveReceiptFromFeed(ctx, params);
 }
 
-export async function saveYoutubeShortFromFeed(
+export function saveYoutubeShortFromFeed(
   ctx: TagAttachContext,
   params: { url: string; saveType: YoutubeShortsSaveType },
 ): Promise<SaveContentReceiptOutput> {
-  return saveSocialContentFromFeed(ctx, { ...params, responseMode: "receipt" });
+  return saveReceiptFromFeed(ctx, params);
 }
 
-export async function saveFacebookReelFromFeed(
+export function saveFacebookReelFromFeed(
   ctx: TagAttachContext,
-  params: { url: string; saveType: FacebookReelSaveType },
+  { url, saveType }: { url: string; saveType: FacebookReelSaveType },
 ): Promise<ContentEntity> {
-  return saveSocialContentFromFeed(ctx, params);
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const { userId, tagId } = yield* readSaveOwner(ctx, saveType);
+      const entity = yield* saveContentEntityEffect(ctx, {
+        data: { url },
+        expectedUserId: userId,
+      });
+      if (entity.tag_ids?.includes(tagId)) {
+        yield* tryAsync(() => ctx.recordTagUsage(tagId));
+        return entity;
+      }
+      return yield* attachTagToContentEffect(ctx, {
+        userId,
+        targetId: entity.id,
+        savedId: (entity as ContentEntity & { contentEntityId?: string })
+          .contentEntityId,
+        url,
+        externalId: entity.external_id ?? getContentIdForUrl(url),
+        tagId,
+        startSaveIfMissing: false,
+      });
+    }),
+  );
 }
