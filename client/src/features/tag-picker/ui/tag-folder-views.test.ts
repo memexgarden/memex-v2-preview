@@ -1,0 +1,124 @@
+import { onTestFinished, expect, it } from "vitest";
+import {
+  FOLDER_WRITE_REFUSED,
+  setupTagFoldersApp,
+} from "../logic/test-tag-folders-app";
+import { TagPickerLogic } from "./tag-picker-logic";
+
+async function setup() {
+  const app = await setupTagFoldersApp();
+  const { tags } = app.globalLogic.plugins;
+  await tags.loadAllTagsIntoCache();
+  const messages: string[] = [];
+  app.globalLogic.events.listen((event) => {
+    if (event.type === "showError") messages.push(event.message);
+  });
+  const picker = new TagPickerLogic({
+    services: { logger: app.logger },
+    storage: {},
+    bgModules: app.bgModules,
+    globalLogic: app.globalLogic,
+    initialInputs: { events: app.globalLogic.events },
+  } as unknown as ConstructorParameters<typeof TagPickerLogic>[0]);
+  onTestFinished(() => picker.cleanup());
+  await picker.initialize();
+  const { from, to, tag } = app.ids;
+  picker.toggleFolderExpansion(from);
+  picker.toggleFolderExpansion(to);
+  return {
+    ...app,
+    tags,
+    messages,
+    reports: () => app.services.errorHandling,
+    shownTags: () =>
+      picker
+        .getVisibleNodes()
+        .filter((node) => node.id === tag)
+        .map(({ rowId, parent_id }) => ({ rowId, parent_id })),
+    moveTag: () =>
+      tags.moveTagOrFolder({
+        itemId: tag,
+        itemType: "tag",
+        oldparent_id: from,
+        newparent_id: to,
+        newPosition: 1000,
+      }),
+  };
+}
+
+it("shows a tag of a stopped move in both folders until the move is repeated", async () => {
+  const app = await setup();
+  const { from, to, tag } = app.ids;
+  const acceptFolderWrites = await app.refuseFolderWrite(2);
+
+  await app.moveTag();
+
+  expect(app.messages).toEqual([expect.stringContaining(FOLDER_WRITE_REFUSED)]);
+  expect(app.reports()).toMatchObject({
+    errors: [{ message: expect.stringContaining(FOLDER_WRITE_REFUSED) }],
+  });
+  const shown = app.shownTags();
+  expect(shown.map((row) => row.parent_id)).toEqual([from, to]);
+  expect(new Set(shown.map((row) => row.rowId)).size).toBe(2);
+
+  await acceptFolderWrites();
+  await app.moveTag();
+  await app.tags.loadAllTagsIntoCache({ force: true });
+  expect(app.shownTags().map((row) => row.parent_id)).toEqual([to]);
+  expect(await app.placesOf(tag)).toEqual([to]);
+});
+
+it("shows the failure of a rename when the new load fails too", async () => {
+  const app = await setup();
+  await app.refuseFolderWrite(1);
+  const load = app.holdNext("list_library_resources");
+  const renaming = app.tags.renameTagOrFolder({
+    id: app.ids.to,
+    name: "Renamed",
+    type: "folder",
+  });
+  await load.reached;
+  load.fail(new Error("offline"));
+  await renaming;
+  expect(app.messages).toEqual([
+    expect.stringContaining("offline"),
+    expect.stringMatching(
+      `^Error renaming tag/folder: .*${FOLDER_WRITE_REFUSED}`,
+    ),
+  ]);
+});
+
+it("finishes a move after the view closes, and reports a failure one time", async () => {
+  const app = await setup();
+  const { to, tag } = app.ids;
+  const firstRequest = app.holdNext("user_folders");
+  const moving = app.moveTag();
+  await firstRequest.reached;
+  await app.globalLogic.cleanup();
+  firstRequest.release();
+  await moving;
+  expect(await app.placesOf(tag)).toEqual([to]);
+  expect(app.reports()).toMatchObject({ errors: [] });
+
+  await app.refuseFolderWrite(1);
+  await app.moveTag();
+  expect(app.reports()).toMatchObject({
+    errors: [{ message: expect.stringContaining(FOLDER_WRITE_REFUSED) }],
+  });
+});
+
+it("does not show the failure of a move to the next account", async () => {
+  const app = await setup();
+  const firstRequest = app.holdNext("user_folders");
+  const moving = app.moveTag();
+  await firstRequest.reached;
+  await app.switchTo(app.second);
+  app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+  app.paths.length = 0;
+  firstRequest.release();
+  await moving;
+  expect(app.messages).toEqual([]);
+  expect(app.paths).not.toContain("list_library_resources");
+  expect(app.reports()).toMatchObject({ errors: [] });
+  expect(await app.placesOf(app.ids.tag)).toEqual([app.ids.from]);
+});
