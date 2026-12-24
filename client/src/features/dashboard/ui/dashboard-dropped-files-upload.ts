@@ -180,17 +180,21 @@ function importPdfFile(
         deps.globalLogic.addContentEntitiesToCache([entity]);
       });
     }).pipe(
-      // The card ends also for another account, but without the failure.
+      // The next account sees neither the card nor the failure.
       Effect.mapError((error) =>
         account.isSameAccount() ? error : new AccountChangedError(),
       ),
       Effect.tapError((error) =>
         Effect.sync(() =>
-          deps.getEvents().emitDetached({
-            type: "dashboardPdfImportFailed",
-            tempId,
-            errorMessage: getErrorMessage(error),
-          }),
+          deps.getEvents().emitDetached(
+            isAccountChangedError(error)
+              ? { type: "dashboardPdfImportCancelled", tempId }
+              : {
+                  type: "dashboardPdfImportFailed",
+                  tempId,
+                  errorMessage: getErrorMessage(error),
+                },
+          ),
         ),
       ),
     );

@@ -291,6 +291,7 @@ async function createSearchLogicHarness(options?: {
 
   return {
     logic,
+    events: globalLogic.events,
     calls,
     searchCalls,
     pages,
@@ -483,6 +484,44 @@ describe("SearchLogic results", () => {
     expect([...logic.state.selectedContentIds].sort()).toEqual(
       [ids[0], ids[1], ids[2]].sort(),
     );
+  });
+
+  it("removes the card of a cancelled PDF import and keeps the card of a failed one", async () => {
+    const { logic, events } = await startDashboard([
+      { results: fixtureResults },
+    ]);
+    for (const tempId of ["cancelled", "failed"]) {
+      events.emitDetached({
+        type: "dashboardPdfImportStarted",
+        tempId,
+        fileName: `${tempId}.pdf`,
+        createdAt: 1,
+      });
+    }
+
+    events.emitDetached({
+      type: "dashboardPdfImportCancelled",
+      tempId: "cancelled",
+    });
+    events.emitDetached({
+      type: "dashboardPdfImportFailed",
+      tempId: "failed",
+      errorMessage: "PDF upload failed",
+    });
+
+    expect(
+      logic.state.filteredResults.flatMap(
+        ({ pendingPdfImport }) => pendingPdfImport ?? [],
+      ),
+    ).toEqual([
+      {
+        tempId: "failed",
+        fileName: "failed.pdf",
+        status: "failed",
+        errorMessage: "PDF upload failed",
+      },
+    ]);
+    expect(logic.state.filteredResults).toHaveLength(ids.length + 1);
   });
 
   it("starts no search after cleanup", async () => {

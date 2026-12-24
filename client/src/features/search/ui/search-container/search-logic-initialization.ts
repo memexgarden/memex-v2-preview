@@ -478,6 +478,20 @@ export function createSearchLogicInitialization(
         });
       }
       if (
+        event.type === "dashboardPdfImportCancelled" &&
+        inputs.displayContext === "dashboard"
+      ) {
+        ctx.setState({
+          filteredResults: ctx
+            .getState()
+            .filteredResults.filter(
+              (result) =>
+                result.fakeType !== "pending-pdf-import" ||
+                result.pendingPdfImport?.tempId !== event.tempId,
+            ),
+        });
+      }
+      if (
         event.type === "dashboardPdfImportFailed" &&
         inputs.displayContext === "dashboard"
       ) {

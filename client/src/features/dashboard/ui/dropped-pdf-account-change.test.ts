@@ -57,15 +57,15 @@ async function dropPdf() {
         ({ type }) =>
           type === "showError" ||
           type === "dashboardPdfImportCompleted" ||
+          type === "dashboardPdfImportCancelled" ||
           type === "dashboardPdfImportFailed",
       ),
   };
 }
 
-const CLOSED_CARD = {
-  type: "dashboardPdfImportFailed",
+const REMOVED_CARD = {
+  type: "dashboardPdfImportCancelled",
   tempId: expect.any(String),
-  errorMessage: "Your account changed.",
 };
 
 it("does not save a dropped PDF for the account that signs in during the upload", async () => {
@@ -76,7 +76,7 @@ it("does not save a dropped PDF for the account that signs in during the upload"
   await Promise.race([drop.done, drop.saves.next()]);
 
   expect(drop.saves.calls).toEqual([]);
-  expect(drop.results()).toEqual([CLOSED_CARD]);
+  expect(drop.results()).toEqual([REMOVED_CARD]);
 }, 30_000);
 
 it("does not show a PDF that was saved for the previous account", async () => {
@@ -89,5 +89,5 @@ it("does not show a PDF that was saved for the previous account", async () => {
   await drop.done;
 
   expect(drop.cachedPdfs()).toEqual([]);
-  expect(drop.results()).toEqual([CLOSED_CARD]);
+  expect(drop.results()).toEqual([REMOVED_CARD]);
 }, 30_000);
