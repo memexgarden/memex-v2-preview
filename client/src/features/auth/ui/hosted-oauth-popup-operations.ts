@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -34,43 +35,61 @@ export function startHostedPopupOAuth({
     runtimeConfig: AuthPageRuntimeConfig,
   ) => Promise<unknown>;
   reportError: (error: Error, context: string) => void;
-}): void {
-  if (typeof window === "undefined" || !window.opener) return;
-  const url = new URL(window.location.href);
-  const providerId = url.searchParams.get(
-    HOSTED_POPUP_OAUTH_PROVIDER_PARAM,
-  ) as OAuthProviderId | null;
-  if (
-    !providerId ||
-    url.searchParams.get("mode") !== "auth" ||
-    !url.searchParams.get("requestId")
-  ) {
-    return;
-  }
-  // The sign-in returns to this page without the start request.
-  url.searchParams.delete(HOSTED_POPUP_OAUTH_PROVIDER_PARAM);
-  window.history.replaceState(window.history.state, "", url.href);
-  const runtimeConfig = getRuntimeConfig();
-  if (
-    runtimeConfig.shouldUseHostedPopup ||
-    runtimeConfig.oauthMode !== "redirect" ||
-    !runtimeConfig.oauthProviders.includes(
-      providerId as (typeof runtimeConfig.oauthProviders)[number],
-    )
-  ) {
-    return;
-  }
-  void (async () => {
-    const currentUser = await auth.getCurrentAuthUser();
-    if (getSignal().aborted || (currentUser && !currentUser.isAnonymous))
-      return;
-    await signIn(providerId, runtimeConfig);
-  })().catch((cause: unknown) => {
-    if (getSignal().aborted) return;
-    const error = toError(cause);
-    reportError(error, "Start hosted popup sign-in");
-    url.searchParams.set("error_description", error.message);
-    window.location.replace(url.href);
+}): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    if (typeof window === "undefined" || !window.opener) return Effect.void;
+    const signal = getSignal();
+    const url = new URL(window.location.href);
+    const providerId = url.searchParams.get(
+      HOSTED_POPUP_OAUTH_PROVIDER_PARAM,
+    ) as OAuthProviderId | null;
+    if (
+      !providerId ||
+      url.searchParams.get("mode") !== "auth" ||
+      !url.searchParams.get("requestId")
+    ) {
+      return Effect.void;
+    }
+    // The sign-in returns to this page without the start request.
+    url.searchParams.delete(HOSTED_POPUP_OAUTH_PROVIDER_PARAM);
+    const runtimeConfig = getRuntimeConfig();
+    const isOffered =
+      !runtimeConfig.shouldUseHostedPopup &&
+      runtimeConfig.oauthMode === "redirect" &&
+      runtimeConfig.oauthProviders.includes(
+        providerId as (typeof runtimeConfig.oauthProviders)[number],
+      );
+    return Effect.gen(function* () {
+      const currentUser = isOffered
+        ? yield* Effect.tryPromise({
+            try: () => auth.getCurrentAuthUser(),
+            catch: toError,
+          })
+        : null;
+      // A page that opens again finds the start request in its URL.
+      if (signal.aborted) return;
+      yield* Effect.try({
+        try: () =>
+          window.history.replaceState(window.history.state, "", url.href),
+        catch: toError,
+      });
+      if (!isOffered || (currentUser && !currentUser.isAnonymous)) return;
+      yield* Effect.tryPromise({
+        try: () => signIn(providerId, runtimeConfig),
+        catch: toError,
+      });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (getSignal().aborted) return;
+          reportError(error, "Start hosted popup sign-in");
+          // A page that opened again keeps the sign-in that it shows now.
+          if (signal.aborted) return;
+          url.searchParams.set("error_description", error.message);
+          window.location.replace(url.href);
+        }),
+      ),
+    );
   });
 }
 
