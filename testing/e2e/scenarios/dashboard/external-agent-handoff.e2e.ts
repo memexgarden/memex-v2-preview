@@ -1,11 +1,6 @@
 import { expect } from "e2e";
-import {
-  readUserSettings,
-  savePages,
-  serviceRows,
-  signIn,
-  test,
-} from "../../fixtures.ts";
+import { readUserSettings, serviceRows, signIn, test } from "../../fixtures.ts";
+import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
 import { RECORDED_OPENROUTER_KEY } from "../../fixtures-provider-replay.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { PhoneDashboardPageObject } from "../../page-objects/phone-dashboard-page-object.ts";
@@ -122,9 +117,7 @@ test("OpenRouter in agent setup adds the item of Add to AI to Memex's own chat",
   evidence,
 }) => {
   const account = await accounts.create();
-  const [page] = await savePages(account, [
-    "https://en.wikipedia.org/wiki/Tardigrade",
-  ]);
+  const [page] = await saveCapturedPagesFromTwoDomains(account);
   await signIn(app, browser, account);
   const library = new LibraryPageObject(app, screen);
   const ask = new AskChatPageObject(app, screen, browser);
