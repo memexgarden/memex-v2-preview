@@ -609,77 +609,78 @@ function resolveSavedPdfDocument(params: {
 export function resolvePdfViewerDocument(
   params: PdfViewerResolveParams,
 ): Effect.Effect<PdfViewerDocumentResolution, unknown> {
-  const resolution = Effect.gen(function* () {
-    const storage = yield* Effect.try({
-      try: () => getContentViewerFilesStorage(params.storage),
-      catch: (error) => error,
-    });
-
-    if (params.contentEntity?.type === "pdf") {
-      return yield* resolveSavedPdfDocument({
-        request: params,
-        contentEntity: params.contentEntity,
-        storage,
+  const resolution: Effect.Effect<PdfViewerDocumentResolution, unknown> =
+    Effect.gen(function* () {
+      const storage = yield* Effect.try({
+        try: () => getContentViewerFilesStorage(params.storage),
+        catch: (error) => error,
       });
-    }
 
-    const { contentId } = params;
-    if (contentId) {
-      const { entity } = yield* pdfStep(() =>
-        params.bgModules.pageInteractions.getPdfDocumentData({
-          contentId,
-          publicToken: params.publicToken,
-          sharedResourceId: params.sharedResourceId,
-        }),
-      );
-
-      if (!entity || entity.type !== "pdf") {
-        return yield* Effect.fail(new Error("Saved PDF could not be loaded"));
+      if (params.contentEntity?.type === "pdf") {
+        return yield* resolveSavedPdfDocument({
+          request: params,
+          contentEntity: params.contentEntity,
+          storage,
+        });
       }
-      return yield* resolveSavedPdfDocument({
-        request: params,
-        contentEntity: entity,
-        storage,
-      });
-    }
 
-    const sourceUrl = params.url?.trim();
-    if (!sourceUrl) {
-      return yield* Effect.fail(
-        new Error("PDF viewer requires either a contentId or a URL"),
-      );
-    }
+      const { contentId } = params;
+      if (contentId) {
+        const { entity } = yield* pdfStep(() =>
+          params.bgModules.pageInteractions.getPdfDocumentData({
+            contentId,
+            publicToken: params.publicToken,
+            sharedResourceId: params.sharedResourceId,
+          }),
+        );
 
-    const document = yield* loadPdfViewerDocument({
-      url: sourceUrl,
-      localFile: params.localFile,
-      cacheKeys: buildPdfContentFileCacheKeys({
-        sourceUrls: [sourceUrl],
-      }),
-      storage,
-      pdfSourceService: params.services.pdfSource,
-    });
-    if (!document) {
-      return buildLocalPdfFileRequest(sourceUrl);
-    }
+        if (!entity || entity.type !== "pdf") {
+          return yield* Effect.fail(new Error("Saved PDF could not be loaded"));
+        }
+        return yield* resolveSavedPdfDocument({
+          request: params,
+          contentEntity: entity,
+          storage,
+        });
+      }
 
-    const entity = yield* withPdfDocument(
-      document,
-      pdfStep(async () =>
-        buildUnsavedPdfEntity({
-          sourceUrl,
-          extracted: await extractPdfMetadataFromViewerDocument(
-            document,
-            sourceUrl,
-          ),
+      const sourceUrl = params.url?.trim();
+      if (!sourceUrl) {
+        return yield* Effect.fail(
+          new Error("PDF viewer requires either a contentId or a URL"),
+        );
+      }
+
+      const document = yield* loadPdfViewerDocument({
+        url: sourceUrl,
+        localFile: params.localFile,
+        cacheKeys: buildPdfContentFileCacheKeys({
+          sourceUrls: [sourceUrl],
         }),
-      ),
-    );
-    return {
-      status: "resolved",
-      resolvedDocument: { entity, sourceUrl, document },
-    };
-  });
+        storage,
+        pdfSourceService: params.services.pdfSource,
+      });
+      if (!document) {
+        return buildLocalPdfFileRequest(sourceUrl);
+      }
+
+      const entity = yield* withPdfDocument(
+        document,
+        pdfStep(async () =>
+          buildUnsavedPdfEntity({
+            sourceUrl,
+            extracted: await extractPdfMetadataFromViewerDocument(
+              document,
+              sourceUrl,
+            ),
+          }),
+        ),
+      );
+      return {
+        status: "resolved",
+        resolvedDocument: { entity, sourceUrl, document },
+      };
+    });
   // The person chose this file. The cache keeps it, also after they leave, so
   // they do not have to choose it again.
   return params.localFile ? Effect.uninterruptible(resolution) : resolution;
