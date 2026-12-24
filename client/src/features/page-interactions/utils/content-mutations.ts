@@ -42,7 +42,7 @@ export async function patchContentEntityMetadata(
   );
 }
 
-export async function updateAnnotation(
+export function updateAnnotation(
   ctx: OperationContext,
   {
     annotationContentId,
@@ -52,18 +52,19 @@ export async function updateAnnotation(
     updates: Partial<Omit<AnnotationEntity, "created_at" | "updated_at">>;
   },
 ): Promise<void> {
-  const annotationEntity =
-    await ctx.deps.storage.pageInteractions.updateAnnotationEntity(
-      annotationContentId,
-      updates as AnnotationEntity,
-    );
-
-  ctx.events.emitDetached({
-    type: "entityUpdated",
-    entity: {
-      ...annotationEntity,
-    } as AnnotationEntity,
-  });
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const annotationEntity =
+        yield* ctx.deps.storage.pageInteractions.updateAnnotationEntity(
+          annotationContentId,
+          updates as AnnotationEntity,
+        );
+      ctx.events.emitDetached({
+        type: "entityUpdated",
+        entity: { ...annotationEntity },
+      });
+    }),
+  );
 }
 
 export async function indexAnnotation(

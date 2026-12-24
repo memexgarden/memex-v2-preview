@@ -1,6 +1,8 @@
+import { Effect } from "effect";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
-import { toCommonJson } from "@app/common/features/core/utils/content/content-entity-row-normalization";
+import { readDatabaseRow } from "@app/common/features/core/storage/database-row-read";
+import { updateContentEntityMetadataRecord } from "./content-entity-write-storage";
 import {
   resolveContentEntityIdForUser,
   findLibraryEntryId,
@@ -25,62 +27,35 @@ export async function setAnnotationPrivate(
   }
 }
 
-export async function updateAnnotationEntity(
+/**
+ * Changes only the content of a note. The database writes this one field into
+ * the current row, so a change of another field at the same time stays.
+ */
+export function updateAnnotationEntity(
   db: CommonDataClient,
   id: string,
   data: AnnotationEntity,
-): Promise<AnnotationEntity> {
-  const { data: libraryRow, error: libraryLookupError } = await db
-    .from("user_content_entities")
-    .select("content_id")
-    .eq("id", id)
-    .maybeSingle();
-
-  if (libraryLookupError) {
-    throw new Error(
-      `Failed to resolve annotation ID ${id}: ${libraryLookupError.message}`,
+): Effect.Effect<AnnotationEntity> {
+  return Effect.gen(function* () {
+    const libraryRow = yield* readDatabaseRow((signal) =>
+      db
+        .from("user_content_entities")
+        .select("content_id")
+        .eq("id", id)
+        .abortSignal(signal)
+        .maybeSingle(),
     );
-  }
-
-  const resolvedAnnotationEntityId = libraryRow?.content_id ?? id;
-
-  const { data: entity, error: fetchError } = await db
-    .from("content_entities")
-    .select("metadata")
-    .eq("id", resolvedAnnotationEntityId)
-    .maybeSingle();
-
-  if (fetchError || !entity) {
-    throw new Error(
-      `Annotation entity not found for id ${id} (resolved content id ${resolvedAnnotationEntityId})`,
+    yield* Effect.promise(() =>
+      updateContentEntityMetadataRecord(db, {
+        contentEntityId: libraryRow?.content_id ?? id,
+        type: "annotation",
+        previousMetadata: {},
+        writeKeys: ["content"],
+        metadata: { content: data.content },
+      }),
     );
-  }
-
-  const metadata = (entity.metadata as Record<string, unknown>) || {};
-  metadata.content = data.content;
-
-  const { data: updatedEntity, error: updateError } = await db
-    .from("content_entities")
-    .update({
-      metadata: toCommonJson(metadata),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", resolvedAnnotationEntityId)
-    .select("id")
-    .maybeSingle();
-
-  if (updateError) {
-    throw new Error(
-      `Failed to update annotation entity ${id} (resolved content id ${resolvedAnnotationEntityId}): ${updateError.message}`,
-    );
-  }
-  if (!updatedEntity) {
-    throw new Error(
-      `Failed to update annotation entity ${id} (resolved content id ${resolvedAnnotationEntityId}): no rows were updated`,
-    );
-  }
-
-  return data;
+    return data;
+  });
 }
 
 export async function createReferenceBetweenUserLibraryEntries(
