@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ProcessVoiceInputRequest,
   ProcessVoiceInputResult,
@@ -6,17 +7,14 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 export const processVoiceInputOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function processVoiceInputFunction(
+export function processVoiceInputFunction(
   input: ProcessVoiceInputRequest,
   deps: FunctionHandlerDeps,
-): Promise<ProcessVoiceInputResult> {
-  return runBoundaryEffect(
-    deps.voiceInputWorkflow.processVoiceInput(input, deps.userId),
-  );
+): Effect.Effect<ProcessVoiceInputResult, unknown> {
+  return deps.voiceInputWorkflow.processVoiceInput(input, deps.userId);
 }
