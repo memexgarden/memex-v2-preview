@@ -61,11 +61,6 @@ const SharedInviteRoute = lazy(() =>
     default: m.SharedInviteRoute,
   })),
 );
-const MobileContentScriptBridgePage = lazy(() =>
-  import("./mobile-content-script-bridge").then((m) => ({
-    default: m.MobileContentScriptBridgePage,
-  })),
-);
 const UpgradeSuccessPage = lazy(() =>
   import("@/features/entitlements/ui/upgrade-success").then((m) => ({
     default: m.UpgradeSuccessPage,
@@ -178,22 +173,6 @@ const AppRoutes: FC<{ dashboardBoot?: DashboardBoot }> = ({
                 buildAuthRedirectPath={buildAuthRedirectPath}
               />
             )}
-          />
-        }
-      />
-      <Route
-        path={"/mobile-content-script-bridge"}
-        element={
-          <AppSurfaceRoute
-            title={"Memex Mobile Bridge"}
-            render={({ context }) => (
-              <MobileContentScriptBridgePage context={context} />
-            )}
-            setupOptions={{
-              disableExtensionAuthSync: true,
-              disableAuthBootstrap: true,
-              skipAuthBootGate: true,
-            }}
           />
         }
       />
