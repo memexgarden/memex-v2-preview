@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   memexExtensionPairingMessageSchema,
   memexPendingPairingSchema,
@@ -7,23 +8,140 @@ import {
   MEMEX_PENDING_PAIRING_STORAGE_KEY,
   permissionPatternForOrigin,
   type MemexBackendProfile,
-  type MemexBackendProfileStore,
 } from "./profiles";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
-import { readExtensionStorage } from "./extension-storage";
+import { attempt } from "./attempt";
+import {
+  readExtensionStorage,
+  withStorageLock,
+  writeExtensionStorage,
+} from "./extension-storage";
+import {
+  loadBackendProfileStore,
+  withBackendProfileStoreLock,
+} from "./extension/backend-profile-store";
+
+const PAIRING_TTL_MS = 5 * 60 * 1000;
+const NOT_PENDING = "Pairing message does not match a pending request";
+
+/** Starts a pairing, which replaces an earlier one, and returns its page. */
+export function beginExtensionPairing(
+  profileId: string,
+): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const store = yield* loadBackendProfileStore();
+    const profile = store.profiles.find((entry) => entry.id === profileId);
+    if (!profile || profile.kind !== "self-hosted") {
+      return yield* Effect.fail(
+        new Error("Select a self-hosted profile before pairing"),
+      );
+    }
+    const { discovery } = profile;
+    const nonce = `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll(
+      "-",
+      "",
+    );
+    const now = Date.now();
+    const { pending, url } = yield* Effect.try({
+      try: () => ({
+        pending: memexPendingPairingSchema.parse({
+          profileId: profile.id,
+          instanceId: discovery.instanceId,
+          origin: discovery.publicOrigin,
+          nonce,
+          createdAt: now,
+          expiresAt: now + PAIRING_TTL_MS,
+        }),
+        url: new URL(discovery.extensionPairingUrl),
+      }),
+      catch: (error) => error,
+    });
+    yield* withStorageLock(
+      MEMEX_PENDING_PAIRING_STORAGE_KEY,
+      writeExtensionStorage(MEMEX_PENDING_PAIRING_STORAGE_KEY, pending),
+    );
+    url.searchParams.set("nonce", nonce);
+    url.searchParams.set("instance", discovery.instanceId);
+    return url.toString();
+  });
+}
+
+/** Whether the user started another pairing after the one with this nonce. */
+function isPairingReplaced(nonce: string): Effect.Effect<boolean, unknown> {
+  return readExtensionStorage(MEMEX_PENDING_PAIRING_STORAGE_KEY).pipe(
+    Effect.map((stored) => {
+      const pending = memexPendingPairingSchema.safeParse(stored);
+      return pending.success && pending.data.nonce !== nonce;
+    }),
+  );
+}
+
+function clearPendingPairing(nonce: string): Effect.Effect<void, unknown> {
+  return withStorageLock(
+    MEMEX_PENDING_PAIRING_STORAGE_KEY,
+    Effect.gen(function* () {
+      if (yield* isPairingReplaced(nonce)) return;
+      yield* attempt(() =>
+        chrome.storage.local.remove(MEMEX_PENDING_PAIRING_STORAGE_KEY),
+      );
+    }),
+  );
+}
+
+/** The request that this message answers, or an error that refuses it. */
+function readPairingRequest(
+  message: unknown,
+  sender: chrome.runtime.MessageSender,
+) {
+  return Effect.gen(function* () {
+    if (
+      sender.id !== chrome.runtime.id ||
+      sender.frameId !== 0 ||
+      sender.tab?.id == null
+    ) {
+      return yield* Effect.fail(
+        new Error("Pairing must come from the Memex content bridge"),
+      );
+    }
+    const payload = yield* Effect.try({
+      try: () => memexExtensionPairingMessageSchema.parse(message),
+      catch: (error) => error,
+    });
+    const stored = yield* readExtensionStorage(
+      MEMEX_PENDING_PAIRING_STORAGE_KEY,
+    );
+    const url = sender.url || sender.tab.url;
+    const { pending, senderUrl } = yield* Effect.try({
+      try: () => ({
+        pending: memexPendingPairingSchema.parse(stored),
+        senderUrl: url ? new URL(url) : null,
+      }),
+      catch: (error) => error,
+    });
+    if (
+      pending.expiresAt <= Date.now() ||
+      senderUrl?.origin !== pending.origin ||
+      payload.instanceId !== pending.instanceId ||
+      payload.nonce !== pending.nonce
+    ) {
+      return yield* Effect.fail(new Error(NOT_PENDING));
+    }
+    return { payload, pending, senderUrl };
+  });
+}
 
 /**
  * Signs a profile in with the code that its server's pairing page sends. The
  * message must match the pending request, its origin and its page, and the
- * profile must stay the same until the session is stored.
+ * profile must stay the same until the session is stored. A newer accepted
+ * message cancels the exchange of this one.
  */
-export async function completeExtensionPairing({
+export function completeExtensionPairing({
   message,
   sender,
   backendProfileHttp,
   getPairingAuth,
-  loadBackendProfileStore,
-  withBackendProfileStoreLock,
+  startExchange,
 }: {
   message: unknown;
   sender: chrome.runtime.MessageSender;
@@ -34,75 +152,86 @@ export async function completeExtensionPairing({
   getPairingAuth: (
     profile: MemexBackendProfile,
   ) => Pick<MemexAuthSessionClient, "restoreSession">;
-  loadBackendProfileStore: () => Promise<MemexBackendProfileStore>;
-  withBackendProfileStoreLock: <T>(work: () => Promise<T>) => Promise<T>;
-}): Promise<{ status: "success" }> {
-  if (
-    sender.id !== chrome.runtime.id ||
-    sender.frameId !== 0 ||
-    sender.tab?.id == null
-  ) {
-    throw new Error("Pairing must come from the Memex content bridge");
-  }
-  const payload = memexExtensionPairingMessageSchema.parse(message);
-  const pending = memexPendingPairingSchema.parse(
-    await readExtensionStorage<unknown>(MEMEX_PENDING_PAIRING_STORAGE_KEY),
-  );
-  const senderUrl = sender.url
-    ? new URL(sender.url)
-    : sender.tab.url
-      ? new URL(sender.tab.url)
-      : null;
-  if (
-    pending.expiresAt <= Date.now() ||
-    senderUrl?.origin !== pending.origin ||
-    payload.instanceId !== pending.instanceId ||
-    payload.nonce !== pending.nonce
-  ) {
-    throw new Error("Pairing message does not match a pending request");
-  }
-  const hasPermission = await chrome.permissions.contains({
-    origins: [permissionPatternForOrigin(pending.origin)],
-  });
-  if (!hasPermission) {
-    throw new Error("Instance origin permission was revoked");
-  }
-  const store = await loadBackendProfileStore();
-  const profile = store.profiles.find(
-    (entry) => entry.id === pending.profileId,
-  );
-  if (!profile) throw new Error("Pairing profile no longer exists");
-  const expectedPairingUrl = new URL(profile.discovery.extensionPairingUrl);
-  if (
-    senderUrl?.origin !== expectedPairingUrl.origin ||
-    senderUrl.pathname.replace(/\/+$/, "") !==
-      expectedPairingUrl.pathname.replace(/\/+$/, "")
-  ) {
-    throw new Error("Pairing page is not authorized");
-  }
-  const session = await backendProfileHttp.exchangePairingCode({
-    publicOrigin: profile.discovery.publicOrigin,
-    instanceId: payload.instanceId,
-    nonce: payload.nonce,
-    code: payload.code,
-  });
-  await withBackendProfileStoreLock(async () => {
-    const current = await loadBackendProfileStore();
-    if (
-      !current.profiles.some(
-        (entry) =>
-          entry.id === profile.id &&
-          entry.authStorageKey === profile.authStorageKey &&
-          entry.discovery.publicOrigin === profile.discovery.publicOrigin,
-      )
-    ) {
-      throw new Error("Pairing profile changed during sign-in");
+  /** Cancels the exchange before this one. */
+  startExchange: () => AbortSignal;
+}): Effect.Effect<{ status: "success" }, unknown> {
+  return Effect.gen(function* () {
+    const { payload, pending, senderUrl } = yield* readPairingRequest(
+      message,
+      sender,
+    );
+    const hasPermission = yield* attempt(() =>
+      chrome.permissions.contains({
+        origins: [permissionPatternForOrigin(pending.origin)],
+      }),
+    );
+    if (!hasPermission) {
+      return yield* Effect.fail(
+        new Error("Instance origin permission was revoked"),
+      );
     }
-    await getPairingAuth(profile).restoreSession({
-      access_token: session.accessToken,
-      refresh_token: session.refreshToken,
+    const store = yield* loadBackendProfileStore();
+    const profile = store.profiles.find(
+      (entry) => entry.id === pending.profileId,
+    );
+    if (!profile) {
+      return yield* Effect.fail(new Error("Pairing profile no longer exists"));
+    }
+    const pairingUrl = yield* Effect.try({
+      try: () => new URL(profile.discovery.extensionPairingUrl),
+      catch: (error) => error,
     });
+    if (
+      senderUrl.origin !== pairingUrl.origin ||
+      senderUrl.pathname.replace(/\/+$/, "") !==
+        pairingUrl.pathname.replace(/\/+$/, "")
+    ) {
+      return yield* Effect.fail(new Error("Pairing page is not authorized"));
+    }
+    const signal = startExchange();
+    const session = yield* attempt(() =>
+      backendProfileHttp.exchangePairingCode({
+        publicOrigin: profile.discovery.publicOrigin,
+        instanceId: payload.instanceId,
+        nonce: payload.nonce,
+        code: payload.code,
+        signal,
+      }),
+    ).pipe(
+      Effect.mapError((error) =>
+        signal.aborted ? new Error(NOT_PENDING) : error,
+      ),
+    );
+    // The lock stays until the session is stored, or a removal in between
+    // leaves the session of a removed server behind.
+    yield* withBackendProfileStoreLock(
+      Effect.gen(function* () {
+        const current = yield* loadBackendProfileStore();
+        if (
+          !current.profiles.some(
+            (entry) =>
+              entry.id === profile.id &&
+              entry.authStorageKey === profile.authStorageKey &&
+              entry.discovery.publicOrigin === profile.discovery.publicOrigin,
+          )
+        ) {
+          return yield* Effect.fail(
+            new Error("Pairing profile changed during sign-in"),
+          );
+        }
+        // The newest request wins, also when its exchange ended first.
+        if (signal.aborted || (yield* isPairingReplaced(payload.nonce))) {
+          return yield* Effect.fail(new Error(NOT_PENDING));
+        }
+        yield* attempt(() =>
+          getPairingAuth(profile).restoreSession({
+            access_token: session.accessToken,
+            refresh_token: session.refreshToken,
+          }),
+        );
+      }),
+    );
+    yield* clearPendingPairing(payload.nonce);
+    return { status: "success" as const };
   });
-  await chrome.storage.local.remove(MEMEX_PENDING_PAIRING_STORAGE_KEY);
-  return { status: "success" };
 }

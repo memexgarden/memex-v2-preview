@@ -13,15 +13,18 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
     publicOrigin,
     extensionVersion,
     instanceId,
+    signal,
   }: {
     publicOrigin: string;
     extensionVersion: string;
     instanceId: string;
+    signal: AbortSignal;
   }) {
     const response = await fetch(
       resolveMemexApiUrl(publicOrigin, "compatibility"),
       {
         cache: "no-store",
+        signal,
         headers: createMemexClientRequestHeaders({
           clientType: "extension",
           clientVersion: extensionVersion,
@@ -42,16 +45,19 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
     instanceId,
     nonce,
     code,
+    signal,
   }: {
     publicOrigin: string;
     instanceId: string;
     nonce: string;
     code: string;
+    signal: AbortSignal;
   }) {
     const exchange = await fetch(
       `${publicOrigin}/api/auth/extension-pairing/exchange`,
       {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ instanceId, nonce, code }),
       },

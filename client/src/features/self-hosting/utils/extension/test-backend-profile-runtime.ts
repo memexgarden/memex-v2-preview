@@ -51,13 +51,23 @@ export function createBackendProfileRuntime() {
     exchangePairingCode:
       vi.fn<Runtime["backendProfileHttp"]["exchangePairingCode"]>(),
   };
-  const restoreSession = vi.fn<PairingAuth["restoreSession"]>();
+  const restoreSession = vi.fn<PairingAuth["restoreSession"]>(
+    async () => ({}) as Awaited<ReturnType<PairingAuth["restoreSession"]>>,
+  );
   const getPairingAuth = vi.fn<Runtime["getPairingAuth"]>(() => ({
     restoreSession,
   }));
+  const adminUpdate = {
+    serverVersion: vi.fn<Runtime["adminUpdate"]["serverVersion"]>(),
+    status: vi.fn<Runtime["adminUpdate"]["status"]>(async () => ({})),
+    requestUpdate: vi.fn<Runtime["adminUpdate"]["requestUpdate"]>(),
+  };
+  const logError = vi.fn<Runtime["logger"]["error"]>();
   return {
     browser,
     http,
+    adminUpdate,
+    logError,
     restoreSession,
     getPairingAuth,
     /** A self-hosted server that answers and that the user gave access to. */
@@ -67,12 +77,19 @@ export function createBackendProfileRuntime() {
     },
     startBackground(): void {
       setupBackendProfileRuntime({
-        logger: { error: vi.fn() } as Partial<
+        logger: { error: logError } as Partial<
           Runtime["logger"]
         > as Runtime["logger"],
-        auth: { getSession: async () => null },
+        auth: {
+          getSession: async () =>
+            ({ access_token: "token" }) as Awaited<
+              ReturnType<Runtime["auth"]["getSession"]>
+            >,
+        },
         getPairingAuth,
-        adminUpdate: {} as Runtime["adminUpdate"],
+        adminUpdate: adminUpdate as Partial<
+          Runtime["adminUpdate"]
+        > as Runtime["adminUpdate"],
         backendProfileHttp: http,
         extensionUpdate: browser.extensionUpdate,
       });

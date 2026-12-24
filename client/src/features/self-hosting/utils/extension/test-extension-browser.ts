@@ -75,7 +75,7 @@ function createStorageArea(items: Map<string, string>) {
 function createExtensionUpdate() {
   return {
     getExtensionVersion: () => EXTENSION_VERSION,
-    canRequestUpdate: () => false,
+    canRequestUpdate: () => false as boolean,
     requestUpdate: vi.fn(async () => undefined),
     setBadgeText: vi.fn(async () => undefined),
     setTitle: vi.fn(async () => undefined),
@@ -83,8 +83,9 @@ function createExtensionUpdate() {
     isExtensionPageOpen: async () => false,
     createAlarm: async () => undefined,
     clearAlarm: async () => true,
-    onAlarm: () => undefined,
-    onUpdateAvailable: () => undefined,
+    onAlarm: vi.fn<ExtensionUpdateServiceInterface["onAlarm"]>(),
+    onUpdateAvailable:
+      vi.fn<ExtensionUpdateServiceInterface["onUpdateAvailable"]>(),
     reload: vi.fn(),
   } satisfies ExtensionUpdateServiceInterface;
 }
@@ -93,6 +94,11 @@ export function installExtensionBrowser() {
   const items = new Map<string, string>();
   const grantedOrigins = new Set<string>();
   const instances = new Map<string, MemexInstanceDiscovery>();
+  const heldDiscoveries = new Map<
+    string,
+    { started: PromiseWithResolvers<void>; released: Promise<void> }
+  >();
+  let areOriginsRequired = false;
   const messageListeners: MessageListener[] = [];
   const menuClickListeners: ((info: { menuItemId: string }) => void)[] = [];
   const menus = new Map<string, { title: string; contexts: string[] }>();
@@ -106,8 +112,14 @@ export function installExtensionBrowser() {
     permissions: {
       contains: async ({ origins }: { origins: string[] }) =>
         origins.every((origin) => grantedOrigins.has(origin)),
-      remove: async ({ origins }: { origins: string[] }) =>
-        origins.map((origin) => grantedOrigins.delete(origin)).every(Boolean),
+      remove: async ({ origins }: { origins: string[] }) => {
+        if (areOriginsRequired) {
+          throw new Error("You cannot remove required permissions.");
+        }
+        return origins
+          .map((origin) => grantedOrigins.delete(origin))
+          .every(Boolean);
+      },
     },
     contextMenus: {
       create: ({ id, title, contexts }: chrome.contextMenus.CreateProperties) =>
@@ -145,12 +157,30 @@ export function installExtensionBrowser() {
     if (url.pathname !== "/.well-known/mem") {
       return new Response("Not found", { status: 404 });
     }
+    const held = heldDiscoveries.get(url.origin);
+    held?.started.resolve();
+    await held?.released;
     return Response.json(discovery);
   });
 
   return {
     grantedOrigins,
     instances,
+    /** Chrome's answer for an extension that requires `<all_urls>`. */
+    requireAllOrigins: () => {
+      areOriginsRequired = true;
+    },
+    /** The server does not answer until the returned function runs. */
+    holdDiscovery: (origin: string): (() => void) => {
+      const released = Promise.withResolvers<void>();
+      heldDiscoveries.set(origin, {
+        started: Promise.withResolvers<void>(),
+        released: released.promise,
+      });
+      return released.resolve;
+    },
+    discoveryStarted: (origin: string) =>
+      heldDiscoveries.get(origin)!.started.promise,
     menus,
     openedTabs,
     reload,
