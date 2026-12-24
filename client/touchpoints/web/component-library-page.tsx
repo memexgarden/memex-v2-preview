@@ -6,6 +6,7 @@ import {
   OverlayBadge,
   OverlayButton,
 } from "@/features/core/ui/project-registry/overlay-button/overlay-button";
+import { WarningButtonExamples } from "@/features/core/ui/project-registry/warning-button/examples";
 import { SAVE_FEATURE_PREVIEW_IMAGE_URL } from "@/features/landing-page/ui/preview-image-urls";
 import { ComponentPatterns, Pattern } from "./component-patterns";
 import { ComponentLibraryPage } from "@/features/component-library/ui/component-library-page";
@@ -212,6 +213,7 @@ function Catalogue() {
           <DropZoneExamples />
           <TileExamples />
           <FeatureTitleExamples />
+          <WarningButtonExamples />
           <Pattern
             id="media-overlay"
             title="Media overlay"
