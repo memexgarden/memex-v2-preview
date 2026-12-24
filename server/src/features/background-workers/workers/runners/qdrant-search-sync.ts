@@ -29,7 +29,9 @@ function parseOptionalNumber(value: unknown): number | undefined {
   return undefined;
 }
 
-function createQdrantDependencies() {
+export function createQdrantSearchSyncRunner({
+  activity,
+}: BackgroundWorkerRunnerOptions = {}) {
   const db = createWorkerDatabaseClient();
   const endpoint = required("QDRANT_URL");
   const apiKey = required("QDRANT_API_KEY");
@@ -69,31 +71,6 @@ function createQdrantDependencies() {
     }),
     captureBackendSentryException,
   });
-  return { logic, namedEntitiesSync };
-}
-
-export function createQdrantSearchSyncRunner({
-  activity,
-  createDependencies = createQdrantDependencies,
-}: BackgroundWorkerRunnerOptions & {
-  createDependencies?: () => {
-    logic: Pick<
-      QdrantSearchSyncLogic,
-      | "drain"
-      | "health"
-      | "initializeTarget"
-      | "maintainSnapshots"
-      | "recover"
-      | "runBackfill"
-      | "status"
-    >;
-    namedEntitiesSync: Pick<
-      QdrantNamedEntitiesSyncLogic,
-      "backfill" | "drainQueue" | "initialize" | "status"
-    >;
-  };
-} = {}) {
-  const { logic, namedEntitiesSync } = createDependencies();
   const batchSize = Number(process.env.QDRANT_SYNC_BATCH_SIZE ?? 10);
   const concurrency = Number(process.env.QDRANT_SYNC_CONCURRENCY ?? 10);
   if (
@@ -339,31 +316,34 @@ export function createQdrantSearchSyncRunner({
       });
     return monitorInFlight;
   };
-  const snapshot = () => {
-    if (snapshotInFlight) return snapshotInFlight;
+  const maintainSnapshots = Effect.suspend(() => {
     const finishCheck = activity?.beginWorkCheck(
       "qdrant-search-sync:snapshots",
     );
     let didWork = false;
-    snapshotInFlight = logic
-      .maintainSnapshots({
+    return attempt(() =>
+      logic.maintainSnapshots({
         retention: snapshotRetention,
         intervalMs: snapshotIntervalMs,
-      })
-      .then((result) => {
-        if (
-          Boolean(result.created) ||
-          (Array.isArray(result.removed) && result.removed.length > 0)
-        ) {
-          didWork = true;
-        }
-        backendLogger.info("[qdrant-search-snapshots]", { ...result });
-        return result;
-      })
-      .finally(() => {
-        snapshotInFlight = null;
-        finishCheck?.({ didWork, hasPendingWork: false });
-      });
+      }),
+    ).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          didWork =
+            Boolean(result.created) ||
+            (Array.isArray(result.removed) && result.removed.length > 0);
+          backendLogger.info("[qdrant-search-snapshots]", { ...result });
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => finishCheck?.({ didWork, hasPendingWork: false })),
+      ),
+    );
+  });
+  const snapshot = () => {
+    snapshotInFlight ??= runBoundaryEffect(maintainSnapshots).finally(() => {
+      snapshotInFlight = null;
+    });
     return snapshotInFlight;
   };
   return {

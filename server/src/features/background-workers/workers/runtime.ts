@@ -2,7 +2,7 @@ import { backendLogger } from "../../core/live/backend-logger";
 import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { isWorkerStop } from "../../core/utils/direct-work";
-import { Effect, Exit, Scope } from "effect";
+import { Cause, Effect, Exit, Fiber, Scope } from "effect";
 import http from "node:http";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
@@ -133,9 +133,10 @@ export async function startBackgroundWorkersRuntime(
     runner: BackgroundWorkerRunner;
   }> = [];
   const startedRunnersByName = new Map<string, BackgroundWorkerRunner>();
-  const activeRuns = new Map<Promise<unknown>, string>();
+  const activeRuns = new Map<Fiber.Fiber<void>, string>();
   const openRequests = new Set<Promise<void>>();
   const stoppingRunners = new Set<string>();
+  let stopStep = "runners";
   const runnersWithPendingWork = new Set<string>();
   let stopping = false;
   let shutdownPromise: Promise<void> | null = null;
@@ -188,12 +189,12 @@ export async function startBackgroundWorkersRuntime(
         }
       : undefined;
 
-  const handleHttpRequest = async (
+  const handleHttpRequest = Effect.fnUntraced(function* (
     request: http.IncomingMessage,
     response: http.ServerResponse,
     requestId: string | string[],
     url: URL,
-  ) => {
+  ) {
     if (stopping) {
       sendStopping({ response, requestId });
       return;
@@ -243,7 +244,7 @@ export async function startBackgroundWorkersRuntime(
 
     const workerRequest = { request, response, requestId };
     if (request.method === "POST" && url.pathname === "/pdf/initialize") {
-      await handlePdfInitializeRequest(workerRequest, {
+      yield* handlePdfInitializeRequest(workerRequest, {
         enabledRunnerNames,
         startedRunnersByName,
         captureException,
@@ -256,10 +257,12 @@ export async function startBackgroundWorkersRuntime(
       request.method === "POST" &&
       url.pathname === "/internal/storage-quota"
     ) {
-      await handleStorageQuotaRequest(workerRequest, {
-        captureException,
-        executeStorageQuota,
-      });
+      yield* attempt(() =>
+        handleStorageQuotaRequest(workerRequest, {
+          captureException,
+          executeStorageQuota,
+        }),
+      );
       return;
     }
 
@@ -267,20 +270,22 @@ export async function startBackgroundWorkersRuntime(
       request.method === "POST" &&
       url.pathname === "/internal/model-catalog/refresh"
     ) {
-      await handleModelCatalogRefresh(workerRequest);
+      yield* attempt(() => handleModelCatalogRefresh(workerRequest));
       return;
     }
 
     if (request.method === "POST" && url.pathname === "/image/render") {
-      await handleImageRenderRequest(workerRequest, {
-        captureException,
-        imageRenderLogic,
-      });
+      yield* attempt(() =>
+        handleImageRenderRequest(workerRequest, {
+          captureException,
+          imageRenderLogic,
+        }),
+      );
       return;
     }
 
     if (request.method === "POST" && url.pathname.startsWith("/run/")) {
-      await handleRunRequest(
+      yield* handleRunRequest(
         { ...workerRequest, url },
         {
           enabledRunnerNames,
@@ -307,13 +312,15 @@ export async function startBackgroundWorkersRuntime(
       url.pathname = url.pathname.slice("/transcription".length);
     }
     response.setHeader("x-request-id", requestId);
-    await handleTranscriptionRequest(request, response, url, requestId);
-  };
+    yield* attempt(() =>
+      handleTranscriptionRequest(request, response, url, requestId),
+    );
+  });
 
-  const answerRequest = async (
+  const answerRequest = Effect.fnUntraced(function* (
     request: http.IncomingMessage,
     response: http.ServerResponse,
-  ) => {
+  ) {
     const requestId = request.headers["x-request-id"] || randomUUID();
     const requestUrl = request.url ?? "/";
     const baseUrl = `http://${request.headers.host ?? "127.0.0.1"}`;
@@ -334,32 +341,36 @@ export async function startBackgroundWorkersRuntime(
         url.pathname === "/transcription/ping");
 
     const endRequest = isHealthRequest ? undefined : idleSleep.beginActive();
-    try {
-      await handleHttpRequest(request, response, requestId, url);
-    } catch (error) {
-      backendLogger.error("[background-workers] request failed", {
-        error,
-        requestId,
-      });
-      void captureException(error, {
-        context: "background-workers.request",
-        extras: { requestId: String(requestId) },
-      });
-      if (response.headersSent) response.destroy();
-      else
-        sendJson(
-          response,
-          500,
-          { error: "Internal server error" },
-          { "x-request-id": requestId },
-        );
-    } finally {
-      endRequest?.();
-    }
-  };
+    yield* handleHttpRequest(request, response, requestId, url).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          backendLogger.error("[background-workers] request failed", {
+            error,
+            requestId,
+          });
+          void captureException(error, {
+            context: "background-workers.request",
+            extras: { requestId: String(requestId) },
+          });
+          if (response.headersSent) response.destroy();
+          else
+            sendJson(
+              response,
+              500,
+              { error: "Internal server error" },
+              { "x-request-id": requestId },
+            );
+        }),
+      ),
+      Effect.ensuring(Effect.sync(() => endRequest?.())),
+    );
+  });
 
   const server = http.createServer((request, response) => {
-    const answered = answerRequest(request, response).finally(() => {
+    const answered = runBoundaryEffect(
+      answerRequest(request, response),
+    ).finally(() => {
       openRequests.delete(answered);
     });
     openRequests.add(answered);
@@ -386,26 +397,34 @@ export async function startBackgroundWorkersRuntime(
     server.closeIdleConnections();
   });
 
-  const stopRuntime = (signal: string) =>
-    Effect.gen(function* () {
-      backendLogger.info("[background-workers] runtime stopping", {
-        signal,
-        startedRunnerCount: startedRunners.length,
-      });
-      // All at the same time: while one runner drains, the others must not
-      // start the work that still waits in them.
-      yield* Effect.forEach(startedRunners.toReversed(), stopRunner, {
-        concurrency: "unbounded",
-        discard: true,
-      });
-      yield* Effect.promise(() =>
-        Promise.allSettled([startup, ...activeRuns.keys(), ...openRequests]),
-      );
-      yield* Effect.promise(closeDirectSearchPgPool);
-      // The next process may recover what is left from here on.
-      yield* Scope.close(processLock, Exit.void);
-      if (server.listening) yield* closeServer;
-    }).pipe(
+  const releaseRuntime = Effect.gen(function* () {
+    // All at the same time: while one runner drains, the others must not
+    // start the work that still waits in them.
+    yield* Effect.forEach(startedRunners.toReversed(), stopRunner, {
+      concurrency: "unbounded",
+      discard: true,
+    });
+    stopStep = "accepted work";
+    yield* Fiber.awaitAll(activeRuns.keys());
+    yield* Effect.promise(() => Promise.allSettled([startup, ...openRequests]));
+    stopStep = "database pool";
+    yield* Effect.promise(closeDirectSearchPgPool);
+    stopStep = "process lock";
+    // The next process may recover what is left from here on.
+    yield* Scope.close(processLock, Exit.void);
+    stopStep = "server";
+    if (server.listening) yield* closeServer;
+  });
+
+  const stopRuntime = Effect.fnUntraced(function* (signal: string) {
+    backendLogger.info("[background-workers] runtime stopping", {
+      signal,
+      startedRunnerCount: startedRunners.length,
+    });
+    // In its own fiber: the limit must also end the wait for a release that
+    // cannot be interrupted, such as the end of a database session.
+    const release = yield* Effect.forkDetach(releaseRuntime);
+    yield* Fiber.join(release).pipe(
       Effect.timeoutOrElse({
         duration: STOP_LIMIT,
         // The exit of the process releases the rest, and the next start
@@ -417,6 +436,7 @@ export async function startBackgroundWorkersRuntime(
             console.error(
               "[background-workers] runtime stop reached its time limit",
               {
+                step: stopStep,
                 runners: [...stoppingRunners],
                 runs: [...activeRuns.values()],
                 openRequestCount: openRequests.size,
@@ -425,6 +445,7 @@ export async function startBackgroundWorkersRuntime(
           }),
       }),
     );
+  });
 
   const shutdown = (signal: string): Promise<void> => {
     stopping = true;

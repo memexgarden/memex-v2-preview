@@ -303,7 +303,39 @@ describe("background workers stop", () => {
     expect(poolClosed).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(
       "[background-workers] runtime stop reached its time limit",
-      { runners: ["alpha"], runs: ["alpha"], openRequestCount: 0 },
+      {
+        step: "runners",
+        runners: ["alpha"],
+        runs: ["alpha"],
+        openRequestCount: 0,
+      },
+    );
+  });
+
+  it("exits at its time limit also when the process lock cannot end", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => log.mockRestore());
+    const { exit, send } = watchProcess();
+    const locked = createGate();
+    await startRuntime([], {
+      waitForPredecessor: Effect.acquireRelease(
+        Effect.sync(locked.open),
+        () => Effect.never,
+      ),
+    });
+    await locked.opened;
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      send("SIGTERM");
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(exit).toHaveBeenCalledWith(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(log).toHaveBeenCalledWith(
+      "[background-workers] runtime stop reached its time limit",
+      { step: "process lock", runners: [], runs: [], openRequestCount: 0 },
     );
   });
 
