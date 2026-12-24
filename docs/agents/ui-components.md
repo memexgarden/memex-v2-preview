@@ -52,6 +52,11 @@ deduplicated lists in `scripts/coss-components.project.json` and
 sync. The template lacks `template-version.json` and omits `.project` from list
 names.
 
+A project leaves out a coss item of the template with `"!<name>"` in
+`scripts/coss-components.project.json`, for example `["!chat"]`. Delete its
+files after a person adds them to `ownPaths`. The checks and installers then
+skip the item and its packages. `ui:add` of the item ends the omission.
+
 `client/components.json` registers coss and audiocn. Never register built-in
 `@shadcn` explicitly. The installer pins Base UI base-mira, keeps generated
 shadcn code, including block pages and data, inside `vendor/shadcn/` and treats
