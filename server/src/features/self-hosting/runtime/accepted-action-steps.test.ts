@@ -65,6 +65,43 @@ it("deletes the thread when the caller leaves after the first delete", async () 
   );
 });
 
+it("answers a failed action only after its other write is finished", async () => {
+  const { backend, user, holdAnswer, run } = await setup();
+  const tagId = await createTestTag(user, `Tag ${crypto.randomUUID()}`);
+  const { data: content, error } = await user.client
+    .from("content_entities")
+    .insert({ type: "chatThread", user_id: user.id })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const { error: tagError } = await user.client
+    .from("user_content_entity_tags")
+    .insert({ user_id: user.id, content_entity_id: content.id, tag_id: tagId });
+  if (tagError) throw tagError;
+  const write = holdAnswer("/user_content_entity_tags");
+
+  // The write for the ID that no content can have fails at once.
+  let answered = false;
+  const result = run({
+    actionId: "tags.remove_from_contents",
+    input: { contentIds: [content.id, "not-a-content-id"], tagId },
+  }).finally(() => (answered = true));
+  await write.held.promise;
+  // Another complete request gives an early answer the time to arrive.
+  await run({ actionId: "tags.search", input: {} });
+  expect(answered).toBe(false);
+
+  write.release.resolve();
+  const response = await result;
+
+  expect(response.ok).toBe(false);
+  const { rows } = await backend.db.query(
+    "select tag_id from public.user_content_entity_tags where user_id = $1 and content_entity_id = $2",
+    [user.id, content.id],
+  );
+  expect(rows).toEqual([]);
+});
+
 it.each([
   {
     actionId: "tags.remove_from_contents",

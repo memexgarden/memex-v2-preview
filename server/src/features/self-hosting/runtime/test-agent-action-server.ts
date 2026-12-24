@@ -100,8 +100,8 @@ export async function startAgentActionServer(backend: TestBackend) {
   });
   const run = (action: AgentAction) => send(toRequest(action));
 
-  /** Leaves while the server waits for `path`, then lets the answer through. */
-  const sendAndLeaveDuring = async (request: AgentRequest, path: string) => {
+  /** Holds the next answer from `path` until the test releases it. */
+  const holdAnswer = (path: string) => {
     const hold = {
       path,
       held: Promise.withResolvers<void>(),
@@ -109,6 +109,12 @@ export async function startAgentActionServer(backend: TestBackend) {
     };
     holds.push(hold);
     onTestFinished(() => hold.release.resolve());
+    return hold;
+  };
+
+  /** Leaves while the server waits for `path`, then lets the answer through. */
+  const sendAndLeaveDuring = async (request: AgentRequest, path: string) => {
+    const hold = holdAnswer(path);
     const requestId = crypto.randomUUID();
     const closed = new Promise<void>((resolve) => {
       worker.on("message", (closedId) => {
@@ -150,6 +156,7 @@ export async function startAgentActionServer(backend: TestBackend) {
   return {
     user,
     requests,
+    holdAnswer,
     run,
     runAndLeaveDuring,
     send,
