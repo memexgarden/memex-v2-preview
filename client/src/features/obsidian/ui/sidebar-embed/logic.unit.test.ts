@@ -1,8 +1,16 @@
 import { expect, it, onTestFinished, vi } from "vitest";
+import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { MemexSidebarHostMessage } from "../../utils/sidebar-iframe-bridge";
 import { ObsidianSidebarLogic } from "./logic";
 
-const SESSION = { accessToken: "access", refreshToken: "refresh" };
+const SESSION: AuthSessionPayload = {
+  accessToken: "access",
+  refreshToken: "refresh",
+  expiresAt: null,
+  tokenType: "bearer",
+  providerToken: null,
+  providerRefreshToken: null,
+};
 
 /** The sidebar with a host and an account service that the test controls. */
 async function openSidebar() {
@@ -43,7 +51,7 @@ async function openSidebar() {
     logins,
     signOut,
     emitDetached,
-    sendSession: (session: typeof SESSION | null) =>
+    sendSession: (session: AuthSessionPayload | null) =>
       send({ type: "memex:host:auth-session", bridgeVersion: 1, session }),
   };
 }

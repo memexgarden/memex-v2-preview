@@ -2,7 +2,22 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
 import { UserProfileIdentityLogic } from "./logic";
 
-const profile = (displayName: string) => ({ displayName }) as PublicUserProfile;
+const profile = (name: string): PublicUserProfile => ({
+  userId: name.toLowerCase(),
+  name,
+  bio: null,
+  socials: {
+    memex: null,
+    x_com: null,
+    website: null,
+    facebook: null,
+    reddit: null,
+    tiktok: null,
+    instagram: null,
+    substack: null,
+    other: [],
+  },
+});
 
 /** A profile card whose profile requests end when the test says so. */
 async function openCard() {
@@ -53,7 +68,7 @@ it("shows the profile of the person that the card shows now", async () => {
     loadProfileState: "success",
     loadProfileError: null,
     loadedProfileUserId: "grace",
-    loadedProfile: { displayName: "Grace" },
+    loadedProfile: { name: "Grace" },
   });
   expect(emitDetached).not.toHaveBeenCalled();
 });
@@ -76,6 +91,6 @@ it("reports a failed profile once and asks again when the card opens again", asy
   expect(logic.state).toMatchObject({
     loadProfileState: "success",
     loadProfileError: null,
-    loadedProfile: { displayName: "Ada" },
+    loadedProfile: { name: "Ada" },
   });
 });

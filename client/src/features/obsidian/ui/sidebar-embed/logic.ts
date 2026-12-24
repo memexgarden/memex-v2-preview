@@ -122,7 +122,7 @@ export class ObsidianSidebarLogic extends Logic<
     const { auth, errorHandling } = bgModules;
     // Rule W: finish the accepted write even after the sidebar closes.
     const updateAuthSession = Effect.tryPromise({
-      try: () =>
+      try: (): Promise<unknown> =>
         session == null ? auth.signOut() : auth.loginWithToken(session),
       catch: (error) => error,
     }).pipe(
