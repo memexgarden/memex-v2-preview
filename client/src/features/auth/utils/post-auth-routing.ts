@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { OnboardingRuntimeContext } from "@app/common/features/onboarding/types";
 import type { UserDoc } from "@app/common/features/users/types";
 import { EXTENSION_ONBOARDING_QUERY_PARAM } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
@@ -59,34 +61,40 @@ function isExtensionOnboardingTarget(target: string): boolean {
     return false;
   }
 }
-export async function resolvePostAuthUser(params: {
+type PostAuthUserParams = {
   auth: PostAuthRoutingAuth;
   expectOnboardingPath?: boolean;
-}): Promise<UserDoc | null> {
-  let latestUser: UserDoc | null = null;
-  for (
-    let attempt = 0;
-    attempt < POST_AUTH_USER_REFRESH_ATTEMPTS;
-    attempt += 1
-  ) {
-    latestUser =
-      (typeof params.auth.refreshCurrentUser === "function"
-        ? await params.auth.refreshCurrentUser()
-        : await params.auth.getCurrentUser()) ?? null;
-    if (!params.expectOnboardingPath || latestUser?.onboardingPath != null) {
-      return latestUser;
+};
+/** Reads the profile again until it has the onboarding path that it needs. */
+export function resolvePostAuthUserEffect({
+  auth,
+  expectOnboardingPath,
+}: PostAuthUserParams): Effect.Effect<UserDoc | null, unknown> {
+  return Effect.gen(function* () {
+    for (let attempt = 1; ; attempt += 1) {
+      const user = yield* Effect.tryPromise({
+        try: () =>
+          typeof auth.refreshCurrentUser === "function"
+            ? auth.refreshCurrentUser()
+            : auth.getCurrentUser(),
+        catch: (error) => error,
+      });
+      if (
+        !expectOnboardingPath ||
+        user?.onboardingPath != null ||
+        typeof window === "undefined" ||
+        attempt === POST_AUTH_USER_REFRESH_ATTEMPTS
+      ) {
+        return user ?? null;
+      }
+      yield* Effect.sleep(POST_AUTH_USER_REFRESH_DELAY_MS);
     }
-    if (
-      typeof window === "undefined" ||
-      attempt === POST_AUTH_USER_REFRESH_ATTEMPTS - 1
-    ) {
-      break;
-    }
-    await new Promise<void>((resolve) => {
-      window.setTimeout(resolve, POST_AUTH_USER_REFRESH_DELAY_MS);
-    });
-  }
-  return latestUser;
+  });
+}
+export function resolvePostAuthUser(
+  params: PostAuthUserParams,
+): Promise<UserDoc | null> {
+  return runBoundaryEffect(resolvePostAuthUserEffect(params));
 }
 export function resolvePostAuthTarget(params: {
   user: UserDoc | null;
