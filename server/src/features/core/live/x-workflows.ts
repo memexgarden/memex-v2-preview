@@ -316,7 +316,7 @@ export function createXSyncWorkflow(config: XSyncConfig) {
         afterOwnKeysChange: (userId: string) =>
           runBoundaryEffect(logic.afterOwnKeysChange(userId)),
         sweep: (input: Parameters<XSyncLogic["sweep"]>[0]) =>
-          runBoundaryEffect(logic.sweep(input, saveBatch)),
+          logic.sweep(input, saveBatch),
         listUnfinishedImportUserIds: () => logic.listUnfinishedImportUserIds(),
         runImport: (input: Parameters<XSyncLogic["runImport"]>[0]) =>
           logic.runImport(input, saveBatch),
