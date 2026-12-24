@@ -136,6 +136,7 @@ const openLink = (userId: string | null, publicToken: string | undefined) =>
         deps,
       }),
     { publicToken },
+    { anonymousAccessAllowed: true },
   );
 
 it("opens a link for a guest and stores one grant", async () => {
