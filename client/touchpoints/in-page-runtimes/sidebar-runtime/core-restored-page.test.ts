@@ -15,7 +15,6 @@ vi.mock("@/features/ui-theme/utils/shadow-root-styles", () => ({
 
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The app puts its script into the page. */
 function injectPageHelper() {
   ensureSidebarChunkRegistry();
   main();
