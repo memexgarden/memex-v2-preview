@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
 import { runFunctionHandler } from "../../core/handlers/handler-effect";
 import type {
   BackendLogicDeps,
@@ -10,6 +11,7 @@ import type {
 import { createContentApiWorkflow } from "../../core/live/create-content-api-workflow";
 import {
   createRedditService,
+  createTwitterService,
   createYoutubeChannelService,
   createYoutubeTranscriptService,
 } from "../../core/live/create-social-services";
@@ -20,12 +22,14 @@ import type { SocialContentProviderConfig } from "../../social-content/utils/pro
 import { getContent, getContentOptions } from "./get-content";
 
 /** The real preview in front of a local social provider that never answers. */
-async function startPreview(url: string) {
+async function startProvider(own: Partial<BackendLogicDeps["services"]> = {}) {
   const requested = Promise.withResolvers<void>();
   const closed = Promise.withResolvers<void>();
+  const xTokens: unknown[] = [];
   let requests = 0;
-  const server = createServer((_request, response) => {
+  const server = createServer((request, response) => {
     requests += 1;
+    xTokens.push(request.headers["x-upstream-bearer-token"]);
     response.on("close", () => closed.resolve());
     requested.resolve();
   });
@@ -39,8 +43,9 @@ async function startPreview(url: string) {
     mode: "memex",
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     apiKey: "test",
-    operations: ["reddit-post", "youtube-video", "youtube-channel"],
-    requestTimeoutMs: 5_000,
+    operations: ["reddit-post", "x-post", "youtube-video", "youtube-channel"],
+    // Longer than a test, so only a cancelled request closes.
+    requestTimeoutMs: 60_000,
   };
   const provider = new SocialContentProviderService({
     config,
@@ -50,7 +55,20 @@ async function startPreview(url: string) {
   const backendSentry = { captureException: vi.fn() };
   const save = vi.fn();
   const deps = {
-    storage: { contentFetches: { save }, pageInteractions: {} },
+    storage: {
+      contentFetches: { save },
+      pageInteractions: {},
+      twitterCredentials: {
+        getCredentialsForDispatch: async () => ({
+          status: { configured: true, valid: true },
+          credentials: {
+            ...createEmptyXDeveloperCredentials(),
+            apiKey: "own-key",
+            apiKeySecret: "own-secret",
+          },
+        }),
+      },
+    },
     services: {
       logger,
       backendSentry,
@@ -60,34 +78,40 @@ async function startPreview(url: string) {
       }),
       youtubeTranscripts: createYoutubeTranscriptService(provider),
       youtubeChannels: createYoutubeChannelService(provider),
+      twitter: createTwitterService(provider),
+      ...own,
     },
   } as unknown as BackendLogicDeps;
-  const controller = new AbortController();
-  const result = runFunctionHandler({
-    handler: getContent,
-    input: { url, mode: "fetch" as const },
-    deps: {
-      userId: "00000000-0000-4000-8000-000000000001",
-      request: new Request("https://memex.test/get-content", {
-        method: "POST",
-        signal: controller.signal,
-      }),
-      contentApiWorkflow: createContentApiWorkflow(
-        deps,
-        true,
-        () => ({}) as never,
-      ),
-    } as unknown as FunctionHandlerDeps,
-    options: getContentOptions,
-  });
+  const contentApiWorkflow = createContentApiWorkflow(
+    deps,
+    true,
+    () => ({}) as never,
+  );
+  const preview = (url: string) => {
+    const controller = new AbortController();
+    const result = runFunctionHandler({
+      handler: getContent,
+      input: { url, mode: "fetch" as const },
+      deps: {
+        userId: "00000000-0000-4000-8000-000000000001",
+        request: new Request("https://memex.test/get-content", {
+          method: "POST",
+          signal: controller.signal,
+        }),
+        contentApiWorkflow,
+      } as unknown as FunctionHandlerDeps,
+      options: getContentOptions,
+    });
+    return { result, leave: () => controller.abort() };
+  };
   return {
-    result,
-    controller,
+    preview,
     requested,
     closed,
     save,
     logger,
     backendSentry,
+    xTokens,
     requestCount: () => requests,
   };
 }
@@ -98,17 +122,44 @@ it.each([
 ])(
   "closes the social provider request when the caller of a preview leaves: %s",
   async (url) => {
-    const preview = await startPreview(url);
-    await preview.requested.promise;
-    preview.controller.abort();
+    const provider = await startProvider();
+    const { result, leave } = provider.preview(url);
+    await provider.requested.promise;
+    leave();
 
-    await expect(preview.result).rejects.toBeInstanceOf(RequestCancelledError);
-    await preview.closed.promise;
-    // The provider steps behind the request end in the same turns as its close.
+    await expect(result).rejects.toBeInstanceOf(RequestCancelledError);
+    await provider.closed.promise;
+    // The steps behind the request end in the same turns as its close.
     await new Promise((resolve) => setImmediate(resolve));
-    expect(preview.requestCount()).toBe(1);
-    expect(preview.save).not.toHaveBeenCalled();
-    expect(preview.logger.error).not.toHaveBeenCalled();
-    expect(preview.backendSentry.captureException).not.toHaveBeenCalled();
+    expect(provider.requestCount()).toBe(1);
+    expect(provider.save).not.toHaveBeenCalled();
+    expect(provider.logger.error).not.toHaveBeenCalled();
+    expect(provider.backendSentry.captureException).not.toHaveBeenCalled();
   },
 );
+
+it("keeps the shared token refresh of own X keys when one caller leaves", async () => {
+  const refreshStarted = Promise.withResolvers<void>();
+  const token = Promise.withResolvers<string>();
+  const requestAppBearerToken = vi.fn(() => {
+    refreshStarted.resolve();
+    return token.promise;
+  });
+  const provider = await startProvider({
+    xOwnKeys: { requestAppBearerToken, getAuthenticatedAccount: vi.fn() },
+  });
+  const post = "https://x.com/mollycantillon/status/2038284524535316686";
+  const first = provider.preview(post);
+  const second = provider.preview(post);
+  await refreshStarted.promise;
+  first.leave();
+  await expect(first.result).rejects.toBeInstanceOf(RequestCancelledError);
+
+  token.resolve("own-app-token");
+  await provider.requested.promise;
+  second.leave();
+  await expect(second.result).rejects.toBeInstanceOf(RequestCancelledError);
+  await provider.closed.promise;
+  expect(requestAppBearerToken).toHaveBeenCalledOnce();
+  expect(provider.xTokens).toEqual(["own-app-token"]);
+});
