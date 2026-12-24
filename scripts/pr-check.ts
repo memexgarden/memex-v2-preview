@@ -221,12 +221,24 @@ export async function planChecks({
       ".",
     ],
   });
-  job(
-    needsAppTests(files, project),
-    "App tests",
-    [["pnpm", "run", "test:app"]],
-    "app test",
-  );
+  const appTests = needsAppTests(files, project);
+  const benchmark = await benchmarkRuns(root, base);
+  // Hosted CI starts the Chrome of its runner for the app tests. Elsewhere they
+  // start the Chromium of Playwright, which a new computer does not have.
+  if (appTests || benchmark) {
+    steps.push({
+      label: "Chromium of the app tests and the benchmark",
+      command: [
+        "pnpm",
+        "exec",
+        "playwright",
+        "install",
+        "--only-shell",
+        "chromium",
+      ],
+    });
+  }
+  job(appTests, "App tests", [["pnpm", "run", "test:app"]], "app test");
   job(
     needsBrowserTests(files, project),
     "Browser tests",
@@ -243,12 +255,9 @@ export async function planChecks({
     "live start",
   );
   job(
-    await benchmarkRuns(root, base),
+    benchmark,
     "Rendering benchmark",
-    [
-      ["pnpm", "exec", "playwright", "install", "--only-shell", "chromium"],
-      ["pnpm", "exec", "node", "scripts/dev/publication-performance.mjs"],
-    ],
+    [["pnpm", "exec", "node", "scripts/dev/publication-performance.mjs"]],
     "rendering",
   );
   if (existsSync(path.join(root, "memex-version.json"))) {

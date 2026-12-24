@@ -78,8 +78,8 @@ app.
 - The command compares your branch with the default branch of the `upstream`
   remote, or of `origin` when there is no `upstream`. In a fork, add the Memex
   repository as `upstream`.
-- It downloads the Gitleaks release of CI and checks its checksum. The browser
-  tests and the benchmark install their Chromium. The benchmark's Chromium needs
+- It downloads the Gitleaks release of CI and checks its checksum. It also
+  installs Chromium for the app tests, the browser tests and the benchmark. Chromium needs
   a system that Playwright supports, such as Ubuntu 24.04. If Chromium cannot
   start on Linux, run `pnpm exec playwright install-deps chromium`.
 - For a change of the mobile app it runs the types, lint and unit tests. The

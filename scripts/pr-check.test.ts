@@ -248,11 +248,11 @@ test("a change of the toolchain runs each job, also the hosted-only ones", (cont
   assert.deepEqual(result.log, [
     `pnpm run ci:checks ${base}`,
     `gitleaks git --redact --verbose --no-banner --log-opts=${setup.upstreamMain}..HEAD .`,
+    `pnpm exec playwright install --only-shell chromium ${base}`,
     `pnpm run test:app ${base}`,
     `pnpm run test:browser:install ${base}`,
     `pnpm run test:browser --forbid-only ${base}`,
     `pnpm run test:live-start ${base}`,
-    `pnpm exec playwright install --only-shell chromium ${base}`,
     `pnpm exec node scripts/dev/publication-performance.mjs ${base}`,
     `${RECEPTOR_CHECK} ${base}`,
   ]);
