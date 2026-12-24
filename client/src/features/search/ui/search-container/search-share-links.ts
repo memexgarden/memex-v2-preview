@@ -252,6 +252,9 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
   ): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
       const signal = ctx.getSignal();
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const isSameAccount = () => globalLogic.state.user?.id === userId;
       const revoke = Effect.tryPromise({
         try: () =>
           ctx.deps.bgModules.search.deleteSharedSearchLink({
@@ -266,7 +269,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
           ),
         catch: (error) => error,
       });
-      if (!isConfirmed) {
+      if (!isConfirmed || !isSameAccount()) {
         return;
       }
 
@@ -275,7 +278,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
         sharedLinksLoadError: null,
       });
       const isShownInline = () =>
-        !signal.aborted && ctx.getState().isShareModalOpen;
+        !signal.aborted && isSameAccount() && ctx.getState().isShareModalOpen;
       const revoked = yield* searchWrite({
         deps: ctx.deps,
         context: "search:revoke-shared-link-failed",
@@ -284,7 +287,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
         isShownInline,
         write: revoke,
       });
-      if (Result.isSuccess(revoked)) {
+      if (Result.isSuccess(revoked) && isSameAccount()) {
         const { sharedLinks, shareUrl } = ctx.getState();
         ctx.setState({
           sharedLinks: sharedLinks.filter(
@@ -296,7 +299,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
               ? undefined
               : shareUrl,
         });
-      } else if (isShownInline()) {
+      } else if (Result.isFailure(revoked) && isShownInline()) {
         ctx.setState({
           sharedLinksLoadError:
             revoked.failure instanceof Error

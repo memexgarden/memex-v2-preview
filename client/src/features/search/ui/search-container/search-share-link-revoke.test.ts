@@ -83,3 +83,21 @@ it("removes a revoked link from the window without an error", async () => {
   });
   expect(shownErrors).toEqual([]);
 }, 30_000);
+
+it("reports a failed revoke but shows nothing to the next account", async () => {
+  const app = await startRevoke();
+
+  await app.switchTo(app.second);
+  app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+  app.reply.reject(new Error("Server unavailable"));
+  await app.finished;
+
+  await expect
+    .poll(() => app.reportsOf("revoke-shared-link"))
+    .toEqual(["search:revoke-shared-link-failed"]);
+  expect(app.logic.state).toMatchObject({
+    sharedLinksLoadError: null,
+    deletingSharedResourceId: null,
+  });
+  expect(app.shownErrors).toEqual([]);
+}, 30_000);
