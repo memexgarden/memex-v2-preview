@@ -31,7 +31,6 @@ import {
 import { executeHybridSearchRpcDirect } from "./search-rpc-execution";
 import type { SearchExecutionResult, SearchChunkMatch } from "./types";
 
-/** The value of each ranked result, in the order of the results. */
 const readRankedValues = <T>(
   resultIds: string[],
   valueByResultId: Record<string, T>,

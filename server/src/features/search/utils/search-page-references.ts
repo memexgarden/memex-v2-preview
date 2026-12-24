@@ -29,7 +29,6 @@ export function toReferencesByResultId(
   );
 }
 
-/** Collects the social targets of the page and the read of their backlinks. */
 export function prepareSocialBacklinks({
   deps,
   userId,

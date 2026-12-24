@@ -9,7 +9,6 @@ const WARM_UP_CONNECTION_TIMEOUT_MS = 2_500;
 
 type WarmUpTarget = "postgrest" | "qdrant" | "library-index";
 
-/** One warm-up. Its failure is reported and does not stop the others. */
 const warmUpTarget = (
   deps: FunctionHandlerDeps,
   target: WarmUpTarget,
@@ -41,8 +40,8 @@ const warmUpTarget = (
   );
 
 /**
- * Opens the connections of the next search. They stay open for other requests,
- * so a client that leaves does not end a started warm-up.
+ * The connections stay open for other requests, so a client that leaves ends
+ * only the warm-up of its own library index.
  */
 export function warmUpSearchConnections(
   deps: FunctionHandlerDeps,

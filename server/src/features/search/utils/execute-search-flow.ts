@@ -182,7 +182,6 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
       onBuild: options.onSearchSessionBuild,
     });
   });
-  /** Stops or fails a build that did not end well, and reports a failure. */
   const settleBuild = (
     build: ReturnType<typeof startSearchSessionBuild>,
     exit: Exit.Exit<unknown, unknown>,

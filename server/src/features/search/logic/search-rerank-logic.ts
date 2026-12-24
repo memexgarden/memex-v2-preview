@@ -213,7 +213,6 @@ export class SearchRerankLogic extends Logic<SearchRerankLogicDeps, object> {
     super({ deps, initialState: {} });
   }
 
-  /** Ranks the candidates, and stops the provider call when the reader leaves. */
   rerankCandidates(
     params: RerankCandidatesInput,
   ): Promise<RerankCandidatesResult> {

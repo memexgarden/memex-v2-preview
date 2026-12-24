@@ -218,7 +218,6 @@ type NextPageInput = Omit<SessionPageInput, "pageLimit"> & {
   entry: MemorySearchSession;
 };
 
-/** Loads the next page before a request asks for it. */
 export const warmUpNextPage = (params: NextPageInput): Effect.Effect<void> =>
   Effect.suspend(() =>
     canWarmUpNextPage(params) &&

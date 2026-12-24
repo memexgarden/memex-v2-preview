@@ -82,7 +82,6 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   let preloadedChunkMatchContexts: PreloadedChunkMatchContexts | undefined;
   let preloadedChunkMatchContextsTracked:
     TrackedPromise<PreloadedChunkMatchContexts | undefined> | undefined;
-  /** Loads the results and, at the same time, their matched chunk texts. */
   const loadPage = Effect.fnUntraced(function* (page: {
     resultIds: string[];
     compactCards: boolean;
