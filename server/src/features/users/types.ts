@@ -1,4 +1,4 @@
-import type { DeleteUserAccountOutput } from "./handlers/types";
+import type { DeleteUserAccountLogic } from "./logic/delete-user-account-logic";
 import type { GetUserProfilesByIdsLogic } from "./logic/get-user-profiles-by-ids-logic";
 import type { UnlinkXProfileLogic } from "./logic/unlink-x-profile-logic";
 import type { UpdateUserProfileLogic } from "./logic/update-user-profile-logic";
@@ -20,9 +20,7 @@ export type UsersAccountLogic = Pick<
 >;
 
 export type UsersWorkflow = {
-  deleteUserAccount: {
-    execute(userId: string | null): Promise<DeleteUserAccountOutput>;
-  };
+  deleteUserAccount: Pick<DeleteUserAccountLogic, "execute">;
   getUserProfilesByIds: Pick<GetUserProfilesByIdsLogic, "execute">;
   unlinkXProfile: Pick<UnlinkXProfileLogic, "execute">;
   updateUserProfile: Pick<UpdateUserProfileLogic, "execute">;

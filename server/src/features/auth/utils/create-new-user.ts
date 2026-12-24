@@ -74,24 +74,31 @@ function storeRemoteSignupAvatar(params: {
     return Effect.succeed(null);
   }
 
-  return attempt(async () => {
-    const { bytes, contentType } =
-      await params.service.fetchSignupAvatar(remoteAvatarUrl);
+  return Effect.gen(function* () {
+    const { bytes, contentType } = yield* attempt(() =>
+      params.service.fetchSignupAvatar(remoteAvatarUrl),
+    );
 
     const assetPath = `${AVATAR_ASSET_BASE_PATH}/${params.userId}/avatar`;
-    await params.storage.uploadSignupAvatar({
-      assetPath,
-      bytes,
-      contentType,
-    });
-
-    return getPublicAssetUrl(
-      {
-        path: assetPath,
-        profile: "original",
-      },
-      params.runtimeConfig,
+    yield* attempt(() =>
+      params.storage.uploadSignupAvatar({
+        assetPath,
+        bytes,
+        contentType,
+      }),
     );
+
+    return yield* Effect.try({
+      try: () =>
+        getPublicAssetUrl(
+          {
+            path: assetPath,
+            profile: "original",
+          },
+          params.runtimeConfig,
+        ),
+      catch: (error) => error,
+    });
   });
 }
 

@@ -19,7 +19,10 @@ import type {
   ApplyXProfileSetupOutput,
   LinkedXIdentityProfile,
 } from "../types";
-import type { ResolveUserXApiAccess } from "../../twitter/types";
+import type {
+  ResolveUserXApiAccess,
+  TwitterAuthenticatedUserProfile,
+} from "../../twitter/types";
 import { UserBannerPlugin } from "./user-banner-plugin";
 import {
   emptyXIdentityProfile,
@@ -45,18 +48,38 @@ type XProfileSetupDeps = {
 const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
+/** An answer of X without the expected shape is an error, not a defect. */
+const attemptSync = <A>(run: () => A): Effect.Effect<A, unknown> =>
+  Effect.try({ try: run, catch: (error) => error });
+
+function toLinkedXIdentityProfile(
+  profile: TwitterAuthenticatedUserProfile,
+): LinkedXIdentityProfile {
+  return {
+    bio: normalizeText(profile.description),
+    displayName: normalizeText(profile.name),
+    twitterHandle: normalizeTwitterHandle(profile.username),
+    twitterUserId: normalizeText(profile.id),
+    profileImageUrl: getHighQualityXProfileImageUrl(profile.profileImageUrl),
+    profileBannerUrl: normalizeText(profile.profileBannerUrl),
+  };
+}
+
 function fetchLinkedXIdentityProfile(
   userId: string,
   deps: XProfileSetupDeps,
 ): Effect.Effect<LinkedXIdentityProfile | null, unknown> {
-  return attempt(async () => {
-    const { user: adminUser, error } =
-      await deps.services.authAdmin.getUserById(userId);
+  return Effect.gen(function* () {
+    const { user: adminUser, error } = yield* attempt(() =>
+      deps.services.authAdmin.getUserById(userId),
+    );
     if (error) {
-      throw error;
+      return yield* Effect.fail(error);
     }
-    return getLatestLinkedXIdentityProfile(
-      getLinkedXIdentityProfilesFromAdminUser(adminUser),
+    return yield* attemptSync(() =>
+      getLatestLinkedXIdentityProfile(
+        getLinkedXIdentityProfilesFromAdminUser(adminUser),
+      ),
     );
   });
 }
@@ -78,33 +101,30 @@ function fetchPublicXProfile(
     return Effect.succeed(emptyXIdentityProfile());
   }
 
-  return attempt(async () => {
-    const access = await deps.resolveUserXApiAccess({
-      twitterCredentials: deps.storage.twitterCredentials,
-      xOwnKeys: deps.services.xOwnKeys,
-      userId: params.userId,
-    });
+  return Effect.gen(function* () {
+    const access = yield* attempt(() =>
+      deps.resolveUserXApiAccess({
+        twitterCredentials: deps.storage.twitterCredentials,
+        xOwnKeys: deps.services.xOwnKeys,
+        userId: params.userId,
+      }),
+    );
     const bearer =
       access.source === "own_keys"
         ? { bearerToken: access.keys.bearerToken }
         : undefined;
-    const profile = twitterHandle
-      ? await deps.services.twitter.fetchPublicXUserProfileByUsername(
-          twitterHandle,
-          bearer,
-        )
-      : await deps.services.twitter.fetchPublicXUserProfileByUserId(
-          twitterUserId ?? "",
-          bearer,
-        );
-    return {
-      bio: normalizeText(profile.description),
-      displayName: normalizeText(profile.name),
-      twitterHandle: normalizeTwitterHandle(profile.username),
-      twitterUserId: normalizeText(profile.id),
-      profileImageUrl: getHighQualityXProfileImageUrl(profile.profileImageUrl),
-      profileBannerUrl: normalizeText(profile.profileBannerUrl),
-    };
+    const profile = yield* attempt(() =>
+      twitterHandle
+        ? deps.services.twitter.fetchPublicXUserProfileByUsername(
+            twitterHandle,
+            bearer,
+          )
+        : deps.services.twitter.fetchPublicXUserProfileByUserId(
+            twitterUserId ?? "",
+            bearer,
+          ),
+    );
+    return yield* attemptSync(() => toLinkedXIdentityProfile(profile));
   }).pipe(
     Effect.catch((error) => {
       if (options.throwOnError) {
@@ -182,23 +202,6 @@ function resolveXProfileBioUrls(
   );
 }
 
-async function fetchAuthenticatedXProfile(
-  accessToken: string,
-  deps: XProfileSetupDeps,
-): Promise<LinkedXIdentityProfile> {
-  const profile = await deps.services.twitter.fetchAuthenticatedUserProfile({
-    accessToken,
-  });
-  return {
-    bio: normalizeText(profile.description),
-    displayName: normalizeText(profile.name),
-    twitterHandle: normalizeTwitterHandle(profile.username),
-    twitterUserId: normalizeText(profile.id),
-    profileImageUrl: getHighQualityXProfileImageUrl(profile.profileImageUrl),
-    profileBannerUrl: normalizeText(profile.profileBannerUrl),
-  };
-}
-
 function resolveXProfile(
   input: ApplyXProfileSetupInput,
   deps: XProfileSetupDeps,
@@ -209,8 +212,13 @@ function resolveXProfile(
     const inputTwitterUserId = normalizeText(input.twitterUserId);
 
     if (providerToken) {
-      const profile = yield* attempt(() =>
-        fetchAuthenticatedXProfile(providerToken, deps),
+      const authenticatedProfile = yield* attempt(() =>
+        deps.services.twitter.fetchAuthenticatedUserProfile({
+          accessToken: providerToken,
+        }),
+      );
+      const profile = yield* attemptSync(() =>
+        toLinkedXIdentityProfile(authenticatedProfile),
       );
 
       if (
