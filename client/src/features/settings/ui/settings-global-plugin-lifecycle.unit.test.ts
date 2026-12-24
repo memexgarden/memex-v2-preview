@@ -45,6 +45,28 @@ describe("SettingsGlobalLogicPlugin lifecycle", () => {
     ).toMatchObject({ position: "top" });
   });
 
+  it("gives the failure of a stored config write to its caller after the close", async () => {
+    const { plugin, deps } = createSettingsPlugin({
+      user: { id: "user-1", settings: defaultSettings() },
+    });
+    await plugin.initialize();
+    await plugin.loadSettings();
+    const saving = Promise.withResolvers<UserSettings>();
+    deps.settings.updateSettings.mockReturnValueOnce(saving.promise);
+    const write = plugin.updateSidebarTriggerSize("large");
+    const failure = new Error("save failed");
+    const failed = expect(write).rejects.toBe(failure);
+    await vi.waitFor(() =>
+      expect(deps.settings.updateSettings).toHaveBeenCalledTimes(1),
+    );
+    await plugin.cleanup();
+    saving.reject(failure);
+    await failed;
+
+    await plugin.updateSidebarTriggerPosition("top");
+    expect(deps.settings.updateSettings).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps newer connection events over the result of a slower refresh", async () => {
     const { plugin, deps, aiExecutionsEvents } = createSettingsPlugin({
       user: { id: "user-1", settings: settingsWithConnections(["c1"]) },
