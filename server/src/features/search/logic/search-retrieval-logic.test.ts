@@ -99,7 +99,14 @@ function createSearch({
       : documents.map((id) => ({ content_entity_id: id }));
   };
   const logic = new SearchRetrievalLogic({
-    storage: { searchQdrant: http.storage },
+    storage: {
+      searchQdrant: http.storage,
+      search: {
+        getSearchChunkTexts: () => {
+          throw new Error("The test has no database with texts");
+        },
+      },
+    },
     services: {
       search: service ?? {
         executeSearchRpc: (input) =>
@@ -364,33 +371,34 @@ describe("what the database receives to rank", () => {
     );
   });
 
-  test("the chunks that contain each coverage word", async () => {
+  test("the chunks that contain the word of the query", async () => {
     const { search, calls } = createSearch();
 
     const { ranking } = await search({
-      p_query_text: "rye bread",
+      p_query_text: "rye",
       p_scope_expression: {
         type: "not",
         child: { type: "contentType", contentType: "annotation" },
       },
       p_ranking_config: {
         internalOutputMode: "ranking",
-        internalCoverageTerms: ["rye", "bicycles"],
+        internalMatchQuery: "rye",
         internalPageMembershipCheck: true,
       },
     });
 
     expect(calls.at(-1)?.rpcName).toBe("qdrant_rerank_candidates_v1");
     expect(ranking).toMatchObject({
-      internalCoverageTerms: [],
       internalCoverageTermChunkIds: [
         { term: "rye", search_chunk_ids: [uuid(1)] },
-        { term: "bicycles", search_chunk_ids: [] },
+        { term: "same passage", search_chunk_ids: [uuid(1)] },
       ],
       // The database must apply the excluded type and the page check.
       internalCandidatesInScope: false,
       internalPageMembershipCheck: true,
     });
+    // The database does not know the query itself.
+    expect(ranking).not.toHaveProperty("internalMatchQuery");
   });
 
   test("the chunks near a part of the query, with their score for the full query", async () => {

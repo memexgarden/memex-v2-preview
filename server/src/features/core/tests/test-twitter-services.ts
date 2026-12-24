@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { TwitterServiceInterface } from "../../twitter/types";
 import { parseTwitterProfilePayload } from "../../twitter/utils/parse-twitter-profile-payload";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
@@ -278,14 +279,16 @@ export class TestTwitterBotService implements TwitterBotServiceInterface {
     );
   }
 
-  async createPost(params: {
+  createPost(params: {
     text: string;
     inReplyToTweetId?: string;
-  }): Promise<{ id: string }> {
-    if (this.options.createPost) {
-      return this.options.createPost(params);
-    }
-
-    return { id: `test-post-${Math.max(1, params.text.length)}` };
+  }): Effect.Effect<{ id: string }, unknown> {
+    return Effect.tryPromise({
+      try: async () =>
+        this.options.createPost?.(params) ?? {
+          id: `test-post-${Math.max(1, params.text.length)}`,
+        },
+      catch: (error) => error,
+    });
   }
 }

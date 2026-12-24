@@ -29,11 +29,12 @@ const TYPICAL_ITEM_WORDS = { short: 1_000, long: 2_000 };
 const TYPICAL_SEARCH_TOKENS = 100;
 // The model calls of a search with every AI step, in provider USD: the query
 // rewrite (openai/gpt-6-luna, about 2,900 tokens in without prompt caching and
-// 300 out), the Jev rerank of 15 results (about 6,500 tokens) and the Jev
-// query checks (about 750 tokens). Jev bills $0.042 per million input tokens
+// 300 out), the Jev rerank and the Jev check for good matches (each about
+// 6,500 tokens, the most that one request holds) and the Jev query checks
+// (about 750 tokens). Jev bills $0.042 per million input tokens
 // and nothing for output (typesafe.ai/pricing). Update a figure when a model,
 // its price or a prompt changes.
-const TYPICAL_SEARCH_CHAT_USD = 0.00044 + 0.00027 + 0.00003;
+const TYPICAL_SEARCH_CHAT_USD = 0.00044 + 2 * 0.00027 + 0.00003;
 const ESTIMATE_PACK_USD = 10;
 
 const usdPerToken =

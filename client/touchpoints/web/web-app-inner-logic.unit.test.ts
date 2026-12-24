@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { buildLandingDemoPricingPath } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
 import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
@@ -91,6 +91,13 @@ async function openPage(
     { skipInitialization: true },
     () => new WebAppInnerLogic({ initialInputs }),
   );
+  /** What the page gives the Logic after the account signs out. */
+  const signOut = () =>
+    logic.receiveInputs({
+      ...initialInputs,
+      user: null,
+      hasAuthSession: false,
+    });
   return {
     logic,
     initialInputs,
@@ -98,6 +105,7 @@ async function openPage(
     globalLogic,
     services,
     capturedErrors,
+    signOut,
   };
 }
 
@@ -308,3 +316,134 @@ it.each([
     });
   },
 );
+
+const RELAY_SEARCH = "?mode=auth&requestId=request-1";
+const REFRESH = "auth.refreshIdToken";
+
+/** The page that opened this popup, and the native app around the page. */
+function watchWindow() {
+  const opener = { postMessage: vi.fn() };
+  const close = vi.spyOn(window, "close").mockReturnValue();
+  vi.stubGlobal("opener", opener);
+  const app = { postMessage: vi.fn() };
+  vi.stubGlobal("ReactNativeWebView", app);
+  vi.stubGlobal("__memexHostEnvironment", {
+    presentation: "touch",
+    deviceType: "phone",
+    capabilities: {
+      nativeShell: true,
+      nativeOAuth: true,
+      nativePurchases: true,
+      nativeRestorePurchases: true,
+      nativeShare: true,
+      nativeBrowser: true,
+    },
+  });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    close.mockRestore();
+  });
+  const sessions = () =>
+    app.postMessage.mock.calls
+      .map(([message]) => JSON.parse(message as string))
+      .filter(({ session }) => session)
+      .map(({ session }) => session.accessToken);
+  return { opener, close, sessions };
+}
+
+it("sends the session to the opener, then closes the popup", async () => {
+  const { opener, close } = watchWindow();
+  const page = await openPage({ pathname: "/auth", search: RELAY_SEARCH });
+  await page.logic.initialize();
+
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce(), 3_000);
+  expect(opener.postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ requestId: "request-1" }),
+    window.location.origin,
+  );
+});
+
+it("gives no session to the opener or the native app after a sign-out", async () => {
+  const { opener, close, sessions } = watchWindow();
+  const page = await openPage({ pathname: "/auth", search: RELAY_SEARCH });
+  const release = page.background.hold(REFRESH);
+  await page.logic.initialize();
+  await waitForCall(page.background.trace, REFRESH);
+  page.signOut();
+  release();
+  await settle();
+
+  expect(opener.postMessage).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+  expect(sessions()).toEqual([]);
+});
+
+it("reports a session that the opener cannot get", async () => {
+  watchWindow();
+  const page = await openPage({ pathname: "/auth", search: RELAY_SEARCH });
+  page.background.failures.set(REFRESH, new Error("server down"));
+  await page.logic.initialize();
+
+  await vi.waitFor(() =>
+    expect(reportsOf(page)).toContainEqual([
+      "server down",
+      "web-app:relayAuthSession",
+    ]),
+  );
+});
+
+it("gives the native app the session of the account", async () => {
+  const { sessions } = watchWindow();
+  const page = await openPage();
+  await page.logic.initialize();
+
+  await vi.waitFor(() => expect(sessions()).toEqual(["access"]));
+});
+
+it("reads a missing profile again after a failed read", async () => {
+  const page = await openPage({ user: null });
+  page.globalLogic.clearWebsiteAuthentication();
+  page.background.failures.set("user.profile", new Error("offline"));
+  await page.logic.initialize();
+  await vi.waitFor(() =>
+    expect(page.background.trace).toContain("user.profile user-1"),
+  );
+  await settle();
+  page.background.failures.delete("user.profile");
+
+  await vi.waitFor(
+    () => expect(page.globalLogic.state.user?.id).toBe("user-1"),
+    3_000,
+  );
+  expect(page.background.trace).not.toContain("auth.signOut");
+});
+
+it("signs out an account whose profile stays missing", async () => {
+  const report = vi.spyOn(console, "error").mockReturnValue();
+  onTestFinished(() => report.mockRestore());
+  const page = await openPage({ user: null });
+  page.background.users.clear();
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  await page.logic.initialize();
+  await vi.advanceTimersByTimeAsync(120_000);
+
+  expect(page.background.trace).toContain("auth.signOut");
+  expect(page.globalLogic.state.hasAuthSession).toBe(false);
+  expect(report).toHaveBeenCalledWith(
+    expect.stringContaining("no user profile after recovery attempts"),
+  );
+});
+
+it("stops the wait for a missing profile when the page closes", async () => {
+  const page = await openPage({ user: null });
+  page.background.users.clear();
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  await page.logic.initialize();
+  await vi.advanceTimersByTimeAsync(1_000);
+  await page.logic.cleanup();
+  await vi.advanceTimersByTimeAsync(120_000);
+
+  expect(page.background.trace).not.toContain("auth.signOut");
+});

@@ -73,6 +73,10 @@ export class LibraryPageObject {
     return this.#screen.getByRole("article", { name: title, exact: true });
   }
 
+  resultsSectionTitle(name: "Good matches" | "Loosely related"): Locator {
+    return this.#screen.getByRole("heading", { name, exact: true });
+  }
+
   cardActionsButton(title: string): Locator {
     return this.#screen.getByRole("button", {
       name: `Actions for ${title}`,

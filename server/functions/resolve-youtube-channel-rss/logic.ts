@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { YoutubeChannelRssError } from "./errors.ts";
 import {
   buildYoutubeRssFeeds,
@@ -25,7 +26,7 @@ export class YoutubeChannelRssLogic {
   private getChannelPageHtml(
     inputUrl: URL,
     directMatch: YoutubeChannelDirectMatch | null,
-  ): Promise<string | null> {
+  ): Effect.Effect<string | null, YoutubeChannelRssError> {
     if (directMatch) {
       return this.service.fetchOptionalChannelHtml(
         getMetadataChannelPageUrl(directMatch.channelId),
@@ -34,41 +35,51 @@ export class YoutubeChannelRssLogic {
     return this.service.fetchChannelHtml(getChannelPageUrl(inputUrl));
   }
 
-  async execute(
+  execute(
     input: ResolveYoutubeChannelRssInput,
-  ): Promise<ResolveYoutubeChannelRssOutput> {
-    const inputUrl = normalizeInputUrl(input.url);
-    if (!isYoutubeHost(inputUrl.hostname)) {
-      throw new YoutubeChannelRssError("Paste a YouTube channel URL.");
-    }
+  ): Effect.Effect<ResolveYoutubeChannelRssOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const inputUrl = yield* Effect.try({
+        try: () => normalizeInputUrl(input.url),
+        catch: (error) => error,
+      });
+      if (!isYoutubeHost(inputUrl.hostname)) {
+        return yield* Effect.fail(
+          new YoutubeChannelRssError("Paste a YouTube channel URL."),
+        );
+      }
 
-    const directMatch = getChannelIdFromUrl(inputUrl);
-    const html = await this.getChannelPageHtml(inputUrl, directMatch);
-    const channelId =
-      directMatch?.channelId ?? (html ? extractChannelIdFromHtml(html) : null);
-    if (!channelId) {
-      throw new YoutubeChannelRssError(
-        "Could not find a channel ID on that YouTube page.",
+      const directMatch = getChannelIdFromUrl(inputUrl);
+      const html = yield* this.getChannelPageHtml(inputUrl, directMatch);
+      const channelId =
+        directMatch?.channelId ??
+        (html ? extractChannelIdFromHtml(html) : null);
+      if (!channelId) {
+        return yield* Effect.fail(
+          new YoutubeChannelRssError(
+            "Could not find a channel ID on that YouTube page.",
+          ),
+        );
+      }
+
+      const metadata = extractChannelMetadataFromHtml(html);
+      const playlistHtml = yield* this.service.fetchOptionalChannelHtml(
+        getMetadataChannelPlaylistsUrl(channelId),
       );
-    }
 
-    const metadata = extractChannelMetadataFromHtml(html);
-    const playlistHtml = await this.service.fetchOptionalChannelHtml(
-      getMetadataChannelPlaylistsUrl(channelId),
-    );
-
-    return {
-      inputUrl: inputUrl.toString(),
-      channelId,
-      rssFeedUrl: `${YOUTUBE_RSS_FEED_URL}?channel_id=${channelId}`,
-      canonicalChannelUrl: getMetadataChannelPageUrl(channelId),
-      resolvedFrom: directMatch?.resolvedFrom ?? "youtube-html",
-      feeds: buildYoutubeRssFeeds({
+      return {
+        inputUrl: inputUrl.toString(),
         channelId,
-        channelTitle: metadata.channelTitle,
-        playlists: extractPlaylistsFromHtml(playlistHtml),
-      }),
-      ...metadata,
-    };
+        rssFeedUrl: `${YOUTUBE_RSS_FEED_URL}?channel_id=${channelId}`,
+        canonicalChannelUrl: getMetadataChannelPageUrl(channelId),
+        resolvedFrom: directMatch?.resolvedFrom ?? "youtube-html",
+        feeds: buildYoutubeRssFeeds({
+          channelId,
+          channelTitle: metadata.channelTitle,
+          playlists: extractPlaylistsFromHtml(playlistHtml),
+        }),
+        ...metadata,
+      };
+    });
   }
 }

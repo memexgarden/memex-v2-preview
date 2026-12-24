@@ -68,6 +68,8 @@ export function createSettingsLogic(
     plugins: {
       settings: {
         state: { settings: defaultSettings() as UserSettings | undefined },
+        getSettingsOf: (): UserSettings | undefined =>
+          globalLogic.plugins.settings.state.settings,
         refreshDeferredSettings: vi.fn(async () => undefined),
       },
     },
@@ -122,6 +124,9 @@ export function createSettingsLogic(
       ),
     },
     auth: {
+      getCurrentAuthUser: vi.fn(async () =>
+        globalLogic.state.user ? { uid: globalLogic.state.user.id } : null,
+      ),
       refreshIdToken: vi.fn(async () => ({
         accessToken: "access-token",
       })) as ReturnType<typeof vi.fn>,

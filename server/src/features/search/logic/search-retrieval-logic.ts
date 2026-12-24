@@ -25,6 +25,7 @@ import {
   readCandidateLimits,
   readSemanticAnchors,
 } from "../utils/qdrant-candidate-queries";
+import { buildSearchMatchPlan } from "../utils/search-match-plan";
 import { collectQdrantCandidates } from "../utils/collect-qdrant-candidates";
 import {
   hasActiveNamedEntities,
@@ -38,6 +39,12 @@ import type { DirectSearchPgTiming } from "../types";
 import type { QdrantContentScope, SearchRetrievalInput } from "./types";
 
 type SearchRetrievalDeps = BackendLogicProps<"searchQdrant", "search"> & {
+  storage: {
+    search: Pick<
+      BackendLogicProps<"search">["storage"]["search"],
+      "getSearchChunkTexts"
+    >;
+  };
   directUserScopeEnabled: boolean;
   directQueries: Pick<
     ReturnType<typeof createDirectSearchQueries>,
@@ -148,10 +155,12 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       return [];
     }
     const requestedRanking = record(payload.p_ranking_config);
-    const coverageTerms =
-      requestedRanking.internalOutputMode === "ranking"
-        ? normalizeStringArray(requestedRanking.internalCoverageTerms)
-        : [];
+    const { internalMatchQuery, ...ranking } = requestedRanking;
+    const matchPlan =
+      requestedRanking.internalOutputMode === "ranking" &&
+      typeof internalMatchQuery === "string"
+        ? buildSearchMatchPlan(internalMatchQuery)
+        : undefined;
     // Qdrant's user_ids follow saves asynchronously, so they only skip
     // the library when the caller checks membership per visible page.
     const pageMembershipCheck =
@@ -159,15 +168,6 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       requestedRanking.internalPageMembershipCheck === true &&
       requestedRanking.internalOutputMode === "ranking" &&
       canRankWithPageMembershipCheck(payload);
-    const ranking =
-      requestedRanking.internalOutputMode === "ranking"
-        ? {
-            ...requestedRanking,
-            // Postgres reads no text for ranking: it learns the
-            // coverage words from internalCoverageTermChunkIds.
-            internalCoverageTerms: [],
-          }
-        : requestedRanking;
     const anchors = readSemanticAnchors(payload.p_anchor_embeddings);
     const { limit, fixedCandidateLimit, ...firstRound } = readCandidateLimits({
       payload,
@@ -197,7 +197,9 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         queries,
         embedding,
         anchors,
-        coverageTerms,
+        matchPlan,
+        getSearchChunkTexts: (ids) =>
+          this.deps.storage.search.getSearchChunkTexts(ids),
       });
       const matchMode =
         typeof payload.p_query_text_match_mode === "string"
@@ -236,7 +238,6 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         payload,
         ranking,
         candidates,
-        coverageTerms,
         strictNamedEntityChunkRequirements,
         candidatesInScope,
         pageMembershipCheck,

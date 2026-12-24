@@ -1,8 +1,12 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { TwitterBotBackendDeps } from "../types";
 import type { TwitterBotBackgroundTaskServiceInterface } from "../services/types";
+import { catchFailure } from "./bot-effects";
 
+/** The runtime owns this work, so it does not stop with the request. */
 export function schedulePostReplyFinalization(
-  promise: Promise<void>,
+  work: Effect.Effect<void, unknown>,
   context: {
     tweetId: string;
     mentionId: string;
@@ -10,15 +14,21 @@ export function schedulePostReplyFinalization(
     backgroundTask: TwitterBotBackgroundTaskServiceInterface;
   },
 ): void {
-  const handledPromise = promise.catch((error: unknown) => {
-    context.backendSentry.captureException(error, {
-      context: "twitter-bot:post-reply-finalization",
-      extras: {
-        tweetId: context.tweetId,
-        mentionId: context.mentionId,
-      },
-    });
-  });
-
-  context.backgroundTask.waitUntil(handledPromise);
+  context.backgroundTask.waitUntil(
+    runBoundaryEffect(
+      work.pipe(
+        catchFailure((error) =>
+          Effect.sync(() => {
+            context.backendSentry.captureException(error, {
+              context: "twitter-bot:post-reply-finalization",
+              extras: {
+                tweetId: context.tweetId,
+                mentionId: context.mentionId,
+              },
+            });
+          }),
+        ),
+      ),
+    ),
+  );
 }
