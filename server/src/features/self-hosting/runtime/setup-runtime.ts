@@ -55,12 +55,6 @@ export function createSetupRuntime(params: {
   const guard = createAdminRequestGuard(params.config);
   const setup = createInstanceSetupRuntime(params);
 
-  const readBody = (request: IncomingMessage, maxBytes: number) =>
-    Effect.tryPromise({
-      try: () => readJsonBody(request, maxBytes),
-      catch: (error) => error,
-    });
-
   const route = (
     request: IncomingMessage,
     url: URL,
@@ -72,14 +66,16 @@ export function createSetupRuntime(params: {
         case "POST /api/setup/admin":
           return {
             status: 201,
-            body: yield* setup.claimAdmin(yield* readBody(request, 16 * 1024)),
+            body: yield* setup.claimAdmin(
+              yield* readJsonBody(request, 16 * 1024),
+            ),
           };
         case "POST /api/setup/provider-verification":
           yield* guard.authenticate(request);
           return {
             status: 200,
             body: yield* params.providerVerification.start(
-              yield* readBody(request, 16 * 1024),
+              yield* readJsonBody(request, 16 * 1024),
             ),
           };
         case "GET /api/setup/provider-verification":
@@ -96,7 +92,7 @@ export function createSetupRuntime(params: {
             status: 202,
             body: yield* setup.applyFeatures(
               admin.email,
-              yield* readBody(request, 64 * 1024),
+              yield* readJsonBody(request, 64 * 1024),
             ),
           };
         }

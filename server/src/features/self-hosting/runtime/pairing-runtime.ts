@@ -91,7 +91,7 @@ export function createExtensionPairingRuntime(config: SelfHostedServerConfig) {
     request: IncomingMessage,
   ): Effect.Effect<{ code: string; expiresAt: number }, unknown> =>
     Effect.gen(function* () {
-      const input = yield* attempt(() => readJsonBody(request));
+      const input = yield* readJsonBody(request);
       const { body, authorizationToken } = yield* attemptSync(() =>
         parseCreateRequest(request, input),
       );
@@ -125,7 +125,7 @@ export function createExtensionPairingRuntime(config: SelfHostedServerConfig) {
     unknown
   > =>
     Effect.gen(function* () {
-      const input = yield* attempt(() => readJsonBody(request));
+      const input = yield* readJsonBody(request);
       const body = yield* attemptSync(() =>
         memexExchangePairingCodeRequestSchema.parse(input),
       );
