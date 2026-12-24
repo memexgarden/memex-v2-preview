@@ -26,18 +26,22 @@ type ContentScriptRemoteInterfaceDeps = Pick<
   | "waitForPageLoad"
 >;
 
-async function fetchImageAsBase64(
+function fetchImageAsBase64Effect(
   services: Pick<ContentScriptPartDeps["services"], "contentExtraction">,
   imageUrl: string,
-): Promise<string> {
+): Effect.Effect<string, unknown> {
   if (imageUrl.startsWith("data:")) {
-    return imageUrl;
+    return Effect.succeed(imageUrl);
   }
 
-  const { bytesBase64, mimeType } =
-    await services.contentExtraction.fetchImage(imageUrl);
-
-  return base64ToDataUrl(bytesBase64, mimeType);
+  return Effect.tryPromise({
+    try: () => services.contentExtraction.fetchImage(imageUrl),
+    catch: (error) => error,
+  }).pipe(
+    Effect.map(({ bytesBase64, mimeType }) =>
+      base64ToDataUrl(bytesBase64, mimeType),
+    ),
+  );
 }
 
 /** The upload that the open sidebar shows. A closed sidebar has none. */
@@ -152,23 +156,26 @@ function saveImageEffect(
     Effect.gen(function* () {
       const isSidebarOpen = deps.getState().isSidebarOpen === true;
       showImageSaveStart(deps);
-      const { imageId, base64String } = yield* Effect.tryPromise({
-        try: async () => {
-          const imageId = await deps.generateContentId("image");
-          if (isSidebarOpen) {
-            upload = {
-              tempId: `pending-image-upload:${imageId}`,
-              contentEntityId: imageId,
-              createdAt: Date.now(),
-              isShown: false,
-            };
-          }
-          return {
-            imageId,
-            base64String: await fetchImageAsBase64(deps.services, imageUrl),
+      const { imageId, base64String } = yield* Effect.gen(function* () {
+        const id = yield* Effect.tryPromise({
+          try: () => deps.generateContentId("image"),
+          catch: (error) => error,
+        });
+        if (isSidebarOpen) {
+          upload = {
+            tempId: `pending-image-upload:${id}`,
+            contentEntityId: id,
+            createdAt: Date.now(),
+            isShown: false,
           };
-        },
-        catch: (error) => error,
+        }
+        return {
+          imageId: id,
+          base64String: yield* fetchImageAsBase64Effect(
+            deps.services,
+            imageUrl,
+          ),
+        };
       }).pipe(
         // The upload reports its own failure to the error system.
         Effect.tapError((error) =>
