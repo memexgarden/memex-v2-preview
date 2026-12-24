@@ -68,7 +68,10 @@ export const seedLocalDatabase = Effect.fnUntraced(
       yield* io(() =>
         run(config.nodeBin, [modelSeedScript], {
           cwd: config.repoRoot,
-          env: { MEMEX_LOCAL_DATABASE_URL: config.superuserDatabaseUrl },
+          env: {
+            MEMEX_LOCAL_DATABASE_URL: config.superuserDatabaseUrl,
+            MEMEX_PSQL_BIN: psqlBin,
+          },
         }),
       );
     }
