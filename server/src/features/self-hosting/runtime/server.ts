@@ -22,10 +22,14 @@ import {
   loadSelfHostedServerConfig,
   type SelfHostedServerConfig,
 } from "./config";
-import { corsHeaders, readHeader, writeJson } from "./http";
+import { corsHeaders, readHeader, runUntilDisconnect, writeJson } from "./http";
 import { createPublicGatewayRuntime } from "./public-gateway-runtime";
 import { createSelfHostedServerDependencies } from "../../core/live/create-self-hosted-server-dependencies";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { attempt } from "../../core/utils/attempt";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 import { installNodeOutboundTransport } from "../../core/live/install-node-outbound-transport";
 
 const VIEWER_PROXY_PATH = "/api/proxy";
@@ -299,7 +303,8 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
 
     if (request.method === "GET" && url.pathname === "/readyz") {
       const diagnosticsRuntime = await getDiagnosticsRuntime();
-      const readiness = await runBoundaryEffect(
+      const readiness = await runUntilDisconnect(
+        response,
         diagnosticsRuntime.publicReadiness(),
       );
       writeJson(response, readiness.ready ? 200 : 503, readiness);
@@ -377,6 +382,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
 
   const server = createServer((request, response) => {
     void handleRequest(request, response).catch((error: unknown) => {
+      if (error instanceof RequestCancelledError) return;
       logger.error("Unhandled self-hosted server request error", {
         error,
       });
@@ -407,25 +413,26 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     config.stateRoot,
     "update-preferences.json",
   );
-  const runScheduledAutomaticUpdateCheck = async (): Promise<void> => {
-    try {
-      await access(updatePreferencesPath);
-    } catch (error) {
-      if (
+  const scheduledAutomaticUpdateCheck = Effect.gen(function* () {
+    const hasPreferences = yield* attempt(() =>
+      access(updatePreferencesPath),
+    ).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
         error &&
         typeof error === "object" &&
         "code" in error &&
         error.code === "ENOENT"
-      ) {
-        return;
-      }
-      throw error;
-    }
-    const releaseRuntime = await getReleaseRuntime();
-    await runBoundaryEffect(releaseRuntime.runAutomaticUpdateCheck());
-  };
+          ? Effect.succeed(false)
+          : Effect.fail(error),
+      ),
+    );
+    if (!hasPreferences) return;
+    const releaseRuntime = yield* attempt(getReleaseRuntime);
+    yield* releaseRuntime.runAutomaticUpdateCheck();
+  });
   const triggerAutomaticUpdateCheck = () => {
-    void runScheduledAutomaticUpdateCheck().catch((error) => {
+    void runBoundaryEffect(scheduledAutomaticUpdateCheck).catch((error) => {
       logger.error("Automatic Memex update check failed", { error });
     });
   };

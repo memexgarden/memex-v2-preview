@@ -2,7 +2,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Effect } from "effect";
 import { createAdminRequestGuard } from "./admin-request-guard";
 import type { SelfHostedServerConfig } from "./config";
-import { RequestBodyError, readJsonBody, writeJson } from "./http";
+import {
+  RequestBodyError,
+  readJsonBody,
+  runUntilDisconnect,
+  writeJson,
+} from "./http";
 import {
   InstanceAuthRequestError,
   type InstanceAuthAdminService,
@@ -107,17 +112,12 @@ export function createSetupRuntime(params: {
       url: URL;
     }): Promise<boolean> {
       if (!input.url.pathname.startsWith(SETUP_PREFIX)) return false;
-      const disconnected = new AbortController();
-      const onResponseClose = () => {
-        if (!input.response.writableFinished) disconnected.abort();
-      };
-      input.response.once("close", onResponseClose);
       try {
         guard.assertOrigin(input.request);
         const work = route(input.request, input.url);
         // An accepted setup step finishes even if the browser leaves.
         const answer = await (input.request.method === "GET"
-          ? runBoundaryEffect(work, { signal: disconnected.signal })
+          ? runUntilDisconnect(input.response, work)
           : runBoundaryEffect(Effect.uninterruptible(work)));
         writeJson(
           input.response,
@@ -171,8 +171,6 @@ export function createSetupRuntime(params: {
           message: failure.message,
         });
         return true;
-      } finally {
-        input.response.off("close", onResponseClose);
       }
     },
   };

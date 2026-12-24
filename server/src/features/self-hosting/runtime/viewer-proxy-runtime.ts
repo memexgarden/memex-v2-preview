@@ -7,6 +7,7 @@ import {
   RequestCancelledError,
   runBoundaryEffect,
 } from "../../core/utils/boundary-effect";
+import { runUntilDisconnect } from "./http";
 import {
   VIEWER_PROXY_PATH,
   getAllowedParentOrigins,
@@ -226,23 +227,16 @@ export function createViewerProxyRuntime(config: ViewerProxyConfig) {
         return true;
       }
 
-      const disconnected = new AbortController();
-      const onResponseClose = () => {
-        if (!params.response.writableFinished) disconnected.abort();
-      };
-      params.response.once("close", onResponseClose);
-      // The client can leave while the server loads this runtime.
-      if (params.response.destroyed) onResponseClose();
       try {
         const method = params.request.method as "GET" | "HEAD";
-        const result = await runBoundaryEffect(
+        const result = await runUntilDisconnect(
+          params.response,
           fetchUpstream({
             request: params.request,
             method,
             config,
             initialUrl: sourceUrl,
           }),
-          { signal: disconnected.signal },
         );
         const kind = getResponseKind(result.response.headers);
         const transformBody = method === "GET" && kind !== "asset";
@@ -305,8 +299,6 @@ export function createViewerProxyRuntime(config: ViewerProxyConfig) {
               ? error.message
               : "Viewer proxy request failed",
         });
-      } finally {
-        params.response.off("close", onResponseClose);
       }
       return true;
     },
