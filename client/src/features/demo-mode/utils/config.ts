@@ -146,6 +146,5 @@ export function getDemoModeFromSearch(
 
 export {
   isAnonymousLandingDemoSearch,
-  isLandingDemoPricingHandoffSearch,
   isLandingDemoSignupConversionSearch,
 } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";

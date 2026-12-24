@@ -4,6 +4,7 @@ import {
 } from "@app/common/features/self-hosting/utils/pairing";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { SelfHostedServerConfig } from "./config";
 import { RequestBodyError, bearerToken, readJsonBody, writeJson } from "./http";
 import { createInstanceAuthService } from "./instance-auth-service";
@@ -103,7 +104,7 @@ export function createExtensionPairingRuntime(config: SelfHostedServerConfig) {
               401,
             );
           }
-          if (!(await auth.readUser(authorizationToken))) {
+          if (!(await runBoundaryEffect(auth.readUser(authorizationToken)))) {
             throw new RequestBodyError("The session is invalid", 401);
           }
 

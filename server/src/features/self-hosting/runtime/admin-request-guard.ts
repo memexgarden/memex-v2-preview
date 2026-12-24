@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import { Effect } from "effect";
 import type { SelfHostedServerConfig } from "./config";
 import { RequestBodyError, bearerToken } from "./http";
 import { createInstanceAuthService } from "./instance-auth-service";
@@ -25,31 +26,41 @@ export function createAdminRequestGuard(config: SelfHostedServerConfig) {
       }
     },
 
-    async authenticate(request: IncomingMessage) {
-      const token = bearerToken(request);
-      if (!token) {
-        throw new RequestBodyError("Admin authentication is required", 401);
-      }
-      const user = await auth.readUser(token);
-      const email = user?.email?.toLowerCase();
-      if (
-        !user ||
-        user.is_anonymous === true ||
-        !user.email_confirmed_at ||
-        !email
-      ) {
-        throw new RequestBodyError("Admin session is invalid", 401);
-      }
-      if (
-        config.adminEmails.length === 0 ||
-        !config.adminEmails.includes(email)
-      ) {
-        throw new RequestBodyError(
-          "This account is not an instance administrator",
-          403,
-        );
-      }
-      return { id: user.id, email };
+    authenticate(
+      request: IncomingMessage,
+    ): Effect.Effect<{ id: string; email: string }, RequestBodyError> {
+      return Effect.gen(function* () {
+        const token = bearerToken(request);
+        if (!token) {
+          return yield* Effect.fail(
+            new RequestBodyError("Admin authentication is required", 401),
+          );
+        }
+        const user = yield* auth.readUser(token);
+        const email = user?.email?.toLowerCase();
+        if (
+          !user ||
+          user.is_anonymous === true ||
+          !user.email_confirmed_at ||
+          !email
+        ) {
+          return yield* Effect.fail(
+            new RequestBodyError("Admin session is invalid", 401),
+          );
+        }
+        if (
+          config.adminEmails.length === 0 ||
+          !config.adminEmails.includes(email)
+        ) {
+          return yield* Effect.fail(
+            new RequestBodyError(
+              "This account is not an instance administrator",
+              403,
+            ),
+          );
+        }
+        return { id: user.id, email };
+      });
     },
   };
 }
