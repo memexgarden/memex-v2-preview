@@ -155,39 +155,41 @@ it("does not run or replay a finished write when the client reconnects", async (
     await response.json();
     return requests.slice(start);
   };
+  const readSteps = (paths: string[]) =>
+    paths.filter((path) => !path.endsWith(SIGN_IN)).sort();
   // A complete request takes longer than the rest of the released write.
   await complete();
+  const listSteps = readSteps(await complete());
 
   const start = requests.length;
   const stream = new AbortController();
   onTestFinished(() => stream.abort());
-  const reconnected = await fetch(`${serverOrigin}${list.path}`, {
+  let replayed = "";
+  let status: number | undefined;
+  // The stream has no event, so its headers can stay open too.
+  const reconnected = fetch(`${serverOrigin}${list.path}`, {
     headers: { ...list.headers, "last-event-id": "1" },
     signal: stream.signal,
-  });
-  expect(reconnected.status).toBe(200);
-  expect(reconnected.headers.get("content-type")).toContain(
-    "text/event-stream",
+  })
+    .then(async (response) => {
+      ({ status } = response);
+      for await (const chunk of response.body!) {
+        replayed += new TextDecoder().decode(chunk);
+      }
+    })
+    .catch((error: Error) => {
+      if (error.name !== "AbortError") throw error;
+    });
+  await backend.waitFor(
+    async () => requests.slice(start).some((path) => path.endsWith(SIGN_IN)),
+    { description: "sign-in of the reconnected client" },
   );
-  let replayed = "";
-  const reading = reconnected
-    .body!.pipeThrough(new TextDecoderStream())
-    .pipeTo(
-      new WritableStream({
-        write(chunk) {
-          replayed += chunk;
-        },
-      }),
-    )
-    .catch(() => undefined);
-  const signInOnly = requests.slice(start);
   await complete();
   stream.abort();
-  await reading;
+  await reconnected;
 
+  expect([undefined, 200]).toContain(status);
   expect(replayed).toBe("");
-  // The reconnect only signs the client in.
-  expect(signInOnly.length).toBeGreaterThan(0);
-  expect(signInOnly.every((path) => path.endsWith(SIGN_IN))).toBe(true);
+  expect(readSteps(requests.slice(start))).toEqual(listSteps);
   expect(await countViews()).toBe(1);
 });
