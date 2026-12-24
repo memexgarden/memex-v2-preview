@@ -13,7 +13,10 @@ export const AISubscriptionSetupOverlay: FC<{
   const openOpenRouterSetup = () =>
     globalLogic.showFullScreenOverlay(
       "ai-provider-connection-required",
-      { provider: "openrouter" },
+      {
+        provider: "openrouter",
+        subtitle: "Add an API key to use OpenRouter models in Memex's chat.",
+      },
       "document-body",
       false,
       true,
