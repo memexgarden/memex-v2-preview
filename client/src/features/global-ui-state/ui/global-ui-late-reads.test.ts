@@ -145,20 +145,22 @@ it("keeps a theme that the person chooses during a read of the stored one", asyn
   // The browser storage answers with the earlier theme, but late.
   const { local } = app.webExtAPIs.storage;
   const read = local.get.bind(local);
+  const reached = Promise.withResolvers<unknown>();
   const answer = Promise.withResolvers<void>();
-  const reads = vi
-    .spyOn(local, "get")
-    .mockImplementation(async (keys: never) => {
-      const stored = await read(keys);
+  vi.spyOn(local, "get").mockImplementation(async (key: never) => {
+    const stored = await read(key);
+    if (key === "ui-theme") {
+      reached.resolve(stored);
       await answer.promise;
-      return stored;
-    });
+    }
+    return stored;
+  });
   const load = globalLogic.refreshGlobalState({ force: true });
-  await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+  await expect(reached.promise).resolves.toEqual({ "ui-theme": "dark" });
 
-  const choice = globalLogic.setColorThemePreference("light");
+  await globalLogic.setColorThemePreference("light");
   answer.resolve();
-  await Promise.all([load, choice]);
+  await load;
 
   expect(globalLogic.state.colorTheme).toBe("light");
   expect(globalLogic.state.colorThemePreference).toBe("light");
