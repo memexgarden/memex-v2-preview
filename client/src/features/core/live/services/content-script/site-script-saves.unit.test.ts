@@ -84,7 +84,7 @@ async function setup({
   }
   const answer = Promise.withResolvers<void>();
   const requests: SaveContentFunctionInput[] = [];
-  const accepted: SaveContentFunctionInput[] = [];
+  const accepted: { url?: string; tagIds: string[] }[] = [];
   const requested = Promise.withResolvers<void>();
   cloud.setMockResponse(
     "save-content-entity",
@@ -93,7 +93,8 @@ async function setup({
       requested.resolve();
       await answer.promise;
       if (!("data" in input)) throw new Error("Expected one post");
-      accepted.push(input);
+      const tagIds = input.tag_ids ?? [];
+      accepted.push({ url: input.data.url, tagIds });
       if (input.responseMode === "receipt")
         return { ok: true, processingRequestId: crypto.randomUUID() };
       const entity = {
@@ -102,7 +103,7 @@ async function setup({
         type: "web",
         created_at: 1,
         updated_at: 1,
-        tag_ids: input.tag_ids ?? [],
+        tag_ids: tagIds,
       };
       return { entity, entities: [entity], isNew: !inLibrary };
     },
@@ -149,9 +150,9 @@ async function setup({
         "select id, special_type from public.user_tags where user_id = $1",
         [userId],
       );
-      return accepted.map((input) => ({
-        url: "data" in input ? input.data.url : undefined,
-        tags: (input.tag_ids ?? []).map(
+      return accepted.map(({ url, tagIds }) => ({
+        url,
+        tags: tagIds.map(
           (id) => rows.find((tag) => tag.id === id)?.special_type,
         ),
       }));
