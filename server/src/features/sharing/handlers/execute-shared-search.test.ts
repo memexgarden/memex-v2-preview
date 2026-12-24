@@ -1,4 +1,5 @@
 import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
+import type { ExecuteSharedSearchInput } from "@app/common/features/sharing/types";
 import { expect, it, onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -99,7 +100,7 @@ async function createSharedLibrary() {
         };
       },
     });
-    const search = (input: { sharedResourceId: string } | { token: string }) =>
+    const search = (input: ExecuteSharedSearchInput) =>
       caller.call(executeSharedSearch, input, executeSharedSearchOptions);
     return { ...caller, search, searchedUsers };
   };
@@ -181,4 +182,16 @@ it("reports a grant that fails after the guest left", async () => {
   expect(outcome).toMatchObject({
     message: expect.stringContaining("shared_resource_grants"),
   });
+});
+
+it("refuses to show notes that the owner did not share", async () => {
+  const library = await createGrantedLibrary();
+  const reader = library.open();
+  await expect(
+    reader.search({
+      sharedResourceId: library.sharedResourceId,
+      refinement: { includeNotes: true },
+    }),
+  ).rejects.toThrow("Refinement cannot enable notes for this shared scope");
+  expect(reader.searchedUsers).toEqual([]);
 });
