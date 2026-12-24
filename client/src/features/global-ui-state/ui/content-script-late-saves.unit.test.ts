@@ -68,7 +68,7 @@ it.each([{ stopped: false }, { stopped: true }])(
       ...app.firstUser.entitlements!,
       usageBalancePaygMicros: 99_000_000,
     };
-    logic.setUserEntitlementsState(spent);
+    logic.setUsageEntitlement(spent);
     const save = logic.saveCurrentPageAndWait();
     await app.requested;
     if (stopped) await logic.cleanup();
