@@ -97,13 +97,20 @@ function deleteThread({
   input,
 }: WriteParams): Effect.Effect<{ deleted: boolean }, unknown> {
   return Effect.gen(function* () {
-    const actions = yield* attempt(async () =>
-      deps.agentRuntimeActionsWorkflow.createLogic(deps),
-    );
     const threadId = yield* attemptSync(() =>
       getRequiredString(input.threadId, "threadId"),
     );
-    return yield* actions.deleteThread(threadId);
+    const result = yield* invoke({
+      deps,
+      name: "delete-content-entity",
+      input: { kind: "chatThread", threadId },
+    });
+    const { deletedChatThreadContentIds } = asRecord(result);
+    return {
+      deleted:
+        Array.isArray(deletedChatThreadContentIds) &&
+        deletedChatThreadContentIds.length > 0,
+    };
   });
 }
 
