@@ -65,7 +65,6 @@
           "client/src/features/kindle-import/ui/start-login-flow.ts",
           "client/src/features/landing-page/utils/card-preview.ts",
           "client/src/features/linkedin/ui/post-tag-picker-bridge-logic.ts",
-          "client/src/features/mobile-sidebar-page/utils/page-bridge/scoped-modules.ts",
           "client/src/features/mobile-sidebar-page/utils/page-bridge/scoped-settings-module.ts",
           "client/src/features/notes-list/ui/notes-list-logic.ts",
           "client/src/features/onboarding/logic/onboarding-background-logic.ts",
