@@ -23,10 +23,9 @@ async function setup() {
   } as unknown as ConstructorParameters<typeof TagPickerLogic>[0]);
   onTestFinished(() => picker.cleanup());
   await picker.initialize();
-  picker.setState({
-    expandedFolders: { [app.ids.from]: true, [app.ids.to]: true },
-  });
   const { from, to, tag } = app.ids;
+  picker.toggleFolderExpansion(from);
+  picker.toggleFolderExpansion(to);
   return {
     ...app,
     tags,
