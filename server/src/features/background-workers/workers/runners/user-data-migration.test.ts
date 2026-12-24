@@ -66,7 +66,7 @@ function setUp() {
     consoleLike: { log() {}, error() {} },
     recovery: new MemexV1MigrationRecoveryLogic({
       runs: new MemexV1MigrationProgressStorage({
-        db: createAdminDatabaseClient(),
+        db: createAdminDatabaseClient({ logger }),
       }),
       storage: {},
       services: { logger },
