@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -33,8 +34,9 @@ export class SaveContentSharingLogic extends Logic<
         throw new Error("Shared note saves require related content");
       }
 
-      const sharedResource =
-        await this.deps.storage.sharing.getSharedResourceById(sharedResourceId);
+      const sharedResource = await runBoundaryEffect(
+        this.deps.storage.sharing.getSharedResourceById(sharedResourceId),
+      );
       const matchesSharedLibraryEntry =
         sharedResource?.resource_type === "library_entry" &&
         typeof sharedResource.resource_id === "string" &&

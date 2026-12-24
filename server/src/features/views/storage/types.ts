@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ViewScopeV1,
   ViewAiFilterDefinition,
@@ -36,23 +37,21 @@ export interface ViewsStorageInterface {
     ownerUserId: string;
     expectedRevision?: number;
   }): Promise<void>;
-  getViewById(viewId: string, signal?: AbortSignal): Promise<ViewRow | null>;
-  listOwnedViews(userId: string, signal?: AbortSignal): Promise<ViewRow[]>;
+  getViewById(viewId: string): Effect.Effect<ViewRow | null, unknown>;
+  listOwnedViews(userId: string): Effect.Effect<ViewRow[], unknown>;
   listOwnedAiFilterRuleIds(params: {
     userId: string;
     viewId: string;
   }): Promise<string[]>;
   listAiFilterRuleIds(userId: string): Promise<Set<string>>;
   listAiFilterTagIds(userId: string): Promise<Set<string>>;
-  listGrantedViewResources(
-    userId: string,
-    signal?: AbortSignal,
-  ): Promise<
+  listGrantedViewResources(userId: string): Effect.Effect<
     Array<{
       view: ViewRow;
       sharedResource: SharedResourceRow;
       grant: SharedResourceGrantRow;
-    }>
+    }>,
+    unknown
   >;
   getSharedResourceForView(params: {
     viewId: string;
@@ -60,20 +59,15 @@ export interface ViewsStorageInterface {
   }): Promise<SharedResourceRow | null>;
   listSharedResourcesForViews(
     viewIds: string[],
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow[]>;
+  ): Effect.Effect<SharedResourceRow[], unknown>;
   getPublicSharedResourceByViewId(
     viewId: string,
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow | null>;
-  getActiveGrantForView(
-    params: {
-      viewId: string;
-      userId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<SharedResourceGrantRow | null>;
-  listTagEntities(tagIds: string[], signal?: AbortSignal): Promise<TagEntity[]>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
+  getActiveGrantForView(params: {
+    viewId: string;
+    userId: string;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
+  listTagEntities(tagIds: string[]): Effect.Effect<TagEntity[], unknown>;
   addTagRelationships(params: {
     userId: string;
     contentEntityId: string;

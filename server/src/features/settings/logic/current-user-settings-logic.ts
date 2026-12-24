@@ -55,8 +55,10 @@ export class CurrentUserSettingsLogic extends Logic<
         openRouterCredential,
       ] = yield* Effect.all(
         [
-          readEffect(() =>
-            this.deps.storage.user.getUserSettingsForSettingsRoute(userId),
+          readEffect((signal) =>
+            this.deps.storage.user.getUserSettingsForSettingsRoute(userId, {
+              signal,
+            }),
           ),
           readEffect(
             async () =>
@@ -81,12 +83,10 @@ export class CurrentUserSettingsLogic extends Logic<
         openRouterCredential,
       );
       // The same catalog join as the memex_get_current_user_settings read.
-      const selectedModelDetails = yield* readEffect((signal) =>
-        this.deps.storage.settings.getOpenRouterShortlistDetails(
+      const selectedModelDetails =
+        yield* this.deps.storage.settings.getOpenRouterShortlistDetails(
           settings.aiChat.config,
-          signal,
-        ),
-      );
+        );
       const aiProviderConnections: AiProviderConnectionSummary[] = connections
         .filter((connection) => connection.status !== "revoked")
         .map((connection) => ({

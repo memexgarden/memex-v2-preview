@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type {
@@ -6,7 +7,8 @@ import type {
   ViewScopeV1,
 } from "@app/common/features/views/types";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import { withReadSignal } from "~/features/core/storage/backend-read-query";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
   ViewRelevanceClassification,
   ViewRow,
@@ -112,7 +114,7 @@ export class ViewsStorage {
     );
 
     if (error) throw error;
-    const view = await this.getViewById(viewId);
+    const view = await runBoundaryEffect(this.getViewById(viewId));
     if (!view) throw new Error("Created view was not found");
     return view;
   }
@@ -143,7 +145,7 @@ export class ViewsStorage {
     });
 
     if (error) throw error;
-    const view = await this.getViewById(params.viewId);
+    const view = await runBoundaryEffect(this.getViewById(params.viewId));
     if (!view) throw new Error("Updated view was not found");
     return view;
   }
@@ -164,34 +166,26 @@ export class ViewsStorage {
     if (error) throw error;
   }
 
-  async getViewById(
-    viewId: string,
-    signal?: AbortSignal,
-  ): Promise<ViewRow | null> {
-    const { data, error } = await withReadSignal(
-      this.deps.db.from("views").select("*").eq("id", viewId),
-      signal,
-    ).maybeSingle();
-
-    if (error) throw error;
-    return data;
+  getViewById(viewId: string): Effect.Effect<ViewRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("views")
+        .select("*")
+        .eq("id", viewId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
-  async listOwnedViews(
-    userId: string,
-    signal?: AbortSignal,
-  ): Promise<ViewRow[]> {
-    const { data, error } = await withReadSignal(
+  listOwnedViews(userId: string): Effect.Effect<ViewRow[], unknown> {
+    return readPostgrestEffect((signal) =>
       this.deps.db
         .from("views")
         .select("*")
         .eq("user_id", userId)
-        .order("created_at", { ascending: false }),
-      signal,
-    );
-
-    if (error) throw error;
-    return data ?? [];
+        .order("created_at", { ascending: false })
+        .abortSignal(signal),
+    ).pipe(Effect.map((rows) => rows ?? []));
   }
 
   async listOwnedAiFilterRuleIds(params: {
@@ -228,56 +222,54 @@ export class ViewsStorage {
     return new Set((data ?? []).map((row) => row.tag_id));
   }
 
-  async listGrantedViewResources(
-    userId: string,
-    signal?: AbortSignal,
-  ): Promise<
+  listGrantedViewResources(userId: string): Effect.Effect<
     Array<{
       view: ViewRow;
       sharedResource: SharedResourceRow;
       grant: SharedResourceGrantRow;
-    }>
+    }>,
+    unknown
   > {
-    const { data, error } = await withReadSignal(
-      this.deps.db
-        .from("shared_resource_grants")
-        .select("*, shared_resources!inner(*, views!inner(*))")
-        .eq("grantee_user_id", userId)
-        .is("revoked_at", null)
-        .eq("shared_resources.resource_type", "view")
-        .order("created_at", { ascending: false }),
-      signal,
-    );
-
-    if (error) throw error;
-
-    return (data ?? [])
-      .map((row) => {
-        const sharedResource = Array.isArray(row.shared_resources)
-          ? row.shared_resources[0]
-          : row.shared_resources;
-        if (!sharedResource) return null;
-        const view = Array.isArray(sharedResource.views)
-          ? sharedResource.views[0]
-          : sharedResource.views;
-        if (!view) return null;
-        const { shared_resources: _sharedResources, ...grant } = row;
-        const { views: _views, ...resource } = sharedResource;
-        return {
-          view: view as ViewRow,
-          sharedResource: resource as SharedResourceRow,
-          grant: grant as SharedResourceGrantRow,
-        };
-      })
-      .filter(
-        (
-          item,
-        ): item is {
-          view: ViewRow;
-          sharedResource: SharedResourceRow;
-          grant: SharedResourceGrantRow;
-        } => item != null,
+    return Effect.gen({ self: this }, function* () {
+      const data = yield* readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("shared_resource_grants")
+          .select("*, shared_resources!inner(*, views!inner(*))")
+          .eq("grantee_user_id", userId)
+          .is("revoked_at", null)
+          .eq("shared_resources.resource_type", "view")
+          .order("created_at", { ascending: false })
+          .abortSignal(signal),
       );
+
+      return (data ?? [])
+        .map((row) => {
+          const sharedResource = Array.isArray(row.shared_resources)
+            ? row.shared_resources[0]
+            : row.shared_resources;
+          if (!sharedResource) return null;
+          const view = Array.isArray(sharedResource.views)
+            ? sharedResource.views[0]
+            : sharedResource.views;
+          if (!view) return null;
+          const { shared_resources: _sharedResources, ...grant } = row;
+          const { views: _views, ...resource } = sharedResource;
+          return {
+            view: view as ViewRow,
+            sharedResource: resource as SharedResourceRow,
+            grant: grant as SharedResourceGrantRow,
+          };
+        })
+        .filter(
+          (
+            item,
+          ): item is {
+            view: ViewRow;
+            sharedResource: SharedResourceRow;
+            grant: SharedResourceGrantRow;
+          } => item != null,
+        );
+    });
   }
 
   async getSharedResourceForView(params: {
@@ -301,41 +293,40 @@ export class ViewsStorage {
     return data;
   }
 
-  async listSharedResourcesForViews(
+  listSharedResourcesForViews(
     viewIds: string[],
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow[]> {
-    const normalizedViewIds = [
-      ...new Set(
-        viewIds
-          .map((viewId) => viewId.trim())
-          .filter((viewId) => viewId.length > 0),
-      ),
-    ];
+  ): Effect.Effect<SharedResourceRow[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const normalizedViewIds = [
+        ...new Set(
+          viewIds
+            .map((viewId) => viewId.trim())
+            .filter((viewId) => viewId.length > 0),
+        ),
+      ];
 
-    if (normalizedViewIds.length === 0) {
-      return [];
-    }
+      if (normalizedViewIds.length === 0) {
+        return [];
+      }
 
-    const { data, error } = await withReadSignal(
-      this.deps.db
-        .from("shared_resources")
-        .select("*")
-        .eq("resource_type", "view")
-        .in("view_id", normalizedViewIds)
-        .order("created_at", { ascending: true }),
-      signal,
-    );
+      const data = yield* readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("shared_resources")
+          .select("*")
+          .eq("resource_type", "view")
+          .in("view_id", normalizedViewIds)
+          .order("created_at", { ascending: true })
+          .abortSignal(signal),
+      );
 
-    if (error) throw error;
-    return data ?? [];
+      return data ?? [];
+    });
   }
 
-  async getPublicSharedResourceByViewId(
+  getPublicSharedResourceByViewId(
     viewId: string,
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow | null> {
-    const { data, error } = await withReadSignal(
+  ): Effect.Effect<SharedResourceRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
       this.deps.db
         .from("shared_resources")
         .select("*")
@@ -343,22 +334,16 @@ export class ViewsStorage {
         .eq("access_mode", "public")
         .eq("view_id", viewId)
         .order("created_at", { ascending: true })
-        .limit(1),
-      signal,
-    );
-
-    if (error) throw error;
-    return data?.[0] ?? null;
+        .limit(1)
+        .abortSignal(signal),
+    ).pipe(Effect.map((rows) => rows?.[0] ?? null));
   }
 
-  async getActiveGrantForView(
-    params: {
-      viewId: string;
-      userId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<SharedResourceGrantRow | null> {
-    const { data, error } = await withReadSignal(
+  getActiveGrantForView(params: {
+    viewId: string;
+    userId: string;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
       this.deps.db
         .from("shared_resource_grants")
         .select("*, shared_resources!inner()")
@@ -367,39 +352,33 @@ export class ViewsStorage {
         .eq("grantee_user_id", params.userId)
         .is("revoked_at", null)
         .order("created_at", { ascending: false })
-        .limit(1),
-      signal,
-    );
-
-    if (error) throw error;
-    return data?.[0] ?? null;
+        .limit(1)
+        .abortSignal(signal),
+    ).pipe(Effect.map((rows) => rows?.[0] ?? null));
   }
 
-  async listTagEntities(
-    tagIds: string[],
-    signal?: AbortSignal,
-  ): Promise<TagEntity[]> {
-    if (tagIds.length === 0) return [];
+  listTagEntities(tagIds: string[]): Effect.Effect<TagEntity[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (tagIds.length === 0) return [];
 
-    const { data, error } = await withReadSignal(
-      this.deps.db
-        .from("user_tags")
-        .select("*")
-        .in("id", [...new Set(tagIds)]),
-      signal,
-    );
+      const data = yield* readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("user_tags")
+          .select("*")
+          .in("id", [...new Set(tagIds)])
+          .abortSignal(signal),
+      );
 
-    if (error) throw error;
-
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      name: row.name,
-      user_id: row.user_id ?? undefined,
-      created_at: new Date(row.created_at).getTime(),
-      updated_at: new Date(row.updated_at).getTime(),
-      special_type: getSpecialTagTypeFromTag(row) ?? undefined,
-      hidden: row.hidden,
-    }));
+      return (data ?? []).map((row) => ({
+        id: row.id,
+        name: row.name,
+        user_id: row.user_id ?? undefined,
+        created_at: new Date(row.created_at).getTime(),
+        updated_at: new Date(row.updated_at).getTime(),
+        special_type: getSpecialTagTypeFromTag(row) ?? undefined,
+        hidden: row.hidden,
+      }));
+    });
   }
 
   async addTagRelationships(params: {

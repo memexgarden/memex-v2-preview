@@ -34,6 +34,7 @@ import {
 } from "@app/common/features/core/utils/secret-token";
 import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readEffect } from "~/features/core/utils/read-effect";
 import type { ViewSearchContext } from "../types";
 import { type ViewRow, viewRowToEntity } from "../storage/views-storage";
@@ -60,8 +61,7 @@ type ViewsLogicDeps = {
   resolveViewAccessById: (
     userId: string | null,
     viewId?: string,
-    signal?: AbortSignal,
-  ) => Promise<ViewAccess>;
+  ) => Effect.Effect<ViewAccess, unknown>;
   searchWorkflow: Pick<
     FunctionHandlerDeps["searchWorkflow"],
     "resolveViewExpressionContentEntityIds"
@@ -81,92 +81,98 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     return requireViewsStorage(this.deps.storage.views);
   }
 
-  private async resolvePublicTokenViewAccess(input: {
+  private resolvePublicTokenViewAccess(input: {
     token: string;
     createGrant?: boolean;
     requestedRole?: JoinViewInput["role"];
     userId: string | null;
-    /** Only for a read that creates no grant. */
-    signal?: AbortSignal;
-  }): Promise<ViewAccess> {
-    const tokenHash = await hashSecretToken(
-      this.deps.services.crypto,
-      input.token,
-    );
-    const sharedResource =
-      await this.deps.storage.sharing.getSharedResourceByPublicTokenHash(
-        tokenHash,
-        input.signal,
+  }): Effect.Effect<ViewAccess, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const tokenHash = yield* readEffect(() =>
+        hashSecretToken(this.deps.services.crypto, input.token),
       );
-    if (
-      !sharedResource ||
-      sharedResource.resource_type !== "view" ||
-      sharedResource.view_id == null ||
-      sharedResource.public_token_hash !== tokenHash
-    ) {
-      throw new Error("Invalid view token");
-    }
-    if (!isPublicLinkAccessMode(sharedResource.access_mode)) {
-      throw new Error("A valid public view token is required");
-    }
+      const sharedResource =
+        yield* this.deps.storage.sharing.getSharedResourceByPublicTokenHash(
+          tokenHash,
+        );
+      if (
+        !sharedResource ||
+        sharedResource.resource_type !== "view" ||
+        sharedResource.view_id == null ||
+        sharedResource.public_token_hash !== tokenHash
+      ) {
+        return yield* Effect.fail(new Error("Invalid view token"));
+      }
+      if (!isPublicLinkAccessMode(sharedResource.access_mode)) {
+        return yield* Effect.fail(
+          new Error("A valid public view token is required"),
+        );
+      }
 
-    const view = await this.viewsStorage().getViewById(
-      sharedResource.view_id,
-      input.signal,
-    );
-    if (!view) {
-      throw new Error("View not found");
-    }
+      const view = yield* this.getViewById(sharedResource.view_id);
+      if (!view) {
+        return yield* Effect.fail(new Error("View not found"));
+      }
 
-    const maxAccessRole =
-      sharedResource.access_mode === "public_link_contribute"
-        ? this.deps.sharingRuntimeWorkflow
-            .publicSharedResourceContributeGrantRole
-        : "viewer";
-    const requestedRole = input.requestedRole ?? maxAccessRole;
-    if (requestedRole === "writer" && maxAccessRole !== "writer") {
-      throw new Error("Collaborator access is not enabled for this view");
-    }
+      const maxAccessRole =
+        sharedResource.access_mode === "public_link_contribute"
+          ? this.deps.sharingRuntimeWorkflow
+              .publicSharedResourceContributeGrantRole
+          : "viewer";
+      const requestedRole = input.requestedRole ?? maxAccessRole;
+      if (requestedRole === "writer" && maxAccessRole !== "writer") {
+        return yield* Effect.fail(
+          new Error("Collaborator access is not enabled for this view"),
+        );
+      }
 
-    if (input.createGrant) {
-      const userId = requireUserId(input.userId);
-      await this.deps.storage.sharing.createSharedResourceGrantIfAbsent({
+      if (input.createGrant) {
+        // A submitted grant finishes after a disconnect.
+        yield* Effect.uninterruptible(
+          Effect.tryPromise({
+            try: async () =>
+              this.deps.storage.sharing.createSharedResourceGrantIfAbsent({
+                sharedResourceId: sharedResource.id,
+                granteeUserId: requireUserId(input.userId),
+                role: requestedRole,
+              }),
+            catch: (error) => error,
+          }),
+        );
+      }
+
+      return {
+        view: viewRowToEntity(view),
+        executableScope: view.scope as ViewScopeV1,
+        accessRole: requestedRole,
         sharedResourceId: sharedResource.id,
-        granteeUserId: userId,
-        role: requestedRole,
-      });
-    }
-
-    return {
-      view: viewRowToEntity(view),
-      executableScope: view.scope as ViewScopeV1,
-      accessRole: requestedRole,
-      sharedResourceId: sharedResource.id,
-      accessMode: sharedResource.access_mode,
-    };
+        accessMode: sharedResource.access_mode,
+      } satisfies ViewAccess;
+    });
   }
 
-  private async resolveViewAccess(input: {
+  private getViewById(viewId: string) {
+    return Effect.try({
+      try: () => this.viewsStorage(),
+      catch: (error) => error,
+    }).pipe(Effect.flatMap((views) => views.getViewById(viewId)));
+  }
+
+  private resolveViewAccess(input: {
     viewId?: string;
     token?: string;
     createPublicGrant?: boolean;
     userId: string | null;
-    signal?: AbortSignal;
-  }): Promise<ViewAccess> {
+  }): Effect.Effect<ViewAccess, unknown> {
     if (input.token) {
       return this.resolvePublicTokenViewAccess({
         token: input.token,
         createGrant: input.createPublicGrant ?? false,
         userId: input.userId,
-        signal: input.signal,
       });
     }
 
-    return this.deps.resolveViewAccessById(
-      input.userId,
-      input.viewId,
-      input.signal,
-    );
+    return this.deps.resolveViewAccessById(input.userId, input.viewId);
   }
 
   private assertCanAdd(accessRole: ViewAccessRole): void {
@@ -225,7 +231,7 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     actorId: string | null,
   ): Promise<UpdateViewOutput> {
     const userId = requireUserId(actorId);
-    const current = await this.viewsStorage().getViewById(input.viewId);
+    const current = await runBoundaryEffect(this.getViewById(input.viewId));
     if (!current || current.user_id !== userId) {
       throw new Error("View not found");
     }
@@ -303,57 +309,59 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     );
   }
 
-  private async describeViewForReader(
+  private describeViewForReader(
     access: ViewAccess,
-    signal?: AbortSignal,
-  ) {
-    const tagIds = collectViewExpressionTagIds(access.view.scope.expression);
-    const [tagEntities, creator] = await Promise.all([
-      this.viewsStorage().listTagEntities(tagIds, signal),
-      this.getViewCreatorDisplayFields(access.view.userId),
-    ]);
+  ): Effect.Effect<GetViewOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const views = yield* Effect.try({
+        try: () => this.viewsStorage(),
+        catch: (error) => error,
+      });
+      const tagIds = collectViewExpressionTagIds(access.view.scope.expression);
+      const [tagEntities, creator] = yield* Effect.all(
+        [
+          views.listTagEntities(tagIds),
+          readEffect(() =>
+            this.getViewCreatorDisplayFields(access.view.userId),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
 
-    return {
-      view: access.view,
-      accessRole: access.accessRole,
-      tagEntities,
-      creator,
-      sharedResourceId: access.sharedResourceId,
-      accessMode: access.accessMode,
-      canJoinAsCollaborator: access.accessMode === "public_link_contribute",
-    };
+      return {
+        view: access.view,
+        accessRole: access.accessRole,
+        tagEntities,
+        creator,
+        sharedResourceId: access.sharedResourceId,
+        accessMode: access.accessMode,
+        canJoinAsCollaborator: access.accessMode === "public_link_contribute",
+      };
+    });
   }
 
   getView(
     input: GetViewInput,
     actorId: string | null,
   ): Effect.Effect<GetViewOutput, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const access = yield* readEffect((signal) =>
-        this.resolveViewAccess({
-          ...input,
-          createPublicGrant: false,
-          userId: actorId,
-          signal,
-        }),
-      );
-      return yield* readEffect((signal) =>
-        this.describeViewForReader(access, signal),
-      );
-    });
+    return this.resolveViewAccess({
+      ...input,
+      createPublicGrant: false,
+      userId: actorId,
+    }).pipe(Effect.flatMap((access) => this.describeViewForReader(access)));
   }
 
   async joinView(
     input: JoinViewInput,
     actorId: string | null,
   ): Promise<JoinViewOutput> {
-    const access = await this.resolvePublicTokenViewAccess({
+    const joined = this.resolvePublicTokenViewAccess({
       token: input.token,
       createGrant: true,
       requestedRole: input.role,
       userId: actorId,
-    });
-    return this.describeViewForReader(access);
+    }).pipe(Effect.flatMap((access) => this.describeViewForReader(access)));
+    return runBoundaryEffect(joined);
   }
 
   listViews(actorId: string | null): Effect.Effect<ListViewsOutput, unknown> {
@@ -378,7 +386,7 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     }) => Promise<void>,
   ): Promise<ShareViewOutput> {
     const userId = requireUserId(actorId);
-    const view = await this.viewsStorage().getViewById(input.viewId);
+    const view = await runBoundaryEffect(this.getViewById(input.viewId));
     if (!view || view.user_id !== userId) {
       throw new Error("Only the view owner can share a view");
     }
@@ -469,10 +477,12 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     input: ExecuteViewSearchInput,
     context: ViewSearchContext,
   ): Promise<ExecuteViewSearchOutput> {
-    const access = await this.resolveViewAccess({
-      ...input,
-      userId: context.userId,
-    });
+    const access = await runBoundaryEffect(
+      this.resolveViewAccess({
+        ...input,
+        userId: context.userId,
+      }),
+    );
     return searchWithinView({
       input,
       access,
@@ -488,11 +498,13 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     actorId: string | null,
   ): Promise<AddContentToViewOutput> {
     const userId = requireUserId(actorId);
-    const access = await this.resolveViewAccess({
-      ...input,
-      createPublicGrant: true,
-      userId: actorId,
-    });
+    const access = await runBoundaryEffect(
+      this.resolveViewAccess({
+        ...input,
+        createPublicGrant: true,
+        userId: actorId,
+      }),
+    );
     this.assertCanAdd(access.accessRole);
 
     const tagIds = resolveAddTagIds({
@@ -514,10 +526,12 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     actorId: string | null,
   ): Promise<RemoveContentFromViewOutput> {
     const userId = requireUserId(actorId);
-    const access = await this.resolveViewAccess({
-      viewId: input.viewId,
-      userId: actorId,
-    });
+    const access = await runBoundaryEffect(
+      this.resolveViewAccess({
+        viewId: input.viewId,
+        userId: actorId,
+      }),
+    );
     this.assertCanAdd(access.accessRole);
 
     const tagIds = resolveAddTagIds({

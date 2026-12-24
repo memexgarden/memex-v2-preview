@@ -36,10 +36,8 @@ export function listViews({
   return Effect.gen(function* () {
     const [ownedViews, grantedViews] = yield* Effect.all(
       [
-        readEffect((signal) => viewsStorage.listOwnedViews(userId, signal)),
-        readEffect((signal) =>
-          viewsStorage.listGrantedViewResources(userId, signal),
-        ),
+        viewsStorage.listOwnedViews(userId),
+        viewsStorage.listGrantedViewResources(userId),
       ],
       { concurrency: "unbounded" },
     );
@@ -73,11 +71,8 @@ export function listViews({
     const tagIds = views.flatMap((view) =>
       collectViewExpressionTagIds(view.scope.expression),
     );
-    const sharedResources = yield* readEffect((signal) =>
-      viewsStorage.listSharedResourcesForViews(
-        views.map((view) => view.id),
-        signal,
-      ),
+    const sharedResources = yield* viewsStorage.listSharedResourcesForViews(
+      views.map((view) => view.id),
     );
     const sharedResourcesByViewId = new Map<string, typeof sharedResources>();
     for (const resource of sharedResources) {
@@ -89,11 +84,8 @@ export function listViews({
         sharedResourcesByViewId.set(resource.view_id, [resource]);
       }
     }
-    const grants = yield* readEffect((signal) =>
-      sharing.listActiveGrantsForResources(
-        sharedResources.map((resource) => resource.id),
-        signal,
-      ),
+    const grants = yield* sharing.listActiveGrantsForResources(
+      sharedResources.map((resource) => resource.id),
     );
     const profiles = yield* readEffect(() =>
       user.getPublicUserProfilesByIds(
@@ -143,9 +135,7 @@ export function listViews({
       }
     }
 
-    const tagEntities = yield* readEffect((signal) =>
-      viewsStorage.listTagEntities(tagIds, signal),
-    );
+    const tagEntities = yield* viewsStorage.listTagEntities(tagIds);
 
     return {
       views: views.map((view) => {
