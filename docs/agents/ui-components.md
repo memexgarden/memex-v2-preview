@@ -159,7 +159,9 @@ Keep these directories under `client/src/features/core/ui/`.
 - Preserve project-owned `vendor/<registry>/` and its upstream `LICENSE` files.
   Pages import registry wrappers only. Install only audiocn hooks and libraries.
   Discard vendor themes. `pnpm run check:vendor` compares exact upstream files
-  and licenses, rejecting missing, changed or extra files.
+  and licenses, rejecting missing, changed or extra files. It reads the live
+  registry, so an upstream change fails it until `install-vendor.ts` runs. Sync
+  does not refresh these files in a project.
 - A project whose coss parts differ takes over `docs/agents/ui-style-guide.md`
   through `ownPaths` and runs `pnpm run ui:style-guide` after each change of
   its parts.
