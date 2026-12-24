@@ -18,7 +18,7 @@ async function openXPage() {
   (
     window as unknown as { happyDOM: { setURL(url: string): void } }
   ).happyDOM.setURL("https://x.com/home");
-  const { logic, services } = await setupContentScriptLogicTest({
+  const { logic, services, events } = await setupContentScriptLogicTest({
     url: "https://x.com/home",
     modules: app.modules,
     user: app.firstUser,
@@ -31,9 +31,11 @@ async function openXPage() {
     return answer.promise;
   });
   const savedUrls: string[] = [];
+  let saveFailure: Error | undefined;
   app.cloud.setMockResponse(
     "save-content-entity",
     async ({ data }: SaveContentInput) => {
+      if (saveFailure) throw saveFailure;
       savedUrls.push("url" in data ? String(data.url) : "");
       return { processingRequestId: crypto.randomUUID() };
     },
@@ -51,10 +53,17 @@ async function openXPage() {
   await asked.promise;
   return {
     savedUrls,
-    getLoggedErrors: () =>
-      services.logger.entries.flatMap(({ level, fields }) =>
-        level === "error" ? [(fields?.error as Error).message] : [],
+    failNextSave: (error: Error) => {
+      saveFailure = error;
+    },
+    getReports: () =>
+      app.capturedErrors.flatMap((event) =>
+        event.type === "captureError"
+          ? [`${event.options?.context}: ${(event.error as Error).message}`]
+          : [],
       ),
+    getShownErrors: () =>
+      events.filter(({ type }) => type === "showError").length,
     answerSyncStatus: (status: Partial<XSyncStatus>) =>
       answer.resolve({ status }),
     /** The page tells the content script that the person liked a post. */
@@ -98,6 +107,20 @@ it("leaves the post to X sync, also when the page UI closed before", async () =>
   expect(page.savedUrls).toEqual([]);
 }, 30_000);
 
+it("reports a save one time that fails after the page UI closed", async () => {
+  const page = await openXPage();
+  page.failNextSave(new Error("offline"));
+  page.like();
+  await page.close();
+
+  page.answerSyncStatus({ connected: false, enabled: false });
+
+  await vi.waitFor(() => expect(page.getReports()).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(page.getReports()).toEqual(["save-tweet-via-interaction: offline"]);
+  expect(page.savedUrls).toEqual([]);
+}, 30_000);
+
 it("does not save a post for an account that signed in after the like", async () => {
   const page = await openXPage();
   page.like();
@@ -106,9 +129,10 @@ it("does not save a post for an account that signed in after the like", async ()
   page.answerSyncStatus({ connected: false, enabled: false });
 
   await vi.waitFor(() =>
-    expect(page.getLoggedErrors()).toEqual([
-      "The account changed before the save",
+    expect(page.getReports()).toEqual([
+      "save-tweet-via-interaction: The account changed before the save",
     ]),
   );
   expect(page.savedUrls).toEqual([]);
+  expect(page.getShownErrors()).toBe(0);
 }, 30_000);

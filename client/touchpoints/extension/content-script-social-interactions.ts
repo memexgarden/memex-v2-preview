@@ -59,7 +59,15 @@ export async function setupTwitterInteractions({
                 : settings.state.xSyncStatus;
             yield* cacheRead(async () => {
               if (!isSameAccount()) {
-                throw new Error("The account changed before the save");
+                bgModules.errorHandling.events.emitDetached({
+                  type: "captureError",
+                  error: new Error("The account changed before the save"),
+                  options: {
+                    context: "save-tweet-via-interaction",
+                    errorClass: "red",
+                  },
+                });
+                return;
               }
               await twitterInteractionLogic.saveTweetViaInteraction({
                 ...interaction,
