@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   AI_RUNTIME_EXECUTION_SPEEDS,
@@ -155,7 +156,7 @@ export class ExecutionRequestLogic extends Logic<
     userId: string,
     executionId: string,
     options?: { includeLastEventSequence?: boolean },
-  ): Promise<AiExecution> {
+  ): Effect.Effect<AiExecution, unknown> {
     return this.deps.storage.getExecution(userId, executionId, options);
   }
 

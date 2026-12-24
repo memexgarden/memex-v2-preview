@@ -47,3 +47,6 @@ export const holdContentSaves = (browser: Browser) =>
 
 export const holdContentLookups = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/get-content-entities");
+
+export const holdPdfUploads = (browser: Browser) =>
+  holdAnswers(browser, "**/api/v1/functions/prepare-pdf-source-upload");

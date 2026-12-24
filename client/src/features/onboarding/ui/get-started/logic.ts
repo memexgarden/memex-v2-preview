@@ -30,6 +30,11 @@ import {
   isGetStartedOnboardingStep,
   tryStep,
 } from "./get-started-helpers";
+import {
+  installExtensionEffect,
+  needsExtensionTutorial,
+} from "./get-started-extension-steps";
+import { GetStartedKindleLogin } from "./get-started-kindle-login";
 import { recoverOnboardingPath } from "./get-started-path-recovery";
 import { OnboardingPathSaver } from "./get-started-path-saver";
 import {
@@ -51,13 +56,18 @@ export class GetStartedPageLogic extends Logic<
 > {
   hasUnsavedQuestionnaireChanges = false;
   private refreshedMissingPathUserId: string | null = null;
-  private kindleLoginStartedForUserId: string | null = null;
   private extensionTutorialStartedForUserId: string | null = null;
-  private pendingExtensionTutorialStart: Promise<void> | null = null;
+  private extensionTutorialStart: Promise<void> = Promise.resolve();
   private dashboardPreload: Promise<void> = Promise.resolve();
   private readonly tasks = new OnboardingTaskQueue({
     isStopped: () => this.signal.aborted,
     executeTask: (name, task) => this.executeTask(name, task),
+  });
+  private readonly kindleLogin = new GetStartedKindleLogin({
+    startLogin: () =>
+      this.deps.startKindleImportLogin(this.currentInputs.context),
+    runTask: (login) =>
+      this.tasks.run("kindleLogin", () => Effect.runPromise(login)),
   });
   private readonly pathSaver = new OnboardingPathSaver({
     tasks: this.tasks,
@@ -230,7 +240,7 @@ export class GetStartedPageLogic extends Logic<
         );
         if (this.view.currentUser?.id !== currentUser?.id) return;
         this.hasUnsavedQuestionnaireChanges = false;
-        yield* this.completeOnboardingAndOpenDashboardEffect();
+        yield* this.completeOnboardingAndOpenDashboardEffect(signal);
         return;
       }
 
@@ -247,7 +257,7 @@ export class GetStartedPageLogic extends Logic<
         window.location.assign(tutorialUrl);
         return;
       }
-      yield* this.completeOnboardingAndOpenDashboardEffect();
+      yield* this.completeOnboardingAndOpenDashboardEffect(signal);
     }).pipe(
       Effect.uninterruptible,
       Effect.tapError((error) =>
@@ -269,67 +279,61 @@ export class GetStartedPageLogic extends Logic<
     this.setCurrentQuestionPage((current) => Math.max(0, current - 1));
   };
 
-  handleInstallExtension = async (): Promise<void> => {
-    return this.executeTask("installExtension", async () => {
-      const installWindow = window.open("about:blank", "_blank");
-      if (installWindow == null) {
-        this.setValidationErrors({
-          features: "Allow pop-ups for Memex, then try installing again.",
-        });
+  handleInstallExtension = (): Promise<void> => {
+    const userId = this.view.currentUser?.id;
+    return this.executeTask("installExtension", () =>
+      installExtensionEffect({
+        signal: this.signal,
+        saveAnswers: this.saveQuestionnaireBeforeInstallEffect(),
+        getDownloadUrl: () => this.view.websiteDownloadInfo.href,
+        showError: (features) => {
+          if (this.view.currentUser?.id === userId) {
+            this.setValidationErrors({ features });
+          }
+        },
+      }),
+    );
+  };
+
+  private saveQuestionnaireBeforeInstallEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { onboardingPath: path, currentUser } = this.view;
+      if (
+        path == null ||
+        this.view.stepId !== "questionnaire" ||
+        this.view.currentQuestionnairePageId !== "browser-extension"
+      ) {
         return;
       }
-      installWindow.opener = null;
-      const closeInstallWindow = () => installWindow.close();
-      this.signal.addEventListener("abort", closeInstallWindow, {
-        once: true,
+      const nextPath = applyOnboardingQuestionnaire({
+        path,
+        questionnaire: this.state.questionnaire,
+        now: new Date().toISOString(),
       });
-
-      try {
-        const { onboardingPath: path, currentUser } = this.view;
-        if (
-          path != null &&
-          this.view.stepId === "questionnaire" &&
-          this.view.currentQuestionnairePageId === "browser-extension"
-        ) {
-          const nextPath = applyOnboardingQuestionnaire({
-            path,
-            questionnaire: this.state.questionnaire,
-            now: new Date().toISOString(),
-          });
-          await this.pathSaver.waitForDraftSave();
-          await this.pathSaver.save(nextPath, currentUser?.id ?? null);
-          if (this.view.currentUser?.id === currentUser?.id) {
-            this.hasUnsavedQuestionnaireChanges = false;
-          }
-        }
-        installWindow.location.replace(this.view.websiteDownloadInfo.href);
-      } catch (error) {
-        installWindow?.close();
-        this.setValidationErrors({
-          features: SETUP_SAVE_ERROR,
-        });
-        console.error(
-          "Failed to save onboarding before extension install",
-          error,
-        );
-        throw error;
-      } finally {
-        this.signal.removeEventListener("abort", closeInstallWindow);
+      yield* tryStep(() => this.pathSaver.waitForDraftSave());
+      yield* tryStep(() =>
+        this.pathSaver.save(nextPath, currentUser?.id ?? null),
+      );
+      if (this.view.currentUser?.id === currentUser?.id) {
+        this.hasUnsavedQuestionnaireChanges = false;
       }
     });
-  };
+  }
 
   handleRefreshAfterInstall = (): void => {
     window.location.reload();
   };
 
-  handleContinueMobileApp = async (): Promise<void> => {
+  handleContinueMobileApp = (): Promise<void> => {
+    const { signal } = this;
     return this.tasks.run("continueMobileApp", () =>
-      Effect.runPromise(this.continueMobileAppEffect()),
+      Effect.runPromise(this.continueMobileAppEffect(signal)),
     );
   };
 
-  private continueMobileAppEffect(): Effect.Effect<void, unknown> {
+  private continueMobileAppEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { onboardingPath: path, currentUser } = this.view;
       if (!path || this.view.stepId !== "mobile-app-share") return;
@@ -348,7 +352,9 @@ export class GetStartedPageLogic extends Logic<
         new Date().toISOString(),
       );
       yield* tryStep(() => this.pathSaver.save(nextPath, currentUser.id));
-      if (this.view.currentUser?.id !== currentUser.id) return;
+      if (signal.aborted || this.view.currentUser?.id !== currentUser.id) {
+        return;
+      }
       this.navigateToOnboardingStep(
         getNextOnboardingStepId(
           nextPath,
@@ -359,19 +365,22 @@ export class GetStartedPageLogic extends Logic<
     });
   }
 
-  handleContinueIntegrations = async (): Promise<void> => {
+  handleContinueIntegrations = (): Promise<void> => {
+    const { signal } = this;
     return this.tasks.run("continueIntegrations", () =>
-      Effect.runPromise(this.continueIntegrationsEffect()),
+      Effect.runPromise(this.continueIntegrationsEffect(signal)),
     );
   };
 
-  private continueIntegrationsEffect(): Effect.Effect<void, unknown> {
+  private continueIntegrationsEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const path = this.view.onboardingPath;
       if (!path || this.view.stepId !== "integrations-handoff") return;
 
       if (path.status !== "in_progress") {
-        yield* this.openDashboard(this.view.dashboardPath);
+        yield* this.openDashboard(this.view.dashboardPath, signal);
         return;
       }
 
@@ -389,7 +398,7 @@ export class GetStartedPageLogic extends Logic<
         if (this.view.currentUser?.id !== userId) return;
       }
 
-      yield* this.completeOnboardingAndOpenDashboardEffect();
+      yield* this.completeOnboardingAndOpenDashboardEffect(signal);
     });
   }
 
@@ -416,91 +425,85 @@ export class GetStartedPageLogic extends Logic<
 
   private reconcilePageEffect(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
       this.startKindleImportLoginFlowIfNeeded();
       this.syncQuestionnaireFromUser();
       redirectUnauthenticatedUser(this.currentInputs);
       this.recoverMissingOnboardingPath();
-      yield* tryStep(() => this.startExtensionTutorialIfNeeded());
+      yield* this.startExtensionTutorialIfNeededEffect();
       this.syncExtensionInstallState();
-      if (this.signal.aborted) return;
+      if (signal.aborted) return;
       yield* syncGetStartedRoute({
         view: this.view,
         inputs: this.currentInputs,
         showLastQuestionPage: () =>
           this.setCurrentQuestionPage(this.view.questionnairePageCount - 1),
-        openDashboard: (path) => this.openDashboard(path),
+        openDashboard: (path) => this.openDashboard(path, signal),
       });
     });
   }
 
-  private async startExtensionTutorialIfNeeded(): Promise<void> {
-    const user = this.view.currentUser;
-    const path = this.view.onboardingPath;
-    if (
-      user == null ||
-      path == null ||
-      path.status !== "in_progress" ||
-      path.progress.onboarding_complete != null ||
-      !this.view.extensionInstalled ||
-      this.view.isMobile ||
-      !this.view.isExtensionOnboarding
-    ) {
-      return;
-    }
+  private startExtensionTutorialIfNeededEffect(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const user = this.view.currentUser;
+      if (!user || !needsExtensionTutorial(this.view)) return Effect.void;
+      if (this.extensionTutorialStartedForUserId !== user.id) {
+        this.extensionTutorialStartedForUserId = user.id;
+        this.extensionTutorialStart = this.tasks
+          .run("extensionTutorialStart", () =>
+            Effect.runPromise(this.startExtensionTutorialEffect(user.id)),
+          )
+          .catch(() => undefined);
+      }
+      return Effect.promise(() => this.extensionTutorialStart);
+    });
+  }
 
-    if (this.extensionTutorialStartedForUserId === user.id) {
-      await this.pendingExtensionTutorialStart;
-      return;
-    }
-    this.extensionTutorialStartedForUserId = user.id;
-    this.pendingExtensionTutorialStart = this.tasks
-      .run("extensionTutorialStart", async () => {
-        try {
-          const startedPath =
-            await this.currentInputs.context.bgModules.onboarding.startExtensionTutorial();
-          if (startedPath != null) {
-            this.pathSaver.updateLocalUser({
-              userId: user.id,
-              onboardingPath: startedPath,
+  /** A page that opens again waits for this start. */
+  private startExtensionTutorialEffect(
+    userId: string,
+  ): Effect.Effect<void, unknown> {
+    return tryStep(async () => {
+      const { onboarding } = this.currentInputs.context.bgModules;
+      const onboardingPath = await onboarding.startExtensionTutorial();
+      if (onboardingPath) {
+        this.pathSaver.updateLocalUser({ userId, onboardingPath });
+      }
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (this.extensionTutorialStartedForUserId === userId) {
+            this.extensionTutorialStartedForUserId = null;
+          }
+          if (this.view.currentUser?.id === userId) {
+            this.setValidationErrors({
+              features:
+                "Could not start the extension tutorial. Refresh to try again.",
             });
           }
-        } catch (error) {
-          this.extensionTutorialStartedForUserId = null;
-          this.setValidationErrors({
-            features:
-              "Could not start the extension tutorial. Refresh to try again.",
-          });
           console.error("Failed to start extension onboarding", error);
-          throw error;
-        } finally {
-          this.pendingExtensionTutorialStart = null;
-        }
-      })
-      .catch(() => undefined);
-    await this.pendingExtensionTutorialStart;
+        }),
+      ),
+      Effect.uninterruptible,
+    );
   }
 
   private startKindleImportLoginFlowIfNeeded(): void {
-    const currentUser = this.view.currentUser;
-    if (
-      !this.view.isKindleImportOnboarding ||
-      !this.view.extensionInstalled ||
-      !currentUser ||
-      this.kindleLoginStartedForUserId === currentUser.id
-    )
+    const { signal } = this;
+    const { currentUser, extensionInstalled, isKindleImportOnboarding } =
+      this.view;
+    if (!isKindleImportOnboarding || !extensionInstalled || !currentUser)
       return;
 
-    this.kindleLoginStartedForUserId = currentUser.id;
-    void this.tasks
-      .run("kindleLogin", () =>
-        this.deps.startKindleImportLogin(this.currentInputs.context),
-      )
-      .catch((error) =>
-        console.error("Failed to start Kindle login flow", error),
-      )
-      .finally(() =>
-        Effect.runPromise(this.openDashboard(this.view.dashboardPath)),
-      );
+    const userId = currentUser.id;
+    const openDashboard = Effect.suspend(() =>
+      this.view.currentUser?.id === userId
+        ? this.openDashboard(this.view.dashboardPath, signal)
+        : Effect.void,
+    );
+    void Effect.runPromise(
+      this.kindleLogin.joinEffect({ userId, signal, openDashboard }),
+    );
   }
 
   private syncQuestionnaireFromUser(): void {
@@ -560,10 +563,9 @@ export class GetStartedPageLogic extends Logic<
     }
   }
 
-  private completeOnboardingAndOpenDashboardEffect(): Effect.Effect<
-    void,
-    unknown
-  > {
+  private completeOnboardingAndOpenDashboardEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const userId = this.view.currentUser?.id;
       const result = yield* tryStep(() =>
@@ -579,15 +581,19 @@ export class GetStartedPageLogic extends Logic<
       }
       yield* this.openDashboard(
         buildDashboardSearchPath(this.currentInputs.location.search),
+        signal,
       );
     });
   }
 
-  /** The dashboard route renders nothing while its code loads, so this page stays until it is there. */
-  private openDashboard(path: string): Effect.Effect<void, unknown> {
+  /** The dashboard route is empty while its code loads, so this page stays until then. */
+  private openDashboard(
+    path: string,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       yield* tryStep(() => this.dashboardPreload);
-      if (this.signal.aborted) return;
+      if (signal.aborted) return;
       this.currentInputs.navigate(path, { replace: true });
     });
   }

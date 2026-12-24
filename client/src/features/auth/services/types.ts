@@ -55,6 +55,12 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   refreshAccessToken(): Promise<string>;
   /** The Memex Auth session of the stored sign-in, or null when signed out. */
   getCurrentSessionId(): Promise<string | null>;
+  /** Fails without a change when the session is not the one of the guest. */
+  convertAnonymousUserWithEmailAndPassword(
+    email: string,
+    password: string,
+    context: { guestUserId: string; clientTimeZone?: string | null },
+  ): Promise<AuthUser & { accessToken?: string }>;
   /** Records the current session as this browser's sign-in link. */
   linkExtensionSession(): Promise<void>;
   /** Signs in with a new session from this browser's sign-in link; null without a valid link. */
@@ -79,7 +85,11 @@ export interface MemexAuthClientServiceInterface {
     requireSession: boolean,
   ): Promise<{ user: MemexAuthUser; session: MemexAuthSession | null }>;
   exchangeCodeForSession(code: string): Promise<MemexAuthSession>;
-  updateUser(attributes: object): Promise<MemexAuthUser>;
+  /** With a user ID, fails before the request when another account signed in. */
+  updateUser(
+    attributes: object,
+    params?: { userId: string },
+  ): Promise<MemexAuthUser>;
   signOut(): Promise<void>;
   handleRejectedSession(accessToken: string): Promise<void>;
 }

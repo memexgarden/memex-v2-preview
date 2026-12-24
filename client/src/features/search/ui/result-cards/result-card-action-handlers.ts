@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SearchResultEntity } from "../search-container/logic";
 import type { ResultCardActions, ResultCardSettingsLogic } from "./logic-state";
 import type {
@@ -33,6 +34,29 @@ export interface ResultCardActionHandlersContext extends Pick<
   readonly overlays: Pick<ResultCardOverlays, "closeMobileActionSheet">;
 }
 
+function reportFailedReference({
+  error,
+  message,
+  errorHandling,
+  showComposerError,
+}: {
+  error: unknown;
+  message: string;
+} & Pick<
+  ReturnType<ResultCardCore["getInputs"]>,
+  "errorHandling" | "showComposerError"
+>): void {
+  errorHandling?.events.emitDetached({
+    type: "captureError",
+    error,
+    options: {
+      context: "result-card:add-to-chatgpt",
+      errorClass: "yellow",
+    },
+  });
+  showComposerError?.(message);
+}
+
 /** Runs the actions of a result card: notes, selection, chats, saves, share and opening elsewhere. */
 export function createResultCardActionHandlers(
   ctx: ResultCardActionHandlersContext,
@@ -50,44 +74,50 @@ export function createResultCardActionHandlers(
     if (!ctx.getState().canAddToChatGpt) {
       return;
     }
-    await ctx.executeTask("addToChatGpt", async () => {
-      try {
+    const signal = ctx.getSignal();
+    const { errorHandling, showComposerError } = ctx.getInputs();
+    await ctx.executeTask("addToChatGpt", () =>
+      Effect.gen(function* () {
         const { buildObsidianResultCardTransferData } =
-          await lazyResultCardTransfer.load();
-        if (ctx.getSignal().aborted) {
-          return;
-        }
-        const transferData = buildObsidianResultCardTransferData(
-          {
-            entity: ctx.getInputs().entity,
-            ...params.transferInput,
+          yield* Effect.tryPromise({
+            try: () => lazyResultCardTransfer.load(),
+            catch: (error) => error,
+          });
+        if (signal.aborted) return;
+        const { chatgptComposer, entity, runtimeConfig } = ctx.getInputs();
+        yield* Effect.tryPromise({
+          try: async () => {
+            const transferData = buildObsidianResultCardTransferData(
+              { entity, ...params.transferInput },
+              runtimeConfig,
+            );
+            await chatgptComposer!.addReference({
+              id: entity.id,
+              title: params.title,
+              metadata: transferData.templateMetadata,
+            });
           },
-          ctx.getInputs().runtimeConfig,
-        );
-        await ctx.getInputs().chatgptComposer!.addReference({
-          id: ctx.getInputs().entity.id,
-          title: params.title,
-          metadata: transferData.templateMetadata,
+          catch: (error) => error,
         });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this write to the composer, so its failure is reported also when the card has closed.
-        ctx.getInputs().errorHandling?.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "result-card:add-to-chatgpt",
-            errorClass: "yellow",
-          },
-        });
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Could not add this item to ChatGPT.";
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user started this write to the composer, so its failure is shown also when the card has closed.
-        ctx.getInputs().showComposerError?.(message);
-        throw new Error(message);
-      }
-    });
+      }).pipe(
+        Effect.catch((error) => {
+          const message =
+            error instanceof Error
+              ? error.message
+              : "Could not add this item to ChatGPT.";
+          reportFailedReference({
+            error,
+            message,
+            errorHandling,
+            showComposerError,
+          });
+          return Effect.fail(new Error(message));
+        }),
+        // Rule W: a reference that the composer got, and the report of its
+        // failure, finish also when the card has closed.
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   const openNotes = (params: {

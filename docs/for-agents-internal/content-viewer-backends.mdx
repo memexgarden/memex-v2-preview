@@ -48,7 +48,7 @@ Prefer widening the resolver context over special casing the shell. That keeps t
 
 A web-page backend would likely:
 
-- use `getHtmlFromContentEntity`, `getHtmlFromTab`, or `saveContentEntity` with `data.url`
+- use `getHtmlFromContentEntity` or `saveContentEntity` with `data.url`
 - resolve a saved `PageEntity` or fetch HTML from a live URL
 - render sanitized HTML or an iframe-backed viewer
 - report readiness once the DOM is attached and scroll targets are available

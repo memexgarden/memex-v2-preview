@@ -332,20 +332,16 @@ export class EntitlementsCheckoutLogic extends Logic<
       const user = yield* this.deps.users.getUserEffect(userId);
       const email = user?.email?.trim();
       const customerId = yield* this.getOrCreateStripeCustomerId(userId, email);
-      const { checkoutUrl } = yield* Effect.tryPromise({
-        try: () =>
-          this.deps.services.stripe.createCheckout({
-            userId,
-            variantId: selectedPlan.id,
-            ...(email?.length ? { email } : {}),
-            ...(customerId ? { customerId } : {}),
-            creditPack: {
-              name: selectedPlan.planName,
-              amountCents: selectedPlan.amount * 100,
-              stripePriceId,
-            },
-          }),
-        catch: (error) => error,
+      const { checkoutUrl } = yield* this.deps.services.stripe.createCheckout({
+        userId,
+        variantId: selectedPlan.id,
+        ...(email?.length ? { email } : {}),
+        ...(customerId ? { customerId } : {}),
+        creditPack: {
+          name: selectedPlan.planName,
+          amountCents: selectedPlan.amount * 100,
+          stripePriceId,
+        },
       });
       return {
         status: "payment_link",
@@ -370,22 +366,20 @@ export class EntitlementsCheckoutLogic extends Logic<
       }
 
       // A customer that Stripe made is stored before an interruption takes effect.
-      return yield* Effect.tryPromise({
-        try: () =>
-          createCustomer.call(services.stripe, {
-            userId,
-            ...(email?.length ? { email } : {}),
-          }),
-        catch: (error) => error,
-      }).pipe(
-        Effect.flatMap((stripeCustomerId) =>
-          storage.entitlements.saveStripeCustomerId({
-            userId,
-            stripeCustomerId,
-          }),
-        ),
-        Effect.uninterruptible,
-      );
+      return yield* createCustomer
+        .call(services.stripe, {
+          userId,
+          ...(email?.length ? { email } : {}),
+        })
+        .pipe(
+          Effect.flatMap((stripeCustomerId) =>
+            storage.entitlements.saveStripeCustomerId({
+              userId,
+              stripeCustomerId,
+            }),
+          ),
+          Effect.uninterruptible,
+        );
     });
   }
 
@@ -442,20 +436,16 @@ export class EntitlementsCheckoutLogic extends Logic<
 
       // As for a shared payment token: the charge and its credits are one step.
       const payment = yield* Effect.gen({ self: this }, function* () {
-        const charge = yield* Effect.tryPromise({
-          try: () =>
-            chargeSavedCard.call(this.deps.services.stripe, {
-              customerId: savedCard.customerId,
-              paymentMethodId: savedCard.card.paymentMethodId,
-              amountCents: selectedPlan.amount * 100,
-              metadata: {
-                user_id: userId,
-                price_id: selectedPlan.id,
-                source: SAVED_CARD_PAYMENT_SOURCE,
-              },
-              idempotencyKey: `credit-pack:${userId}:${purchaseId}`,
-            }),
-          catch: (error) => error,
+        const charge = yield* chargeSavedCard.call(this.deps.services.stripe, {
+          customerId: savedCard.customerId,
+          paymentMethodId: savedCard.card.paymentMethodId,
+          amountCents: selectedPlan.amount * 100,
+          metadata: {
+            user_id: userId,
+            price_id: selectedPlan.id,
+            source: SAVED_CARD_PAYMENT_SOURCE,
+          },
+          idempotencyKey: `credit-pack:${userId}:${purchaseId}`,
         });
         return charge.status === "card-error"
           ? charge

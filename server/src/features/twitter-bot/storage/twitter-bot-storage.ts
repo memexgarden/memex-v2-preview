@@ -1,8 +1,13 @@
+import { Effect } from "effect";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import { chunkArray } from "@app/common/features/core/utils/chunk-array";
+import { DEFAULT_IN_FILTER_BATCH_SIZE } from "@app/common/features/core/utils/in-filter";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import type { TwitterBotMentionIntent, TwitterBotMentionRow } from "../types";
 
 import type {
+  ContentEntityTagInsert,
   MentionInsert,
   MentionUpdate,
   TwitterBotStorageInterface,
@@ -33,6 +38,54 @@ function mapMentionRow(
         )
       : [],
   };
+}
+
+// PostgREST cuts a longer answer off at its `max_rows` without an error.
+const PAGE_SIZE = 1000;
+
+function readAllPages<Row>(
+  readPage: (page: {
+    from: number;
+    to: number;
+    signal: AbortSignal;
+  }) => PromiseLike<
+    { data: Row[]; error: null } | { data: null; error: unknown }
+  >,
+): Effect.Effect<Row[], unknown> {
+  return Effect.gen(function* () {
+    const rows: Row[] = [];
+    while (true) {
+      const from = rows.length;
+      const page: Row[] = yield* readPostgrestEffect((signal) =>
+        readPage({ from, to: from + PAGE_SIZE - 1, signal }),
+      );
+      rows.push(...page);
+      if (page.length < PAGE_SIZE) return rows;
+    }
+  });
+}
+
+/** Keeps the ids of an `in` filter within the length of a URL. */
+function readInBatches<Row>(
+  ids: string[],
+  read: (batch: string[]) => Effect.Effect<Row[], unknown>,
+): Effect.Effect<Row[], unknown> {
+  return Effect.forEach(
+    chunkArray(ids, DEFAULT_IN_FILTER_BATCH_SIZE),
+    read,
+  ).pipe(Effect.map((batches) => batches.flat()));
+}
+
+function write(
+  request: () => PromiseLike<{ error: unknown }>,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { error } = yield* Effect.tryPromise({
+      try: request,
+      catch: (cause) => cause,
+    });
+    if (error) return yield* Effect.fail(error);
+  });
 }
 
 export class TwitterBotStorage implements TwitterBotStorageInterface {
@@ -170,18 +223,35 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     }
   }
 
-  async listPlaceholderLibraryEntries(
+  listPlaceholderLibraryEntries(
     userId: string,
-  ): Promise<TwitterBotPlaceholderLibraryRow[]> {
-    const { data, error } = await this.deps.db
-      .from("user_content_entities")
-      .select("id, content_id, created_at")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: true });
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  ): Effect.Effect<TwitterBotPlaceholderLibraryRow[], unknown> {
+    return readAllPages(({ from, to, signal }) =>
+      this.deps.db
+        .from("user_content_entities")
+        .select("id, content_id, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+        .abortSignal(signal),
+    );
+  }
+
+  listSavedContentIds(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<string[], unknown> {
+    return readInBatches(params.contentEntityIds, (batch) =>
+      readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("user_content_entities")
+          .select("content_id")
+          .eq("user_id", params.userId)
+          .in("content_id", batch)
+          .abortSignal(signal),
+      ),
+    ).pipe(Effect.map((rows) => rows.map((row) => row.content_id)));
   }
 
   async findUserLibraryEntry(params: {
@@ -206,116 +276,112 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     return data;
   }
 
-  async listPlaceholderContentTags(
-    userId: string,
-    contentEntityIds: string[],
-  ): Promise<TwitterBotContentTagRow[]> {
-    const { data, error } = await this.deps.db
-      .from("user_content_entity_tags")
-      .select("content_entity_id, tag_id")
-      .eq("user_id", userId)
-      .in("content_entity_id", contentEntityIds);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  listContentTags(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<TwitterBotContentTagRow[], unknown> {
+    return readInBatches(params.contentEntityIds, (batch) =>
+      readAllPages(({ from, to, signal }) =>
+        this.deps.db
+          .from("user_content_entity_tags")
+          .select("content_entity_id, tag_id")
+          .eq("user_id", params.userId)
+          .in("content_entity_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to)
+          .abortSignal(signal),
+      ),
+    );
   }
 
-  async listPlaceholderTags(
-    userId: string,
-    tagIds: string[],
-  ): Promise<TwitterBotTagRow[]> {
-    const { data, error } = await this.deps.db
-      .from("user_tags")
-      .select("id, name, special_type")
-      .eq("user_id", userId)
-      .in("id", tagIds);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  listTags(tagIds: string[]): Effect.Effect<TwitterBotTagRow[], unknown> {
+    return readInBatches(tagIds, (batch) =>
+      readPostgrestEffect((signal) =>
+        this.deps.db
+          .from("user_tags")
+          .select("id, user_id, name, special_type")
+          .in("id", batch)
+          .abortSignal(signal),
+      ),
+    );
   }
 
-  async findUserTag(params: {
+  findUserTag(params: {
     userId: string;
     name: string;
     specialType: string | null;
-  }): Promise<{ id: string } | null> {
-    let query = this.deps.db
-      .from("user_tags")
-      .select("id")
-      .eq("user_id", params.userId);
-    query = params.specialType
-      ? query.eq("special_type", params.specialType)
-      : query.eq("name", params.name).is("special_type", null);
-    const { data, error } = await query.maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  }): Effect.Effect<{ id: string } | null, unknown> {
+    return readPostgrestEffect((signal) => {
+      const query = this.deps.db
+        .from("user_tags")
+        .select("id")
+        .eq("user_id", params.userId);
+      return (
+        params.specialType
+          ? query.eq("special_type", params.specialType)
+          : query.eq("name", params.name).is("special_type", null)
+      )
+        .abortSignal(signal)
+        .maybeSingle();
+    });
   }
 
-  async transferTagToUser(params: {
+  transferTagToUser(params: {
     tagId: string;
     currentUserId: string;
     nextUserId: string;
-  }): Promise<void> {
-    const { error } = await this.deps.db
-      .from("user_tags")
-      .update({ user_id: params.nextUserId })
-      .eq("id", params.tagId)
-      .eq("user_id", params.currentUserId);
-    if (error) {
-      throw error;
-    }
+  }): Effect.Effect<void, unknown> {
+    return write(() =>
+      this.deps.db
+        .from("user_tags")
+        .update({ user_id: params.nextUserId })
+        .eq("id", params.tagId)
+        .eq("user_id", params.currentUserId),
+    );
   }
 
-  async upsertContentEntityTags(
-    input: Array<
-      Pick<
-        CommonDatabase["public"]["Tables"]["user_content_entity_tags"]["Insert"],
-        "user_library_id" | "user_id" | "content_entity_id" | "tag_id"
-      >
-    >,
-  ): Promise<void> {
-    const { error } = await this.deps.db
-      .from("user_content_entity_tags")
-      .upsert(input, { onConflict: "user_library_id,tag_id" });
-    if (error) {
-      throw error;
-    }
+  upsertContentEntityTags(
+    input: ContentEntityTagInsert[],
+  ): Effect.Effect<void, unknown> {
+    return write(() =>
+      this.deps.db
+        .from("user_content_entity_tags")
+        .upsert(input, { onConflict: "user_library_id,tag_id" }),
+    );
   }
 
-  async listMentionsByUser(
+  listMentionsByUser(
     userId: string,
-  ): Promise<TwitterBotMentionOwnershipRow[]> {
-    const { data, error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .select("id, target_user_library_id, reply_user_library_id")
-      .eq("user_id", userId);
-    if (error) {
-      throw error;
-    }
-    return data ?? [];
+  ): Effect.Effect<TwitterBotMentionOwnershipRow[], unknown> {
+    return readAllPages(({ from, to, signal }) =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .select("id, target_user_library_id, reply_user_library_id")
+        .eq("user_id", userId)
+        .order("id", { ascending: true })
+        .range(from, to)
+        .abortSignal(signal),
+    );
   }
 
-  async updateMentionOwnership(params: {
+  updateMentionOwnership(params: {
     mentionId: string;
-    userId: string;
+    currentUserId: string;
+    nextUserId: string;
     targetUserLibraryId: string | null;
     replyUserLibraryId: string | null;
-  }): Promise<void> {
-    const { error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .update({
-        user_id: params.userId,
-        target_user_library_id: params.targetUserLibraryId,
-        reply_user_library_id: params.replyUserLibraryId,
-      })
-      .eq("id", params.mentionId);
-    if (error) {
-      throw error;
-    }
+  }): Effect.Effect<void, unknown> {
+    return write(() =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .update({
+          user_id: params.nextUserId,
+          target_user_library_id: params.targetUserLibraryId,
+          reply_user_library_id: params.replyUserLibraryId,
+        })
+        .eq("id", params.mentionId)
+        .eq("user_id", params.currentUserId),
+    );
   }
 
   async loadTweetContentEntity(

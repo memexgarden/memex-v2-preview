@@ -283,26 +283,19 @@ function replaceUserAvatarFromXProfileImage(
   const { users } = deps.storage;
   const path = getMemexUserAvatarAssetPath(userId);
   return Effect.gen(function* () {
-    const { bytes, mimeType } = yield* attempt(() =>
-      deps.services.users.fetchRemoteXAvatarImage(profileImageUrl),
-    );
+    const { bytes, mimeType } =
+      yield* deps.services.users.fetchRemoteXAvatarImage(profileImageUrl);
 
-    if (yield* attempt(() => users.hasUserImageAsset(path))) {
+    if (yield* users.hasUserImageAsset(path)) {
       let backupIndex = 1;
-      while (
-        yield* attempt(() => users.hasUserImageAsset(`${path}_${backupIndex}`))
-      ) {
+      while (yield* users.hasUserImageAsset(`${path}_${backupIndex}`)) {
         backupIndex += 1;
       }
 
-      yield* attempt(() =>
-        users.moveUserImageAsset(path, `${path}_${backupIndex}`),
-      );
+      yield* users.moveUserImageAsset(path, `${path}_${backupIndex}`);
     }
 
-    yield* attempt(() =>
-      users.uploadUserImageAsset({ path, bytes, contentType: mimeType }),
-    );
+    yield* users.uploadUserImageAsset({ path, bytes, contentType: mimeType });
   }).pipe(
     Effect.catch((error) =>
       Effect.sync(() =>
@@ -571,9 +564,10 @@ export class XProfileSetupLogic extends Logic<
 
     return Effect.gen({ self: this }, function* () {
       const now = getServerTimestamp?.();
-      const { bytes, mimeType } = yield* attempt(() =>
-        this.deps.services.users.fetchRemoteXBannerImage(profileBannerUrl),
-      );
+      const { bytes, mimeType } =
+        yield* this.deps.services.users.fetchRemoteXBannerImage(
+          profileBannerUrl,
+        );
       yield* this.plugins.banner.upload({
         userId,
         bytes,

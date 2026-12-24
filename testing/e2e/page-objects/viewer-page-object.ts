@@ -83,6 +83,19 @@ export class ViewerPageObject {
     return this.#screen.getByText("No notes yet", { exact: true });
   }
 
+  /** Shown while the open document is not in the library. */
+  get savePageButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Save page",
+      exact: true,
+    });
+  }
+
+  /** Takes the place of "Save page" when the library has the document. */
+  get savedButton(): Locator {
+    return this.#screen.getByRole("button", { name: "Saved", exact: true });
+  }
+
   // PDF reader
 
   /** Shown when the reader needs the PDF file from the user's disk. */
@@ -107,6 +120,31 @@ export class ViewerPageObject {
   get previousPageButton(): Locator {
     return this.#screen.getByRole("button", {
       name: "Previous Page",
+      exact: true,
+    });
+  }
+
+  /**
+   * Drags over the PDF page in view, from a point near its left edge to one
+   * near its right edge. `height` is the part of the document above the line.
+   */
+  async dragOverPdfText(height: number): Promise<void> {
+    if (!this.#browser) throw new Error("Missing reader browser");
+    const box = await this.documentRegion.boundingBox();
+    if (!box) throw new Error("The PDF is not on the screen.");
+    const y = box.y + box.height * height;
+    const { mouse } = this.#browser;
+    await mouse.move(box.x + box.width * 0.35, y);
+    await mouse.down();
+    await mouse.move(box.x + box.width * 0.5, y + 2);
+    await mouse.move(box.x + box.width * 0.65, y + 2);
+    await mouse.up();
+  }
+
+  /** The action of the menu beside selected PDF text. */
+  get highlightAction(): Locator {
+    return this.documentRegion.getByRole("button", {
+      name: "Highlight",
       exact: true,
     });
   }

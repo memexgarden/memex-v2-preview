@@ -1,4 +1,7 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { isResponseObject } from "@app/common/features/core/utils/response-object";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { AuthSessionStorage } from "../storage/types";
 import type {
   MemexAuthSession,
@@ -436,12 +439,30 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     });
   }
 
-  updateUser(attributes: object): Promise<MemexAuthUser> {
-    return this.run(async () => {
-      const session = await this.loadSession();
-      if (!session) throw new Error("No user logged in");
-      const user = readUser(
-        await this.deps.request("user", {
+  updateUser(
+    attributes: object,
+    params?: { userId: string },
+  ): Promise<MemexAuthUser> {
+    return this.run(() =>
+      runBoundaryEffect(this.updateUserEffect(attributes, params?.userId)),
+    );
+  }
+
+  /** Runs in the session queue, so no sign-in can come after the account check. */
+  private updateUserEffect(
+    attributes: object,
+    userId: string | undefined,
+  ): Effect.Effect<MemexAuthUser, unknown> {
+    const call = <A>(work: () => Promise<A>) =>
+      Effect.tryPromise({ try: work, catch: (error) => error });
+    return Effect.gen({ self: this }, function* () {
+      const session = yield* call(() => this.loadSession());
+      if (!session) return yield* Effect.fail(new Error("No user logged in"));
+      if (userId !== undefined && session.user.id !== userId) {
+        return yield* Effect.fail(new AccountChangedError());
+      }
+      const response = yield* call(() =>
+        this.deps.request("user", {
           method: "PUT",
           accessToken: session.access_token,
           body: {
@@ -452,7 +473,11 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
           legacyClientHeaders: true,
         }),
       );
-      await this.publish({ ...session, user });
+      const user = yield* Effect.try({
+        try: () => readUser(response),
+        catch: (error) => error,
+      });
+      yield* call(() => this.publish({ ...session, user }));
       return user;
     });
   }

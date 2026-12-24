@@ -10,6 +10,7 @@ import {
   createInjection,
   deferred,
   startWithPlayer,
+  USER_ID,
   VIDEO_ID,
   WATCH_URL,
 } from "./test-youtube-injection";
@@ -127,30 +128,28 @@ describe("YouTubeInjectionLogic notes", () => {
     await logic.cleanup();
   });
 
-  it("rejects a note without a user and reports a requested timestamp failure", async () => {
+  it("reports a note or a requested timestamp without a user", async () => {
     addDesktopPlayer();
     const injection = createInjection();
     const { logic, globalState, events } = injection;
     globalState.user = null;
     await startWithPlayer(injection);
 
-    await expect(logic.addNoteFromRange()).rejects.toThrow(
-      "User must be authenticated to create video range selectors",
-    );
+    const report = {
+      type: "showError",
+      errorCategory: "red",
+      message:
+        "Failed to add video timestamp: User must be authenticated to create video range selectors",
+    };
+    await logic.addNoteFromRange();
+    expect(injection.eventsOfType("showError")).toEqual([report]);
 
     events.emit({
       type: "youtubeTimestampReferenceRequested",
       routing: "new-note",
     } as never);
     await vi.waitFor(() =>
-      expect(injection.eventsOfType("showError")).toEqual([
-        {
-          type: "showError",
-          errorCategory: "red",
-          message:
-            "Failed to add video timestamp: User must be authenticated to create video range selectors",
-        },
-      ]),
+      expect(injection.eventsOfType("showError")).toEqual([report, report]),
     );
     await logic.cleanup();
   });
@@ -392,6 +391,7 @@ describe("YouTubeInjectionLogic snapshot", () => {
       id: "image-1",
       bytes: "c2hvdA==",
       mimeType: "image/png",
+      expectedUserId: USER_ID,
       skipContentEntitySave: true,
       description: "",
       fileName: "image-1",
@@ -433,10 +433,11 @@ describe("YouTubeInjectionLogic snapshot", () => {
     expect(injection.globalLogic.generateImageContentId).not.toHaveBeenCalled();
 
     globalState.user = null;
-    await expect(logic.takeSnapshot()).rejects.toThrow(
+    await logic.takeSnapshot();
+    expect(logic.state.takeSnapshotLoadState).toBe("error");
+    expect(logic.state.takeSnapshotLoadError).toBe(
       "User must be authenticated to save screenshots",
     );
-    expect(logic.state.takeSnapshotLoadState).toBe("error");
     await logic.cleanup();
   });
 

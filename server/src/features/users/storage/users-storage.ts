@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { UsersStorageInterface } from "./types";
 
 /** The object store of the user images. */
@@ -20,45 +21,51 @@ export interface UserImageObjectStore {
   }) => Promise<{ error: Error | null }>;
 }
 
+/** The object store reports a failure in its answer and cannot be cancelled. */
+const attempt = <Answer extends { error: (Error & { code?: string }) | null }>(
+  run: () => Promise<Answer>,
+  isExpected: (error: Error & { code?: string }) => boolean = () => false,
+): Effect.Effect<Answer, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error }).pipe(
+    Effect.flatMap((answer) =>
+      answer.error && !isExpected(answer.error)
+        ? Effect.fail(answer.error)
+        : Effect.succeed(answer),
+    ),
+  );
+
 export class UsersStorage implements UsersStorageInterface {
   constructor(private readonly deps: UserImageObjectStore) {}
 
-  async hasUserImageAsset(path: string): Promise<boolean> {
-    const { data, error } = await this.deps.downloadObject({
-      bucket: "images",
-      path: path,
-    });
-    if (error && error.code !== "NoSuchKey") {
-      throw error;
-    }
-    return data != null;
+  hasUserImageAsset(path: string): Effect.Effect<boolean, unknown> {
+    return attempt(
+      () => this.deps.downloadObject({ bucket: "images", path }),
+      (error) => error.code === "NoSuchKey",
+    ).pipe(Effect.map(({ data }) => data != null));
   }
 
-  async moveUserImageAsset(fromPath: string, toPath: string): Promise<void> {
-    const { error } = await this.deps.moveObject({
-      bucket: "images",
-      fromPath: fromPath,
-      toPath: toPath,
-    });
-    if (error) {
-      throw error;
-    }
+  moveUserImageAsset(
+    fromPath: string,
+    toPath: string,
+  ): Effect.Effect<void, unknown> {
+    return attempt(() =>
+      this.deps.moveObject({ bucket: "images", fromPath, toPath }),
+    ).pipe(Effect.asVoid);
   }
 
-  async uploadUserImageAsset(params: {
+  uploadUserImageAsset(params: {
     path: string;
     bytes: ArrayBuffer | Uint8Array;
     contentType: string;
-  }): Promise<void> {
-    const { error } = await this.deps.uploadObject({
-      bucket: "images",
-      path: params.path,
-      body: params.bytes,
-      contentType: params.contentType,
-      upsert: true,
-    });
-    if (error) {
-      throw error;
-    }
+  }): Effect.Effect<void, unknown> {
+    return attempt(() =>
+      this.deps.uploadObject({
+        bucket: "images",
+        path: params.path,
+        body: params.bytes,
+        contentType: params.contentType,
+        upsert: true,
+      }),
+    ).pipe(Effect.asVoid);
   }
 }

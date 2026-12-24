@@ -40,6 +40,7 @@ export class HelpPageLogic extends Logic<
   }
 
   protected onInitialize() {
+    const { signal } = this;
     const { auth, errorHandling } = this.deps.bgModules;
     return this.executeTask("load", () =>
       Effect.tryPromise({
@@ -48,13 +49,14 @@ export class HelpPageLogic extends Logic<
       }).pipe(
         Effect.map((user) => this.setState({ user })),
         Effect.tapError((error) =>
-          Effect.sync(() =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
             errorHandling.events.emitDetached({
               type: "captureError",
               error,
               options: { context: "help-page:load-user", errorClass: "yellow" },
-            }),
-          ),
+            });
+          }),
         ),
       ),
     );

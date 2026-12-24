@@ -1,9 +1,12 @@
+import { Effect } from "effect";
 import type {
   SearchChunkMatchContextsByResultId,
   SearchContentRawOutput,
 } from "@app/common/features/cloud-functions/services/types";
 import type { SearchFlowOptions } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import type { TrackedPromise } from "./promise-tracking";
 import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
 import { getPrimaryChunkContextsByResultId } from "./search-session-pages";
@@ -117,26 +120,26 @@ function preparePageChunkContexts({
 }
 
 /** Loads the chunk texts that were not ready when the page was complete. */
-async function loadDeferredChunkContexts({
-  deps,
-  flowStartedAt,
-  executedSearch,
-  preloadedChunkMatchContextsTracked,
-  mergePreloadedChunkContexts,
-}: {
-  deps: FunctionHandlerDeps;
-  flowStartedAt: number;
-  executedSearch: ExecutedPreparedSearchOutput;
-  preloadedChunkMatchContextsTracked:
-    TrackedPromise<PreloadedChunkMatchContexts | undefined> | undefined;
-  mergePreloadedChunkContexts: ReturnType<
-    typeof preparePageChunkContexts
-  >["mergePreloadedChunkContexts"];
-}): Promise<DeferredSearchChunkContexts> {
-  const deferredStartedAt = Date.now();
-  try {
+const loadDeferredChunkContexts = Effect.fnUntraced(
+  function* ({
+    deps,
+    flowStartedAt,
+    executedSearch,
+    preloadedChunkMatchContextsTracked,
+    mergePreloadedChunkContexts,
+  }: {
+    deps: FunctionHandlerDeps;
+    flowStartedAt: number;
+    executedSearch: ExecutedPreparedSearchOutput;
+    preloadedChunkMatchContextsTracked:
+      TrackedPromise<PreloadedChunkMatchContexts | undefined> | undefined;
+    mergePreloadedChunkContexts: ReturnType<
+      typeof preparePageChunkContexts
+    >["mergePreloadedChunkContexts"];
+  }): Effect.fn.Return<DeferredSearchChunkContexts, unknown> {
+    const deferredStartedAt = Date.now();
     const resolvedPreloaded = preloadedChunkMatchContextsTracked
-      ? await preloadedChunkMatchContextsTracked.promise
+      ? yield* readEffect(() => preloadedChunkMatchContextsTracked.promise)
       : undefined;
     if (resolvedPreloaded?.failed) {
       if (executedSearch.retrievalDebug.timings) {
@@ -152,11 +155,12 @@ async function loadDeferredChunkContexts({
     }
     const merged = mergePreloadedChunkContexts(resolvedPreloaded);
     if (merged.missingPagedChunkMatches.length > 0) {
-      const loadedMissingChunkMatchContexts =
-        await deps.storage.pageInteractions.getSearchChunkMatchContexts({
+      const loadedMissingChunkMatchContexts = yield* readEffect(() =>
+        deps.storage.pageInteractions.getSearchChunkMatchContexts({
           matches: merged.missingPagedChunkMatches,
           neighborRadius: 0,
-        });
+        }),
+      );
       for (const [resultId, contexts] of Object.entries(
         loadedMissingChunkMatchContexts,
       )) {
@@ -189,19 +193,25 @@ async function loadDeferredChunkContexts({
         deltaChunkMatchContextsByResultId,
       ),
     };
-  } catch (error) {
-    deps.services.logger.error("Failed to load search chunk contexts", {
-      error,
-    });
-    deps.services?.backendSentry?.captureException(error, {
-      context: "search:deferred-chunk-contexts",
-    });
-    return {
-      chunkContextsByResultId: {},
-      chunkMatchContextsByResultId: {},
-    };
-  }
-}
+  },
+  (load, { deps }) =>
+    load.pipe(
+      Effect.catch((error) =>
+        Effect.sync((): DeferredSearchChunkContexts => {
+          deps.services.logger.error("Failed to load search chunk contexts", {
+            error,
+          });
+          deps.services?.backendSentry?.captureException(error, {
+            context: "search:deferred-chunk-contexts",
+          });
+          return {
+            chunkContextsByResultId: {},
+            chunkMatchContextsByResultId: {},
+          };
+        }),
+      ),
+    ),
+);
 
 /**
  * Resolves the matched chunk texts for a streaming caller. The texts that are
@@ -248,13 +258,16 @@ export function streamSearchPageChunkContexts({
       }
     }
     if (!resolvedInline) {
-      deferredPageChunks = loadDeferredChunkContexts({
-        deps,
-        flowStartedAt,
-        executedSearch,
-        preloadedChunkMatchContextsTracked,
-        mergePreloadedChunkContexts,
-      });
+      // The stored session page shares these texts, so no request ends the load.
+      deferredPageChunks = runBoundaryEffect(
+        loadDeferredChunkContexts({
+          deps,
+          flowStartedAt,
+          executedSearch,
+          preloadedChunkMatchContextsTracked,
+          mergePreloadedChunkContexts,
+        }),
+      );
       onDeferredChunkContexts(deferredPageChunks);
     }
   }
@@ -276,7 +289,7 @@ export function streamSearchPageChunkContexts({
 }
 
 /** Waits for the matched chunk texts of the page. */
-export async function loadSearchPageChunkContexts({
+export const loadSearchPageChunkContexts = Effect.fnUntraced(function* ({
   deps,
   executedSearch,
   preloadedChunkMatchContexts,
@@ -294,37 +307,43 @@ export async function loadSearchPageChunkContexts({
     chunkContextsByResultId = getPrimaryChunkContextsByResultId(
       chunkMatchContextsByResultId,
     );
-  } else {
-    try {
-      if (!preloadedChunkMatchContexts?.failed) {
-        const merged = mergePreloadedChunkContexts(preloadedChunkMatchContexts);
-        chunkMatchContextsByResultId = merged.mergedContexts;
-        const loadedMissingChunkMatchContexts =
-          merged.missingPagedChunkMatches.length > 0
-            ? await deps.storage.pageInteractions.getSearchChunkMatchContexts({
-                matches: merged.missingPagedChunkMatches,
-                neighborRadius: 0,
-              })
-            : {};
-        for (const [resultId, contexts] of Object.entries(
-          loadedMissingChunkMatchContexts,
-        )) {
-          if (!contexts || contexts.length === 0) {
-            continue;
-          }
-          chunkMatchContextsByResultId[resultId] = [
-            ...(chunkMatchContextsByResultId[resultId] ?? []),
-            ...contexts,
-          ];
+  } else if (!preloadedChunkMatchContexts?.failed) {
+    const merged = mergePreloadedChunkContexts(preloadedChunkMatchContexts);
+    chunkMatchContextsByResultId = merged.mergedContexts;
+    const loadedMissingChunkMatchContexts =
+      merged.missingPagedChunkMatches.length > 0
+        ? yield* readEffect(() =>
+            deps.storage.pageInteractions.getSearchChunkMatchContexts({
+              matches: merged.missingPagedChunkMatches,
+              neighborRadius: 0,
+            }),
+          ).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                deps.services.logger.error(
+                  "Failed to load search chunk contexts",
+                  { error },
+                );
+                return undefined;
+              }),
+            ),
+          )
+        : {};
+    if (loadedMissingChunkMatchContexts) {
+      for (const [resultId, contexts] of Object.entries(
+        loadedMissingChunkMatchContexts,
+      )) {
+        if (!contexts || contexts.length === 0) {
+          continue;
         }
-        chunkContextsByResultId = getPrimaryChunkContextsByResultId(
-          chunkMatchContextsByResultId,
-        );
+        chunkMatchContextsByResultId[resultId] = [
+          ...(chunkMatchContextsByResultId[resultId] ?? []),
+          ...contexts,
+        ];
       }
-    } catch (error) {
-      deps.services.logger.error("Failed to load search chunk contexts", {
-        error,
-      });
+      chunkContextsByResultId = getPrimaryChunkContextsByResultId(
+        chunkMatchContextsByResultId,
+      );
     }
   }
   if (
@@ -339,4 +358,4 @@ export async function loadSearchPageChunkContexts({
     chunkMatchContextsByResultId,
     chunkContextsByResultId,
   };
-}
+});

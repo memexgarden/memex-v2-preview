@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { it, expect, vi, onTestFinished } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
@@ -119,7 +120,9 @@ it("finishes an RPC import when a paid post cannot be opened", async () => {
   }));
   vi.spyOn(browserService, "hasHostPermission").mockResolvedValue(true);
   const failure = new Error("Cannot access contents of the page");
-  vi.spyOn(browserService, "extractHtmlFromPopup").mockRejectedValue(failure);
+  vi.spyOn(browserService, "extractHtmlFromPopup").mockReturnValue(
+    Effect.fail(failure),
+  );
   const captured = vi.spyOn(services.errorHandling, "captureError");
   await logic.initialize();
   const disposeServer = createRpcServer(transport, { substackImport: logic });
@@ -169,8 +172,8 @@ it.each([
   async ({ url, error }) => {
     const { browserService, logic } = setup(async () => paidPostParser);
     vi.spyOn(browserService, "hasHostPermission").mockResolvedValue(true);
-    vi.spyOn(browserService, "extractHtmlFromPopup").mockResolvedValue(
-      "<html></html>",
+    vi.spyOn(browserService, "extractHtmlFromPopup").mockReturnValue(
+      Effect.succeed("<html></html>"),
     );
     await logic.initialize();
 

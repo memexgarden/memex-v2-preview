@@ -27,8 +27,11 @@ export interface KindleImportBrowserServiceInterface {
   canUsePopupDomSync(): boolean;
   createSyncPopup(url: string): Promise<{ windowId: number; tabId: number }>;
   closeSyncPopup(windowId: number): Promise<void>;
-  waitForTabComplete(tabId: number): Promise<void>;
-  navigateSyncPopupTab(params: { tabId: number; url: string }): Promise<void>;
+  waitForTabComplete(tabId: number): Effect.Effect<void, unknown>;
+  navigateSyncPopupTab(params: {
+    tabId: number;
+    url: string;
+  }): Effect.Effect<void, unknown>;
   sendNotebookDomRequest(
     params: NotebookDomRequest,
   ): Promise<KindleImportNotebookDomResponse>;

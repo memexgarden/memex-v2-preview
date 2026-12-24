@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import {
@@ -6,13 +7,17 @@ import {
 } from "@app/common/features/content-entity-types/types";
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { readEffect } from "../../core/utils/read-effect";
 import { EMBED_MODEL } from "./constants";
 import { getContentEntityValue } from "./search-result-entities";
 import {
   shouldApplyLexicalTermCoverageBoost,
   applyLexicalTermCoverageBoostWithDiagnostic,
 } from "./lexical-coverage-boost";
-import { executePreparedSearch } from "./execute-prepared-search";
+import {
+  executePreparedSearchEffect,
+  type ExecutedPreparedSearchOutput,
+} from "./execute-prepared-search";
 import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "./search-session-pages";
 import type { SearchRetrievalTiming, SearchFlowInput } from "../logic/types";
 import {
@@ -27,21 +32,29 @@ export const SEARCH_SESSION_CANDIDATE_LIMIT = 1000;
 export const FIRST_PAGE_CANDIDATE_LIMIT = 512;
 const SEARCH_SESSION_CHUNK_MATCHES_PER_RESULT = MAX_STREAM_RESULT_CHUNK_MATCHES;
 
-type ExecutedSearch = Awaited<ReturnType<typeof executePreparedSearch>>;
-
-export function buildSessionPayload(params: {
+type SessionPayloadInput = {
   input: SearchFlowInput;
   prepared: PreparedSearchRequest;
-  listSearch: ExecutedSearch;
-  ranked: Awaited<ReturnType<typeof applyPostRetrievalRanking>>;
+  listSearch: ExecutedPreparedSearchOutput;
+  ranked: Effect.Success<ReturnType<typeof applyPostRetrievalRanking>>;
   retrievalTiming?: SearchRetrievalTiming;
   libraryChangeMarker?: string;
   signature: string;
   firstPage?: {
-    executedSearch: ExecutedSearch;
+    executedSearch: ExecutedPreparedSearchOutput;
     results: SearchResultEntity[];
   };
-}): SearchSessionSnapshotPayloadV2 {
+};
+
+/** The stored form of a ranked list. It fails for a result of an unknown type. */
+export const buildSessionPayload = (
+  params: SessionPayloadInput,
+): Effect.Effect<SearchSessionSnapshotPayloadV2, unknown> =>
+  Effect.try({ try: () => toSessionPayload(params), catch: (error) => error });
+
+function toSessionPayload(
+  params: SessionPayloadInput,
+): SearchSessionSnapshotPayloadV2 {
   const { listSearch, ranked, retrievalTiming } = params;
   // The search whose query plan and rewrite outcome the list keeps.
   const originSearch = params.firstPage?.executedSearch ?? listSearch;
@@ -131,7 +144,7 @@ export function buildSessionPayload(params: {
   };
 }
 
-export async function executeSessionPool(
+export const executeSessionPool = Effect.fnUntraced(function* (
   prepared: PreparedSearchRequest,
   deps: FunctionHandlerDeps,
   input: SearchFlowInput,
@@ -139,7 +152,7 @@ export async function executeSessionPool(
   pageMembershipCheck: boolean,
 ) {
   let timing: SearchRetrievalTiming | undefined;
-  const search = await executePreparedSearch(
+  const search = yield* executePreparedSearchEffect(
     {
       ...prepared,
       offset: 0,
@@ -159,18 +172,20 @@ export async function executeSessionPool(
     },
   );
   if (!search.rankingOnlyApplied)
-    throw new Error("Session retrieval did not return ranked candidates");
-  const ranked = await applyPostRetrievalRanking({
+    return yield* Effect.fail(
+      new Error("Session retrieval did not return ranked candidates"),
+    );
+  const ranked = yield* applyPostRetrievalRanking({
     query: input.query,
     executedSearch: search,
   });
   return { search, ranked, timing };
-}
+});
 
-export async function applyPostRetrievalRanking(params: {
+export const applyPostRetrievalRanking = Effect.fnUntraced(function* (params: {
   query?: string;
   sortBy?: SearchFlowInput["sortBy"];
-  executedSearch: Awaited<ReturnType<typeof executePreparedSearch>>;
+  executedSearch: ExecutedPreparedSearchOutput;
 }) {
   const { executedSearch } = params;
   const postRetrievalRankingStartedAt = Date.now();
@@ -193,13 +208,15 @@ export async function applyPostRetrievalRanking(params: {
             executedSearch.retrievalDebug.searchRewrite?.decision
               ?.classification,
         })
-      ? await applyLexicalTermCoverageBoostWithDiagnostic({
-          query: executedSearch.retrievalDebug.executedQuery.text,
-          results: executedSearch.results,
-          coverageEvidenceByResultId:
-            executedSearch.lexicalCoverageEvidenceByResultId,
-          resultScores: executedSearch.retrievalDebug.resultScores,
-        })
+      ? yield* readEffect(() =>
+          applyLexicalTermCoverageBoostWithDiagnostic({
+            query: executedSearch.retrievalDebug.executedQuery.text,
+            results: executedSearch.results,
+            coverageEvidenceByResultId:
+              executedSearch.lexicalCoverageEvidenceByResultId,
+            resultScores: executedSearch.retrievalDebug.resultScores,
+          }),
+        )
       : {
           results: executedSearch.results,
           diagnostic: {
@@ -219,4 +236,4 @@ export async function applyPostRetrievalRanking(params: {
     results: coverageBoost.results,
     resultScores: executedSearch.retrievalDebug.resultScores,
   };
-}
+});

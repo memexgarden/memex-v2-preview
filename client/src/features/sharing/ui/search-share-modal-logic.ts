@@ -1,39 +1,34 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
-
-interface SearchShareModalLogicDependencies {
-  onUpdateExistingLink: (params: {
-    link: SharedSearchLinkListItem;
-    title?: string;
-    description?: string;
-  }) => Promise<void> | void;
-}
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
+import type { SearchShareModalProps } from "../types";
 
 export interface SearchShareModalLogicState {
   editingTitleLinkId: string | null;
   editingDescriptionLinkId: string | null;
   titleDraft: string;
   descriptionDraft: string;
-  savingTitleLinkId: string | null;
-  savingDescriptionLinkId: string | null;
-  saveTitleState: TaskState;
-  saveTitleError: string | null;
-  saveDescriptionState: TaskState;
-  saveDescriptionError: string | null;
 }
 
+type LinkText = { title?: string; description?: string };
+
 export type SearchShareModalLogicDeps = Record<never, never>;
-export type SearchShareModalLogicProps = SearchShareModalLogicDependencies;
+export type SearchShareModalLogicProps = Pick<
+  SearchShareModalProps,
+  "onUpdateExistingLink"
+>;
 
 export class SearchShareModalLogic extends Logic<
   SearchShareModalLogicDeps & {
     initialInputs: SearchShareModalLogicProps;
   },
-  SearchShareModalLogicState
+  SearchShareModalLogicState,
+  never,
+  { saves: KeyedSavesPlugin }
 > {
-  private titleSaveTask: Promise<void> | null = null;
-  private descriptionSaveTask: Promise<void> | null = null;
+  /** The last text of each link that this window saved. */
+  private readonly savedTexts = new Map<string, LinkText>();
 
   constructor(
     deps: SearchShareModalLogicDeps & {
@@ -47,13 +42,8 @@ export class SearchShareModalLogic extends Logic<
         editingDescriptionLinkId: null,
         titleDraft: "",
         descriptionDraft: "",
-        savingTitleLinkId: null,
-        savingDescriptionLinkId: null,
-        saveTitleState: "pristine",
-        saveTitleError: null,
-        saveDescriptionState: "pristine",
-        saveDescriptionError: null,
       },
+      plugins: { saves: () => new KeyedSavesPlugin() },
     });
   }
 
@@ -90,77 +80,73 @@ export class SearchShareModalLogic extends Logic<
     this.setState({ descriptionDraft });
   };
 
-  saveTitle = async (link: SharedSearchLinkListItem): Promise<void> => {
+  saveTitle = (link: SharedSearchLinkListItem): Promise<boolean> => {
     const title = this.state.titleDraft;
-    while (this.titleSaveTask) {
-      await this.titleSaveTask;
-    }
-    let taskFailure: { error: unknown } | undefined;
-    const operation = (async () => {
-      this.setState({ savingTitleLinkId: link.sharedResourceId });
-      try {
-        await this.currentInputs.onUpdateExistingLink({
-          link,
-          title,
-          description: link.description,
-        });
-        this.cancelEditingTitle();
-      } catch (error) {
-        taskFailure = { error };
-        throw error;
-      } finally {
-        this.setState({ savingTitleLinkId: null });
-      }
-    })();
-    const task = Promise.all([
-      this.executeTask("saveTitle", () => operation),
-      operation.catch(() => undefined),
-    ]).then(() => undefined);
-    this.titleSaveTask = task;
-    try {
-      await task;
-    } finally {
-      if (this.titleSaveTask === task) this.titleSaveTask = null;
-    }
-    if (taskFailure) throw taskFailure.error;
+    return this.saveText({
+      link,
+      change: { title },
+      onSaved: () => {
+        const { editingTitleLinkId, titleDraft } = this.state;
+        if (
+          editingTitleLinkId === link.sharedResourceId &&
+          titleDraft === title
+        ) {
+          this.cancelEditingTitle();
+        }
+      },
+    });
   };
 
-  saveDescription = async (link: SharedSearchLinkListItem): Promise<void> => {
+  saveDescription = (link: SharedSearchLinkListItem): Promise<boolean> => {
     const description = this.state.descriptionDraft;
-    while (this.descriptionSaveTask) {
-      await this.descriptionSaveTask;
-    }
-    let taskFailure: { error: unknown } | undefined;
-    const operation = (async () => {
-      this.setState({ savingDescriptionLinkId: link.sharedResourceId });
-      try {
-        await this.currentInputs.onUpdateExistingLink({
-          link,
-          title: link.title,
-          description,
-        });
-        this.cancelEditingDescription();
-      } catch (error) {
-        taskFailure = { error };
-        throw error;
-      } finally {
-        this.setState({ savingDescriptionLinkId: null });
-      }
-    })();
-    const task = Promise.all([
-      this.executeTask("saveDescription", () => operation),
-      operation.catch(() => undefined),
-    ]).then(() => undefined);
-    this.descriptionSaveTask = task;
-    try {
-      await task;
-    } finally {
-      if (this.descriptionSaveTask === task) {
-        this.descriptionSaveTask = null;
-      }
-    }
-    if (taskFailure) throw taskFailure.error;
+    return this.saveText({
+      link,
+      change: { description },
+      onSaved: () => {
+        const { editingDescriptionLinkId, descriptionDraft } = this.state;
+        if (
+          editingDescriptionLinkId === link.sharedResourceId &&
+          descriptionDraft === description
+        ) {
+          this.cancelEditingDescription();
+        }
+      },
+    });
   };
+
+  /**
+   * The server always replaces the title and the description. So a save that
+   * waited must send the text that the save before it stored, because `link`
+   * still has the older text.
+   */
+  private saveText(options: {
+    link: SharedSearchLinkListItem;
+    change: LinkText;
+    onSaved: () => void;
+  }): Promise<boolean> {
+    const { link, change, onSaved } = options;
+    const { saves } = this.plugins;
+    const id = link.sharedResourceId;
+    const signal = this.signal;
+    if (!saves.state.pendingByKey[id]) this.savedTexts.delete(id);
+    return saves.save(id, () => {
+      const text = {
+        title: link.title,
+        description: link.description,
+        ...this.savedTexts.get(id),
+        ...change,
+      };
+      const isShownInline = () => !signal.aborted;
+      return this.currentInputs
+        .onUpdateExistingLink({ link, ...text, isShownInline })
+        .pipe(
+          Effect.map(() => {
+            this.savedTexts.set(id, text);
+            onSaved();
+          }),
+        );
+    });
+  }
 
   handleTitleKeyDown = (
     event: { key: string; preventDefault(): void },

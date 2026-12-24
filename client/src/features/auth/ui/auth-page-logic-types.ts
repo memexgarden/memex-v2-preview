@@ -38,6 +38,8 @@ export interface AuthPageLogicState {
   themePreference: UIThemePreference;
   supportChatState: TaskState;
   supportChatError: string | null;
+  startHostedPopupState: TaskState;
+  startHostedPopupError: string | null;
 }
 
 export type AuthPageRuntimeDependencies = Pick<

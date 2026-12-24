@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Empty } from "@/features/core/ui/coss/empty";
 import { EmptyTitle, EmptyDescription } from "@/features/core/ui/coss/empty";
 import { cn } from "@/features/core/ui/coss/lib/utils";
@@ -51,12 +52,12 @@ export const unsupportedViewerBackend: ViewerBackend<
   isFallback: true,
   matches: ({ contentEntity }) =>
     contentEntity != null && contentEntity.type !== "chatThread",
-  resolveDocument: async ({ contentEntity }) => {
+  resolveDocument: ({ contentEntity }) => {
     if (!contentEntity || contentEntity.type === "chatThread") {
-      throw new Error("Unsupported viewer content is missing");
+      return Effect.fail(new Error("Unsupported viewer content is missing"));
     }
 
-    return {
+    return Effect.succeed({
       status: "resolved",
       resolvedDocument: {
         entity: contentEntity,
@@ -66,7 +67,7 @@ export const unsupportedViewerBackend: ViewerBackend<
           contentType: contentEntity.type,
         },
       },
-    };
+    });
   },
   DocumentRenderer: UnsupportedDocumentRenderer,
 };

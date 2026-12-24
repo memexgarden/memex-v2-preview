@@ -40,11 +40,13 @@ it("keeps checkout and API key creation on their own accounts", async () => {
   });
 
   const [checkout, key] = await Promise.all([
-    workflow.checkout({
-      userId: buyer.id,
-      payload: { planId: "credit-pack-1000" },
-      isSignedInSession: true,
-    }),
+    Effect.runPromise(
+      workflow.checkout({
+        userId: buyer.id,
+        payload: { planId: "credit-pack-1000" },
+        isSignedInSession: true,
+      }),
+    ),
     Effect.runPromise(ensureMcpApiKeyEffect(owner.id, users)),
   ]);
   expect(checkout).toMatchObject({

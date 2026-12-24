@@ -1,7 +1,14 @@
-import type { SettingsOperationContext } from "./settings-operation-context";
+import { Effect } from "effect";
+import {
+  getErrorMessage,
+  request,
+  showToSameAccount,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import {
   SETTINGS_CONFIG,
   type ShortcutActionId,
+  type UserSettings,
 } from "@app/common/features/users/types";
 import type { FeatureFlagId } from "@app/common/features/feature-flags/types";
 import { mutateSettingConfig } from "./settings-config-mutation";
@@ -11,7 +18,7 @@ import {
   updateSettingsForSettingsRoute,
   updateHighlightColorsConfig,
   showSavedMessage,
-  updateSettingConfig,
+  updateSettingConfigEffect,
 } from "./settings-route-operations";
 
 export async function setSettingEnabled(
@@ -130,103 +137,66 @@ export async function setSearchResultDateFormat(
   );
 }
 
-export async function setAIChatOpenRouterApiKey(
+export function setAIChatOpenRouterApiKey(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsTask"
+    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
   openRouterApiKey: string,
-) {
-  try {
-    let taskFailure:
-      | {
-          error: unknown;
-        }
-      | undefined;
-    await ctx
-      .runSettingsTask("updateOpenRouterKey", async () => {
-        try {
-          ctx.setState({
-            openRouterKeyError: null,
-          });
-          const normalizedKey = openRouterApiKey.trim();
-          const currentMaskedKey =
-            ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config.openRouterApiKeyStatus?.maskedKey?.trim();
-          if (normalizedKey === currentMaskedKey) {
-            showSavedMessage(ctx);
-            return;
-          }
-          if (normalizedKey) {
-            const settings =
-              await ctx.deps.bgModules.settings.saveOpenRouterApiKey(
-                normalizedKey,
-              );
-            ctx.setState({
-              settingsForSettingsRoute: settings,
-            });
-          } else {
-            const settings =
-              await ctx.deps.bgModules.settings.removeOpenRouterApiKey();
-            ctx.setState({
-              settingsForSettingsRoute: settings,
-            });
-          }
-          showSavedMessage(ctx);
-        } catch (error) {
-          taskFailure = {
-            error,
-          };
-          throw error;
-        }
-      })
-      .then(() => {
-        if (taskFailure) throw taskFailure.error;
-      });
-  } catch (error) {
-    ctx.setState({
-      openRouterKeyError:
-        error instanceof Error ? error.message : String(error),
-    });
-    throw error;
-  }
+): Promise<void> {
+  return ctx.runSettingsWrite("updateOpenRouterKey", () =>
+    Effect.suspend(() => {
+      ctx.setState({ openRouterKeyError: null });
+      const { globalLogic, bgModules } = ctx.deps;
+      const normalizedKey = openRouterApiKey.trim();
+      const currentMaskedKey =
+        globalLogic.plugins.settings.state.settings?.aiChat.config.openRouterApiKeyStatus?.maskedKey?.trim();
+      if (normalizedKey === currentMaskedKey) {
+        return Effect.sync(() => showSavedMessage(ctx));
+      }
+      return storeOpenRouterApiKey(ctx, () =>
+        normalizedKey
+          ? bgModules.settings.saveOpenRouterApiKey(normalizedKey)
+          : bgModules.settings.removeOpenRouterApiKey(),
+      );
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          ctx.setState({ openRouterKeyError: getErrorMessage(error) }),
+        ),
+      ),
+    ),
+  );
 }
 
-export async function removeAIChatOpenRouterApiKey(
+export function removeAIChatOpenRouterApiKey(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsTask"
+    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
-) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("updateOpenRouterKey", async () => {
-      try {
-        ctx.setState({
-          openRouterKeyError: null,
-        });
-        const settings =
-          await ctx.deps.bgModules.settings.removeOpenRouterApiKey();
-        ctx.setState({
-          settingsForSettingsRoute: settings,
-        });
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    });
+): Promise<void> {
+  return ctx.runSettingsWrite("updateOpenRouterKey", () => {
+    ctx.setState({ openRouterKeyError: null });
+    return storeOpenRouterApiKey(ctx, () =>
+      ctx.deps.bgModules.settings.removeOpenRouterApiKey(),
+    );
+  });
 }
 
-export async function setAIChatMasterPrompt(
+function storeOpenRouterApiKey(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getSignal" | "setState"
+  >,
+  store: () => Promise<UserSettings>,
+): Effect.Effect<void, unknown> {
+  return showToSameAccount(ctx, request(store), (settings) => {
+    ctx.setState({ settingsForSettingsRoute: settings });
+    showSavedMessage(ctx);
+  });
+}
+
+export function setAIChatMasterPrompt(
   ctx: Pick<
     SettingsOperationContext,
     | "deps"
@@ -234,38 +204,19 @@ export async function setAIChatMasterPrompt(
     | "getSignal"
     | "getState"
     | "setState"
-    | "runSettingsTask"
+    | "runSettingsWrite"
   >,
   masterPrompt: string,
-) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("updateMasterPrompt", async () => {
-      try {
-        const currentConfig =
-          getCurrentRouteSettings(ctx).aiChat.config ??
-          SETTINGS_CONFIG.aiChat.config;
-        const normalizedMasterPrompt =
-          masterPrompt.trim().length > 0 ? masterPrompt : "";
-        await updateSettingConfig(ctx, SETTINGS_CONFIG.aiChat.id, {
-          ...currentConfig,
-          masterPrompt: normalizedMasterPrompt,
-        });
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    });
+): Promise<void> {
+  return ctx.runSettingsWrite("updateMasterPrompt", () =>
+    showToSameAccount(
+      ctx,
+      updateSettingConfigEffect(ctx, SETTINGS_CONFIG.aiChat.id, {
+        masterPrompt: masterPrompt.trim().length > 0 ? masterPrompt : "",
+      }),
+      () => showSavedMessage(ctx),
+    ),
+  );
 }
 
 export async function setBlocklist(

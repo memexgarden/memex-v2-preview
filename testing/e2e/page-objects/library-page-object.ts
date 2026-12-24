@@ -311,7 +311,7 @@ export class LibraryPageObject {
       .click();
   }
 
-  notification(text: string): Locator {
+  notification(text: string | RegExp): Locator {
     return this.#screen
       .getByRole("region", { name: "Notifications" })
       .getByText(text, { exact: true });

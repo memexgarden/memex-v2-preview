@@ -98,7 +98,9 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
           this.reportRenderFailure,
         );
       } else if (e.type === "scrollToHighlight") {
-        this.anchorAndScrollToSelector(e.contentId);
+        void this.anchorAndScrollToSelector(e.contentId).catch(
+          this.reportRenderFailure,
+        );
       } else if (e.type === "removeHighlight") {
         this.removeHighlight(e.contentId);
       } else if (e.type === "clearRenderedHighlights") {
@@ -404,28 +406,27 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
     );
   }
 
-  async addHighlight(
+  addHighlight(
     selection: Selection | Range,
     shouldRender: boolean = true,
     color: number = 1,
     content?: JSONContent,
   ): Promise<TextSelectorEntity | null> {
-    const selector = await createPageHighlightSelector({
-      annotations: this.deps.annotations,
-      color,
-      content,
-      globalState: this.globalState,
-      selection,
-    });
-    if (!selector) {
-      return null;
-    }
-
-    if (shouldRender) {
-      await this.renderHighlights([selector]);
-    }
-
-    return selector;
+    return Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const selector = yield* createPageHighlightSelector({
+          annotations: this.deps.annotations,
+          color,
+          content,
+          globalState: this.globalState,
+          selection,
+        });
+        if (selector && shouldRender) {
+          yield* this.renderHighlightsEffect([selector]);
+        }
+        return selector;
+      }),
+    );
   }
 
   removeHighlight(selectorId: string) {
@@ -443,14 +444,6 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
     this.setState({
       renderedHighlights: nextRenderedHighlights,
     });
-  }
-
-  async deleteHighlight(selectorId: string) {
-    const annotation = this.findAnnotationBySelectorId(selectorId);
-    if (!annotation) {
-      return;
-    }
-    await this.deps.deleteAnnotation(annotation.id);
   }
 
   selectHighlight(selectorId: string, searchRoot?: ParentNode): Range | null {

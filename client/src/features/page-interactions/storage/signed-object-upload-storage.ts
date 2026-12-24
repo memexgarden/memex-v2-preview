@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getUploadLimitError } from "@app/common/features/core/utils/instance/upload-limit-error";
 import { SignedObjectUploadError } from "../utils/signed-object-upload-error";
 
@@ -6,36 +7,45 @@ export interface SignedObjectUploadStorageInterface {
     signedUploadUrl: string;
     bytes: Uint8Array;
     mimeType: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export class SignedObjectUploadStorage implements SignedObjectUploadStorageInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
-  async upload(params: {
+  upload(params: {
     signedUploadUrl: string;
     bytes: Uint8Array;
     mimeType: string;
-  }): Promise<void> {
-    const bodyBytes = new Uint8Array(params.bytes.byteLength);
-    bodyBytes.set(params.bytes);
-    const formData = new FormData();
-    formData.append("cacheControl", "3600");
-    formData.append(
-      "",
-      new Blob([bodyBytes.buffer], { type: params.mimeType }),
-    );
-
-    const response = await this.deps.fetch(params.signedUploadUrl, {
-      method: "PUT",
-      headers: { "x-upsert": "true" },
-      body: formData,
-    });
-    if (!response.ok) {
-      throw (
-        getUploadLimitError(response.status, await response.text()) ??
-        new SignedObjectUploadError(response.status)
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: () => {
+          const bodyBytes = new Uint8Array(params.bytes.byteLength);
+          bodyBytes.set(params.bytes);
+          const formData = new FormData();
+          formData.append("cacheControl", "3600");
+          formData.append(
+            "",
+            new Blob([bodyBytes.buffer], { type: params.mimeType }),
+          );
+          return this.deps.fetch(params.signedUploadUrl, {
+            method: "PUT",
+            headers: { "x-upsert": "true" },
+            body: formData,
+          });
+        },
+        catch: (error) => error,
+      });
+      if (response.ok) return;
+      const body = yield* Effect.tryPromise({
+        try: () => response.text(),
+        catch: (error) => error,
+      });
+      return yield* Effect.fail(
+        getUploadLimitError(response.status, body) ??
+          new SignedObjectUploadError(response.status),
       );
-    }
+    });
   }
 }

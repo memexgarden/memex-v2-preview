@@ -117,8 +117,6 @@
           "client/src/features/ai-chat/ui/ai-chat-provider-models.ts",
           "client/src/features/auth/utils/user-hydration-timeout.ts",
           "client/src/features/auth/utils/with-auth-timeout.ts",
-          "client/src/features/content-viewer/ui/viewer-document-load.ts",
-          "client/src/features/in-page-ui/ui/sidebar/sidebar-open-event.ts",
           "client/src/features/notes-list/ui/notes-list-export.ts",
           "client/src/features/search/ui/search-container/search-share-links.ts",
           "client/src/features/settings/utils/settings-config-mutation.ts",

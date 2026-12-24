@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import type {
   TerminalEventParams,
   AppendEventParams,
@@ -10,46 +11,60 @@ import { requiredData, mapEvent } from "../utils/ai-runtime-rows";
 
 const EVENT_PAGE_SIZE = 500;
 
-export async function listEvents(
+export function listEvents(
   db: SupabaseClient,
   userId: string,
   executionId: string,
   after: number,
-) {
-  const events: ReturnType<typeof mapEvent>[] = [];
-  let cursor = after;
-  while (true) {
-    const { data, error } = await db
-      .from("ai_runtime_events")
-      .select("*")
-      .eq("execution_id", executionId)
-      .eq("user_id", userId)
-      .gt("sequence", cursor)
-      .order("sequence")
-      .limit(EVENT_PAGE_SIZE);
-    const rows = requiredData(data, error);
-    for (const row of rows) {
-      const event = mapEvent(row);
-      events.push(event);
-      cursor = event.sequence;
+): Effect.Effect<ReturnType<typeof mapEvent>[], unknown> {
+  return Effect.gen(function* () {
+    const events: ReturnType<typeof mapEvent>[] = [];
+    let cursor = after;
+    while (true) {
+      const rows = yield* Effect.tryPromise({
+        try: async (signal) => {
+          const { data, error } = await db
+            .from("ai_runtime_events")
+            .select("*")
+            .eq("execution_id", executionId)
+            .eq("user_id", userId)
+            .gt("sequence", cursor)
+            .order("sequence")
+            .limit(EVENT_PAGE_SIZE)
+            .abortSignal(signal);
+          return requiredData(data, error);
+        },
+        catch: (error) => error,
+      });
+      for (const row of rows) {
+        const event = mapEvent(row);
+        events.push(event);
+        cursor = event.sequence;
+      }
+      if (rows.length === 0) return events;
     }
-    if (rows.length === 0) return events;
-  }
+  });
 }
 
-export async function hasTerminalEventThrough(
+export function hasTerminalEventThrough(
   db: SupabaseClient,
   params: TerminalEventParams,
-): Promise<boolean> {
-  const { data, error } = await db
-    .from("ai_runtime_events")
-    .select("sequence")
-    .eq("execution_id", params.executionId)
-    .eq("user_id", params.userId)
-    .lte("sequence", params.sequence)
-    .in("event_type", ["completed", "error"])
-    .limit(1);
-  return requiredData(data, error).length > 0;
+): Effect.Effect<boolean, unknown> {
+  return Effect.tryPromise({
+    try: async (signal) => {
+      const { data, error } = await db
+        .from("ai_runtime_events")
+        .select("sequence")
+        .eq("execution_id", params.executionId)
+        .eq("user_id", params.userId)
+        .lte("sequence", params.sequence)
+        .in("event_type", ["completed", "error"])
+        .limit(1)
+        .abortSignal(signal);
+      return requiredData(data, error).length > 0;
+    },
+    catch: (error) => error,
+  });
 }
 
 export async function appendEvent(

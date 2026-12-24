@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchSourceParams } from "./search-source-params";
@@ -79,21 +81,29 @@ export function createSearchDashboardViews(ctx: SearchDashboardViewsContext) {
       ctx.getState().selectedViewId == null &&
       !ctx.source().hasExplicitEmptyDashboardSourceFilter()
     ) {
-      void ctx
-        .loadContent({ performance: "filter-change" })
-        .catch((error: unknown) => {
-          if (ctx.getSignal().aborted) {
-            return;
-          }
-          ctx.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search-load-available-views-failed",
-              errorClass: "yellow",
-            },
-          });
-        });
+      const signal = ctx.getSignal();
+      void runSearch(
+        Effect.tryPromise({
+          try: () => ctx.loadContent({ performance: "filter-change" }),
+          catch: (error) => error,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              ctx.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: {
+                  context: "search-load-available-views-failed",
+                  errorClass: "yellow",
+                },
+              });
+            }),
+          ),
+        ),
+        signal,
+        undefined,
+      );
     }
   };
 

@@ -94,18 +94,22 @@ export class AuthPageLogic extends Logic<
           deps.themePreference.state.colorThemePreference ?? "system",
         supportChatState: "pristine",
         supportChatError: null,
+        startHostedPopupState: "pristine",
+        startHostedPopupError: null,
       },
     });
   }
   protected async onInitialize(): Promise<void> {
     this.setupMobileOAuthResultListener();
-    startHostedPopupOAuth({
-      auth: this.deps.bgModules.auth,
-      getSignal: () => this.signal,
-      getRuntimeConfig: () => this.getRuntimeConfig(),
-      signIn: this.signInWithOAuth,
-      reportError: (error, context) => this.reportError(error, context),
-    });
+    void this.executeTask("startHostedPopup", () =>
+      startHostedPopupOAuth({
+        auth: this.deps.bgModules.auth,
+        getSignal: () => this.signal,
+        getRuntimeConfig: () => this.getRuntimeConfig(),
+        signIn: this.signInWithOAuth,
+        reportError: (error, context) => this.reportError(error, context),
+      }),
+    );
     this.registerCleanup(
       this.deps.themePreference.subscribe(() => {
         this.setState({

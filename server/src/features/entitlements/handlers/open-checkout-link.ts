@@ -1,13 +1,14 @@
+import type { Effect } from "effect";
 import type { OpenCheckoutLinkInput, OpenCheckoutLinkOutput } from "../types";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 
-export async function openCheckoutLink(
+export function openCheckoutLink(
   payload: OpenCheckoutLinkInput,
   deps: FunctionHandlerDeps,
-): Promise<OpenCheckoutLinkOutput> {
+): Effect.Effect<OpenCheckoutLinkOutput, unknown> {
   return deps.checkoutWorkflow.openCheckoutLink(payload?.token);
 }
 

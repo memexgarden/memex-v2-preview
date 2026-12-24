@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 import type { AdminUpdateServiceInterface } from "@/features/self-hosting/services/types";
+import type { AuthBackgroundRemoteInterface } from "../logic/types";
 import { ChatgptLoginService } from "../services/chatgpt-login-service";
 import { ClaudeLoginService } from "../services/claude-login-service";
 import { GrokLoginService } from "../services/grok-login-service";
@@ -29,6 +30,8 @@ export function createAuthPageLogic({
     AdminUpdateServiceInterface,
     "setupState" | "createSetupAdmin"
   >,
+  /** The real auth module of `createAuthBackground`, in place of the fake one. */
+  authModule = undefined as AuthBackgroundRemoteInterface | undefined,
 } = {}) {
   const authListeners = new Set<(event: AuthEvent) => void>();
   const auth = {
@@ -83,7 +86,7 @@ export function createAuthPageLogic({
     },
     subscriptionLogins,
     bgModules: {
-      auth,
+      auth: authModule ?? auth,
       errorHandling: { events: { emitDetached: captureError } },
     },
     storage: {},

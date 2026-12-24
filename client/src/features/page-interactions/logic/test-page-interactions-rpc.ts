@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
 import { MockWebExtAPIs } from "@/features/app-runtime/utils/web-ext-apis-mock";
 import type { CommonClientServices } from "@/features/core/live/services/types";
@@ -15,10 +16,9 @@ export function makePageInteractionsRpc(
     id,
     url: "https://x.com/a/status/12345",
   }));
-  const preview = vi.fn(async (_tab?: number) => ({
-    supportedTabs: [],
-    unsupportedTabs: [],
-  }));
+  const preview = vi.fn((_tab?: number) =>
+    Effect.succeed({ supportedTabs: [], unsupportedTabs: [] }),
+  );
   const callFunction = vi.fn<(...args: unknown[]) => Promise<unknown>>(
     async () => {
       throw new Error("offline");

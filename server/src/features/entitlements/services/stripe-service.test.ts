@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { StripeService } from "./stripe-service";
@@ -99,14 +100,16 @@ describe("StripeService checkout", () => {
     });
 
     await expect(
-      createService().createCheckout({
-        userId: "user-1",
-        variantId: " price_pro ",
-        email: " reader@example.com ",
-        customData: { plan: "pro" },
-        idempotencyKey: "key-1",
-        discountCode: " WELCOME ",
-      }),
+      Effect.runPromise(
+        createService().createCheckout({
+          userId: "user-1",
+          variantId: " price_pro ",
+          email: " reader@example.com ",
+          customData: { plan: "pro" },
+          idempotencyKey: "key-1",
+          discountCode: " WELCOME ",
+        }),
+      ),
     ).resolves.toEqual({ checkoutUrl: CHECKOUT_URL });
 
     expect(sent).toHaveLength(2);
@@ -140,12 +143,14 @@ describe("StripeService checkout", () => {
       body: { id: "price_once", recurring: null },
     });
 
-    await createService().createCheckout({
-      userId: "user-1",
-      variantId: "price_once",
-      customerId: "cus_1",
-      email: "reader@example.com",
-    });
+    await Effect.runPromise(
+      createService().createCheckout({
+        userId: "user-1",
+        variantId: "price_once",
+        customerId: "cus_1",
+        email: "reader@example.com",
+      }),
+    );
 
     expect(sent[1]!.form).toEqual({
       mode: "payment",
@@ -165,21 +170,25 @@ describe("StripeService checkout", () => {
   });
 
   it("sends a credit pack without a price lookup, a discount or promotion codes", async () => {
-    await createService().createCheckout({
-      userId: "user-1",
-      variantId: "credits-10",
-      discountCode: "WELCOME",
-      creditPack: { name: "10 credits", amountCents: 1000 },
-    });
-    await createService().createCheckout({
-      userId: "user-1",
-      variantId: "credits-10",
-      creditPack: {
-        name: "10 credits",
-        amountCents: 1000,
-        stripePriceId: "price_pack",
-      },
-    });
+    await Effect.runPromise(
+      createService().createCheckout({
+        userId: "user-1",
+        variantId: "credits-10",
+        discountCode: "WELCOME",
+        creditPack: { name: "10 credits", amountCents: 1000 },
+      }),
+    );
+    await Effect.runPromise(
+      createService().createCheckout({
+        userId: "user-1",
+        variantId: "credits-10",
+        creditPack: {
+          name: "10 credits",
+          amountCents: 1000,
+          stripePriceId: "price_pack",
+        },
+      }),
+    );
 
     expect(sent.map((request) => request.url)).toEqual([
       "https://api.stripe.com/v1/checkout/sessions",
@@ -212,19 +221,23 @@ describe("StripeService checkout", () => {
 
   it("refuses an empty price id before any request", async () => {
     await expect(
-      createService().createCheckout({ userId: "user-1", variantId: " " }),
+      Effect.runPromise(
+        createService().createCheckout({ userId: "user-1", variantId: " " }),
+      ),
     ).rejects.toThrow("variantId must be a non-empty Stripe price id");
     expect(sent).toEqual([]);
   });
 
   it("sends a model credit checkout with tax and one key for each purchase", async () => {
     await expect(
-      createService().createModelCreditCheckout({
-        userId: " user-1 ",
-        purchaseId: " purchase-1 ",
-        email: " reader@example.com ",
-        creditAmountMicros: 10_000_000,
-      }),
+      Effect.runPromise(
+        createService().createModelCreditCheckout({
+          userId: " user-1 ",
+          purchaseId: " purchase-1 ",
+          email: " reader@example.com ",
+          creditAmountMicros: 10_000_000,
+        }),
+      ),
     ).resolves.toEqual({ checkoutUrl: CHECKOUT_URL });
 
     expect(sent[0]!.headers).toEqual({
@@ -267,12 +280,14 @@ describe("StripeService checkout", () => {
     [{ creditAmountMicros: 10_001 }, "positive whole number of USD cents"],
   ])("refuses the model credit input %j", async (input, message) => {
     await expect(
-      createService().createModelCreditCheckout({
-        userId: "user-1",
-        purchaseId: "purchase-1",
-        creditAmountMicros: 10_000_000,
-        ...input,
-      }),
+      Effect.runPromise(
+        createService().createModelCreditCheckout({
+          userId: "user-1",
+          purchaseId: "purchase-1",
+          creditAmountMicros: 10_000_000,
+          ...input,
+        }),
+      ),
     ).rejects.toThrow(message);
     expect(sent).toEqual([]);
   });
@@ -294,7 +309,9 @@ describe("StripeService charges and disputes", () => {
     answer("GET", request.url, { body: charge });
 
     await expect(
-      createService().getModelCreditPaymentContextForCharge(` ${charge.id} `),
+      Effect.runPromise(
+        createService().getModelCreditPaymentContextForCharge(` ${charge.id} `),
+      ),
     ).resolves.toEqual({
       chargeId: charge.id,
       chargeAmountCents: charge.amount,
@@ -306,7 +323,7 @@ describe("StripeService charges and disputes", () => {
     });
     expect(sent[0]!.headers["stripe-version"]).toBe(STRIPE_API_VERSION);
     await expect(
-      createService().getCreditPackCharge(charge.id),
+      Effect.runPromise(createService().getCreditPackCharge(charge.id)),
     ).resolves.toBeNull();
   });
 
@@ -319,10 +336,12 @@ describe("StripeService charges and disputes", () => {
     answer("GET", request.url, { body: charge });
 
     await expect(
-      createService().getModelCreditPaymentContextForCharge(charge.id),
+      Effect.runPromise(
+        createService().getModelCreditPaymentContextForCharge(charge.id),
+      ),
     ).resolves.toBeNull();
     await expect(
-      createService().getCreditPackCharge(charge.id),
+      Effect.runPromise(createService().getCreditPackCharge(charge.id)),
     ).resolves.toEqual({
       requestedChargeId: charge.id,
       chargeId: charge.id,
@@ -345,8 +364,10 @@ describe("StripeService charges and disputes", () => {
     answer("GET", request.url, { body: { ...charge, ...fault } });
 
     await expect(
-      createService().getModelCreditPaymentContextForCharge(
-        String(charge["id"]),
+      Effect.runPromise(
+        createService().getModelCreditPaymentContextForCharge(
+          String(charge["id"]),
+        ),
       ),
     ).rejects.toThrow("has invalid model-credit metadata");
   });
@@ -365,7 +386,7 @@ describe("StripeService charges and disputes", () => {
       answer("GET", request.url, { body: dispute });
 
       await expect(
-        createService().getDisputeContext(dispute.id),
+        Effect.runPromise(createService().getDisputeContext(dispute.id)),
       ).resolves.toEqual({
         disputeId: dispute.id,
         chargeId: dispute.charge,
@@ -384,7 +405,9 @@ describe("StripeService charges and disputes", () => {
       answer("GET", request.url, { body: { ...dispute, ...fault } });
 
       await expect(
-        createService().getDisputeContext(String(dispute["id"])),
+        Effect.runPromise(
+          createService().getDisputeContext(String(dispute["id"])),
+        ),
       ).rejects.toThrow("Stripe dispute response is incomplete");
     },
   );
@@ -392,14 +415,14 @@ describe("StripeService charges and disputes", () => {
   it("refuses an empty charge or dispute id before any request", async () => {
     const service = createService();
     await expect(
-      service.getModelCreditPaymentContextForCharge(" "),
+      Effect.runPromise(service.getModelCreditPaymentContextForCharge(" ")),
     ).rejects.toThrow("chargeId must be provided");
-    await expect(service.getCreditPackCharge(" ")).rejects.toThrow(
-      "chargeId must be provided",
-    );
-    await expect(service.getDisputeContext(" ")).rejects.toThrow(
-      "disputeId must be provided",
-    );
+    await expect(
+      Effect.runPromise(service.getCreditPackCharge(" ")),
+    ).rejects.toThrow("chargeId must be provided");
+    await expect(
+      Effect.runPromise(service.getDisputeContext(" ")),
+    ).rejects.toThrow("disputeId must be provided");
     expect(sent).toEqual([]);
   });
 });

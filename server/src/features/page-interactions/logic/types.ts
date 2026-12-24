@@ -233,11 +233,11 @@ export interface GetContentReferencesLogicInterface {
   getReferences(params: {
     input: GetContentReferencesInput;
     userId: string | null;
-  }): Promise<GetContentReferencesOutput>;
+  }): Effect.Effect<GetContentReferencesOutput, unknown>;
   getReferencedContent(params: {
     input: GetContentReferencesInput;
     userId: string | null;
-  }): Promise<GetContentReferencesOutput>;
+  }): Effect.Effect<GetContentReferencesOutput, unknown>;
 }
 
 export interface GetPdfSearchSnippetsLogicInterface {

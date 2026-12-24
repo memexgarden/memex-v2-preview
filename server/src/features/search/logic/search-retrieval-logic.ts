@@ -192,16 +192,13 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         candidateLimit,
       });
       const candidateStartedAt = Date.now();
-      const candidates = yield* fromPromise((signal) =>
-        collectQdrantCandidates({
-          qdrant,
-          queries,
-          embedding,
-          anchors,
-          coverageTerms,
-          signal,
-        }),
-      );
+      const candidates = yield* collectQdrantCandidates({
+        qdrant,
+        queries,
+        embedding,
+        anchors,
+        coverageTerms,
+      });
       const matchMode =
         typeof payload.p_query_text_match_mode === "string"
           ? payload.p_query_text_match_mode

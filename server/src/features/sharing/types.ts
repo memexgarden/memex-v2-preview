@@ -55,16 +55,16 @@ import type { FunctionHandlerDeps } from "../core/handlers/types";
 export interface SharingLogicInterface {
   createSharedLibraryEntryInvite(
     input: CreateSharedLibraryEntryInviteInput,
-  ): Promise<CreateSharedLibraryEntryInviteOutput>;
+  ): Effect.Effect<CreateSharedLibraryEntryInviteOutput, unknown>;
   createSharedSearchScope(
     input: CreateSharedSearchScopeInput,
-  ): Promise<CreateSharedSearchScopeOutput>;
+  ): Effect.Effect<CreateSharedSearchScopeOutput, unknown>;
   deleteSharedLibraryEntryLink(
     input: DeleteSharedLibraryEntryLinkInput,
   ): Promise<DeleteSharedLibraryEntryLinkOutput>;
   deleteSharedResourceGrant(
     input: DeleteSharedResourceGrantInput,
-  ): Promise<DeleteSharedResourceGrantOutput>;
+  ): Effect.Effect<DeleteSharedResourceGrantOutput, unknown>;
   deleteSharedSearchLink(
     input: DeleteSharedSearchLinkInput,
   ): Promise<DeleteSharedSearchLinkOutput>;
@@ -88,10 +88,10 @@ export interface SharingLogicInterface {
   ): Promise<EnsureSharedLibraryEntryLinkOutput>;
   executeSharedSearch(
     input: ExecuteSharedSearchInput,
-  ): Promise<ExecuteSharedSearchOutput>;
+  ): Effect.Effect<ExecuteSharedSearchOutput, unknown>;
   getSharedSearchScope(
     input: GetSharedSearchScopeInput,
-  ): Promise<GetSharedSearchScopeOutput>;
+  ): Effect.Effect<GetSharedSearchScopeOutput, unknown>;
   listSharedSearchLinks(
     input: ListSharedSearchLinksInput,
   ): Effect.Effect<ListSharedSearchLinksOutput, unknown>;
@@ -109,17 +109,17 @@ export interface SharingLogicInterface {
   ): Effect.Effect<ListSharedNoteSourcesForContentOutput, unknown>;
   resolveSharedInvite(
     input: ResolveSharedInviteInput,
-  ): Promise<ResolveSharedInviteOutput>;
+  ): Effect.Effect<ResolveSharedInviteOutput, unknown>;
   getSharedResource(
     input: GetSharedResourceInput,
-  ): Promise<GetSharedResourceOutput>;
+  ): Effect.Effect<GetSharedResourceOutput, unknown>;
 }
 
 export interface ClaimSharedResourceInviteLogicInterface {
   execute(params: {
     input: ClaimSharedResourceInviteInput;
     userId: string;
-  }): Promise<ClaimSharedResourceInviteOutput>;
+  }): Effect.Effect<ClaimSharedResourceInviteOutput, unknown>;
 }
 
 export type SharedResourceRow =

@@ -7,7 +7,15 @@ import { SharingLogic } from "./sharing-logic";
 
 type Answers = Record<string, unknown>;
 
-const EFFECT_READS = new Set<string>([
+const EFFECT_METHODS = new Set<string>([
+  "createSharedResourceInvite",
+  "recordSharedResourceVisit",
+  "getSharedResourceGrant",
+  "promoteActiveSharedResourceGrant",
+  "createSharedResourceGrantIfMissing",
+  "getActiveSharedResourceInviteById",
+  "getPublicSharedLibraryEntryResourceByLibraryEntryId",
+  "revokeOwnedSharedResourceGrant",
   "getSharedResourceById",
   "getSharedResourceByPublicTokenHash",
   "getActiveGrant",
@@ -59,7 +67,7 @@ export function createSharingLogic(options: {
       {
         get: (_target, method: string) => {
           const run = answer(`${name}.${method}`, answers[method] ?? null);
-          return name === "sharing" && EFFECT_READS.has(method)
+          return name === "sharing" && EFFECT_METHODS.has(method)
             ? (...args: unknown[]) =>
                 Effect.tryPromise({ try: () => run(...args), catch: (e) => e })
             : run;

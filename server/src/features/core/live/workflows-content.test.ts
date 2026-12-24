@@ -330,7 +330,8 @@ describe("view workflows", () => {
     const backend = createFakeBackend({
       storage: {
         views: {
-          getViewById: async () => ({ id: "view-1", user_id: "user-1" }),
+          getViewById: () =>
+            Effect.succeed({ id: "view-1", user_id: "user-1" }),
         },
         sharing: {
           createSharedResource: async () => ({
