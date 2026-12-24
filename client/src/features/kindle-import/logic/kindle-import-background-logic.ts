@@ -17,8 +17,8 @@ import type {
   KindleNotebookDomPayload,
 } from "./types";
 import {
-  AccountChangedError,
   isAccountChangedError,
+  requireCurrentAccount,
 } from "@/features/core/utils/require-current-account";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type {
@@ -141,11 +141,8 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return { ...SETTINGS_CONFIG.kindleImport.config };
   }
 
-  private async getCurrentUserId(expectedUserId?: string): Promise<string> {
+  private async getCurrentUserId(): Promise<string> {
     const userId = (await this.deps.services.auth.getCurrentUser())?.uid;
-    if (expectedUserId !== undefined && userId !== expectedUserId) {
-      throw new AccountChangedError();
-    }
     if (!userId) {
       throw new Error("No current user");
     }
@@ -167,10 +164,14 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     expectedUserId?: string,
   ): Effect.Effect<KindleImportSettings, unknown> {
     const { user } = this.deps.storage;
+    const checkAccount =
+      expectedUserId === undefined
+        ? Effect.void
+        : requireCurrentAccount(this.deps.services.auth, expectedUserId);
     return Effect.gen({ self: this }, function* () {
-      const userId = yield* request(() =>
-        this.getCurrentUserId(expectedUserId),
-      );
+      yield* checkAccount;
+      const userId =
+        expectedUserId ?? (yield* request(() => this.getCurrentUserId()));
       const existingSettings =
         (yield* request(() => user.getUserSettings(userId))) ??
         structuredClone(SETTINGS_CONFIG);
@@ -188,8 +189,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
         },
       };
       yield* request(() => user.setUserSettings(userId, nextSettings));
-      if (expectedUserId !== undefined)
-        yield* request(() => this.getCurrentUserId(expectedUserId));
+      yield* checkAccount;
       return nextKindleSettings;
     });
   }

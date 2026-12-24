@@ -15,7 +15,10 @@ import type {
 } from "../services/types";
 import { KindleImportAlarmStorage } from "../storage/kindle-import-alarm-storage";
 import { KindleImportHttpService } from "../services/kindle-import-http-service";
-import { KindleImportBackgroundLogic } from "./kindle-import-background-logic";
+import {
+  KindleImportBackgroundLogic,
+  type Deps,
+} from "./kindle-import-background-logic";
 import type { KindleImportBackgroundEvent } from "./types";
 
 export const ALARM_NAME = "memex-kindle-import-sync";
@@ -227,6 +230,11 @@ export function createKindleImportBackgroundLogic(
     /** Results for successive save-content-entity calls; default: all ok. */
     saveFailures?: string[][];
     isCommandBridgeSender?: (sender: chrome.runtime.MessageSender) => boolean;
+    /** Runs the sync with the real accounts, server double and database. */
+    app?: {
+      services: Pick<Deps["services"], "auth" | "cloudFunctions">;
+      storage: Pick<Deps["storage"], "user">;
+    };
   } = {},
 ) {
   let storedSettings =
@@ -268,7 +276,7 @@ export function createKindleImportBackgroundLogic(
     }
     throw new Error(`Unexpected cloud function ${name}`);
   });
-  let userId = options.userId === undefined ? "user-1" : options.userId;
+  const userId = options.userId === undefined ? "user-1" : options.userId;
   const captureError = vi.fn();
   const warn = vi.fn();
   const http = createFetch(new Map(Object.entries(options.fetchRoutes ?? {})));
@@ -328,11 +336,17 @@ export function createKindleImportBackgroundLogic(
     httpService: new KindleImportHttpService({ fetch: http.fetch }),
     browserService: browser.service,
   };
-  const logic = new KindleImportBackgroundLogic(
-    deps as unknown as ConstructorParameters<
-      typeof KindleImportBackgroundLogic
-    >[0],
-  );
+  const logic = new KindleImportBackgroundLogic({
+    ...deps,
+    ...(options.app && {
+      services: {
+        ...deps.services,
+        auth: options.app.services.auth,
+        cloudFunctions: options.app.services.cloudFunctions,
+      },
+      storage: options.app.storage,
+    }),
+  } as unknown as Deps);
   const events: KindleImportBackgroundEvent[] = [];
   logic.events.listen((event) => {
     events.push(structuredClone(event));
@@ -350,9 +364,6 @@ export function createKindleImportBackgroundLogic(
     setUserSettings,
     alarmStorageItems,
     getStoredSettings: () => storedSettings,
-    signIn: (nextUserId: string) => {
-      userId = nextUserId;
-    },
   };
 }
 

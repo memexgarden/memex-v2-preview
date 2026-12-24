@@ -39,11 +39,29 @@ export function readAccountAccessToken(
   },
   userId: string,
 ): Effect.Effect<string, unknown> {
-  return Effect.tryPromise({
-    try: async () =>
-      requireCurrentAccountAccessToken(
-        await auth.getCurrentSession({ userId }),
-      ),
-    catch: (error) => error,
+  return Effect.gen(function* () {
+    const session = yield* Effect.tryPromise({
+      try: () => auth.getCurrentSession({ userId }),
+      catch: (error) => error,
+    });
+    return yield* Effect.try({
+      try: () => requireCurrentAccountAccessToken(session),
+      catch: (error) => error,
+    });
+  });
+}
+
+/** Fails when `userId` is not the signed-in account. */
+export function requireCurrentAccount(
+  auth: { getCurrentUser(): Promise<{ uid: string } | null> },
+  userId: string,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const user = yield* Effect.tryPromise({
+      try: () => auth.getCurrentUser(),
+      catch: (error) => error,
+    });
+    if (user?.uid !== userId)
+      return yield* Effect.fail(new AccountChangedError());
   });
 }

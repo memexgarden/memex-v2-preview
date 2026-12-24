@@ -160,28 +160,62 @@ export function saveKindlePayload(
       };
     });
     const bookResults = yield* saveContentBatch(deps, bookItems, userId);
-    const annotationItems = yield* tryAsync(() =>
-      buildAnnotationItems(deps, {
-        annotations: payload.annotations,
-        saveableBooks,
-        bookResults,
-      }),
-    );
+    const annotationItems = yield* buildAnnotationItems(deps, {
+      annotations: payload.annotations,
+      saveableBooks,
+      bookResults,
+    });
     yield* saveContentBatch(deps, annotationItems, userId);
   });
 }
 
-async function buildAnnotationItems(
+function buildAnnotationItems(
   deps: Pick<KindlePayloadSaveDeps, "logger">,
   params: {
     annotations: ExtractedKindlePayload["annotations"];
     saveableBooks: SaveableBook[];
     bookResults: SaveContentOutput[];
   },
-): Promise<SaveContentInput[]> {
+): Effect.Effect<SaveContentInput[], unknown> {
   const { annotations, saveableBooks, bookResults } = params;
-  const bookIdsByKey = new Map<string, string>();
-  const booksByKey = new Map<string, KindleImportBook>();
+  return Effect.gen(function* () {
+    const savedBooks = yield* trySync(() =>
+      indexSavedBooks(saveableBooks, bookResults),
+    );
+    const matches = yield* trySync(() =>
+      annotations.flatMap((annotation) => {
+        const bookKey = getAnnotationBookKeys(annotation).find((key) =>
+          savedBooks.has(key),
+        );
+        const savedBook = bookKey != null ? savedBooks.get(bookKey) : undefined;
+        return savedBook ? [{ annotation, ...savedBook }] : [];
+      }),
+    );
+    const items = yield* Effect.forEach(
+      matches,
+      (match) => tryAsync(() => buildKindleAnnotationSaveInput(match)),
+      { concurrency: "unbounded" },
+    );
+    const skippedAnnotations = annotations.length - matches.length;
+    if (skippedAnnotations > 0) {
+      deps.logger.warn(
+        "Kindle import skipped annotations with no saved matching book",
+        { skippedAnnotations, totalAnnotations: annotations.length },
+      );
+    }
+    return items.filter((item): item is SaveContentInput => item != null);
+  });
+}
+
+/** The saved books by each key that a highlight can have. */
+function indexSavedBooks(
+  saveableBooks: SaveableBook[],
+  bookResults: SaveContentOutput[],
+) {
+  const savedBooks = new Map<
+    string,
+    { book: KindleImportBook; bookContentId: string }
+  >();
   const titleKeyCounts = new Map<string, number>();
   for (const { book, originalBook } of saveableBooks) {
     const titleKeys = new Set([
@@ -205,8 +239,7 @@ async function buildAnnotationItems(
     if (contentId) {
       const bookKeys = new Set([getBookKey(book), getBookKey(originalBook)]);
       for (const bookKey of bookKeys) {
-        bookIdsByKey.set(bookKey, contentId);
-        booksByKey.set(bookKey, book);
+        savedBooks.set(bookKey, { book, bookContentId: contentId });
       }
       const titleKeys = new Set([
         getBookTitleKey({
@@ -220,44 +253,10 @@ async function buildAnnotationItems(
       ]);
       for (const titleKey of titleKeys) {
         if (titleKey && titleKeyCounts.get(titleKey) === 1) {
-          bookIdsByKey.set(titleKey, contentId);
-          booksByKey.set(titleKey, book);
+          savedBooks.set(titleKey, { book, bookContentId: contentId });
         }
       }
     }
   }
-
-  let skippedUnmatchedAnnotations = 0;
-  const annotationItems = (
-    await Promise.all(
-      annotations.map((annotation) => {
-        const annotationBookKeys = getAnnotationBookKeys(annotation);
-        const matchedBookKey = annotationBookKeys.find((key) =>
-          bookIdsByKey.has(key),
-        );
-        const bookContentId =
-          matchedBookKey != null ? bookIdsByKey.get(matchedBookKey) : undefined;
-        if (!bookContentId) {
-          skippedUnmatchedAnnotations += 1;
-          return Promise.resolve(null);
-        }
-        return buildKindleAnnotationSaveInput({
-          annotation,
-          book:
-            matchedBookKey != null ? booksByKey.get(matchedBookKey) : undefined,
-          bookContentId,
-        });
-      }),
-    )
-  ).filter((item): item is SaveContentInput => item != null);
-  if (skippedUnmatchedAnnotations > 0) {
-    deps.logger.warn(
-      "Kindle import skipped annotations with no saved matching book",
-      {
-        skippedAnnotations: skippedUnmatchedAnnotations,
-        totalAnnotations: annotations.length,
-      },
-    );
-  }
-  return annotationItems;
+  return savedBooks;
 }

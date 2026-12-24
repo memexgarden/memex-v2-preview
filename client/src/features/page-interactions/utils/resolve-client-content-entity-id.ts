@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   isDeterministicUserOwnedContentType,
   isSharedContentType,
@@ -17,7 +18,10 @@ export function ensureContentEntityUuid(id?: string): string {
   return isUuidString(id) ? id : generateUUID();
 }
 
-export async function resolveClientContentEntityId(
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+export function resolveClientContentEntityId(
   deps: PageInteractionsBackgroundDeps,
   params: {
     contentType: ContentType;
@@ -27,33 +31,38 @@ export async function resolveClientContentEntityId(
     /** The account of the save. The default is the current account. */
     userId?: string;
   },
-): Promise<string> {
+): Effect.Effect<string, unknown> {
   const { contentType, externalId, requestedId, publicWebScope } = params;
-
-  if (contentType === "web" && publicWebScope === "shared-public-web") {
-    return mapPublicWebContentIdDeterministic({ externalId });
-  }
-
-  if (isSharedContentType(contentType)) {
-    return mapSharedContentIdDeterministic({
-      type: contentType,
-      externalId,
-    });
-  }
-
-  if (isDeterministicUserOwnedContentType(contentType)) {
-    const userId =
-      params.userId ?? (await deps.services.auth.getCurrentUser())?.uid;
-    if (!userId) {
-      throw new Error("User ID is required");
+  return Effect.gen(function* () {
+    if (contentType === "web" && publicWebScope === "shared-public-web") {
+      return yield* request(() =>
+        mapPublicWebContentIdDeterministic({ externalId }),
+      );
     }
 
-    return mapUserOwnedContentIdDeterministic({
-      userId,
-      type: contentType,
-      externalId,
-    });
-  }
+    if (isSharedContentType(contentType)) {
+      return yield* request(() =>
+        mapSharedContentIdDeterministic({ type: contentType, externalId }),
+      );
+    }
 
-  return ensureContentEntityUuid(requestedId);
+    if (isDeterministicUserOwnedContentType(contentType)) {
+      const userId =
+        params.userId ??
+        (yield* request(() => deps.services.auth.getCurrentUser()))?.uid;
+      if (!userId) {
+        return yield* Effect.fail(new Error("User ID is required"));
+      }
+
+      return yield* request(() =>
+        mapUserOwnedContentIdDeterministic({
+          userId,
+          type: contentType,
+          externalId,
+        }),
+      );
+    }
+
+    return ensureContentEntityUuid(requestedId);
+  });
 }

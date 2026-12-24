@@ -21,10 +21,20 @@ export function savePageData(
 ): Effect.Effect<SavedContentEntityWithJob, unknown> {
   const { auth, cloudFunctions } = ctx.deps.services;
   return Effect.gen(function* () {
-    const pageData = yield* Effect.tryPromise({
-      try: () => buildPageSaveData(ctx, content, options.userId),
+    const pageData = yield* Effect.try({
+      try: () => buildPageSaveData(content),
       catch: (error) => error,
     });
+    pageData.id =
+      pageData.external_id != null
+        ? yield* resolveClientContentEntityId(ctx.deps, {
+            contentType: pageData.type,
+            externalId: pageData.external_id,
+            requestedId: pageData.id,
+            publicWebScope: pageData.public_web_scope,
+            userId: options.userId,
+          })
+        : ensureContentEntityUuid(pageData.id);
     const accessToken = yield* readAccountAccessToken(auth, options.userId);
     const result = yield* Effect.tryPromise({
       try: () =>
@@ -47,13 +57,9 @@ export function savePageData(
   });
 }
 
-async function buildPageSaveData(
-  ctx: OperationContext,
-  content: ContentEntity & { url: string },
-  userId: string,
-) {
+function buildPageSaveData(content: ContentEntity & { url: string }) {
   const pageLikeContent = content as Partial<PageEntity | SubstackPostEntity>;
-  const pageData = {
+  return {
     title: pageLikeContent.title ?? "",
     url: content.url,
     type: content.type,
@@ -81,15 +87,4 @@ async function buildPageSaveData(
         pageLikeContent.public_web_detection_evidence,
     }),
   };
-  pageData.id =
-    pageData.external_id != null
-      ? await resolveClientContentEntityId(ctx.deps, {
-          contentType: pageData.type,
-          externalId: pageData.external_id,
-          requestedId: pageData.id,
-          publicWebScope: pageData.public_web_scope,
-          userId,
-        })
-      : ensureContentEntityUuid(pageData.id);
-  return pageData;
 }

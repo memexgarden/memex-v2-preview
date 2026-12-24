@@ -94,14 +94,12 @@ export function createPageFromData(
           // The failed page belongs to an account that is not signed in.
           isAccountChangedError(error)
             ? Effect.void
-            : tryAsync(() =>
-                maybePersistClosedTabSaveFailure(ctx, {
-                  url,
-                  error,
-                  failureFallbackSource: input.failureFallbackSource,
-                  expectedUserId: userId,
-                }),
-              ),
+            : maybePersistClosedTabSaveFailure(ctx, {
+                url,
+                error,
+                failureFallbackSource: input.failureFallbackSource,
+                expectedUserId: userId,
+              }),
         ),
       );
     }),
@@ -142,9 +140,13 @@ function savePage(
     );
     if (existingEntity) return { entity: existingEntity, isSaved: false };
 
-    const data = yield* tryAsync(() =>
-      buildEntityData(ctx, input.data, { contentType, contentId, userId }),
-    );
+    const id = yield* resolveClientContentEntityId(ctx.deps, {
+      contentType,
+      externalId: contentId,
+      requestedId: input.data.id,
+      userId,
+    });
+    const data = buildEntityData(input.data, { id, contentType, contentId });
     const { auth, cloudFunctions } = ctx.deps.services;
     const accessToken = yield* readAccountAccessToken(auth, userId);
     const result = yield* tryAsync(() =>
@@ -169,21 +171,15 @@ type PageIdentity = {
   userId: string;
 };
 
-async function buildEntityData(
-  ctx: OperationContext,
+function buildEntityData(
   data: PageInput["data"],
-  { contentType, contentId, userId }: PageIdentity,
-): Promise<ContentEntity> {
+  { id, contentType, contentId }: Omit<PageIdentity, "userId"> & { id: string },
+): ContentEntity {
   return {
     // The server reads the details of these two types itself.
     ...(contentType === "tiktok" || contentType === "facebook" ? {} : data),
     ...(contentType === "tiktok" ? {} : { url: data.url }),
-    id: await resolveClientContentEntityId(ctx.deps, {
-      contentType,
-      externalId: contentId,
-      requestedId: data.id,
-      userId,
-    }),
+    id,
     external_id: contentId,
     user_id: data.user_id || "",
     type: contentType,
@@ -209,7 +205,7 @@ function saveWebPage(
       data.type === "substack" || contentType === "substack"
         ? "substack"
         : "web";
-    const pageData = yield* tryAsync(async () => {
+    const pageData = yield* trySync(() => {
       const publicWebDetection =
         contentType === "web" &&
         data.type !== "substack" &&
@@ -217,7 +213,7 @@ function saveWebPage(
         html?.trim()
           ? classifyPublicWebContent({ pageUrl: url, html })
           : null;
-      const pageData = {
+      return {
         ...data,
         user_id: data.user_id || "",
         type:
@@ -234,14 +230,13 @@ function saveWebPage(
             }
           : {}),
       } as unknown as PageEntity | SubstackPostEntity;
-      pageData.id = await resolveClientContentEntityId(ctx.deps, {
-        contentType: pageData.type,
-        externalId: contentId,
-        requestedId: pageData.id,
-        publicWebScope: pageData.public_web_scope,
-        userId,
-      });
-      return pageData;
+    });
+    pageData.id = yield* resolveClientContentEntityId(ctx.deps, {
+      contentType: pageData.type,
+      externalId: contentId,
+      requestedId: pageData.id,
+      publicWebScope: pageData.public_web_scope,
+      userId,
     });
 
     return yield* savePageData(
