@@ -63,7 +63,7 @@ export interface AgentRuntimeActionsLogicInterface {
   listThreadReferences(
     threadId: string,
   ): Effect.Effect<ContentEntity[], unknown>;
-  deleteThread(threadId: string): Promise<{ deleted: boolean }>;
+  deleteThread(threadId: string): Effect.Effect<{ deleted: boolean }, unknown>;
 }
 
 export type AgentTagOperations = {
