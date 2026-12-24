@@ -68,6 +68,9 @@ export function extensionChrome(
         "--password-store=basic",
         "--use-mock-keychain",
         "--window-size=1280,800",
+        // A computer without a mouse, such as a CI runner, reports that it
+        // cannot hover, and then the buttons that show on hover stay hidden.
+        "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
         // Videos (YouTube scenarios) must never play sound.
         "--mute-audio",
         // Production-mode builds report errors to Memex's Sentry; a
