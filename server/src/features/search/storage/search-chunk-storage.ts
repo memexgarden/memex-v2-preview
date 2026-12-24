@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 
 export async function getSearchChunks(
   db: BackendDatabaseClient,
@@ -279,61 +281,38 @@ export async function cleanupStaleContentIndexRows(
   }
 }
 
-const INDEX_SELECTOR_BATCH_SIZE = 100;
+const INDEX_SELECTOR_CONTENT_BATCH_SIZE = 100;
 
 /**
- * Deletes the selectors that indexing made from the title and text of content,
- * but keeps those that other content also uses. Finds them by the external ID
- * that indexing gave them, so it works after the content and its links are gone.
+ * Deletes the selectors that indexing made from the title and text of content.
+ * Finds them by the content ID that indexing gave them, so it works after the
+ * content and its links are gone. Content with an external ID from its source
+ * can share its selectors with content of other users, so they stay.
  */
-export async function deleteContentIndexSelectors(
+export function deleteContentIndexSelectors(
   db: BackendDatabaseClient,
-  params: { contentIds: string[]; externalIds: string[] },
-): Promise<void> {
-  const contentIds = new Set(params.contentIds);
-  for (const externalIds of chunkArray(
-    [...new Set(params.externalIds)],
-    INDEX_SELECTOR_BATCH_SIZE,
-  )) {
-    let lastId: string | undefined;
-    do {
-      let query = db
-        .from("content_entities")
-        .select(
-          "id, links:content_entities_relationships!content_entities_relationships_source_id_fkey(target_id)",
-        )
-        .eq("type", "selector")
-        .is("user_id", null)
-        .in("external_id", externalIds)
-        .in("metadata->>selector_type", [
-          "text_chunk",
-          "transcript_chunk",
-          "image_description",
-          "summary",
-          "title",
-        ])
-        .order("id")
-        .limit(INDEX_SELECTOR_BATCH_SIZE);
-      if (lastId) query = query.gt("id", lastId);
-      const { data, error } = await query;
-      if (error) throw error;
-
-      const unusedIds = data
-        .filter(({ links }) =>
-          links.every(({ target_id }) => contentIds.has(target_id)),
-        )
-        .map(({ id }) => id);
-      if (unusedIds.length > 0) {
-        const { error: deleteError } = await db
+  contentIds: string[],
+): Effect.Effect<void, unknown> {
+  return Effect.forEach(
+    chunkArray(contentIds, INDEX_SELECTOR_CONTENT_BATCH_SIZE),
+    (externalIds) =>
+      writePostgrestEffect(() =>
+        db
           .from("content_entities")
           .delete()
-          .in("id", unusedIds);
-        if (deleteError) throw deleteError;
-      }
-      lastId =
-        data.length === INDEX_SELECTOR_BATCH_SIZE ? data.at(-1)?.id : undefined;
-    } while (lastId);
-  }
+          .eq("type", "selector")
+          .is("user_id", null)
+          .in("external_id", externalIds)
+          .in("metadata->>selector_type", [
+            "text_chunk",
+            "transcript_chunk",
+            "image_description",
+            "summary",
+            "title",
+          ]),
+      ),
+    { discard: true },
+  );
 }
 
 export async function hasPriorContentIndexRows(

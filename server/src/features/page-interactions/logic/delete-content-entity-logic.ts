@@ -270,17 +270,8 @@ export class DeleteContentEntityLogic extends Logic<
     deleteRows: Effect.Effect<Result>,
   ): Effect.Effect<Result, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const rows = yield* this.lookUpContent(contentIds);
-      const externalIds = [
-        ...contentIds,
-        ...rows.flatMap((row) => row.external_id?.trim() || []),
-      ];
-      const deleteSelectors = Effect.promise(() =>
-        this.deps.storage.search.deleteContentIndexSelectors({
-          contentIds,
-          externalIds,
-        }),
-      );
+      const deleteSelectors =
+        this.deps.storage.search.deleteContentIndexSelectors(contentIds);
       yield* deleteSelectors;
       const result = yield* deleteRows;
       yield* deleteSelectors;
@@ -293,21 +284,18 @@ export class DeleteContentEntityLogic extends Logic<
     return Effect.promise(() =>
       this.deps.storage.search.getRelationshipSources(pageContentId),
     ).pipe(
-      Effect.flatMap((sourceIds) => this.lookUpContent(sourceIds)),
-      Effect.map((rows) =>
-        rows
+      Effect.flatMap((sourceIds) =>
+        Effect.forEach(chunkArray(sourceIds, LOOKUP_BATCH_SIZE), (ids) =>
+          this.deps.storage.pageInteractions.listContentEntityLookupRows(ids),
+        ),
+      ),
+      Effect.map((batches) =>
+        batches
+          .flat()
           .filter((row) => row.type === "annotation" && row.user_id === userId)
           .map((row) => row.id),
       ),
     );
-  }
-
-  private lookUpContent(contentIds: string[]) {
-    return Effect.forEach(
-      chunkArray([...new Set(contentIds)], LOOKUP_BATCH_SIZE),
-      (ids) =>
-        this.deps.storage.pageInteractions.listContentEntityLookupRows(ids),
-    ).pipe(Effect.map((batches) => batches.flat()));
   }
 
   private findContent(id: string, userId: string) {

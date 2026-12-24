@@ -46,15 +46,6 @@ describe("the search rows of deleted content", () => {
       },
     },
     {
-      name: "an imported note",
-      type: "annotation",
-      add: async () => {
-        const id = await addNote({ user: owner, references: [] });
-        await setExternalId(id, `kindle-annotation:${randomUUID()}`);
-        return { id, input: { kind: "annotation", annotationId: id } };
-      },
-    },
-    {
       name: "a note of a deleted page",
       type: "annotation",
       add: async () => {
