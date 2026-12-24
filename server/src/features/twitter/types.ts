@@ -117,7 +117,11 @@ export type UserXApiAccess =
   { source: "memex" } | { source: "own_keys"; keys: XOwnKeys };
 
 export class XOwnKeysUnavailableError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** The status of X's answer, when X was asked. */
+    readonly status?: number,
+  ) {
     super(message);
     this.name = "XOwnKeysUnavailableError";
   }

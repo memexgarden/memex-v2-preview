@@ -114,7 +114,7 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
     previousStatus?: string,
   ) =>
     stageRequestSeed(
-      { run, item, queueOrderTimestamp: Date.now(), previousStatus },
+      { run, item, previousStatus },
       prepareWebPayload({
         item,
         requestId,
@@ -129,7 +129,7 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
       concurrency: 3,
     }),
   );
-  await progress.seedRequests(seeds.flat());
+  await Effect.runPromise(progress.seedRequests(seeds.flat()));
   const read = async (item: MemexV1ProjectedContent) => {
     const result = await backend.db.query(
       "select id,original_payload,overall_status,migration_error from public.content_processing_requests where migration_run_id=$1 and migration_item_id=$2",
@@ -158,19 +158,25 @@ it("persists V1 HTML before processing, isolates download failures and reuses th
   const failedRetry = await Effect.runPromise(
     seed(failed, broken.id, broken.overall_status),
   );
-  await progress.seedRequests(failedRetry);
+  await Effect.runPromise(progress.seedRequests(failedRetry));
   expect(await read(failed)).toEqual(broken);
   unavailable = false;
-  await progress.seedRequests(
-    await Effect.runPromise(seed(failed, broken.id, broken.overall_status)),
+  await Effect.runPromise(
+    Effect.flatMap(seed(failed, broken.id, broken.overall_status), (seeds) =>
+      progress.seedRequests(seeds),
+    ),
   );
   const recovered = await read(failed);
   expect(recovered.id).toBe(broken.id);
-  expect(recovered.overall_status).toBe("queued");
-  expect(recovered.migration_error).toBeNull();
+  // The page stays failed, with a payload that a later retry can use.
+  expect(recovered.overall_status).toBe("failed");
   expect(recovered.original_payload.data.html).toBe(html);
   downloads.length = 0;
-  await progress.seedRequests(await Effect.runPromise(seed(good, request?.id)));
+  await Effect.runPromise(
+    Effect.flatMap(seed(good, request?.id), (seeds) =>
+      progress.seedRequests(seeds),
+    ),
+  );
   expect(downloads).toEqual([]);
   expect((await read(good)).original_payload.data.html).toBe(html);
   const mismatched = await Effect.runPromise(seed(missing, request?.id));

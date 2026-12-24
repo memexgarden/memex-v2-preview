@@ -92,3 +92,31 @@ it("shows the stored value again when the save fails", async () => {
   expect(page.logic.state.settingsMutationState).toBe("error");
   expect(page.failures).toEqual(["settings-update-failed"]);
 }, 30000);
+
+it("stores the queued master prompt after the page closes", async () => {
+  const page = await openSettings();
+  const save = page.holdNextSave();
+  const first = page.logic.setAIChatMasterPrompt("Answer in one line.");
+  const queued = page.logic.setAIChatMasterPrompt("Answer in Dutch.");
+  await save.reached;
+
+  const closed = page.logic.cleanup();
+  save.release();
+  await Promise.all([first, queued, closed]);
+
+  const stored = await page.storedSettings();
+  expect(stored.aiChat.config.masterPrompt).toBe("Answer in Dutch.");
+}, 30000);
+
+it("gives the caller a master prompt failure after the page closes", async () => {
+  const page = await openSettings();
+  const save = page.holdNextSave();
+  const failed = page.logic.setAIChatMasterPrompt("Answer in one line.");
+  await save.reached;
+
+  const closed = page.logic.cleanup();
+  save.fail(new Error("offline"));
+
+  await expect(failed).rejects.toThrow("offline");
+  await closed;
+}, 30000);

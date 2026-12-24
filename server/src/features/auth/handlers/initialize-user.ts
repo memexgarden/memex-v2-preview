@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -15,10 +16,15 @@ export const initializeUserOptions: FunctionHandlerOptions = {
   },
 };
 
-export async function initializeUser(
+export function initializeUser(
   payload: InitializeUserPayload | undefined,
   deps: FunctionHandlerDeps,
-): Promise<InitializeUserOutput | Response> {
-  const auth = await deps.authWorkflow.createLogic(deps);
-  return auth.initializeUser(payload);
+): Effect.Effect<InitializeUserOutput, unknown> {
+  return Effect.gen(function* () {
+    const auth = yield* Effect.tryPromise({
+      try: () => deps.authWorkflow.createLogic(deps),
+      catch: (error) => error,
+    });
+    return yield* auth.initializeUser(payload);
+  });
 }

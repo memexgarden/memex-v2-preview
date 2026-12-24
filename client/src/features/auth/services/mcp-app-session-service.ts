@@ -1,7 +1,11 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { McpAppConnection } from "../types";
 import type { McpAppSessionServiceInterface } from "./types";
 
 export type { McpAppConnection } from "../types";
+
+const CONFIRM_ACCOUNT_TIMEOUT_MS = 30_000;
 
 export function getMcpAppConnection(): McpAppConnection | null {
   if (typeof window === "undefined" || window.parent === window) {
@@ -34,40 +38,41 @@ export class McpAppSessionService implements McpAppSessionServiceInterface {
     window.name = `memex-mcp-app:${JSON.stringify(deps.connection)}`;
   }
   confirmAccount(currentUserId: string | null): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const cleanup = () => {
-        window.clearTimeout(timeout);
+    const { parentOrigin, nonce } = this.deps.connection;
+    const readAccount = Effect.callback<unknown>((resume) => {
+      const stopListening = () =>
         window.removeEventListener("message", handleMessage);
-      };
       const handleMessage = (event: MessageEvent) => {
         if (
-          event.source !== window.parent ||
-          event.origin !== this.deps.connection.parentOrigin ||
-          event.data?.type !== "MEMEX_MCP_APP_SESSION" ||
-          event.data?.nonce !== this.deps.connection.nonce
+          event.source === window.parent &&
+          event.origin === parentOrigin &&
+          event.data?.type === "MEMEX_MCP_APP_SESSION" &&
+          event.data?.nonce === nonce
         ) {
-          return;
+          stopListening();
+          resume(Effect.succeed(event.data.userId));
         }
-        cleanup();
-        if (!currentUserId || event.data.userId !== currentUserId) {
-          reject(new Error("Memex app session account mismatch"));
-          return;
-        }
-        resolve();
       };
-      const timeout = window.setTimeout(() => {
-        cleanup();
-        reject(new Error("Memex app sign-in timed out"));
-      }, 30000);
       window.addEventListener("message", handleMessage);
       window.parent.postMessage(
-        {
-          type: "MEMEX_MCP_APP_READY",
-          nonce: this.deps.connection.nonce,
-        },
-        this.deps.connection.parentOrigin,
+        { type: "MEMEX_MCP_APP_READY", nonce },
+        parentOrigin,
       );
+      return Effect.sync(stopListening);
     });
+    return runBoundaryEffect(
+      readAccount.pipe(
+        Effect.timeoutOrElse({
+          duration: CONFIRM_ACCOUNT_TIMEOUT_MS,
+          orElse: () => Effect.fail(new Error("Memex app sign-in timed out")),
+        }),
+        Effect.flatMap((userId) =>
+          currentUserId && userId === currentUserId
+            ? Effect.void
+            : Effect.fail(new Error("Memex app session account mismatch")),
+        ),
+      ),
+    );
   }
   notify(
     type: "MEMEX_MCP_APP_AUTHENTICATED" | "MEMEX_MCP_APP_AUTH_ERROR",

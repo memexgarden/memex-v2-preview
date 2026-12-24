@@ -1,5 +1,8 @@
 import type { ContentBillingLogic } from "./logic/content-billing-logic";
-import type { V1SubscriberGrantLogic } from "./logic/v1-subscriber-grant-logic";
+import type {
+  V1SubscriberGrantLogic,
+  V1SubscriberGrantResult,
+} from "./logic/v1-subscriber-grant-logic";
 import type { BackendStorageModules } from "../core/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
@@ -10,6 +13,7 @@ import type {
   CurrentBillingSummary,
   CheckoutInput,
   CheckoutOutput,
+  OpenCheckoutLinkOutput,
   GetSavedCardOutput,
   RestoreIOSPurchaseOutput,
   SyncMobilePurchaseOutput,
@@ -55,7 +59,10 @@ export interface ModelCreditStripeEventResult {
   responseMessage: string;
 }
 
-export type GrantV1Subscriber = V1SubscriberGrantLogic["grantIfEligible"];
+/** The Promise contract that sign-up code calls. */
+export type GrantV1Subscriber = (
+  ...args: Parameters<V1SubscriberGrantLogic["grantIfEligible"]>
+) => Promise<V1SubscriberGrantResult>;
 
 export type ContentBillingWorkflow = Pick<
   ContentBillingLogic,
@@ -112,19 +119,22 @@ export type StripePriceIds = Partial<Record<BillingPlanId, string[]>>;
 export interface AgentCreateUserLogicInterface {
   create(
     payload: AgentCreateUserInput,
-  ): Promise<AgentCreateUserOutput | { existingUserEmail: string }>;
+  ): Effect.Effect<
+    AgentCreateUserOutput | { existingUserEmail: string },
+    unknown
+  >;
 }
 
 export interface EntitlementsBillingPortalLogicInterface {
   createBillingPortalSession(
     userId: string | null,
-  ): Promise<{ portalUrl: string }>;
+  ): Effect.Effect<{ portalUrl: string }, unknown>;
 }
 
 export interface EntitlementsBillingSummaryLogicInterface {
   getCurrentBillingSummary(
     userId: string | null,
-  ): Promise<CurrentBillingSummary>;
+  ): Effect.Effect<CurrentBillingSummary, unknown>;
 }
 
 export interface EntitlementsCheckoutLogicInterface {
@@ -141,16 +151,25 @@ export interface EntitlementsCheckoutLogicInterface {
     idempotencyKey?: string;
     isSignedInSession: boolean;
   }): Effect.Effect<CheckoutOutput, unknown>;
-  getSavedCard(userId: string | null): Promise<GetSavedCardOutput>;
+  openCheckoutLink(
+    token: unknown,
+  ): Effect.Effect<OpenCheckoutLinkOutput, unknown>;
+  getSavedCard(
+    userId: string | null,
+  ): Effect.Effect<GetSavedCardOutput, unknown>;
 }
 
 export interface EntitlementsMobilePurchaseLogicInterface {
-  restoreIOSPurchase(userId: string | null): Promise<RestoreIOSPurchaseOutput>;
-  syncMobilePurchase(userId: string | null): Promise<SyncMobilePurchaseOutput>;
+  restoreIOSPurchase(
+    userId: string | null,
+  ): Effect.Effect<RestoreIOSPurchaseOutput, unknown>;
+  syncMobilePurchase(
+    userId: string | null,
+  ): Effect.Effect<SyncMobilePurchaseOutput, unknown>;
 }
 
 export interface EntitlementsRevenueCatWebhookLogicInterface {
-  process(event: RevenueCatWebhookEvent): Promise<void>;
+  process(event: RevenueCatWebhookEvent): Effect.Effect<void, unknown>;
 }
 
 export interface RevenueCatWebhookEvent {
@@ -165,7 +184,7 @@ export interface RevenueCatWebhookEvent {
 }
 
 export interface EntitlementsStripeWebhookLogicInterface {
-  process(event: StripeWebhookEvent): Promise<string>;
+  process(event: StripeWebhookEvent): Effect.Effect<string, unknown>;
 }
 
 export interface StripeWebhookEvent {

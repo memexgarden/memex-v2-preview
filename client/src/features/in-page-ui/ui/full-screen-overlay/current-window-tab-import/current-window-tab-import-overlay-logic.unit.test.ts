@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { SaveContentBatchInput } from "@app/common/features/page-interactions/handlers/types";
 import {
@@ -16,14 +17,13 @@ const TABS = [1, 2].map((tabId) => ({
 async function openOverlay() {
   const app = await setupSharedReadApp();
   const { pageInteractions } = app.services;
-  pageInteractions.getCurrentWindowTabImportPreview = async () => ({
-    supportedTabs: TABS,
-    unsupportedTabs: [],
-  });
-  pageInteractions.getPageEntityDataFromTab = async (tabId) => ({
-    type: "web",
-    ...TABS.find((tab) => tab.tabId === tabId),
-  });
+  pageInteractions.getCurrentWindowTabImportPreview = () =>
+    Effect.succeed({ supportedTabs: TABS, unsupportedTabs: [] });
+  pageInteractions.getPageEntityDataFromTab = (tabId) =>
+    Effect.succeed({
+      type: "web",
+      ...TABS.find((tab) => tab.tabId === tabId),
+    });
   const saves = holdCloudCalls<SaveContentBatchInput>(
     app.cloud,
     "save-content-entity",

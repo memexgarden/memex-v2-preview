@@ -162,10 +162,33 @@ export async function runAutoTaggingForContentEntity(params: {
         const request = await params.deps.storage.contentProcessing.loadRequest(
           params.processingRequestId,
         );
-        if (request?.enrichment_status !== "failed") {
+        if (
+          request?.enrichment_status === "pending" ||
+          request?.enrichment_status === "running"
+        ) {
           return {
             appliedTagIds: [],
             skippedReason: "awaiting-required-enrichment",
+          };
+        }
+        if (request && request.enrichment_status !== "failed") {
+          // Nothing adds the media after this, so an open stage would stay open.
+          await params.deps.contentProcessingWorkflow.markContentProcessingStageSkipped(
+            {
+              deps: params.deps,
+              requestId: params.processingRequestId,
+              stage: "auto_tagging",
+              resultPatch: {
+                autoTagging: {
+                  skipped: true,
+                  reason: "required-media-unavailable",
+                },
+              },
+            },
+          );
+          return {
+            appliedTagIds: [],
+            skippedReason: "required-media-unavailable",
           };
         }
       }

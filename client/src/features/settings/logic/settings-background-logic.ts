@@ -84,6 +84,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       saveXDeveloperCredentials: this.saveXDeveloperCredentials,
       removeXDeveloperCredentials: this.removeXDeveloperCredentials,
       fetchOpenRouterModels: this.fetchOpenRouterModels,
+      refreshOpenRouterModels: this.refreshOpenRouterModels,
       generateMcpApiKey: this.generateMcpApiKey,
       getSensitiveSettingHints: this.getSensitiveSettingHints,
       getMcpApiKey: this.getMcpApiKey,
@@ -465,32 +466,46 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       this.plugins.openRouterModels.listModels(modelIds, options, signal),
     );
   }
+  async refreshOpenRouterModels(): Promise<void> {
+    await this.plugins.openRouterModels.refresh();
+  }
   async setLocalSetting(key: string, value: unknown): Promise<void> {
     await this.deps.localSettingsStorage.set(key, value);
   }
   async getLocalSetting(key: string): Promise<unknown> {
     return this.deps.localSettingsStorage.get(key);
   }
-  async generateMcpApiKey(): Promise<{
+  /** An accepted key is stored also when its caller goes away. */
+  generateMcpApiKey(options?: { expectedUserId: string }): Promise<{
     apiKey: string;
   }> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
-    }
-    const apiKey = generateUUID();
-    const settings =
-      (await this.getSettingsForSettingsRoute()) ?? SETTINGS_CONFIG;
-    await this.updateSettingsForSettingsRoute({
-      ...settings,
-      mcpServer: {
-        ...settings.mcpServer,
-        config: { ...settings.mcpServer.config, apiKey },
-      },
-    });
-    return {
-      apiKey,
-    };
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const user = yield* cacheRead(() =>
+          this.deps.services.auth.getCurrentUser(),
+        );
+        if (!user) return yield* Effect.fail(new Error("No current user"));
+        if (options && options.expectedUserId !== user.uid) {
+          return yield* Effect.fail(
+            new Error("The account changed before the new MCP API key."),
+          );
+        }
+        const apiKey = generateUUID();
+        const settings =
+          (yield* cacheRead(() => this.getSettingsForSettingsRoute())) ??
+          SETTINGS_CONFIG;
+        yield* cacheRead(() =>
+          this.updateSettingsForSettingsRoute({
+            ...settings,
+            mcpServer: {
+              ...settings.mcpServer,
+              config: { ...settings.mcpServer.config, apiKey },
+            },
+          }),
+        );
+        return { apiKey };
+      }),
+    );
   }
   async markMobileAppSeen(): Promise<void> {
     const user = await this.deps.services.auth.getCurrentUser();

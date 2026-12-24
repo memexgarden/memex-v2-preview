@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { PageInteractionsStorage } from "../storage/page-interactions-storage";
 import {
@@ -22,6 +23,7 @@ import type {
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cleanObject } from "@app/common/features/core/utils/clean-object";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
@@ -478,24 +480,18 @@ export class PageInteractionsLogic extends Logic<
     });
   };
 
-  deleteAnnotationsForPage = async (
+  deleteAnnotationsForPage = (
     pageId: string,
     options: { user_id: string },
-  ): Promise<{ ids: string[] }> => {
-    const userId = await this.deps.storage.getUserId(options);
-    return deleteAnnotationsForPageWorkflow(
-      { pageId, userId },
-      this.deletionPersistence(),
+  ): Promise<{ ids: string[] }> =>
+    this.runDeletion(options, (userId, persistence) =>
+      deleteAnnotationsForPageWorkflow({ pageId, userId }, persistence),
     );
-  };
 
-  deletePageForUser = async (pageId: string, options: { user_id: string }) => {
-    const userId = await this.deps.storage.getUserId(options);
-    return deletePageForUserWorkflow(
-      { pageId, userId },
-      this.deletionPersistence(),
+  deletePageForUser = (pageId: string, options: { user_id: string }) =>
+    this.runDeletion(options, (userId, persistence) =>
+      deletePageForUserWorkflow({ pageId, userId }, persistence),
     );
-  };
 
   deletePageEntityById = async (
     pageId: string,
@@ -504,28 +500,44 @@ export class PageInteractionsLogic extends Logic<
     await this.deletePageForUser(pageId, options);
   };
 
-  deleteAnnotationByContentId = async (
+  deleteAnnotationByContentId = (
     annotationId: string,
     options: { user_id: string },
-  ): Promise<void> => {
-    const userId = await this.deps.storage.getUserId(options);
-    if (!isUuidString(annotationId)) return;
-    await deleteAnnotationWorkflow(
-      { annotationContentId: annotationId, userId },
-      this.deletionPersistence(),
+  ): Promise<void> =>
+    this.runDeletion(options, (userId, persistence) =>
+      isUuidString(annotationId)
+        ? deleteAnnotationWorkflow(
+            { annotationContentId: annotationId, userId },
+            persistence,
+          )
+        : Effect.void,
     );
-  };
 
-  deleteSelectorByContentId = async (
+  deleteSelectorByContentId = (
     selectorId: string,
     options: { user_id: string },
-  ): Promise<void> => {
-    const userId = await this.deps.storage.getUserId(options);
-    await deleteSelectorWorkflow(
-      { selectorId, userId },
-      this.deletionPersistence(),
+  ): Promise<void> =>
+    this.runDeletion(options, (userId, persistence) =>
+      deleteSelectorWorkflow({ selectorId, userId }, persistence),
     );
-  };
+
+  /** Runs a deletion for the signed-in user. The Storage callers need a Promise. */
+  private runDeletion<Result>(
+    options: { user_id: string },
+    createDeletion: (
+      userId: string,
+      persistence: PageInteractionsDeletionPersistence,
+    ) => Effect.Effect<Result>,
+  ): Promise<Result> {
+    return runBoundaryEffect(
+      Effect.suspend(() =>
+        createDeletion(
+          this.deps.storage.getUserId(options),
+          this.deletionPersistence(),
+        ),
+      ),
+    );
+  }
 
   private relationshipPersistence() {
     return {
@@ -549,25 +561,10 @@ export class PageInteractionsLogic extends Logic<
         this.deps.storage.getUserOwnedSelectorIdsForDeletedAnnotations(input),
       deleteUserLibraryLinksForContentIds: (input) =>
         this.deps.storage.deleteUserLibraryLinksForContentIds(input),
-      deleteRelationshipsForContentIds: (input) =>
-        this.deps.storage.deleteRelationshipsForContentIds(input),
       deleteUserOwnedContentEntityRows: (input) =>
         this.deps.storage.deleteUserOwnedContentEntityRows(input),
       deletePageContentAndLibraryLink: (input) =>
         this.deps.storage.deletePageContentAndLibraryLink(input),
-      getUserOwnedSelectorIdsReferencedByAnnotation: (input) =>
-        this.deps.storage.getUserOwnedSelectorIdsReferencedByAnnotation(input),
-      deleteRelationshipsBySourceId: (input) =>
-        this.deps.storage.deleteRelationshipsBySourceId(input),
-      deleteRelationshipsByTargetId: (input) =>
-        this.deps.storage.deleteRelationshipsByTargetId(input),
-      deleteUserLibraryEntry: (input) =>
-        this.deps.storage.deleteUserLibraryLinksForContentIds({
-          userId: input.userId,
-          contentIds: [input.contentId],
-        }),
-      getSelectorIdsWithNoNonAnchorReferences: (input) =>
-        this.deps.storage.getSelectorIdsWithNoNonAnchorReferences(input),
     };
   }
 }

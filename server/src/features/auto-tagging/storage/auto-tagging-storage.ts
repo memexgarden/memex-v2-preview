@@ -8,7 +8,6 @@ import type {
   AutoTagRuleRow,
   AutoTaggingBackfillCandidate,
   AutoTaggingBackfillRow,
-  AutoTaggingBackfillClaim,
   AutoTaggingFailedStageRow,
   AutoTaggingOutcomeRow,
   AutoTaggingConnectedAccountRow,
@@ -36,10 +35,14 @@ import {
 import {
   upsertBackfillQueueRows,
   listBackfillQueue,
-  claimBackfillRequests,
   listFailedAutoTaggingRows,
   listAutoTaggingOutcomeRows,
 } from "./auto-tagging-backfill-queue-storage";
+import {
+  failQueuedBackfillRows,
+  listUnfinishedBackfillRequestIds,
+  listUnfinishedBackfills,
+} from "./auto-tagging-backfill-run-storage";
 import {
   getContentType,
   listSavedBackfillRows,
@@ -164,11 +167,23 @@ export class AutoTaggingStorage {
     return listBackfillQueue(this.deps.db, params);
   }
 
-  claimBackfillRequests(params: {
-    limit: number;
-    staleAfterMinutes: number;
-  }): Promise<AutoTaggingBackfillClaim[]> {
-    return claimBackfillRequests(this.deps.db, params);
+  listUnfinishedBackfills(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown> {
+    return listUnfinishedBackfills(this.deps.db, params);
+  }
+
+  listUnfinishedBackfillRequestIds(params: {
+    batchId: string;
+  }): Effect.Effect<string[], unknown> {
+    return listUnfinishedBackfillRequestIds(this.deps.db, params);
+  }
+
+  failQueuedBackfillRows(params: {
+    batchId: string;
+    message: string;
+  }): Effect.Effect<void, unknown> {
+    return failQueuedBackfillRows(this.deps.db, params);
   }
 
   listSavedBackfillRows(params: {
@@ -242,7 +257,6 @@ export class AutoTaggingStorage {
 
   listFailedAutoTaggingRows(params: {
     userId: string;
-    failedSince?: string;
   }): Promise<AutoTaggingFailedStageRow[]> {
     return listFailedAutoTaggingRows(this.deps.db, params);
   }
@@ -255,13 +269,9 @@ export class AutoTaggingStorage {
     return listAutoTaggingOutcomeRows(this.deps.db, params);
   }
 
-  /**
-   * Connected AI runtime accounts, without credentials. `connectedSince`
-   * keeps only accounts validated (or reconnected) at or after that time.
-   */
+  /** Connected AI runtime accounts, without credentials. */
   listConnectedAiRuntimeConnections(params: {
     userId?: string;
-    connectedSince?: string;
   }): Promise<AutoTaggingConnectedAccountRow[]> {
     return listConnectedAiRuntimeConnections(this.deps.db, params);
   }

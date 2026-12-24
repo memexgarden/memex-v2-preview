@@ -1,0 +1,8 @@
+{
+  "resume-content-processing": {
+    "source": "handlers/resume-content-processing.ts",
+    "handler": "resumeContentProcessing",
+    "options": "resumeContentProcessingOptions",
+    "lazy": true
+  }
+}

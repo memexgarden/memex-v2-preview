@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import type { DrawingSelectorEntity } from "@app/common/features/page-interactions/types";
+import type {
+  DrawingSelectorEntity,
+  ImageSelectorEntity,
+} from "@app/common/features/page-interactions/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { Effect } from "effect";
@@ -260,5 +263,40 @@ describe("AnnotationHighlightingService drawings", () => {
 
     expect(position()).toEqual(["40px", "40px"]);
     expect(highlight.style.cursor).toBe("pointer");
+  });
+
+  it("draws the next image after a drawing and an image that it cannot find", async () => {
+    const { anchor } = integration;
+    const missing = new Error("no such page");
+    let calls = 0;
+    integration.anchor = async (params) => {
+      calls += 1;
+      if (calls < 3) throw missing;
+      return anchor(params);
+    };
+    const image = {
+      ...DRAWING,
+      selector_type: "image",
+      colorValue: "#FDFF95",
+    } as unknown as ImageSelectorEntity & { colorValue: string };
+    const service = new AnnotationHighlightingService({
+      dom: new HighlightDom({ document }, new CryptoService(crypto)),
+      logger,
+    });
+
+    const rendered = await Effect.runPromise(
+      service.renderHighlights([
+        { ...DRAWING, colorValue: "#FDFF95" },
+        { ...image, id: "image-1" },
+        { ...image, id: "image-2" },
+      ]),
+    );
+
+    expect([...rendered.keys()]).toEqual(["image-2"]);
+    expect(page.querySelectorAll(".memex-image-highlight")).toHaveLength(1);
+    expect(logger.entries).toEqual([
+      expect.objectContaining({ level: "error" }),
+      expect.objectContaining({ level: "error" }),
+    ]);
   });
 });

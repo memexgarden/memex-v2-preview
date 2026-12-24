@@ -16,6 +16,8 @@ interface ConnectionValidationLogicDeps {
     provider: AiRuntimeProvider,
     credential: string,
   ) => Promise<string>;
+  /** Runs when a connection that was not connected becomes connected. */
+  onConnected: (connection: AiRuntimeConnection) => void;
 }
 
 export class ConnectionValidationLogic extends Logic<
@@ -34,6 +36,24 @@ export class ConnectionValidationLogic extends Logic<
       userId,
       connectionId,
     );
+    const connection = await this.validateStored(userId, connectionId, stored);
+    if (
+      stored.connection.status !== "connected" &&
+      connection.status === "connected"
+    )
+      this.deps.onConnected(connection);
+    return connection;
+  }
+
+  private async validateStored(
+    userId: string,
+    connectionId: string,
+    stored: Awaited<
+      ReturnType<
+        ConnectionValidationLogicDeps["storage"]["getConnectionCredential"]
+      >
+    >,
+  ): Promise<AiRuntimeConnection> {
     const { provider, authMode } = stored.connection;
     if (
       authMode === "subscription" &&

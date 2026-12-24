@@ -1,92 +1,16 @@
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
-import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
-import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import {
   buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
-  setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
-import type { NotesListProps } from "../utils/logic-types";
-import { NotesListLogic } from "./notes-list-logic";
-import { buildEditor, buildSharedSource } from "./test-notes-list-logic";
+import { setupNotesList, SOURCES } from "./test-notes-list-app";
+import { buildSharedSource } from "./test-notes-list-logic";
 
 const OWN_NOTES = "get_current_user_page_annotations_grouped";
-const SOURCES = "list-shared-note-sources-for-content";
 const empty: ContentReferences = { contentEntities: [], tagEntities: [] };
-
-/** A notes list of the first user on a saved page with one own note. */
-async function setupNotesList(options?: {
-  signedOut?: boolean;
-  sourceContext?: NotesListProps["sourceContext"];
-}) {
-  const app = await setupSharedReadApp({
-    entitlements: buildTestEntitlements(),
-    signedOut: options?.signedOut,
-  });
-  const { globalLogic, cloud, modules } = app;
-  const { note, page, externalId } = await seedOwnNote(app);
-  globalLogic.addContentEntitiesToCache([buildSavedPage(page, externalId)]);
-  cloud.setMockResponse(SOURCES, { sources: [] });
-
-  let inputs: Partial<NotesListProps> = {
-    contentEntityId: page,
-    sourceContext: options?.sourceContext,
-  };
-  const withAccount = () =>
-    ({
-      ...inputs,
-      currentUserId: globalLogic.state.user?.id,
-      hasAuthSession: globalLogic.state.hasAuthSession,
-      cachedPublicToken:
-        globalLogic.state.publicTokenByContentEntityId[inputs.contentEntityId!],
-    }) as NotesListProps;
-  const logic = new NotesListLogic({
-    globalLogic,
-    storage: {},
-    services: {
-      logger: app.logger,
-      runtimeConfig: createAppRuntimeConfig(),
-    },
-    bgModules: {
-      search: modules.search.remoteInterface,
-      errorHandling: modules.errorHandling,
-    },
-    initialInputs: withAccount(),
-  } as never);
-  onTestFinished(() => logic.cleanup());
-  const receive = (change: Partial<NotesListProps>) => {
-    inputs = { ...inputs, ...change };
-    logic.receiveInputs(withAccount());
-  };
-  const newNoteEditor = buildEditor({
-    id: DEFAULT_NOTES_EDITOR_ID,
-    content: { type: "doc", content: [{ type: "paragraph" }] },
-  });
-  const openNewNote = () => {
-    globalLogic.registerEditor(
-      DEFAULT_NOTES_EDITOR_ID,
-      newNoteEditor.editor as never,
-    );
-    globalLogic.setActiveEditorId(DEFAULT_NOTES_EDITOR_ID);
-  };
-  const noteIds = () =>
-    globalLogic.state.referencesByContentEntityId[page]?.contentEntityIds.map(
-      ({ id }) => id,
-    );
-  return {
-    ...app,
-    logic,
-    note,
-    externalId,
-    receive,
-    newNoteEditor,
-    openNewNote,
-    noteIds,
-  };
-}
 
 it("releases initialization while the shared restore is still pending", async () => {
   const { logic, webExtAPIs } = await setupNotesList();
@@ -129,7 +53,7 @@ it("keeps a manual source choice when discovery finishes later", async () => {
 });
 
 it("discards an old account's failure after the content changes", async () => {
-  const { logic, globalLogic, holdNext, receive, switchTo, ...app } =
+  const { logic, globalLogic, holdNext, changeInputs, switchTo, ...app } =
     await setupNotesList();
   await logic.initialize();
   const read = holdNext(OWN_NOTES);
@@ -137,7 +61,7 @@ it("discards an old account's failure after the content changes", async () => {
   await read.reached;
   await switchTo(app.second);
   globalLogic.acceptAuthenticatedUser(app.secondUser);
-  receive({ contentEntityId: crypto.randomUUID() });
+  logic.receiveInputs(changeInputs({ contentEntityId: crypto.randomUUID() }));
   await pending;
   read.fail(new Error("Connection closed"));
   await expect.poll(() => logic.state.notesLoadState).toBe("success");
@@ -146,7 +70,7 @@ it("discards an old account's failure after the content changes", async () => {
 });
 
 it("finishes a submitted note after reload and cleanup", async () => {
-  const { logic, cloud, openNewNote, receive, globalLogic } =
+  const { logic, cloud, openNewNote, changeInputs, globalLogic } =
     await setupNotesList();
   await logic.initialize();
   openNewNote();
@@ -157,7 +81,7 @@ it("finishes a submitted note after reload and cleanup", async () => {
   const id = crypto.randomUUID();
   const submitted = logic.saveNote({ id });
   const { input, reply } = await saves.next();
-  receive({ forceLoadRequestKey: 1 });
+  logic.receiveInputs(changeInputs({ forceLoadRequestKey: 1 }));
   await logic.cleanup();
   reply.resolve({ entities: [] });
   expect(await submitted).toBe(id);
@@ -168,7 +92,7 @@ it("finishes a submitted note after reload and cleanup", async () => {
 });
 
 it("hides the previous public notes while a new token loads", async () => {
-  const { logic, cloud, receive } = await setupNotesList({
+  const { logic, cloud, changeInputs } = await setupNotesList({
     signedOut: true,
     sourceContext: { publicToken: crypto.randomUUID() },
   });
@@ -177,7 +101,7 @@ it("hides the previous public notes while a new token loads", async () => {
   expect(logic.state.notesLoadState).toBe("success");
   const reads = holdCloudCalls(cloud, "get-references-for-content-id");
   const sourceContext = { publicToken: crypto.randomUUID() };
-  receive({ sourceContext });
+  logic.receiveInputs(changeInputs({ sourceContext }));
   expect(logic.state.loadedAccess).toBeNull();
   const { reply } = await reads.next();
   expect(logic.state.notesLoadState).toBe("running");
@@ -201,7 +125,7 @@ it("stops waiting for source discovery after cleanup", async () => {
 it.each(["finishes", "fails"])(
   "shows a submitted note while a forced reload runs and after it %s",
   async (outcome) => {
-    const { logic, cloud, openNewNote, receive, noteIds, note, ...app } =
+    const { logic, cloud, openNewNote, changeInputs, noteIds, note, ...app } =
       await setupNotesList();
     await logic.initialize();
     openNewNote();
@@ -210,7 +134,7 @@ it.each(["finishes", "fails"])(
     const submitted = logic.saveNote({ id });
     const { reply } = await saves.next();
     const read = app.holdNext(OWN_NOTES);
-    receive({ forceLoadRequestKey: 1 });
+    logic.receiveInputs(changeInputs({ forceLoadRequestKey: 1 }));
     await read.reached;
     expect(logic.state.loadedAccess).not.toBeNull();
     expect(noteIds()?.toSorted()).toEqual([id, note].toSorted());
@@ -227,16 +151,18 @@ it.each(["finishes", "fails"])(
 );
 
 it("shows the cached own notes of the next page while its shared source loads", async () => {
-  const { logic, globalLogic, holdNext, receive, ...app } =
+  const { logic, globalLogic, holdNext, changeInputs, ...app } =
     await setupNotesList();
   await logic.initialize();
   const next = await seedOwnNote(app);
   await globalLogic.loadNotesForContentId(next.page, true, null);
   const read = holdNext(OWN_NOTES);
-  receive({
-    contentEntityId: next.page,
-    sourceContext: { sharedResourceId: crypto.randomUUID() },
-  });
+  logic.receiveInputs(
+    changeInputs({
+      contentEntityId: next.page,
+      sourceContext: { sharedResourceId: crypto.randomUUID() },
+    }),
+  );
   await read.reached;
   await logic.selectMyNotes();
   expect(logic.state.loadedAccess?.contentEntityId).toBe(next.page);
@@ -258,8 +184,14 @@ it("shows the page again when the first read of a public link fails", async () =
 
 async function setupPendingSharedSave() {
   const setup = await setupNotesList();
-  const { logic, cloud, globalLogic, receive, openNewNote, newNoteEditor } =
-    setup;
+  const {
+    logic,
+    cloud,
+    globalLogic,
+    changeInputs,
+    openNewNote,
+    newNoteEditor,
+  } = setup;
   const shared = crypto.randomUUID();
   cloud.setMockResponse(SOURCES, { sources: [buildSharedSource(shared)] });
   await logic.initialize();
@@ -282,7 +214,7 @@ async function setupPendingSharedSave() {
   const openPage = (externalId: string) => {
     const next = buildSavedPage(crypto.randomUUID(), externalId);
     globalLogic.addContentEntitiesToCache([next]);
-    receive({ contentEntityId: next.id });
+    logic.receiveInputs(changeInputs({ contentEntityId: next.id }));
   };
   return { ...setup, id, shared, finishSave, openPage };
 }

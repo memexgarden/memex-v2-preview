@@ -194,6 +194,41 @@ describe("the processing after a save", () => {
     expect(backend.inputsOf(SYNC)).toHaveLength(1);
   });
 
+  // Regression: nothing dispatched the tagging of this save, so it stayed
+  // `running` after all its work was done.
+  test("tags a post after the active request added its media", async () => {
+    let finishEnrichment = () => {};
+    const enriched = new Promise<void>((resolve) => {
+      finishEnrichment = resolve;
+    });
+    const backend = createTestSaveContentBackend({
+      respond: {
+        "social.getInstagramPostData": async () => reel,
+        "storage.autoTagging.getContentEntityRow": () =>
+          Effect.succeed({ type: reel.type, metadata: reel }),
+        [processing("findActiveContentProcessingRequestForContentEntity")]:
+          async () => ({ id: "active-1", current_stage: "enrichment" }),
+        [processing("waitForContentProcessingStage")]: () => enriched,
+      },
+    });
+
+    await save(backend, { data: reel });
+    const tagging = () =>
+      backend
+        .inputsOf("invokeRegisteredFunction")
+        .filter((input) => JSON.stringify(input).includes("auto-tag-content"));
+    expect(tagging()).toEqual([]);
+    expect(
+      backend.inputsOf(processing("waitForContentProcessingStage")),
+    ).toMatchObject([{ requestId: "active-1", stage: "enrichment" }]);
+
+    finishEnrichment();
+    await settle();
+
+    expect(tagging()).toHaveLength(1);
+    expect(JSON.stringify(tagging()[0])).toContain(TEST_REQUEST_ID);
+  });
+
   test("indexes stored content that is enriched but not indexed", async () => {
     const post = {
       id: pageId,
@@ -415,8 +450,6 @@ describe("a save with a video to transcribe", () => {
       {
         contentEntityId: TEST_STORED_CONTENT_ID,
         requestIds: ["media-1", "media-2"],
-        claimBatchSize: 2,
-        concurrency: 2,
       },
     ]);
     expect(
@@ -471,7 +504,7 @@ describe("a save with a video to transcribe", () => {
     expect(backend.inputsOf(SCHEDULE_INDEX)).toHaveLength(1);
   });
 
-  test("records and reports a transcription worker that does not start", async () => {
+  test("fails the waiting requests when the transcription worker does not start", async () => {
     const failure = new Error("Worker is down");
     const backend = createTestSaveContentBackend({
       respond: {
@@ -479,6 +512,12 @@ describe("a save with a video to transcribe", () => {
         "services.mediaTranscriptionRunner.trigger": async () => {
           throw failure;
         },
+        "workflow.contentProcessing.loadContentProcessingRequest": async ({
+          requestId,
+        }) => ({
+          overall_status:
+            (requestId as unknown) === "media-2" ? "running" : "queued",
+        }),
       },
     });
 
@@ -489,12 +528,10 @@ describe("a save with a video to transcribe", () => {
     expect(
       backend.inputsOf("services.backendSentry.captureException"),
     ).toHaveLength(1);
-    expect(
-      backend
-        .inputsOf(processing("patchContentProcessingResult"))
-        .filter(({ resultPatch }) => resultPatch.mediaTranscriptionWorker)
-        .map(({ requestId }) => requestId),
-    ).toEqual(["media-1", "media-2"]);
+    const failedIds = backend
+      .inputsOf(processing("failCurrentContentProcessingStage"))
+      .map(({ requestId }) => requestId);
+    expect(new Set(failedIds)).toEqual(new Set(["media-1", TEST_REQUEST_ID]));
     expect(backend.inputsOf(SCHEDULE_INDEX)).toEqual([]);
   });
 });

@@ -1,11 +1,25 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
-import { sleep } from "@/features/core/utils/sleep";
 import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
 import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { OperationContext } from "./operation-context";
+import { requireCurrentUserId } from "./require-current-user-id";
 
-export async function openPageAndScrollToSelector(
+const NOTES_READY_ATTEMPTS = 20;
+const NOTES_READY_DELAY_MS = 200;
+
+const tryAsync = <A>(run: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+/**
+ * Opens the page of a highlight and scrolls to it. The page that asks can
+ * close before that, so only a stop of the background ends the work. The
+ * caller reports a failure.
+ */
+export function openPageAndScrollToSelector(
   ctx: OperationContext,
   {
     contentId,
@@ -15,93 +29,93 @@ export async function openPageAndScrollToSelector(
     selectorId: string;
     threadId?: ChatThread["id"];
   },
-) {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
-  const byLibraryId =
-    await ctx.deps.storage.pageInteractions.getContentEntityByUserLibraryId(
-      contentId,
-      userId,
-    );
-  const byContentId = byLibraryId
-    ? null
-    : (
-        await ctx.deps.storage.pageInteractions.getContentEntitiesByIds(
-          [contentId],
-          { user_id: userId },
-        )
-      )[0];
-  const byExternalId =
-    byLibraryId || byContentId
-      ? null
-      : await ctx.deps.storage.pageInteractions.findPageEntityByExternalId(
-          contentId,
-          { user_id: userId },
+): Promise<void> {
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const contentEntity = yield* findContentEntity(ctx, contentId);
+      const url = yield* Effect.try({
+        try: () =>
+          contentEntity.type === "pdf"
+            ? getMemexUrl(
+                `${buildSharedReadPath({ contentId: contentEntity.id })}?selectorId=${encodeURIComponent(selectorId)}`,
+              )
+            : getContentEntityUrl(
+                contentEntity,
+                ctx.deps.services.runtimeConfig,
+              ),
+        catch: (error) => error,
+      });
+      if (!url) {
+        return yield* Effect.fail(
+          new Error(`Could not determine URL for contentId: ${contentId}`),
         );
-  const contentEntity = byLibraryId ?? byContentId ?? byExternalId;
-
-  if (!contentEntity) {
-    throw new Error(`Content entity not found for contentId: ${contentId}`);
-  }
-
-  const url =
-    contentEntity.type === "pdf"
-      ? getMemexUrl(
-          `${buildSharedReadPath({ contentId: contentEntity.id })}?selectorId=${encodeURIComponent(selectorId)}`,
-        )
-      : getContentEntityUrl(contentEntity, ctx.deps.services.runtimeConfig);
-
-  if (!url) {
-    throw new Error(`Could not determine URL for contentId: ${contentId}`);
-  }
-
-  const tab = await ctx.deps.browser.createTab(url);
-  if (!tab.id) {
-    throw new Error("Failed to create new tab");
-  }
-
-  if (contentEntity.type === "pdf") {
-    return;
-  }
-
-  let isReady = false;
-  const contentIdForNotes = contentEntity.id;
-  for (let i = 0; i < 20; i++) {
-    try {
-      const loadState = await ctx.deps
-        .contentScriptRpcClient({ tabId: tab.id })
-        .notes.getNotesLoadState({ contentId: contentIdForNotes });
-      if (loadState === "success") {
-        isReady = true;
-        break;
       }
-    } catch (e) {
-      // Content script might not be loaded yet
+
+      const { id: tabId } = yield* tryAsync(() =>
+        ctx.deps.browser.createTab(url),
+      );
+      if (!tabId) {
+        return yield* Effect.fail(new Error("Failed to create new tab"));
+      }
+      if (contentEntity.type === "pdf") return;
+
+      yield* waitForNotes(ctx, { tabId, contentId: contentEntity.id });
+      yield* tryAsync((signal) =>
+        ctx.deps
+          .contentScriptRpcClient({ tabId, signal })
+          .ui.anchorAndScrollToSelector({ contentId: selectorId }),
+      );
+    }),
+    { signal: ctx.getRunSignal() },
+  );
+}
+
+function findContentEntity(
+  ctx: OperationContext,
+  contentId: string,
+): Effect.Effect<ContentEntity, unknown> {
+  const storage = ctx.deps.storage.pageInteractions;
+  return Effect.gen(function* () {
+    const userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
+    const contentEntity =
+      (yield* tryAsync(() =>
+        storage.getContentEntityByUserLibraryId(contentId, userId),
+      )) ??
+      (yield* tryAsync(() =>
+        storage.getContentEntitiesByIds([contentId], { user_id: userId }),
+      ))[0] ??
+      (yield* tryAsync(() =>
+        storage.findPageEntityByExternalId(contentId, { user_id: userId }),
+      ));
+    if (!contentEntity) {
+      return yield* Effect.fail(
+        new Error(`Content entity not found for contentId: ${contentId}`),
+      );
     }
-    await sleep(200);
-  }
+    return contentEntity;
+  });
+}
 
-  // if (selector) {
-  //     await ctx.deps
-  //         .contentScriptRpcClient({ tabId: tab.id })
-  //         .notes.loadThreadMessageSelectors({ threadId })
-  // }
-
-  if (isReady) {
-    await ctx.deps
-      .contentScriptRpcClient({ tabId: tab.id })
-      .ui.anchorAndScrollToSelector({ contentId: selectorId });
-  } else {
-    const error = new Error(
-      `Content script or notes not ready in tab ${tab.id} after retries`,
+function waitForNotes(
+  ctx: OperationContext,
+  { tabId, contentId }: { tabId: number; contentId: string },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    for (let attempt = 0; attempt < NOTES_READY_ATTEMPTS; attempt++) {
+      const loadState = yield* tryAsync(
+        (signal) =>
+          ctx.deps
+            .contentScriptRpcClient({ tabId, signal })
+            .notes.getNotesLoadState({ contentId }),
+        // The content script might not be loaded yet.
+      ).pipe(Effect.catch(() => Effect.succeed(undefined)));
+      if (loadState === "success") return;
+      yield* Effect.sleep(NOTES_READY_DELAY_MS);
+    }
+    return yield* Effect.fail(
+      new Error(
+        `Content script or notes not ready in tab ${tabId} after retries`,
+      ),
     );
-    ctx.deps.services.errorHandling.captureError(error, {
-      context: "page-interactions:open-page-and-scroll-to-selector",
-      errorClass: "yellow",
-    });
-    throw error;
-  }
+  });
 }

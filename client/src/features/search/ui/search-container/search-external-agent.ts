@@ -1,3 +1,6 @@
+import { Effect, Result } from "effect";
+import { runSearch } from "./run-search";
+import { searchWrite } from "./search-write";
 import type { SearchSelectionState } from "./selection-controller";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
@@ -31,11 +34,11 @@ export interface SearchExternalAgentContext extends Pick<
 
 /** Hands the search scope or selected items to an external agent, the composer or the AI chat. */
 export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
-  const openConfiguredExternalAgent = async (params: {
+  const openConfiguredExternalAgent = (params: {
     prompt: string;
     actionLabel: string;
     target?: ExternalAgentLaunchTarget;
-  }): Promise<boolean> => {
+  }): boolean => {
     if (ctx.getSignal().aborted || ctx.runtime.pendingExternalAgentRequest)
       return false;
 
@@ -125,7 +128,7 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
   const showExternalAgentPopupError = (actionLabel: string): void => {
     ctx.getInputs().events.emitDetached({
       type: "showError",
-      errorCategory: "yellow",
+      errorCategory: "red",
       message: `Allow pop-ups for Memex, then try ${actionLabel} again.`,
     });
   };
@@ -139,13 +142,13 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     if (!prompt) {
       ctx.getInputs().events.emitDetached({
         type: "showError",
-        errorCategory: "yellow",
+        errorCategory: "red",
         message: "Select at least one item to add to AI.",
       });
       return;
     }
 
-    await openConfiguredExternalAgent({
+    openConfiguredExternalAgent({
       prompt,
       actionLabel: "Add to AI",
     });
@@ -155,38 +158,42 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
    * The phone dashboard adds the items to its own AI chat, at the cursor of
    * the chat editor that was active last, one after the other.
    */
-  const addContentIdsToAgentChat = async (contentIds: string[]) => {
-    for (const contentId of contentIds) {
-      const contentEntity = ctx
-        .getState()
-        .filteredResults.find((result) => result.id === contentId);
-      try {
-        await ctx.getInputs().events.emit({
-          type: "dashboardMentionRequested",
-          target: "agent-chat",
-          contentEntityId: contentId,
-          contentEntity,
-          routing: "last-active-editor",
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user adds this item to the AI chat, so a failure is reported also when the page has closed.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-add-to-agent-chat-failed",
-            errorClass: "yellow",
-          },
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that adding the item failed, also when the page has closed.
-        ctx.getInputs().events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message: "Could not add the item to the AI chat.",
-        });
-        return;
-      }
-    }
+  const addContentIdsToAgentChat = (contentIds: string[]): Promise<void> => {
+    const { globalLogic } = ctx.deps;
+    const { events } = ctx.getInputs();
+    const { filteredResults } = ctx.getState();
+    const userId = globalLogic.state.user?.id;
+    const addItem = (contentId: string) =>
+      Effect.tryPromise({
+        try: () =>
+          events.emit({
+            type: "dashboardMentionRequested",
+            target: "agent-chat",
+            contentEntityId: contentId,
+            contentEntity: filteredResults.find(({ id }) => id === contentId),
+            routing: "last-active-editor",
+          }),
+        catch: (error) => error,
+      });
+    return runSearch(
+      searchWrite({
+        deps: ctx.deps,
+        context: "search-add-to-agent-chat-failed",
+        message: "Could not add the item to the AI chat.",
+        write: Effect.forEach(
+          contentIds,
+          (contentId) =>
+            Effect.suspend(() =>
+              globalLogic.state.user?.id === userId
+                ? addItem(contentId)
+                : Effect.void,
+            ),
+          { discard: true },
+        ),
+      }).pipe(Effect.asVoid),
+      ctx.getSignal(),
+      undefined,
+    );
   };
 
   const getMemexAskSearchScope = (): Readonly<Record<string, unknown>> => {
@@ -247,12 +254,15 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     );
   };
 
-  const openConfiguredExternalAgentChat = async (): Promise<boolean> => {
-    const signal = ctx.getSignal();
-    const aiChatConfig =
-      ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config;
-    const configuredTarget = aiChatConfig?.externalAgentLaunchPreference;
-    if (configuredTarget == null || configuredTarget.provider === "codex") {
+  /**
+   * Adds the search to the chat of the host. False when there is no host. Host
+   * detection must not depend on a temporarily unavailable composer.
+   */
+  const addSearchToHostChat = (): Effect.Effect<boolean, unknown> =>
+    Effect.gen(function* () {
+      const { chatgptComposer } = ctx.deps.bgModules;
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
       const searchScope = getMemexAskSearchScope();
       const query = ctx.getState().draftQuery.trim();
       const contentIds = [
@@ -265,11 +275,14 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             .map((result) => result.id),
         ),
       ];
-      try {
-        // Host detection must not depend on a temporarily unavailable composer.
-        if (await ctx.deps.bgModules.chatgptComposer.hasHostConnection()) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the reference that the user asked for is added also when the page has closed.
-          await ctx.deps.bgModules.chatgptComposer.addReference({
+      const hasHost = yield* Effect.tryPromise({
+        try: () => chatgptComposer.hasHostConnection(),
+        catch: (error) => error,
+      });
+      if (!hasHost || globalLogic.state.user?.id !== userId) return false;
+      yield* Effect.tryPromise({
+        try: () =>
+          chatgptComposer.addReference({
             kind: "search",
             id: `search:${JSON.stringify(searchScope)}`,
             title: query ? `Memex search: ${query}` : "Memex search results",
@@ -279,31 +292,49 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
               JSON.stringify({ contentIds }, null, 2),
               buildMemexAskHandoffPrompt(searchScope),
             ].join("\n\n"),
-          });
-          return true;
+          }),
+        catch: (error) => error,
+      });
+      return true;
+    });
+
+  const openConfiguredExternalAgentChat = (): Promise<boolean> => {
+    const signal = ctx.getSignal();
+    return runSearch(askExternalAgent(signal), signal, false);
+  };
+
+  const askExternalAgent = (
+    signal: AbortSignal,
+  ): Effect.Effect<boolean, unknown> =>
+    Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const configuredTarget =
+        globalLogic.plugins.settings.state.settings?.aiChat.config
+          .externalAgentLaunchPreference;
+      if (configuredTarget == null || configuredTarget.provider === "codex") {
+        const added = yield* searchWrite({
+          deps: ctx.deps,
+          context: "search-ask-composer-update-failed",
+          message: "Could not add the search results to the current chat.",
+          write: addSearchToHostChat(),
+        });
+        if (Result.isFailure(added)) return false;
+        if (added.success) return true;
+        if (signal.aborted || globalLogic.state.user?.id !== userId) {
+          return false;
         }
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user adds this search to the chat, so a failure of any step is reported also when the page has closed.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-ask-composer-update-failed",
-            errorClass: "yellow",
-          },
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that adding the search failed, also when the page has closed.
-        ctx.getInputs().events.emitDetached({
-          type: "showError",
-          errorCategory: "yellow",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not add the search results to the current chat.",
-        });
-        return false;
       }
-    }
+      return yield* Effect.try({
+        try: openExternalAgentForSearch,
+        catch: (error) => error,
+      });
+    });
+
+  const openExternalAgentForSearch = (): boolean => {
+    const aiChatConfig =
+      ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config;
+    const configuredTarget = aiChatConfig?.externalAgentLaunchPreference;
     const connections: AiProviderConnectionSummary[] =
       aiChatConfig?.aiProviderConnections ?? [];
     const connectedProviders = new Set(
@@ -334,7 +365,6 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
 
     const inputs = ctx.getInputs();
     if (connectedProviders.has("grok") && inputs.onRequestModeChange) {
-      if (signal.aborted) return false;
       inputs.onRequestModeChange({
         nextMode: "ask",
         query: ctx.getState().draftQuery,

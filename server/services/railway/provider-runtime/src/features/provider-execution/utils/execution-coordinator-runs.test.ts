@@ -32,6 +32,7 @@ describe("ExecutionCoordinator run order", () => {
         "storage.resolveSession",
         "storage.createExecution",
         "storage.persistChatExecution initial",
+        "chat.index",
         "storage.startExecutionAttempt",
         "home.acquire",
         "workspace.acquire",
@@ -51,6 +52,7 @@ describe("ExecutionCoordinator run order", () => {
         "storage.commitCheckpoint",
         "event checkpoint_created",
         "storage.persistChatExecution final",
+        "chat.index",
         "event completed",
         "storage.updateExecution completed",
         "workspace.dispose",
@@ -72,6 +74,11 @@ describe("ExecutionCoordinator run order", () => {
       }
     `,
     );
+    const chat = {
+      userId: scenario.session.userId,
+      threadId: scenario.session.memexThreadId,
+    };
+    expect(scenario.indexedChats).toEqual([chat, chat]);
     const { result, sourceEffects } = scenario.lastCall(
       "persistChatExecution",
     )!;
@@ -104,19 +111,21 @@ describe("ExecutionCoordinator run order", () => {
     await scenario.run();
     expect(scenario.log.filter((entry) => !/^(event|storage)/.test(entry)))
       .toMatchInlineSnapshot(`
-      [
-        "credential.acquire",
-        "home.acquire",
-        "workspace.acquire",
-        "process.start",
-        "process.cancel",
-        "credential.flush",
-        "home.capture 3 without auth.json,credential-recovery.json",
-        "workspace.dispose",
-        "home.dispose",
-        "credential.close",
-      ]
-    `);
+        [
+          "chat.index",
+          "credential.acquire",
+          "home.acquire",
+          "workspace.acquire",
+          "process.start",
+          "process.cancel",
+          "credential.flush",
+          "home.capture 3 without auth.json,credential-recovery.json",
+          "chat.index",
+          "workspace.dispose",
+          "home.dispose",
+          "credential.close",
+        ]
+      `);
   });
 
   it("gives a run with Memex tools a proxy with its own token, and revokes the token", async () => {
@@ -168,9 +177,10 @@ describe("ExecutionCoordinator run order", () => {
         retryable: false,
       },
     });
-    expect(scenario.log.slice(-5)).toMatchInlineSnapshot(`
+    expect(scenario.log.slice(-6)).toMatchInlineSnapshot(`
       [
         "storage.persistChatExecution final",
+        "chat.index",
         "storage.releaseSessionLease",
         "workspace.dispose",
         "home.dispose",
@@ -247,6 +257,7 @@ describe("ExecutionCoordinator failures", () => {
       ...(status === "failed" ? [] : [`event status ${status}`]),
       "event error",
       "storage.persistChatExecution final",
+      "chat.index",
       "storage.releaseSessionLease",
       "workspace.dispose",
       "home.dispose",
@@ -361,6 +372,7 @@ describe("ExecutionCoordinator retries", () => {
         "storage.resolveSession",
         "storage.createExecution",
         "storage.persistChatExecution initial",
+        "chat.index",
         "storage.startExecutionAttempt",
         "credential.acquire",
         "home.acquire",
@@ -386,6 +398,7 @@ describe("ExecutionCoordinator retries", () => {
         "event error",
         "credential.requireReauthentication",
         "storage.persistChatExecution final",
+        "chat.index",
         "storage.releaseSessionLease",
         "workspace.dispose",
         "home.dispose",

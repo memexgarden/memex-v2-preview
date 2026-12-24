@@ -6,9 +6,7 @@ import type {
 export class TestAutoTaggingBackfillRunnerService implements AutoTaggingBackfillRunnerServiceInterface {
   readonly triggers: AutoTaggingBackfillRunnerTriggerInput[] = [];
 
-  async trigger(
-    input: AutoTaggingBackfillRunnerTriggerInput = {},
-  ): Promise<void> {
+  async trigger(input: AutoTaggingBackfillRunnerTriggerInput): Promise<void> {
     this.triggers.push(input);
   }
 }

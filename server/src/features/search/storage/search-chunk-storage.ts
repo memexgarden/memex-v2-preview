@@ -1,7 +1,10 @@
+import { Effect } from "effect";
 import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
+import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 
 export async function getSearchChunks(
   db: BackendDatabaseClient,
@@ -276,6 +279,40 @@ export async function cleanupStaleContentIndexRows(
   if (error) {
     throw error;
   }
+}
+
+const INDEX_SELECTOR_CONTENT_BATCH_SIZE = 100;
+
+/**
+ * Deletes the selectors that indexing made from the title and text of content.
+ * Finds them by the content ID that indexing gave them, so it works after the
+ * content and its links are gone. Content with an external ID from its source
+ * can share its selectors with content of other users, so they stay.
+ */
+export function deleteContentIndexSelectors(
+  db: BackendDatabaseClient,
+  contentIds: string[],
+): Effect.Effect<void, unknown> {
+  return Effect.forEach(
+    chunkArray(contentIds, INDEX_SELECTOR_CONTENT_BATCH_SIZE),
+    (externalIds) =>
+      writePostgrestEffect(() =>
+        db
+          .from("content_entities")
+          .delete()
+          .eq("type", "selector")
+          .is("user_id", null)
+          .in("external_id", externalIds)
+          .in("metadata->>selector_type", [
+            "text_chunk",
+            "transcript_chunk",
+            "image_description",
+            "summary",
+            "title",
+          ]),
+      ),
+    { discard: true },
+  );
 }
 
 export async function hasPriorContentIndexRows(

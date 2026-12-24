@@ -703,7 +703,7 @@ subscription).
 - Layer: black-box E2E (web).
 - Real data needed: real pages; indexing into local Qdrant.
 - Blockers: Qdrant + embedding/indexing in the test namespace (embedding
-  provider may need a key); background worker for backfill sweep.
+  provider may need a key); background worker for the backfill.
 - Priority: P1
 
 ### Workflow: edit-enable-disable-delete-rule

@@ -7,6 +7,7 @@ import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/
 import type { XAuth, XPostPage, XRawRecord } from "../types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { UserXApiAccess } from "../../twitter/types";
+import { XSyncCredentialsError } from "./x-sync-credentials-error";
 
 const PAGE_SIZES = [1, 5, 20, 100];
 const X_EPOCH_MS = 1288834974657n;
@@ -75,11 +76,11 @@ type OwnKeyAuth = {
 
 export function toOwnKeyAuth(access: UserXApiAccess): OwnKeyAuth {
   if (access.source !== "own_keys") {
-    throw new Error("Add your own X API keys first");
+    throw new XSyncCredentialsError("Add your own X API keys first");
   }
   const oauth1 = access.keys.oauth1;
   if (!oauth1) {
-    throw new Error(
+    throw new XSyncCredentialsError(
       "Add your X API key, API key secret, access token and access token secret first",
     );
   }

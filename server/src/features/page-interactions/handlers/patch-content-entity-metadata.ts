@@ -6,20 +6,27 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { startChatThreadIndexing } from "../../core/live/chat-thread-indexing";
 
 export async function patchContentEntityMetadata(
   input: PatchContentEntityMetadataInput,
   deps: FunctionHandlerDeps,
 ): Promise<PatchContentEntityMetadataOutput> {
-  return deps.pageInteractionsRuntimeWorkflow.patchContentEntityMetadata({
-    input,
-    userId: deps.userId,
-    syncSearchContentUserIds: (contentId) =>
-      deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-        deps,
-        contentId,
-      }),
-  });
+  const result =
+    await deps.pageInteractionsRuntimeWorkflow.patchContentEntityMetadata({
+      input,
+      userId: deps.userId,
+      syncSearchContentUserIds: (contentId) =>
+        deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+          deps,
+          contentId,
+        }),
+    });
+  // Search shows the title of a chat. Other content types are left alone.
+  if ("title" in input.patch) {
+    startChatThreadIndexing(deps, input.contentEntityId);
+  }
+  return result;
 }
 
 export const patchContentEntityMetadataOptions: FunctionHandlerOptions = {

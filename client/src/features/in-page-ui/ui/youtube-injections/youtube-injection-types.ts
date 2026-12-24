@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   LogicInputs,
   TaskName,
@@ -73,8 +74,8 @@ export interface YouTubeInjectionCore {
   /** The signal of the current run. A restart replaces it. */
   getSignal(): AbortSignal;
   getInputs(): LogicInputs<YouTubeInjectionDeps>;
-  executeTask(
+  executeTask<E>(
     name: TaskName<YouTubeInjectionLogicState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, E>,
   ): Promise<void>;
 }

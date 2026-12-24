@@ -46,39 +46,13 @@ export class OpenRouterEmbeddingLogic extends Logic<
   ): Effect.Effect<T, unknown> {
     const attempt = Effect.gen({ self: this }, function* () {
       const isAvailable = yield* this.supportsEmbeddings();
-      const providerDispatch = yield* Effect.tryPromise({
-        try: () =>
-          this.plugins.billingDispatch.beginDispatch({
-            options: { billingContext },
-            modelId: "embedding",
-            enforceSelectedModel: false,
-          }),
-        catch: (error) => error,
+      return yield* this.plugins.billingDispatch.executeDispatch({
+        options: { billingContext },
+        modelId: "embedding",
+        enforceSelectedModel: false,
+        isAvailable,
+        dispatch,
       });
-      const result = yield* Effect.gen({ self: this }, function* () {
-        const apiKey = yield* Effect.try({
-          try: () =>
-            this.plugins.billingDispatch.resolveDispatchApiKey(
-              providerDispatch,
-              undefined,
-              isAvailable,
-            ),
-          catch: (error) => error,
-        });
-        return yield* dispatch(apiKey);
-      }).pipe(
-        Effect.tapError((error) =>
-          Effect.tryPromise({
-            try: () =>
-              this.plugins.billingDispatch.failDispatch(
-                providerDispatch,
-                error,
-              ),
-            catch: (failError) => failError,
-          }),
-        ),
-      );
-      return result.value;
     });
 
     // Retry transient transport failures such as DNS failures,

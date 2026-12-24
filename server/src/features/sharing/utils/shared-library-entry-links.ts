@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt, attemptSync } from "~/features/core/utils/attempt";
 import type {
   EnsureSharedLibraryEntryLinkInput,
   EnsureSharedLibraryEntryLinkOutput,
@@ -42,7 +44,11 @@ function isDuplicateSharedResourceError(error: unknown): boolean {
   );
 }
 
-export async function ensureSharedLibraryEntryLink({
+/** A started write finishes, also when the request ends. */
+const write = <A>(run: () => Promise<A>) =>
+  Effect.uninterruptible(attempt(run));
+
+export function ensureSharedLibraryEntryLink({
   input,
   userId,
   sharing,
@@ -60,104 +66,99 @@ export async function ensureSharedLibraryEntryLink({
   >;
   crypto: FunctionHandlerDeps["services"]["crypto"];
   saveContentEntity: SaveContentEntity;
-}): Promise<EnsureSharedLibraryEntryLinkOutput> {
-  const contentId = input.contentId?.trim();
-  if (!contentId) {
-    throw new Error("Content ID is required");
-  }
-  if (
-    input.accessMode !== "public_link" &&
-    input.accessMode !== "public_link_contribute"
-  ) {
-    throw new Error("Share access mode is not supported");
-  }
-
-  const resolvedContentId = await ensureContentEntityForShare({
-    sharing,
-    saveContentEntity,
-    input,
-    contentId,
-    userId,
-  });
-
-  const contentEntity = await sharing.getShareableContentEntityById({
-    ownerUserId: userId,
-    contentEntityId: resolvedContentId,
-  });
-
-  if (!contentEntity) {
-    throw Object.assign(new Error("Content entity not found"), {
-      httpStatus: 404,
-    });
-  }
-
-  const libraryEntryId = await sharing.getUserLibraryEntryIdForContentId({
-    userId,
-    contentEntityId: contentEntity.id,
-  });
-  if (!libraryEntryId) {
-    throw Object.assign(new Error("User library entry not found"), {
-      httpStatus: 404,
-    });
-  }
-
-  const existingSharedResource =
-    await sharing.getOwnedPublicSharedLibraryEntryResourceByContentId({
-      ownerUserId: userId,
-      contentEntityId: contentEntity.id,
-    });
-
-  if (existingSharedResource) {
-    return toLibraryLinkItem({
-      sharedResource: existingSharedResource,
-      libraryEntryId,
-      contentEntity,
-    });
-  }
-
-  const publicToken = generateSecretToken(crypto);
-
-  try {
-    const sharedResource = await sharing.createSharedResource({
-      owner_user_id: userId,
-      resource_type: DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE,
-      resource_id: contentEntity.id,
-      external_id: contentEntity.external_id?.trim() || null,
-      access_mode: input.accessMode,
-      public_token: publicToken,
-      public_token_hash: await hashSecretToken(crypto, publicToken),
-      metadata: {},
-    });
-
-    return toLibraryLinkItem({
-      sharedResource,
-      libraryEntryId,
-      contentEntity,
-    });
-  } catch (error) {
-    if (!isDuplicateSharedResourceError(error)) {
-      throw error;
+}): Effect.Effect<EnsureSharedLibraryEntryLinkOutput, unknown> {
+  return Effect.gen(function* () {
+    const contentId = input.contentId?.trim();
+    if (!contentId) {
+      return yield* Effect.fail(new Error("Content ID is required"));
+    }
+    if (
+      input.accessMode !== "public_link" &&
+      input.accessMode !== "public_link_contribute"
+    ) {
+      return yield* Effect.fail(
+        new Error("Share access mode is not supported"),
+      );
     }
 
-    const sharedResource =
-      await sharing.getOwnedPublicSharedLibraryEntryResourceByContentId({
+    const resolvedContentId = yield* ensureContentEntityForShare({
+      sharing,
+      saveContentEntity,
+      input,
+      contentId,
+      userId,
+    });
+
+    const contentEntity = yield* sharing.getShareableContentEntityById({
+      ownerUserId: userId,
+      contentEntityId: resolvedContentId,
+    });
+    if (!contentEntity) {
+      return yield* Effect.fail(
+        Object.assign(new Error("Content entity not found"), {
+          httpStatus: 404,
+        }),
+      );
+    }
+
+    const libraryEntryId = yield* sharing.getUserLibraryEntryIdForContentId({
+      userId,
+      contentEntityId: contentEntity.id,
+    });
+    if (!libraryEntryId) {
+      return yield* Effect.fail(
+        Object.assign(new Error("User library entry not found"), {
+          httpStatus: 404,
+        }),
+      );
+    }
+
+    const readOwnedLink =
+      sharing.getOwnedPublicSharedLibraryEntryResourceByContentId({
         ownerUserId: userId,
         contentEntityId: contentEntity.id,
       });
+    const createLink = Effect.gen(function* () {
+      const publicToken = yield* attemptSync(() => generateSecretToken(crypto));
+      const publicTokenHash = yield* attempt(() =>
+        hashSecretToken(crypto, publicToken),
+      );
+      return yield* write(() =>
+        sharing.createSharedResource({
+          owner_user_id: userId,
+          resource_type: DEFAULT_SHARED_LIBRARY_ENTRY_RESOURCE_TYPE,
+          resource_id: contentEntity.id,
+          external_id: contentEntity.external_id?.trim() || null,
+          access_mode: input.accessMode,
+          public_token: publicToken,
+          public_token_hash: publicTokenHash,
+          metadata: {},
+        }),
+      );
+    });
 
-    if (!sharedResource) {
-      throw error;
-    }
+    const sharedResource =
+      (yield* readOwnedLink) ??
+      (yield* createLink.pipe(
+        // Another request can store the link first. Both then use that link.
+        Effect.catchIf(isDuplicateSharedResourceError, (error) =>
+          readOwnedLink.pipe(
+            Effect.flatMap((link) =>
+              link ? Effect.succeed(link) : Effect.fail(error),
+            ),
+          ),
+        ),
+      ));
 
     return toLibraryLinkItem({
       sharedResource,
       libraryEntryId,
       contentEntity,
     });
-  }
+  });
 }
 
-async function ensureContentEntityForShare({
+function ensureContentEntityForShare({
   sharing,
   saveContentEntity,
   ...params
@@ -167,38 +168,41 @@ async function ensureContentEntityForShare({
   userId: string;
   sharing: Pick<SharingStorageInterface, "getShareableContentEntityById">;
   saveContentEntity: SaveContentEntity;
-}): Promise<string> {
-  const existingContentEntity = await sharing.getShareableContentEntityById({
-    ownerUserId: params.userId,
-    contentEntityId: params.contentId,
+}): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const existingContentEntity = yield* sharing.getShareableContentEntityById({
+      ownerUserId: params.userId,
+      contentEntityId: params.contentId,
+    });
+    if (existingContentEntity) {
+      return existingContentEntity.id;
+    }
+
+    const { unsavedContent } = params.input;
+    if (!unsavedContent) {
+      return params.contentId;
+    }
+
+    const saved = yield* write(() =>
+      saveContentEntity({
+        data: {
+          ...unsavedContent.entity,
+          id:
+            typeof unsavedContent.entity.id === "string"
+              ? unsavedContent.entity.id
+              : params.contentId,
+        },
+        ...(unsavedContent.skipFetchHydration
+          ? { skipFetchHydration: true }
+          : {}),
+      }),
+    );
+
+    return saved.entity.id;
   });
-  if (existingContentEntity) {
-    return existingContentEntity.id;
-  }
-
-  if (!params.input.unsavedContent) {
-    return params.contentId;
-  }
-
-  const unsavedEntity = {
-    ...params.input.unsavedContent.entity,
-    id:
-      typeof params.input.unsavedContent.entity.id === "string"
-        ? params.input.unsavedContent.entity.id
-        : params.contentId,
-  };
-
-  const saved = await saveContentEntity({
-    data: unsavedEntity,
-    ...(params.input.unsavedContent.skipFetchHydration
-      ? { skipFetchHydration: true }
-      : {}),
-  });
-
-  return saved.entity.id;
 }
 
-export async function listSharedLibraryEntryLinks({
+export function listSharedLibraryEntryLinks({
   input,
   userId,
   sharing,
@@ -212,62 +216,64 @@ export async function listSharedLibraryEntryLinks({
     | "getUserLibraryEntryIdForContentId"
     | "listOwnedPublicSharedResources"
   >;
-}): Promise<ListSharedLibraryEntryLinksOutput> {
-  const contentId = input.contentId?.trim();
-  if (contentId) {
-    const sharedResource =
-      await sharing.getOwnedPublicSharedLibraryEntryResourceByContentId({
+}): Effect.Effect<ListSharedLibraryEntryLinksOutput, unknown> {
+  return Effect.gen(function* () {
+    const contentId = input.contentId?.trim();
+    if (contentId) {
+      const sharedResource =
+        yield* sharing.getOwnedPublicSharedLibraryEntryResourceByContentId({
+          ownerUserId: userId,
+          contentEntityId: contentId,
+        });
+
+      if (!sharedResource) {
+        return { links: [] };
+      }
+
+      const contentEntity = yield* sharing.getShareableContentEntityById({
         ownerUserId: userId,
         contentEntityId: contentId,
       });
 
-    if (!sharedResource) {
-      return { links: [] };
+      if (!contentEntity) {
+        return { links: [] };
+      }
+
+      const libraryEntryId = yield* sharing.getUserLibraryEntryIdForContentId({
+        userId,
+        contentEntityId: contentEntity.id,
+      });
+      if (!libraryEntryId) {
+        return { links: [] };
+      }
+
+      const link = toListedLibraryLinkItem({
+        input,
+        resource: sharedResource,
+        libraryEntryId,
+        contentEntity,
+      });
+      return { links: link ? [link] : [] };
     }
 
-    const contentEntity = await sharing.getShareableContentEntityById({
+    const resources = yield* sharing.listOwnedPublicSharedResources({
       ownerUserId: userId,
-      contentEntityId: contentId,
+      resourceType: "library_entry",
+      includeGranted: true,
     });
 
-    if (!contentEntity) {
-      return { links: [] };
-    }
-
-    const libraryEntryId = await sharing.getUserLibraryEntryIdForContentId({
-      userId,
-      contentEntityId: contentEntity.id,
-    });
-    if (!libraryEntryId) {
-      return { links: [] };
-    }
-
-    const link = toListedLibraryLinkItem({
-      input,
-      resource: sharedResource,
-      libraryEntryId,
-      contentEntity,
-    });
-    return { links: link ? [link] : [] };
-  }
-
-  const resources = await sharing.listOwnedPublicSharedResources({
-    ownerUserId: userId,
-    resourceType: "library_entry",
-    includeGranted: true,
-  });
-
-  return {
-    links: (
-      await Promise.all(
-        resources.map(async (resource) => {
+    const links = yield* Effect.forEach(
+      resources,
+      (resource) =>
+        Effect.gen(function* () {
           if (typeof resource.resource_id !== "string") {
             return null;
           }
+          const contentEntityId = resource.resource_id;
 
-          const contentEntity = await sharing.getShareableContentEntityById({
+          const contentEntity = yield* sharing.getShareableContentEntityById({
             ownerUserId: userId,
-            contentEntityId: resource.resource_id,
+            contentEntityId,
           });
 
           if (!contentEntity) {
@@ -275,7 +281,7 @@ export async function listSharedLibraryEntryLinks({
           }
 
           const libraryEntryId =
-            await sharing.getUserLibraryEntryIdForContentId({
+            yield* sharing.getUserLibraryEntryIdForContentId({
               userId,
               contentEntityId: contentEntity.id,
             });
@@ -290,7 +296,9 @@ export async function listSharedLibraryEntryLinks({
             contentEntity,
           });
         }),
-      )
-    ).filter((link) => link != null),
-  };
+      { concurrency: "unbounded" },
+    );
+
+    return { links: links.filter((link) => link != null) };
+  });
 }

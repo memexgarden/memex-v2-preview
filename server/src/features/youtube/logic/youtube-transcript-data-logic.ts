@@ -41,6 +41,7 @@ import {
   readYoutubeVideoMetadata,
 } from "../utils/youtube-video-metadata";
 import type {
+  YoutubeTranscriptDataLogicInterface,
   YoutubeTranscriptDataDeps,
   YoutubeVideoMetadataOptions,
 } from "../types";
@@ -74,74 +75,92 @@ export class YoutubeTranscriptDataLogic extends Logic<
     return runBoundaryEffect(this.hydrateStoredYoutubeTranscriptEffect(entity));
   }
 
-  async getYoutubeMetadataAndTranscriptForSave(params: {
+  private getYoutubeMetadataAndTranscriptForSaveEffect(params: {
     userId: string | null;
     youtubeId: string;
     contentEntityId: string;
     currentEntity?: Partial<YoutubeVideoLikeContentEntity>;
     language?: string;
-  }): Promise<Partial<YoutubeContentEntity>> {
-    // A stored transcript is loaded so it is reused instead of fetched again.
-    const currentEntity = await this.hydrateStoredYoutubeTranscript(
-      params.currentEntity ?? {},
-    );
-    const metadataPromise = readYoutubeCoreMetadataForSave(this.deps, {
-      userId: params.userId,
-      youtubeId: params.youtubeId,
-      contentEntityId: params.contentEntityId,
-      currentEntity,
-    });
-    const transcriptPromise = this.getYoutubeTranscriptDataOnly({
-      userId: params.userId,
-      youtubeId: params.youtubeId,
-      currentEntity,
-      language: params.language,
-    }).catch((error) => {
-      this.deps.services.logger.error(
-        "Failed to fetch YouTube transcript for save hydration",
-        { error },
+  }): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // A stored transcript is loaded so it is reused instead of fetched again.
+      const currentEntity = yield* this.hydrateStoredYoutubeTranscriptEffect(
+        params.currentEntity ?? {},
       );
-      reportYoutubeEnrichmentIssue({
-        backendSentry: this.deps.services.backendSentry,
-        error,
-        stage: "fetch-transcript-save-hydration",
-        youtubeId: params.youtubeId,
+      const readMetadata = readYoutubeCoreMetadataForSave(this.deps, {
         userId: params.userId,
-        extras: {
-          language: normalizeLanguage(params.language ?? "en"),
-        },
+        youtubeId: params.youtubeId,
+        contentEntityId: params.contentEntityId,
+        currentEntity,
       });
-      return {} as Partial<YoutubeContentEntity>;
+      const readTranscript = this.getYoutubeTranscriptDataOnlyEffect({
+        userId: params.userId,
+        youtubeId: params.youtubeId,
+        currentEntity,
+        language: params.language,
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync((): Partial<YoutubeContentEntity> => {
+            this.deps.services.logger.error(
+              "Failed to fetch YouTube transcript for save hydration",
+              { error },
+            );
+            reportYoutubeEnrichmentIssue({
+              backendSentry: this.deps.services.backendSentry,
+              error,
+              stage: "fetch-transcript-save-hydration",
+              youtubeId: params.youtubeId,
+              userId: params.userId,
+              extras: {
+                language: normalizeLanguage(params.language ?? "en"),
+              },
+            });
+            return {};
+          }),
+        ),
+      );
+
+      const [metadata, transcriptData] = yield* Effect.all(
+        [readMetadata, readTranscript],
+        { concurrency: "unbounded" },
+      );
+      const transcript =
+        extractPrimaryYoutubeVideoEntry(transcriptData)?.transcript;
+
+      return {
+        ...metadata,
+        media: transcript
+          ? withYoutubeTranscript(
+              {
+                media:
+                  getPreferredMediaEntries(
+                    metadata.media,
+                    currentEntity.media,
+                  ) ?? [],
+              },
+              transcript,
+            )
+          : metadata.media,
+      };
     });
-
-    const [metadata, transcriptData] = await Promise.all([
-      metadataPromise,
-      transcriptPromise,
-    ]);
-    const transcript =
-      extractPrimaryYoutubeVideoEntry(transcriptData)?.transcript;
-
-    return {
-      ...metadata,
-      media: transcript
-        ? withYoutubeTranscript(
-            {
-              media:
-                getPreferredMediaEntries(metadata.media, currentEntity.media) ??
-                [],
-            },
-            transcript,
-          )
-        : metadata.media,
-    };
   }
 
-  async getYoutubeMetadataData(
+  getYoutubeMetadataAndTranscriptForSave(
+    ...params: Parameters<
+      YoutubeTranscriptDataLogicInterface["getYoutubeMetadataAndTranscriptForSave"]
+    >
+  ): Promise<Partial<YoutubeContentEntity>> {
+    return runBoundaryEffect(
+      this.getYoutubeMetadataAndTranscriptForSaveEffect(...params),
+    );
+  }
+
+  getYoutubeMetadataDataEffect(
     userId: string | null,
     youtubeId: string,
     currentEntity: Partial<YoutubeVideoLikeContentEntity> = {},
     options: YoutubeVideoMetadataOptions = {},
-  ): Promise<Partial<YoutubeContentEntity>> {
+  ): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
     return readYoutubeVideoMetadata(this.deps, {
       userId,
       youtubeId,
@@ -150,10 +169,24 @@ export class YoutubeTranscriptDataLogic extends Logic<
     });
   }
 
-  async getYoutubeTranscriptDataOnly(
+  getYoutubeMetadataData(
+    ...params: Parameters<
+      YoutubeTranscriptDataLogic["getYoutubeMetadataDataEffect"]
+    >
+  ): Promise<Partial<YoutubeContentEntity>> {
+    return runBoundaryEffect(this.getYoutubeMetadataDataEffect(...params));
+  }
+
+  getYoutubeTranscriptDataOnlyEffect(
+    params: Parameters<typeof readYoutubeCaptions>[1],
+  ): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
+    return readYoutubeCaptions(this.deps, params);
+  }
+
+  getYoutubeTranscriptDataOnly(
     params: Parameters<typeof readYoutubeCaptions>[1],
   ): Promise<Partial<YoutubeContentEntity>> {
-    return readYoutubeCaptions(this.deps, params);
+    return runBoundaryEffect(this.getYoutubeTranscriptDataOnlyEffect(params));
   }
 
   /**

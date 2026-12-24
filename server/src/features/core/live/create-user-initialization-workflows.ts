@@ -1,8 +1,9 @@
 import { V1SubscriberGrantLogic } from "~/features/entitlements/logic/v1-subscriber-grant-logic";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { getEnv } from "~/features/core/utils/env";
 import { initializeUser } from "~/features/auth/utils/create-new-user";
 import { AgentCreateUserLogic } from "~/features/entitlements/logic/agent-create-user-logic";
-import { ensureMcpApiKey } from "~/features/agent-actions/utils/ensure-mcp-api-key";
+import { ensureMcpApiKeyEffect } from "~/features/agent-actions/utils/ensure-mcp-api-key";
 import type { EntitlementsFunctionWorkflowDeps } from "../handlers/entitlements-workflow-types";
 import type {
   BackendLogicDeps,
@@ -27,12 +28,12 @@ export function createAgentCreateUserWorkflow({
       services,
       users,
       getServerTimestamp,
-      ensureMcpApiKey: (userId) => ensureMcpApiKey(userId, users),
+      ensureMcpApiKey: (userId) => ensureMcpApiKeyEffect(userId, users),
       initializeUser: (input) =>
         initializeUser({
           ...input,
           grantV1Subscriber: (params) =>
-            v1SubscriberGrant.grantIfEligible(params),
+            runBoundaryEffect(v1SubscriberGrant.grantIfEligible(params)),
           storage,
           services,
         }),
@@ -48,7 +49,7 @@ export function createUserInitializationWorkflow(
       initializeUser({
         ...input,
         grantV1Subscriber: (params) =>
-          v1SubscriberGrant.grantIfEligible(params),
+          runBoundaryEffect(v1SubscriberGrant.grantIfEligible(params)),
       }),
   };
 }

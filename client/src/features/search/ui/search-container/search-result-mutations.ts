@@ -17,7 +17,9 @@ import { getSearchResultContentEntityId } from "../../utils/search-result-entiti
 import type { SearchResultEntity } from "../../types";
 import type { SearchLogicDependencies } from "./search-logic-types";
 import { Effect, Result } from "effect";
+import { runSearch } from "./run-search";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
+import type { SearchResultDeletion } from "./search-result-deletion";
 import type {
   NotesListSourceContext,
   NotesSidebarSection,
@@ -36,11 +38,9 @@ export interface SearchResultMutationsContext extends Pick<
 > {
   readonly selection: () => Pick<
     SearchResultSelection,
-    | "findSelectedContentEntity"
-    | "getSelectionState"
-    | "selectRange"
-    | "toggleSelection"
+    "findSelectedContentEntity" | "selectRange" | "toggleSelection"
   >;
+  readonly deletion: () => Pick<SearchResultDeletion, "deleteResults">;
   readonly merges: () => Pick<
     SearchResultMerges,
     "dismissPendingSearchEntry" | "mergeUpdatedEntityIntoResults"
@@ -63,127 +63,23 @@ export interface SearchResultMutationsContext extends Pick<
 
 /** Deletes, tags, saves and annotates results, and gives the result cards their actions. */
 export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
-  const deleteEntity = async (
-    entityId: string,
-    options?: {
-      skipConfirmation?: boolean;
-      skipOptimisticCacheUpdate?: boolean;
-    },
-  ) => {
-    if (!options?.skipConfirmation) {
-      const entity = ctx.selection().findSelectedContentEntity(entityId);
-      const label =
-        entity?.type === "annotation"
-          ? getAnnotationTitle(entity).trim()
-          : entity &&
-            (("title" in entity && entity.title?.trim()) ||
-              ("text" in entity && entity.text?.trim()) ||
-              ("caption" in entity && entity.caption?.trim()) ||
-              ("description" in entity && entity.description?.trim()) ||
-              ("url" in entity && entity.url?.trim()));
-      const confirmed = await ctx.plugins.confirmation.request({
-        title: label ? `Delete: ${label}` : "Delete item",
-        truncateTitle: true,
-        description: "Do you really want to delete this item?",
-        confirmLabel: "Delete",
-      });
-      if (!confirmed) {
-        return;
-      }
-    }
-
-    if (!options?.skipOptimisticCacheUpdate) {
-      removeEntitiesFromLocalCache([entityId]);
-    }
-
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the delete that the user confirmed must finish also when the page has closed.
-    await ctx.deps.bgModules.pageInteractions.deletePage({
-      pageId: entityId,
+  const deleteEntity = async (entityId: string): Promise<void> => {
+    const entity = ctx.selection().findSelectedContentEntity(entityId);
+    const label =
+      entity?.type === "annotation"
+        ? getAnnotationTitle(entity).trim()
+        : entity &&
+          (("title" in entity && entity.title?.trim()) ||
+            ("text" in entity && entity.text?.trim()) ||
+            ("caption" in entity && entity.caption?.trim()) ||
+            ("description" in entity && entity.description?.trim()) ||
+            ("url" in entity && entity.url?.trim()));
+    await ctx.deletion().deleteResults([entityId], {
+      title: label ? `Delete: ${label}` : "Delete item",
+      truncateTitle: true,
+      description: "Do you really want to delete this item?",
+      confirmLabel: "Delete",
     });
-  };
-
-  const removeResultsFromCurrentList = (entityIds: string[]) => {
-    const inputs = ctx.getInputs();
-    const entityIdSet = new Set(entityIds);
-    const {
-      filteredResults,
-      gridNavigationItems,
-      snippets,
-      selectedIndex,
-      visibleResultIds,
-    } = ctx.getState();
-    const newFilteredResults = filteredResults.filter(
-      (result) => !entityIdSet.has(result.id),
-    );
-
-    const newSnippets = { ...snippets };
-    for (const entityId of entityIdSet) {
-      delete newSnippets[entityId];
-    }
-
-    const newSelectedIndex =
-      (selectedIndex ?? 0) >= newFilteredResults.length
-        ? Math.max(0, newFilteredResults.length - 1)
-        : selectedIndex;
-
-    ctx.setState({
-      filteredResults: newFilteredResults,
-      gridNavigationItems: gridNavigationItems.filter(
-        (item) => !entityIdSet.has(item.resultId),
-      ),
-      snippets: newSnippets,
-      selectedIndex: newSelectedIndex,
-      visibleResultIds: visibleResultIds.filter((id) => !entityIdSet.has(id)),
-    });
-
-    if (inputs.selectionController != null) {
-      const selectionState = ctx.selection().getSelectionState();
-      inputs.selectionController.setSelectedContentIds(
-        selectionState.selectedContentIds.filter((id) => !entityIdSet.has(id)),
-      );
-    } else if (
-      ctx.getState().selectedContentIds.some((id) => entityIdSet.has(id))
-    ) {
-      const nextSelectedContentIds = ctx
-        .getState()
-        .selectedContentIds.filter((id) => !entityIdSet.has(id));
-      ctx.setState({
-        selectedContentIds: nextSelectedContentIds,
-        isSelectionViewActive:
-          nextSelectedContentIds.length > 0 &&
-          ctx.getState().isSelectionViewActive,
-      });
-      void ctx.deps.bgModules.searchPersistence.setSelectedContentIds(
-        nextSelectedContentIds,
-      );
-    }
-
-    const currentEntityId = ctx.deps.globalLogic.state.currentContentEntity;
-    if (currentEntityId != null && entityIdSet.has(currentEntityId)) {
-      ctx.deps.globalLogic.setCurrentContentEntity(undefined);
-    }
-  };
-
-  const removeEntitiesFromLocalCache = (entityIds: string[]) => {
-    removeResultsFromCurrentList(entityIds);
-    const entityIdSet = new Set(entityIds);
-    const contentEntities = {
-      ...ctx.deps.globalLogic.state.contentEntities,
-    };
-    let hasRemovedContentEntity = false;
-    for (const entityId of entityIdSet) {
-      if (contentEntities[entityId]) {
-        delete contentEntities[entityId];
-        hasRemovedContentEntity = true;
-      }
-    }
-    if (hasRemovedContentEntity) {
-      ctx.deps.globalLogic.replaceContentEntityCache(contentEntities);
-    }
-
-    for (const entityId of entityIdSet) {
-      ctx.deps.globalLogic.removePendingSearchEntry(entityId);
-    }
   };
 
   const updateFilteredResultTags = (params: {
@@ -204,68 +100,97 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
     ctx.setState({ filteredResults: nextFilteredResults });
   };
 
-  const addTag = async (entityId: string, tagId: string, tagName: string) => {
-    await ctx.deps.globalLogic.plugins.tags.addTagForContentEntity({
-      tagId,
-      name: tagName,
-      contentId: entityId,
-    });
+  /** The tags plugin saves each tag, and it shows and reports a failure. */
+  const saveTags = (
+    entityId: string,
+    tags: Array<{ tagId: string; name?: string }>,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const signal = ctx.getSignal();
+      const userId = globalLogic.state.user?.id;
+      const tagIds = tags.map(({ tagId }) => tagId);
+      yield* Effect.forEach(
+        tags,
+        (tag) =>
+          Effect.tryPromise({
+            try: () =>
+              globalLogic.plugins.tags.addTagForContentEntity({
+                ...tag,
+                contentId: entityId,
+              }),
+            catch: (error) => error,
+          }),
+        { concurrency: "unbounded", discard: true },
+      );
+      if (signal.aborted || globalLogic.state.user?.id !== userId) return;
+      updateFilteredResultTags({
+        entityId,
+        updateTagIds: (existingTagIds) => [
+          ...tagIds.filter((tagId) => !existingTagIds.includes(tagId)),
+          ...existingTagIds,
+        ],
+      });
+    }).pipe(Effect.uninterruptible);
 
-    updateFilteredResultTags({
-      entityId,
-      updateTagIds: (tagIds) =>
-        tagIds.includes(tagId) ? tagIds : [tagId, ...tagIds],
-    });
-  };
-
-  const addTags = async (entityId: string, tagIds: string[]) => {
-    const uniqueTagIds = [...new Set(tagIds)];
-    if (uniqueTagIds.length === 0) {
-      return;
-    }
-
-    await Promise.all(
-      uniqueTagIds.map((tagId) =>
-        ctx.deps.globalLogic.plugins.tags.addTagForContentEntity({
-          tagId,
-          contentId: entityId,
-        }),
-      ),
+  const addTag = (
+    entityId: string,
+    tagId: string,
+    name: string,
+  ): Promise<void> =>
+    runSearch(
+      saveTags(entityId, [{ tagId, name }]),
+      ctx.getSignal(),
+      undefined,
     );
 
-    updateFilteredResultTags({
-      entityId,
-      updateTagIds: (existingTagIds) => [
-        ...uniqueTagIds.filter((tagId) => !existingTagIds.includes(tagId)),
-        ...existingTagIds,
-      ],
-    });
-  };
+  const addTags = (entityId: string, tagIds: string[]): Promise<void> =>
+    runSearch(
+      saveTags(
+        entityId,
+        [...new Set(tagIds)].map((tagId) => ({ tagId })),
+      ),
+      ctx.getSignal(),
+      undefined,
+    );
 
-  const saveAnnotationToLibrary = async (
+  /** The save finishes after a close; the background reports its failure. */
+  const saveToLibrary = (
+    contentId: string,
+  ): Effect.Effect<ContentEntity, unknown> =>
+    Effect.gen(function* () {
+      const { globalLogic, bgModules } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const savedEntity = yield* Effect.tryPromise({
+        try: () =>
+          bgModules.pageInteractions.saveContentEntityToUserLibrary({
+            contentId,
+          }),
+        catch: (error) => error,
+      });
+      if (globalLogic.state.user?.id === userId) {
+        globalLogic.addContentEntitiesToCache([savedEntity]);
+        ctx.setState({
+          filteredResults: ctx
+            .merges()
+            .mergeUpdatedEntityIntoResults(savedEntity),
+        });
+      }
+      return savedEntity;
+    }).pipe(Effect.uninterruptible);
+
+  const saveAnnotationToLibrary = (
     entityId: string,
   ): Promise<ContentEntity | undefined> => {
-    const signal = ctx.getSignal();
     const result = ctx.getState().filteredResults.find((candidate) => {
       const candidateContentId = getSearchResultContentEntityId(candidate);
       return candidate.id === entityId || candidateContentId === entityId;
     });
-    const contentId = result
-      ? getSearchResultContentEntityId(result)
-      : entityId;
-    const savedEntity =
-      await ctx.deps.bgModules.pageInteractions.saveContentEntityToUserLibrary({
-        contentId,
-      });
-    if (signal.aborted) {
-      return savedEntity;
-    }
-
-    ctx.deps.globalLogic.addContentEntitiesToCache([savedEntity]);
-    ctx.setState({
-      filteredResults: ctx.merges().mergeUpdatedEntityIntoResults(savedEntity),
-    });
-    return savedEntity;
+    return runSearch(
+      saveToLibrary(result ? getSearchResultContentEntityId(result) : entityId),
+      ctx.getSignal(),
+      undefined,
+    );
   };
 
   const saveUnsavedResult = async (
@@ -278,22 +203,33 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
     return ctx.deps.globalLogic.saveUnsavedContentEntity(entity);
   };
 
-  const removeTag = async (entityId: string, tagId: string) => {
-    try {
-      await ctx.deps.globalLogic.plugins.tags.removeTagForContentEntity({
-        tagId,
-        contentId: entityId,
-      });
-    } catch {
-      // The tag plugin restored the cache and reported the failure.
-      return;
-    }
-    if (ctx.getSignal().aborted) return;
-
-    updateFilteredResultTags({
-      entityId,
-      updateTagIds: (tagIds) => tagIds.filter((id) => id !== tagId),
-    });
+  const removeTag = (entityId: string, tagId: string): Promise<void> => {
+    const signal = ctx.getSignal();
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return runSearch(
+      Effect.tryPromise({
+        try: () =>
+          globalLogic.plugins.tags.removeTagForContentEntity({
+            tagId,
+            contentId: entityId,
+          }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map(() => {
+          if (signal.aborted || globalLogic.state.user?.id !== userId) return;
+          updateFilteredResultTags({
+            entityId,
+            updateTagIds: (tagIds) => tagIds.filter((id) => id !== tagId),
+          });
+        }),
+        // The tag plugin restored the cache and reported the failure.
+        Effect.ignore,
+        Effect.uninterruptible,
+      ),
+      signal,
+      undefined,
+    );
   };
 
   const setNotePrivate: SearchLogicDependencies["globalLogic"]["setNotePrivate"] =
@@ -414,7 +350,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
 
   return {
     deleteEntity,
-    removeEntitiesFromLocalCache,
+    saveTags,
     addTag,
     addTags,
     saveAnnotationToLibrary,

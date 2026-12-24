@@ -9,19 +9,13 @@
  * Storage and the processing-request bookkeeping run for real, in this
  * process, against the namespace's database. Pages are real Wikipedia
  * articles saved through the namespace's API.
- *
- * The namespace's own background worker must not sweep the backfill queue
- * while a test drains it in process: put
- * `AUTO_TAGGING_BACKFILL_SWEEP_INTERVAL_MS=2000000000` in the namespace's
- * provider-keys.env before `e2e:ns up`.
  */
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
+import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 import { autoTagContent } from "./auto-tag-content";
-import {
-  enqueueAutoTaggingBackfill,
-  sweepAutoTaggingBackfill,
-} from "../utils/backfill";
+import { enqueueAutoTaggingBackfill } from "../utils/backfill";
+import { AutoTaggingBackfillLogic } from "../logic/auto-tagging-backfill-logic";
 import { retryConnectionFailedAutoTagging } from "../utils/connection-retry";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
 import {
@@ -34,6 +28,17 @@ import {
 const SOURDOUGH_URL = "https://en.wikipedia.org/wiki/Sourdough";
 const CARBURETOR_URL = "https://en.wikipedia.org/wiki/Carburetor";
 const TEST_TIMEOUT_MS = 420_000;
+
+/** Does the work of the background workers in this process. */
+function processBackfill(
+  batchId: string,
+  functionDeps: ConstructorParameters<
+    typeof AutoTaggingBackfillLogic
+  >[0]["functionDeps"],
+) {
+  const logic = new AutoTaggingBackfillLogic({ functionDeps, concurrency: 5 });
+  return Effect.runPromise(logic.processBackfill({ batchId, recovery: false }));
+}
 
 let backend: TestBackend;
 let kit: ReturnType<typeof createAiPromptRulesKit>;
@@ -214,7 +219,7 @@ describe("AI prompt auto-tagging rules", () => {
       );
 
       expect(enqueued).toMatchObject({ success: true, queuedCount: 2 });
-      expect(backfillRunner.triggers).toHaveLength(1);
+      expect(backfillRunner.triggers).toEqual([{ batchId: enqueued.batchId }]);
       expect(
         (await kit.backfillRows(user))
           .map((row) => [
@@ -230,14 +235,9 @@ describe("AI prompt auto-tagging rules", () => {
         ].sort(),
       );
 
-      const swept = await sweepAutoTaggingBackfill({}, deps);
+      const processed = await processBackfill(enqueued.batchId, deps);
 
-      expect(swept).toMatchObject({
-        success: true,
-        claimed: 2,
-        completed: 2,
-        failed: 0,
-      });
+      expect(processed).toEqual({ completed: 2, failed: 0, skipped: 0 });
       expect(providerRuntime.requests).toHaveLength(2);
       expect(
         (await kit.backfillRows(user))
@@ -296,7 +296,7 @@ describe("AI prompt auto-tagging rules", () => {
         const earlierRequestIds = new Set(
           (await kit.backfillRows(user)).map((row) => row.id),
         );
-        await enqueueAutoTaggingBackfill(
+        const { batchId } = await enqueueAutoTaggingBackfill(
           {
             rule_id: ruleId,
             target: {
@@ -314,7 +314,7 @@ describe("AI prompt auto-tagging rules", () => {
           "queued",
         ]);
 
-        const swept = await withExpectedConsoleCalls({
+        const processed = await withExpectedConsoleCalls({
           expectations: [
             {
               method: "warn",
@@ -323,14 +323,10 @@ describe("AI prompt auto-tagging rules", () => {
               maxCalls: 1,
             },
           ],
-          run: () => sweepAutoTaggingBackfill({}, deps),
+          run: () => processBackfill(batchId, deps),
         });
 
-        expect(swept).toMatchObject({
-          claimed: 1,
-          completed: 0,
-          failed: 1,
-        });
+        expect(processed).toEqual({ completed: 0, failed: 1, skipped: 0 });
         expect(providerRuntime.requests).toHaveLength(1);
         // The tag picker shows "Auto-tagging failed for this page"
         // for auto_tagging_status 'failed'; the save toast shows

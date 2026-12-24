@@ -134,14 +134,10 @@ export function readProviderOutput(
         try: () => handleFrame(output.line),
         catch: (error) => error,
       });
-      yield* Effect.tryPromise({
-        try: () =>
-          publishProviderEvents(events, {
-            ...context,
-            execution,
-            classifiesMessagePhases: protocol.classifiesMessagePhases,
-          }),
-        catch: (error) => error,
+      yield* publishProviderEvents(events, {
+        ...context,
+        execution,
+        classifiesMessagePhases: protocol.classifiesMessagePhases,
       });
       const repairs = yield* Effect.try({
         try: startsRepairTurn,

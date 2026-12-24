@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import { isPersistedContentEntityType } from "@app/common/features/content-entity-types/types";
 import type { SearchQualityWarning } from "@app/common/features/cloud-functions/services/types";
@@ -12,7 +13,7 @@ import {
   type MemorySearchSession,
 } from "./types";
 import type { SearchFlowContext } from "./prepare-search-flow";
-import type { rerankSearchResultPage } from "./rerank-search-page";
+import type { RerankedSearchPage } from "./rerank-search-page";
 import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
 import type { selectSearchPageCandidates } from "./select-search-page-candidates";
 
@@ -48,13 +49,10 @@ export function publishRerankedBlock({
   projection: PreparedSearchRequest["projection"];
   executedSearch: ExecutedPreparedSearchOutput;
   pageCandidates: Pick<
-    Awaited<ReturnType<typeof selectSearchPageCandidates>>,
+    Effect.Success<ReturnType<typeof selectSearchPageCandidates>>,
     "baseResults" | "basePagedResults" | "resultContentIdsByResultId"
   >;
-  rerankedPage: Pick<
-    Awaited<ReturnType<typeof rerankSearchResultPage>>,
-    "results" | "rerankApplied"
-  >;
+  rerankedPage: Pick<RerankedSearchPage, "results" | "rerankApplied">;
   searchQualityWarning: SearchQualityWarning | undefined;
 }):
   | { entry: MemorySearchSession; payload: SearchSessionSnapshotPayloadV2 }

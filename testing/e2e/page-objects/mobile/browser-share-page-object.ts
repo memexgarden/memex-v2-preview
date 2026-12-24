@@ -13,6 +13,7 @@ const ANDROID_SHARE_SHEET = "com.android.intentresolver";
 export class BrowserSharePageObject {
   readonly #screen: Screen;
   readonly #device: Device;
+  #pageUrl = "";
 
   constructor(screen: Screen, device: Device) {
     this.#screen = screen;
@@ -25,6 +26,7 @@ export class BrowserSharePageObject {
 
   /** Opens the page in the browser; the session then observes the browser. */
   async openPage(url: string): Promise<void> {
+    this.#pageUrl = url;
     await this.#device.openApp(this.browserApp);
     await this.#device.openLink(url, { app: this.browserApp });
   }
@@ -47,7 +49,7 @@ export class BrowserSharePageObject {
   /** Browser menu → Share → Memex. */
   async shareToMemex(): Promise<void> {
     if (platform === "ios") {
-      await this.#openIosShareSheet();
+      await this.#openIosShareSheetWithTarget();
       await this.#tapIosShareTarget();
       return;
     }
@@ -104,6 +106,28 @@ export class BrowserSharePageObject {
     throw new Error("Chrome's Share… did not open the Android share sheet.");
   }
 
+  /**
+   * Two faults of the device tool can stop this in Safari, and a restart of
+   * Safari ends both, so share the page again then:
+   * - After one slow read of a long page, the tool reads Safari through a
+   *   fallback for up to two minutes, which sees no apps in the share sheet.
+   * - A tap on Page Menu that arrives as a long press opens Reader instead.
+   */
+  async #openIosShareSheetWithTarget(): Promise<void> {
+    for (let attempt = 1; attempt < 3; attempt += 1) {
+      try {
+        await this.#openIosShareSheet();
+        await this.memexTarget.waitFor({ state: "visible", timeout: 10_000 });
+        return;
+      } catch {
+        await this.#device.openApp(SAFARI, { relaunch: true });
+        await this.#device.openLink(this.#pageUrl, { app: SAFARI });
+      }
+    }
+    // The last attempt reports its own failure.
+    await this.#openIosShareSheet();
+  }
+
   async #openIosShareSheet(): Promise<void> {
     // On a fresh iOS 26 simulator, Safari's first open shows a popover
     // ("View Bookmarks, Share Menu and Open Tabs", in US English with a comma
@@ -139,7 +163,7 @@ export class BrowserSharePageObject {
     } else {
       await pageMenuButton.last().tap();
     }
-    await this.#device
+    const shareButton = this.#device
       .locator("role=collection")
       .filter({
         has: this.#screen.getByRole("button", {
@@ -147,8 +171,9 @@ export class BrowserSharePageObject {
           exact: true,
         }),
       })
-      .getByRole("button", { name: "Share", exact: true })
-      .tap();
+      .getByRole("button", { name: "Share", exact: true });
+    await shareButton.waitFor({ state: "visible", timeout: 10_000 });
+    await shareButton.tap();
   }
 
   /**

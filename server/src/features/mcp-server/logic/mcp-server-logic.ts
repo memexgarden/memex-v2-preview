@@ -13,6 +13,7 @@ import { USAGE_LIST_PRICE_MICROS } from "@app/common/features/usage-pricing/type
 import { BILLING_PLAN_CATALOG } from "@app/common/features/core/utils/billing/billing-plan-catalog";
 import { isCreditPackPlanId } from "@app/common/features/entitlements/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import {
   buildApiAuthContext,
   buildMcpAuthContext,
@@ -65,14 +66,10 @@ function createInsufficientCreditsPaymentLinkEffect(
   userId: string,
 ): Effect.Effect<string | null, unknown> {
   return Effect.gen(function* () {
-    const result = yield* Effect.tryPromise({
-      try: () =>
-        deps.checkoutWorkflow.checkout({
-          userId,
-          payload: { planId: SMALLEST_CREDIT_PACK.id },
-          isSignedInSession: false,
-        }),
-      catch: (error) => error,
+    const result = yield* deps.checkoutWorkflow.checkout({
+      userId,
+      payload: { planId: SMALLEST_CREDIT_PACK.id },
+      isSignedInSession: false,
     });
     if (result.status !== "payment_link") {
       return yield* Effect.fail(
@@ -211,9 +208,6 @@ type AcceptedMcpRequest = {
   parsedBody: unknown;
 };
 
-const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
-  Effect.tryPromise({ try: run, catch: (error) => error });
-
 /** Answers the OAuth routes, or signs in the caller of a protocol request. */
 function acceptMcpRequestEffect(
   payload: unknown,
@@ -241,9 +235,7 @@ function acceptMcpRequestEffect(
         return new Response("Method Not Allowed", { status: 405 });
       }
 
-      return yield* attempt(() =>
-        handleDynamicClientRegistration(request, deps),
-      );
+      return yield* handleDynamicClientRegistration(request, deps);
     }
 
     if (isAuthorizeRequest(request)) {
@@ -251,7 +243,7 @@ function acceptMcpRequestEffect(
         return new Response("Method Not Allowed", { status: 405 });
       }
 
-      return yield* attempt(() => handleAuthorizationRequest(request, deps));
+      return yield* handleAuthorizationRequest(request, deps);
     }
 
     if (isAuthorizeDenyRequest(request)) {
@@ -259,9 +251,7 @@ function acceptMcpRequestEffect(
         return new Response("Method Not Allowed", { status: 405 });
       }
 
-      return yield* attempt(() =>
-        handleAuthorizationRequest(request, deps, "denied"),
-      );
+      return yield* handleAuthorizationRequest(request, deps, "denied");
     }
 
     if (isAuthorizeClientRequest(request)) {
@@ -269,9 +259,7 @@ function acceptMcpRequestEffect(
         return new Response("Method Not Allowed", { status: 405 });
       }
 
-      return yield* attempt(() =>
-        handleAuthorizationClientLookup(request, deps),
-      );
+      return yield* handleAuthorizationClientLookup(request, deps);
     }
 
     if (isAuthorizeCompleteRequest(request)) {
@@ -279,7 +267,7 @@ function acceptMcpRequestEffect(
         return new Response("Method Not Allowed", { status: 405 });
       }
 
-      return yield* attempt(() => handleAuthorizationComplete(request, deps));
+      return yield* handleAuthorizationComplete(request, deps);
     }
 
     if (isTokenRequest(request)) {
@@ -287,7 +275,7 @@ function acceptMcpRequestEffect(
         return new Response("Method Not Allowed", { status: 405 });
       }
 
-      return yield* attempt(() => handleTokenExchange(request, deps));
+      return yield* handleTokenExchange(request, deps);
     }
 
     if (isRevokeRequest(request)) {
@@ -295,7 +283,7 @@ function acceptMcpRequestEffect(
         return new Response("Method Not Allowed", { status: 405 });
       }
 
-      return yield* attempt(() => handleTokenRevocation(request, deps));
+      return yield* handleTokenRevocation(request, deps);
     }
 
     if (!isMcpResourceRequest(request)) {

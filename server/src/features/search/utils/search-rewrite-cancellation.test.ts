@@ -51,7 +51,7 @@ test.each([
   const client = new AbortController();
   const outcome = expect(
     runSearchFlow(input, world.deps(requestOf(client))),
-  ).rejects.toThrow("This operation was aborted");
+  ).rejects.toThrow("Request cancelled");
   await vi.waitFor(() => expect(signals).toHaveLength(1));
 
   client.abort();
@@ -75,7 +75,7 @@ test("a rewrite continues for the client that stays", async () => {
   const [first, second] = [new AbortController(), new AbortController()];
   const left = expect(
     runSearchFlow(input, world.deps(requestOf(first))),
-  ).rejects.toThrow("This operation was aborted");
+  ).rejects.toThrow("Request cancelled");
   const stayed = runSearchFlow(input, world.deps(requestOf(second)));
   await vi.waitFor(() => expect(signals).toHaveLength(1));
 

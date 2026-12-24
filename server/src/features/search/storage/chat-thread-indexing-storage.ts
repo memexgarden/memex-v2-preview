@@ -1,54 +1,51 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import type { ChatThreadIndexingJob } from "./types";
+import type { ChatThreadIndexingStorageInterface } from "./types";
 
-export class ChatThreadIndexingStorage {
+const PAGE_SIZE = 500;
+
+export class ChatThreadIndexingStorage implements ChatThreadIndexingStorageInterface {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
-  async claimJobs(params?: {
-    limit?: number;
-    leaseDuration?: string;
-  }): Promise<ChatThreadIndexingJob[]> {
-    const { data, error } = await this.deps.db.rpc(
-      "claim_chat_thread_indexing_jobs",
-      {
-        ...(params?.limit != null ? { p_limit: params.limit } : {}),
-        ...(params?.leaseDuration
-          ? { p_lease_duration: params.leaseDuration }
-          : {}),
+  getThreadChangedAt(threadId: string): Effect.Effect<string | null, unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const { data, error } = await this.deps.db
+          .from("content_entities")
+          .select("updated_at")
+          .eq("id", threadId)
+          .eq("type", "chatThread")
+          .abortSignal(signal)
+          .maybeSingle();
+        if (error) throw error;
+        return data?.updated_at ?? null;
       },
-    );
-
-    if (error) {
-      throw error;
-    }
-
-    return data ?? [];
+      catch: (error) => error,
+    });
   }
 
-  async finishJob(params: {
-    threadId: string;
-    claimId: string;
-    succeeded: boolean;
-    errorMessage?: string;
-    retryDelay?: string;
-  }): Promise<boolean> {
-    const { data, error } = await this.deps.db.rpc(
-      "finish_chat_thread_indexing_job",
-      {
-        p_thread_id: params.threadId,
-        p_claim_id: params.claimId,
-        p_succeeded: params.succeeded,
-        ...(params.errorMessage !== undefined
-          ? { p_error: params.errorMessage }
-          : {}),
-        ...(params.retryDelay ? { p_retry_delay: params.retryDelay } : {}),
+  listThreadIdsChangedSince(
+    changedSince: string,
+  ): Effect.Effect<string[], unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const threadIds = new Set<string>();
+        for (let from = 0; ; from += PAGE_SIZE) {
+          const { data, error } = await this.deps.db
+            .from("content_entities")
+            .select("id")
+            .eq("type", "chatThread")
+            .gte("updated_at", changedSince)
+            .order("updated_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, from + PAGE_SIZE - 1)
+            .abortSignal(signal);
+          if (error) throw error;
+          for (const row of data) threadIds.add(row.id);
+          if (data.length < PAGE_SIZE) return [...threadIds];
+        }
       },
-    );
-
-    if (error) {
-      throw error;
-    }
-
-    return data === true;
+      catch: (error) => error,
+    });
   }
 }

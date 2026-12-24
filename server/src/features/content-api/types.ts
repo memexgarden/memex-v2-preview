@@ -55,16 +55,17 @@ export type FetchSocialContentDependencies = {
     getYoutubeMetadata: (params: {
       userId: string;
       youtubeId: string;
-    }) => Promise<
+    }) => Effect.Effect<
       Entity & {
         channel_id?: string | null;
         channel_title?: string | null;
-      }
+      },
+      unknown
     >;
     getYoutubeCaptions: (params: {
       userId: string;
       youtubeId: string;
-    }) => Promise<Entity>;
+    }) => Effect.Effect<Entity, unknown>;
     getTiktokVideoCoreData: (externalId: string) => Promise<Entity>;
     getInstagramPostData: (params: {
       sourceUrl: string;

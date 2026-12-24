@@ -9,6 +9,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { parseProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { getAutoTaggingRules } from "../utils/get-auto-tagging-rules";
 import {
   type RuleConditionKind,
@@ -25,6 +26,7 @@ import {
   saveAutoTaggingModel,
 } from "./auto-tagging-model-operations";
 import {
+  DELETE_RULE_QUESTION,
   deleteRule,
   saveRuleDraft,
   saveRuleEnabled,
@@ -576,17 +578,30 @@ export class AutoTaggingManagerLogic extends Logic<
     );
   };
 
+  /** Deletes the rule that was open when the question appeared. */
   confirmDeleteCurrentRule = async (): Promise<void> => {
-    if (
-      !(await this.plugins.confirmation.request({
-        title: "Delete auto-tag rule",
-        description: "Delete this auto-tag rule?",
-        confirmLabel: "Delete",
-      }))
-    ) {
-      return;
-    }
-    if (!this.signal.aborted) await this.deleteCurrentRule();
+    const ruleId = this.state.editingRuleId;
+    if (!ruleId) return;
+    const { editorId: editor, signal } = this;
+    const isSameAccount = trackAccount(() => this.deps.globalLogic.state);
+    await Effect.runPromise(
+      Effect.gen({ self: this }, function* () {
+        const confirmed = yield* Effect.promise(() =>
+          this.plugins.confirmation.request(DELETE_RULE_QUESTION),
+        );
+        if (!confirmed || signal.aborted || !isSameAccount()) return;
+        const deletion = deleteRule(this.deps, {
+          ruleId,
+          onError: (errorMessage) => {
+            if (!signal.aborted) this.setState({ errorMessage });
+          },
+          onDeleted: () => {
+            if (!signal.aborted && editor === this.editorId) this.showList();
+          },
+        });
+        yield* Effect.promise(() => this.executeTask("save", () => deletion));
+      }),
+    );
   };
 
   startCreatingRuleFromButton = (): void => {
@@ -639,22 +654,4 @@ export class AutoTaggingManagerLogic extends Logic<
       return savedRuleId;
     });
   }
-
-  deleteCurrentRule = async () => {
-    const ruleId = this.state.editingRuleId;
-    if (!ruleId) return;
-    const editor = this.editorId;
-    const signal = this.signal;
-    await this.executeTask("save", () =>
-      deleteRule(this.deps, {
-        ruleId,
-        onError: (errorMessage) => {
-          if (!signal.aborted) this.setState({ errorMessage });
-        },
-        onDeleted: () => {
-          if (!signal.aborted && editor === this.editorId) this.showList();
-        },
-      }),
-    );
-  };
 }

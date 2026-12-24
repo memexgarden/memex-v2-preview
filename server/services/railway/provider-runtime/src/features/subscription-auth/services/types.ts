@@ -10,3 +10,11 @@ export interface SubscriptionValidationInput {
 export interface SubscriptionConnectionValidationServiceInterface {
   validate(params: SubscriptionValidationInput): Promise<void>;
 }
+
+export interface AutoTaggingRetryServiceInterface {
+  /** Starts the request without a wait. A final failure is logged. */
+  start(connection: { id: string; userId: string }): void;
+  hasActiveWork(): boolean;
+  /** Waits for the requests that were started. */
+  settled(): Promise<void>;
+}

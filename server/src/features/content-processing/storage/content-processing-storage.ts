@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type {
   ContentProcessingRequestUpdate,
@@ -11,7 +12,10 @@ import type {
   ContentProcessingWaitStatusRow,
   ContentProcessingIndexingWaitStatusRow,
   ContentProcessingStorageInterface,
+  InterruptedContentProcessingRequestRow,
 } from "./types";
+
+const INTERRUPTED_REQUEST_PAGE_SIZE = 500;
 
 export class ContentProcessingStorage implements ContentProcessingStorageInterface {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
@@ -137,6 +141,38 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     if (error) {
       throw error;
     }
+  }
+
+  listInterruptedRequests(params: {
+    updatedSince: string;
+    excludedSources: string[];
+  }): Effect.Effect<InterruptedContentProcessingRequestRow[], unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const requests: InterruptedContentProcessingRequestRow[] = [];
+        for (let from = 0; ; from += INTERRUPTED_REQUEST_PAGE_SIZE) {
+          const { data, error } = await this.deps.db
+            .from("content_processing_requests")
+            .select("id, updated_at")
+            .eq("overall_status", "running")
+            .gte("updated_at", params.updatedSince)
+            .not("source", "in", `(${params.excludedSources.join(",")})`)
+            .not("source", "like", "memex-v1-%")
+            // The bulk import runner fetches its own unfinished items again.
+            .or(
+              "source.neq.save-content-bulk-import-item,fetch_status.not.in.(pending,running)",
+            )
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, from + INTERRUPTED_REQUEST_PAGE_SIZE - 1)
+            .abortSignal(signal);
+          if (error) throw error;
+          requests.push(...data);
+          if (data.length < INTERRUPTED_REQUEST_PAGE_SIZE) return requests;
+        }
+      },
+      catch: (error) => error,
+    });
   }
 
   async updateRequestIfUnchanged(params: {

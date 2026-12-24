@@ -48,7 +48,7 @@ extension locations.
 
 ## Jobs
 
-- **Checks** always runs `ci:checks:fast`. It checks types across the app,
+- **Checks** runs `ci:checks:fast`. It checks types across the app,
   SDK, scripts, agent hooks and lint plugins, React Compiler coverage, generated agent plugins, coss CSS, vendor
   source, template paths, the black box coverage manifest,
   [file sizes](#file-sizes) and [unused code](#unused-code). It also runs lint and the tests for agent hooks
@@ -76,9 +76,12 @@ extension locations.
   job fails when the hashes in the build are not the ones in the key. The steps
   are in the local action `.github/actions/test-build`, and a change to it runs
   the test jobs again.
-- **Tests 1 of 2 and 2 of 2** run `test:app`. The first shard has the tests that
-  need no backend. The second has the backend tests, against an isolated
-  backend that `scripts/ci/stack.mjs` starts and deletes.
+- **Tests 1 to 4** run `test:app`. Vitest splits the client files across the
+  first three runners. Each runner runs one file at a time. The first also
+  runs the mobile, provider and server tests that need no backend. The
+  fourth runs the remaining server tests against an isolated backend that
+  `scripts/ci/stack.mjs` starts and deletes. A local `pnpm run test:app`
+  still runs all four groups.
 - **Browser tests and live start** opens the built web app in a real browser
   for a small set of scenarios (`test:browser`), and proves that the built
   server starts (`test:live-start`). The name of the job has the head commit.
@@ -90,7 +93,15 @@ extension locations.
   than the Apple Silicon baseline. The job keeps
   the evidence as an artifact.
 - **CI passed** fails unless each job passed, or was skipped for files that
-  already passed. The benchmark has no marker, and runs only on pull requests.
+  already passed.
+
+When a maintainer marks a labelled draft in this repository ready, CI can
+reuse **Checks** and **Rendering benchmark** together. The latest CI run for
+that PR and head must be a successful draft run. Both jobs and **CI passed**
+must have passed on the same merge commit. A change to the base or head,
+a missing result, a fork or a manual rerun makes both jobs run again.
+The benchmark evidence stays with the draft run. The ready run still
+reports **CI passed**.
 
 Each job except "Checks" and "Rendering benchmark" has a hash of the files
 that it reads. When a job
@@ -246,8 +257,8 @@ review is such a job, and [its document](agent-review.md) has the details.
 
 ## Differences from the template
 
-- The app tests need a running backend, so `ci.yml` has a build job and two
-  shards, and not three shards in one process.
+- Memex splits the client tests across three runners. A fourth runner uses
+  the backend from the build job for tests that need a running server.
 - The build job restores an older build and builds only the stale parts, and
   checks the result against the key before the save.
 - `check:secrets` runs the template's secret check on the commits of the

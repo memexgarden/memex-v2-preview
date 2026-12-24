@@ -3,12 +3,13 @@
 // local ship step call the same package scripts, so both run the same tests.
 //
 //   node scripts/ci/run-tests.mjs hooks
-//   node scripts/ci/run-tests.mjs app [--shard=1/2 | --shard=2/2]
+//   node scripts/ci/run-tests.mjs app [--shard=N/4]
 //   node scripts/ci/run-tests.mjs browser [--forbid-only]
 //   node scripts/ci/run-tests.mjs live-start
 //
-// `app` shard 1 has the tests that need no backend, shard 2 has the backend
-// tests against a running test backend. Without --shard, both run.
+// Hosted jobs split client files across shards 1 to 3. Shard 1 also runs
+// the other tests without a backend. Only shard 4 starts the backend.
+// Local runs without --shard and the original two-way split still work.
 //
 // left-out-tests.mjs lists the tests that do not run here, and why.
 import { execFileSync } from "node:child_process";
@@ -103,9 +104,12 @@ async function installServiceDependencies() {
 const backendTestFiles = () => trackedFiles("server/src/**/*.test.ts");
 const inServer = (files) => files.map((file) => path.relative("server", file));
 
-async function runTestsWithoutBackend() {
+async function runTestsWithoutBackend(clientShard) {
   await installServiceDependencies();
-  await run("pnpm", ["run", "test:ext"]);
+  const args = clientShard ? [`--shard=${clientShard}/3`] : [];
+  await run("pnpm", ["run", "test:ext", ...args]);
+  if (clientShard && clientShard !== 1) return;
+
   await run("pnpm", ["run", "test:mobile"]);
   await run("pnpm", ["--filter", "memex-provider-runtime", "run", "test"]);
   const files = backendTestFiles().filter(
@@ -146,8 +150,10 @@ async function runBackendTests() {
 }
 
 async function runAppTests(shard) {
-  if (shard === undefined || shard === "1/2") await runTestsWithoutBackend();
-  if (shard === undefined || shard === "2/2") await runBackendTests();
+  if (shard === "4/4" || shard === "2/2") return runBackendTests();
+  const clientShard = shard?.endsWith("/4") ? Number(shard[0]) : undefined;
+  await runTestsWithoutBackend(clientShard);
+  if (shard === undefined) await runBackendTests();
 }
 
 async function runBrowserTests({ forbidOnly }) {
@@ -231,7 +237,7 @@ const shard = options
   ?.slice("--shard=".length);
 const unknown = options.filter(
   (option) =>
-    !(job === "app" && /^--shard=[12]\/2$/.test(option)) &&
+    !(job === "app" && /^--shard=(?:[1-4]\/4|[12]\/2)$/.test(option)) &&
     !(job === "browser" && option === "--forbid-only"),
 );
 if (unknown.length > 0) {

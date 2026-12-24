@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { bindSearchHandlerWorkflows } from "./workflows";
 import { createFakeBackend } from "./test-fake-backend";
@@ -144,8 +145,8 @@ describe("search workflow", () => {
   });
 
   test("a request binding reads from the Storage of that request", async () => {
-    const readCatalog = vi.fn(async () => ({ data: [], error: null }));
-    const readRequest = vi.fn(async () => ({ data: [], error: null }));
+    const readCatalog = vi.fn(() => Effect.succeed([]));
+    const readRequest = vi.fn(() => Effect.succeed([]));
     const catalog = createFakeBackend({
       services: { search: { executeSearchRpc: readCatalog } },
     });
@@ -277,7 +278,9 @@ describe("user workflows", () => {
       },
     });
 
-    await workflows.usersWorkflow.deleteUserAccount.execute("user-1");
+    await Effect.runPromise(
+      workflows.usersWorkflow.deleteUserAccount.execute("user-1"),
+    );
 
     expect(steps).toEqual([
       "collect user-1",

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "../../core/utils/read-effect";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   getPreferredString,
@@ -11,41 +13,36 @@ export type YoutubeThumbnailAssetDeps = Pick<
   "db" | "services" | "storage" | "uploadRemoteImageWithRailwayFallback"
 >;
 
-async function hasStoredYoutubeThumbnailAsset(
-  deps: Pick<YoutubeThumbnailAssetDeps, "storage">,
-  params: {
-    assetId: string;
-  },
-): Promise<boolean> {
-  return deps.storage.youtube.hasImageAsset(
-    getYoutubeThumbnailAssetPath(params.assetId),
-  );
-}
-
-async function uploadYoutubeThumbnailAsset(
+function uploadYoutubeThumbnailAsset(
   deps: YoutubeThumbnailAssetDeps,
   params: {
     userId: string | null;
     assetId: string;
     thumbnailUrl: string;
   },
-): Promise<void> {
-  await deps.uploadRemoteImageWithRailwayFallback({
-    deps: deps,
-    sourceUrl: params.thumbnailUrl,
-    storagePath: `images/${getYoutubeThumbnailAssetPath(params.assetId)}`,
-    contentType: "youtube",
-    entityId: params.assetId,
-    userId: params.userId ?? undefined,
-    optimizeStage: "optimize-youtube-thumbnail",
-    fetchFailureMessage: "Failed to fetch YouTube thumbnail",
-    extras: {
-      assetId: params.assetId,
-    },
-  });
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.tryPromise({
+      try: async () =>
+        deps.uploadRemoteImageWithRailwayFallback({
+          deps: deps,
+          sourceUrl: params.thumbnailUrl,
+          storagePath: `images/${getYoutubeThumbnailAssetPath(params.assetId)}`,
+          contentType: "youtube",
+          entityId: params.assetId,
+          userId: params.userId ?? undefined,
+          optimizeStage: "optimize-youtube-thumbnail",
+          fetchFailureMessage: "Failed to fetch YouTube thumbnail",
+          extras: {
+            assetId: params.assetId,
+          },
+        }),
+      catch: (error) => error,
+    }),
+  );
 }
 
-export async function ensureYoutubeThumbnailAsset(
+export function ensureYoutubeThumbnailAsset(
   deps: YoutubeThumbnailAssetDeps,
   params: {
     userId: string | null;
@@ -53,45 +50,43 @@ export async function ensureYoutubeThumbnailAsset(
     assetId: string;
     thumbnailUrl?: string;
   },
-): Promise<string | undefined> {
+): Effect.Effect<string | undefined> {
   const thumbnailUrl = getPreferredString(params.thumbnailUrl);
-  if (!thumbnailUrl) {
-    return undefined;
-  }
-
   const assetId = getYoutubeThumbnailAssetId(params.assetId);
-  if (!assetId) {
-    return undefined;
+  if (!thumbnailUrl || !assetId) {
+    return Effect.succeed(undefined);
   }
 
-  try {
-    const alreadyStored = await hasStoredYoutubeThumbnailAsset(deps, {
-      assetId,
-    });
-
+  return Effect.gen(function* () {
+    const alreadyStored = yield* readEffect(async () =>
+      deps.storage.youtube.hasImageAsset(getYoutubeThumbnailAssetPath(assetId)),
+    );
     if (!alreadyStored) {
-      await uploadYoutubeThumbnailAsset(deps, {
+      yield* uploadYoutubeThumbnailAsset(deps, {
         userId: params.userId,
         assetId,
         thumbnailUrl,
       });
     }
-
     return assetId;
-  } catch (error) {
-    deps.services.logger.error("Failed to upload YouTube thumbnail asset", {
-      error,
-    });
-    reportYoutubeEnrichmentIssue({
-      backendSentry: deps.services.backendSentry,
-      error,
-      stage: "upload-thumbnail",
-      youtubeId: params.youtubeId,
-      userId: params.userId,
-      extras: {
-        assetId,
-      },
-    });
-    return undefined;
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.logger.error("Failed to upload YouTube thumbnail asset", {
+          error,
+        });
+        reportYoutubeEnrichmentIssue({
+          backendSentry: deps.services.backendSentry,
+          error,
+          stage: "upload-thumbnail",
+          youtubeId: params.youtubeId,
+          userId: params.userId,
+          extras: {
+            assetId,
+          },
+        });
+        return undefined;
+      }),
+    ),
+  );
 }

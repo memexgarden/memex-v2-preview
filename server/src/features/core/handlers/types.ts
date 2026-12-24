@@ -248,7 +248,7 @@ export type LinkedInWorkflow = {
 };
 
 export type OnboardingWorkflow = {
-  complete(userId: string): Promise<CompleteOnboardingOutput>;
+  complete(userId: string): Effect.Effect<CompleteOnboardingOutput, unknown>;
 };
 
 export interface NonStreamingChatRequest extends AIChatNonStreamingOptions {
@@ -341,7 +341,7 @@ export type FunctionHandlerDeps = {
   aiProviderGatewayWorkflow: Pick<AiProviderGatewayLogicInterface, "dispatch">;
   aiModelCatalogWorkflow: Pick<
     AIModelCatalogLogicInterface,
-    "refreshOpenRouterModelCatalog"
+    "requestRefresh" | "refreshCatalogs" | "requestClassRefresh"
   >;
   annotationEnrichmentWorkflow: Pick<
     AnnotationEnrichmentLogicInterface,
@@ -396,6 +396,7 @@ export type FunctionHandlerDeps = {
   autoTaggingRulesWorkflow: RequestLogicWorkflows["autoTaggingRulesWorkflow"];
   autoTaggingWorkflow: RequestLogicWorkflows["autoTaggingWorkflow"];
   contentEnrichmentRequestWorkflow: RequestLogicWorkflows["contentEnrichmentRequestWorkflow"];
+  contentProcessingRecoveryWorkflow: RequestLogicWorkflows["contentProcessingRecoveryWorkflow"];
   contentNoteWorkflow: RequestLogicWorkflows["contentNoteWorkflow"];
   currentUserSettingsWorkflow: RequestLogicWorkflows["currentUserSettingsWorkflow"];
   emojiDataWorkflow: RequestLogicWorkflows["emojiDataWorkflow"];

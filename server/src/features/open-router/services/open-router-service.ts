@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { MemexServicesCredential } from "@app/common/features/memex-services/types";
 import type {
   OpenRouterModelCatalogEntry,
@@ -111,24 +112,32 @@ export class OpenRouterService implements OpenRouterChatServiceInterface {
     );
   }
 
-  async proxyChatCompletions(
+  /** `options.signal` also stops the body, which streams after the answer. */
+  proxyChatCompletions(
     options: OpenRouterProxyChatOptions,
-  ): Promise<Response> {
-    const apiKey = options.apiKey || this.deps.apiKey;
-    if (!apiKey) {
-      throw new Error("OpenRouter API key is required");
-    }
+  ): Effect.Effect<Response, unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const apiKey = options.apiKey || this.deps.apiKey;
+        if (!apiKey) {
+          throw new Error("OpenRouter API key is required");
+        }
 
-    return fetch(this.getChatCompletionsUrl(), {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://memex.garden",
-        "X-Title": "Memex",
+        return fetch(this.getChatCompletionsUrl(), {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://memex.garden",
+            "X-Title": "Memex",
+          },
+          body: JSON.stringify(options.body),
+          signal: options.signal
+            ? combineSignals(options.signal, signal)
+            : signal,
+        });
       },
-      body: JSON.stringify(options.body),
-      signal: options.signal,
+      catch: (error) => error,
     });
   }
 

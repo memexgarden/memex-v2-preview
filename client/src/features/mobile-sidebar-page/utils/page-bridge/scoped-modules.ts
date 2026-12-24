@@ -87,6 +87,8 @@ export function createPageHelperScopedModules(deps: {
   bgModules: BackgroundModuleRemoteInterfaces;
   globalLogic: GlobalLogic;
   scopeAccess: PageHelperScopeAccess;
+  /** The account that the page confirmed; null is signed out. */
+  getPageUserId(): string | null | undefined;
   reportError(error: unknown, context: string): void;
 }): Record<PageHelperAllowedModule, RegisteredModule> {
   const { bgModules, globalLogic, scopeAccess, reportError } = deps;
@@ -411,6 +413,7 @@ export function createPageHelperScopedModules(deps: {
       bgModules,
       globalLogic,
       requireScope: () => scopeAccess.requireScope(),
+      getPageUserId: () => deps.getPageUserId(),
       answer,
     }),
     youtubeTranscripts: toModule({

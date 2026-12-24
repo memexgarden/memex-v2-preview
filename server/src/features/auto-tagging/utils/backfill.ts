@@ -6,46 +6,20 @@ import type {
   GetAutoTaggingBackfillEstimateOutput,
   ListAutoTaggingBackfillQueueInput,
   ListAutoTaggingBackfillQueueOutput,
-  SweepAutoTaggingBackfillInput,
-  SweepAutoTaggingBackfillOutput,
 } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { readEffect } from "../../core/utils/read-effect";
-import type { AutoTaggingStorageInterface } from "../storage/types";
 import {
   clampPositiveInteger,
   getBatchId,
   requireUserId,
-  type BackfillClaim,
-  type BackfillDrainConfig,
 } from "./backfill-helpers";
 import {
   estimateUsageMicros,
   resolveBackfillSelection,
 } from "./backfill-selection";
-import { runAutoTaggingForContentEntity } from "./run-auto-tagging";
-
-async function triggerBackfillRunnerBestEffort(params: {
-  deps: FunctionHandlerDeps;
-  requestedCount: number;
-}): Promise<void> {
-  if (params.requestedCount <= 0) {
-    return;
-  }
-
-  try {
-    await params.deps.services.autoTaggingBackfillRunner.trigger({
-      claimBatchSize: Math.min(Math.max(params.requestedCount, 100), 200),
-      refillBatchSize: Math.min(params.requestedCount, 100),
-    });
-  } catch (error) {
-    console.warn(
-      "Failed to trigger auto-tagging backfill worker; queued rows will be picked up by the periodic sweeper:",
-      error,
-    );
-  }
-}
+import { startAutoTaggingBackfill } from "./backfill-start";
 
 export function getAutoTaggingBackfillEstimate(
   input: GetAutoTaggingBackfillEstimateInput,
@@ -136,13 +110,12 @@ export async function enqueueAutoTaggingBackfill(
     batchId,
     candidates: selection.eligibleCandidates,
   });
-  await triggerBackfillRunnerBestEffort({
-    deps,
-    requestedCount: queueResult.queuedCount + queueResult.updatedCount,
-  });
+  const isStarted =
+    queueResult.queuedCount + queueResult.updatedCount === 0 ||
+    (await runBoundaryEffect(startAutoTaggingBackfill({ deps, batchId })));
 
   return {
-    success: true,
+    success: isStarted,
     batchId,
     queuedCount: queueResult.queuedCount,
     updatedCount: queueResult.updatedCount,
@@ -169,7 +142,6 @@ export async function enqueueAutoTaggingBackfillForContentEntities(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   contentEntityIds: string[];
-  dryRun?: boolean;
 }): Promise<{
   ruleCount: number;
   eligibleCount: number;
@@ -191,7 +163,6 @@ export async function enqueueAutoTaggingBackfillForContentEntities(params: {
 
   const rules = await runBoundaryEffect(storage.getActiveRules(params.userId));
   result.ruleCount = rules.length;
-  const batchId = getBatchId();
   for (const rule of rules) {
     const selection = await runBoundaryEffect(
       resolveBackfillSelection({
@@ -212,9 +183,7 @@ export async function enqueueAutoTaggingBackfillForContentEntities(params: {
     }
     result.eligibleCount += selection.eligibleCandidates.length;
     result.skippedAlreadyTaggedCount += selection.alreadyTaggedCount;
-    if (params.dryRun) {
-      continue;
-    }
+    const batchId = getBatchId();
     const queueResult = await storage.upsertBackfillQueueRows({
       userId: params.userId,
       ruleId: selection.rule.id,
@@ -224,12 +193,13 @@ export async function enqueueAutoTaggingBackfillForContentEntities(params: {
     });
     result.queuedCount += queueResult.queuedCount;
     result.updatedCount += queueResult.updatedCount;
+    if (queueResult.queuedCount + queueResult.updatedCount > 0) {
+      await runBoundaryEffect(
+        startAutoTaggingBackfill({ deps: params.deps, batchId }),
+      );
+    }
   }
 
-  await triggerBackfillRunnerBestEffort({
-    deps: params.deps,
-    requestedCount: result.queuedCount + result.updatedCount,
-  });
   return result;
 }
 
@@ -268,168 +238,4 @@ export function listAutoTaggingBackfillQueue(
       ),
     };
   });
-}
-
-function getBackfillDrainConfig(
-  input: SweepAutoTaggingBackfillInput,
-): BackfillDrainConfig {
-  const concurrency = clampPositiveInteger(input.concurrency, 100, 100);
-  const initialClaimBatchSize = clampPositiveInteger(
-    input.claimBatchSize ?? input.batchSize,
-    200,
-    500,
-  );
-
-  return {
-    initialClaimBatchSize,
-    refillBatchSize: clampPositiveInteger(
-      input.refillBatchSize,
-      concurrency,
-      500,
-    ),
-    concurrency,
-    staleAfterMinutes: clampPositiveInteger(
-      input.staleAfterMinutes,
-      20,
-      24 * 60,
-    ),
-  };
-}
-
-async function runBackfillClaim(params: {
-  claim: BackfillClaim;
-  deps: FunctionHandlerDeps;
-}): Promise<boolean> {
-  const taggingResult = await runAutoTaggingForContentEntity({
-    deps: params.deps,
-    userId: params.claim.userId,
-    contentEntityId: params.claim.contentEntityId,
-    contentType: params.claim.contentType,
-    processingRequestId: params.claim.requestId,
-    ruleIds: [params.claim.ruleId],
-    stageAlreadyRunning: true,
-  });
-  return !taggingResult.errorMessage;
-}
-
-async function drainBackfillQueue(params: {
-  storage: AutoTaggingStorageInterface;
-  deps: FunctionHandlerDeps;
-  config: BackfillDrainConfig;
-}): Promise<{ claimed: number; completed: number; failed: number }> {
-  const pendingClaims: BackfillClaim[] = [];
-  const activeClaims = new Map<string, Promise<void>>();
-  const errors: unknown[] = [];
-  let queueExhausted = false;
-  let hasClaimedInitialBatch = false;
-  let claimed = 0;
-  let completed = 0;
-  let failed = 0;
-
-  async function claimMore(): Promise<void> {
-    const claims = await params.storage.claimBackfillRequests({
-      limit: hasClaimedInitialBatch
-        ? params.config.refillBatchSize
-        : params.config.initialClaimBatchSize,
-      staleAfterMinutes: params.config.staleAfterMinutes,
-    });
-    hasClaimedInitialBatch = true;
-
-    if (claims.length === 0) {
-      queueExhausted = true;
-      return;
-    }
-
-    claimed += claims.length;
-    queueExhausted = false;
-    for (const claim of claims) {
-      if (activeClaims.has(claim.requestId)) {
-        continue;
-      }
-      pendingClaims.push(claim);
-    }
-  }
-
-  function startClaim(claim: BackfillClaim): void {
-    const runPromise = (async () => {
-      const succeeded = await runBackfillClaim({
-        claim,
-        deps: params.deps,
-      });
-      if (succeeded) {
-        completed += 1;
-      } else {
-        failed += 1;
-      }
-    })()
-      .catch((error: unknown) => {
-        errors.push(error);
-      })
-      .finally(() => {
-        activeClaims.delete(claim.requestId);
-      });
-
-    activeClaims.set(claim.requestId, runPromise);
-  }
-
-  while (true) {
-    if (pendingClaims.length === 0 && !queueExhausted && errors.length === 0) {
-      try {
-        await claimMore();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-
-    while (
-      activeClaims.size < params.config.concurrency &&
-      pendingClaims.length > 0
-    ) {
-      const claim = pendingClaims.shift();
-      if (claim) {
-        startClaim(claim);
-      }
-    }
-
-    if (activeClaims.size === 0) {
-      if (queueExhausted || errors.length > 0) {
-        break;
-      }
-      continue;
-    }
-
-    await Promise.race(activeClaims.values());
-  }
-
-  if (errors.length === 1) {
-    throw errors[0];
-  }
-  if (errors.length > 1) {
-    throw new AggregateError(errors, "Auto-tagging backfill sweep failed");
-  }
-
-  return {
-    claimed,
-    completed,
-    failed,
-  };
-}
-
-export async function sweepAutoTaggingBackfill(
-  input: SweepAutoTaggingBackfillInput,
-  deps: FunctionHandlerDeps,
-): Promise<SweepAutoTaggingBackfillOutput> {
-  const storage = deps.storage.autoTagging;
-  const result = await drainBackfillQueue({
-    storage,
-    deps,
-    config: getBackfillDrainConfig(input),
-  });
-
-  return {
-    success: true,
-    claimed: result.claimed,
-    completed: result.completed,
-    failed: result.failed,
-  };
 }

@@ -2,6 +2,10 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { AiRuntimeProvider } from "@app/common/features/ai-runtime/types";
 import type { RpcContext } from "@/features/web-extension-rpc/types";
+import {
+  authUser,
+  createAuthBackground,
+} from "@/features/auth/utils/test-auth-background";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   buildTestUser,
@@ -34,11 +38,18 @@ function externalTab(): Window {
 async function setup() {
   const settingsWrite = Promise.withResolvers<void>();
   const settingsReads: AbortSignal[] = [];
+  const firstUser = buildTestUser();
+  const authBackground = createAuthBackground({
+    signedInAs: authUser(firstUser.id),
+  });
   const { rpcClient, calls } = setupLazyRpcHarness();
   const { globalLogic, bgModules, services, capturedErrors } =
     await setupGlobalUILogicTest({
-      initialUser: buildTestUser(),
+      initialUser: firstUser,
       remote: {
+        auth: {
+          getCurrentAuthUser: () => authBackground.logic.getCurrentAuthUser(),
+        },
         settings: {
           updateSettings: async (settings: unknown) => {
             await settingsWrite.promise;
@@ -51,6 +62,7 @@ async function setup() {
         },
       },
     });
+  await globalLogic.plugins.settings.syncFromUserProfile(firstUser);
   const context: Pick<
     ExtUIContextType,
     "services" | "globalLogic" | "globalState"
@@ -149,8 +161,11 @@ async function setup() {
     startSignIn,
     showUserCode,
     openWebApp,
-    changeAccount: () =>
-      globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" })),
+    changeAccount: () => {
+      const secondUser = buildTestUser({ id: "user-2" });
+      authBackground.server.authUser = authUser(secondUser.id);
+      globalLogic.acceptAuthenticatedUser(secondUser);
+    },
   };
 }
 

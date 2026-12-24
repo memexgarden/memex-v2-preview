@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { ProviderRuntimeTaskLogic } from "~/features/ai-runtime/logic/provider-runtime-task-logic";
 import type { AiRuntimeWorkflow, BackendLogicProps } from "../handlers/types";
 
@@ -7,5 +8,8 @@ export function createProviderRuntimeTaskExecutor(
   const aiRuntimeLogic = new ProviderRuntimeTaskLogic({
     services,
   });
-  return aiRuntimeLogic.executeProviderRuntimeTask.bind(aiRuntimeLogic);
+  return (params) =>
+    runBoundaryEffect(aiRuntimeLogic.executeProviderRuntimeTask(params), {
+      signal: params.signal,
+    });
 }

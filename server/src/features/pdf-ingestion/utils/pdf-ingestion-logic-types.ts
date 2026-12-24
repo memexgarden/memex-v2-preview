@@ -13,17 +13,12 @@ import type {
 import type { PdfIngestionServiceInterface } from "../types";
 import type { PdfIngestionStorageInterface } from "../storage/pdf-ingestion-storage";
 import type {
-  PdfLlmUsage,
   PdfRenderedCover,
   PdfRenderedDocument,
   PdfRenderingSession,
   PdfDocumentRendererServiceInterface,
   PdfOpenedJobDocument,
-  PdfClaimedPageRow,
   PdfJobDocumentRow,
-  PdfPageOutcomes,
-  PdfPageLane,
-  PdfIngestionStageResult,
 } from "../types";
 import type { PdfSavedCover } from "./pdf-ingestion-helpers";
 
@@ -32,18 +27,9 @@ type PdfSaveContentEntity = (
   payload: SaveContentInput,
   deps: FunctionHandlerDeps,
 ) => Promise<SaveContentOutput>;
-export type PdfIndexContentDispatch = (input: {
-  contentEntityId: string;
-}) => Promise<void>;
-export type PdfAutoTagContentDispatch = (input: {
-  contentEntityId: string;
-  userId: string;
-  processingRequestId?: string;
-}) => Promise<void>;
-
 export type PdfIngestionLogicDeps = BackendLogicProps<
   never,
-  "logger" | "openRouter"
+  "logger" | "openRouter" | "workOwnership"
 > & {
   storage: { pdfIngestion: PdfIngestionStorageInterface };
   services: {
@@ -60,16 +46,12 @@ export type PdfIngestionLogicDeps = BackendLogicProps<
   sourceStorageBucket?: string;
   openRouterHeaders?: Record<string, string>;
 };
-type PdfStageDependencies = {
-  triggerIndexContent?: PdfIndexContentDispatch;
-  triggerAutoTagContent?: PdfAutoTagContentDispatch;
-};
-export type PdfUploadCoverOptions = PdfStageDependencies & {
+export type PdfUploadCoverOptions = {
   contentEntityId: string;
   renderedCover: PdfRenderedCover;
   patchMetadata?: boolean;
 };
-export type PdfSaveCoverOptions = PdfStageDependencies & {
+export type PdfSaveCoverOptions = {
   contentEntityId: string;
   renderCoverImage: () => PdfRenderedCover | Promise<PdfRenderedCover>;
   patchMetadata?: boolean;
@@ -78,7 +60,7 @@ export type PdfSaveRenderedCoverOptions = PdfUploadCoverOptions & {
   jobId?: string;
   uploadCoverImage?: (input: PdfUploadCoverOptions) => Promise<PdfSavedCover>;
 };
-export type PdfSinglePageOptions = PdfStageDependencies & {
+export type PdfSinglePageOptions = {
   renderer: PdfRenderedDocument;
   model: string;
   basePrompt: string;
@@ -91,36 +73,20 @@ export type PdfSinglePageOptions = PdfStageDependencies & {
     input: PdfSaveRenderedCoverOptions,
   ) => Promise<PdfSavedCover | null>;
 };
-export type PdfOpenJobOptions = PdfStageDependencies & {
+export type PdfOpenJobOptions = {
   jobRow: PdfJobDocumentRow;
   rendererSession?: PdfRenderingSession;
 };
-export type PdfInitializeJobOptions = PdfStageDependencies & {
+export type PdfInitializeJobOptions = {
   jobId: string;
   pageJobMaxAttempts: number;
   openJobDocument?: (input: PdfOpenJobOptions) => Promise<PdfOpenedJobDocument>;
   ownsJobDocument?: boolean;
-  finalizeJob?: (
-    input: PdfFinalizeJobOptions,
-  ) => Promise<PdfIngestionStageResult>;
 };
-export type PdfPageBatchOptions = PdfStageDependencies & {
-  pageStaleInterval: string;
-  pageJobMaxAttempts: number;
-  pageClaimBatchSize: number;
-  ingestionJobId?: string | null;
-  processSinglePage?: (input: PdfSinglePageOptions) => Promise<PdfLlmUsage>;
-  openJobDocument?: (input: PdfOpenJobOptions) => Promise<PdfOpenedJobDocument>;
-  finalizeJob?: (
-    input: PdfFinalizeJobOptions,
-  ) => Promise<PdfIngestionStageResult>;
-};
-export type PdfFinalizeJobOptions = PdfStageDependencies & {
-  jobId: string;
-  usageDelta?: PdfLlmUsage;
-};
-export type PdfInitializeSourceOptions = PdfStageDependencies & {
+export type PdfInitializeSourceOptions = {
   payload: PdfIngestionInitializeInput;
+  /** Starts the page work of a job without waiting for it. */
+  startIngestion: (jobId: string) => void;
   pageJobMaxAttempts?: number;
 };
 export type PdfInitializeSourceResult = PdfIngestionInitializeOutput;

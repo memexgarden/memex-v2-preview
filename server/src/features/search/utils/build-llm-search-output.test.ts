@@ -1,6 +1,6 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ReferencesByResultId } from "@app/common/features/cloud-functions/services/types";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   post,
@@ -37,15 +37,18 @@ async function build({
   library = [],
   references = {},
   fetchTranscript = async () => undefined,
+  signal,
 }: {
   results: Entity[];
   library?: Entity[];
   references?: Record<string, (string | { id: string; type: "reply" })[]>;
   fetchTranscript?: (videoId: string) => Promise<unknown>;
+  signal?: AbortSignal;
 }) {
   const all = [...results, ...library] as unknown as ContentEntity[];
   const output = await buildLlmReadySearchOutput({
     deps: {
+      request: new Request("https://api.test/search", { signal }),
       storage: { search: {} },
       services: {
         runtimeConfig: {},
@@ -288,6 +291,35 @@ describe("the content of a result", () => {
         transcriptChunks: ["Flour the bench.", "Now fold it."],
       },
     ]);
+  });
+
+  test("a reader that leaves during one transcript starts no next transcript", async () => {
+    const requested: string[] = [];
+    const answer = Promise.withResolvers<unknown>();
+    const reader = new AbortController();
+    const outcome = expect(
+      build({
+        results: ["abc", "def"].map((id) => ({
+          id,
+          type: "youtube",
+          external_id: id,
+          url: `https://youtube.com/watch?v=${id}`,
+        })),
+        fetchTranscript: (videoId) => {
+          requested.push(videoId);
+          return answer.promise;
+        },
+        signal: reader.signal,
+      }),
+    ).rejects.toThrow("Request cancelled");
+    await vi.waitFor(() => expect(requested).toEqual(["abc"]));
+
+    reader.abort();
+    answer.resolve([segment("Flour the bench.", 0)]);
+
+    await outcome;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(requested).toEqual(["abc"]);
   });
 
   test("a chat has its numbered messages", async () => {

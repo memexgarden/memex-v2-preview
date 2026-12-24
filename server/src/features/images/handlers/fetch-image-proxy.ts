@@ -1,3 +1,4 @@
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -11,7 +12,10 @@ export async function fetchImageProxy(
   if (!input.url) {
     throw new Error("URL is required");
   }
-  return deps.imageProxyWorkflow.execute({ input, getApiUrl: deps.getApiUrl });
+  return runHandlerEffect(
+    deps.imageProxyWorkflow.execute({ input, getApiUrl: deps.getApiUrl }),
+    deps.request,
+  );
 }
 
 export const fetchImageProxyOptions: FunctionHandlerOptions = {

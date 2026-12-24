@@ -108,7 +108,7 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   contentEntityExists(contentEntityId: string): Promise<boolean>;
   listContentEntityLookupRows(
     contentEntityIds: string[],
-  ): Promise<ContentEntityLookupRow[]>;
+  ): Effect.Effect<ContentEntityLookupRow[], unknown>;
   getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];
@@ -144,31 +144,16 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   ): Promise<
     Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>
   >;
-  listClaimableBulkImportItems(params: {
-    sources: string[];
-    limit: number;
-    parentRequestId?: string;
-    staleCutoff: string;
-  }): Promise<QueuedContentProcessingRequestRow[]>;
-  claimBulkImportItem(params: {
-    requestId: string;
-    userId?: string;
-    sources: string[];
-    staleCutoff: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-  }): Promise<QueuedContentProcessingRequestRow | null>;
+  failQueuedBulkImportItems(params: {
+    parentRequestId: string;
+    source: string;
+    message: string;
+  }): Effect.Effect<void, unknown>;
   listMediaTranscriptionRequests(params: {
     source: string;
     contentEntityId: string;
     userId?: string;
   }): Promise<MediaTranscriptionRequestStorageRow[]>;
-  claimMediaTranscriptionRequest(params: {
-    requestId: string;
-    overallStatus: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-    fetchAttempts: number;
-    expectedUpdatedAt?: string;
-  }): Promise<boolean>;
   getLatestPdfIngestionSourcePath(
     contentEntityId: string,
   ): Effect.Effect<string | null>;
@@ -219,11 +204,6 @@ export type ContentEntityInsert =
 
 export type ContentProcessingRequestRow =
   Database["public"]["Tables"]["content_processing_requests"]["Row"];
-
-export type QueuedContentProcessingRequestRow = Pick<
-  ContentProcessingRequestRow,
-  "id" | "parent_request_id" | "user_id" | "original_payload"
->;
 
 export type MediaTranscriptionRequestStorageRow = Pick<
   ContentProcessingRequestRow,

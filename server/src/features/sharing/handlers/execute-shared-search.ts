@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   ExecuteSharedSearchInput,
   ExecuteSharedSearchOutput,
@@ -9,12 +11,14 @@ import type {
 
 export const executeSharedSearchOptions: FunctionHandlerOptions = {
   anonymousAccessAllowed: true,
+  cancelOnDisconnect: true,
 };
 
-export async function executeSharedSearch(
+export function executeSharedSearch(
   input: ExecuteSharedSearchInput,
   deps: FunctionHandlerDeps,
-): Promise<ExecuteSharedSearchOutput> {
-  const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.executeSharedSearch(input);
+): Effect.Effect<ExecuteSharedSearchOutput, unknown> {
+  return readEffect(() => deps.sharingWorkflow.createLogic(deps)).pipe(
+    Effect.flatMap((sharing) => sharing.executeSharedSearch(input)),
+  );
 }

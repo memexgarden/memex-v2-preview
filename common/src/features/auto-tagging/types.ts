@@ -314,21 +314,6 @@ export type ListAutoTaggingBackfillQueueOutput = {
   };
 };
 
-export type SweepAutoTaggingBackfillInput = {
-  batchSize?: number;
-  claimBatchSize?: number;
-  refillBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
-};
-
-export type SweepAutoTaggingBackfillOutput = {
-  success: boolean;
-  claimed: number;
-  completed: number;
-  failed: number;
-};
-
 export type AutoTaggingRuleEntity = DBDocument & {
   /** `null` once the rule's last tag was deleted; then `missing_tag` is set. */
   tag_id: string | null;

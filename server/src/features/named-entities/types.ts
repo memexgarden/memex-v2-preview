@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntityFilterCursor,
   NamedEntityFilterOptionsPage,
@@ -91,6 +92,11 @@ export interface NamedEntityResolutionWorkflow {
   persistResolution(params: PersistNamedEntityResolutionParams): Promise<void>;
 }
 
+/** Hands one recorded job to the process that does named-entity indexing. */
+export interface NamedEntityIndexingRunnerServiceInterface {
+  start(input: { jobId: string }): Effect.Effect<void, unknown>;
+}
+
 export interface SearchNamedEntityFilterOptionsParams {
   userId: string;
   query?: string;
@@ -101,7 +107,7 @@ export interface SearchNamedEntityFilterOptionsParams {
 export interface SearchNamedEntityFilterOptionsLogicInterface {
   execute(
     params: SearchNamedEntityFilterOptionsParams,
-  ): Promise<NamedEntityFilterOptionsPage>;
+  ): Effect.Effect<NamedEntityFilterOptionsPage, unknown>;
 }
 
 export interface QdrantAliasPointPayload {

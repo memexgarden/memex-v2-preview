@@ -90,35 +90,3 @@ export async function patchStoredHighlightColorsConfig(
   };
   return buildSettingsFromStorageConfig(storedConfigs);
 }
-
-/**
- * Returns the settings with a new value for one existing highlight color,
- * or null when the color does not exist.
- */
-export function withHighlightColorValue(
-  settings: UserSettings,
-  colorId: string,
-  value: string,
-): UserSettings | null {
-  const colorsDict = settings.highlightColors.config.colors;
-  const numId = Number(colorId);
-  if (!Number.isFinite(numId) || !colorsDict[numId]) {
-    return null;
-  }
-  return {
-    ...settings,
-    highlightColors: {
-      ...settings.highlightColors,
-      config: {
-        ...settings.highlightColors.config,
-        colors: {
-          ...colorsDict,
-          [numId]: {
-            ...colorsDict[numId],
-            value,
-          },
-        },
-      },
-    },
-  };
-}

@@ -79,6 +79,7 @@ export function setupSettingsBackgroundLogic(
   const calls: string[] = [];
   const callFunction = vi.fn(async (name: string, input: object) => {
     calls.push(`function ${name} ${JSON.stringify(input)}`);
+    if (name === "refresh-openrouter-models") return { refreshed: false };
     return { settings: remote.settings, credential: { state: "saved" } };
   });
   const listConnections = vi.fn(async () => options.connections ?? []);

@@ -9,8 +9,7 @@ export const TEST_RUN_ID = "79b80147-1fab-4a83-8438-bce173ec869f";
 export const WEB_CONTENT_ID = "ed7e86b9-2367-52c3-9977-68be8800daa0";
 export const VIDEO_CONTENT_ID = "c3ca2408-49d6-5bdb-a32f-978c22142dec";
 export const PDF_CONTENT_ID = "19d0f8ca-b4d2-5da4-96c7-0d58d43cf038";
-export const LEASE_LOST_LOG =
-  "stopped run because its lease was lost or paused";
+export const RUN_STOPPED_LOG = "stopped a run that was paused or ended";
 export const MISSING_IMAGE_URL =
   "https://cloudfare-memex.memex.workers.dev/images/get?id=imageMissing";
 
@@ -277,7 +276,7 @@ const EXPECTED_LOGS = [
   "Auto-tagging failed without blocking",
   "enrich-content invocation failed",
   "Failed to analyze YouTube screenshot",
-  LEASE_LOST_LOG,
+  RUN_STOPPED_LOG,
 ];
 
 /** Records the expected logs. Another log still fails the test. */
@@ -345,10 +344,8 @@ export function createTestMigration(run: TestRow = {}) {
     consecutive_failures: 0,
     status: "running",
     stage: "paused",
-    lease_owner: null,
-    lease_expires_at: null,
     started_at: null,
-    next_attempt_at: null,
+    updated_at: new Date().toISOString(),
     ...run,
   };
   backend.rows("user_data_migration_runs").push(row);

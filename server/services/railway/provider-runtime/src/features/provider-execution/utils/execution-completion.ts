@@ -155,7 +155,6 @@ export async function saveCompletedChat(
     checkpoint: Checkpoint;
     nativeSessionId: string | undefined;
     getStateChanges: () => AiExecutionStateChanges;
-    persistInitialChat: () => Promise<void>;
     latency: Pick<ExecutionLatencyRecorder, "record">;
   },
 ): Promise<AiExecutionResult> {
@@ -172,7 +171,6 @@ export async function saveCompletedChat(
     committedStateGeneration: checkpoint.generation,
   };
   const startedAt = performance.now();
-  await params.persistInitialChat();
   await storage.persistChatExecution({
     execution,
     session: params.session,

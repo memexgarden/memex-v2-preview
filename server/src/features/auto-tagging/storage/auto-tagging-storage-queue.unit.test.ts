@@ -57,8 +57,8 @@ describe("AutoTaggingStorage backfill queue", () => {
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
         "content_processing_requests | select(id, content_entity_id) | eq(source, auto-tagging-backfill) | eq(user_id, u1) | filter(original_payload->>rule_id, eq, r1) | in(overall_status, ["queued","running"]) | in(content_entity_id, ["c1","c2","c3"]) | order(created_at, {"ascending":false})",
-        "content_processing_requests | update({"current_stage":"auto_tagging","overall_status":"queued","fetch_status":"skipped","fetch_finished_at":"2026-04-10T10:00:00.000Z","enrichment_status":"skipped","enrichment_finished_at":"2026-04-10T10:00:00.000Z","indexing_status":"skipped","indexing_finished_at":"2026-04-10T10:00:00.000Z","auto_tagging_status":"pending","auto_tagging_attempts":0,"auto_tagging_error":null,"auto_tagging_started_at":null,"auto_tagging_finished_at":null,"last_error_stage":null,"last_error_message":null,"original_payload":{"rule_id":"r1","target":{"type":"library"},"content_entity_id":"c1","user_library_id":"l-c1","batch_id":"b1"},"result_payload":{"autoTaggingBackfill":{"ruleId":"r1","batchId":"b1"}}}) | eq(id, queued) | eq(overall_status, queued) | eq(auto_tagging_status, pending) | select(id) | maybeSingle()",
-        "content_processing_requests | update({"current_stage":"auto_tagging","overall_status":"queued","fetch_status":"skipped","fetch_finished_at":"2026-04-10T10:00:00.000Z","enrichment_status":"skipped","enrichment_finished_at":"2026-04-10T10:00:00.000Z","indexing_status":"skipped","indexing_finished_at":"2026-04-10T10:00:00.000Z","auto_tagging_status":"pending","auto_tagging_attempts":0,"auto_tagging_error":null,"auto_tagging_started_at":null,"auto_tagging_finished_at":null,"last_error_stage":null,"last_error_message":null,"original_payload":{"rule_id":"r1","target":{"type":"library"},"content_entity_id":"c2","user_library_id":"l-c2","batch_id":"b1"},"result_payload":{"autoTaggingBackfill":{"ruleId":"r1","batchId":"b1"}}}) | eq(id, running) | eq(overall_status, queued) | eq(auto_tagging_status, pending) | select(id) | maybeSingle()",
+        "content_processing_requests | update({"current_stage":"auto_tagging","overall_status":"queued","fetch_status":"skipped","fetch_finished_at":"2026-04-10T10:00:00.000Z","enrichment_status":"skipped","enrichment_finished_at":"2026-04-10T10:00:00.000Z","indexing_status":"skipped","indexing_finished_at":"2026-04-10T10:00:00.000Z","auto_tagging_status":"pending","auto_tagging_attempts":0,"auto_tagging_error":null,"auto_tagging_started_at":null,"auto_tagging_finished_at":null,"last_error_stage":null,"last_error_message":null,"original_payload":{"rule_id":"r1","target":{"type":"library"},"content_entity_id":"c1","user_library_id":"l-c1","batch_id":"b1"},"result_payload":{"autoTaggingBackfill":{"ruleId":"r1","batchId":"b1"}}}) | eq(id, queued) | or(and(overall_status.eq.queued,auto_tagging_status.eq.pending),and(overall_status.eq.running,updated_at.lt.2026-04-09T10:00:00.000Z)) | select(id) | maybeSingle()",
+        "content_processing_requests | update({"current_stage":"auto_tagging","overall_status":"queued","fetch_status":"skipped","fetch_finished_at":"2026-04-10T10:00:00.000Z","enrichment_status":"skipped","enrichment_finished_at":"2026-04-10T10:00:00.000Z","indexing_status":"skipped","indexing_finished_at":"2026-04-10T10:00:00.000Z","auto_tagging_status":"pending","auto_tagging_attempts":0,"auto_tagging_error":null,"auto_tagging_started_at":null,"auto_tagging_finished_at":null,"last_error_stage":null,"last_error_message":null,"original_payload":{"rule_id":"r1","target":{"type":"library"},"content_entity_id":"c2","user_library_id":"l-c2","batch_id":"b1"},"result_payload":{"autoTaggingBackfill":{"ruleId":"r1","batchId":"b1"}}}) | eq(id, running) | or(and(overall_status.eq.queued,auto_tagging_status.eq.pending),and(overall_status.eq.running,updated_at.lt.2026-04-09T10:00:00.000Z)) | select(id) | maybeSingle()",
         "content_processing_requests | insert([{"source":"auto-tagging-backfill","user_id":"u1","content_entity_id":"c3","content_type":"web","original_payload":{"rule_id":"r1","target":{"type":"library"},"content_entity_id":"c3","user_library_id":"l-c3","batch_id":"b1"},"result_payload":{"autoTaggingBackfill":{"ruleId":"r1","batchId":"b1"}},"current_stage":"auto_tagging","overall_status":"queued","fetch_status":"skipped","fetch_finished_at":"2026-04-10T10:00:00.000Z","enrichment_status":"skipped","enrichment_finished_at":"2026-04-10T10:00:00.000Z","indexing_status":"skipped","indexing_finished_at":"2026-04-10T10:00:00.000Z","auto_tagging_status":"pending","auto_tagging_attempts":0,"auto_tagging_error":null,"auto_tagging_started_at":null,"auto_tagging_finished_at":null,"last_error_stage":null,"last_error_message":null}])",
       ]
     `);
@@ -190,34 +190,51 @@ describe("AutoTaggingStorage backfill queue", () => {
     expect(takeQueries()[0]).not.toContain("neq");
   });
 
-  it("claims only requests that have a user, content and a rule", async () => {
-    const claim = {
-      request_id: "q1",
-      user_id: "u1",
-      content_entity_id: "c1",
-      content_type: "web",
-      rule_id: "r1",
-    };
+  it("finds unfinished backfills and their items, page by page", async () => {
+    const answerPage = (query: RecordedQuery) =>
+      callArgs(query, "gt").length > 0
+        ? [{ id: "last", created_at: "2026-04-01", batch_id: "b2" }]
+        : Array.from({ length: 1000 }, (_, index) => ({
+            id: `q${index}`,
+            created_at: "2026-04-02",
+            batch_id: "b1",
+          }));
     const { storage, takeQueries } = storageWith({
-      "rpc:claim_auto_tagging_backfill_requests": [
-        claim,
-        { ...claim, rule_id: null },
-      ],
+      content_processing_requests: answerPage,
     });
+
     expect(
-      await storage.claimBackfillRequests({ limit: 5, staleAfterMinutes: 15 }),
-    ).toEqual([
-      {
-        requestId: "q1",
-        userId: "u1",
-        contentEntityId: "c1",
-        contentType: "web",
-        ruleId: "r1",
-      },
-    ]);
+      await Effect.runPromise(
+        storage.listUnfinishedBackfills({ updatedSince: "2026-04-01" }),
+      ),
+    ).toEqual(["b1", "b2"]);
     expect(takeQueries()).toEqual([
-      'rpc:claim_auto_tagging_backfill_requests | args({"p_limit":5,"p_stale_after_minutes":15})',
+      'content_processing_requests | select(id, created_at, batch_id:original_payload->>batch_id) | eq(source, auto-tagging-backfill) | in(overall_status, ["queued","running"]) | gte(updated_at, 2026-04-01) | order(id, {"ascending":true}) | limit(1000) | abortSignal({})',
+      'content_processing_requests | select(id, created_at, batch_id:original_payload->>batch_id) | eq(source, auto-tagging-backfill) | in(overall_status, ["queued","running"]) | gte(updated_at, 2026-04-01) | gt(id, q999) | order(id, {"ascending":true}) | limit(1000) | abortSignal({})',
     ]);
+
+    const requestIds = await Effect.runPromise(
+      storage.listUnfinishedBackfillRequestIds({
+        batchId: "b1",
+      }),
+    );
+    expect(requestIds).toHaveLength(1001);
+    expect(requestIds[0]).toBe("last");
+    expect(takeQueries()[0]).toContain(
+      "filter(original_payload->>batch_id, eq, b1)",
+    );
+  });
+
+  it("fails only the items of a backfill that no worker took", async () => {
+    const { storage, takeQueries } = storageWith({});
+    await Effect.runPromise(
+      storage.failQueuedBackfillRows({ batchId: "b1", message: "away" }),
+    );
+    const [query] = takeQueries();
+    expect(query).toContain('"auto_tagging_error":"away"');
+    expect(query).toContain(
+      "eq(source, auto-tagging-backfill) | eq(overall_status, queued) | filter(original_payload->>batch_id, eq, b1)",
+    );
   });
 
   it("reads failures page by page, and outcomes by content", async () => {
@@ -236,7 +253,6 @@ describe("AutoTaggingStorage backfill queue", () => {
     });
     const failed = await failures.storage.listFailedAutoTaggingRows({
       userId: "u1",
-      failedSince: "since",
     });
     expect(failed).toHaveLength(1000);
     expect(failed.slice(0, 2)).toEqual([
@@ -255,8 +271,8 @@ describe("AutoTaggingStorage backfill queue", () => {
     ]);
     expect(failures.takeQueries()).toMatchInlineSnapshot(`
       [
-        "content_processing_requests | select(content_entity_id, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging) | eq(user_id, u1) | eq(auto_tagging_status, failed) | not(content_entity_id, is, null) | gte(auto_tagging_finished_at, since) | order(created_at, {"ascending":true}) | range(0, 999)",
-        "content_processing_requests | select(content_entity_id, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging) | eq(user_id, u1) | eq(auto_tagging_status, failed) | not(content_entity_id, is, null) | gte(auto_tagging_finished_at, since) | order(created_at, {"ascending":true}) | range(1000, 1999)",
+        "content_processing_requests | select(content_entity_id, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging) | eq(user_id, u1) | eq(auto_tagging_status, failed) | not(content_entity_id, is, null) | order(created_at, {"ascending":true}) | range(0, 999)",
+        "content_processing_requests | select(content_entity_id, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging) | eq(user_id, u1) | eq(auto_tagging_status, failed) | not(content_entity_id, is, null) | order(created_at, {"ascending":true}) | range(1000, 1999)",
       ]
     `);
 

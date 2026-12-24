@@ -30,6 +30,11 @@ import {
 import { ExecutionCapacity } from "./execution-capacity";
 import { ConnectionRevokedError } from "./execution-failure";
 import {
+  failUnsavedExecution,
+  persistInitialChatOnce,
+} from "./persist-initial-chat";
+import type { ChatIndexingServiceInterface } from "../services/types";
+import {
   ExecutionScopeRegistry,
   type AdmittedExecution,
 } from "./execution-scopes";
@@ -77,6 +82,7 @@ export class ExecutionCoordinator {
     private readonly credentials: ExecutionAttemptDeps["credentials"] & {
       shutdown(): void;
     },
+    private readonly chatIndexing: ChatIndexingServiceInterface,
     private readonly capacity = new ExecutionCapacity(),
     processScope?: Scope.Scope,
   ) {
@@ -146,10 +152,12 @@ export class ExecutionCoordinator {
         }
         let releaseCapacity: () => void = () => undefined;
         try {
-          return await this.createAdmitted(userId, request, connection, () => {
-            releaseCapacity = this.capacity.acquire(userId, taskKind);
-            return releaseCapacity;
-          });
+          return await runRuntimeEffect(
+            this.createAdmitted(userId, request, connection, () => {
+              releaseCapacity = this.capacity.acquire(userId, taskKind);
+              return releaseCapacity;
+            }),
+          );
         } catch (error) {
           releaseCapacity();
           throw error;
@@ -182,12 +190,49 @@ export class ExecutionCoordinator {
     }
   }
 
-  private async createAdmitted(
+  private createAdmitted(
     userId: string,
     request: AiExecutionRequest,
     connection: AiRuntimeConnection,
     acquireCapacity: () => () => void,
-  ): Promise<AiExecution> {
+  ): Effect.Effect<AiExecution, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const admitted = yield* Effect.tryPromise({
+        try: () => this.admit(userId, request, connection, acquireCapacity),
+        catch: (error) => error,
+      });
+      if ("existing" in admitted) return admitted.existing;
+      const { execution, session, previousRun, releaseCapacity } = admitted;
+      const persistInitialChat = yield* persistInitialChatOnce(
+        { storage: this.storage, chatIndexing: this.chatIndexing },
+        { execution, session, previousRun },
+      );
+      if (!request.conversationRestart) {
+        // Acceptance guarantees the message ID is durable, even when a
+        // user retries before the provider finishes its answer.
+        yield* persistInitialChat.pipe(
+          Effect.tapError((error) =>
+            failUnsavedExecution(this.storage, execution, error),
+          ),
+        );
+      }
+      this.scopes.admit({
+        execution,
+        session,
+        releaseCapacity,
+        runEffect: (admission) => this.runEffect(admission, persistInitialChat),
+      });
+      this.watchConnections();
+      return execution;
+    });
+  }
+
+  private async admit(
+    userId: string,
+    request: AiExecutionRequest,
+    connection: AiRuntimeConnection,
+    acquireCapacity: () => () => void,
+  ) {
     const executionRequest: AiExecutionRequest = {
       ...request,
       sourceEffectsProtocolVersion:
@@ -213,12 +258,12 @@ export class ExecutionCoordinator {
       acquireCapacity,
     };
     const restart = executionRequest.conversationRestart;
-    const admitted = restart
-      ? await admitConversationRestart(
+    return restart
+      ? admitConversationRestart(
           { ...control, storage: this.storage, stateHomes: this.stateHomes },
           { userId, connection, request: executionRequest, restart },
         )
-      : await admitExecution(
+      : admitExecution(
           {
             ...control,
             storage: this.storage,
@@ -226,47 +271,6 @@ export class ExecutionCoordinator {
           },
           { userId, connection, request: executionRequest },
         );
-    if ("existing" in admitted) return admitted.existing;
-    const { execution, session, previousRun, releaseCapacity } = admitted;
-    let initialChatPersistence: Promise<void> | undefined;
-    const persistInitialChat = () =>
-      (initialChatPersistence ??= (previousRun ?? Promise.resolve()).then(() =>
-        this.storage.persistChatExecution({
-          execution,
-          session,
-          assistantText: "",
-          committedStateGeneration: session.stateGeneration,
-          nativeSessionId: session.nativeSessionId,
-          persistencePhase: "initial",
-        }),
-      ));
-    if (!executionRequest.conversationRestart) {
-      try {
-        // Acceptance guarantees the message ID is durable, even when a
-        // user retries before the provider finishes its answer.
-        await persistInitialChat();
-      } catch (error) {
-        await this.storage.updateExecution({
-          userId,
-          executionId: execution.id,
-          status: "failed",
-          error: {
-            code: "internal_error",
-            message: error instanceof Error ? error.message : String(error),
-            retryable: false,
-          },
-        });
-        throw error;
-      }
-    }
-    this.scopes.admit({
-      execution,
-      session,
-      releaseCapacity,
-      runEffect: (admission) => this.runEffect(admission, persistInitialChat),
-    });
-    this.watchConnections();
-    return execution;
   }
 
   shutdown(): Effect.Effect<void> {
@@ -276,6 +280,7 @@ export class ExecutionCoordinator {
       for (const stop of this.runStops.values()) stop.abort();
       for (const active of this.active.values()) active.process.cancel();
       yield* this.scopes.awaitAllRunning();
+      yield* Effect.promise(() => this.chatIndexing.settled());
       yield* this.scopes.close();
     });
   }
@@ -472,10 +477,7 @@ export class ExecutionCoordinator {
         if (admitted && admitted.execution.userId !== userId) {
           return yield* Effect.fail(new Error("Active execution not found"));
         }
-        const execution = yield* Effect.tryPromise({
-          try: () => this.storage.getExecution(userId, executionId),
-          catch: (error) => error,
-        });
+        const execution = yield* this.storage.getExecution(userId, executionId);
         if (
           [
             "completed",
@@ -527,7 +529,7 @@ export class ExecutionCoordinator {
 
   private runEffect(
     admission: AdmittedExecution,
-    persistInitialChat: () => Promise<void>,
+    persistInitialChat: Effect.Effect<void, unknown>,
   ): Effect.Effect<void, unknown> {
     const { execution, session, authority } = admission;
     const { signal } = authority;
@@ -540,6 +542,7 @@ export class ExecutionCoordinator {
       events: this.events,
       memexMcpUrl: this.memexMcpUrl,
       credentials: this.credentials,
+      chatIndexing: this.chatIndexing,
     };
     const control: ExecutionAttemptControl = {
       isCancellationPending: () => this.pendingCancellations.has(execution.id),
@@ -550,6 +553,7 @@ export class ExecutionCoordinator {
       onAttemptEnded: ({ retrying }) => {
         const active = this.active.get(execution.id);
         if (active) {
+          active.protocol.close?.();
           this.activeStops.get(active)?.clearTimer?.();
           this.activeStops.delete(active);
           this.active.delete(execution.id);
