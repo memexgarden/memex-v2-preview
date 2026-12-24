@@ -199,7 +199,6 @@ export async function setupTooltipApp() {
       ]);
       onTestFinished(() => consoleCalls.restore());
     },
-    /** The contexts of the captured errors. */
     capturedContexts: () =>
       app.capturedErrors.flatMap((event) =>
         event.type === "captureError" ? [event.options?.context] : [],
