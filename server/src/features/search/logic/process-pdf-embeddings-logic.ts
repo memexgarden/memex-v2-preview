@@ -2,12 +2,12 @@ import { Effect, Result, Schedule } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { Json } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import {
   areContentEmbeddingsDisabled,
-  generateEmbeddingsInBatches,
   insertPendingEmbeddings,
-  insertResolvedEmbeddings,
   logContentEmbeddingsDisabledOnce,
+  storeEmbeddings,
 } from "../indexing/shared/embeddings";
 import type {
   ContentEmbeddingLogicDeps,
@@ -78,10 +78,6 @@ type PdfEmbeddingItem = PendingEmbedding & {
   chunkIndex: number;
   searchChunkId: string;
 };
-
-function attempt<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: work, catch: (error) => error });
-}
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -196,87 +192,110 @@ async function generateImageDescriptionEmbedding(params: {
   };
 }
 
-async function generateResolvedEmbeddingsForPdfJob(params: {
-  deps: ProcessPdfEmbeddingsOperationDeps;
-  items: PdfEmbeddingItem[];
-  entityId: string;
-  assetUserId: string | null;
-  billingUserId: string | null;
-  onEmbeddingError: (error: unknown) => void;
-}): Promise<ResolvedEmbedding[]> {
-  const imageItems = params.items.filter(
-    (item) =>
-      item.type === "imageDescription" && isImageBackedDescription(item),
-  );
-  const textItems = params.items.filter(
-    (item) =>
-      item.type !== "imageDescription" || !isImageBackedDescription(item),
-  );
-  const textEmbeddings =
-    textItems.length > 0
-      ? await generateEmbeddingsInBatches({
-          deps: params.deps,
-          userId: params.billingUserId,
-          items: textItems,
-          errorLabel: "PDF async embedding error:",
-          onEmbeddingError: params.onEmbeddingError,
-        })
-      : [];
-  const imageEmbeddings = await Promise.allSettled(
-    imageItems.map((item) =>
-      generateImageDescriptionEmbedding({
-        deps: params.deps,
-        item,
-        entityId: params.entityId,
-        assetUserId: params.assetUserId,
-        billingUserId: params.billingUserId,
-      }),
-    ),
-  );
-
-  return [
-    ...textEmbeddings,
-    ...imageEmbeddings.flatMap((result) => {
-      if (result.status === "fulfilled") return [result.value];
-      params.onEmbeddingError(result.reason);
-      return [];
-    }),
-  ];
-}
-
 /**
  * Embeds the chunks of a batch that have no embedding yet. Embeddings that
- * worked are stored before one that failed throws, so a retry repeats only that.
+ * worked are stored before one that failed ends the batch, so a retry repeats
+ * only that.
  */
-async function embedBatch(
+function embedBatch(
   { entityId, jobUserId, chunkIndexStart, limit }: PdfEmbeddingBatch,
   deps: ProcessPdfEmbeddingsOperationDeps,
-): Promise<{ embeddingUpdated: boolean; message?: string }> {
-  const entityRow =
-    await deps.storage.search.getContentEntityIdentity(entityId);
+): Effect.Effect<{ embeddingUpdated: boolean; message?: string }, unknown> {
+  return Effect.gen(function* () {
+    const entityRow = yield* attempt(() =>
+      deps.storage.search.getContentEntityIdentity(entityId),
+    );
+    if (!entityRow || entityRow.type !== "pdf") {
+      return yield* Effect.fail(
+        new Error("No-op: entity is missing or not a PDF"),
+      );
+    }
+    const assetUserId =
+      typeof entityRow.user_id === "string" ? entityRow.user_id : null;
+    const billingUserId = jobUserId ?? deps.userId ?? assetUserId;
 
-  if (!entityRow || entityRow.type !== "pdf") {
-    throw new Error("No-op: entity is missing or not a PDF");
-  }
-  const entityUserId =
-    typeof entityRow.user_id === "string" ? entityRow.user_id : null;
-  const billingUserId = jobUserId ?? deps.userId ?? entityUserId;
+    const chunks = ((yield* attempt(() =>
+      deps.storage.search.getSearchChunks({
+        contentEntityId: entityId,
+        onlyMissingEmbeddings: true,
+        ordinalStart: chunkIndexStart,
+        ordinalEnd: chunkIndexStart + limit,
+      }),
+    )) ?? []) as SearchChunkRow[];
+    const items = getEmbeddingItems(chunks, { chunkIndexStart, limit });
+    if (items.length === 0) {
+      return {
+        embeddingUpdated: false,
+        message: "No-op: no PDF chunks in requested batch",
+      };
+    }
 
-  const searchChunkRows = await deps.storage.search.getSearchChunks({
-    contentEntityId: entityId,
-    onlyMissingEmbeddings: true,
-    ordinalStart: chunkIndexStart,
-    ordinalEnd: chunkIndexStart + limit,
+    if (areContentEmbeddingsDisabled()) {
+      logContentEmbeddingsDisabledOnce({
+        context: "process-pdf-embeddings",
+        logger: deps.services.logger,
+      });
+      return {
+        embeddingUpdated: false,
+        message: "No-op: content embeddings are disabled",
+      };
+    }
+
+    yield* attemptWrite(() =>
+      deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
+    );
+    const embeddingErrors: unknown[] = [];
+    const isImage = (item: PdfEmbeddingItem) =>
+      item.type === "imageDescription" && isImageBackedDescription(item);
+    const textUpdated = yield* insertPendingEmbeddings({
+      deps,
+      userId: billingUserId,
+      entityId,
+      items: items.filter((item) => !isImage(item)),
+      errorLabel: "PDF async embedding error:",
+      skipPrepare: true,
+      onEmbeddingError: (error) => embeddingErrors.push(error),
+    });
+    const imagesUpdated = yield* Effect.forEach(
+      items.filter(isImage),
+      (item) =>
+        Effect.gen(function* () {
+          const generated = yield* Effect.result(
+            attempt(() =>
+              generateImageDescriptionEmbedding({
+                deps,
+                item,
+                entityId,
+                assetUserId,
+                billingUserId,
+              }),
+            ),
+          );
+          if (Result.isSuccess(generated)) {
+            return yield* storeEmbeddings({
+              deps,
+              entityId,
+              rows: [generated.success],
+            });
+          }
+          embeddingErrors.push(generated.failure);
+          return false;
+          // A paid embedding is stored before a stop ends the batch.
+        }).pipe(Effect.uninterruptible),
+      { concurrency: "unbounded" },
+    );
+    if (embeddingErrors.length > 0) {
+      return yield* Effect.fail(embeddingErrors[0]);
+    }
+    return { embeddingUpdated: textUpdated || imagesUpdated.includes(true) };
   });
+}
 
-  if ((searchChunkRows ?? []).length === 0) {
-    return {
-      embeddingUpdated: false,
-      message: "No-op: no PDF chunks in requested batch",
-    };
-  }
-
-  const items = ((searchChunkRows ?? []) as SearchChunkRow[])
+function getEmbeddingItems(
+  chunks: SearchChunkRow[],
+  range: Pick<PdfEmbeddingBatch, "chunkIndexStart" | "limit">,
+): PdfEmbeddingItem[] {
+  return chunks
     .map((chunk) => {
       const metadata = isObjectRecord(chunk.metadata) ? chunk.metadata : {};
       const chunkRole =
@@ -302,68 +321,13 @@ async function embedBatch(
         searchChunkId: chunk.id,
       };
     })
-    .filter((chunk) => chunk.text.trim().length > 0)
     .filter(
       (chunk) =>
-        chunk.chunkIndex >= chunkIndexStart &&
-        chunk.chunkIndex < chunkIndexStart + limit,
+        chunk.text.trim().length > 0 &&
+        chunk.chunkIndex >= range.chunkIndexStart &&
+        chunk.chunkIndex < range.chunkIndexStart + range.limit,
     )
     .sort((a, b) => a.chunkIndex - b.chunkIndex);
-
-  if (items.length === 0) {
-    return {
-      embeddingUpdated: false,
-      message: "No-op: no PDF chunks in requested batch",
-    };
-  }
-
-  if (areContentEmbeddingsDisabled()) {
-    logContentEmbeddingsDisabledOnce({
-      context: "process-pdf-embeddings",
-      logger: deps.services.logger,
-    });
-    return {
-      embeddingUpdated: false,
-      message: "No-op: content embeddings are disabled",
-    };
-  }
-
-  const embeddingErrors: unknown[] = [];
-  const onEmbeddingError = (error: unknown) => {
-    embeddingErrors.push(error);
-  };
-  const hasImageDescriptionItems = items.some(
-    (item) => item.type === "imageDescription",
-  );
-  if (hasImageDescriptionItems) {
-    await deps.searchWorkflow.prepareSearchContentChunks({
-      entityId,
-      chunks: searchChunkRows,
-    });
-  }
-  const embeddingUpdated = hasImageDescriptionItems
-    ? await insertResolvedEmbeddings({
-        deps,
-        entityId,
-        rows: await generateResolvedEmbeddingsForPdfJob({
-          deps,
-          items,
-          entityId,
-          assetUserId: entityUserId,
-          billingUserId,
-          onEmbeddingError,
-        }),
-      })
-    : await insertPendingEmbeddings({
-        deps,
-        userId: billingUserId,
-        entityId,
-        items,
-        errorLabel: "PDF async embedding error:",
-        onEmbeddingError,
-      });
-  if (embeddingErrors.length > 0) throw embeddingErrors[0];
-  return { embeddingUpdated };
 }
 
 function updateJob(
@@ -372,9 +336,9 @@ function updateJob(
     ProcessPdfEmbeddingsOperationDeps["storage"]["search"]["updatePdfEmbeddingJob"]
   >
 ): Effect.Effect<void, unknown> {
-  return attempt(() => deps.storage.search.updatePdfEmbeddingJob(params)).pipe(
-    Effect.retry(DATABASE_RETRY),
-  );
+  return attemptWrite(() =>
+    deps.storage.search.updatePdfEmbeddingJob(params),
+  ).pipe(Effect.retry(DATABASE_RETRY));
 }
 
 /**
@@ -393,7 +357,7 @@ function showFailure(
     yield* Effect.forEach(
       requestIds,
       (requestId) =>
-        attempt(() =>
+        attemptWrite(() =>
           deps.contentProcessingWorkflow.markContentProcessingStageFailed({
             deps,
             requestId,
@@ -403,7 +367,7 @@ function showFailure(
         ).pipe(Effect.retry(DATABASE_RETRY)),
       { discard: true },
     );
-    yield* attempt(() =>
+    yield* attemptWrite(() =>
       deps.storage.pageInteractions.setContentEntityMetadataStatus({
         contentEntityId: entityId,
         status: "failed",
@@ -433,9 +397,7 @@ function processJob(
       },
     });
     for (let attempts = job.attempts + 1; ; attempts += 1) {
-      const embedded = yield* Effect.result(
-        attempt(() => embedBatch(batch, deps)),
-      );
+      const embedded = yield* Effect.result(embedBatch(batch, deps));
       if (Result.isSuccess(embedded)) {
         yield* updateJob(deps, {
           jobId: job.id,
@@ -507,16 +469,14 @@ function processPdfEmbeddings(
         message: "No entity_id provided",
       };
     }
-    const embedded = yield* attempt(() =>
-      embedBatch(
-        {
-          entityId,
-          jobUserId: null,
-          chunkIndexStart: Math.max(0, input.chunk_index_start ?? 0),
-          limit: Math.max(1, input.limit ?? DEFAULT_PDF_EMBEDDING_BATCH_SIZE),
-        },
-        deps,
-      ),
+    const embedded = yield* embedBatch(
+      {
+        entityId,
+        jobUserId: null,
+        chunkIndexStart: Math.max(0, input.chunk_index_start ?? 0),
+        limit: Math.max(1, input.limit ?? DEFAULT_PDF_EMBEDDING_BATCH_SIZE),
+      },
+      deps,
     );
     return { success: true, ...embedded };
   });

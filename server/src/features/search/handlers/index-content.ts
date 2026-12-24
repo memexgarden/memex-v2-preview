@@ -16,7 +16,7 @@ import {
 } from "../indexing/shared/target";
 import type { ContentEntityRow } from "../../core/utils/content-entity";
 import { ContentProcessingPendingError } from "../../content-processing/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { holdContentProcessingEffect } from "../../core/utils/content-processing-ownership";
 import {
@@ -64,95 +64,79 @@ function getQuotedContentEntityId(row: ContentEntityRow): string | null {
   return null;
 }
 
-async function waitForQuotedContentIndexing(params: {
+function waitForQuotedContentIndexing(params: {
   deps: FunctionHandlerDeps;
   quotedContentEntityId: string;
-}): Promise<void> {
-  const deadline = Date.now() + QUOTED_TWEET_INDEX_POLL_TIMEOUT_MS;
-
-  while (true) {
-    const quotedContentRow = await fetchIndexingRow(
-      params.deps,
-      params.quotedContentEntityId,
-    );
-    const quotedStatus = quotedContentRow?.lifecycle_status;
-
-    if (quotedStatus === INDEXING_DONE_STATUS) {
-      return;
-    }
-
-    if (Date.now() >= deadline) {
-      throw new Error(
-        `Timed out waiting for quoted content ${params.quotedContentEntityId} indexing completion`,
+}): Effect.Effect<void, unknown> {
+  const { deps, quotedContentEntityId } = params;
+  return Effect.gen(function* () {
+    const deadline = Date.now() + QUOTED_TWEET_INDEX_POLL_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const row = yield* attempt(() =>
+        fetchIndexingRow(deps, quotedContentEntityId),
       );
+      if (row?.lifecycle_status === INDEXING_DONE_STATUS) return;
+      yield* Effect.sleep(QUOTED_TWEET_INDEX_POLL_INTERVAL_MS);
     }
-
-    await new Promise((resolve) =>
-      setTimeout(resolve, QUOTED_TWEET_INDEX_POLL_INTERVAL_MS),
+    yield* Effect.fail(
+      new Error(
+        `Timed out waiting for quoted content ${quotedContentEntityId} indexing completion`,
+      ),
     );
-  }
+  });
 }
 
-async function attachQuotedContentSelectorsToRoot(params: {
+function attachQuotedContentSelectorsToRoot(params: {
   deps: FunctionHandlerDeps;
   rootContentEntityId: string;
   quotedContentEntityId: string;
-}): Promise<void> {
-  await waitForQuotedContentIndexing({
-    deps: params.deps,
-    quotedContentEntityId: params.quotedContentEntityId,
-  });
+}): Effect.Effect<void, unknown> {
+  const { deps, rootContentEntityId, quotedContentEntityId } = params;
+  const { pageInteractions, search } = deps.storage;
+  const isId = (id: unknown): id is string =>
+    typeof id === "string" && id.trim().length > 0;
+  return Effect.gen(function* () {
+    yield* waitForQuotedContentIndexing(params);
+    yield* attempt(() =>
+      pageInteractions.upsertContentEntityRelationship({
+        sourceContentId: rootContentEntityId,
+        targetContentId: quotedContentEntityId,
+        relationshipType: "reference",
+      }),
+    );
+    yield* attempt(() =>
+      deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+        deps,
+        contentId: quotedContentEntityId,
+      }),
+    );
 
-  await params.deps.storage.pageInteractions.upsertContentEntityRelationship({
-    sourceContentId: params.rootContentEntityId,
-    targetContentId: params.quotedContentEntityId,
-    relationshipType: "reference",
-  });
-  await params.deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-    deps: params.deps,
-    contentId: params.quotedContentEntityId,
-  });
-
-  const relatedSourceIds = [
-    ...new Set(
-      (
-        await params.deps.storage.search.getRelationshipSources(
-          params.quotedContentEntityId,
-        )
-      ).filter(
-        (id): id is string => typeof id === "string" && id.trim().length > 0,
-      ),
-    ),
-  ];
-  if (relatedSourceIds.length === 0) {
-    return;
-  }
-
-  const selectorRows = await fetchWithInFilter({
-    ids: relatedSourceIds,
-    fetchByIds: async (sourceIds) => {
-      return (await params.deps.storage.search.getSelectorRows(sourceIds)).map(
-        (row) => ({ id: row.id }),
-      );
-    },
-  });
-
-  const selectorIds = [
-    ...new Set(
-      (selectorRows ?? [])
-        .map((row) => row.id)
-        .filter(
-          (id): id is string => typeof id === "string" && id.trim().length > 0,
+    const sourceIds = new Set(
+      (yield* attempt(() =>
+        search.getRelationshipSources(quotedContentEntityId),
+      )).filter(isId),
+    );
+    if (sourceIds.size === 0) return;
+    const selectorRows = yield* attempt(() =>
+      fetchWithInFilter({
+        ids: [...sourceIds],
+        fetchByIds: async (ids) =>
+          (await search.getSelectorRows(ids)).map(({ id }) => ({ id })),
+      }),
+    );
+    const selectorIds = new Set(selectorRows.map(({ id }) => id).filter(isId));
+    yield* Effect.forEach(
+      selectorIds,
+      (selectorId) =>
+        attempt(() =>
+          pageInteractions.upsertContentEntityRelationship({
+            sourceContentId: selectorId,
+            targetContentId: rootContentEntityId,
+          }),
         ),
-    ),
-  ];
-
-  for (const selectorId of selectorIds) {
-    await params.deps.storage.pageInteractions.upsertContentEntityRelationship({
-      sourceContentId: selectorId,
-      targetContentId: params.rootContentEntityId,
-    });
-  }
+      { discard: true },
+    );
+  });
 }
 
 function scheduleQuotedContentSelectorsAttachment(params: {
@@ -162,60 +146,39 @@ function scheduleQuotedContentSelectorsAttachment(params: {
   contentType: string;
   userId?: string | null;
 }): void {
-  const attachmentPromise = attachQuotedContentSelectorsToRoot(params).catch(
-    async (error) => {
-      reportAsyncEnrichmentIssue({
-        backendSentry: params.deps.services.backendSentry,
-        error,
-        contentType: params.contentType,
-        stage: "quoted-content-selector-attachment",
-        entityId: params.rootContentEntityId,
-        userId: params.userId,
-        extras: {
-          quotedContentEntityId: params.quotedContentEntityId,
-        },
-      });
-      params.deps.services.logger.warn(
-        "Quoted content selector attachment did not complete",
-        {
-          rootContentEntityId: params.rootContentEntityId,
-          quotedContentEntityId: params.quotedContentEntityId,
-          error: error instanceof Error ? error : await getErrorMessage(error),
-        },
-      );
-    },
+  const { deps, rootContentEntityId, quotedContentEntityId } = params;
+  const promise = runBoundaryEffect(
+    attachQuotedContentSelectorsToRoot(params).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          reportAsyncEnrichmentIssue({
+            backendSentry: deps.services.backendSentry,
+            error,
+            contentType: params.contentType,
+            stage: "quoted-content-selector-attachment",
+            entityId: rootContentEntityId,
+            userId: params.userId,
+            extras: { quotedContentEntityId },
+          });
+          deps.services.logger.warn(
+            "Quoted content selector attachment did not complete",
+            { rootContentEntityId, quotedContentEntityId, error },
+          );
+        }),
+      ),
+    ),
   );
 
-  params.deps.backgroundTaskTracker?.track({
+  deps.backgroundTaskTracker?.track({
     functionName: "index-content",
-    promise: attachmentPromise,
+    promise,
     contextLabel: "index-content:quoted-content-selector-attachment",
-    payload: {
-      rootContentEntityId: params.rootContentEntityId,
-      quotedContentEntityId: params.quotedContentEntityId,
-    },
+    payload: { rootContentEntityId, quotedContentEntityId },
   });
-
-  const waitUntil = params.deps.services.edgeRuntime.getWaitUntil();
-  if (waitUntil) {
-    waitUntil(attachmentPromise);
-    return;
-  }
-
-  void attachmentPromise;
+  deps.services.edgeRuntime.getWaitUntil()?.(promise);
 }
 
-let workerModulePromise: Promise<
-  typeof import("../utils/index-content-worker.js")
-> | null = null;
-
-async function getWorkerModule() {
-  if (!workerModulePromise) {
-    workerModulePromise = import("../utils/index-content-worker.js");
-  }
-
-  return workerModulePromise;
-}
+const loadWorker = attempt(() => import("../utils/index-content-worker.js"));
 
 /**
  * Both runtimes set `isServiceRequest: false` for a request that authenticated
@@ -245,7 +208,7 @@ export function indexContent(
   return runBoundaryEffect(indexContentEffect(requestPayload, deps, options));
 }
 
-function indexContentEffect(
+export function indexContentEffect(
   requestPayload: IndexContentPayload,
   deps: FunctionHandlerDeps,
   options?: { signal?: AbortSignal },
@@ -310,9 +273,9 @@ function indexAndRecordResult(
   target: IndexContentTarget,
   options?: { signal?: AbortSignal },
 ): Effect.Effect<IndexContentResult, unknown> {
-  const { payload, deps, entityId, processingRequestId, userId } = target;
+  const { payload, deps, processingRequestId } = target;
   return Effect.gen(function* () {
-    const worker = yield* attempt(getWorkerModule);
+    const worker = yield* loadWorker;
     yield* attempt(() =>
       deps.searchRuntimeWorkflow.markContentProcessingStageRunning({
         deps,
@@ -329,17 +292,28 @@ function indexAndRecordResult(
       : null;
 
     const result = yield* worker.indexContentEffect(payload, deps, options);
+    return yield* recordResult(target, {
+      result,
+      indexingStartedAt: indexingWaitStatus?.indexing_started_at,
+    });
+  });
+}
 
+/** A stop waits for the records of a finished run. */
+function recordResult(
+  target: IndexContentTarget,
+  run: { result: IndexContentResult; indexingStartedAt?: string | null },
+): Effect.Effect<IndexContentResult, unknown> {
+  const { payload, deps, entityId, processingRequestId, userId } = target;
+  const { result, indexingStartedAt } = run;
+  return Effect.gen(function* () {
     if (result.success && entityId && processingRequestId) {
       yield* attempt(() =>
         deps.searchRuntimeWorkflow.patchContentProcessingResult({
           deps,
           requestId: processingRequestId,
           resultPatch: {
-            indexingCheckpoint: {
-              result,
-              indexingStartedAt: indexingWaitStatus?.indexing_started_at,
-            },
+            indexingCheckpoint: { result, indexingStartedAt },
           },
         }),
       );
@@ -366,18 +340,15 @@ function indexAndRecordResult(
       );
     }
 
-    return yield* attempt(() =>
-      finalizeContentIndexing({
-        deps,
-        entityId,
-        processingRequestId,
-        contentType:
-          typeof payload.type === "string" ? payload.type : undefined,
-        userId,
-        result,
-      }),
-    );
-  });
+    return yield* finalizeContentIndexing({
+      deps,
+      entityId,
+      processingRequestId,
+      contentType: typeof payload.type === "string" ? payload.type : undefined,
+      userId,
+      result,
+    });
+  }).pipe(Effect.uninterruptible);
 }
 
 function recordIndexingFailure(
@@ -386,7 +357,7 @@ function recordIndexingFailure(
 ): Effect.Effect<void, unknown> {
   const { payload, deps, entityId, processingRequestId, userId } = target;
   return Effect.gen(function* () {
-    yield* attempt(() =>
+    yield* attemptWrite(() =>
       deps.searchRuntimeWorkflow.markContentProcessingStageFailed({
         deps,
         requestId: processingRequestId,

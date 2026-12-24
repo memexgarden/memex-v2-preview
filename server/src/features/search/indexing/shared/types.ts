@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import type { ContentEntityRow } from "../../../core/utils/content-entity";
 
@@ -138,4 +139,4 @@ export type IndexingHandlerResult = {
 
 export type IndexingHandler = (
   context: IndexingContext,
-) => Promise<IndexingHandlerResult>;
+) => Effect.Effect<IndexingHandlerResult, unknown>;

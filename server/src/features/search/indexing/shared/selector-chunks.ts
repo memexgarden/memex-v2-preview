@@ -1,3 +1,4 @@
+import { Effect, Schedule } from "effect";
 import { clusterTranscript } from "@app/common/features/core/utils/social-media/cluster-transcript";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import { isVideoTranscriptSelectorType } from "@app/common/features/page-interactions/types";
@@ -10,6 +11,7 @@ import { mapContentSearchChunkIdDeterministic } from "~/features/search/utils/se
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { PendingEmbedding } from "./types";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import { attempt } from "../../../core/utils/attempt";
 
 import {
   SEARCH_CHUNK_STRATEGY_KEY,
@@ -433,34 +435,25 @@ function isTransientDbError(error: unknown): boolean {
   );
 }
 
-async function runWithTransientDbRetries<T>(
-  operation: () => Promise<T>,
-): Promise<T> {
-  let lastError: unknown;
-
-  for (
-    let attempt = 0;
-    attempt <= TRANSIENT_BATCH_RETRY_DELAYS_MS.length;
-    attempt += 1
-  ) {
-    try {
-      return await operation();
-    } catch (error) {
-      lastError = error;
-      if (
-        attempt >= TRANSIENT_BATCH_RETRY_DELAYS_MS.length ||
-        !isTransientDbError(error)
-      ) {
-        throw error;
-      }
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, TRANSIENT_BATCH_RETRY_DELAYS_MS[attempt]),
-      );
-    }
-  }
-
-  throw lastError;
+/**
+ * One transaction. A stop waits for its answer, and the pauses between the
+ * attempts can stop.
+ */
+function writeWithRetries(
+  write: () => Promise<unknown>,
+): Effect.Effect<void, unknown> {
+  return attempt(write).pipe(
+    Effect.uninterruptible,
+    Effect.retry({
+      while: isTransientDbError,
+      schedule: Schedule.recurs(TRANSIENT_BATCH_RETRY_DELAYS_MS.length).pipe(
+        Schedule.addDelay(({ attempt: tries }) =>
+          Effect.succeed(TRANSIENT_BATCH_RETRY_DELAYS_MS[tries - 1] ?? 0),
+        ),
+      ),
+    }),
+    Effect.asVoid,
+  );
 }
 
 async function prepareSelectorChunk(params: {
@@ -528,29 +521,7 @@ function buildEmbeddingJobs(params: {
   }));
 }
 
-async function persistContentIndexChunkBatch(params: {
-  deps: FunctionHandlerDeps;
-  userId?: string | null;
-  parentContentEntityId: string;
-  chunks: PreparedSelectorChunk[];
-  embeddingJobs: EmbeddingJob[];
-}): Promise<void> {
-  await params.deps.storage.search.persistContentIndexChunkBatch({
-    parentContentEntityId: params.parentContentEntityId,
-    userId: params.userId,
-    selectorRows: toCommonJson(params.chunks.map((chunk) => chunk.selectorRow)),
-    relationshipRows: toCommonJson(
-      params.chunks.map((chunk) => chunk.relationshipRow),
-    ),
-    searchChunkRows: toCommonJson(
-      params.chunks.map((chunk) => chunk.searchChunkRow),
-    ),
-    anchorRows: toCommonJson(params.chunks.map((chunk) => chunk.anchorRow)),
-    embeddingJobs: toCommonJson(params.embeddingJobs),
-  });
-}
-
-export async function persistSelectorChunks(params: {
+export function persistSelectorChunks(params: {
   deps: FunctionHandlerDeps;
   userId?: string | null;
   parentContentEntityId: string;
@@ -563,8 +534,10 @@ export async function persistSelectorChunks(params: {
     batchSize?: number;
     maxAttempts?: number;
   };
-}): Promise<PersistSelectorChunksResult> {
-  const shouldPruneStaleSelectorRows =
+}): Effect.Effect<PersistSelectorChunksResult, unknown> {
+  const { deps, parentContentEntityId, queueEmbeddingJobs } = params;
+  const { search } = deps.storage;
+  const pruneStaleSelectorRows =
     !params.preserveStaleSelectorRows && params.parentContentType !== "pdf";
   const selectorChunks = params.selectorChunks
     .map((chunk) => ({
@@ -574,73 +547,84 @@ export async function persistSelectorChunks(params: {
     }))
     .filter((chunk) => chunk.text.length > 0);
 
-  const hasPriorIndexRows = params.skipStaleCleanup
-    ? false
-    : await params.deps.storage.search.hasPriorContentIndexRows({
-        parentContentEntityId: params.parentContentEntityId,
-        pruneStaleSelectorRows: shouldPruneStaleSelectorRows,
-      });
-  const preparedChunks = await Promise.all(
-    selectorChunks.map((chunk) =>
-      prepareSelectorChunk({
-        parentContentEntityId: params.parentContentEntityId,
-        chunk,
-      }),
-    ),
-  );
-  let embeddingJobCount = 0;
-
-  for (const batch of chunkArray(
-    preparedChunks,
-    DEFAULT_STRUCTURAL_INDEX_BATCH_SIZE,
-  )) {
-    const embeddingJobs = params.queueEmbeddingJobs
-      ? buildEmbeddingJobs({
-          chunks: batch,
-          batchSize:
-            params.queueEmbeddingJobs.batchSize ??
-            DEFAULT_CONTENT_EMBEDDING_JOB_BATCH_SIZE,
-          maxAttempts:
-            params.queueEmbeddingJobs.maxAttempts ??
-            DEFAULT_CONTENT_EMBEDDING_MAX_ATTEMPTS,
-        })
-      : [];
-    embeddingJobCount += embeddingJobs.length;
-
-    await runWithTransientDbRetries(() =>
-      persistContentIndexChunkBatch({
-        deps: params.deps,
-        userId: params.userId ?? params.deps.userId,
-        parentContentEntityId: params.parentContentEntityId,
-        chunks: batch,
-        embeddingJobs,
-      }),
-    );
-  }
-
-  if (!params.skipStaleCleanup && hasPriorIndexRows) {
-    await runWithTransientDbRetries(() =>
-      params.deps.storage.search.cleanupStaleContentIndexRows({
-        parentContentEntityId: params.parentContentEntityId,
-        keepSearchChunkIds: preparedChunks.map((chunk) => chunk.searchChunkId),
-        keepSelectorContentIds: preparedChunks.map(
-          (chunk) => chunk.sourceContentEntityId,
+  return Effect.gen(function* () {
+    const hadPriorIndexRows = params.skipStaleCleanup
+      ? false
+      : yield* attempt(() =>
+          search.hasPriorContentIndexRows({
+            parentContentEntityId,
+            pruneStaleSelectorRows,
+          }),
+        );
+    const preparedChunks = yield* attempt(() =>
+      Promise.all(
+        selectorChunks.map((chunk) =>
+          prepareSelectorChunk({ parentContentEntityId, chunk }),
         ),
-        pruneStaleSelectorRows: shouldPruneStaleSelectorRows,
-      }),
+      ),
     );
-  }
+    let embeddingJobCount = 0;
+    const rows = (
+      batch: PreparedSelectorChunk[],
+      key: "selectorRow" | "relationshipRow" | "searchChunkRow" | "anchorRow",
+    ) => toCommonJson(batch.map((chunk) => chunk[key]));
 
-  return {
-    chunks: preparedChunks.map((chunk) => ({
-      type: chunk.type,
-      text: chunk.text,
-      metadata: chunk.metadata,
-      index: chunk.index,
-      sourceContentEntityId: chunk.sourceContentEntityId,
-      searchChunkId: chunk.searchChunkId,
-    })),
-    embeddingJobCount,
-    hadPriorIndexRows: hasPriorIndexRows,
-  };
+    for (const batch of chunkArray(
+      preparedChunks,
+      DEFAULT_STRUCTURAL_INDEX_BATCH_SIZE,
+    )) {
+      const embeddingJobs = queueEmbeddingJobs
+        ? buildEmbeddingJobs({
+            chunks: batch,
+            batchSize:
+              queueEmbeddingJobs.batchSize ??
+              DEFAULT_CONTENT_EMBEDDING_JOB_BATCH_SIZE,
+            maxAttempts:
+              queueEmbeddingJobs.maxAttempts ??
+              DEFAULT_CONTENT_EMBEDDING_MAX_ATTEMPTS,
+          })
+        : [];
+      embeddingJobCount += embeddingJobs.length;
+
+      yield* writeWithRetries(() =>
+        search.persistContentIndexChunkBatch({
+          parentContentEntityId,
+          userId: params.userId ?? deps.userId,
+          selectorRows: rows(batch, "selectorRow"),
+          relationshipRows: rows(batch, "relationshipRow"),
+          searchChunkRows: rows(batch, "searchChunkRow"),
+          anchorRows: rows(batch, "anchorRow"),
+          embeddingJobs: toCommonJson(embeddingJobs),
+        }),
+      );
+    }
+
+    if (hadPriorIndexRows) {
+      yield* writeWithRetries(() =>
+        search.cleanupStaleContentIndexRows({
+          parentContentEntityId,
+          keepSearchChunkIds: preparedChunks.map(
+            (chunk) => chunk.searchChunkId,
+          ),
+          keepSelectorContentIds: preparedChunks.map(
+            (chunk) => chunk.sourceContentEntityId,
+          ),
+          pruneStaleSelectorRows,
+        }),
+      );
+    }
+
+    return {
+      chunks: preparedChunks.map((chunk) => ({
+        type: chunk.type,
+        text: chunk.text,
+        metadata: chunk.metadata,
+        index: chunk.index,
+        sourceContentEntityId: chunk.sourceContentEntityId,
+        searchChunkId: chunk.searchChunkId,
+      })),
+      embeddingJobCount,
+      hadPriorIndexRows,
+    };
+  });
 }
