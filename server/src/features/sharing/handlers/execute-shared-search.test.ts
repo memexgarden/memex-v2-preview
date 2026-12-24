@@ -2,6 +2,7 @@ import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
 import { expect, it, onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { createObjectStorageAccess } from "../../core/live/object-storage";
 import {
   createBackendWorkflows,
   createConfiguredBackendStorage,
@@ -76,8 +77,9 @@ async function createSharedLibrary() {
             throw new Error("No direct database access");
           },
           db,
+          ...createObjectStorageAccess({ logger: services.logger }),
           getServerTimestamp: Date.now,
-        } as Parameters<typeof createConfiguredBackendStorage>[0]);
+        });
         const workflows = createBackendWorkflows({
           db,
           storage,
