@@ -62,6 +62,7 @@
           "client/src/features/images/utils/cached-image-fetcher.ts",
           "client/src/features/in-page-ui/ui/highlighting-tooltip/logic.ts",
           "client/src/features/keyboard-shortcuts/ui/web-app-route-keyboard-shortcuts-logic.ts",
+          "client/src/features/kindle-import/logic/kindle-import-background-logic.ts",
           "client/src/features/kindle-import/ui/start-login-flow.ts",
           "client/src/features/landing-page/utils/card-preview.ts",
           "client/src/features/linkedin/ui/post-tag-picker-bridge-logic.ts",
