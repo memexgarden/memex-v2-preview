@@ -249,8 +249,8 @@ review is such a job, and [its document](agent-review.md) has the details.
 
 ## Differences from the template
 
-- The app tests need a running backend, so `ci.yml` has a build job and two
-  shards, and not three shards in one process.
+- Memex splits the client tests across three runners. A fourth runner uses
+  the backend from the build job for tests that need a running server.
 - The build job restores an older build and builds only the stale parts, and
   checks the result against the key before the save.
 - `check:secrets` runs the template's secret check on the commits of the
