@@ -3,7 +3,10 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import { isOnboardingTwitterUrl } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
-import { trackAccount } from "@/features/core/utils/track-account";
+import {
+  AccountChangedError,
+  isAccountChangedError,
+} from "@/features/core/utils/require-current-account";
 import { loadXSyncStatus } from "@/features/settings/utils/settings-plugin-load-operations";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
 import { InstagramInteractionLogic } from "@/features/instagram/ui/instagram-interaction-logic";
@@ -46,34 +49,56 @@ export async function setupTwitterInteractions({
     twitterInteractionLogic.attachEvents(globalLogic.events);
     await twitterInteractionLogic.initialize();
     if (isDisposed()) return;
+    /** Gives the X sync status, and fails after another account signed in. */
+    const prepareSave = (userId: string | undefined) =>
+      Effect.gen(function* () {
+        const owner = userId ?? (yield* readSessionUserId(bgModules));
+        yield* cacheRead(async () => xSyncStatusLoad);
+        const xSyncStatus =
+          isTwitterPage && !settings.state.xSyncStatus
+            ? yield* readXSyncStatus({ bgModules, globalLogic })
+            : settings.state.xSyncStatus;
+        // A closed page UI gets no news of a sign-in, so ask the background.
+        if ((yield* readSessionUserId(bgModules)) !== owner) {
+          return yield* Effect.fail(new AccountChangedError());
+        }
+        return xSyncStatus;
+      });
     const unsubscribeTwitterInteractions = services.twitter.events.listen(
       ({ interaction }) => {
-        const isSameAccount = trackAccount(() => globalLogic.state);
+        const userId = globalLogic.state.user?.id;
         // The person saved the post on X, so this ends also after a close.
         return runCacheRead(
           Effect.gen(function* () {
-            yield* cacheRead(async () => xSyncStatusLoad);
-            const xSyncStatus =
-              isTwitterPage && !settings.state.xSyncStatus
-                ? yield* readXSyncStatus({ bgModules, globalLogic })
-                : settings.state.xSyncStatus;
-            yield* cacheRead(async () => {
-              if (!isSameAccount()) {
-                bgModules.errorHandling.events.emitDetached({
-                  type: "captureError",
-                  error: new Error("The account changed before the save"),
-                  options: {
-                    context: "save-tweet-via-interaction",
-                    errorClass: "red",
-                  },
-                });
-                return;
-              }
-              await twitterInteractionLogic.saveTweetViaInteraction({
+            const xSyncStatus = yield* prepareSave(userId).pipe(
+              Effect.tapError((error) =>
+                Effect.sync(() => {
+                  bgModules.errorHandling.events.emitDetached({
+                    type: "captureError",
+                    error,
+                    options: {
+                      context: "save-tweet-via-interaction",
+                      errorClass: "red",
+                    },
+                  });
+                  // The next account does not see a failure of this one.
+                  if (isAccountChangedError(error)) return;
+                  const message =
+                    error instanceof Error ? error.message : String(error);
+                  globalLogic.events.emitDetached({
+                    type: "showError",
+                    errorCategory: "red",
+                    message: `Error saving tweet (${interaction.saveType}): ${message}`,
+                  });
+                }),
+              ),
+            );
+            yield* cacheRead(() =>
+              twitterInteractionLogic.saveTweetViaInteraction({
                 ...interaction,
                 xSyncStatus,
-              });
-            });
+              }),
+            );
           }).pipe(
             Effect.catch((error) =>
               Effect.sync(() =>
@@ -86,6 +111,14 @@ export async function setupTwitterInteractions({
     );
     addCleanup(unsubscribeTwitterInteractions);
   }
+}
+
+function readSessionUserId({
+  auth,
+}: Pick<BackgroundModuleRemoteInterfaces, "auth">) {
+  return cacheRead(() => auth.getCurrentAuthUser()).pipe(
+    Effect.map((user) => user?.uid),
+  );
 }
 
 /** Reads the status for one save: the read of the page UI ends with it. */

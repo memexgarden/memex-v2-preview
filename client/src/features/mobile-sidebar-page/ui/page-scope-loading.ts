@@ -14,7 +14,6 @@ import type { MobileSidebarPageScope, PageIdentity } from "../types";
 type GlobalLogic = OptionsContextType["globalLogic"];
 type PageInteractions = OptionsContextType["bgModules"]["pageInteractions"];
 
-/** Waits until the global state gives a value. */
 function waitForState<Value>(
   globalLogic: Pick<GlobalLogic, "subscribe">,
   read: () => Value | undefined,

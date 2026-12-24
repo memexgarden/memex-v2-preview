@@ -56,6 +56,9 @@ async function openXPage() {
     failNextSave: (error: Error) => {
       saveFailure = error;
     },
+    failAccountReads: (error: Error) => {
+      app.services.auth.getCurrentUser = () => Promise.reject(error);
+    },
     getReports: () =>
       app.capturedErrors.flatMap((event) =>
         event.type === "captureError"
@@ -72,9 +75,10 @@ async function openXPage() {
         type: "interaction",
         interaction: { url: TWEET_URL, saveType: "like" },
       }),
+    /** A closed page UI gets no news of the sign-in. */
     signInSecondAccount: async () => {
       await app.switchTo(app.second);
-      logic.acceptAuthenticatedUser(app.secondUser);
+      if (!closed.signal.aborted) logic.acceptAuthenticatedUser(app.secondUser);
     },
     /** The page UI closes; the background stays. */
     close: async () => {
@@ -121,18 +125,40 @@ it("reports a save one time that fails after the page UI closed", async () => {
   expect(page.savedUrls).toEqual([]);
 }, 30_000);
 
-it("does not save a post for an account that signed in after the like", async () => {
+it("shows and reports a save that cannot confirm its account", async () => {
   const page = await openXPage();
   page.like();
-  await page.signInSecondAccount();
+  page.failAccountReads(new Error("no connection"));
 
   page.answerSyncStatus({ connected: false, enabled: false });
 
-  await vi.waitFor(() =>
-    expect(page.getReports()).toEqual([
-      "save-tweet-via-interaction: The account changed before the save",
-    ]),
-  );
+  await vi.waitFor(() => expect(page.getShownErrors()).toBe(1));
+  expect(page.getReports()).toEqual([
+    "save-tweet-via-interaction: no connection",
+  ]);
   expect(page.savedUrls).toEqual([]);
-  expect(page.getShownErrors()).toBe(0);
 }, 30_000);
+
+it.each([
+  { when: "while the page UI is open", closes: false },
+  { when: "after the page UI closed", closes: true },
+])(
+  "does not save a liked post for an account that signs in $when",
+  async ({ closes }) => {
+    const page = await openXPage();
+    page.like();
+    if (closes) await page.close();
+    await page.signInSecondAccount();
+
+    page.answerSyncStatus({ connected: false, enabled: false });
+
+    await vi.waitFor(() =>
+      expect(page.getReports()).toEqual([
+        "save-tweet-via-interaction: Your account changed.",
+      ]),
+    );
+    expect(page.savedUrls).toEqual([]);
+    expect(page.getShownErrors()).toBe(0);
+  },
+  30_000,
+);

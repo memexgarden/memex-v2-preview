@@ -1,9 +1,11 @@
 import { Effect } from "effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { MobilePageHelperContentScriptInterface } from "@/features/in-page-ui/ui/page-helper/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import { buildSaveErrorEvent } from "../utils/sidebar-command-events";
 import { buildSavePageEntity } from "./page-entity-helpers";
 import type { ResolvedMobileSidebarPageScope } from "../types";
 
@@ -50,4 +52,29 @@ export function savePageWithHelper(deps: {
       );
     });
   });
+}
+
+/**
+ * Saves the page and shows a failure, also after the view closed: the person
+ * asked for this save. The next account does not see it.
+ */
+export function savePageAndReport({
+  globalLogic,
+  events,
+  reportError,
+}: Pick<OptionsContextType, "events"> & {
+  globalLogic: Pick<OptionsContextType["globalLogic"], "state" | "savePage">;
+  reportError(error: unknown, context: string): void;
+}): Effect.Effect<void> {
+  const isSameAccount = trackAccount(() => globalLogic.state);
+  return cacheRead(() => globalLogic.savePage()).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        if (error instanceof SaveInsufficientCreditsError) return;
+        reportError(error, "mobile-sidebar:save-page");
+        if (isSameAccount()) events.emitDetached(buildSaveErrorEvent(error));
+      }),
+    ),
+    Effect.asVoid,
+  );
 }

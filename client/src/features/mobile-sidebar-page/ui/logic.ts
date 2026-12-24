@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
-import { trackAccount } from "@/features/core/utils/track-account";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ExternalCurrentPage } from "@/features/global-ui-state/types";
 import {
@@ -10,7 +9,6 @@ import {
 import type { PageContent } from "@/features/page-interactions/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { MobileSidebarPageBridge } from "../utils/page-bridge/mobile-sidebar-page-bridge";
 import {
@@ -34,13 +32,12 @@ import {
 } from "../utils/page-intents";
 import {
   buildAskAiEvent,
-  buildSaveErrorEvent,
   buildSelectorNotesEvent,
   buildSidebarCommandEvent,
 } from "../utils/sidebar-command-events";
 import { isLibraryPageUrl } from "./page-entity-helpers";
 import { MobileSidebarPanelPlugin } from "./mobile-sidebar-panel-plugin";
-import { savePageWithHelper } from "./page-save";
+import { savePageAndReport, savePageWithHelper } from "./page-save";
 import { PageWork } from "./page-work";
 import {
   findSavedPage,
@@ -599,18 +596,8 @@ export class MobileSidebarPageLogic extends Logic<
    */
   private savePageFromCommand(): void {
     const { globalLogic, events } = this.deps.context;
-    const isSameAccount = trackAccount(() => globalLogic.state);
-    const save = globalLogic.savePage();
+    const { reportError } = this;
+    void runCacheRead(savePageAndReport({ globalLogic, events, reportError }));
     this.plugins.panel.sync({ force: true });
-    void save.catch((error: unknown) => {
-      if (error instanceof SaveInsufficientCreditsError) {
-        return;
-      }
-      this.reportError(error, "mobile-sidebar:save-page");
-      // The next account does not see a failure of the previous one.
-      if (!isSameAccount()) return;
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person asked for this save, so its failure shows also after the view closed.
-      events.emitDetached(buildSaveErrorEvent(error));
-    });
   }
 }

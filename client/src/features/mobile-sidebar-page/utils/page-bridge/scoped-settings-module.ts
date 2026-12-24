@@ -94,17 +94,18 @@ export function createScopedSettingsModule(deps: {
       finish: (scope) => answer(scope, undefined),
     }),
     getSettingsForSettingsRoute: pageCall({
-      check: (scope) => {
+      check: (scope) =>
+        getSaveButtonSetting(scope.pageUrl)
+          ? () => bgModules.settings.getSettingsForSettingsRoute()
+          : () => Promise.resolve(null),
+      finish: (scope, settings) => {
+        // Only the save button settings of the site the page is on.
         const setting = getSaveButtonSetting(scope.pageUrl);
-        return async () => {
-          if (!setting) return null;
-          const settings =
-            await bgModules.settings.getSettingsForSettingsRoute();
-          // Only the save button settings of the site the page is on.
-          return settings ? { [setting]: settings[setting] } : null;
-        };
+        return answer(
+          scope,
+          settings && setting ? { [setting]: settings[setting] } : null,
+        );
       },
-      finish: (scope, sent) => answer(scope, sent),
     }),
   });
 }
