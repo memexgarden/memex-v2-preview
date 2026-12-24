@@ -88,11 +88,19 @@ export class UserProfileBackgroundLogic extends LogicWithRPC<
         const account = yield* this.readAccount();
         const result = yield* cacheRead(() => change(account ?? undefined));
         const user = account
-          ? yield* this.afterWrite({
-              context: "user-profile:read-saved-profile",
-              step: () =>
-                this.deps.storage.user.getUserWithPublicProfile(account.uid),
-            })
+          ? yield* cacheRead(() =>
+              this.deps.storage.user.getUserWithPublicProfile(account.uid),
+            ).pipe(
+              Effect.catch((error) =>
+                Effect.sync(() => {
+                  this.deps.services.errorHandling.captureError(error, {
+                    context: "user-profile:read-saved-profile",
+                    errorClass: "yellow",
+                  });
+                  return null;
+                }),
+              ),
+            )
           : null;
         return { ...result, user };
       }),
@@ -103,27 +111,6 @@ export class UserProfileBackgroundLogic extends LogicWithRPC<
   private readAccount() {
     return cacheRead(() =>
       this.deps.services.auth.getCurrentUserWithAccessToken(),
-    );
-  }
-
-  /** A step after a saved change. Its failure is reported and gives null. */
-  private afterWrite<A>({
-    context,
-    step,
-  }: {
-    context: string;
-    step: () => Promise<A>;
-  }): Effect.Effect<A | null> {
-    return cacheRead(step).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          this.deps.services.errorHandling.captureError(error, {
-            context,
-            errorClass: "yellow",
-          });
-          return null;
-        }),
-      ),
     );
   }
 
@@ -204,17 +191,15 @@ export class UserProfileBackgroundLogic extends LogicWithRPC<
         }
 
         const result = yield* cacheRead(() => upload(user));
-        yield* this.afterWrite({
-          context: "user-profile:cache-uploaded-image",
-          step: () =>
-            this.deps.storage.imageSupport.cacheImage({
-              url: getUrl(user.uid, this.deps.services.runtimeConfig),
-              bytesBase64,
-              mimeType: result.mimeType,
-              fetchedAt: Date.now(),
-              lastAccessed: Date.now(),
-            }),
-        });
+        yield* cacheRead(() =>
+          this.deps.storage.imageSupport.cacheImage({
+            url: getUrl(user.uid, this.deps.services.runtimeConfig),
+            bytesBase64,
+            mimeType: result.mimeType,
+            fetchedAt: Date.now(),
+            lastAccessed: Date.now(),
+          }),
+        );
         return result;
       }),
     );

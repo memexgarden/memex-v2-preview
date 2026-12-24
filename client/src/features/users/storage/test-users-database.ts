@@ -16,15 +16,13 @@ export interface DatabaseAnswer {
  * query runs once, when the code awaits it. `answer` gets the finished call.
  */
 export function createUsersDatabase(
-  answer: (
-    call: DatabaseCall,
-  ) => DatabaseAnswer | undefined | Promise<DatabaseAnswer>,
+  answer: (call: DatabaseCall) => DatabaseAnswer | undefined,
   { hasRpc = true } = {},
 ) {
   const calls: DatabaseCall[] = [];
   const run = async (call: DatabaseCall) => {
     calls.push(call);
-    return { data: null, error: null, ...(await answer(call)) };
+    return { data: null, error: null, ...answer(call) };
   };
   const query = (call: DatabaseCall): unknown =>
     new Proxy(

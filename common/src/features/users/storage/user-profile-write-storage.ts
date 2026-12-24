@@ -65,7 +65,6 @@ export interface NewUser {
 const PROVISIONING_MAX_ATTEMPTS = 50;
 const PROVISIONING_RETRY_DELAY_MS = 200;
 
-/** Runs one database write. */
 const write = (
   query: () => PromiseLike<{ error: unknown }>,
 ): Effect.Effect<void, unknown> =>

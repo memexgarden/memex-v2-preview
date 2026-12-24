@@ -11,7 +11,6 @@ import {
 import {
   createSharingCaller,
   meetAfter,
-  statementTimeout,
   type QueryStep,
 } from "./test-sharing-caller";
 
@@ -97,13 +96,24 @@ it("creates no link for an account that does not have the page", async () => {
   expect(await readLinks()).toEqual([]);
 });
 
-it("reports a failed write, and a second try creates the link", async () => {
+it("stores no link when its token is taken, and a second try creates one", async () => {
   const { owner, share, readLinks } = await createSavedPage();
-  const refuseLink: QueryStep = async (query, send) =>
-    query === "POST shared_resources" ? statementTimeout() : send();
+  const takeToken: QueryStep = async (query, send, request) => {
+    if (query === "POST shared_resources") {
+      const { public_token, public_token_hash } = await request.json();
+      await backend.db.query(
+        `insert into public.shared_resources
+           (owner_user_id, resource_type, access_mode, public_token,
+            public_token_hash, metadata)
+         values ($1, 'search_scope', 'public_link', $2, $3, '{}')`,
+        [owner.id, public_token, public_token_hash],
+      );
+    }
+    return send();
+  };
 
-  await expect(share(owner.id, { step: refuseLink })).rejects.toMatchObject({
-    code: "57014",
+  await expect(share(owner.id, { step: takeToken })).rejects.toMatchObject({
+    code: "23505",
   });
   expect(await readLinks()).toEqual([]);
 

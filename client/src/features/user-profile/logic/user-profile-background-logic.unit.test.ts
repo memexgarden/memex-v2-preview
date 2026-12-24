@@ -120,28 +120,21 @@ it.each([...profileChanges, ...uploads])(
 );
 
 it.each(uploads)(
-  "keeps an uploaded picture when this device cannot store it (%s)",
+  "uploads a picture for the account that chose it (%s)",
   async (name, upload) => {
     const app = await openApp();
-    const answer = { mimeType: "image/webp" };
-    app.cloud.setMockResponse(name, answer);
-    const full = new Error("Storage is full");
-    const store = vi
-      .spyOn(app.storage.imageSupport, "cacheImage")
-      .mockRejectedValueOnce(full);
+    const requests = holdCloudCalls(app.cloud, name);
+    const uploaded = upload(app.module);
+    const { input, reply } = await requests.next();
 
-    expect(await upload(app.module)).toEqual(answer);
+    await app.switchTo(app.second);
+    const answer = { mimeType: image.mimeType };
+    reply.resolve(answer);
+
+    expect(await uploaded).toEqual(answer);
+    expect(input).toEqual(image);
     expect(app.sentTokens).toEqual([app.first.access_token]);
-    expect(store).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        url: expect.stringContaining(app.firstUser.id),
-        ...image,
-      }),
-    );
-    expect(app.report).toHaveBeenCalledExactlyOnceWith(full, {
-      context: "user-profile:cache-uploaded-image",
-      errorClass: "yellow",
-    });
+    expect(app.report).not.toHaveBeenCalled();
   },
   30000,
 );

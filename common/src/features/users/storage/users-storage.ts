@@ -565,7 +565,6 @@ export class UsersStorage {
     );
   }
 
-  /** Builds the next settings from the stored ones, then saves them. */
   private writeSettings(
     userId: string,
     getNextSettings: (
