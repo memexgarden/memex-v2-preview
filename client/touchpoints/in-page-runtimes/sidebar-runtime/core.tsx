@@ -262,14 +262,17 @@ async function mountSidebarRuntimeCore(params: {
     });
     window.setTimeout(() => {
       if (global.__memexSidebarRuntimeStage1 === handoff) {
-        loadPageTools(handoff);
+        loadPageTools(global, handoff);
       }
     }, 0);
   });
   cleanups.push(() => window.cancelAnimationFrame(readyFrame));
 }
 
-function loadPageTools(handoff: SidebarRuntimeStage1Handoff): void {
+function loadPageTools(
+  global: MobileRuntimeGlobal,
+  handoff: SidebarRuntimeStage1Handoff,
+): void {
   if (handoff.pageToolsStatus !== "idle") {
     return;
   }
@@ -279,6 +282,10 @@ function loadPageTools(handoff: SidebarRuntimeStage1Handoff): void {
     .then((pageTools) => pageTools.bootPageHelperTools())
     .catch((error: unknown) => {
       handoff.pageToolsStatus = "idle";
+      // The cleanup ends this load too, when the user leaves the page.
+      if (global.__memexSidebarRuntimeStage1 !== handoff) {
+        return;
+      }
       handoff.errorHandling.captureError(error, {
         context: "mobile-page-helper:page-tools-load",
         errorClass: "red",
