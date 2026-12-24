@@ -349,64 +349,73 @@ export class SharingLogic extends Logic<
     }
   }
 
-  async executeSharedSearch(
+  executeSharedSearch(
     input: ExecuteSharedSearchInput,
-  ): Promise<ExecuteSharedSearchOutput> {
-    if (input.token) {
-      const rawResult = await this.deps.searchWorkflow.searchContentApi(
-        {
-          publicToken: input.token,
-          raw: true,
-          tag_ids: input.refinement?.tag_ids,
-          contentTypes: input.refinement?.contentTypes,
-          timeRange: input.refinement?.timeRange,
-          sortBy: input.refinement?.sortBy,
-          offset: input.refinement?.offset,
-          limit: input.refinement?.limit,
-          includeNotes: input.refinement?.includeNotes,
-          includeChunkContext: input.refinement?.includeChunkContext,
-        },
-        this.deps,
-      );
-
-      if (!isSearchContentOutput(rawResult)) {
-        throw new Error("Shared search returned an unexpected response");
+  ): Effect.Effect<ExecuteSharedSearchOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (input.token) {
+        return yield* this.searchSharedContent(
+          {
+            publicToken: input.token,
+            raw: true,
+            tag_ids: input.refinement?.tag_ids,
+            contentTypes: input.refinement?.contentTypes,
+            timeRange: input.refinement?.timeRange,
+            sortBy: input.refinement?.sortBy,
+            offset: input.refinement?.offset,
+            limit: input.refinement?.limit,
+            includeNotes: input.refinement?.includeNotes,
+            includeChunkContext: input.refinement?.includeChunkContext,
+          },
+          this.deps,
+        );
       }
 
-      return rawResult;
-    }
+      const { ownerUserId, searchInput } = yield* resolveSharedSearchAccess({
+        input,
+        deps: this.deps,
+      });
 
-    const { ownerUserId, searchInput } = await resolveSharedSearchAccess({
-      input,
-      deps: this.deps,
+      return yield* this.searchSharedContent(
+        {
+          ...searchInput,
+          includeChunkContext: input.refinement?.includeChunkContext,
+          raw: true,
+        },
+        { ...this.deps, userId: ownerUserId },
+      );
     });
+  }
 
-    const rawResult = await this.deps.searchWorkflow.searchContentApi(
-      {
-        ...searchInput,
-        includeChunkContext: input.refinement?.includeChunkContext,
-        raw: true,
-      },
-      {
-        ...this.deps,
-        userId: ownerUserId,
-      },
+  private searchSharedContent(
+    ...[input, deps]: Parameters<
+      FunctionHandlerDeps["searchWorkflow"]["searchContentApi"]
+    >
+  ): Effect.Effect<ExecuteSharedSearchOutput, unknown> {
+    // The search reads the request signal itself. A public link can first store
+    // a grant, so wait for the search to stop and pass on a failed grant.
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => this.deps.searchWorkflow.searchContentApi(input, deps),
+        catch: (error) => error,
+      }),
+    ).pipe(
+      Effect.flatMap((output) =>
+        isSearchContentOutput(output)
+          ? Effect.succeed(output)
+          : Effect.fail(
+              new Error("Shared search returned an unexpected response"),
+            ),
+      ),
     );
-
-    if (!isSearchContentOutput(rawResult)) {
-      throw new Error("Shared search returned an unexpected response");
-    }
-
-    return rawResult;
   }
 
   async getSharedSearchScope(
     input: GetSharedSearchScopeInput,
   ): Promise<GetSharedSearchScopeOutput> {
-    const { sharedResource } = await resolveSharedSearchAccess({
-      input,
-      deps: this.deps,
-    });
+    const { sharedResource } = await runBoundaryEffect(
+      resolveSharedSearchAccess({ input, deps: this.deps }),
+    );
 
     if (this.deps.userId) {
       await this.deps.storage.sharing.recordSharedResourceVisit({

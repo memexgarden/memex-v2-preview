@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { runSharing, sharedResource } from "./test-sharing-logic";
 
@@ -87,6 +88,28 @@ describe("search a shared scope", () => {
         "Error: Shared search access not granted",
       ]
     `);
+  });
+
+  test("keeps a refused refinement and an unexpected answer as typed failures", async () => {
+    const sharing = { getSharedResourceById: searchResource };
+    const failureOf = async (input: object) =>
+      (
+        await runSharing({ sharing, search: null }, (logic) =>
+          // A defect does not flip, so its error would not be the result.
+          Effect.flip(
+            logic.executeSharedSearch({
+              sharedResourceId: "resource-1",
+              ...input,
+            } as never),
+          ),
+        )
+      ).result;
+    expect(await failureOf({ refinement: { tag_ids: ["x"] } })).toEqual(
+      new Error("Refinement tags cannot remove shared required tags"),
+    );
+    expect(await failureOf({})).toEqual(
+      new Error("Shared search returned an unexpected response"),
+    );
   });
 });
 
