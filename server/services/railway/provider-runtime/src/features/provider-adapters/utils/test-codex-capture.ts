@@ -11,7 +11,6 @@ const capture = JSON.parse(
   ),
 ) as { frames: Record<string, unknown>[] };
 
-/** The recorded answer to one of the requests that open a Codex turn. */
 export function recordedCodexAnswer(
   requestId: "initialize" | "thread" | "turn",
 ): Record<string, unknown> {
