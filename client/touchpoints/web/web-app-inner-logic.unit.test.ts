@@ -72,29 +72,33 @@ async function openPage(
         errorHandling: { events: new EventEmitter(), remoteInterface: {} },
       } as unknown as CoreBackgroundModules,
     });
+  const initialInputs: WebAppInnerLogicInputs = {
+    auth: bgModules.auth,
+    bgModules,
+    globalLogic,
+    hasAuthSession: true,
+    loadState: "success",
+    user: globalLogic.state.user,
+    pathname: "/dashboard",
+    search: "",
+    twitterBotDashboardTid: null,
+    twitterBotDashboardViewer: globalLogic.state.twitterBotDashboardViewer,
+    navigate: () => {},
+    renderBeforeLoad: false,
+    ...inputs,
+  };
   const { logic } = await setupLogicTest(
     { skipInitialization: true },
-    () =>
-      new WebAppInnerLogic({
-        initialInputs: {
-          auth: bgModules.auth,
-          bgModules,
-          globalLogic,
-          hasAuthSession: true,
-          loadState: "success",
-          user: globalLogic.state.user,
-          pathname: "/dashboard",
-          search: "",
-          twitterBotDashboardTid: null,
-          twitterBotDashboardViewer:
-            globalLogic.state.twitterBotDashboardViewer,
-          navigate: () => {},
-          renderBeforeLoad: false,
-          ...inputs,
-        },
-      }),
+    () => new WebAppInnerLogic({ initialInputs }),
   );
-  return { logic, background, globalLogic, services, capturedErrors };
+  return {
+    logic,
+    initialInputs,
+    background,
+    globalLogic,
+    services,
+    capturedErrors,
+  };
 }
 
 const waitForCall = (trace: string[], name: string) =>
@@ -229,6 +233,35 @@ it.each([
     await settle();
     expect(reportsOf(page)).toHaveLength(1);
     expect(page.logic.state.twitterClaimNoticeError).toBe(!closes);
+  },
+);
+
+it.each([
+  { change: "the same account loads again", isSameAccount: true },
+  { change: "another account signs in", isSameAccount: false },
+])(
+  "keeps a claim notice for its account when $change during the read",
+  async ({ isSameAccount }) => {
+    const page = await openPage();
+    const { initialInputs, logic } = page;
+    const user = isSameAccount
+      ? { ...initialInputs.user! }
+      : buildTestUser({ id: crypto.randomUUID() });
+    let reads = 0;
+    setSessionStorage(page.background, () => {
+      reads += 1;
+      if (reads > 1) return;
+      queueMicrotask(() => logic.receiveInputs({ ...initialInputs, user }));
+    });
+    await page.background.logic.storeTwitterClaimDashboardNotice(NOTICE);
+    await logic.initialize();
+    await vi.waitFor(() => expect(reads).toBe(2));
+    await settle();
+
+    expect(page.globalLogic.state.twitterClaimDashboardNotice ?? null).toEqual(
+      isSameAccount ? NOTICE : null,
+    );
+    expect(page.capturedErrors).toEqual([]);
   },
 );
 

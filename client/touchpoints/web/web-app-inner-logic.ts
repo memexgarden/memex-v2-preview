@@ -6,7 +6,7 @@ import {
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { runTask } from "@app/common/features/core/logic/logic-task";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
@@ -77,7 +77,9 @@ export class WebAppInnerLogic extends Logic<
     openPricingState: TaskState;
     openPricingError: string | null;
     twitterClaimNoticeError: boolean;
-  }
+  },
+  never,
+  { claimNotices: KeyedSavesPlugin }
 > {
   private hasOpenedPricing = false;
   private hasStartedXLink = false;
@@ -91,7 +93,6 @@ export class WebAppInnerLogic extends Logic<
         signal: AbortSignal;
       })
     | null = null;
-  private twitterClaimNoticeRunId = 0;
   private shouldClearPendingDashboardAuthRedirect = false;
 
   constructor(deps: { initialInputs: WebAppInnerLogicInputs }) {
@@ -103,6 +104,7 @@ export class WebAppInnerLogic extends Logic<
         openPricingError: null,
         twitterClaimNoticeError: false,
       },
+      plugins: { claimNotices: () => new KeyedSavesPlugin() },
     });
   }
 
@@ -518,8 +520,6 @@ export class WebAppInnerLogic extends Logic<
   }
 
   private loadTwitterClaimDashboardNotice(): void {
-    this.twitterClaimNoticeRunId += 1;
-    const runId = this.twitterClaimNoticeRunId;
     const { auth, bgModules, globalLogic, hasAuthSession, pathname, user } =
       this.currentInputs;
     this.setState({ twitterClaimNoticeError: false });
@@ -533,15 +533,11 @@ export class WebAppInnerLogic extends Logic<
       return;
     }
     const { signal } = this;
+    // The read deletes the stored notice, so only another account drops it.
     const isCurrent = () =>
-      runId === this.twitterClaimNoticeRunId && !signal.aborted;
-    // The next account or page starts its own read during this one, which
-    // executeTask refuses.
-    void runTask({
-      name: "takeTwitterClaimNotice",
-      signal,
-      deps: this.deps,
-      task: () =>
+      !signal.aborted && this.currentInputs.user?.id === user.id;
+    void this.plugins.claimNotices
+      .save(user.id, () =>
         takeTwitterClaimNoticeEffect({
           auth,
           errorHandling: bgModules.errorHandling,
@@ -550,11 +546,12 @@ export class WebAppInnerLogic extends Logic<
             globalLogic.setTwitterClaimDashboardNotice(notice);
           },
         }),
-    }).then((outcome) => {
-      if (!isCurrent()) return;
-      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
-      this.setState({ twitterClaimNoticeError: true });
-    });
+      )
+      .then((didTake) => {
+        if (didTake || !isCurrent()) return;
+        if (!isDashboardRootTarget(this.currentInputs.pathname)) return;
+        this.setState({ twitterClaimNoticeError: true });
+      });
   }
 
   /** Clears the stored redirect when the boot state starts asking for it. */
