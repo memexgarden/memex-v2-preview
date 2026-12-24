@@ -49,6 +49,18 @@ it("reports a failed check one time", async () => {
   });
 });
 
+it("reports a check that it could not schedule", async () => {
+  const failure = new Error("Alarms are not available");
+  browser.extensionUpdate.createAlarm = () => Promise.reject(failure);
+  await start();
+  await vi.waitFor(() =>
+    expect(captureError).toHaveBeenCalledWith(failure, {
+      context: "self-hosting:compatibility-check",
+      errorClass: "yellow",
+    }),
+  );
+});
+
 it("leaves an update that no server waits for to the browser", async () => {
   const install = await start();
   install();

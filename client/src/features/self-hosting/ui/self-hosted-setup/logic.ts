@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import { Logic } from "@app/common/features/core/logic/logic";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
@@ -50,6 +50,8 @@ type State = {
   verifiedCredentials: boolean;
   isMobile: boolean;
   submitting: boolean;
+  saveFeaturesState: TaskState;
+  saveFeaturesError: string | null;
   error: string | null;
 };
 
@@ -109,6 +111,8 @@ export class InstanceSetupLogic extends Logic<
         verifiedCredentials: false,
         isMobile: window.matchMedia("(width < 768px)").matches,
         submitting: false,
+        saveFeaturesState: "pristine",
+        saveFeaturesError: null,
         error: null,
       },
     });
@@ -437,11 +441,9 @@ export class InstanceSetupLogic extends Logic<
     const features = this.featureValues();
     this.isSaving = true;
     this.setState({ submitting: true, error: null });
-    return runTask({
-      task: () => this.saveFeaturesEffect(service, features),
-      deps: this.deps,
-      name: "saveFeatures",
-    }).then(() => undefined);
+    return this.executeTask("saveFeatures", () =>
+      this.saveFeaturesEffect(service, features),
+    );
   }
 
   /** Rule W: the admin submitted the setup, so the save finishes and reports a failure after the page closes. */

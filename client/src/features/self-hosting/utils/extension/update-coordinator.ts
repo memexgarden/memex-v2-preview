@@ -92,13 +92,15 @@ export function setupExtensionUpdateCoordinator({
         chrome.storage.local.remove(MEMEX_BLOCKED_UPDATE_STORAGE_KEY),
       ).pipe(Effect.ensuring(Effect.sync(() => extensionUpdate.reload())));
     });
-  void extensionUpdate
-    .createAlarm({
-      name: COMPATIBILITY_ALARM,
-      delayInMinutes: 1,
-      periodInMinutes: 60,
-    })
-    .catch(captureError);
+  run(
+    attempt(() =>
+      extensionUpdate.createAlarm({
+        name: COMPATIBILITY_ALARM,
+        delayInMinutes: 1,
+        periodInMinutes: 60,
+      }),
+    ),
+  );
   extensionUpdate.onAlarm((name) => {
     if (name === COMPATIBILITY_ALARM) run(checkAndSignalCompatibility());
   });
