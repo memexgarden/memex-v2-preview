@@ -9,6 +9,7 @@ type Answers = Record<string, unknown>;
 
 const EFFECT_METHODS = new Set<string>([
   "createSharedResourceInvite",
+  "recordSharedResourceVisit",
   "getActiveSharedResourceInviteById",
   "getPublicSharedLibraryEntryResourceByLibraryEntryId",
   "revokeOwnedSharedResourceGrant",

@@ -51,8 +51,8 @@ describe("visits", () => {
           [{ id: "visit-1" }],
         ],
         async (storage) => {
-          await storage.recordSharedResourceVisit(visit);
-          await storage.recordSharedResourceVisit(visit);
+          await runBoundaryEffect(storage.recordSharedResourceVisit(visit));
+          await runBoundaryEffect(storage.recordSharedResourceVisit(visit));
         },
       ),
     ).toMatchInlineSnapshot(`

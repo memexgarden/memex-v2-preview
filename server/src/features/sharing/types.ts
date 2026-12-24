@@ -112,7 +112,7 @@ export interface SharingLogicInterface {
   ): Effect.Effect<ResolveSharedInviteOutput, unknown>;
   getSharedResource(
     input: GetSharedResourceInput,
-  ): Promise<GetSharedResourceOutput>;
+  ): Effect.Effect<GetSharedResourceOutput, unknown>;
 }
 
 export interface ClaimSharedResourceInviteLogicInterface {

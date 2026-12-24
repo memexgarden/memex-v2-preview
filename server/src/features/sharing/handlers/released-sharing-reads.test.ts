@@ -5,7 +5,10 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createTestBackend } from "../../core/tests/api";
 import { createCaller } from "../../core/tests/leaving-caller";
 import { createTestBackendServices } from "../../core/tests/test-services";
-import { RequestCancelledError } from "../../core/utils/boundary-effect";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 import { SharingLogic } from "../logic/sharing-logic";
 import { SharingStorage } from "../storage/sharing-storage";
 import {
@@ -172,12 +175,13 @@ async function openLinkAsGuest(share: Share) {
       role: "viewer",
     });
   if (grant.error) throw grant.error;
-  await new SharingStorage({
-    db: share.backend.serviceClient,
-  }).recordSharedResourceVisit({
-    userId: share.guest.id,
-    sharedResourceId: share.sharedResourceId,
-  });
+  const sharing = new SharingStorage({ db: share.backend.serviceClient });
+  await runBoundaryEffect(
+    sharing.recordSharedResourceVisit({
+      userId: share.guest.id,
+      sharedResourceId: share.sharedResourceId,
+    }),
+  );
 }
 
 it.each(reads)(

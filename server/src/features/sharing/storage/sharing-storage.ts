@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import type {
   TablesInsert,
@@ -564,10 +563,8 @@ export class SharingStorage {
   recordSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<void> {
-    return runBoundaryEffect(
-      visits.recordSharedResourceVisit(this.deps.db, params),
-    );
+  }): Effect.Effect<void, unknown> {
+    return visits.recordSharedResourceVisit(this.deps.db, params);
   }
 
   listSharedResourceVisitsForUser(

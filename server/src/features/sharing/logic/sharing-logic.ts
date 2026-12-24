@@ -394,12 +394,10 @@ export class SharingLogic extends Logic<
       });
 
       if (userId) {
-        yield* this.write(() =>
-          sharing.recordSharedResourceVisit({
-            userId,
-            sharedResourceId: sharedResource.id,
-          }),
-        );
+        yield* sharing.recordSharedResourceVisit({
+          userId,
+          sharedResourceId: sharedResource.id,
+        });
       }
 
       const tagEntities = yield* readEffect(() =>
@@ -600,9 +598,9 @@ export class SharingLogic extends Logic<
     });
   }
 
-  async getSharedResource(
+  getSharedResource(
     input: GetSharedResourceInput,
-  ): Promise<GetSharedResourceOutput> {
+  ): Effect.Effect<GetSharedResourceOutput, unknown> {
     return openSharedResource({
       input,
       deps: this.deps,

@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readEffect } from "~/features/core/utils/read-effect";
 import type { SearchContentInput } from "@app/common/features/cloud-functions/services/types";
 import type {
@@ -223,7 +222,7 @@ type SharedLibraryEntryAccess = {
   contentType: SharedLibraryEntryContentType;
 };
 
-function readSharedLibraryEntryAccess({
+export function resolveSharedLibraryEntryAccess({
   input,
   deps,
 }: {
@@ -272,12 +271,4 @@ function readSharedLibraryEntryAccess({
       contentType,
     };
   });
-}
-
-/** The Promise contract of `openSharedResource`. */
-export function resolveSharedLibraryEntryAccess(params: {
-  input: GetSharedResourceInput;
-  deps: SharedAccessDeps;
-}): Promise<SharedLibraryEntryAccess> {
-  return runBoundaryEffect(readSharedLibraryEntryAccess(params));
 }
