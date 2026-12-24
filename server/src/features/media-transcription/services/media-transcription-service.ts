@@ -83,13 +83,7 @@ function extractErrorDetails(responseText: string): {
   };
 }
 
-/** An answer that says to ask again later. */
-class BusyResponse {
-  constructor(
-    readonly error: Error,
-    readonly status: number,
-  ) {}
-}
+type FailedRequest = { error: unknown; isRetryable: boolean; status?: number };
 
 function isRetryableFetchFailure(error: unknown): boolean {
   if (
@@ -102,6 +96,10 @@ function isRetryableFetchFailure(error: unknown): boolean {
   }
 
   return error instanceof TypeError;
+}
+
+function toFailedRequest(error: unknown): FailedRequest {
+  return { error, isRetryable: isRetryableFetchFailure(error) };
 }
 
 function encodeBytesBase64(bytes: Uint8Array): string {
@@ -217,28 +215,39 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
     const { url, options, attemptNumber } = params;
     const maxAttempts =
       this.deps.maxAttempts ?? MEDIA_TRANSCRIPTION_REQUEST_MAX_ATTEMPTS;
-    const retryAfter = (
-      error: unknown,
-      details: Record<string, unknown>,
-    ): Effect.Effect<MediaTranscriptionResponse, unknown> => {
-      if (attemptNumber >= maxAttempts) return Effect.fail(error);
-      this.deps.logger.warn(
-        "[media-transcription] retrying upstream transcription request",
-        { attempt: attemptNumber, maxAttempts, error, url, ...details },
-      );
-      return this.request({ ...params, attemptNumber: attemptNumber + 1 }).pipe(
-        Effect.delay(300 * attemptNumber),
-      );
-    };
+    return this.post(url, options).pipe(
+      Effect.catch(({ error, isRetryable, status }) => {
+        if (!isRetryable || attemptNumber >= maxAttempts) {
+          return Effect.fail(error);
+        }
+        this.deps.logger.warn(
+          "[media-transcription] retrying upstream transcription request",
+          { attempt: attemptNumber, maxAttempts, error, status, url },
+        );
+        return this.request({
+          ...params,
+          attemptNumber: attemptNumber + 1,
+        }).pipe(Effect.delay(300 * attemptNumber));
+      }),
+    );
+  }
 
+  private post(
+    url: string,
+    options: MediaTranscriptionOptions | undefined,
+  ): Effect.Effect<MediaTranscriptionResponse, FailedRequest> {
     return Effect.gen({ self: this }, function* () {
-      const { response, responseText } = yield* this.post(url, options);
+      const { response, responseText } = yield* this.fetchText(
+        url,
+        options,
+      ).pipe(Effect.mapError(toFailedRequest));
       if (response.ok) {
         return yield* attemptSync(
           () => JSON.parse(responseText) as MediaTranscriptionResponse,
-        );
+        ).pipe(Effect.mapError(toFailedRequest));
       }
 
+      const { status } = response;
       const { message, code } = extractErrorDetails(responseText);
       if (
         code === "MISSING_AUDIO_STREAM" ||
@@ -248,30 +257,28 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
           provider_error: {
             message,
             code: code ?? "MISSING_AUDIO_STREAM",
-            status: response.status,
+            status,
           },
         };
       }
-      const error = createResponseError(response, responseText);
-      return yield* Effect.fail(
-        MEDIA_TRANSCRIPTION_RETRYABLE_STATUSES.has(response.status)
-          ? new BusyResponse(error, response.status)
-          : error,
+      const failed = toFailedRequest(
+        createResponseError(response, responseText),
       );
-    }).pipe(
-      Effect.catch((error) => {
-        if (error instanceof BusyResponse) {
-          return retryAfter(error.error, { status: error.status });
-        }
-        return isRetryableFetchFailure(error)
-          ? retryAfter(error, {})
-          : Effect.fail(error);
-      }),
-    );
+      return yield* Effect.fail({
+        ...failed,
+        isRetryable:
+          failed.isRetryable ||
+          MEDIA_TRANSCRIPTION_RETRYABLE_STATUSES.has(status),
+        status,
+      });
+    });
   }
 
   /** The time limit covers the body too, because the headers arrive first. */
-  private post(url: string, options: MediaTranscriptionOptions | undefined) {
+  private fetchText(
+    url: string,
+    options: MediaTranscriptionOptions | undefined,
+  ) {
     const requestTimeoutMs =
       options?.requestTimeoutMs ??
       this.deps.requestTimeoutMs ??
