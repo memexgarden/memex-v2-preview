@@ -145,7 +145,8 @@ Keep these directories under `client/src/features/core/ui/`.
 
 - Keep generated `coss/` and MIT license intact. List exact template-generated
   paths under `templateOwned` in `scripts/template-paths.json`. Keep project
-  lists project-owned. Never claim base files through `ownPaths`.
+  lists project-owned. Never claim base files through `ownPaths`, except the
+  deleted files of a [coss item that a project leaves out](#add-a-part).
 - Leave `core/` empty. Sync preserves project `components/`.
 - List shared composites, styled shadcn parts and approved forks in root
   `registry.json` for template `registry/` or `registry.project.json` for
