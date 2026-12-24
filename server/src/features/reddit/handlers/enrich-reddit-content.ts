@@ -33,7 +33,6 @@ type EnrichRedditContentInput = {
   processingRequestId?: string;
 };
 
-/** Gives true when the subreddit is new. */
 function ensureSubredditSaved(
   deps: FunctionHandlerDeps,
   metadata: Partial<RedditContentEntity>,

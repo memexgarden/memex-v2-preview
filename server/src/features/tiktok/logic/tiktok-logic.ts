@@ -175,7 +175,6 @@ function persistTiktokImages(params: {
   ).pipe(Effect.map((errors) => errors.flat()));
 }
 
-/** Gives whether it uploaded the avatar. */
 function persistTiktokAvatar(params: {
   deps: TiktokEnrichmentDeps;
   handle: string;

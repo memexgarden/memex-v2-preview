@@ -24,7 +24,6 @@ function pickLargestYoutubeChannelImage(
   })[0];
 }
 
-/** Gives whether it saved a new channel. */
 export function ensureYoutubeChannelSaved(params: {
   deps: FunctionHandlerDeps;
   metadata: Partial<YoutubeContentEntity>;

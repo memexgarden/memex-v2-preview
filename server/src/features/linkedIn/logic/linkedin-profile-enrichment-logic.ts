@@ -95,7 +95,6 @@ export class LinkedInProfileEnrichmentLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  /** Gives whether it uploaded an image. */
   private storeProfileImage(params: {
     userId: string | null;
     contentType: LinkedInProfileLikeType;

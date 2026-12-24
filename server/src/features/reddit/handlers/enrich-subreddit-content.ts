@@ -304,7 +304,6 @@ function analyzeSubredditMedia(params: {
   });
 }
 
-/** Gives true when it stored a new image. */
 function persistSubredditMedia(params: {
   deps: FunctionHandlerDeps;
   media: SubredditProfileMediaEntry[];

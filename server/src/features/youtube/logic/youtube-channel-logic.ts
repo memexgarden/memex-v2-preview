@@ -166,7 +166,6 @@ function buildYoutubeChannelOutput(params: {
   };
 }
 
-/** Gives whether it uploaded an image. */
 function persistYoutubeChannelMedia(params: {
   deps: YoutubeChannelLogicDeps;
   contentEntityId: string;
