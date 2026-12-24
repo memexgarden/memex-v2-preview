@@ -228,7 +228,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
   }
   /** Reads for the signed-in user. The caller or a cleanup can stop it. */
   private readForCurrentUser<A>(
-    read: (userId: string, signal: AbortSignal) => Promise<A>,
+    read: (userId: string) => Effect.Effect<A, unknown>,
   ): Promise<A> {
     return this.withRpcReadSignal((signal) =>
       runCacheRead(
@@ -237,7 +237,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
             this.deps.services.auth.getCurrentUser(),
           );
           if (!user) return yield* Effect.fail(new Error("No current user"));
-          return yield* cacheRead((readSignal) => read(user.uid, readSignal));
+          return yield* read(user.uid);
         }),
         signal,
       ),
@@ -245,35 +245,36 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
   }
 
   getSettingsForSettingsRoute(): Promise<UserSettings | null> {
-    return this.readForCurrentUser((userId, signal) =>
-      this.readRouteSettings(userId, signal),
-    );
+    return this.readForCurrentUser((userId) => this.readRouteSettings(userId));
   }
-  private async readRouteSettings(
+  private readRouteSettings(
     userId: string,
-    signal?: AbortSignal,
-  ): Promise<UserSettings | null> {
-    const settings = await this.deps.storage.user.getCurrentUserSettings(
-      userId,
-      { signal },
+  ): Effect.Effect<UserSettings | null, unknown> {
+    return cacheRead((signal) =>
+      this.deps.storage.user.getCurrentUserSettings(userId, { signal }),
+    ).pipe(
+      Effect.map((settings) =>
+        settings ? sanitizeOpenRouterApiKeyForClientSettings(settings) : null,
+      ),
     );
-    return settings
-      ? sanitizeOpenRouterApiKeyForClientSettings(settings)
-      : null;
   }
-  async getMcpApiKey(): Promise<{ apiKey: string | null }> {
-    const settings = await this.readForCurrentUser((userId, signal) =>
+  /** With the secrets, for this module only. */
+  private readStoredSettings(userId: string) {
+    return cacheRead((signal) =>
       this.deps.storage.user.getUserSettingsForSettingsRoute(userId, {
         signal,
       }),
+    );
+  }
+  async getMcpApiKey(): Promise<{ apiKey: string | null }> {
+    const settings = await this.readForCurrentUser((userId) =>
+      this.readStoredSettings(userId),
     );
     return { apiKey: settings?.mcpServer.config.apiKey || null };
   }
   async getSensitiveSettingHints(): Promise<SensitiveSettingHints> {
-    const settings = await this.readForCurrentUser((userId, signal) =>
-      this.deps.storage.user.getUserSettingsForSettingsRoute(userId, {
-        signal,
-      }),
+    const settings = await this.readForCurrentUser((userId) =>
+      this.readStoredSettings(userId),
     );
     return {
       mcpApiKey: maskOpenRouterApiKey(settings?.mcpServer.config.apiKey ?? ""),
@@ -301,9 +302,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
           preserveSensitiveSettings: true,
         }),
       );
-      const stored = yield* cacheRead(() =>
-        user.getUserSettingsForSettingsRoute(userId),
-      );
+      const stored = yield* this.readStoredSettings(userId);
       const cachedUser = yield* this.cachedUser();
       const saved = yield* Effect.try({
         try: () =>
@@ -510,8 +509,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
         );
         const apiKey = generateUUID();
         const settings =
-          (yield* cacheRead(() => this.readRouteSettings(userId))) ??
-          SETTINGS_CONFIG;
+          (yield* this.readRouteSettings(userId)) ?? SETTINGS_CONFIG;
         yield* this.persistSettings({
           settings: {
             ...settings,
@@ -534,9 +532,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
           this.deps.services.auth.getCurrentUser(),
         );
         if (!user) return;
-        const settings = yield* cacheRead(() =>
-          this.readRouteSettings(user.uid),
-        );
+        const settings = yield* this.readRouteSettings(user.uid);
         if (!settings || settings.mobileApp.config.lastSeenAt != null) return;
         yield* this.persistSettings({
           settings: {

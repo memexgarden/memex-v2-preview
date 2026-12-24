@@ -15,7 +15,6 @@ function arePersistedSettingsEqual(
   );
 }
 
-/** The settings that a save stored. Throws when the store did not take them. */
 export function readBackSettings({
   stored,
   requestedSettings,
