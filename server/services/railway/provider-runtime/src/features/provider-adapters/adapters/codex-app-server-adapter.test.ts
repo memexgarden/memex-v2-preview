@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiExecution } from "../../core/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
@@ -11,6 +12,7 @@ import {
 } from "./codex-app-server-adapter";
 import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
 import type { ProviderLaunchContext } from "../types";
+import { recordedCodexAnswer } from "../utils/test-codex-capture";
 
 const MEMEX_SERVER = {
   id: "memex",
@@ -271,11 +273,23 @@ describe("Codex running turn", () => {
   });
 
   it("steers the next turn as soon as Codex starts it", async () => {
-    const session = startedSession();
+    const session = new CodexProtocolSession(createContext());
+    for (const id of ["initialize", "thread", "turn"] as const) {
+      session.handleFrame(recordedCodexAnswer(id));
+    }
     session.prepareFollowUpTurn("repair");
+    const prepared = vi.fn();
     const steer = session.prepareSteer("more");
-    session.handleFrame({ id: "turn", result: { turn: { id: "turn-2" } } });
-    expect((await steer).command.params.expectedTurnId).toBe("turn-2");
+    void steer.then(prepared);
+    await setImmediate();
+    expect(prepared).not.toHaveBeenCalled();
+
+    session.handleFrame(recordedCodexAnswer("turn"));
+
+    expect((await steer).command.params).toMatchObject({
+      threadId: "01a257e6-7237-7640-bd9f-752a1238ae79",
+      expectedTurnId: "01a257e6-740d-7ef3-8e6e-7551897a053a",
+    });
   });
 
   it("starts a follow-up turn in the same thread", () => {

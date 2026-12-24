@@ -3,6 +3,7 @@ import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { AiExecution } from "../../core/types";
 import { CodexProtocolSession } from "../../provider-adapters/adapters/codex-app-server-adapter";
 import type { ProviderLaunchContext } from "../../provider-adapters/types";
+import { recordedCodexAnswer } from "../../provider-adapters/utils/test-codex-capture";
 import { ExecutionCapacity } from "./execution-capacity";
 import {
   chatCapture,
@@ -364,8 +365,8 @@ describe("ExecutionCoordinator controls", () => {
       session: {},
       connection: {},
     } as ProviderLaunchContext);
-    session.handleFrame({ id: "thread", result: { thread: { id: "t-1" } } });
-    session.handleFrame({ id: "turn", result: { turn: { id: "turn-1" } } });
+    session.handleFrame(recordedCodexAnswer("thread"));
+    session.handleFrame(recordedCodexAnswer("turn"));
     const scenario = setupCoordinator({
       turns: [undefined!],
       protocol: {

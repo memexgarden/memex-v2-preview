@@ -40,7 +40,6 @@ export class CodexSteering {
     );
   }
 
-  /** Whether the response belongs to a steering message. */
   settleResponse(requestId: string, error?: Error): boolean {
     const response = this.responses.get(requestId);
     if (!response) return false;
