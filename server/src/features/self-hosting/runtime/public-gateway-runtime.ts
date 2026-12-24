@@ -20,6 +20,7 @@ import {
   resolvePublicGatewayOAuthWellKnownRoute,
   resolvePublicGatewayRoute,
 } from "@app/common/features/core/utils/instance/public-gateway-routes";
+import { isFunctionRead } from "~/features/core/live/internal-invoke";
 import type { SelfHostedServerConfig } from "./config";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { writeJson } from "./http";
@@ -34,6 +35,11 @@ type ProxyTarget = {
   storageGatewaySecret?: string;
   responseHeaders?: Record<string, string>;
   storedAsset?: boolean;
+  /**
+   * What a client that leaves stops at the upstream: a whole read, or only the
+   * answer, so that a write without an answer yet still finishes.
+   */
+  disconnectStops?: "read" | "answer";
 };
 
 const LOCAL_API_PREFIXES = [
@@ -195,7 +201,13 @@ function proxyHttpRequest(params: {
           },
         ),
       });
+      let answered = false;
       upstreamRequest.once("response", (upstreamResponse) => {
+        answered = true;
+        if (params.target.disconnectStops && params.response.destroyed) {
+          upstreamRequest.destroy();
+          return;
+        }
         const location = upstreamResponse.headers.location;
         if (
           params.target.followRedirects &&
@@ -233,6 +245,16 @@ function proxyHttpRequest(params: {
       });
       upstreamRequest.once("error", reject);
       params.request.once("aborted", () => upstreamRequest.destroy());
+      if (params.target.disconnectStops) {
+        // A request with a complete body emits no "aborted" event.
+        params.response.once("close", () => {
+          if (params.response.writableFinished) return;
+          resolve();
+          if (answered || params.target.disconnectStops === "read") {
+            upstreamRequest.destroy();
+          }
+        });
+      }
       if (params.request.method === "GET" || params.request.method === "HEAD") {
         upstreamRequest.end();
       } else {
@@ -561,6 +583,11 @@ export function createPublicGatewayRuntime(config: SelfHostedServerConfig) {
         target: {
           origin,
           pathname: params.url.pathname,
+          disconnectStops: isFunctionRead(
+            extractPublicGatewayFunctionSlug(params.url.pathname),
+          )
+            ? "read"
+            : "answer",
         },
       });
       return true;
