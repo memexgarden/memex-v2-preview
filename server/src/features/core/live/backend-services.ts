@@ -32,7 +32,7 @@ import {
   createRedditService,
   createTiktokService,
   createTwitterService,
-  createXOwnKeysService,
+  createXOwnKeysRequests,
   createYoutubeChannelService,
   createYoutubeTranscriptService,
 } from "./create-social-services";
@@ -407,7 +407,7 @@ export function createBackendServices(options?: {
     youtubeTranscripts: createYoutubeTranscriptService(socialContentProvider),
     youtubeChannels: createYoutubeChannelService(socialContentProvider),
     youtube: new YoutubeService({ fetch: globalThis.fetch.bind(globalThis) }),
-    xOwnKeys: createXOwnKeysService(),
+    xOwnKeys: createXOwnKeysRequests(),
     twitter: createTwitterService(socialContentProvider),
     facebook: createFacebookService(acquireSocialContent),
     instagram: createInstagramService(acquireSocialContent),

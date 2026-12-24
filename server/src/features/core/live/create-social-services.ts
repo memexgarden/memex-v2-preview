@@ -15,7 +15,7 @@ import type { TiktokServiceInterface } from "../../tiktok/types";
 import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
 import type {
   TwitterServiceInterface,
-  XOwnKeysServiceInterface,
+  XOwnKeysRequests,
 } from "../../twitter/types";
 import type {
   YoutubeChannelServiceInterface,
@@ -84,7 +84,7 @@ export function createYoutubeChannelService(
   };
 }
 
-export function createXOwnKeysService(): XOwnKeysServiceInterface {
+export function createXOwnKeysRequests(): XOwnKeysRequests {
   const xOwnKeys = new XOwnKeysService();
   return {
     requestAppBearerToken: (params) =>

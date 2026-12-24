@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
 import { Effect } from "effect";
 import { buildOAuth1AuthorizationHeader } from "../../core/utils/oauth1-authorization-header";
-import { XOwnKeysUnavailableError, type XOwnKeys } from "../types";
+import {
+  XOwnKeysUnavailableError,
+  type XOwnKeys,
+  type XOwnKeysServiceInterface,
+} from "../types";
 
 const X_API_BASE_URL = "https://api.x.com";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -28,7 +32,7 @@ function requestX<Payload>(send: (signal: AbortSignal) => Promise<Response>) {
   );
 }
 
-export class XOwnKeysService {
+export class XOwnKeysService implements XOwnKeysServiceInterface {
   requestAppBearerTokenEffect(params: {
     apiKey: string;
     apiKeySecret: string;

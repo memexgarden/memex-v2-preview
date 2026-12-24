@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
-import { createXOwnKeysService } from "../../core/live/create-social-services";
+import { createXOwnKeysRequests } from "../../core/live/create-social-services";
 import { isCredentialsFailure } from "../../x-sync/utils/x-sync-credentials-error";
 import { verifyXOwnKeys } from "./user-x-api-access";
 
@@ -45,7 +45,7 @@ function verify(x: ReturnType<typeof openX>, apiKey: string) {
     accessToken: "token",
     accessTokenSecret: "token-secret",
   };
-  return verifyXOwnKeys(credentials, createXOwnKeysService(), x.answer);
+  return verifyXOwnKeys(credentials, createXOwnKeysRequests(), x.answer);
 }
 
 async function outcomeAfterOneMinute(work: Promise<unknown>) {
