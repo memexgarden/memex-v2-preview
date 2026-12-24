@@ -1,3 +1,4 @@
+import { trackAccount } from "@/features/core/utils/track-account";
 import { Cause, Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
@@ -43,7 +44,6 @@ import {
 } from "./pdf-viewer-error-report";
 
 /** Saves the selector of an annotation that was created or changed in EmbedPDF. */
-import { trackViewerAccount } from "./track-viewer-account";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -147,7 +147,7 @@ export function saveSelectorOfEmbedPdfAnnotationEvent(params: {
       ? currentAction
       : null;
   const cachedSelection = latestPdfTextSelectionRef.current;
-  const isSameAccount = trackViewerAccount(context.globalLogic);
+  const isSameAccount = trackAccount(() => context.globalLogic.state);
   const save = Effect.gen(function* () {
     const shouldCreateOptimisticReferenceAnnotation =
       event.type === "create" &&

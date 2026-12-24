@@ -1,3 +1,4 @@
+import { trackAccount } from "@/features/core/utils/track-account";
 import { MatchFlag, type PdfEngineError } from "@embedpdf/models";
 import {
   type AnnotationCapability,
@@ -39,7 +40,6 @@ import {
   isLoggedDefect,
   reportPdfViewerError,
 } from "./pdf-viewer-error-report";
-import { trackViewerAccount } from "./track-viewer-account";
 import {
   getPdfTextMarkupType,
   isTextMarkupAnnotation,
@@ -232,7 +232,9 @@ function createPdfToolbarControls(params: {
         style,
       });
       if (didUpdate) {
-        const isSameAccount = trackViewerAccount(params.context.globalLogic);
+        const isSameAccount = trackAccount(
+          () => params.context.globalLogic.state,
+        );
         void persistSelectedEmbedPdfAnnotationAppearance({
           annotations: selectedAnnotations,
           annotationScope: scope,
@@ -334,7 +336,9 @@ function createPdfToolbarControls(params: {
           patch: buildEmbedPdfAnnotationColorPatch(annotation, color),
         })),
       );
-      const isSameAccount = trackViewerAccount(params.context.globalLogic);
+      const isSameAccount = trackAccount(
+        () => params.context.globalLogic.state,
+      );
       void persistSelectedEmbedPdfAnnotationAppearance({
         annotations: selectedAnnotationObjects,
         annotationScope: scope,

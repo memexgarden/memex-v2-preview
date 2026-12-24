@@ -1,3 +1,4 @@
+import { trackAccount } from "@/features/core/utils/track-account";
 import { Cause, Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
@@ -25,7 +26,6 @@ import {
   isCurrentUserNote,
   removeEmbedPdfSelectorReferencesFromNote,
 } from "./embedpdf-selector-notes";
-import { trackViewerAccount } from "./track-viewer-account";
 import {
   getSelectedPendingEmbedPdfAnnotation,
   getSelectedPendingEmbedPdfImageAnnotation,
@@ -97,7 +97,9 @@ export function createEmbedPdfDeleteSelectionCommand(params: {
             }),
         ),
       );
-      const isSameAccount = trackViewerAccount(params.context.globalLogic);
+      const isSameAccount = trackAccount(
+        () => params.context.globalLogic.state,
+      );
       void runBoundaryEffect(
         Effect.gen(function* () {
           if (

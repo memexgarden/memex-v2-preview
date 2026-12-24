@@ -1,3 +1,4 @@
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import { Cause, Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
@@ -35,7 +36,6 @@ import {
 import { syncEmbedPdfAnnotationMemexSelectorIds } from "./embedpdf-annotation-updates";
 import { openPdfImageSelectorReference } from "./embedpdf-selector-reference";
 import { isLoggedDefect } from "./pdf-viewer-error-report";
-import { trackViewerAccount } from "./track-viewer-account";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -63,7 +63,7 @@ export function fetchSavedEmbedPdfSelectorById(params: {
 }): Effect.Effect<PersistedEmbedPdfSelector | null, unknown> {
   const { bgModules, globalLogic } = params.context;
   return Effect.gen(function* () {
-    const isSameAccount = trackViewerAccount(globalLogic);
+    const isSameAccount = trackAccount(() => globalLogic.state);
     const fetchedEntities = yield* attempt(() =>
       bgModules.pageInteractions.getContentEntities({
         contentIds: [params.selectorId],
@@ -231,7 +231,7 @@ export function saveSelectedEmbedPdfAnnotationAndOpenReference(params: {
   event: Parameters<typeof openPdfImageSelectorReference>[0]["event"];
 }): Promise<void> {
   const { context } = params;
-  const isSameAccount = trackViewerAccount(context.globalLogic);
+  const isSameAccount = trackAccount(() => context.globalLogic.state);
   const showFailure = () =>
     context.events.emitDetached({
       type: "showError",

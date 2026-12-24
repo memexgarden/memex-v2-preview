@@ -1,3 +1,4 @@
+import { trackAccount } from "@/features/core/utils/track-account";
 import { Cause, Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
@@ -34,7 +35,6 @@ import {
   isLoggedDefect,
   reportPdfViewerError,
 } from "./pdf-viewer-error-report";
-import { trackViewerAccount } from "./track-viewer-account";
 import { getPdfAnnotationSelectorId } from "./embedpdf-selector-ids";
 
 export function handlePdfViewerEvent(params: {
@@ -98,7 +98,7 @@ export function handlePdfViewerEvent(params: {
     }
 
     pendingPdfImageSelectionsRef.current.delete(event.selectionId);
-    const isSameAccount = trackViewerAccount(context.globalLogic);
+    const isSameAccount = trackAccount(() => context.globalLogic.state);
     void runBoundaryEffect(
       Effect.gen(function* () {
         const render = getEmbedPdfCapability<RenderCapability>(

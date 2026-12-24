@@ -72,7 +72,8 @@ it("does not save a dropped PDF for the account that signs in during the upload"
   const drop = await dropPdf();
   await drop.signInOtherAccount();
   drop.allowUpload();
-  await drop.done;
+  // A wrong save would wait for its reply.
+  await Promise.race([drop.done, drop.saves.next()]);
 
   expect(drop.saves.calls).toEqual([]);
   expect(drop.results()).toEqual([CLOSED_CARD]);

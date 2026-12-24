@@ -3,6 +3,7 @@ import {
   AccountChangedError,
   isAccountChangedError,
 } from "@/features/core/utils/require-current-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { ImportAccount } from "@/features/core/utils/import-pdf-to-library";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { bytesToDataUrl } from "@app/common/features/core/utils/blob-utils";
@@ -213,9 +214,7 @@ export function uploadDashboardDroppedFiles(
   const pdfs =
     expectedUserId === undefined ? dropFiles.filter(isSupportedPdfFile) : [];
   const userId = deps.globalLogic.state.user?.id;
-  // The user can still load when the drop starts.
-  const isSameAccount = () =>
-    userId === undefined || deps.globalLogic.state.user?.id === userId;
+  const isSameAccount = trackAccount(() => deps.globalLogic.state);
   const showResult = (errorCategory: "red" | "green", message: string) =>
     deps
       .getEvents()

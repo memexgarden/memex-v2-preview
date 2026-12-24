@@ -1,3 +1,4 @@
+import { trackAccount } from "@/features/core/utils/track-account";
 import {
   type ContentEntity,
   type ContentEntityReference,
@@ -18,7 +19,6 @@ import {
   isLoggedDefect,
   reportPdfViewerError,
 } from "./pdf-viewer-error-report";
-import { trackViewerAccount } from "./track-viewer-account";
 
 type PdfSelectorDeletionContext = {
   globalState: {
@@ -140,7 +140,7 @@ export function deleteSelectorOfDeletedEmbedPdfAnnotation(params: {
     type: "rerenderHighlights",
   });
   const userId = context.globalLogic.state.user?.id;
-  const isSameAccount = trackViewerAccount(context.globalLogic);
+  const isSameAccount = trackAccount(() => context.globalLogic.state);
   void runBoundaryEffect(
     submitSelectorWrite({
       globalLogic: context.globalLogic,
