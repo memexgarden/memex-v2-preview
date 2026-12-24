@@ -157,6 +157,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
   const importSharedItems = (
     items: MobileSharedPayloadItem[],
     recipientBeforeProfileLoad: string | undefined,
+    signal: AbortSignal,
   ): Effect.Effect<void> =>
     Effect.suspend(() => {
       const { events, onImportSharedImages } = ctx.getInputs();
@@ -191,6 +192,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
             },
             getCurrentUserId,
             onSharedImageCancelled: () => {
+              if (signal.aborted) return;
               events.emitDetached({
                 type: "showError",
                 errorCategory: "yellow",
@@ -324,7 +326,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
       window.history.replaceState(window.history.state, "", nextUrl);
       yield* Effect.all(
         [
-          importSharedItems(sharedItems, recipientBeforeProfileLoad),
+          importSharedItems(sharedItems, recipientBeforeProfileLoad, signal),
           rawPayload === undefined
             ? Effect.void
             : Effect.tryPromise({
