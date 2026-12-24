@@ -488,6 +488,12 @@
             "testing/e2e/scenarios/content-viewer/read-saved-web-page.e2e.ts"
           ]
         },
+        "save-opened-link-for-its-account": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/auth/switch-account-during-reader-save.e2e.ts"
+          ]
+        },
         "read-pdf": {
           "status": "covered",
           "scenarios": [
@@ -802,6 +808,24 @@
             "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
           ]
         },
+        "reorder-ribbon-actions": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/reorder-ribbon-actions.e2e.ts"
+          ]
+        },
+        "auto-update-permission-and-auto-mode": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/auto-update.e2e.ts"
+          ]
+        },
+        "open-highlight-of-another-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/open-highlight-from-library.e2e.ts"
+          ]
+        },
         "save-page-from-ribbon": {
           "status": "covered",
           "scenarios": [
@@ -905,7 +929,8 @@
         "auto-highlighter": {
           "status": "covered",
           "scenarios": [
-            "testing/e2e/scenarios/extension/signed-in/auto-highlighter.e2e.ts"
+            "testing/e2e/scenarios/extension/signed-in/auto-highlighter.e2e.ts",
+            "testing/e2e/scenarios/extension/signed-in/auto-highlighter-color.e2e.ts"
           ]
         },
         "ask-ai-page-summary": {
@@ -1529,10 +1554,14 @@
           "issue": "testing/e2e/coverage-plan/",
           "note": "Needs a connected AI provider; agent-chat area. The no-connection gate is in dashboard/route-switching.e2e.ts."
         },
-        "filter-by-domain-and-entities": {
+        "filter-by-domain": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/search/filter-by-domain.e2e.ts"]
+        },
+        "filter-by-entities": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written (P2)."
+          "note": "search/filter-by-entities.e2e.ts covers a replaced and a failed search. Choosing an entity needs an AI extraction."
         },
         "drop-content-on-folder-or-tag": {
           "status": "unstable",

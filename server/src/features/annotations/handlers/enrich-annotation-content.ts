@@ -1,4 +1,5 @@
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
 type EnrichAnnotationContentInput = {
@@ -23,9 +24,11 @@ export async function enrichAnnotationContent(
     throw new Error("Authentication required");
   }
 
-  return deps.annotationEnrichmentWorkflow.enrich({
-    entityId,
-    userId: deps.userId,
-    waitForEnrichment: payload.waitForEnrichment,
-  });
+  return runHandlerEffect(
+    deps.annotationEnrichmentWorkflow.enrich({
+      entityId,
+      userId: deps.userId,
+      waitForEnrichment: payload.waitForEnrichment,
+    }),
+  );
 }

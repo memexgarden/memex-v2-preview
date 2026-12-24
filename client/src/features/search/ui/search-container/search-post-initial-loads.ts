@@ -62,7 +62,7 @@ export function createSearchPostInitialLoads(
     }
     ctx.filterOptions().requestNamedEntityFilterOptions();
     if (options.forceDomainsReload || !ctx.runtime.hasStartedDomainFilterLoad) {
-      void ctx.filterOptions().loadWebDomainFilterOptions("");
+      void ctx.filterOptions().loadWebDomainFilterOptions();
     }
     if (ctx.inbox().shouldLoadFailedUrlInboxEntries()) {
       void ctx.inbox().loadFailedUrlInboxEntries();
@@ -102,7 +102,7 @@ export function createSearchPostInitialLoads(
       !ctx.runtime.hasStartedDomainFilterLoad &&
       !ctx.getInputs().sharedSearchScope
     ) {
-      void ctx.filterOptions().loadWebDomainFilterOptions("");
+      void ctx.filterOptions().loadWebDomainFilterOptions();
     }
     if (!ctx.runtime.hasLoadedNamedEntityFilterOptions) {
       ctx.filterOptions().requestNamedEntityFilterOptions();

@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {
   buildViewerSaveData,
@@ -40,7 +41,9 @@ type ViewerAutoSaveDeps = {
       | "addContentEntitiesToCache"
       | "loadNotesForContentId"
       | "saveCurrentPage"
-    >;
+    > & {
+      state: Pick<OptionsContextType["globalLogic"]["state"], "user">;
+    };
     services: Pick<OptionsContextType["services"], "logger">;
   };
   /** Aborts when the page closes. */
@@ -58,12 +61,15 @@ type ViewerAutoSaveDeps = {
  */
 export function autoSaveViewerDocument({
   deps,
+  documentUserId,
   inputs,
   requestKeys,
   resolution,
   startRequest,
 }: {
   deps: ViewerAutoSaveDeps;
+  /** The account that opened the document. */
+  documentUserId: string | undefined;
   inputs: ViewerAutoSaveInputs;
   requestKeys: Set<string>;
   resolution: ViewerResolution | null;
@@ -93,25 +99,63 @@ export function autoSaveViewerDocument({
   if (requestKeys.has(requestKey)) {
     return;
   }
+
+  const userId = documentUserId ?? deps.getContext().globalLogic.state.user?.id;
+  // The user can still load when the save starts.
+  const isSameAccount = () =>
+    userId === undefined ||
+    deps.getContext().globalLogic.state.user?.id === userId;
+  if (!isSameAccount()) {
+    return;
+  }
   requestKeys.add(requestKey);
 
   const signal = startRequest();
-  const saving =
+  const save =
     entity.type === "pdf"
       ? saveCurrentPdf(deps)
-      : saveViewerEntity({ deps, entity, inputs, signal, sourceUrl });
-  void saving.catch((error) => {
-    // The save is a write of the user, so its failure is logged also after the
-    // page closes, and the document can be saved again.
-    deps
-      .getContext()
-      .services.logger.error("Error auto-saving viewer entity", { error });
-    requestKeys.delete(requestKey);
+      : saveViewerEntity({
+          deps,
+          entity,
+          inputs,
+          isSameAccount,
+          signal,
+          sourceUrl,
+          userId,
+        });
+  // The save is a write of the user, so the task gets no signal.
+  void runTask({
+    name: "autoSaveViewerDocument",
+    deps: { services: deps.getContext().services },
+    task: () =>
+      save.pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            deps
+              .getContext()
+              .services.logger.error("Error auto-saving viewer entity", {
+                error,
+              });
+            requestKeys.delete(requestKey);
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            // The next account can save the same document.
+            if (!isSameAccount()) requestKeys.delete(requestKey);
+          }),
+        ),
+      ),
   });
 }
 
-async function saveCurrentPdf(deps: ViewerAutoSaveDeps): Promise<void> {
-  await deps.getContext().globalLogic.saveCurrentPage?.();
+function saveCurrentPdf(
+  deps: ViewerAutoSaveDeps,
+): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: async () => deps.getContext().globalLogic.saveCurrentPage?.(),
+    catch: (error) => error,
+  });
 }
 
 /** Loads the notes of a saved document. `signal` aborts when the page closes. */
@@ -152,28 +196,66 @@ function loadSavedEntityNotes({
   );
 }
 
-async function saveViewerEntity({
+function saveViewerEntity({
   deps,
   entity,
   inputs,
+  isSameAccount,
   signal,
   sourceUrl,
+  userId,
 }: {
   deps: ViewerAutoSaveDeps;
   entity: Parameters<typeof buildViewerSaveData>[0]["entity"];
   inputs: ViewerAutoSaveInputs;
+  isSameAccount: () => boolean;
   signal: AbortSignal;
   sourceUrl: string;
-}): Promise<void> {
-  const savedEntity = await deps
-    .getContext()
-    .bgModules.pageInteractions.saveContentEntity({
-      data: buildViewerSaveData({ entity, sourceUrl }),
-    });
-  if (signal.aborted) {
-    return;
-  }
+  /** The account that opened the document. */
+  userId: string | undefined;
+}): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: () =>
+      deps.getContext().bgModules.pageInteractions.saveContentEntity({
+        data: buildViewerSaveData({ entity, sourceUrl }),
+        ...(userId !== undefined && { expectedUserId: userId }),
+      }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.flatMap((savedEntity) =>
+      Effect.try({
+        try: () => {
+          if (signal.aborted || !isSameAccount()) return;
+          showSavedEntity({
+            deps,
+            inputs,
+            savedEntity,
+            signal,
+            sourceUrl,
+            unsavedEntityId: entity.id,
+          });
+        },
+        catch: (error) => error,
+      }),
+    ),
+  );
+}
 
+function showSavedEntity({
+  deps,
+  inputs,
+  savedEntity,
+  signal,
+  sourceUrl,
+  unsavedEntityId,
+}: {
+  deps: ViewerAutoSaveDeps;
+  inputs: ViewerAutoSaveInputs;
+  savedEntity: ContentEntity;
+  signal: AbortSignal;
+  sourceUrl: string;
+  unsavedEntityId: string;
+}): void {
   const { globalLogic } = deps.getContext();
   globalLogic.addContentEntitiesToCache([savedEntity]);
   const currentContentEntityId = getCanonicalViewerContentEntityId(savedEntity);
@@ -199,7 +281,7 @@ async function saveViewerEntity({
       resolution: currentResolution,
       savedEntity,
       sourceUrl,
-      unsavedEntityId: entity.id,
+      unsavedEntityId,
     }),
   );
 

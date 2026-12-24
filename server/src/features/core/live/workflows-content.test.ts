@@ -199,7 +199,6 @@ describe("workflows that save through the request", () => {
       },
       createSignedImageUploadUrl: async () => ({ signedUrl: "", token: "" }),
       getTransformedImageUrl: () => "http://storage.test/image",
-      downloadImageAsset: async () => null,
       downloadImageAssetEffect: () => Effect.succeed(null),
       getContentEntity: async () => null,
       upsertContentEntity: async ({ id, userId }) => {

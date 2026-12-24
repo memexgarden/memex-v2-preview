@@ -1,5 +1,4 @@
 import { Effect, Semaphore } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { WebFetchFailedError, type FetchedPublicUrlContent } from "../types";
 import { parseFirecrawlResponse } from "../utils/firecrawl-response";
 import {
@@ -99,47 +98,42 @@ export class FetchPageInteractionsService implements FetchPageInteractionsServic
     rangeHeader: string | null;
     timeoutMs: number;
     maxResponseBytes: number;
-  }): Promise<Response> {
-    return runBoundaryEffect(
-      Effect.tryPromise({
-        try: (signal) => {
-          const headers = new Headers({
-            Accept: "application/pdf,application/octet-stream;q=0.9,*/*;q=0.8",
-          });
-          if (params.rangeHeader) headers.set("Range", params.rangeHeader);
+  }): Effect.Effect<Response, PdfSourceFetchError> {
+    return Effect.tryPromise({
+      try: (signal) => {
+        const headers = new Headers({
+          Accept: "application/pdf,application/octet-stream;q=0.9,*/*;q=0.8",
+        });
+        if (params.rangeHeader) headers.set("Range", params.rangeHeader);
 
-          return this.deps.fetchOutboundResponse(params.url, {
-            allowedProtocols: ["http:", "https:"],
-            headers,
-            signal,
-            headersTimeoutMs: params.timeoutMs,
-            maxResponseBytes: params.maxResponseBytes,
-            timeoutMs: PDF_SOURCE_BODY_TIMEOUT_MS,
-          });
-        },
-        catch: (error) => {
-          if (error instanceof OutboundRequestBlockedError) {
-            return new PdfSourceFetchError(400, "Blocked PDF source URL");
-          }
-          if (error instanceof OutboundResponseTooLargeError) {
-            return new PdfSourceFetchError(
-              413,
-              "PDF source is too large to proxy",
-            );
-          }
-          if (
-            error instanceof Error &&
-            (error.name === "AbortError" || error.name === "TimeoutError")
-          ) {
-            return new PdfSourceFetchError(
-              504,
-              "Timed out fetching PDF source",
-            );
-          }
-          return new PdfSourceFetchError(502, "Failed to fetch PDF source");
-        },
-      }),
-    );
+        return this.deps.fetchOutboundResponse(params.url, {
+          allowedProtocols: ["http:", "https:"],
+          headers,
+          signal,
+          headersTimeoutMs: params.timeoutMs,
+          maxResponseBytes: params.maxResponseBytes,
+          timeoutMs: PDF_SOURCE_BODY_TIMEOUT_MS,
+        });
+      },
+      catch: (error) => {
+        if (error instanceof OutboundRequestBlockedError) {
+          return new PdfSourceFetchError(400, "Blocked PDF source URL");
+        }
+        if (error instanceof OutboundResponseTooLargeError) {
+          return new PdfSourceFetchError(
+            413,
+            "PDF source is too large to proxy",
+          );
+        }
+        if (
+          error instanceof Error &&
+          (error.name === "AbortError" || error.name === "TimeoutError")
+        ) {
+          return new PdfSourceFetchError(504, "Timed out fetching PDF source");
+        }
+        return new PdfSourceFetchError(502, "Failed to fetch PDF source");
+      },
+    });
   }
 
   async fetchPublicUrlResponse(params: {

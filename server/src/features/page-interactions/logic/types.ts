@@ -219,7 +219,7 @@ export interface FetchPdfProxyLogicInterface {
   execute(input: {
     sourceUrl: URL;
     rangeHeader: string | null;
-  }): Promise<{ response: Response; sourceUrl: URL }>;
+  }): Effect.Effect<{ response: Response; sourceUrl: URL }, unknown>;
 }
 
 export interface GetContentEntitiesLogicInterface {
@@ -244,7 +244,7 @@ export interface GetPdfSearchSnippetsLogicInterface {
   execute(params: {
     input: GetPdfSearchSnippetsInput;
     userId: string | null;
-  }): Promise<GetPdfSearchSnippetsOutput>;
+  }): Effect.Effect<GetPdfSearchSnippetsOutput, unknown>;
 }
 
 export interface GetPdfViewerSourceLogicInterface {

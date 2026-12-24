@@ -70,5 +70,5 @@ export type AgentTagOperations = {
   listAvailableTags: (
     input: Record<string, unknown>,
     deps: FunctionHandlerDeps,
-  ) => Promise<{ tags: TagEntity[]; tagNames: string[] }>;
+  ) => Effect.Effect<{ tags: TagEntity[]; tagNames: string[] }, unknown>;
 };

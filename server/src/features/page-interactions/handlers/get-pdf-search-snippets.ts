@@ -1,3 +1,5 @@
+import type { GetPdfSearchSnippetsOutput } from "@app/common/features/page-interactions/handlers/types";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -9,11 +11,14 @@ export { GetPdfSearchSnippetsLogic };
 export async function getPdfSearchSnippets(
   input: Parameters<GetPdfSearchSnippetsLogic["execute"]>[0]["input"],
   deps: FunctionHandlerDeps,
-): ReturnType<GetPdfSearchSnippetsLogic["execute"]> {
-  return deps.pageInteractionsRuntimeWorkflow.getPdfSearchSnippets({
-    input,
-    userId: deps.userId,
-  });
+): Promise<GetPdfSearchSnippetsOutput> {
+  return runHandlerEffect(
+    deps.pageInteractionsRuntimeWorkflow.getPdfSearchSnippets({
+      input,
+      userId: deps.userId,
+    }),
+    deps.request,
+  );
 }
 
 export const getPdfSearchSnippetsOptions: FunctionHandlerOptions = {
