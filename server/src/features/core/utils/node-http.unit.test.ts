@@ -1,7 +1,8 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, it } from "vitest";
-import { toWebRequest, writeWebResponse } from "./node-http";
+import { runBoundaryEffect } from "./boundary-effect";
+import { readRequestBody, toWebRequest, writeWebResponse } from "./node-http";
 
 const servers: http.Server[] = [];
 
@@ -168,4 +169,49 @@ it("keeps the method, repeated headers and bytes of a request", async () => {
   expect(result.url).toBe("http://core.test/path?q=1");
   expect(result.headers.get("x-part")).toBe("a, b");
   expect(await result.text()).toBe("12345678");
+});
+
+it("refuses a body without a stated length when it passes the limit", async () => {
+  const failure = Promise.withResolvers<unknown>();
+  const port = await serve((request) => {
+    toWebRequest({
+      request,
+      url: new URL("http://core.test/"),
+      maxBodyBytes: 4,
+    }).then(failure.resolve, failure.resolve);
+  });
+
+  const request = http.request({ port, host: "127.0.0.1", method: "POST" });
+  request.on("error", () => undefined);
+  request.write("1234");
+  request.write("5");
+
+  expect(await failure.promise).toMatchObject({
+    message: "Request body exceeds the 4-byte limit",
+  });
+});
+
+it("lets go of an upload when its reader stops", async () => {
+  const stopped = new AbortController();
+  const uploadClosed = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<unknown>();
+  const port = await serve((request) => {
+    request.once("close", uploadClosed.resolve);
+    runBoundaryEffect(
+      readRequestBody({
+        request,
+        maxBytes: 64,
+        tooLarge: () => new Error("too large"),
+      }),
+      { signal: stopped.signal },
+    ).then(result.resolve, result.resolve);
+    request.once("data", () => stopped.abort());
+  });
+
+  const request = http.request({ port, host: "127.0.0.1", method: "POST" });
+  request.on("error", () => undefined);
+  request.write("1234");
+
+  expect(await result.promise).toMatchObject({ name: "RequestCancelledError" });
+  await uploadClosed.promise;
 });

@@ -217,7 +217,6 @@ function failureResponse(error: unknown): Response {
   );
 }
 
-/** Whether the call failed only because its client left. */
 function isDisconnect(
   error: unknown,
   { request }: DispatchedCall,

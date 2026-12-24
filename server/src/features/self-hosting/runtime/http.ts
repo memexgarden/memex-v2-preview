@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Effect } from "effect";
-import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readRequestBody } from "../../core/utils/node-http";
 
 export class RequestBodyError extends Error {
   constructor(
@@ -66,18 +66,7 @@ export const readJsonBody = Effect.fnUntraced(function* (
     return yield* Effect.fail(tooLarge());
   }
 
-  const body = yield* attempt(async () => {
-    const chunks: Buffer[] = [];
-    let bytes = 0;
-    for await (const chunk of request) {
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      bytes += buffer.byteLength;
-      if (bytes > maxBytes) throw tooLarge();
-      chunks.push(buffer);
-    }
-    return Buffer.concat(chunks);
-  });
-
+  const body = yield* readRequestBody({ request, maxBytes, tooLarge });
   if (body.byteLength === 0) {
     return yield* Effect.fail(
       new RequestBodyError("A JSON request body is required", 400),

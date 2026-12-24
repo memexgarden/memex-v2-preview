@@ -1,36 +1,32 @@
 import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import { attempt, attemptSync } from "./attempt";
 import { runBoundaryEffect } from "./boundary-effect";
 
 export class RequestBodyTooLargeError extends Error {}
 
-function checkBodySize(size: number, maxBytes: number): void {
-  if (size > maxBytes) {
-    throw new RequestBodyTooLargeError(
-      `Request body exceeds the ${maxBytes}-byte limit`,
-    );
-  }
-}
-
-function readRequestBody(
-  request: IncomingMessage,
-  maxBytes: number,
-): Effect.Effect<BodyInit | undefined, unknown> {
-  return attempt(async () => {
-    const chunks: Buffer[] = [];
-    let totalBytes = 0;
-    for await (const chunk of request) {
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      totalBytes += buffer.byteLength;
-      checkBodySize(totalBytes, maxBytes);
-      chunks.push(buffer);
-    }
-    return chunks.length === 0 ? undefined : Buffer.concat(chunks);
-  });
-}
+export const readRequestBody = Effect.fnUntraced(function* (params: {
+  request: IncomingMessage;
+  maxBytes: number;
+  tooLarge: () => Error;
+}): Effect.fn.Return<Buffer<ArrayBuffer>, unknown> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  yield* Stream.fromAsyncIterable(
+    params.request as AsyncIterable<Buffer>,
+    (error) => error,
+  ).pipe(
+    Stream.runForEach((chunk) => {
+      totalBytes += chunk.byteLength;
+      if (totalBytes > params.maxBytes) return Effect.fail(params.tooLarge());
+      chunks.push(chunk);
+      return Effect.void;
+    }),
+  );
+  return Buffer.concat(chunks);
+});
 
 type WebRequestParams = {
   request: IncomingMessage;
@@ -60,12 +56,15 @@ export const readWebRequest = Effect.fnUntraced(function* (
     signal: params.signal,
   };
   if (method !== "GET" && method !== "HEAD") {
-    yield* attemptSync(() =>
-      checkBodySize(
-        Number(params.request.headers["content-length"]),
-        params.maxBodyBytes,
-      ),
-    );
+    const tooLarge = () =>
+      new RequestBodyTooLargeError(
+        `Request body exceeds the ${params.maxBodyBytes}-byte limit`,
+      );
+    if (
+      Number(params.request.headers["content-length"]) > params.maxBodyBytes
+    ) {
+      return yield* Effect.fail(tooLarge());
+    }
     if (params.onStreamBodyLimit) {
       let totalBytes = 0;
       const limit = new TransformStream<Uint8Array, Uint8Array>({
@@ -89,7 +88,12 @@ export const readWebRequest = Effect.fnUntraced(function* (
       init.body = input.pipeThrough(limit, { preventCancel: true });
       init.duplex = "half";
     } else {
-      init.body = yield* readRequestBody(params.request, params.maxBodyBytes);
+      const body = yield* readRequestBody({
+        request: params.request,
+        maxBytes: params.maxBodyBytes,
+        tooLarge,
+      });
+      if (body.byteLength > 0) init.body = body;
     }
   }
   return yield* attemptSync(() => new Request(params.url, init));
