@@ -43,6 +43,10 @@ it("deletes the thread when the caller leaves after the first delete", async () 
     .single();
   if (error) throw error;
   const threadId = thread.id;
+  const { error: libraryError } = await user.client
+    .from("user_content_entities")
+    .insert({ user_id: user.id, content_id: threadId });
+  if (libraryError) throw libraryError;
 
   await runAndLeaveDuring(
     { actionId: "agent.threads.delete", input: { threadId } },
