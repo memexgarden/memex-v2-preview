@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type {
   FunctionHandlerDeps,
@@ -16,18 +17,18 @@ export const createLandingDemoSessionOptions: FunctionHandlerOptions = {
   },
 };
 
-export async function createLandingDemoSession(
+export function createLandingDemoSession(
   input: { slug?: string | null },
   deps: FunctionHandlerDeps,
-): Promise<{ session: AuthSessionPayload }> {
+): Effect.Effect<{ session: AuthSessionPayload }, unknown> {
   const userId = resolveLandingDemoOwnerUserId(input.slug, {
     apiUrl: deps.getApiUrl(),
   });
   if (!userId) {
-    throw new Error("Unknown landing demo slug");
+    return Effect.fail(new Error("Unknown landing demo slug"));
   }
 
-  return {
-    session: await signInToLandingDemo(userId, deps),
-  };
+  return signInToLandingDemo(userId, deps).pipe(
+    Effect.map((session) => ({ session })),
+  );
 }

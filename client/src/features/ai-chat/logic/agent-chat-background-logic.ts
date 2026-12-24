@@ -110,16 +110,21 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     return this.deps.storage.aiChat.getThreadEntity(userId, threadId);
   }
 
-  async getThreadReferences(threadId: string) {
-    try {
-      const userId = await this.requireCurrentUserId();
-      return await this.deps.storage.aiChat.getThreadReferences(
-        userId,
-        threadId,
-      );
-    } catch {
-      return null;
-    }
+  getThreadReferences(threadId: string): Promise<ContentEntity[] | null> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const userId = yield* Effect.tryPromise(() =>
+            this.requireCurrentUserId(),
+          );
+          return yield* this.deps.storage.aiChat.getThreadReferences(
+            userId,
+            threadId,
+          );
+        }).pipe(Effect.catch(() => Effect.succeed(null))),
+        signal,
+      ),
+    );
   }
 
   getThread(threadId: string): Promise<ContentEntity[] | null> {

@@ -45,6 +45,7 @@ function answerPanelClassName(_options?: {
 }
 /** The MCP step owns the agent choice, so Previous returns to the agent list before it leaves the step. */
 function McpSetupQuestionnairePage(props: {
+  userId: string | undefined;
   title: ReactNode;
   canGoToPreviousPage: boolean;
   onPreviousPage: () => void;
@@ -57,6 +58,7 @@ function McpSetupQuestionnairePage(props: {
   const { logic, state } = useLogic({
     LogicClass: McpSetupStepLogic,
     deps: { bgModules },
+    initialInputs: { userId: props.userId },
   });
   const isChoosingSetup = state.providerId != null;
   return (
@@ -392,7 +394,9 @@ export default function GetStartedPage({
   if (currentQuestionnairePageId === "mcp-setup") {
     return (
       <McpSetupQuestionnairePage
-        key={`question-${currentQuestionPage}`}
+        // Another account starts this step again, so it never sees this key.
+        key={`question-${currentQuestionPage}-${user?.id}`}
+        userId={user?.id}
         title={renderAnimatedQuestionTitle(questionPageTitle, isMobile)}
         isMobile={isMobile}
         canGoToPreviousPage={currentQuestionPage > 0}
