@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
 import {
   MEMEX_PERFORMANCE_SETTINGS_VERSION,
   buildPerformanceUpdateSchema,
@@ -58,76 +59,92 @@ export function createPerformanceRuntime(params: {
   config: SelfHostedServerConfig;
   storage: PerformanceSettingsStorage;
 }) {
-  const getStatus = async (): Promise<MemexPerformanceStatusResponse> => {
-    const [current, pending, lastResult] = await Promise.all([
-      params.storage.readCurrentSettings(),
-      params.storage.readPendingRequest(),
-      params.storage.readLastResult(),
-    ]);
-    return {
-      catalogue: performanceCatalogue,
-      current,
-      pending,
-      lastResult,
-    };
-  };
+  const getStatus = (): Effect.Effect<
+    MemexPerformanceStatusResponse,
+    unknown
+  > =>
+    Effect.gen(function* () {
+      const [current, pending, lastResult] = yield* Effect.all(
+        [
+          params.storage.readCurrentSettings(),
+          params.storage.readPendingRequest(),
+          params.storage.readLastResult(),
+        ],
+        { concurrency: "unbounded" },
+      );
+      return {
+        catalogue: performanceCatalogue,
+        current,
+        pending,
+        lastResult,
+      };
+    });
 
   return {
     getStatus,
-    async apply(
+    apply(
       adminEmail: string,
       input: unknown,
-    ): Promise<MemexPerformanceStatusResponse> {
-      const parsed = performanceUpdateSchema.parse(input);
-      const nextValues = parsed.values as Record<
-        string,
-        MemexPerformanceSettingValue
-      >;
-
-      await params.storage.enqueueWrite(async () => {
-        const pendingFiles = await params.storage.findPendingFilenames();
-        if (pendingFiles.length > 0) {
-          throw new RequestBodyError(
-            "A performance settings change is already pending",
-            409,
-          );
-        }
-
-        const current = await params.storage.readCurrentSettings();
-        const changedSettingIds = computeChangedSettingIds({
-          catalogue: performanceCatalogue,
-          current,
-          nextValues,
+    ): Effect.Effect<MemexPerformanceStatusResponse, unknown> {
+      return Effect.gen(function* () {
+        const parsed = yield* Effect.try({
+          try: () => performanceUpdateSchema.parse(input),
+          catch: (error) => error,
         });
-        const restartServices = computeRestartServices({
-          catalogue: performanceCatalogue,
-          changedSettingIds,
-        });
+        const nextValues = parsed.values as Record<
+          string,
+          MemexPerformanceSettingValue
+        >;
 
-        const nowIso = new Date().toISOString();
-        const requestId = randomUUID();
-        const settings: MemexPerformanceSettingsDocument = {
-          version: MEMEX_PERFORMANCE_SETTINGS_VERSION,
-          preset: parsed.preset,
-          values: nextValues,
-          updatedAt: nowIso,
-          updatedBy: adminEmail,
-        };
+        yield* params.storage.enqueueWrite(
+          Effect.gen(function* () {
+            const pendingFiles = yield* params.storage.findPendingFilenames();
+            if (pendingFiles.length > 0) {
+              return yield* Effect.fail(
+                new RequestBodyError(
+                  "A performance settings change is already pending",
+                  409,
+                ),
+              );
+            }
 
-        await params.storage.writeSettingsAndOperation({
-          settings,
-          operation: {
-            requestId,
-            instanceId: params.config.discovery.instanceId,
-            requestedAt: nowIso,
-            values: nextValues,
-            changedSettingIds,
-            restartServices,
-          },
-        });
+            const current = yield* params.storage.readCurrentSettings();
+            const changedSettingIds = computeChangedSettingIds({
+              catalogue: performanceCatalogue,
+              current,
+              nextValues,
+            });
+            const restartServices = computeRestartServices({
+              catalogue: performanceCatalogue,
+              changedSettingIds,
+            });
+
+            const nowIso = new Date().toISOString();
+            const requestId = randomUUID();
+            const settings: MemexPerformanceSettingsDocument = {
+              version: MEMEX_PERFORMANCE_SETTINGS_VERSION,
+              preset: parsed.preset,
+              values: nextValues,
+              updatedAt: nowIso,
+              updatedBy: adminEmail,
+            };
+
+            yield* params.storage.writeSettingsAndOperation({
+              settings,
+              operation: {
+                requestId,
+                instanceId: params.config.discovery.instanceId,
+                requestedAt: nowIso,
+                values: nextValues,
+                changedSettingIds,
+                restartServices,
+              },
+            });
+          }),
+        );
+
+        return yield* getStatus();
       });
-
-      return getStatus();
     },
   };
 }
