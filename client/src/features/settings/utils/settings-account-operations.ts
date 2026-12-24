@@ -275,16 +275,16 @@ function showMcpApiKey(
   ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
   { apiKey, userId }: { apiKey: string; userId: string | undefined },
 ): Effect.Effect<void, unknown> {
-  const { globalLogic } = ctx.deps;
+  const isSameAccount = () => ctx.deps.globalLogic.state.user?.id === userId;
   return Effect.gen(function* () {
-    if (globalLogic.state.user?.id !== userId) return;
+    if (!isSameAccount()) return;
     const hints = yield* Effect.result(readSensitiveSettingHints(ctx));
     const settings = yield* Effect.result(readRouteSettings(ctx));
-    if (globalLogic.state.user?.id !== userId) return;
     // The key is stored, so a failed read does not hide it.
-    ctx.setState({ revealedMcpApiKey: apiKey });
+    if (isSameAccount()) ctx.setState({ revealedMcpApiKey: apiKey });
     const sensitiveSettingHints = yield* Effect.fromResult(hints);
     const settingsForSettingsRoute = yield* Effect.fromResult(settings);
+    if (!isSameAccount()) return;
     ctx.setState({ sensitiveSettingHints, settingsForSettingsRoute });
     const { mcpServer, ...others } = getCurrentRouteSettings(ctx);
     ctx.setState({

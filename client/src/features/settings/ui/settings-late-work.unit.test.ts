@@ -50,12 +50,9 @@ async function openSettings() {
   let readsOfFullSettings = 0;
   const storedKeyRead = Promise.withResolvers<void>();
   let releaseStoredKey = Promise.resolve();
-  const readAfterKey = Promise.withResolvers<void>();
-  let releaseReadAfterKey = Promise.resolve();
   storage.user.getUserSettingsForSettingsRoute = async (userId) => {
     readsOfFullSettings++;
     const isStoredKey = readsOfFullSettings === 2;
-    const isReadAfterKey = readsOfFullSettings === 3;
     const settings = await getUserSettingsForSettingsRoute.call(
       storage.user,
       userId,
@@ -63,10 +60,6 @@ async function openSettings() {
     if (isStoredKey) {
       storedKeyRead.resolve();
       await releaseStoredKey;
-    }
-    if (isReadAfterKey) {
-      readAfterKey.resolve();
-      await releaseReadAfterKey;
     }
     return settings;
   };
@@ -92,11 +85,15 @@ async function openSettings() {
       releaseStoredKey = promise;
       return { reached: storedKeyRead.promise, release: resolve };
     },
-    /** Holds the read that shows the new key, which follows the write. */
-    holdReadAfterKey: () => {
-      const { promise, reject } = Promise.withResolvers<void>();
-      releaseReadAfterKey = promise;
-      return { reached: readAfterKey.promise, fail: reject };
+    /** Holds the first database request after the stored key. */
+    holdReadAfterKey: async () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      releaseStoredKey = promise;
+      await storedKeyRead.promise;
+      storage.user.clearUserCache();
+      const read = holdNext("user_profiles");
+      resolve();
+      return read;
     },
     storedMcpApiKey: async () => {
       const { rows } = await sql.query<{ key: string | null }>(
@@ -208,9 +205,10 @@ it("does not show the next account the new MCP key", async () => {
 
 it("never shows the next account a key while its reads run", async () => {
   const page = await openSettings();
-  const read = page.holdReadAfterKey();
   const shownKeys: unknown[] = [];
+  const held = page.holdReadAfterKey();
   const generated = page.logic.generateMcpApiKey();
+  const read = await held;
   await read.reached;
   shownKeys.push(page.logic.state.revealedMcpApiKey);
 
@@ -222,18 +220,20 @@ it("never shows the next account a key while its reads run", async () => {
 
   expect(shownKeys).toEqual([null, null, null]);
   expect(page.logic.state.generateMcpApiKeyError).toBeNull();
+  expect(page.failures).toEqual(["settings-generate-mcp-key"]);
 }, 30000);
 
 it("shows the new key when a read after it fails", async () => {
   const page = await openSettings();
-  const read = page.holdReadAfterKey();
+  const held = page.holdReadAfterKey();
   const generated = page.logic.generateMcpApiKey();
+  const read = await held;
   await read.reached;
   read.fail(new Error("offline"));
   await generated;
 
   expect(page.logic.state.revealedMcpApiKey).toBe(await page.storedMcpApiKey());
-  expect(page.logic.state.generateMcpApiKeyError).toBe("offline");
+  expect(page.logic.state.generateMcpApiKeyError).toContain("offline");
   expect(page.failures).toEqual(["settings-generate-mcp-key"]);
 }, 30000);
 
