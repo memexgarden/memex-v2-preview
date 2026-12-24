@@ -108,9 +108,8 @@ export function resumeSaveEnrichment({
       return;
     }
     // The content can be shared, so its row can belong to nobody.
-    const row = yield* attempt(() =>
-      deps.storage.autoTagging.getContentEntityRow(contentEntityId),
-    );
+    const row =
+      yield* deps.storage.autoTagging.getContentEntityRow(contentEntityId);
     if (!row) {
       return yield* Effect.fail(
         new Error("The saved content no longer exists. Save the item again."),

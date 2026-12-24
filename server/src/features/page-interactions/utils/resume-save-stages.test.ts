@@ -97,11 +97,12 @@ describe("a save that stopped while it enriched", () => {
   test("enriches the stored content again", async () => {
     const backend = createTestSaveContentBackend({
       respond: {
-        [STORED]: async () => ({
-          id: contentId,
-          type: "web",
-          metadata: { url: pagePayload.data.url },
-        }),
+        [STORED]: () =>
+          Effect.succeed({
+            id: contentId,
+            type: "web",
+            metadata: { url: pagePayload.data.url },
+          }),
       },
     });
 

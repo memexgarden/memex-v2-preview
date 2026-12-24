@@ -1,5 +1,5 @@
 /**
- * Test doubles and setup for `ai-prompt-rules.test.ts`: the provider runtime
+ * Test doubles and setup for the tests of AI prompt rules: the provider runtime
  * and Sentry Services are the only doubles; everything else is the real
  * backend code, run in process against a test namespace.
  */
@@ -202,6 +202,25 @@ export function createAiPromptRulesKit(backend: TestBackend) {
     return contentEntityId;
   }
 
+  /** Adds a page that is already fetched, so that no save pipeline runs. */
+  async function addPage(user: TestUser, title: string): Promise<string> {
+    const { rows } = await backend.db.query<{ id: string }>(
+      `with page as (
+         insert into public.content_entities (type, external_id, lifecycle_status, metadata)
+         values ('web', $1, 'enrichment-done', $2::jsonb) returning id
+       )
+       insert into public.user_content_entities (user_id, content_id, content_type)
+       select $3, id, 'web' from page
+       returning content_id as id`,
+      [
+        `https://en.wikipedia.org/wiki/${title}?test=${randomUUID()}`,
+        JSON.stringify({ title, description: `${title} is a bread.` }),
+        user.id,
+      ],
+    );
+    return rows[0]!.id;
+  }
+
   async function pageTitle(contentEntityId: string): Promise<string> {
     const { rows } = await backend.db.query<{ title: string }>(
       `select metadata->>'title' as title from public.content_entities
@@ -280,6 +299,7 @@ export function createAiPromptRulesKit(backend: TestBackend) {
   return {
     inProcessDeps,
     savePage,
+    addPage,
     pageTitle,
     createTag,
     createRule,
