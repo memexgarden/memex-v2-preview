@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { ClaudeIdentity, ClaudeIdentityServiceInterface } from "../types";
-import { readProviderAccount } from "./read-provider-account";
+import { readProviderAccount } from "../utils/read-provider-account";
 
 const PROFILE_URL = "https://api.anthropic.com/api/oauth/profile";
 

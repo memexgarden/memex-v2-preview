@@ -4,7 +4,7 @@ import type {
   ChatgptIdentity,
   ChatgptIdentityServiceInterface,
 } from "../types";
-import { readProviderAccount } from "./read-provider-account";
+import { readProviderAccount } from "../utils/read-provider-account";
 
 const ISSUER = "https://auth.openai.com";
 // The audience of the pinned official Codex CLI we launch, not a Memex client ID.

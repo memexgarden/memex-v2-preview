@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { GrokIdentity, GrokIdentityServiceInterface } from "../types";
-import { readProviderAccount } from "./read-provider-account";
+import { readProviderAccount } from "../utils/read-provider-account";
 
 const PROFILE_URL = "https://cli-chat-proxy.grok.com/v1/user";
 const XAI_ISSUER = "https://auth.x.ai";
