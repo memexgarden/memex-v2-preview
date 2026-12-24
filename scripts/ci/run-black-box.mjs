@@ -169,9 +169,12 @@ try {
   await withStack(runGroup, { providerKeys: providerKeys(keys) });
   passed = true;
 } finally {
+  if (deleteFilesWithKeys(keys) > 0) {
+    passed = false;
+    process.exitCode = 1;
+  }
   writeFileSync(
     path.join(repoRoot, outDir, "computer.json"),
     `${JSON.stringify({ passed, ...computer() }, null, 2)}\n`,
   );
-  if (deleteFilesWithKeys(keys) > 0) process.exitCode = 1;
 }

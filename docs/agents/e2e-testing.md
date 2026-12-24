@@ -14,8 +14,9 @@ replaces the UI interaction under test.
 - Expected titles, bodies, identities, metadata and search results come from a
   recorded real response, a real public web page or text that the app showed.
   Never invent them.
-- The backend under test does not call external APIs. It answers from
-  recordings, as [External APIs](testing.md#external-apis) says. A test still
+- The backend under test does not call external APIs, except in the
+  [daily suite](#the-daily-black-box-suite). It answers from recordings, as
+  [External APIs](testing.md#external-apis) says. A test still
   opens a real public web page in its browser when the workflow needs one.
 - A missing recording or an unavailable page is a failure. Never invent a
   response, and never change an expectation to match invented data.
