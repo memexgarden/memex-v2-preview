@@ -1496,7 +1496,10 @@
         },
         "card-actions": {
           "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/search/card-actions.e2e.ts"]
+          "scenarios": [
+            "testing/e2e/scenarios/search/card-actions.e2e.ts",
+            "testing/e2e/scenarios/search/failed-delete.e2e.ts"
+          ]
         },
         "bulk-select-and-act": {
           "status": "covered",
