@@ -50,6 +50,7 @@ jobs:
       distributions: ${{ steps.distributions.outputs.needed != 'false' && steps.markers.outputs.distributions != 'true' }}
       distributions-key: ${{ steps.distributions.outputs.key }}
       distributions-names: ${{ steps.distributions.outputs.names }}
+      programs-found: ${{ steps.lookup-programs.outputs.cache-hit == 'true' }}
       live-start-key: ${{ steps.key.outputs.live-start-key }}
       live-start-passed: ${{ steps.markers.outputs.live-start }}
     steps:
@@ -92,6 +93,15 @@ jobs:
         with:
           path: .cache/e2e/_build
           key: ${{ steps.build-key.outputs.key }}
+          lookup-only: true
+
+      - name: Look for the backend programs of main
+        id: lookup-programs
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/native-backend/programs
+          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
           lookup-only: true
 
       # The first parent of a merge commit is the base branch, or the pull
@@ -156,11 +166,13 @@ jobs:
         run: pnpm run test:scripts
 
   # A backend build takes longer than all tests, so it runs once, and not at all
-  # when an earlier run saved a build of the same files.
+  # when an earlier run saved a build of the same files. A push to `main` always
+  # saves its build and the backend programs, because a pull request can restore
+  # only its own caches and those of `main`.
   build:
     name: Build the test backend
     needs: plan
-    if: ${{ needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.passed != 'true' || needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+    if: ${{ (github.event_name == 'push' && (needs.plan.outputs.build-found != 'true' || needs.plan.outputs.programs-found != 'true')) || needs.plan.outputs.build-found != 'true' && (needs.plan.outputs.passed != 'true' || needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -175,7 +187,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Save the backend programs on main
+        if: ${{ github.event_name == 'push' && needs.plan.outputs.programs-found != 'true' }}
+        uses: ./.github/actions/backend-programs
+
       - name: Build and save the test build
+        if: ${{ needs.plan.outputs.build-found != 'true' }}
         uses: ./.github/actions/test-build
         with:
           key: ${{ needs.plan.outputs.build-key }}
@@ -212,12 +229,9 @@ jobs:
           key: ${{ needs.plan.outputs.build-key }}
 
       # The database and the other programs of the test backend.
-      - name: Keep the downloaded backend programs
+      - name: Get the backend programs
         if: ${{ matrix.shard == 4 }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/native-backend/programs
-          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+        uses: ./.github/actions/backend-programs
 
       - name: Run tests
         env:
@@ -275,11 +289,8 @@ jobs:
           key: ${{ needs.plan.outputs.build-key }}
 
       # The database and the other programs of the test backend.
-      - name: Keep the downloaded backend programs
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/native-backend/programs
-          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
+      - name: Get the backend programs
+        uses: ./.github/actions/backend-programs
 
       # This command has no `--with-deps`. GitHub's runner image and the image
       # of memexgarden/ci-runner have each system library that the browser

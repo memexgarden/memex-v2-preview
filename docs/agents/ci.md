@@ -72,7 +72,10 @@ extension locations.
   runtime part, or else of the same platform, and builds only the parts whose
   hashes differ (`staleParts` in `testing/e2e/scripts/namespace-build.mjs`).
   With `--no-old-parts`, the build deletes the older folders of each part, so a
-  restored cache does not grow. When the build job failed, its re-run builds from clean. Before the save, the
+  restored cache does not grow. A push to `main` saves its build also when the
+  tests do not run again, because a pull request can restore only its own
+  caches and those of `main`. The same job saves the native programs of the
+  backend when `main` has no cache of them. When the build job failed, its re-run builds from clean. Before the save, the
   job fails when the hashes in the build are not the ones in the key. The steps
   are in the local action `.github/actions/test-build`, and a change to it runs
   the test jobs again.
@@ -276,7 +279,8 @@ review is such a job, and [its document](agent-review.md) has the details.
 - Memex splits the client tests across three runners. A fourth runner uses
   the backend from the build job for tests that need a running server.
 - The build job restores an older build and builds only the stale parts, and
-  checks the result against the key before the save.
+  checks the result against the key before the save. On `main` it also saves
+  the build and the native programs for pull requests.
 - "Distribution builds" builds each changed distribution before the merge.
 - The marker lookups of the plan job are in the local action
   `.github/actions/find-markers`.
