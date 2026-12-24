@@ -14,8 +14,8 @@ import { MOBILE_DASHBOARD_NAVIGATION_EVENT_NAME } from "@/features/core/utils/op
 import { getDashboardAuthSyncConfig } from "./app/auth-sync-config";
 import { getInactiveTwitterBotDashboardViewerState } from "@/features/twitter-bot/types";
 import { websiteSessionBackground } from "./website-session";
-import { takeTwitterClaimNoticeEffect } from "@/features/auth/logic/take-twitter-claim-notice";
-import { openPricingLinkEffect } from "@/features/entitlements/logic/open-pricing-link";
+import { takeTwitterClaimNoticeEffect } from "@/features/auth/utils/take-twitter-claim-notice";
+import { openPricingLinkEffect } from "@/features/entitlements/utils/open-pricing-link";
 import { recoverMissingUserProfile } from "./web-app-missing-user-recovery";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";

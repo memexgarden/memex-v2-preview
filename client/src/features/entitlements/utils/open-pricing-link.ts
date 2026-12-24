@@ -1,6 +1,6 @@
 import { Effect } from "effect";
+import { isLandingDemoPricingHandoffSearch } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { isLandingDemoPricingHandoffSearch } from "@/features/demo-mode/utils/config";
 
 /** The server accepts the completed onboarding, so the work and its failure report also finish after the page closes. */
 export function openPricingLinkEffect({

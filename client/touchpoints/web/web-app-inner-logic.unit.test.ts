@@ -57,8 +57,11 @@ async function openPage(
   const onboarding = new OnboardingBackgroundLogic({
     ...background.deps,
     skipExtensionSetup: true,
-    updateCachedCurrentUserOnboardingPath: (path, userId) =>
-      background.logic.updateCachedCurrentUserOnboardingPath(path, userId),
+    updateCachedCurrentUserOnboardingPath: (
+      ...args: Parameters<
+        OnboardingDeps["updateCachedCurrentUserOnboardingPath"]
+      >
+    ) => background.logic.updateCachedCurrentUserOnboardingPath(...args),
   } as unknown as OnboardingDeps);
   const { globalLogic, services, bgModules, capturedErrors } =
     await setupGlobalUILogicTest({
