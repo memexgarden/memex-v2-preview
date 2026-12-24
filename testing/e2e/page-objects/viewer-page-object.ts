@@ -31,24 +31,6 @@ export class ViewerPageObject {
     await this.#app.open(`/dashboard?${search}`);
   }
 
-  /**
-   * Opens an item without a new page load. The dashboard of the phone app sends
-   * this event when the user taps a card.
-   */
-  async openFromPhoneDashboard(
-    item: { contentId: string } | { url: string },
-  ): Promise<void> {
-    if (!this.#browser) throw new Error("Missing reader browser");
-    const search = new URLSearchParams({ mobileViewer: "1", ...item });
-    await this.#browser.evaluate((url) => {
-      window.dispatchEvent(
-        new CustomEvent("memex-mobile-dashboard-navigation", {
-          detail: { url },
-        }),
-      );
-    }, `/dashboard?${search}`);
-  }
-
   get backButton(): Locator {
     return this.#screen.getByRole("button", { name: "Back", exact: true });
   }
