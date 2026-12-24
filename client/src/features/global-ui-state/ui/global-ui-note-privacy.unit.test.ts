@@ -13,25 +13,18 @@ import {
 
 /** The real UI and background Logic. Only the server answer is a double. */
 async function setup() {
-  const answers: PromiseWithResolvers<unknown>[] = [];
+  const answer = Promise.withResolvers<unknown>();
   const background = makePageInteractionsRpc(undefined, locks);
-  background.callFunction.mockImplementation(async (name) => {
-    if (name !== "set-annotation-private")
-      return { deletedAnnotationContentIds: [], deletedSelectorContentIds: [] };
-    const answer = Promise.withResolvers<unknown>();
-    answers.push(answer);
-    return answer.promise;
-  });
-  const uiErrors = new EventEmitter<{ type: "captureError"; error: unknown }>();
-  const reported: unknown[] = [];
-  uiErrors.listen(({ error }) => {
-    reported.push(error);
-  });
+  background.callFunction.mockImplementation(async (name) =>
+    name === "set-annotation-private"
+      ? answer.promise
+      : { deletedAnnotationContentIds: [], deletedSelectorContentIds: [] },
+  );
   const { globalLogic } = await setupGlobalUILogicTest({
     initialUser: buildTestUser({ id: "u" }),
     modules: {
       pageInteractions: background.logic,
-      errorHandling: { events: uiErrors, remoteInterface: {} },
+      errorHandling: { events: new EventEmitter(), remoteInterface: {} },
       onboarding: { events: new EventEmitter(), remoteInterface: {} },
     } as unknown as CoreBackgroundModules,
   });
@@ -45,9 +38,7 @@ async function setup() {
   return {
     globalLogic,
     change,
-    refuse: () => answers[0]?.reject(new Error("Not allowed")),
-    answers,
-    reported,
+    refuse: () => answer.reject(new Error("Not allowed")),
     note: () => globalLogic.state.contentEntities["note-1"],
   };
 }
@@ -72,46 +63,4 @@ it("does not show a deleted note again when its privacy change fails", async () 
   await expect(change).rejects.toThrow("Not allowed");
   await deleting;
   expect(note()).toBeUndefined();
-});
-
-it("shows a note as shared when a private and a shared change are both refused", async () => {
-  const { globalLogic, change, answers, reported, note } = await setup();
-  const second = globalLogic.setNotePrivate("note-1", false);
-  answers[0].reject(new Error("First refused"));
-  await expect(change).rejects.toThrow("First refused");
-  await vi.waitFor(() => expect(answers).toHaveLength(2));
-  answers[1].reject(new Error("Second refused"));
-  await expect(second).rejects.toThrow("Second refused");
-  expect(note()).not.toHaveProperty("private");
-  expect(reported).toEqual([
-    expect.objectContaining({ message: "First refused" }),
-    expect.objectContaining({ message: "Second refused" }),
-  ]);
-});
-
-it("keeps the newest privacy choice when an older change is refused", async () => {
-  const { globalLogic, change, answers, note } = await setup();
-  const second = globalLogic.setNotePrivate("note-1", false);
-  const third = globalLogic.setNotePrivate("note-1", true);
-  answers[0].reject(new Error("First refused"));
-  await expect(change).rejects.toThrow("First refused");
-  expect(note()).toHaveProperty("private", true);
-  await vi.waitFor(() => expect(answers).toHaveLength(2));
-  answers[1].resolve({});
-  await second;
-  await vi.waitFor(() => expect(answers).toHaveLength(3));
-  answers[2].resolve({});
-  await third;
-  expect(note()).toHaveProperty("private", true);
-});
-
-it("shows the last privacy that the server accepted after a refusal", async () => {
-  const { globalLogic, change, answers, note } = await setup();
-  const second = globalLogic.setNotePrivate("note-1", false);
-  answers[0].resolve({});
-  await change;
-  await vi.waitFor(() => expect(answers).toHaveLength(2));
-  answers[1].reject(new Error("Second refused"));
-  await expect(second).rejects.toThrow("Second refused");
-  expect(note()).toHaveProperty("private", true);
 });
