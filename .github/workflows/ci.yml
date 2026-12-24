@@ -3,7 +3,7 @@ run-name: ${{ github.event.action == 'labeled' && (!github.event.pull_request.dr
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     types:
       [

@@ -51,7 +51,6 @@ function previousPostgres(pgDataDir, sharedMemoryTable) {
     : null;
 }
 
-/** Waits until the Postgres that used this data directory has ended. */
 export const waitForPostgresExit = Effect.fnUntraced(function* ({
   pgDataDir,
   timeoutMs = 60_000,
