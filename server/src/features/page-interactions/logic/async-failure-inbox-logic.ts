@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ContentEntity,
@@ -7,6 +8,8 @@ import { isUuidString } from "@app/common/features/core/utils/content/content-id
 import { getContentEntityUrl } from "~/features/core/utils/page-interactions";
 import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attemptSync } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 type AsyncFailureInboxDeps = {
   storage: {
@@ -17,11 +20,20 @@ type AsyncFailureInboxDeps = {
       | "deleteFailureInboxEntry"
     >;
   };
-  services: Pick<FunctionHandlerDeps["services"], "runtimeConfig">;
+  services: Pick<
+    FunctionHandlerDeps["services"],
+    "runtimeConfig" | "backendSentry"
+  >;
 };
 
 type FailureInboxEntityFallback = Partial<ContentEntity> &
   Pick<ContentEntity, "type">;
+
+type FailureInboxTarget = {
+  entityId: string;
+  userId?: string | null;
+  fallbackEntity?: FailureInboxEntityFallback | null;
+};
 
 export class AsyncFailureInboxLogic extends Logic<
   AsyncFailureInboxDeps,
@@ -31,95 +43,93 @@ export class AsyncFailureInboxLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  private async resolveEntity(params: {
-    entityId: string;
-    fallbackEntity?: FailureInboxEntityFallback | null;
-  }): Promise<ContentEntity | FailureInboxEntityFallback | null> {
-    if (!isUuidString(params.entityId)) {
-      return params.fallbackEntity ?? null;
-    }
+  private resolveEntity(params: FailureInboxTarget) {
+    return Effect.gen({ self: this }, function* () {
+      const fallbackEntity = params.fallbackEntity ?? null;
+      if (!isUuidString(params.entityId)) return fallbackEntity;
 
-    const data =
-      await this.deps.storage.pageInteractions.getFailureInboxContentEntity(
-        params.entityId,
-      );
+      const data =
+        yield* this.deps.storage.pageInteractions.getFailureInboxContentEntity(
+          params.entityId,
+        );
+      if (!data) return fallbackEntity;
 
-    if (!data) {
-      return params.fallbackEntity ?? null;
-    }
-
-    return {
-      id: data.id,
-      type: data.type as ContentEntity["type"],
-      external_id: data.external_id ?? undefined,
-      ...((data.metadata ?? {}) as Record<string, unknown>),
-      status: data.lifecycle_status ?? undefined,
-    } as ContentEntity & { status?: string };
-  }
-
-  async recordAsyncIngestionFailure(params: {
-    entityId: string;
-    userId?: string | null;
-    fallbackEntity?: FailureInboxEntityFallback | null;
-    source?: FailedUrlInboxEntry["source"];
-    failureCode?: string;
-    failureMessage: string;
-  }): Promise<void> {
-    const entity = await this.resolveEntity({
-      entityId: params.entityId,
-      fallbackEntity: params.fallbackEntity,
-    });
-    if (!entity) {
-      return;
-    }
-
-    const url = getContentEntityUrl(
-      entity as ContentEntity,
-      this.deps.services.runtimeConfig,
-    );
-    if (!url) {
-      return;
-    }
-
-    const entry = {
-      url,
-      normalized_url: normalizeUrl(url),
-      content_type: entity.type,
-      source: params.source ?? "in-page-save",
-      failure_code: params.failureCode ?? null,
-      failure_message: params.failureMessage,
-    };
-
-    await this.deps.storage.pageInteractions.upsertFailureInboxEntry({
-      user_id: params.userId ?? null,
-      ...entry,
+      return {
+        id: data.id,
+        type: data.type as ContentEntity["type"],
+        external_id: data.external_id ?? undefined,
+        ...((data.metadata ?? {}) as Record<string, unknown>),
+        status: data.lifecycle_status ?? undefined,
+      } as ContentEntity & { status?: string };
     });
   }
 
-  async clearAsyncIngestionFailure(params: {
-    entityId: string;
-    userId?: string | null;
-    fallbackEntity?: FailureInboxEntityFallback | null;
-  }): Promise<void> {
-    const entity = await this.resolveEntity({
-      entityId: params.entityId,
-      fallbackEntity: params.fallbackEntity,
-    });
-    if (!entity) {
-      return;
-    }
-
-    const url = getContentEntityUrl(
-      entity as ContentEntity,
-      this.deps.services.runtimeConfig,
+  /** The type and the address of an item, or null for an item without an address. */
+  private resolveAddress(params: FailureInboxTarget) {
+    return this.resolveEntity(params).pipe(
+      Effect.flatMap((entity) =>
+        attemptSync(() => {
+          const url =
+            entity &&
+            getContentEntityUrl(
+              entity as ContentEntity,
+              this.deps.services.runtimeConfig,
+            );
+          return url
+            ? { url, normalizedUrl: normalizeUrl(url), type: entity.type }
+            : null;
+        }),
+      ),
     );
-    if (!url) {
-      return;
-    }
+  }
 
-    await this.deps.storage.pageInteractions.deleteFailureInboxEntry({
-      normalizedUrl: normalizeUrl(url),
-      userId: params.userId,
-    });
+  recordAsyncIngestionFailure(
+    params: FailureInboxTarget & {
+      source?: FailedUrlInboxEntry["source"];
+      failureCode?: string;
+      failureMessage: string;
+    },
+  ): Promise<void> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const address = yield* this.resolveAddress(params);
+        if (!address) return;
+        yield* this.deps.storage.pageInteractions.upsertFailureInboxEntry({
+          user_id: params.userId ?? null,
+          url: address.url,
+          normalized_url: address.normalizedUrl,
+          content_type: address.type,
+          source: params.source ?? "in-page-save",
+          failure_code: params.failureCode ?? null,
+          failure_message: params.failureMessage,
+        });
+      }),
+    );
+  }
+
+  clearAsyncIngestionFailure(params: FailureInboxTarget): Promise<void> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const address = yield* this.resolveAddress(params);
+        if (!address) return;
+        yield* this.deps.storage.pageInteractions
+          .deleteFailureInboxEntry({
+            normalizedUrl: address.normalizedUrl,
+            userId: params.userId,
+          })
+          .pipe(
+            // A failure here would mark the finished save or index as failed,
+            // and the next attempt would repeat its paid work.
+            Effect.catch((error) =>
+              Effect.sync(() =>
+                this.deps.services.backendSentry.captureException(error, {
+                  context: "failure-inbox:clear",
+                  extras: { entityId: params.entityId },
+                }),
+              ),
+            ),
+          );
+      }),
+    );
   }
 }
