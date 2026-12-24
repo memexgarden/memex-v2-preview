@@ -16,6 +16,13 @@ export function attempt<A>(
   return Effect.tryPromise({ try: run, catch: (error) => error });
 }
 
+/** A write. A stop waits for its answer, so no write runs without an owner. */
+export function attemptWrite<A>(
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, unknown> {
+  return Effect.uninterruptible(attempt(run));
+}
+
 /**
  * A read, or a write that may run twice. A stop waits for it, because an
  * abandoned write can still reach the database.
