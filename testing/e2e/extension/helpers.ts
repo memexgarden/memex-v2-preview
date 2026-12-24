@@ -204,10 +204,6 @@ export class ExtensionHarness {
     );
   }
 
-  /**
-   * Clicks the Memex button in the browser toolbar for the active tab, which
-   * is outside every page. The click starts a stopped service worker.
-   */
   async clickToolbarButton(browser: Browser): Promise<void> {
     const url = await browser.url();
     const endpoint = await readDevToolsEndpoint(this.namespace.profileDir);

@@ -5,7 +5,6 @@ import {
 } from "./context-menu-actions";
 import { openFromExtensionAction } from "./extension-action-navigation";
 
-/** Listens for clicks on the toolbar button and in the context menus. */
 export function listenForExtensionClicks({
   onboardingUrl,
   webExtAPIs,
