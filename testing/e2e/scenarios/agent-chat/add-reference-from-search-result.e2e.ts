@@ -1,6 +1,6 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import { readChatThreads, savePages, signIn, test } from "../../fixtures.ts";
+import { readChatThreads, signIn, test } from "../../fixtures.ts";
 import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
 import { RECORDED_OPENROUTER_KEY } from "../../fixtures-provider-replay.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
