@@ -162,7 +162,6 @@ describe("another account signs in while the reader uploads a local PDF", () => 
     await readerTab!.activate();
     uploads.release();
 
-    // The upload ends, and the reader offers the PDF as not saved.
     await expect(viewer.savePageButton).toBeVisible({ timeout: 30_000 });
     expect(saves.sent()).toBe(0);
     // The next account opens the PDF itself. This is the only save.

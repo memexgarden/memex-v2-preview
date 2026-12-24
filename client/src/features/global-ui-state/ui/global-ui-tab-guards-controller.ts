@@ -137,7 +137,6 @@ export class GlobalUITabGuardsController {
     }
   };
 
-  /** Blocks the tab unload while an Effect runs. */
   withTabBlockingEffect = <A, E>(
     work: Effect.Effect<A, E>,
   ): Effect.Effect<A, E> =>
