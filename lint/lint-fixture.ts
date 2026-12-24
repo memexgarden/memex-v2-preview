@@ -33,7 +33,11 @@ function defaultPlugins(): Promise<string> {
 
 interface OxlintConfig {
   rules: Record<string, unknown>;
-  overrides: { files: string[]; rules: Record<string, unknown> }[];
+  overrides?: {
+    files: string[];
+    excludeFiles?: string[];
+    rules?: Record<string, unknown>;
+  }[];
 }
 
 interface OxlintOutput {
@@ -47,17 +51,36 @@ const select = (rules: Record<string, unknown>) =>
     ),
   );
 
-/** The repository's own rule options, so the tests cover the real configuration. */
-async function projectRules() {
-  const config = JSON.parse(
-    await readFile(path.join(repoRoot, ".oxlintrc.json"), "utf8"),
-  ) as OxlintConfig;
+const anywhere = (patterns: string[]) =>
+  patterns.map((pattern) => `**/${pattern}`);
+
+const isOff = (setting: unknown) => {
+  const severity: unknown = Array.isArray(setting) ? setting[0] : setting;
+  return severity === "off" || severity === 0;
+};
+
+/**
+ * The rule options of the repository, so the tests cover the real
+ * configuration. The options of a test replace them, also in each override
+ * that turns the rule on. An override that turns it off stays.
+ */
+async function projectRules(
+  configFile: string,
+  testRules: Record<string, unknown>,
+) {
+  const config = JSON.parse(await readFile(configFile, "utf8")) as OxlintConfig;
   return {
-    rules: select(config.rules),
-    overrides: config.overrides
-      .map((override) => ({
-        files: override.files.map((pattern) => `**/${pattern}`),
-        rules: select(override.rules),
+    rules: { ...select(config.rules), ...testRules },
+    overrides: (config.overrides ?? [])
+      .map(({ files, excludeFiles, rules = {} }) => ({
+        files: anywhere(files),
+        ...(excludeFiles ? { excludeFiles: anywhere(excludeFiles) } : {}),
+        rules: Object.fromEntries(
+          Object.entries(select(rules)).map(([name, setting]) => [
+            name,
+            name in testRules && !isOff(setting) ? testRules[name] : setting,
+          ]),
+        ),
       }))
       .filter((override) => Object.keys(override.rules).length),
   };
@@ -72,8 +95,13 @@ export async function lint(
   files: Record<string, string>,
   {
     plugins,
-    rules,
-  }: { plugins?: string; rules?: Record<string, unknown> } = {},
+    rules = {},
+    configFile = path.join(repoRoot, ".oxlintrc.json"),
+  }: {
+    plugins?: string;
+    rules?: Record<string, unknown>;
+    configFile?: string;
+  } = {},
 ): Promise<string[]> {
   const pluginDirectory = plugins ?? (await defaultPlugins());
   const directory = await mkdtemp(path.join(os.tmpdir(), "lint-rules-"));
@@ -85,7 +113,7 @@ export async function lint(
     await writeFile(target, content);
   }
   const configPath = path.join(directory, "oxlintrc.json");
-  const project = await projectRules();
+  const project = await projectRules(configFile, rules);
   await writeFile(
     configPath,
     JSON.stringify({
@@ -97,8 +125,6 @@ export async function lint(
         path.join(pluginDirectory, "testing-plugin.ts"),
       ],
       ...project,
-      // A rule that `.oxlintrc.json` leaves off, such as one that a check runs.
-      rules: { ...project.rules, ...rules },
     }),
   );
 
