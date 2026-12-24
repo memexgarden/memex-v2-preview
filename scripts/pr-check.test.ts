@@ -47,6 +47,7 @@ test("each job that does not run says why", (context) => {
     "- Browser tests: not needed, no browser test input changed",
     "- Live start: not needed, no live start input changed",
     "- Rendering benchmark: not needed, no rendering input changed",
+    "- Distribution builds: not needed, no distribution input changed",
     "- Native mobile review: not needed, no mobile app input changed",
   ]) {
     assert.ok(output.includes(line), `${line}\n${output}`);
@@ -143,6 +144,7 @@ test("a change of the toolchain runs each job, also the hosted-only ones", (cont
     `pnpm run test:live-start ${base}`,
     `pnpm exec node scripts/dev/publication-performance.mjs ${base}`,
     `${RECEPTOR_CHECK} ${base}`,
+    `pnpm exec node scripts/ci/build-distributions.mjs --targets extension,mobile,obsidian,provider-runtime,sdk,agent-plugins ${base}`,
   ]);
 });
 
@@ -164,8 +166,14 @@ test("the selection is the one of local shipping, without the maintainer's proje
     }).map((args) => `pnpm ${args.join(" ")}`);
     // It ends in the native mobile review, which only a maintainer runs.
     assert.equal(shipping.pop(), "pnpm run ci:local:project");
+    // `pr:ship` leaves the distribution builds to hosted CI.
     const ran = result.log
-      .filter((line) => line.startsWith("pnpm ") && !line.includes("install"))
+      .filter(
+        (line) =>
+          line.startsWith("pnpm ") &&
+          !line.includes("install") &&
+          !line.includes("build-distributions"),
+      )
       .map((line) => line.replace(/ base=\w+$/, ""));
     assert.deepEqual(ran, [...shipping, RECEPTOR_CHECK], Object.keys(files)[0]);
   }
@@ -343,6 +351,17 @@ test("each command of the hosted CI jobs runs in the contributor check", (contex
   for (const command of hosted) {
     assert.ok(ran.includes(command), `${command}\n${ran.join("\n")}`);
   }
+  // The distribution job and the contributor check start the same script.
+  assert.match(
+    read("../.github/actions/distribution-builds/action.yml"),
+    /run: node scripts\/ci\/build-distributions\.mjs --targets /,
+  );
+  assert.ok(
+    ran.some((line) =>
+      line.includes("scripts/ci/build-distributions.mjs --targets"),
+    ),
+    ran.join("\n"),
+  );
   // `check.mjs --hosted` compares with the same baseline as the local command.
   assert.match(
     benchmark,

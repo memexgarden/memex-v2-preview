@@ -72,7 +72,8 @@ extension locations.
 - **Script tests** runs `test:scripts`, the tests of the files in `scripts/`.
 - **Build the test backend** builds the backend and the web app one time, and
   saves the build under a key of the hashes of both parts. Tests 4 and the
-  browser tests use that build. Tests 1 to 3 do not wait for it. The job does not run when a build with that key exists. On the
+  browser tests use that build. Tests 1 to 3 do not wait for it. The job does not run when a build with that key exists. One exception is a push to `main` without a cache of the
+  backend programs. The job then saves only those. On the
   first attempt of a run, the job first restores the newest build of the same
   runtime part, or else of the same platform, and builds only the parts whose
   hashes differ (`staleParts` in `testing/e2e/scripts/namespace-build.mjs`).
@@ -149,6 +150,7 @@ The command runs on macOS and Linux, also for a change of the mobile app. The
 fast checks have the types and lint of the app, and `test:app` has its unit
 tests. From `ci:local:project` it runs the rendering benchmark, the
 customization checks of an instance and the import check of the share receptor.
+After those it builds the affected distributions, as the hosted job does.
 It does not run the [local mobile review](release-pipeline-mobile.md#local-mobile-review),
 which needs a Mac with Xcode, a simulator and provider keys. When the branch
 changes an input of that review, the output says that a maintainer still runs

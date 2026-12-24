@@ -13,7 +13,7 @@
 // iOS and Android apps have their own release workflows.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -69,6 +69,8 @@ const exportMobile = (platform) => ({
 export const DISTRIBUTIONS = {
   extension: {
     paths: VITE_INPUTS,
+    // Git ignores this file, but `check:knip` fails while it exists.
+    leftover: "client/touchpoints/extension/generated-static-sync-token.ts",
     steps: [
       { command: "pnpm run build:ext" },
       { command: "node scripts/build-tools/package-extension-production.mjs" },
@@ -190,6 +192,11 @@ function runStep({ command, cwd = ".", env = {} }, output) {
 }
 
 async function buildOne(name) {
+  const { leftover } = DISTRIBUTIONS[name];
+  const leftoverFile =
+    leftover && fileURLToPath(new URL(`../../${leftover}`, import.meta.url));
+  // A running watch build made and uses a file that was there before.
+  const removesLeftover = leftoverFile && !existsSync(leftoverFile);
   const started = performance.now();
   const output = [];
   let result = 0;
@@ -197,6 +204,7 @@ async function buildOne(name) {
     result = await runStep(step, output);
     if (result !== 0) break;
   }
+  if (removesLeftover) rmSync(leftoverFile, { force: true });
   const seconds = Math.round((performance.now() - started) / 1000);
   // One block for each distribution, because two builds run at a time.
   process.stdout.write(
