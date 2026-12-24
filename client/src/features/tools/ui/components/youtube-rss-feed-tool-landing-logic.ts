@@ -45,21 +45,25 @@ function getResolverFunctionUrl(): string {
   return `${functionsUrl}/${RESOLVE_YOUTUBE_CHANNEL_RSS_FUNCTION}`;
 }
 
-async function readResolverError(response: Response): Promise<string> {
-  const text = await response.text().catch(() => "");
-  if (!text) {
-    return `The resolver returned ${response.status}.`;
-  }
+function readResolverErrorEffect(response: Response): Effect.Effect<string> {
+  return Effect.tryPromise(() => response.text()).pipe(
+    Effect.orElseSucceed(() => ""),
+    Effect.map((text) => {
+      if (!text) {
+        return `The resolver returned ${response.status}.`;
+      }
 
-  try {
-    const data = JSON.parse(text) as { error?: unknown; message?: unknown };
-    const message = data.error ?? data.message;
-    return typeof message === "string" && message.trim().length > 0
-      ? message
-      : text;
-  } catch {
-    return text;
-  }
+      try {
+        const data = JSON.parse(text) as { error?: unknown; message?: unknown };
+        const message = data.error ?? data.message;
+        return typeof message === "string" && message.trim().length > 0
+          ? message
+          : text;
+      } catch {
+        return text;
+      }
+    }),
+  );
 }
 
 function isYoutubeRssFeedType(value: unknown): value is YoutubeRssFeedType {
@@ -242,23 +246,35 @@ export class YoutubeRssFeedToolLandingLogic extends Logic<
   };
 
   private resolveFeedEffect(channelUrl: string): Effect.Effect<void> {
-    return Effect.tryPromise({
-      try: async (signal) => {
-        const response = await this.currentInputs.resolver.resolve({
-          endpoint: getResolverFunctionUrl(),
-          channelUrl,
-          signal,
-        });
-        if (!response.ok) {
-          throw new Error(await readResolverError(response));
-        }
-        return normalizeResolverResult(await response.json());
-      },
-      catch: (error) =>
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.currentInputs.resolver.resolve({
+            endpoint: getResolverFunctionUrl(),
+            channelUrl,
+            signal,
+          }),
+        catch: (error) => error,
+      });
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(yield* readResolverErrorEffect(response)),
+        );
+      }
+      const body = yield* Effect.tryPromise({
+        try: () => response.json(),
+        catch: (error) => error,
+      });
+      return yield* Effect.try({
+        try: () => normalizeResolverResult(body),
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.mapError((error) =>
         error instanceof Error
           ? error.message
           : "Could not generate an RSS feed URL.",
-    }).pipe(
+      ),
       Effect.match({
         onSuccess: (result) =>
           this.setState({ result, resolveState: "success" }),

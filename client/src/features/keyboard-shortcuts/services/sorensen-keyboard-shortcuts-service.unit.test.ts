@@ -19,7 +19,6 @@ function sendKey(type: "keydown" | "keyup", code: string): KeyboardEvent {
   return event;
 }
 
-/** Presses and releases the shortcut. Returns the event of its last key. */
 function pressShortcut(): KeyboardEvent {
   sendKey("keydown", "AltLeft");
   const event = sendKey("keydown", "KeyM");

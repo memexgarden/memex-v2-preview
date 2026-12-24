@@ -21,7 +21,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The field with a check that the test answers for each handle. */
 async function setupField() {
   const checks = new Map<string, PromiseWithResolvers<boolean>>();
   const results: MemexHandleValidationResult[] = [];

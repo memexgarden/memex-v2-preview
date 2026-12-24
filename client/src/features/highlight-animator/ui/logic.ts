@@ -482,24 +482,28 @@ export class HighlightAnimatorLogic extends Logic<
     });
   }
   private loadProxyFrameEffect(url: string): Effect.Effect<void> {
-    return Effect.tryPromise({
-      try: async (signal) => {
-        const response = await this.currentInputs.proxy.fetchFrameHtml(
-          url,
-          signal,
-        );
-        const responseText = await response.text();
-        if (!response.ok)
-          throw new Error(
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: (signal) => this.currentInputs.proxy.fetchFrameHtml(url, signal),
+        catch: (error) => error,
+      });
+      const responseText = yield* Effect.tryPromise({
+        try: () => response.text(),
+        catch: (error) => error,
+      });
+      if (!response.ok)
+        return yield* Effect.fail(
+          new Error(
             responseText || `Reader proxy returned ${response.status}.`,
-          );
-        return responseText;
-      },
-      catch: (error) =>
+          ),
+        );
+      return responseText;
+    }).pipe(
+      Effect.mapError((error) =>
         error instanceof Error
           ? error.message
           : "Could not load the website page.",
-    }).pipe(
+      ),
       Effect.match({
         onSuccess: (proxyFrameHtml) =>
           this.setState({ proxyFrameHtml, frameLoadState: "success" }),
