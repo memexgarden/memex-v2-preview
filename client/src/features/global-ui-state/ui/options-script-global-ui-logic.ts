@@ -73,9 +73,8 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
 
   protected async onCleanup() {
     this.currentPdfUnsavedReferenceProvider = undefined;
-    // The demo library can fail to close. The listeners must stop also then.
-    await super.onCleanup();
-    await this.deps.disposeDemoContext?.();
+    // The listeners stop first, also when the demo library fails to close.
+    await Promise.all([super.onCleanup(), this.deps.disposeDemoContext?.()]);
   }
 
   private getCurrentPdfUnsavedReference(
