@@ -22,20 +22,20 @@ export class CodexSteering {
   }
 
   waitForTurn(): Effect.Effect<void, Error> {
-    return this.waitFor(
-      this.turnStarted,
-      "Codex did not become ready for steering",
+    return Effect.suspend(() =>
+      this.waitFor(this.turnStarted, "Codex did not become ready for steering"),
     );
   }
 
-  /** Registers the request at once, so that no early answer is lost. */
   waitForResponse(requestId: string): Effect.Effect<void, Error> {
-    const response = Deferred.makeUnsafe<void, Error>();
-    this.responses.set(requestId, response);
-    return this.waitFor(
-      response,
-      "Codex did not acknowledge the steering message",
-    ).pipe(
+    return Effect.suspend(() => {
+      const response = Deferred.makeUnsafe<void, Error>();
+      this.responses.set(requestId, response);
+      return this.waitFor(
+        response,
+        "Codex did not acknowledge the steering message",
+      );
+    }).pipe(
       Effect.ensuring(Effect.sync(() => this.responses.delete(requestId))),
     );
   }
