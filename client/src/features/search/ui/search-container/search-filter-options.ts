@@ -234,7 +234,7 @@ export function createSearchFilterOptions(ctx: SearchFilterOptionsContext) {
           if (append) return;
           ctx.getInputs().events.emitDetached({
             type: "showError",
-            errorCategory: "yellow",
+            errorCategory: "red",
             message: "Could not load named entities",
           });
         },

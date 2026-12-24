@@ -82,6 +82,21 @@ export class FilterSidebarPageObject {
     await menuItem.click();
   }
 
+  /** Opens the filters, which start closed only at a phone width. */
+  async openFilters(): Promise<void> {
+    const open = this.#screen.getByRole("button", {
+      name: "Open filters",
+      exact: true,
+    });
+    const tree = this.#screen.getByRole("tree", {
+      name: "Filters",
+      exact: true,
+    });
+    await open.or(tree).first().waitFor({ state: "visible" });
+    if (await open.isVisible()) await open.click();
+    await tree.waitFor({ state: "visible" });
+  }
+
   /** Expands a Filters folder such as "Tags" or "Content Types". */
   async expandFilter(
     folder:
