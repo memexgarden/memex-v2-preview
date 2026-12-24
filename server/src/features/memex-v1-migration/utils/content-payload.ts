@@ -1,6 +1,7 @@
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { MemexV1FirestoreSource } from "./source";
 import { Effect } from "effect";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { isSaveContentUrlInput } from "../../core/utils/is-save-content-url-input";
 import { assertQueuedSaveContentPayload } from "../../core/utils/assert-queued-save-content-payload";
 import { randomUUID } from "node:crypto";
@@ -210,10 +211,9 @@ export function prepareWebPayload(params: {
       const staged = reusableStagedPayload(item, row?.original_payload);
       if (staged) return staged;
     }
-    const html = yield* Effect.tryPromise({
-      try: () => source.readStoredWebHtml(legacyFirebaseUid, item.sourceId),
-      catch: (error) => error,
-    });
+    const html = yield* attempt(() =>
+      source.readStoredWebHtml(legacyFirebaseUid, item.sourceId),
+    );
     return contentPayloadForItem(item, html ?? undefined);
   });
 }
@@ -246,23 +246,20 @@ export function prepareContentPayloadForItem(params: {
     const payload = contentPayloadForItem(item);
     const uploadId = item.pdfSourceUploadId;
     if (!uploadId) return payload;
-    const bytes = yield* Effect.tryPromise({
-      try: () => source.readStoredPdf(run.legacy_firebase_uid, uploadId),
-      catch: (error) => error,
-    });
-    const pdfSourceStorage = yield* Effect.tryPromise({
-      try: () =>
-        deps.pageInteractionsRuntimeWorkflow.uploadInlinePdfSourceForInitialization(
-          {
-            userId: run.destination_user_id,
-            pdfSource: {
-              pdfBase64: Buffer.from(bytes).toString("base64"),
-              sourceFileName: item.contentId + ".pdf",
-            },
+    const bytes = yield* attempt(() =>
+      source.readStoredPdf(run.legacy_firebase_uid, uploadId),
+    );
+    const pdfSourceStorage = yield* attemptWrite(() =>
+      deps.pageInteractionsRuntimeWorkflow.uploadInlinePdfSourceForInitialization(
+        {
+          userId: run.destination_user_id,
+          pdfSource: {
+            pdfBase64: Buffer.from(bytes).toString("base64"),
+            sourceFileName: item.contentId + ".pdf",
           },
-        ),
-      catch: (error) => error,
-    });
+        },
+      ),
+    );
     return { ...payload, pdfSourceStorage };
   });
 }

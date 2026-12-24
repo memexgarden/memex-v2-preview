@@ -176,6 +176,9 @@ export class TestMigrationBackend {
     return this.queryTable(path, request, url, body);
   };
 
+  /** Carries every request. A test can send some of them to the test stack. */
+  transport: typeof globalThis.fetch = this.fetch;
+
   private queryTable(
     table: string,
     request: Request,
