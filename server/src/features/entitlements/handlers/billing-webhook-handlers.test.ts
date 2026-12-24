@@ -150,7 +150,7 @@ it("answers a delivery that Stripe sends again as before", async () => {
   expect(
     logger.entries
       .filter(({ message }) => message === "Stripe webhook processing failed")
-      .map(({ fields }) => (fields?.error as Error).name),
+      .map(({ fields }) => (fields?.error as Error | undefined)?.name),
   ).toEqual(["Error", "TypeError", "SyntaxError"]);
 
   isDown = false;
