@@ -98,13 +98,13 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
         const userId = (yield* call(() => auth.getCurrentUser()))?.uid;
         if (!userId) return null;
 
-        const user = yield* Effect.promise(() => users.getUser(userId));
+        const user = yield* call(() => users.getUser(userId));
         const path = user?.onboardingPath;
         if (path == null) return null;
         const pendingSave = getPendingContentSave(path);
         if (pendingSave == null) return path;
         const { contentType, contentTypes, startedAt } = pendingSave;
-        const savedContent = yield* Effect.promise(() =>
+        const savedContent = yield* call(() =>
           pageInteractions.getLatestContentEntities(
             {
               limit: 1,
@@ -118,22 +118,27 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
           ),
         );
         if (savedContent.length === 0) return path;
-        const nextPath = yield* Effect.promise(() =>
-          this.completeContentSave({ contentType, expectedUserId: userId }),
-        );
+        const nextPath = yield* this.completeContentSave({
+          contentType,
+          expectedUserId: userId,
+        });
         return nextPath ?? path;
       }),
     );
 
-  /** Runs one path update at a time, in the order of the calls. */
   private queuePathUpdate<T>(update: Effect.Effect<T, unknown>): Promise<T> {
     return Effect.runPromise(this.pathUpdates.withPermit(update));
   }
 
   private withCurrentOnboardingPath = <T>(
+    params: Pick<CurrentPathUpdate<T>, "update">,
+  ): Promise<T | null> => Effect.runPromise(this.updatePath(params));
+
+  /** Runs one path update at a time, in the order of the calls. */
+  private updatePath<T>(
     params: Pick<CurrentPathUpdate<T>, "update" | "expectedUserId">,
-  ): Promise<T | null> =>
-    this.queuePathUpdate(
+  ): Effect.Effect<T | null, unknown> {
+    return this.pathUpdates.withPermit(
       updateCurrentOnboardingPath({
         ...params,
         auth: this.deps.services.auth,
@@ -147,6 +152,7 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
           }),
       }),
     );
+  }
 
   saveCurrentOnboardingPath = (
     path: OnboardingPathDoc,
@@ -235,13 +241,15 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
   trackContentSaved = (params: {
     contentType: OnboardingContentType;
   }): Promise<OnboardingPathDoc | null> =>
-    this.completeContentSave({ contentType: params.contentType });
+    Effect.runPromise(
+      this.completeContentSave({ contentType: params.contentType }),
+    );
 
   private completeContentSave(params: {
     contentType: OnboardingContentType;
     expectedUserId?: string;
-  }): Promise<OnboardingPathDoc | null> {
-    return this.withCurrentOnboardingPath({
+  }): Effect.Effect<OnboardingPathDoc | null, unknown> {
+    return this.updatePath({
       expectedUserId: params.expectedUserId,
       update: ({ path }) => {
         const nextPath = applyOnboardingContentSavedEvent({
