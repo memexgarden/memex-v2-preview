@@ -59,6 +59,8 @@ export type PdfViewerPageInteractions = Pick<
 
 export interface PdfViewerServices {
   pdfSource: PdfSourceServiceInterface;
+  /** The viewer then reads the PDF from its original address. */
+  reportSourceUrlFailure(error: unknown): void;
 }
 
 export type PdfViewerResolveParams = ViewerBackendResolveParams<
@@ -507,7 +509,10 @@ function resolveSavedPdfSourceUrl(
     }),
   ).pipe(
     Effect.map(({ sourceUrl }) => sourceUrl?.trim() || null),
-    Effect.catch(() => Effect.succeed(null)),
+    Effect.catch((error) => {
+      params.services.reportSourceUrlFailure(error);
+      return Effect.succeed(null);
+    }),
   );
 }
 

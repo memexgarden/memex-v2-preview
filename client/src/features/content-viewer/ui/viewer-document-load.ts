@@ -254,7 +254,18 @@ export function loadViewerDocumentEffect(
         userId: viewerUser?.id,
         runtimeConfig: context.services.runtimeConfig,
         bgModules: bgModulesRef.current,
-        services: { pdfSource: context.services.pdfSource },
+        services: {
+          pdfSource: context.services.pdfSource,
+          reportSourceUrlFailure: (error) =>
+            context.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "content-viewer:pdf-source-url",
+                errorClass: "yellow",
+              },
+            }),
+        },
         storage,
       })
       .pipe(

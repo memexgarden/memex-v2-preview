@@ -164,6 +164,28 @@ describe("loading the document of the viewer", () => {
     ]);
   });
 
+  it("shows and reports a PDF whose stored file has no address", async () => {
+    const page = setup({ contentId: "pdf", entity: REMOTE_PDF });
+    const error = new Error("offline");
+    page.answers.sourceUrl = () => Promise.reject(error);
+    await page.logic.initialize();
+    await page.whenLoaded();
+
+    expect(page.logic.state.resolution?.resolvedDocument.sourceUrl).toBe(
+      REMOTE_PDF.url,
+    );
+    expect(page.reports).toEqual([
+      {
+        type: "captureError",
+        error,
+        options: {
+          context: "content-viewer:pdf-source-url",
+          errorClass: "yellow",
+        },
+      },
+    ]);
+  });
+
   it("shows and reports a saved page that has no source", async () => {
     const page = setup({
       contentId: "web",
