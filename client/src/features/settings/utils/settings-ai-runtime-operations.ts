@@ -506,7 +506,8 @@ export async function setAskButtonProvider(
     provider !== "" &&
     provider !== "codex" &&
     provider !== "claude" &&
-    provider !== "grok"
+    provider !== "grok" &&
+    provider !== "openrouter"
   )
     return;
   await ctx
