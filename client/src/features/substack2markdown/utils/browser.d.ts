@@ -138,29 +138,3 @@ export function artifactFromHtml(input: {
 export function scrapeSubstackArtifacts(
   options: SubstackScraperOptions,
 ): Promise<SubstackScrapeResult>;
-
-export class SubstackArtifactScraper {
-  originalUrl: string;
-  isSinglePost: boolean;
-  baseSubstackUrl: string;
-  writerName: string;
-  frontmatterFormat: FrontmatterFormat;
-  fetchImpl: typeof fetch;
-  credentials?: RequestCredentials;
-  headers: Record<string, string>;
-  keywords: string[];
-  limit: number;
-  since: string | null;
-  mode: SubstackScrapeMode;
-
-  constructor(options: SubstackScraperOptions);
-  fetchText(url: string, init?: RequestInit): Promise<string>;
-  verifyPublication(): Promise<SubstackVerificationResult>;
-  fetchFeedItems(): Promise<ReturnType<typeof parseSubstackFeed>>;
-  fetchUrlsFromSitemap(): Promise<string[]>;
-  fetchUrlsFromFeed(): Promise<string[]>;
-  filterUrls(urls: string[]): string[];
-  getAllPostUrls(): Promise<string[]>;
-  getUrlHtml(url: string, maxAttempts?: number): Promise<string | null>;
-  scrapeArtifacts(number?: number): Promise<SubstackScrapeResult>;
-}

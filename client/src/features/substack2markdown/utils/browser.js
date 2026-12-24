@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { Effect, Schedule } from "effect";
 import { XMLParser } from "fast-xml-parser";
 import { marked } from "marked";
 import Turndown from "turndown";
@@ -34,9 +35,14 @@ class SubstackHttpError extends Error {
   }
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const call = (work) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+const attempt = (work) => Effect.try({ try: work, catch: (error) => error });
+
+// Waits about 2, 4, 8 and 16 seconds, each with up to 20% more or less.
+const rateLimitDelays = Schedule.exponential("2 seconds").pipe(
+  Schedule.jittered,
+);
 
 function collectLocs(node, locs = []) {
   if (!node || typeof node !== "object") {
@@ -349,24 +355,31 @@ export function verifySubstackFeedXml(xml, publicationUrl) {
   }
 }
 
-export async function verifySubstackPublication(input) {
-  const publicationUrl = getPublicationUrl(input.url);
-  const fetchImpl = input.fetchImpl || fetch;
-  const response = await fetchImpl(normalizeFeedUrl(publicationUrl), {
-    headers: {
-      accept: "application/rss+xml,application/xml,text/xml,*/*;q=0.8",
-      ...(input.headers || {}),
-    },
-    credentials: input.credentials,
-  });
-  if (!response.ok) {
-    return {
-      ok: false,
-      publicationUrl,
-      reason: `Failed to fetch feed (status ${response.status})`,
-    };
-  }
-  return verifySubstackFeedXml(await response.text(), publicationUrl);
+export function verifySubstackPublication(input) {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const publicationUrl = yield* attempt(() => getPublicationUrl(input.url));
+      const fetchImpl = input.fetchImpl || fetch;
+      const response = yield* call(() =>
+        fetchImpl(normalizeFeedUrl(publicationUrl), {
+          headers: {
+            accept: "application/rss+xml,application/xml,text/xml,*/*;q=0.8",
+            ...(input.headers || {}),
+          },
+          credentials: input.credentials,
+        }),
+      );
+      if (!response.ok) {
+        return {
+          ok: false,
+          publicationUrl,
+          reason: `Failed to fetch feed (status ${response.status})`,
+        };
+      }
+      const xml = yield* call(() => response.text());
+      return verifySubstackFeedXml(xml, publicationUrl);
+    }),
+  );
 }
 
 export function artifactFromHtml(params) {
@@ -407,7 +420,7 @@ export function artifactFromHtml(params) {
   };
 }
 
-export class SubstackArtifactScraper {
+class SubstackArtifactScraper {
   constructor(options) {
     if (!options?.url) {
       throw new Error("A Substack url is required");
@@ -442,93 +455,84 @@ export class SubstackArtifactScraper {
       (this.isSinglePost ? "single-post" : this.since ? "delta" : "backfill");
   }
 
-  async fetchText(url, init = {}) {
-    const response = await this.fetchImpl(url, {
-      ...init,
-      credentials: this.credentials,
-      headers: {
-        ...this.headers,
-        ...(init.headers || {}),
-      },
-    });
-
-    if (!response.ok) {
-      throw new SubstackHttpError(response.status, url);
-    }
-
-    return response.text();
-  }
-
-  async verifyPublication() {
-    const xml = await this.fetchText(normalizeFeedUrl(this.baseSubstackUrl), {
-      headers: {
-        accept: "application/rss+xml,application/xml,text/xml,*/*;q=0.8",
-      },
-    });
-    return verifySubstackFeedXml(xml, this.baseSubstackUrl);
-  }
-
-  async fetchFeedItems() {
-    const xml = await this.fetchText(normalizeFeedUrl(this.baseSubstackUrl), {
-      headers: {
-        accept: "application/rss+xml,application/xml,text/xml,*/*;q=0.8",
-      },
-    });
-    return parseSubstackFeed(xml, this.baseSubstackUrl);
-  }
-
-  async fetchUrlsFromSitemapUrl(url, visited = new Set()) {
-    const sitemapUrl = parseUrl(url);
-    if (
-      sitemapUrl?.origin !== new URL(this.baseSubstackUrl).origin ||
-      visited.has(sitemapUrl.href) ||
-      visited.size >= 100
-    ) {
-      return [];
-    }
-    visited.add(sitemapUrl.href);
-    const xml = await this.fetchText(sitemapUrl.href, {
-      redirect: "error",
-      headers: { accept: "application/xml,text/xml,*/*;q=0.8" },
-    });
-    const parser = new XMLParser({ ignoreAttributes: false });
-    const parsed = parser.parse(xml);
-    const locs = collectLocs(parsed);
-    const isSitemapIndex = Boolean(parsed?.sitemapindex);
-    const nestedSitemaps = isSitemapIndex
-      ? locs
-      : locs.filter((loc) => /sitemap/i.test(loc));
-    if (nestedSitemaps.length > 0) {
-      const nested = [];
-      for (const sitemapUrl of nestedSitemaps) {
-        nested.push(
-          ...(await this.fetchUrlsFromSitemapUrl(sitemapUrl, visited)),
-        );
-      }
-      return nested;
-    }
-    return locs;
-  }
-
-  async fetchUrlsFromSitemap() {
-    try {
-      return uniqueStrings(
-        await this.fetchUrlsFromSitemapUrl(
-          normalizeSitemapUrl(this.baseSubstackUrl),
-        ),
+  fetchText(url, init = {}) {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* call(() =>
+        this.fetchImpl(url, {
+          ...init,
+          credentials: this.credentials,
+          headers: {
+            ...this.headers,
+            ...(init.headers || {}),
+          },
+        }),
       );
-    } catch {
-      return [];
-    }
+      if (!response.ok) {
+        return yield* Effect.fail(new SubstackHttpError(response.status, url));
+      }
+      return yield* call(() => response.text());
+    });
   }
 
-  async fetchUrlsFromFeed() {
-    try {
-      const feed = await this.fetchFeedItems();
-      return feed.items.map((item) => item.url).filter(Boolean);
-    } catch {
-      return [];
-    }
+  fetchFeed() {
+    return this.fetchText(normalizeFeedUrl(this.baseSubstackUrl), {
+      headers: {
+        accept: "application/rss+xml,application/xml,text/xml,*/*;q=0.8",
+      },
+    }).pipe(
+      Effect.flatMap((xml) =>
+        attempt(() => parseSubstackFeed(xml, this.baseSubstackUrl)),
+      ),
+    );
+  }
+
+  fetchUrlsFromSitemapUrl(url, visited = new Set()) {
+    return Effect.gen({ self: this }, function* () {
+      const sitemapUrl = parseUrl(url);
+      if (
+        sitemapUrl?.origin !== new URL(this.baseSubstackUrl).origin ||
+        visited.has(sitemapUrl.href) ||
+        visited.size >= 100
+      ) {
+        return [];
+      }
+      visited.add(sitemapUrl.href);
+      const xml = yield* this.fetchText(sitemapUrl.href, {
+        redirect: "error",
+        headers: { accept: "application/xml,text/xml,*/*;q=0.8" },
+      });
+      const { locs, isSitemapIndex } = yield* attempt(() => {
+        const parsed = new XMLParser({ ignoreAttributes: false }).parse(xml);
+        return {
+          locs: collectLocs(parsed),
+          isSitemapIndex: Boolean(parsed?.sitemapindex),
+        };
+      });
+      const nestedSitemaps = isSitemapIndex
+        ? locs
+        : locs.filter((loc) => /sitemap/i.test(loc));
+      if (nestedSitemaps.length === 0) return locs;
+      const nested = yield* Effect.forEach(nestedSitemaps, (nestedUrl) =>
+        this.fetchUrlsFromSitemapUrl(nestedUrl, visited),
+      );
+      return nested.flat();
+    });
+  }
+
+  fetchUrlsFromSitemap() {
+    return this.fetchUrlsFromSitemapUrl(
+      normalizeSitemapUrl(this.baseSubstackUrl),
+    ).pipe(
+      Effect.map(uniqueStrings),
+      Effect.orElseSucceed(() => []),
+    );
+  }
+
+  fetchUrlsFromFeed() {
+    return this.fetchFeed().pipe(
+      Effect.map((feed) => feed.items.map((item) => item.url).filter(Boolean)),
+      Effect.orElseSucceed(() => []),
+    );
   }
 
   filterUrls(urls) {
@@ -546,113 +550,115 @@ export class SubstackArtifactScraper {
       .map((url) => normalizeArtifactUrl(url, url));
   }
 
-  async getAllPostUrls() {
-    if (this.mode === "single-post" || this.isSinglePost) {
-      return [normalizeArtifactUrl(this.originalUrl, this.originalUrl)];
-    }
+  getAllPostUrls() {
+    return Effect.gen({ self: this }, function* () {
+      if (this.mode === "single-post" || this.isSinglePost) {
+        return [normalizeArtifactUrl(this.originalUrl, this.originalUrl)];
+      }
 
-    if (this.mode === "delta") {
-      const feed = await this.fetchFeedItems();
-      const sinceMs = this.since ? Date.parse(this.since) : Number.NaN;
-      return feed.items
-        .filter((item) => {
-          if (!Number.isFinite(sinceMs)) return true;
-          const publishedMs = item.publishedText
-            ? Date.parse(item.publishedText)
-            : Number.NaN;
-          return Number.isFinite(publishedMs) ? publishedMs > sinceMs : true;
-        })
-        .map((item) => item.url);
-    }
+      if (this.mode === "delta") {
+        const feed = yield* this.fetchFeed();
+        const sinceMs = this.since ? Date.parse(this.since) : Number.NaN;
+        return feed.items
+          .filter((item) => {
+            if (!Number.isFinite(sinceMs)) return true;
+            const publishedMs = item.publishedText
+              ? Date.parse(item.publishedText)
+              : Number.NaN;
+            return Number.isFinite(publishedMs) ? publishedMs > sinceMs : true;
+          })
+          .map((item) => item.url);
+      }
 
-    const sitemapUrls = this.filterUrls(await this.fetchUrlsFromSitemap());
-    const urls =
-      sitemapUrls.length > 0 ? sitemapUrls : await this.fetchUrlsFromFeed();
-    return this.filterUrls(urls);
+      const sitemapUrls = this.filterUrls(yield* this.fetchUrlsFromSitemap());
+      return sitemapUrls.length > 0
+        ? sitemapUrls
+        : this.filterUrls(yield* this.fetchUrlsFromFeed());
+    });
   }
 
-  async getUrlHtml(url, maxAttempts = 5) {
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      try {
-        const html = await this.fetchText(url);
-        const $ = cheerio.load(html);
-        const pre = $("body > pre").first().text().toLowerCase();
-        if (pre.includes("too many requests")) {
-          throw new SubstackHttpError(429, url);
-        }
-        return $("h2.paywall-title").length ? null : html;
-      } catch (error) {
-        if (
-          !(error instanceof SubstackHttpError) ||
-          error.status !== 429 ||
-          attempt === maxAttempts
-        ) {
-          throw error;
-        }
-        const baseDelayMs = 2 ** attempt * 1000;
-        const jitterMs = Math.random() * 0.4 * baseDelayMs - 0.2 * baseDelayMs;
-        await sleep(baseDelayMs + jitterMs);
-      }
-    }
-
-    throw new Error(
-      `Failed to fetch page after ${maxAttempts} attempts: ${url}`,
+  /** Reads one post, or null for a paid one. A rate-limited post is read at most five times. */
+  getUrlHtml(url) {
+    return this.fetchText(url).pipe(
+      Effect.flatMap((html) =>
+        attempt(() => {
+          const $ = cheerio.load(html);
+          const pre = $("body > pre").first().text().toLowerCase();
+          if (pre.includes("too many requests")) {
+            throw new SubstackHttpError(429, url);
+          }
+          return $("h2.paywall-title").length ? null : html;
+        }),
+      ),
+      Effect.retry({
+        while: (error) =>
+          error instanceof SubstackHttpError && error.status === 429,
+        times: 4,
+        schedule: rateLimitDelays,
+      }),
     );
   }
 
-  async scrapeArtifacts(number = this.limit) {
-    const feed = await this.fetchFeedItems().catch(() => null);
-    const feedItemsByUrl = new Map(
-      (feed?.items || []).flatMap((item) => [
-        [item.url, item],
-        [normalizeArtifactUrl(item.url, item.url), item],
-      ]),
-    );
-    const urls = await this.getAllPostUrls();
-    const targetSaves = number > 0 ? number : Number.POSITIVE_INFINITY;
-    const artifacts = [];
-    const skipped = [];
-    let attempted = 0;
+  scrapeArtifacts() {
+    return Effect.gen({ self: this }, function* () {
+      const feed = yield* this.fetchFeed().pipe(
+        Effect.orElseSucceed(() => null),
+      );
+      const feedItemsByUrl = new Map(
+        (feed?.items || []).flatMap((item) => [
+          [item.url, item],
+          [normalizeArtifactUrl(item.url, item.url), item],
+        ]),
+      );
+      const urls = yield* this.getAllPostUrls();
+      const targetSaves =
+        this.limit > 0 ? this.limit : Number.POSITIVE_INFINITY;
+      const artifacts = [];
+      const skipped = [];
+      let attempted = 0;
 
-    for (const url of urls) {
-      if (artifacts.length >= targetSaves) break;
-      attempted += 1;
-      const html = await this.getUrlHtml(url);
-      if (html === null) {
-        skipped.push({ url, reason: "premium_or_inaccessible" });
-        continue;
+      for (const url of urls) {
+        if (artifacts.length >= targetSaves) break;
+        attempted += 1;
+        const html = yield* this.getUrlHtml(url);
+        if (html === null) {
+          skipped.push({ url, reason: "premium_or_inaccessible" });
+          continue;
+        }
+
+        const artifact = yield* attempt(() =>
+          artifactFromHtml({
+            html,
+            url,
+            feedItem:
+              feedItemsByUrl.get(url) ||
+              feedItemsByUrl.get(normalizeArtifactUrl(url, url)),
+            frontmatterFormat: this.frontmatterFormat,
+          }),
+        );
+        if (!artifact) {
+          skipped.push({ url, reason: "extraction_failed" });
+          continue;
+        }
+        artifacts.push(artifact);
       }
 
-      const artifact = artifactFromHtml({
-        html,
-        url,
-        feedItem:
-          feedItemsByUrl.get(url) ||
-          feedItemsByUrl.get(normalizeArtifactUrl(url, url)),
-        frontmatterFormat: this.frontmatterFormat,
-      });
-      if (!artifact) {
-        skipped.push({ url, reason: "extraction_failed" });
-        continue;
-      }
-      artifacts.push(artifact);
-    }
-
-    return {
-      publicationUrl: this.baseSubstackUrl,
-      publicationTitle: feed?.publicationTitle,
-      mode: this.mode,
-      totalUrls: urls.length,
-      attempted,
-      saved: artifacts.length,
-      skipped,
-      artifacts,
-    };
+      return {
+        publicationUrl: this.baseSubstackUrl,
+        publicationTitle: feed?.publicationTitle,
+        mode: this.mode,
+        totalUrls: urls.length,
+        attempted,
+        saved: artifacts.length,
+        skipped,
+        artifacts,
+      };
+    });
   }
 }
 
 export async function scrapeSubstackArtifacts(options) {
-  return new SubstackArtifactScraper(options).scrapeArtifacts(
-    options?.limit ?? 0,
+  return Effect.runPromise(
+    new SubstackArtifactScraper(options).scrapeArtifacts(),
   );
 }
