@@ -42,37 +42,35 @@ export function updateStoredUserOnboardingPath(
   }: UpdateStoredUserContext & Pick<AuthOperationContext, "authSession">,
   onboardingPath: OnboardingPathDoc,
   expectedUserId?: string,
-): Promise<void> {
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const authUser = yield* Effect.promise(() =>
-        getCurrentAuthUser().catch(() => null),
-      );
-      if (expectedUserId != null && authUser?.uid !== expectedUserId) {
-        return;
-      }
-      const user =
-        currentUser.user ??
-        (authUser
-          ? yield* currentUser.restore(
-              authUser,
-              authSession.profileSignal(authUser.uid),
-            )
-          : null);
-      if (!user) {
-        return;
-      }
-      if (authUser && user.id !== authUser.uid) {
-        return;
-      }
-      currentUser.setUser({
-        ...user,
-        onboardingPath,
-      });
-      yield* Effect.tryPromise({
-        try: () => currentUser.persist(),
-        catch: (error) => error,
-      });
-    }),
-  );
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const authUser = yield* Effect.promise(() =>
+      getCurrentAuthUser().catch(() => null),
+    );
+    if (expectedUserId != null && authUser?.uid !== expectedUserId) {
+      return;
+    }
+    const user =
+      currentUser.user ??
+      (authUser
+        ? yield* currentUser.restore(
+            authUser,
+            authSession.profileSignal(authUser.uid),
+          )
+        : null);
+    if (!user) {
+      return;
+    }
+    if (authUser && user.id !== authUser.uid) {
+      return;
+    }
+    currentUser.setUser({
+      ...user,
+      onboardingPath,
+    });
+    yield* Effect.tryPromise({
+      try: () => currentUser.persist(),
+      catch: (error) => error,
+    });
+  });
 }

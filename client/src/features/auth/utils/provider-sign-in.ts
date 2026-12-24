@@ -4,6 +4,7 @@ import type {
   AuthUser,
   CompletedOAuthSessionPayload,
 } from "@app/common/features/auth/services/types";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { isRecentlyCreatedAuthUser } from "./auth-user-checks";
@@ -88,7 +89,7 @@ export function finishProviderSignIn(
       ? Effect.fail(new AccountChangedError())
       : Effect.void,
   );
-  return Effect.runPromise(
+  return runBoundaryEffect(
     Effect.gen(function* () {
       if (completedSession.providerId === "twitter") {
         if (authUser?.uid) {
@@ -110,7 +111,7 @@ export function finishProviderSignIn(
           );
           yield* requireSameAccount;
         }
-        yield* claimTwitterBotAccountEffect(context, {});
+        yield* claimTwitterBotAccount(context, {});
       }
       if (
         (completedSession.providerId === "google" ||
@@ -159,13 +160,6 @@ type TwitterClaimContext = Pick<
 type TwitterClaimInput = CloudFunctionMap["claim-twitter-bot-account"]["input"];
 
 export function claimTwitterBotAccount(
-  context: TwitterClaimContext,
-  params: TwitterClaimInput,
-) {
-  return Effect.runPromise(claimTwitterBotAccountEffect(context, params));
-}
-
-function claimTwitterBotAccountEffect(
   context: TwitterClaimContext,
   params: TwitterClaimInput,
 ) {

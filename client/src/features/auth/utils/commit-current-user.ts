@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { AuthOperationContext } from "./operation-context";
 
@@ -13,7 +14,7 @@ export function commitCurrentUser(
   }: { user: UserDoc | null; authUserId?: string | null },
 ): Promise<void> {
   const signal = context.authSession.profileSignal(authUserId);
-  return Effect.runPromise(
+  return runBoundaryEffect(
     commitCurrentUserEffect(context, { user, authUserId, signal }),
   );
 }

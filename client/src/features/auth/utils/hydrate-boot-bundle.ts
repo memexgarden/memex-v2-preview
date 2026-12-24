@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { CurrentUserBootResult } from "../logic/types";
 import { isWebAuthCallbackRoute } from "./auth-user-checks";
 import { commitCurrentUserEffect } from "./commit-current-user";
@@ -25,38 +26,36 @@ const call = <A>(work: () => Promise<A>) =>
  * library resources in one call. Callers of getCachedCurrentUser wait for
  * it instead of starting their own profile reads. Returns null when there
  * is no session, on the auth callback route, or when the user has no
- * profile yet; a failed read is thrown to the caller.
+ * profile yet; a failed read fails the Effect.
  */
 export function hydrateCurrentUserBootBundle(
   context: BootBundleContext,
-): Promise<CurrentUserBootResult | null> {
+): Effect.Effect<CurrentUserBootResult | null, unknown> {
   const { authSession, isWebApp, currentUser, getCurrentAuthUser } = context;
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const authUser = yield* call(() => getCurrentAuthUser());
-      if (!authUser || isWebAuthCallbackRoute(isWebApp)) {
-        return null;
-      }
-      // The shared read goes on for other callers when this wait times out.
-      const bootRead = Effect.runPromise(
-        readBootBundle(context, {
-          authUser,
-          signal: authSession.profileSignal(authUser.uid),
-        }),
-      );
-      const hydration = bootRead.then((result) =>
-        result ? result.user : currentUser.user,
-      );
-      currentUser.startHydration(authUser.uid, hydration);
-      void hydration
-        .catch(() => undefined)
-        .finally(() => currentUser.endHydration(hydration));
-      return yield* withUserHydrationTimeoutEffect(
-        call(() => bootRead),
-        "Auth current user boot bundle",
-      );
-    }),
-  );
+  return Effect.gen(function* () {
+    const authUser = yield* call(() => getCurrentAuthUser());
+    if (!authUser || isWebAuthCallbackRoute(isWebApp)) {
+      return null;
+    }
+    // The shared read goes on for other callers when this wait times out.
+    const bootRead = runBoundaryEffect(
+      readBootBundle(context, {
+        authUser,
+        signal: authSession.profileSignal(authUser.uid),
+      }),
+    );
+    const hydration = bootRead.then((result) =>
+      result ? result.user : currentUser.user,
+    );
+    currentUser.startHydration(authUser.uid, hydration);
+    void hydration
+      .catch(() => undefined)
+      .finally(() => currentUser.endHydration(hydration));
+    return yield* withUserHydrationTimeoutEffect(
+      call(() => bootRead),
+      "Auth current user boot bundle",
+    );
+  });
 }
 
 function readBootBundle(
