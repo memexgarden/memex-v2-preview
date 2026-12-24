@@ -286,10 +286,12 @@ export interface OpenRouterServiceInterface {
   rewriteSearchQuery(
     query: string,
     billingContext: OpenRouterBillingContext,
+    options?: OpenRouterCallOptions,
   ): Promise<SearchRewriteResult>;
   translateQuery(
     query: string,
     billingContext: OpenRouterBillingContext,
+    options?: OpenRouterCallOptions,
   ): Promise<string>;
 }
 
