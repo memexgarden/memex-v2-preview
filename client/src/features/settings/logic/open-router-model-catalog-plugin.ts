@@ -133,7 +133,7 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
   private requestRefresh(input: {
     onlyIfMissing: boolean;
   }): Effect.Effect<{ refreshed: boolean }, unknown> {
-    return cacheRead(() =>
+    const refresh = cacheRead(() =>
       this.deps.services.cloudFunctions.callFunction(
         "refresh-openrouter-models",
         input,
@@ -145,6 +145,9 @@ export class OpenRouterModelCatalogPlugin extends LogicPlugin<
         }),
       ),
     );
+    // The server finishes the refresh also when the viewer leaves, so the
+    // cache must then expire too. Only the wait of the viewer stops.
+    return cacheRead(() => runCacheRead(refresh));
   }
 
   private loadAllModels(owner: AbortSignal): Promise<OpenRouterModelSummary[]> {
