@@ -2,6 +2,7 @@ import { prepareSearchRequestBase } from "@app/common/features/search/utils/prep
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchSessionRankedList } from "./search-session-store";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   resolvePureContentTypeNarrowingTypes,
   resolveEligibleContentIdsFromResultTypes,
@@ -95,24 +96,26 @@ const loadSearchScopeContentIds = async (params: {
     },
   });
   const scope = compileQdrantSearchScope(
-    await params.deps.services.search.executeSearchRpc({
-      apiUrl: getSearchRouting(params.deps).restUrl,
-      rpcName: "qdrant_search_content_scope_v1",
-      apiKey: authContext.apiKey,
-      authorizationHeader: authContext.authorizationHeader,
-      payload: {
-        p_search_params: {
-          p_user_id: params.userId,
-          ...buildSearchFilterRpcParams(filters),
-          // The scope starts from the list's content alone, so a
-          // tag filter does not collect every item of the tag.
-          p_ranking_config: {
-            siteDomains: filters.siteDomains,
-            contentEntityIdsOnly: true,
+    await runBoundaryEffect(
+      params.deps.services.search.executeSearchRpc({
+        apiUrl: getSearchRouting(params.deps).restUrl,
+        rpcName: "qdrant_search_content_scope_v1",
+        apiKey: authContext.apiKey,
+        authorizationHeader: authContext.authorizationHeader,
+        payload: {
+          p_search_params: {
+            p_user_id: params.userId,
+            ...buildSearchFilterRpcParams(filters),
+            // The scope starts from the list's content alone, so a
+            // tag filter does not collect every item of the tag.
+            p_ranking_config: {
+              siteDomains: filters.siteDomains,
+              contentEntityIdsOnly: true,
+            },
           },
         },
-      },
-    }),
+      }),
+    ),
   );
 
   return new Set(scope.contentIds);

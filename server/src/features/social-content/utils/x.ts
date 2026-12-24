@@ -3,6 +3,8 @@ import type {
   TwitterAuthenticatedUserProfile,
   TwitterServiceInterface,
 } from "../../twitter/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { DirectTwitterServiceInterface } from "../../twitter/services/types";
 import { SocialContentProviderError } from "./provider-config";
 import type { SocialContentProviderServiceInterface } from "../types";
 import {
@@ -307,19 +309,20 @@ function toAuthenticatedTwitterProfile(
 
 export function wrapTwitterService(params: {
   provider: SocialContentProviderServiceInterface;
-  legacy: TwitterServiceInterface;
+  direct: DirectTwitterServiceInterface;
   xApiBearerToken?: string;
 }): TwitterServiceInterface {
   const defaultCredentials = {
     upstreamBearerToken: params.xApiBearerToken,
   };
   return {
-    fetchBroadcast: (broadcastId) => params.legacy.fetchBroadcast(broadcastId),
+    fetchBroadcast: (broadcastId) =>
+      runBoundaryEffect(params.direct.fetchBroadcastEffect(broadcastId)),
     fetchTweet: async (tweetId, options) => {
       if (options?.provider === "rapidapi") {
-        return params.legacy.fetchTweet(tweetId, {
-          provider: "rapidapi",
-        });
+        return runBoundaryEffect(
+          params.direct.fetchTweetEffect(tweetId, { provider: "rapidapi" }),
+        );
       }
       return toTwitterTweetPayload(
         await params.provider.acquire(
@@ -335,9 +338,11 @@ export function wrapTwitterService(params: {
     },
     fetchUserProfileByUsername: async (username, options) => {
       if (options?.provider === "rapidapi") {
-        return params.legacy.fetchUserProfileByUsername(username, {
-          provider: "rapidapi",
-        });
+        return runBoundaryEffect(
+          params.direct.fetchUserProfileByUsernameEffect(username, {
+            provider: "rapidapi",
+          }),
+        );
       }
       return toTwitterProfilePayload(
         await params.provider.acquire(
@@ -347,12 +352,15 @@ export function wrapTwitterService(params: {
         ),
       );
     },
-    resolveTcoUrl: (url) => params.legacy.resolveTcoUrl(url),
+    resolveTcoUrl: (url) =>
+      runBoundaryEffect(params.direct.resolveTcoUrlEffect(url)),
     fetchPublicXUserProfileByUsername: async (username, options) => {
       if (options?.provider === "rapidapi") {
-        return params.legacy.fetchPublicXUserProfileByUsername(username, {
-          provider: "rapidapi",
-        });
+        return runBoundaryEffect(
+          params.direct.fetchPublicXUserProfileByUsernameEffect(username, {
+            provider: "rapidapi",
+          }),
+        );
       }
       return toAuthenticatedTwitterProfile(
         await params.provider.acquire(
@@ -385,6 +393,6 @@ export function wrapTwitterService(params: {
         ),
       ),
     fetchRemoteImageAsset: (sourceUrl) =>
-      params.legacy.fetchRemoteImageAsset(sourceUrl),
+      runBoundaryEffect(params.direct.fetchRemoteImageAssetEffect(sourceUrl)),
   };
 }

@@ -1,11 +1,11 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
+import { Effect } from "effect";
 import {
   getPublicAssetUrl,
   type ImageRenderProfileId,
 } from "~/features/core/utils/image-url";
 import type { BackendServicesModules } from "../../core/types";
-import type { ImagesFetchAttempt } from "../services/types";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import type { ImageAnalysisInput, ImageAnalysisResult } from "../types";
@@ -111,7 +111,9 @@ export class ImageAnalysisPlugin extends LogicPlugin<
     super({ deps, initialState: {} });
   }
 
-  async analyzeImage(input: ImageAnalysisInput): Promise<ImageAnalysisResult> {
+  analyzeImage(
+    input: ImageAnalysisInput,
+  ): Effect.Effect<ImageAnalysisResult, unknown> {
     const model = "qwen/qwen3.5-flash-02-23"; // Using a confirmed working model
     const prompt = `Extract all visible text from this image. Then provide a brief, search-oriented visual description for vector indexing.
 The description should help retrieval, not read like prose.
@@ -132,116 +134,130 @@ Format your response exactly as:
 Text: [Extracted text (only if text available, else omit this section)]
 Description: [Brief comma-separated keywords or short phrases]`;
 
-    const result = await this.deps.services.openRouter.chat({
-      model: createOpenRouterChatModelConfig(model),
-      messages: [
-        {
-          role: "user",
-          content: [
+    return Effect.tryPromise({
+      try: (signal) =>
+        this.deps.services.openRouter.chat({
+          model: createOpenRouterChatModelConfig(model),
+          messages: [
             {
-              type: "text",
-              text: prompt,
-            },
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:${input.mimeType};base64,${input.bytesBase64}`,
-              },
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: prompt,
+                },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: `data:${input.mimeType};base64,${input.bytesBase64}`,
+                  },
+                },
+              ],
             },
           ],
+          billingContext: getContentProcessingBillingContext({
+            processingJobId: crypto.randomUUID(),
+          }),
+          signal,
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((result) => ({
+        content: result.content,
+        usageMetadata: result.usage || {
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          total_tokens: 0,
         },
-      ],
-      billingContext: getContentProcessingBillingContext({
-        processingJobId: crypto.randomUUID(),
-      }),
-    });
-
-    return {
-      content: result.content,
-      usageMetadata: result.usage || {
-        prompt_tokens: 0,
-        completion_tokens: 0,
-        total_tokens: 0,
-      },
-    };
+      })),
+    );
   }
 
-  async downloadTransformedStorageImage(params: {
+  /** The text for the search index, or undefined when the model gives none. */
+  describeImage(
+    input: ImageAnalysisInput,
+  ): Effect.Effect<string | undefined, unknown> {
+    return this.analyzeImage(input).pipe(
+      Effect.flatMap(({ content }) =>
+        Effect.try({
+          try: () => content.trim() || undefined,
+          catch: (error) => error,
+        }),
+      ),
+    );
+  }
+
+  downloadTransformedStorageImage(params: {
     path: string;
     profile?: ImageRenderProfileId;
-  }): Promise<ImageAnalysisInput> {
-    const profile = params.profile ?? "analysis";
-    const candidateUrls = buildImageCandidateUrls({
-      path: params.path,
-      profile,
-      runtimeConfig: this.deps.services.runtimeConfig,
-    });
-    let lastFailedStatus: number | null = null;
-    const { storage } = this.deps;
-    // When direct storage download is available, keep URL fetch probes short so
-    // unreachable transform endpoints do not stall the indexing/upload flow.
-    const fetchTimeoutMs = storage ? 300 : 2_000;
+  }): Effect.Effect<ImageAnalysisInput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const candidateUrls = yield* Effect.try({
+        try: () =>
+          buildImageCandidateUrls({
+            path: params.path,
+            profile: params.profile ?? "analysis",
+            runtimeConfig: this.deps.services.runtimeConfig,
+          }),
+        catch: (error) => error,
+      });
+      let lastFailedStatus: number | null = null;
+      const { storage } = this.deps;
+      // When direct storage download is available, keep URL fetch probes short so
+      // unreachable transform endpoints do not stall the indexing/upload flow.
+      const timeoutMs = storage ? 300 : 2_000;
 
-    for (const url of candidateUrls) {
-      let result: ImagesFetchAttempt;
-      try {
-        result = await this.deps.services.images.tryFetchTransformedImageAsset({
-          sourceUrl: url,
-          timeoutMs: fetchTimeoutMs,
-        });
-      } catch {
-        continue;
+      for (const sourceUrl of candidateUrls) {
+        const result = yield* this.deps.services.images
+          .tryFetchTransformedImageAsset({ sourceUrl, timeoutMs })
+          .pipe(Effect.catch(() => Effect.succeed(null)));
+        if (!result) continue;
+        if (!result.ok) {
+          lastFailedStatus = result.status;
+          continue;
+        }
+
+        return { bytesBase64: result.bytesBase64, mimeType: result.mimeType };
       }
 
-      if (!result.ok) {
-        lastFailedStatus = result.status;
-        continue;
-      }
-
-      return {
-        bytesBase64: result.bytesBase64,
-        mimeType: result.mimeType,
-      };
-    }
-
-    if (storage) {
-      for (const pathVariant of getPathVariants(params.path)) {
-        const data = await storage.downloadImageAsset({
-          storagePath: pathVariant,
-        });
-        if (data) {
-          return {
-            bytesBase64: arrayBufferToBase64(await data.arrayBuffer()),
-            mimeType: normalizeMimeType(data.type),
-          };
+      if (storage) {
+        for (const storagePath of getPathVariants(params.path)) {
+          const data = yield* storage.downloadImageAssetEffect({ storagePath });
+          if (data) {
+            const bytes = yield* Effect.tryPromise({
+              try: () => data.arrayBuffer(),
+              catch: (error) => error,
+            });
+            return {
+              bytesBase64: arrayBufferToBase64(bytes),
+              mimeType: normalizeMimeType(data.type),
+            };
+          }
         }
       }
-    }
 
-    throw new Error(
-      `Failed to fetch transformed storage image (status ${lastFailedStatus ?? "unknown"})`,
-    );
+      return yield* Effect.fail(
+        new Error(
+          `Failed to fetch transformed storage image (status ${lastFailedStatus ?? "unknown"})`,
+        ),
+      );
+    });
   }
 
-  async analyzeTransformedStorageImage(params: {
+  analyzeTransformedStorageImage(params: {
     path: string;
     profile?: ImageRenderProfileId;
-  }): Promise<string | undefined> {
-    const { content } = await this.analyzeImage(
-      await this.downloadTransformedStorageImage(params),
+  }): Effect.Effect<string | undefined, unknown> {
+    return this.downloadTransformedStorageImage(params).pipe(
+      Effect.flatMap((image) => this.describeImage(image)),
     );
-    const normalized = content.trim();
-    return normalized.length > 0 ? normalized : undefined;
   }
 
-  async analyzeRemoteImageForIndexing(params: {
+  analyzeRemoteImageForIndexing(params: {
     sourceUrl: string;
-  }): Promise<string | undefined> {
-    const asset = await this.deps.services.images.fetchRemoteImageForAnalysis(
-      params.sourceUrl,
-    );
-    const { content } = await this.analyzeImage(asset);
-    const normalized = content.trim();
-    return normalized.length > 0 ? normalized : undefined;
+  }): Effect.Effect<string | undefined, unknown> {
+    return this.deps.services.images
+      .fetchRemoteImageForAnalysis(params.sourceUrl)
+      .pipe(Effect.flatMap((image) => this.describeImage(image)));
   }
 }

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import type {
   ContentEntity,
@@ -51,7 +52,7 @@ function setup(params: {
     } as unknown as Deps["storage"],
     analyzeImage: (input) => {
       analyzed.push(input.path);
-      return params.analyzeImage?.(input) ?? Promise.resolve("a slide");
+      return params.analyzeImage?.(input) ?? Effect.succeed("a slide");
     },
   });
   return { logic, lookups, analyzed, patches };
@@ -70,11 +71,13 @@ describe("AnnotationEnrichmentLogic", () => {
       ],
     });
 
-    const output = await logic.enrich({
-      entityId: "note",
-      userId: "me",
-      waitForEnrichment: true,
-    });
+    const output = await Effect.runPromise(
+      logic.enrich({
+        entityId: "note",
+        userId: "me",
+        waitForEnrichment: true,
+      }),
+    );
 
     expect(lookups).toEqual(["library-note"]);
     expect(analyzed).toEqual(["me/image-one"]);
@@ -92,10 +95,10 @@ describe("AnnotationEnrichmentLogic", () => {
     const { logic, patches } = setup({
       annotation: ANNOTATION,
       selectors: [screenshot("one"), screenshot("two"), screenshot("three")],
-      analyzeImage: async ({ path }) => {
-        if (path.endsWith("one")) throw new Error("No image");
-        return path.endsWith("two") ? undefined : "a chart";
-      },
+      analyzeImage: ({ path }) =>
+        path.endsWith("one")
+          ? Effect.fail(new Error("No image"))
+          : Effect.succeed(path.endsWith("two") ? undefined : "a chart"),
     });
 
     const output = await withExpectedConsoleCalls({
@@ -107,7 +110,8 @@ describe("AnnotationEnrichmentLogic", () => {
           maxCalls: 1,
         },
       ],
-      run: () => logic.enrich({ entityId: "note", userId: "me" }),
+      run: () =>
+        Effect.runPromise(logic.enrich({ entityId: "note", userId: "me" })),
     });
 
     expect(patches).toEqual([
@@ -123,7 +127,9 @@ describe("AnnotationEnrichmentLogic", () => {
       selectors: [screenshot("one")],
     });
 
-    expect(await logic.enrich({ entityId: "note", userId: "me" })).toEqual({
+    expect(
+      await Effect.runPromise(logic.enrich({ entityId: "note", userId: "me" })),
+    ).toEqual({
       success: true,
       updated: false,
       message: "No-op: annotation not found",

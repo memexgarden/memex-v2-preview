@@ -94,7 +94,8 @@ export function createProviderRuntime(
       aiRuntime: storage,
       providerModelCatalog: new ProviderModelCatalogStorage({ db }),
     },
-    discover: (account) => connections.discoverModels(account),
+    discover: (account, signal) =>
+      connections.discoverModels({ ...account, signal }),
   });
   const codexSessionState = new CodexSessionStateStorage();
   const adapters = new ProviderAdapterRegistry([

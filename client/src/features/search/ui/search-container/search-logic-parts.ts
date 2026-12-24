@@ -14,6 +14,7 @@ import { createSearchFailedUrlInbox } from "./search-failed-url-inbox";
 import { createSearchMobileShare } from "./search-mobile-share";
 import { createSearchExternalAgent } from "./search-external-agent";
 import { createSearchResultSelection } from "./search-result-selection";
+import { createSearchResultDeletion } from "./search-result-deletion";
 import { createSearchResultClipboard } from "./search-result-clipboard";
 import { createSearchResultMutations } from "./search-result-mutations";
 import { createSearchResultList } from "./search-result-list";
@@ -120,10 +121,13 @@ export function createSearchLogicParts({
     ...core,
     runtime: runtime,
     getNavigableResults: (...args) => nav.getNavigableResults(...args),
-    removeEntitiesFromLocalCache: (...args) =>
-      mutations.removeEntitiesFromLocalCache(...args),
-    deleteEntity: (...args) => mutations.deleteEntity(...args),
+    deletion: () => deletion,
     addTag: (...args) => mutations.addTag(...args),
+  });
+  const deletion = createSearchResultDeletion({
+    ...core,
+    runtime: runtime,
+    selection: () => selection,
   });
   const clipboard = createSearchResultClipboard({
     ...core,
@@ -132,6 +136,7 @@ export function createSearchLogicParts({
   });
   const mutations = createSearchResultMutations({
     ...core,
+    deletion: () => deletion,
     selection: () => selection,
     merges: () => merges,
     getOpenSearchResultContext: (...args) =>

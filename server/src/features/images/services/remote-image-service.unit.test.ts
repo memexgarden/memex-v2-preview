@@ -128,9 +128,11 @@ describe("RemoteImageService", () => {
     const { logger, errors } = createLogger();
     const service = new RemoteImageService({ outbound, logger });
 
-    expect(await service.downloadAsBase64("https://example.com/bad")).toBe(
-      undefined,
-    );
+    expect(
+      await Effect.runPromise(
+        service.downloadAsBase64Effect("https://example.com/bad"),
+      ),
+    ).toBe(undefined);
     expect(errors).toHaveLength(1);
 
     await expect(

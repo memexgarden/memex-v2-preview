@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { parseSharedLinkUrl } from "@app/common/features/core/utils/content/shared-link-url";
 import type {
@@ -45,6 +47,7 @@ import type {
   UpdateVisitedSharedSearchLinkAliasOutput,
 } from "@app/common/features/sharing/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { readEffect } from "~/features/core/utils/read-effect";
 import {
   ensureSharedLibraryEntryLink,
   listSharedLibraryEntryLinks,
@@ -88,8 +91,9 @@ export class SharingLogic extends Logic<
     }
     const role: SharedResourceGrantRole =
       input.permission === "collaborate" ? "writer" : "viewer";
-    const sharedResource =
-      await this.deps.storage.sharing.getSharedResourceById(sharedResourceId);
+    const sharedResource = await runBoundaryEffect(
+      this.deps.storage.sharing.getSharedResourceById(sharedResourceId),
+    );
 
     if (
       !sharedResource ||
@@ -430,104 +434,127 @@ export class SharingLogic extends Logic<
     };
   }
 
-  async listSharedSearchLinks(
+  listSharedSearchLinks(
     _input: ListSharedSearchLinksInput,
-  ): Promise<ListSharedSearchLinksOutput> {
-    const userId = this.requireUserId();
-    const resources =
-      await this.deps.storage.sharing.listOwnedPublicSharedResources({
-        ownerUserId: userId,
-        resourceType: "search_scope",
+  ): Effect.Effect<ListSharedSearchLinksOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* this.currentUserId();
+      const resources =
+        yield* this.deps.storage.sharing.listOwnedPublicSharedResources({
+          ownerUserId: userId,
+          resourceType: "search_scope",
+        });
+
+      return yield* Effect.try({
+        try: () => ({
+          links: resources
+            .filter((resource) => typeof resource.public_token === "string")
+            .map((resource) => ({
+              sharedResourceId: resource.id,
+              title: resource.title ?? undefined,
+              description: resource.description ?? undefined,
+              definition: normalizeSharedSearchDefinition(
+                resource.metadata as SharedSearchScopeDefinition,
+              ),
+              createdAt: resource.created_at,
+              publicToken: resource.public_token as string,
+            })),
+        }),
+        catch: (error) => error,
       });
-
-    return {
-      links: resources
-        .filter((resource) => typeof resource.public_token === "string")
-        .map((resource) => ({
-          sharedResourceId: resource.id,
-          title: resource.title ?? undefined,
-          description: resource.description ?? undefined,
-          definition: normalizeSharedSearchDefinition(
-            resource.metadata as SharedSearchScopeDefinition,
-          ),
-          createdAt: resource.created_at,
-          publicToken: resource.public_token as string,
-        })),
-    };
+    });
   }
 
-  async listSharedResourceGrants(
+  listSharedResourceGrants(
     input: ListSharedResourceGrantsInput,
-  ): Promise<ListSharedResourceGrantsOutput> {
-    const userId = this.requireUserId();
-    const sharedResourceId = input.sharedResourceId?.trim();
-    if (!sharedResourceId) {
-      throw new Error("Shared resource ID is required");
-    }
+  ): Effect.Effect<ListSharedResourceGrantsOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* this.currentUserId();
+      const sharedResourceId = input.sharedResourceId?.trim();
+      if (!sharedResourceId) {
+        return yield* Effect.fail(new Error("Shared resource ID is required"));
+      }
 
-    const sharedResource =
-      await this.deps.storage.sharing.getSharedResourceById(sharedResourceId);
-    if (
-      !sharedResource ||
-      sharedResource.owner_user_id !== userId ||
-      !["library_entry", "view"].includes(sharedResource.resource_type)
-    ) {
-      throw new Error("Shared link not found");
-    }
+      const sharedResource =
+        yield* this.deps.storage.sharing.getSharedResourceById(
+          sharedResourceId,
+        );
+      if (
+        !sharedResource ||
+        sharedResource.owner_user_id !== userId ||
+        !["library_entry", "view"].includes(sharedResource.resource_type)
+      ) {
+        return yield* Effect.fail(new Error("Shared link not found"));
+      }
 
-    const grants =
-      await this.deps.storage.sharing.listActiveGrantsForResource(
-        sharedResourceId,
+      const grants =
+        yield* this.deps.storage.sharing.listActiveGrantsForResource(
+          sharedResourceId,
+        );
+      const profiles = yield* readEffect(() =>
+        this.deps.storage.user.getPublicUserProfilesByIds(
+          grants.map((grant) => grant.grantee_user_id),
+        ),
       );
-    const profiles = await this.deps.storage.user.getPublicUserProfilesByIds(
-      grants.map((grant) => grant.grantee_user_id),
-    );
-    const profilesByUserId = new Map(
-      profiles.map((profile) => [profile.userId, profile]),
-    );
+      const profilesByUserId = new Map(
+        profiles.map((profile) => [profile.userId, profile]),
+      );
 
-    return {
-      grants: grants.map((grant) => {
-        const profile = profilesByUserId.get(grant.grantee_user_id);
-        return {
-          grantId: grant.id,
-          userId: grant.grantee_user_id,
-          role: grant.role as SharedResourceGrantRole,
-          name: profile?.name ?? null,
-          profile: profile ?? null,
-        };
-      }),
-    };
+      return {
+        grants: grants.map((grant) => {
+          const profile = profilesByUserId.get(grant.grantee_user_id);
+          return {
+            grantId: grant.id,
+            userId: grant.grantee_user_id,
+            role: grant.role as SharedResourceGrantRole,
+            name: profile?.name ?? null,
+            profile: profile ?? null,
+          };
+        }),
+      };
+    });
   }
 
-  async listSharedLibraryEntryLinks(
+  listSharedLibraryEntryLinks(
     input: ListSharedLibraryEntryLinksInput,
-  ): Promise<ListSharedLibraryEntryLinksOutput> {
-    return listSharedLibraryEntryLinks({
-      input,
-      userId: this.requireUserId(),
-      sharing: this.deps.storage.sharing,
-    });
+  ): Effect.Effect<ListSharedLibraryEntryLinksOutput, unknown> {
+    return this.currentUserId().pipe(
+      Effect.flatMap((userId) =>
+        listSharedLibraryEntryLinks({
+          input,
+          userId,
+          sharing: this.deps.storage.sharing,
+        }),
+      ),
+    );
   }
 
-  async listVisitedSharedSearchLinks(
+  listVisitedSharedSearchLinks(
     _input: ListVisitedSharedSearchLinksInput,
-  ): Promise<ListVisitedSharedSearchLinksOutput> {
-    return listVisitedSharedSearchLinks({
-      userId: this.requireUserId(),
-      sharing: this.deps.storage.sharing,
-    });
+  ): Effect.Effect<ListVisitedSharedSearchLinksOutput, unknown> {
+    return this.currentUserId().pipe(
+      Effect.flatMap((userId) =>
+        listVisitedSharedSearchLinks({
+          userId,
+          sharing: this.deps.storage.sharing,
+        }),
+      ),
+    );
   }
 
-  async listSharedNoteSourcesForContent(
+  listSharedNoteSourcesForContent(
     input: ListSharedNoteSourcesForContentInput,
-  ): Promise<ListSharedNoteSourcesForContentOutput> {
-    return listSharedNoteSourcesForContent({
-      input,
-      currentUserId: this.requireUserId(),
-      sharing: this.deps.storage.sharing,
-      user: this.deps.storage.user,
-    });
+  ): Effect.Effect<ListSharedNoteSourcesForContentOutput, unknown> {
+    return this.currentUserId().pipe(
+      Effect.flatMap((currentUserId) =>
+        listSharedNoteSourcesForContent({
+          input,
+          currentUserId,
+          sharing: this.deps.storage.sharing,
+          user: this.deps.storage.user,
+        }),
+      ),
+    );
   }
 
   async resolveSharedInvite(
@@ -576,6 +603,13 @@ export class SharingLogic extends Logic<
       input,
       deps: this.deps,
       pageInteractions: this.deps.storage.pageInteractions,
+    });
+  }
+
+  private currentUserId() {
+    return Effect.try({
+      try: () => this.requireUserId(),
+      catch: (error) => error,
     });
   }
 

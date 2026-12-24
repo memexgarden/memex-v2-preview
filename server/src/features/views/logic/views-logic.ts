@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   type AddContentToViewInput,
@@ -88,10 +89,9 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
       this.deps.services.crypto,
       input.token,
     );
-    const sharedResource =
-      await this.deps.storage.sharing.getSharedResourceByPublicTokenHash(
-        tokenHash,
-      );
+    const sharedResource = await runBoundaryEffect(
+      this.deps.storage.sharing.getSharedResourceByPublicTokenHash(tokenHash),
+    );
     if (
       !sharedResource ||
       sharedResource.resource_type !== "view" ||
@@ -381,8 +381,10 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
         sharedResourcesByViewId.set(resource.view_id, [resource]);
       }
     }
-    const grants = await this.deps.storage.sharing.listActiveGrantsForResources(
-      sharedResources.map((resource) => resource.id),
+    const grants = await runBoundaryEffect(
+      this.deps.storage.sharing.listActiveGrantsForResources(
+        sharedResources.map((resource) => resource.id),
+      ),
     );
     const profiles = await this.deps.storage.user.getPublicUserProfilesByIds(
       grants.map((grant) => grant.grantee_user_id),

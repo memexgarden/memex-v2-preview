@@ -6,6 +6,7 @@ import {
   getViewerToolModeForSharedLinkMode,
   type SharedLinkUrlTarget,
 } from "@app/common/features/core/utils/content/shared-link-url";
+import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useLogic } from "@/features/core/logic/use-logic";
 import type { ViewerPageProps } from "./page";
 import { ReadRouteLogic } from "./read-route-logic";
@@ -34,6 +35,7 @@ export const ReadRouteContent: FC<{
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const globalState = useLogicState(context.globalLogic);
   const targetKind = target.kind;
   const readRouteInputs: ConstructorParameters<
     typeof ReadRouteLogic
@@ -47,12 +49,17 @@ export const ReadRouteContent: FC<{
       target.kind === "content" ? target.sharedResourceId : undefined,
     pageInteractions: context.bgModules.pageInteractions,
     search: context.bgModules.search,
+    currentUserId: globalState.user?.id,
     locationSearch: location.search,
     navigate,
   };
   const { logic: readRouteLogic, state: readRouteState } = useLogic({
     LogicClass: ReadRouteLogic,
-    deps: { loadImportUrlToLibrary, hostQueryParams },
+    deps: {
+      loadImportUrlToLibrary,
+      hostQueryParams,
+      errorHandling: context.bgModules.errorHandling,
+    },
     inputs: readRouteInputs,
   });
   const { resolution } = readRouteState;

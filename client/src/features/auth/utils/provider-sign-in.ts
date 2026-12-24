@@ -1,11 +1,14 @@
+import { Effect } from "effect";
 import type {
   AuthSessionPayload,
   AuthUser,
   CompletedOAuthSessionPayload,
 } from "@app/common/features/auth/services/types";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { isRecentlyCreatedAuthUser } from "./auth-user-checks";
-import { commitCurrentUser } from "./commit-current-user";
+import { commitCurrentUserEffect } from "./commit-current-user";
 import {
   hydrateCurrentUser,
   type HydrationContext,
@@ -67,84 +70,122 @@ export async function completeOAuthFromCallbackUrl(
   return { isNewUser };
 }
 
-/** Initializes and loads the profile of a session that a provider confirmed. */
-export async function finishProviderSignIn(
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
+/**
+ * Initializes and loads the profile of a session that a provider confirmed.
+ * Fails when another account takes the session before the last step.
+ */
+export function finishProviderSignIn(
   context: ProviderSignInContext,
   completedSession: CompletedOAuthSessionPayload,
-  providerAuthUser: AuthUser | null,
+  authUser: AuthUser | null,
 ) {
-  const { userInitialization } = context;
-  if (completedSession.providerId === "twitter") {
-    const authUser = providerAuthUser;
-    if (authUser?.uid) {
-      await userInitialization.initializeOnce({
-        userId: authUser.uid,
-        accessToken: completedSession.accessToken,
-        providerId: completedSession.providerId,
-        providerToken: completedSession.providerToken,
-      });
-      await syncLinkedXProfile(
-        context,
-        completedSession.providerToken,
-        completedSession.accessToken,
-      );
-    }
-    await claimTwitterBotAccount(context, {});
-  }
-  if (
-    (completedSession.providerId === "google" ||
-      completedSession.providerId === "chatgpt" ||
-      completedSession.providerId === "claude" ||
-      completedSession.providerId === "grok") &&
-    providerAuthUser?.uid
-  ) {
-    await userInitialization.initializeOnce({
-      userId: providerAuthUser.uid,
-      accessToken: completedSession.accessToken,
-      providerId: completedSession.providerId,
-      providerToken: completedSession.providerToken,
-    });
-  }
-  const authUser = providerAuthUser;
-  const isNewUser = authUser ? isRecentlyCreatedAuthUser(authUser) : false;
-  const user = await hydrateCurrentUser(context, authUser);
-  if (authUser && !user) {
-    throw new Error(
-      "Authenticated session created, but user profile could not be loaded",
-    );
-  }
-  return {
-    isNewUser,
-    user,
-  };
+  const { authSession, userInitialization } = context;
+  const signal = authUser && authSession.profileSignal(authUser.uid);
+  const requireSameAccount = Effect.suspend(() =>
+    authUser && signal && authSession.hasLeftAccount(authUser.uid, signal)
+      ? Effect.fail(new AccountChangedError())
+      : Effect.void,
+  );
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      if (completedSession.providerId === "twitter") {
+        if (authUser?.uid) {
+          yield* call(() =>
+            userInitialization.initializeOnce({
+              userId: authUser.uid,
+              accessToken: completedSession.accessToken,
+              providerId: completedSession.providerId,
+              providerToken: completedSession.providerToken,
+            }),
+          );
+          yield* requireSameAccount;
+          yield* call(() =>
+            syncLinkedXProfile(
+              context,
+              completedSession.providerToken,
+              completedSession.accessToken,
+            ),
+          );
+          yield* requireSameAccount;
+        }
+        yield* claimTwitterBotAccount(context, {});
+      }
+      if (
+        (completedSession.providerId === "google" ||
+          completedSession.providerId === "chatgpt" ||
+          completedSession.providerId === "claude" ||
+          completedSession.providerId === "grok") &&
+        authUser?.uid
+      ) {
+        yield* call(() =>
+          userInitialization.initializeOnce({
+            userId: authUser.uid,
+            accessToken: completedSession.accessToken,
+            providerId: completedSession.providerId,
+            providerToken: completedSession.providerToken,
+          }),
+        );
+      }
+      yield* requireSameAccount;
+      const isNewUser = authUser ? isRecentlyCreatedAuthUser(authUser) : false;
+      const user = yield* call(() => hydrateCurrentUser(context, authUser));
+      if (authUser && !user) {
+        yield* requireSameAccount;
+        return yield* Effect.fail(
+          new Error(
+            "Authenticated session created, but user profile could not be loaded",
+          ),
+        );
+      }
+      return {
+        isNewUser,
+        user,
+      };
+    }),
+  );
 }
 
-export async function claimTwitterBotAccount(
-  context: Pick<
-    AuthOperationContext,
-    "auth" | "cloudFunctions" | "userStorage" | "currentUser" | "events"
-  >,
-  params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
+type TwitterClaimContext = Pick<
+  AuthOperationContext,
+  | "auth"
+  | "authSession"
+  | "cloudFunctions"
+  | "userStorage"
+  | "currentUser"
+  | "events"
+>;
+type TwitterClaimInput = CloudFunctionMap["claim-twitter-bot-account"]["input"];
+
+export function claimTwitterBotAccount(
+  context: TwitterClaimContext,
+  params: TwitterClaimInput,
 ) {
-  const { auth, cloudFunctions } = context;
-  const result = await cloudFunctions.callFunction(
-    "claim-twitter-bot-account",
-    params,
-  );
-  const authUser = await auth.getCurrentUser();
-  if (!authUser) {
+  const { auth, authSession, cloudFunctions } = context;
+  return Effect.gen(function* () {
+    const authUser = yield* call(() => auth.getCurrentUser());
+    const signal = authUser && authSession.profileSignal(authUser.uid);
+    const result = yield* call(() =>
+      cloudFunctions.callFunction("claim-twitter-bot-account", params),
+    );
+    // The claim is done. Another account loads its own profile.
+    if (!authUser || !signal || signal.aborted) {
+      return result;
+    }
+    const refreshedUser =
+      (yield* call(() => readUserDoc(context, authUser))) ??
+      (yield* call(() => waitForUserDoc(context, authUser, 1)));
+    if (refreshedUser) {
+      yield* commitCurrentUserEffect(context, {
+        user: refreshedUser,
+        authUserId: authUser.uid,
+        signal,
+      });
+    }
     return result;
-  }
-  const refreshedUser =
-    (await readUserDoc(context, authUser)) ??
-    (await waitForUserDoc(context, authUser, 1));
-  if (refreshedUser) {
-    await commitCurrentUser(context, {
-      user: refreshedUser,
-      authUserId: authUser.uid,
-    });
-  }
-  return result;
+  });
 }
 
 async function syncLinkedXProfile(
