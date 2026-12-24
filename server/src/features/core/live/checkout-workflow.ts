@@ -1,6 +1,6 @@
-import { Effect } from "effect";
 import { EntitlementsCheckoutLogic } from "../../entitlements/logic/entitlements-checkout-logic";
 import type { UsersAccountLogic } from "../../users/types";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { getEnv } from "../utils/env";
 import type { EntitlementsFunctionWorkflowDeps } from "../handlers/entitlements-workflow-types";
 import type { BackendLogicProps } from "../handlers/types";
@@ -25,9 +25,9 @@ export function createCheckoutWorkflow(deps: {
   });
 
   return {
-    checkout: (params) => Effect.runPromise(logic.checkout(params)),
+    checkout: (params) => runBoundaryEffect(logic.checkout(params)),
     openCheckoutLink: (token) =>
-      Effect.runPromise(logic.openCheckoutLink(token)),
+      runBoundaryEffect(logic.openCheckoutLink(token)),
     getSavedCard: (userId) => logic.getSavedCard(userId),
   };
 }
