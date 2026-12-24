@@ -58,7 +58,7 @@ export interface SharingLogicInterface {
   ): Effect.Effect<CreateSharedLibraryEntryInviteOutput, unknown>;
   createSharedSearchScope(
     input: CreateSharedSearchScopeInput,
-  ): Promise<CreateSharedSearchScopeOutput>;
+  ): Effect.Effect<CreateSharedSearchScopeOutput, unknown>;
   deleteSharedLibraryEntryLink(
     input: DeleteSharedLibraryEntryLinkInput,
   ): Promise<DeleteSharedLibraryEntryLinkOutput>;

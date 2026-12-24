@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { parseSharedLinkUrl } from "@app/common/features/core/utils/content/shared-link-url";
 import type {
@@ -118,17 +117,21 @@ export class SharingLogic extends Logic<
     });
   }
 
-  async createSharedSearchScope(
+  createSharedSearchScope(
     input: CreateSharedSearchScopeInput,
-  ): Promise<CreateSharedSearchScopeOutput> {
-    return createSharedSearchScope({
-      input,
-      userId: this.requireUserId(),
-      sharing: this.deps.storage.sharing,
-      crypto: this.deps.services.crypto,
-      sendSharedResourceInvites: (params) =>
-        runBoundaryEffect(this.sendSharedResourceInvites(params)),
-    });
+  ): Effect.Effect<CreateSharedSearchScopeOutput, unknown> {
+    return this.currentUserId().pipe(
+      Effect.flatMap((userId) =>
+        createSharedSearchScope({
+          input,
+          userId,
+          sharing: this.deps.storage.sharing,
+          crypto: this.deps.services.crypto,
+          sendSharedResourceInvites: (params) =>
+            this.sendSharedResourceInvites(params),
+        }),
+      ),
+    );
   }
 
   async deleteSharedLibraryEntryLink(

@@ -45,11 +45,14 @@ export function createSharingCaller({
   backend,
   userId,
   step,
+  signal,
   overrides,
 }: {
   backend: TestBackend;
   userId: string | null;
   step?: QueryStep;
+  /** Aborts when the request ends. */
+  signal?: AbortSignal;
   overrides?: TestBackendServiceOverrides;
 }) {
   pointBackendCodeAtNamespace(backend);
@@ -72,6 +75,14 @@ export function createSharingCaller({
         getServerTimestamp: Date.now,
       });
       return {
+        ...(signal
+          ? {
+              request: new Request(backend.stack.baseUrl, {
+                method: "POST",
+                signal,
+              }),
+            }
+          : {}),
         db,
         storage,
         services,
