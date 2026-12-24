@@ -71,8 +71,8 @@ function getOrCreatePage(
     if (detectedType !== "twitter" && detectedType !== "twitterProfile") {
       [pageData, pageContent] = yield* Effect.all(
         [
-          tryAsync(() => pageInteractions.getPageEntityDataFromTab(tabId)),
-          tryAsync(() => pageInteractions.extractPageContentFromTabId(tabId)),
+          pageInteractions.getPageEntityDataFromTab(tabId),
+          pageInteractions.extractPageContentFromTabId(tabId),
         ],
         { concurrency: "unbounded" },
       );

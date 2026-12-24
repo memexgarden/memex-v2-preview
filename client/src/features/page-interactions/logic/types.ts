@@ -60,6 +60,10 @@ export type SaveContentForCurrentAccount = SaveContentItemInput & {
   expectedUserId?: string;
 };
 
+export type SaveContentReceiptForCurrentAccount = SaveContentReceiptInput & {
+  expectedUserId?: string;
+};
+
 export type SaveContentBatchForCurrentAccount = SaveContentBatchInput & {
   expectedUserId?: string;
 };
@@ -161,12 +165,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     url: string;
     saveType: FacebookReelSaveType;
   }): Promise<ContentEntity>;
-  scrollToSelector(
-    contentId: string,
-    context?: { tabId?: number },
-  ): Promise<void>;
   setBadgeText(text: string, context?: { tabId?: number }): Promise<void>;
-  getHtmlFromTab(tabId?: number): Promise<string>;
   getHtmlFromContentEntity(contentId: string): Promise<string | undefined>;
   createAnnotation(
     annotation: Pick<AnnotationEntity, "id" | "type" | "content">,
@@ -307,9 +306,10 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     data: Partial<ContentEntity> & { url: string };
     html?: string;
     failureFallbackSource?: FailedUrlInboxEntry["source"];
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   saveContentEntity(
-    params: SaveContentReceiptInput,
+    params: SaveContentReceiptForCurrentAccount,
   ): Promise<SaveContentReceiptOutput>;
   saveContentEntity(
     params: SaveContentForCurrentAccount,

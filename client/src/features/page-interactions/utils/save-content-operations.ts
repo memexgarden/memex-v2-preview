@@ -23,12 +23,12 @@ import type {
   PageInteractionsEvent,
   SaveContentBatchForCurrentAccount,
   SaveContentForCurrentAccount,
+  SaveContentReceiptForCurrentAccount,
   SavedContentEntityWithJob,
 } from "../logic/types";
 import type { SupportedCurrentWindowTabImportPreview } from "../services/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
-import { getCurrentWindowTabImportPreview } from "./page-actions";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 import {
@@ -53,6 +53,8 @@ function submitSave<Input extends SaveContentFunctionInput>(
   options: {
     expectedUserId?: string;
     retryPayload?: SaveContentItemInput;
+    /** Queues a failed save for `expectedUserId` also after an account change. */
+    keepFailedSave?: boolean;
   } = {},
 ) {
   return Effect.gen(function* () {
@@ -79,7 +81,11 @@ function submitSave<Input extends SaveContentFunctionInput>(
       }),
     );
     if (Result.isFailure(reply)) {
-      if (options.expectedUserId !== undefined && !options.retryPayload) {
+      if (
+        options.expectedUserId !== undefined &&
+        !options.retryPayload &&
+        !options.keepFailedSave
+      ) {
         yield* Effect.tryPromise({
           try: () => requireCurrentUserId(deps, userId),
           catch: (error) => error,
@@ -101,7 +107,7 @@ function submitSave<Input extends SaveContentFunctionInput>(
 
 export function saveContentEntity(
   ctx: SaveContext,
-  params: SaveContentReceiptInput,
+  params: SaveContentReceiptForCurrentAccount,
 ): Promise<SaveContentReceiptOutput>;
 export function saveContentEntity(
   ctx: SaveContext,
@@ -113,16 +119,25 @@ export function saveContentEntity(
 ): Promise<SavedContentEntityWithJob>;
 export function saveContentEntity(
   ctx: SaveContext,
-  input: SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
+  input:
+    | SaveContentReceiptForCurrentAccount
+    | SaveContentForCurrentAccount
+    | ContentEntity,
 ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput>;
 export function saveContentEntity(
   ctx: SaveContext,
-  input: SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
+  input:
+    | SaveContentReceiptForCurrentAccount
+    | SaveContentForCurrentAccount
+    | ContentEntity,
 ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput> {
   return Effect.runPromise(
     Effect.gen(function* () {
       if (isSaveContentReceiptInput(input)) {
-        return (yield* submitSave(ctx, input)).result;
+        const { expectedUserId, ...receipt } = input;
+        return expectedUserId === undefined
+          ? (yield* submitSave(ctx, receipt)).result
+          : yield* saveContentReceiptEffect(ctx, receipt, expectedUserId);
       }
       return yield* saveContentEntityEffect(
         ctx,
@@ -155,22 +170,29 @@ export function saveContentEntityEffect(
   });
 }
 
-/** Saves for one account. After an account change it gives no receipt. */
+/**
+ * Saves for one account. After an account change it gives no receipt. A save
+ * that fails stays in the outbox of its account.
+ */
 export function saveContentReceiptEffect(
   ctx: SaveContext,
   input: SaveContentReceiptInput,
   expectedUserId: string,
 ): Effect.Effect<SaveContentReceiptOutput, unknown> {
   return Effect.gen(function* () {
-    const { result } = yield* submitSave(ctx, input, { expectedUserId });
+    const { result } = yield* submitSave(ctx, input, {
+      expectedUserId,
+      keepFailedSave: true,
+    });
     yield* tryAsync(() => requireCurrentUserId(ctx.deps, expectedUserId));
     return result;
   });
 }
 
 function isSaveContentReceiptInput(
-  input: SaveContentReceiptInput | SaveContentItemInput | ContentEntity,
-): input is SaveContentReceiptInput {
+  input:
+    SaveContentReceiptForCurrentAccount | SaveContentItemInput | ContentEntity,
+): input is SaveContentReceiptForCurrentAccount {
   return "data" in input && input.responseMode === "receipt";
 }
 
@@ -239,9 +261,10 @@ export function saveCurrentWindowTabs(
   return Effect.runPromise(
     Effect.gen(function* () {
       const userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
-      const preview = yield* tryAsync(() =>
-        getCurrentWindowTabImportPreview(ctx),
-      );
+      const preview =
+        yield* ctx.deps.services.pageInteractions.getCurrentWindowTabImportPreview(
+          ctx.getCallingTabId(),
+        );
       const supportedTabs = preview.supportedTabs.filter((tab) =>
         requestedTabIds.has(tab.tabId),
       );
@@ -275,9 +298,10 @@ function readTabItem(
   tagNames: string[],
 ): Effect.Effect<SaveContentItemInput, unknown> {
   return Effect.gen(function* () {
-    const data = yield* tryAsync(() =>
-      ctx.deps.services.pageInteractions.getPageEntityDataFromTab(tab.tabId),
-    );
+    const data =
+      yield* ctx.deps.services.pageInteractions.getPageEntityDataFromTab(
+        tab.tabId,
+      );
     const url = data.url ?? tab.url;
     const title = data.title ?? tab.title;
     if (tagNames.length === 0) return { data: { ...data, url, title } };

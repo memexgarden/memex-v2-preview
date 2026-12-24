@@ -80,10 +80,8 @@ import { saveCurrentPage } from "../utils/get-or-create-page";
 import { openPageAndScrollToSelector } from "../utils/open-page-and-scroll-to-selector";
 import {
   getCurrentWindowTabImportPreview,
-  getHtmlFromTab,
   openHelpPage,
   openPageWithSidebar,
-  scrollToSelector,
   setBadgeText,
 } from "../utils/page-actions";
 import {
@@ -298,8 +296,6 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     listAutoTaggingBackfillQueue,
   );
   setBadgeText = bindOperation(this.ops, setBadgeText);
-  getHtmlFromTab = bindOperation(this.ops, getHtmlFromTab);
-  scrollToSelector = bindOperation(this.ops, scrollToSelector);
   openHelpPage = bindOperation(this.ops, openHelpPage);
   openPageWithSidebar = bindOperation(this.ops, openPageWithSidebar);
   getPersonalPageStatus(params: { externalId: string; normalizedUrl: string }) {
@@ -345,9 +341,7 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     uploadPdfSourceForIngestion: this.uploadPdfSourceForIngestion,
     patchContentEntityMetadata: this.patchContentEntityMetadata,
     deletePage: this.deletePage,
-    scrollToSelector: this.scrollToSelector,
     setBadgeText: this.setBadgeText,
-    getHtmlFromTab: this.getHtmlFromTab,
     getHtmlFromContentEntity: this.getHtmlFromContentEntity,
     createNewTag: this.createNewTag,
     renameTag: this.renameTag,
