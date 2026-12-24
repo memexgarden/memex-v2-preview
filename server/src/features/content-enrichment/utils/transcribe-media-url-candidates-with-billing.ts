@@ -1,15 +1,14 @@
+import { Effect, Result } from "effect";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { BackendServicesModules } from "../../core/types";
-import type { TranscriptionQuality } from "@app/common/features/transcription/types";
-import type { MediaTranscriptionResponse } from "../../media-transcription/types";
-import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attemptSync } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
-  MediaCandidateTranscriptionDeps,
   MediaCandidateBilling,
-  EmptyTranscriptionResult,
-  TranscriptionCandidateSuccess,
+  MediaCandidateTranscriptionParams,
+  MediaCandidateTranscriptionResult,
   TranscriptionCandidateEmpty,
 } from "../types";
-import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 function isTwitterBotTranscriptionTiming(
   billing?: MediaCandidateBilling | null,
@@ -134,141 +133,237 @@ function logTranscriptionTrace(
   logger.warn("[transcription-trace]", { ...details, message });
 }
 
-export async function transcribeMediaUrlCandidatesWithBilling<T>(params: {
-  deps: MediaCandidateTranscriptionDeps;
-  transcriptionWorkflow: Pick<
-    FunctionHandlerDeps["mediaEnrichmentWorkflow"],
-    "transcribeMediaUrlWithBilling" | "prepareTranscriptionCharge"
-  >;
-  urls: Array<string | undefined | null>;
-  redactMediaUrlFromTrace?: boolean;
-  billing?: MediaCandidateBilling | null;
-  speakerId?: boolean;
-  transcriptionQuality?: TranscriptionQuality;
-  mediaDurationMs?: number | null;
-  transcriptionProgress?: {
-    processingRequestId: string;
-    mediaKey: string;
-  };
-  mapResult: (
-    transcription: MediaTranscriptionResponse,
-  ) => EmptyTranscriptionResult<T>;
-}): Promise<
-  TranscriptionCandidateSuccess<T> | TranscriptionCandidateEmpty | null
-> {
-  const timingEnabled = params.deps.mediaTranscriptionTimingLogs;
-  const candidateUrls = [
-    ...new Set(
-      params.urls
-        .map((url) => url?.trim())
-        .filter((url): url is string => !!url),
-    ),
-  ];
+/** Tries the URLs of one media item until one of them gives a transcript. */
+export function transcribeMediaUrlCandidates<T>(
+  params: MediaCandidateTranscriptionParams<T>,
+): Effect.Effect<MediaCandidateTranscriptionResult<T>, unknown> {
+  return Effect.gen(function* () {
+    const timingEnabled = params.deps.mediaTranscriptionTimingLogs;
+    const candidateUrls = [
+      ...new Set(
+        params.urls
+          .map((url) => url?.trim())
+          .filter((url): url is string => !!url),
+      ),
+    ];
 
-  if (!candidateUrls.length) {
-    logTwitterEnrichmentTranscription(
-      params.deps.services.logger,
-      timingEnabled,
-      "No transcription candidate URLs were available",
-      {
-        billing: params.billing,
-        status: "no-candidates",
-      },
-    );
-    return null;
-  }
-
-  logTwitterEnrichmentTranscription(
-    params.deps.services.logger,
-    timingEnabled,
-    "Selected transcription candidates",
-    {
-      billing: params.billing,
-      candidateUrls,
-      status: "selected",
-    },
-  );
-  logTranscriptionTrace(
-    params.deps.services.logger,
-    timingEnabled,
-    "candidate selection",
-    {
-      candidateCount: candidateUrls.length,
-      candidates: params.redactMediaUrlFromTrace ? undefined : candidateUrls,
-    },
-  );
-
-  let lastFailure: { error: unknown } | undefined;
-  let lastEmptyResult: TranscriptionCandidateEmpty | null = null;
-
-  for (const url of candidateUrls) {
-    const startedAt = Date.now();
-    const traceUrl = params.redactMediaUrlFromTrace ? undefined : url;
-    try {
+    if (!candidateUrls.length) {
       logTwitterEnrichmentTranscription(
         params.deps.services.logger,
         timingEnabled,
-        "Starting Cloudflare transcription candidate",
+        "No transcription candidate URLs were available",
         {
           billing: params.billing,
-          candidateUrls,
-          url: traceUrl,
-          status: "started",
+          status: "no-candidates",
         },
       );
-      logTwitterBotTranscriptionTiming(
-        params.deps.services.logger,
-        timingEnabled,
-        "Started Cloudflare transcription candidate",
-        {
-          billing: params.billing,
-          url: traceUrl,
-          status: "started",
-        },
+      return null;
+    }
+
+    logTwitterEnrichmentTranscription(
+      params.deps.services.logger,
+      timingEnabled,
+      "Selected transcription candidates",
+      {
+        billing: params.billing,
+        candidateUrls,
+        status: "selected",
+      },
+    );
+    logTranscriptionTrace(
+      params.deps.services.logger,
+      timingEnabled,
+      "candidate selection",
+      {
+        candidateCount: candidateUrls.length,
+        candidates: params.redactMediaUrlFromTrace ? undefined : candidateUrls,
+      },
+    );
+
+    let lastFailure: { error: unknown } | undefined;
+    let lastEmptyResult: TranscriptionCandidateEmpty | null = null;
+
+    for (const url of candidateUrls) {
+      const startedAt = Date.now();
+      const traceUrl = params.redactMediaUrlFromTrace ? undefined : url;
+      const attempted = yield* Effect.result(
+        Effect.gen(function* () {
+          logTwitterEnrichmentTranscription(
+            params.deps.services.logger,
+            timingEnabled,
+            "Starting Cloudflare transcription candidate",
+            {
+              billing: params.billing,
+              candidateUrls,
+              url: traceUrl,
+              status: "started",
+            },
+          );
+          logTwitterBotTranscriptionTiming(
+            params.deps.services.logger,
+            timingEnabled,
+            "Started Cloudflare transcription candidate",
+            {
+              billing: params.billing,
+              url: traceUrl,
+              status: "started",
+            },
+          );
+          logTranscriptionTrace(
+            params.deps.services.logger,
+            timingEnabled,
+            "candidate start",
+            {
+              url: traceUrl,
+            },
+          );
+          const transcription =
+            yield* params.transcriptionWorkflow.transcribeMediaUrlWithBilling({
+              deps: {
+                services: params.deps.services,
+                contentBillingWorkflow: params.deps.contentBillingWorkflow,
+                storage: params.deps.storage,
+                db: params.deps.db,
+                mediaTranscriptionTimingLogs:
+                  params.deps.mediaTranscriptionTimingLogs,
+                mediaEnrichmentWorkflow: params.transcriptionWorkflow,
+              },
+              url,
+              redactMediaUrlFromTrace: params.redactMediaUrlFromTrace,
+              billing: params.billing,
+              speakerId: params.speakerId,
+              transcriptionQuality: params.transcriptionQuality,
+              mediaDurationMs: params.mediaDurationMs,
+              transcriptionProgress: params.transcriptionProgress,
+            });
+          const mappedResult = yield* attemptSync(() =>
+            params.mapResult(transcription),
+          );
+          if (mappedResult != null) {
+            const elapsedMs = Date.now() - startedAt;
+            logTwitterEnrichmentTranscription(
+              params.deps.services.logger,
+              timingEnabled,
+              "Cloudflare transcription candidate succeeded",
+              {
+                billing: params.billing,
+                candidateUrls,
+                url: traceUrl,
+                status: "success",
+                elapsedMs,
+                segmentCount: transcription.segments?.length ?? 0,
+                hasText: Boolean(transcription.text?.trim()),
+                language: transcription.transcription_info?.language ?? null,
+              },
+            );
+            logTwitterBotTranscriptionTiming(
+              params.deps.services.logger,
+              timingEnabled,
+              "Completed Cloudflare transcription candidate",
+              {
+                billing: params.billing,
+                url: traceUrl,
+                status: "success",
+                elapsedMs,
+                segmentCount: transcription.segments?.length ?? 0,
+                hasText: Boolean(transcription.text?.trim()),
+                language: transcription.transcription_info?.language ?? null,
+              },
+            );
+            logTranscriptionTrace(
+              params.deps.services.logger,
+              timingEnabled,
+              "candidate success",
+              {
+                url: traceUrl,
+                elapsedMs,
+                segmentCount: transcription.segments?.length ?? 0,
+                hasText: Boolean(transcription.text?.trim()),
+                language: transcription.transcription_info?.language ?? null,
+              },
+            );
+            return {
+              status: "success" as const,
+              usedUrl: url,
+              transcription,
+              mappedResult,
+            };
+          }
+
+          lastEmptyResult = {
+            status: "empty",
+            usedUrl: url,
+            transcription,
+          };
+          const elapsedMs = Date.now() - startedAt;
+          logTwitterEnrichmentTranscription(
+            params.deps.services.logger,
+            timingEnabled,
+            "Cloudflare transcription candidate returned no usable transcript content",
+            {
+              billing: params.billing,
+              candidateUrls,
+              url: traceUrl,
+              status: "empty",
+              elapsedMs,
+              segmentCount: transcription.segments?.length ?? 0,
+              hasText: Boolean(transcription.text?.trim()),
+              language: transcription.transcription_info?.language ?? null,
+            },
+          );
+          logTwitterBotTranscriptionTiming(
+            params.deps.services.logger,
+            timingEnabled,
+            "Completed Cloudflare transcription candidate",
+            {
+              billing: params.billing,
+              url: traceUrl,
+              status: "empty",
+              elapsedMs,
+              segmentCount: transcription.segments?.length ?? 0,
+              hasText: Boolean(transcription.text?.trim()),
+              language: transcription.transcription_info?.language ?? null,
+            },
+          );
+          logTranscriptionTrace(
+            params.deps.services.logger,
+            timingEnabled,
+            "candidate empty",
+            {
+              url: traceUrl,
+              elapsedMs,
+              segmentCount: transcription.segments?.length ?? 0,
+              hasText: Boolean(transcription.text?.trim()),
+              language: transcription.transcription_info?.language ?? null,
+            },
+          );
+          return null;
+        }),
       );
-      logTranscriptionTrace(
-        params.deps.services.logger,
-        timingEnabled,
-        "candidate start",
-        {
-          url: traceUrl,
-        },
-      );
-      const transcription =
-        await params.transcriptionWorkflow.transcribeMediaUrlWithBilling({
-          deps: {
-            services: params.deps.services,
-            contentBillingWorkflow: params.deps.contentBillingWorkflow,
-            storage: params.deps.storage,
-            db: params.deps.db,
-            mediaTranscriptionTimingLogs:
-              params.deps.mediaTranscriptionTimingLogs,
-            mediaEnrichmentWorkflow: params.transcriptionWorkflow,
-          },
-          url,
-          redactMediaUrlFromTrace: params.redactMediaUrlFromTrace,
-          billing: params.billing,
-          speakerId: params.speakerId,
-          transcriptionQuality: params.transcriptionQuality,
-          mediaDurationMs: params.mediaDurationMs,
-          transcriptionProgress: params.transcriptionProgress,
+      if (Result.isFailure(attempted)) {
+        const error = attempted.failure;
+        // Another URL for the same media would fail the same way.
+        if (error instanceof SaveInsufficientCreditsError) {
+          return yield* Effect.fail(error);
+        }
+        lastFailure = { error };
+        params.deps.services.backendSentry.captureException(error, {
+          context: "content-enrichment:transcription-candidate",
+          extras: { userId: params.billing?.userId },
         });
-      const mappedResult = params.mapResult(transcription);
-      if (mappedResult != null) {
         const elapsedMs = Date.now() - startedAt;
+        const traceError = params.redactMediaUrlFromTrace ? undefined : error;
         logTwitterEnrichmentTranscription(
           params.deps.services.logger,
           timingEnabled,
-          "Cloudflare transcription candidate succeeded",
+          "Cloudflare transcription candidate threw an error",
           {
             billing: params.billing,
             candidateUrls,
             url: traceUrl,
-            status: "success",
+            status: "error",
             elapsedMs,
-            segmentCount: transcription.segments?.length ?? 0,
-            hasText: Boolean(transcription.text?.trim()),
-            language: transcription.transcription_info?.language ?? null,
+            error: traceError,
           },
         );
         logTwitterBotTranscriptionTiming(
@@ -278,138 +373,42 @@ export async function transcribeMediaUrlCandidatesWithBilling<T>(params: {
           {
             billing: params.billing,
             url: traceUrl,
-            status: "success",
+            status: "error",
             elapsedMs,
-            segmentCount: transcription.segments?.length ?? 0,
-            hasText: Boolean(transcription.text?.trim()),
-            language: transcription.transcription_info?.language ?? null,
+            error: traceError,
           },
         );
         logTranscriptionTrace(
           params.deps.services.logger,
           timingEnabled,
-          "candidate success",
+          "candidate error",
           {
             url: traceUrl,
             elapsedMs,
-            segmentCount: transcription.segments?.length ?? 0,
-            hasText: Boolean(transcription.text?.trim()),
-            language: transcription.transcription_info?.language ?? null,
+            error: params.redactMediaUrlFromTrace
+              ? undefined
+              : error instanceof Error
+                ? error.message
+                : String(error),
           },
         );
-        return {
-          status: "success",
-          usedUrl: url,
-          transcription,
-          mappedResult,
-        };
+      } else if (attempted.success) {
+        return attempted.success;
       }
-
-      lastEmptyResult = {
-        status: "empty",
-        usedUrl: url,
-        transcription,
-      };
-      const elapsedMs = Date.now() - startedAt;
-      logTwitterEnrichmentTranscription(
-        params.deps.services.logger,
-        timingEnabled,
-        "Cloudflare transcription candidate returned no usable transcript content",
-        {
-          billing: params.billing,
-          candidateUrls,
-          url: traceUrl,
-          status: "empty",
-          elapsedMs,
-          segmentCount: transcription.segments?.length ?? 0,
-          hasText: Boolean(transcription.text?.trim()),
-          language: transcription.transcription_info?.language ?? null,
-        },
-      );
-      logTwitterBotTranscriptionTiming(
-        params.deps.services.logger,
-        timingEnabled,
-        "Completed Cloudflare transcription candidate",
-        {
-          billing: params.billing,
-          url: traceUrl,
-          status: "empty",
-          elapsedMs,
-          segmentCount: transcription.segments?.length ?? 0,
-          hasText: Boolean(transcription.text?.trim()),
-          language: transcription.transcription_info?.language ?? null,
-        },
-      );
-      logTranscriptionTrace(
-        params.deps.services.logger,
-        timingEnabled,
-        "candidate empty",
-        {
-          url: traceUrl,
-          elapsedMs,
-          segmentCount: transcription.segments?.length ?? 0,
-          hasText: Boolean(transcription.text?.trim()),
-          language: transcription.transcription_info?.language ?? null,
-        },
-      );
-    } catch (error) {
-      // Another URL for the same media would fail the same way.
-      if (error instanceof SaveInsufficientCreditsError) {
-        throw error;
-      }
-      lastFailure = { error };
-      params.deps.services.backendSentry.captureException(error, {
-        context: "content-enrichment:transcription-candidate",
-        extras: { userId: params.billing?.userId },
-      });
-      const elapsedMs = Date.now() - startedAt;
-      const traceError = params.redactMediaUrlFromTrace ? undefined : error;
-      logTwitterEnrichmentTranscription(
-        params.deps.services.logger,
-        timingEnabled,
-        "Cloudflare transcription candidate threw an error",
-        {
-          billing: params.billing,
-          candidateUrls,
-          url: traceUrl,
-          status: "error",
-          elapsedMs,
-          error: traceError,
-        },
-      );
-      logTwitterBotTranscriptionTiming(
-        params.deps.services.logger,
-        timingEnabled,
-        "Completed Cloudflare transcription candidate",
-        {
-          billing: params.billing,
-          url: traceUrl,
-          status: "error",
-          elapsedMs,
-          error: traceError,
-        },
-      );
-      logTranscriptionTrace(
-        params.deps.services.logger,
-        timingEnabled,
-        "candidate error",
-        {
-          url: traceUrl,
-          elapsedMs,
-          error: params.redactMediaUrlFromTrace
-            ? undefined
-            : error instanceof Error
-              ? error.message
-              : String(error),
-        },
-      );
     }
-  }
 
-  // A candidate that transcribed to nothing proves that the media is silent.
-  if (lastFailure && !lastEmptyResult) {
-    throw lastFailure.error;
-  }
+    // A candidate that transcribed to nothing proves that the media is silent.
+    if (lastFailure && !lastEmptyResult) {
+      return yield* Effect.fail(lastFailure.error);
+    }
 
-  return lastEmptyResult;
+    return lastEmptyResult;
+  });
+}
+
+/** For the callers that still work with Promises. */
+export function transcribeMediaUrlCandidatesWithBilling<T>(
+  params: MediaCandidateTranscriptionParams<T>,
+): Promise<MediaCandidateTranscriptionResult<T>> {
+  return runBoundaryEffect(transcribeMediaUrlCandidates(params));
 }

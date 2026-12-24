@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import type {
   MediaTranscriptionResponse,
   MediaTranscriptionServiceInterface,
@@ -148,7 +150,16 @@ export class TestMediaTranscriptionService implements MediaTranscriptionServiceI
     this.transcriptionErrorsByUrl.set(params.url, params.errorMessage);
   }
 
-  async transcribeMediaUrl(
+  transcribeMediaUrl(
+    url: string,
+    options?: Parameters<
+      MediaTranscriptionServiceInterface["transcribeMediaUrl"]
+    >[1],
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return attempt(() => this.answerMediaUrl(url, options));
+  }
+
+  private async answerMediaUrl(
     url: string,
     options?: Parameters<
       MediaTranscriptionServiceInterface["transcribeMediaUrl"]
@@ -179,7 +190,20 @@ export class TestMediaTranscriptionService implements MediaTranscriptionServiceI
     return buildDefaultMediaTranscription(url);
   }
 
-  async transcribeMediaBytes(
+  transcribeMediaBytes(
+    media: {
+      bytes: Uint8Array;
+      mimeType: string;
+      fileName?: string;
+    },
+    options?: Parameters<
+      MediaTranscriptionServiceInterface["transcribeMediaBytes"]
+    >[1],
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return attempt(() => this.answerMediaBytes(media, options));
+  }
+
+  private async answerMediaBytes(
     media: {
       bytes: Uint8Array;
       mimeType: string;
@@ -233,7 +257,16 @@ export class TestXaiSpeechToTextService implements XaiSpeechToTextServiceInterfa
     this.transcriptionErrorsByUrl.set(params.url, params.errorMessage);
   }
 
-  async transcribeMediaUrl(
+  transcribeMediaUrl(
+    url: string,
+    options?: {
+      language?: string;
+    },
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return attempt(() => this.answerMediaUrl(url, options));
+  }
+
+  private async answerMediaUrl(
     url: string,
     options?: {
       language?: string;
