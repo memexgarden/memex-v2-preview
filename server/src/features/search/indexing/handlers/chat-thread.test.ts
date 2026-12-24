@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import type { IndexingContext } from "../shared/types";
 import { buildCanonicalChunkSpecsForIndexing } from "../shared/canonical-chunks";
 import { indexChatThreadContent } from "./chat-thread";
@@ -63,17 +64,19 @@ async function setUp(modelVersions: Array<string | null>) {
     model_version: modelVersions[index],
   }));
   const index = () =>
-    indexChatThreadContent({
-      deps,
-      row: { id: THREAD, external_id: null, user_id: "user-1" },
-      contentRow,
-      effectiveType: "chatThread",
-      effectiveUserId: "user-1",
-      processingUserId: "user-1",
-      supportsEmbeddings: true,
-      skipEmbedding: false,
-      skipEmbeddingsRequested: false,
-    } as unknown as IndexingContext);
+    runBoundaryEffect(
+      indexChatThreadContent({
+        deps,
+        row: { id: THREAD, external_id: null, user_id: "user-1" },
+        contentRow,
+        effectiveType: "chatThread",
+        effectiveUserId: "user-1",
+        processingUserId: "user-1",
+        supportsEmbeddings: true,
+        skipEmbedding: false,
+        skipEmbeddingsRequested: false,
+      } as unknown as IndexingContext),
+    );
   return { index, embedded, written, stored };
 }
 

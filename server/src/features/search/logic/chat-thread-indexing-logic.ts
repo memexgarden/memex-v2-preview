@@ -1,6 +1,7 @@
 import { Effect, Schedule } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "~/features/core/logic/types";
+import { attempt, attemptWrite } from "~/features/core/utils/attempt";
 import type { IndexContentResult } from "../indexing/shared/types";
 
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -15,7 +16,7 @@ interface ChatThreadIndexingLogicDeps extends BackendLogicProps<
   "chatThreadIndexing",
   "backendSentry" | "logger" | "workOwnership"
 > {
-  indexThread: (threadId: string) => Promise<IndexContentResult>;
+  indexThread: (threadId: string) => Effect.Effect<IndexContentResult, unknown>;
   onIndexed: (threadId: string) => Promise<void>;
   onFailed: (threadId: string, message: string) => Promise<void>;
   retryDelayMs?: number;
@@ -46,7 +47,8 @@ export class ChatThreadIndexingLogic extends Logic<
   /**
    * Indexes the chats that changed in the last day, because a stopped process
    * leaves no record of the runs that it lost. A chat whose index is already
-   * complete costs only reads.
+   * complete costs only reads. A stop ends the chats that run and starts no
+   * other one.
    */
   resumeInterrupted(
     submit: (threadId: string) => Effect.Effect<void, unknown>,
@@ -65,6 +67,7 @@ export class ChatThreadIndexingLogic extends Logic<
           services.workOwnership
             .runIfFree(ownershipKey(threadId), submit(threadId))
             .pipe(
+              Effect.uninterruptible,
               Effect.map(({ acquired }) => {
                 if (acquired) resumed += 1;
               }),
@@ -92,19 +95,16 @@ export class ChatThreadIndexingLogic extends Logic<
   private indexUntilCurrent(threadId: string): Effect.Effect<void, unknown> {
     const { storage, indexThread, onIndexed } = this.deps;
     const retryDelayMs = this.deps.retryDelayMs ?? 1_000;
-    const indexOnce = Effect.tryPromise({
-      try: async () => {
-        const result = await indexThread(threadId);
-        const issue = result.embeddingIssue;
-        const embeddingFailed =
-          issue?.status === "failed" || issue?.status === "partial";
-        if (!result.success || embeddingFailed) {
-          throw new Error(
-            issue?.message ?? result.message ?? "Chat indexing failed",
-          );
-        }
-      },
-      catch: (error) => error,
+    const indexOnce = Effect.gen(function* () {
+      const result = yield* indexThread(threadId);
+      const issue = result.embeddingIssue;
+      const embeddingFailed =
+        issue?.status === "failed" || issue?.status === "partial";
+      if (!result.success || embeddingFailed) {
+        return yield* Effect.fail(
+          new Error(issue?.message ?? result.message ?? "Chat indexing failed"),
+        );
+      }
     }).pipe(
       Effect.retry({
         times: MAX_ATTEMPTS - 1,
@@ -120,10 +120,7 @@ export class ChatThreadIndexingLogic extends Logic<
         const latest =
           yield* storage.chatThreadIndexing.getThreadChangedAt(threadId);
         if (latest === changedAt) {
-          yield* Effect.tryPromise({
-            try: () => onIndexed(threadId),
-            catch: (error) => error,
-          });
+          yield* attemptWrite(() => onIndexed(threadId));
           return;
         }
         changedAt = latest;
@@ -142,10 +139,7 @@ export class ChatThreadIndexingLogic extends Logic<
         context: "search.chat-thread-indexing",
         extras: { threadId },
       });
-      yield* Effect.tryPromise({
-        try: () => onFailed(threadId, getMessage(error)),
-        catch: (failure) => failure,
-      });
+      yield* attempt(() => onFailed(threadId, getMessage(error)));
     });
   }
 }

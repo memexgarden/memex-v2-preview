@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { invokeEnrichContentAndEnsureSuccess } from "../../core/utils/internal-function-invocation";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -55,8 +56,4 @@ function closePendingAutoTagging(
       }),
     );
   });
-}
-
-function attempt<A>(call: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: call, catch: (error) => error });
 }

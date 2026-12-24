@@ -1,4 +1,7 @@
+import { Effect } from "effect";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getContentEntityById } from "./get-content-entity-by-id";
 import type { InitializedPdfSave } from "./initialize-pdf-save";
 import { invokeEnrichContentFunction } from "./invoke-enrich-content-function";
@@ -47,169 +50,192 @@ export type FinalizeSaveContentParams = {
 };
 
 /** Runs, schedules or skips the processing. Returns the entity of the reply. */
-export async function finalizeSaveContentEntity(
+export function finalizeSaveContentEntity(
   params: FinalizeSaveContentParams,
-): Promise<SavedContentEntity> {
-  const { payload, entity, plan } = params;
-  if (params.isPdfContent) {
-    await finalizePdfSave(params);
+): Effect.Effect<SavedContentEntity, unknown> {
+  return Effect.gen(function* () {
+    const { payload, entity, plan } = params;
+    if (params.isPdfContent) {
+      yield* finalizePdfSave(params);
+      return entity;
+    }
+    if (params.shouldWaitForEnrichment && !plan.shouldSkipAsyncProcessing) {
+      return yield* enrichSavedContentAndWait(params);
+    }
+    if (
+      !plan.shouldSkipAsyncProcessing &&
+      !payload.skipEnrichmentScheduling &&
+      !isDrawingSelectorSave(params.entityData)
+    ) {
+      scheduleSavedContentEnrichment(params);
+      return entity;
+    }
+    yield* finalizeSaveWithoutEnrichment(params);
     return entity;
-  }
-  if (params.shouldWaitForEnrichment && !plan.shouldSkipAsyncProcessing) {
-    return enrichSavedContentAndWait(params);
-  }
-  if (
-    !plan.shouldSkipAsyncProcessing &&
-    !payload.skipEnrichmentScheduling &&
-    !isDrawingSelectorSave(params.entityData)
-  ) {
-    scheduleSavedContentEnrichment(params);
-    return entity;
-  }
-  await finalizeSaveWithoutEnrichment(params);
-  return entity;
+  });
 }
 
-async function finalizePdfSave(
+function finalizePdfSave(
   params: FinalizeSaveContentParams,
-): Promise<void> {
-  const {
-    contentType,
-    entity: responseEntity,
-    processingRequestId,
-    authUserId,
-    mediaTranscription,
-    deps,
-  } = params;
-  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
-  const skippedAutoTagging =
-    await deps.pageInteractionsRuntimeWorkflow.preparation.completeAutoTaggingSkippedIfNoActiveRules(
-      {
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const {
+      contentType,
+      entity: responseEntity,
+      processingRequestId,
+      authUserId,
+      mediaTranscription,
+      deps,
+    } = params;
+    const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+    const skippedAutoTagging = yield* attempt(() =>
+      deps.pageInteractionsRuntimeWorkflow.preparation.completeAutoTaggingSkippedIfNoActiveRules(
+        {
+          userId: authUserId,
+          processingRequestId,
+        },
+      ),
+    );
+    yield* attempt(() =>
+      contentProcessing.markContentProcessingStageSkipped({
+        deps,
+        requestId: processingRequestId,
+        stage: "enrichment",
+        resultPatch: {
+          pdfIngestion: {
+            initialized: true,
+            contentEntityId: responseEntity.contentEntityId,
+            jobId: params.pdfJobId,
+            autoTaggingDeferred:
+              !skippedAutoTagging && !isPdfReadyForAutoTagging(responseEntity),
+          },
+        },
+      }),
+    );
+    yield* syncLibraryUsersToSearchIndex(params);
+    yield* attempt(() =>
+      contentProcessing.markContentProcessingStageSkipped({
+        deps,
+        requestId: processingRequestId,
+        stage: "indexing",
+      }),
+    );
+    if (!skippedAutoTagging && isPdfReadyForAutoTagging(responseEntity)) {
+      scheduleAutoTagContentInvocation({
+        deps,
+        contentEntityId: responseEntity.contentEntityId,
+        contentType,
         userId: authUserId,
         processingRequestId,
-      },
-    );
-  await contentProcessing.markContentProcessingStageSkipped({
-    deps,
-    requestId: processingRequestId,
-    stage: "enrichment",
-    resultPatch: {
-      pdfIngestion: {
-        initialized: true,
-        contentEntityId: responseEntity.contentEntityId,
-        jobId: params.pdfJobId,
-        autoTaggingDeferred:
-          !skippedAutoTagging && !isPdfReadyForAutoTagging(responseEntity),
-      },
-    },
+      });
+    }
+    yield* mediaTranscription.trigger();
   });
-  await syncLibraryUsersToSearchIndex(params);
-  await contentProcessing.markContentProcessingStageSkipped({
-    deps,
-    requestId: processingRequestId,
-    stage: "indexing",
-  });
-  if (!skippedAutoTagging && isPdfReadyForAutoTagging(responseEntity)) {
-    scheduleAutoTagContentInvocation({
-      deps,
-      contentEntityId: responseEntity.contentEntityId,
-      contentType,
-      userId: authUserId,
-      processingRequestId,
-    });
-  }
-  await mediaTranscription.trigger();
 }
 
-async function enrichSavedContentAndWait(
+function enrichSavedContentAndWait(
   params: FinalizeSaveContentParams,
-): Promise<SavedContentEntity> {
-  const {
-    payload,
-    contentType,
-    contentEntityId,
-    processingRequestId,
-    authUserId,
-    mediaTranscription,
-    deps,
-  } = params;
-  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
-  const { isNew, isUpdate } = params.entity;
-  const ownsTranscription = mediaTranscription.requestIds.length > 0;
-  let responseEntity = params.entity;
-  const enrichResult = await invokeEnrichContentFunction({
-    deps,
-    contentEntityId,
-    contentType,
-    reason: params.enrichReason,
-    waitForEnrichment: true,
-    waitForIndexing: payload.waitForIndexing,
-    deferIndexing: ownsTranscription,
-    deferProcessingStageCompletion: ownsTranscription,
-    skipMediaTranscription: ownsTranscription,
-    skipBilling: payload.skipBilling,
-    provider: payload.provider,
-    processingRequestId,
-  });
-
-  if (ownsTranscription) {
-    await mediaTranscription.completeParentEnrichment();
-  }
-
-  if (enrichResult?.entity) {
-    responseEntity = {
-      ...responseEntity,
-      ...enrichResult.entity,
-      id: deps.userId ? contentEntityId : undefined,
+): Effect.Effect<SavedContentEntity, unknown> {
+  return Effect.gen(function* () {
+    const {
+      payload,
+      contentType,
       contentEntityId,
-      isNew,
-      isUpdate,
-    } as SavedContentEntity;
-  } else {
-    throw new Error(
-      `Failed to resolve required enrichment for content entity ${contentEntityId}`,
-    );
-  }
-  if (ownsTranscription && authUserId) {
-    const enrichedEntity = await getContentEntityById({
+      processingRequestId,
+      authUserId,
+      mediaTranscription,
       deps,
-      userId: authUserId,
-      contentEntityId,
-    });
-    if (enrichedEntity) {
+    } = params;
+    const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+    const { isNew, isUpdate } = params.entity;
+    const ownsTranscription = mediaTranscription.requestIds.length > 0;
+    let responseEntity = params.entity;
+    const enrichResult = yield* attempt(() =>
+      invokeEnrichContentFunction({
+        deps,
+        contentEntityId,
+        contentType,
+        reason: params.enrichReason,
+        waitForEnrichment: true,
+        waitForIndexing: payload.waitForIndexing,
+        deferIndexing: ownsTranscription,
+        deferProcessingStageCompletion: ownsTranscription,
+        skipMediaTranscription: ownsTranscription,
+        skipBilling: payload.skipBilling,
+        provider: payload.provider,
+        processingRequestId,
+      }),
+    );
+
+    if (ownsTranscription) {
+      yield* mediaTranscription.completeParentEnrichment();
+    }
+
+    if (enrichResult?.entity) {
       responseEntity = {
         ...responseEntity,
-        ...enrichedEntity,
-        id: contentEntityId,
+        ...enrichResult.entity,
+        id: deps.userId ? contentEntityId : undefined,
         contentEntityId,
         isNew,
         isUpdate,
       } as SavedContentEntity;
+    } else {
+      return yield* Effect.fail(
+        new Error(
+          `Failed to resolve required enrichment for content entity ${contentEntityId}`,
+        ),
+      );
     }
-  }
-  if (
-    params.needsAwaitedRequiredMediaEnrichment &&
-    needsRequiredMediaEnrichment(responseEntity, {
-      allowUnavailableTranscripts: false,
-    })
-  ) {
-    throw new Error(
-      `Required media enrichment is incomplete for content entity ${contentEntityId}`,
+    if (ownsTranscription && authUserId) {
+      const enrichedEntity = yield* attempt(() =>
+        getContentEntityById({
+          deps,
+          userId: authUserId,
+          contentEntityId,
+        }),
+      );
+      if (enrichedEntity) {
+        responseEntity = {
+          ...responseEntity,
+          ...enrichedEntity,
+          id: contentEntityId,
+          contentEntityId,
+          isNew,
+          isUpdate,
+        } as SavedContentEntity;
+      }
+    }
+    if (
+      params.needsAwaitedRequiredMediaEnrichment &&
+      needsRequiredMediaEnrichment(responseEntity, {
+        allowUnavailableTranscripts: false,
+      })
+    ) {
+      return yield* Effect.fail(
+        new Error(
+          `Required media enrichment is incomplete for content entity ${contentEntityId}`,
+        ),
+      );
+    }
+    yield* attempt(() =>
+      contentProcessing.waitForContentProcessingStage({
+        deps,
+        requestId: processingRequestId,
+        stage: "enrichment",
+      }),
     );
-  }
-  await contentProcessing.waitForContentProcessingStage({
-    deps,
-    requestId: processingRequestId,
-    stage: "enrichment",
+    if (payload.waitForIndexing) {
+      yield* attempt(() =>
+        contentProcessing.waitForContentProcessingStage({
+          deps,
+          requestId: processingRequestId,
+          stage: "indexing",
+        }),
+      );
+    }
+    return responseEntity;
   });
-  if (payload.waitForIndexing) {
-    await contentProcessing.waitForContentProcessingStage({
-      deps,
-      requestId: processingRequestId,
-      stage: "indexing",
-    });
-  }
-  return responseEntity;
 }
 
 export function scheduleSavedContentEnrichment(
@@ -246,96 +272,110 @@ export function scheduleSavedContentEnrichment(
     processingRequestId,
     afterEnrichment: ownsTranscription
       ? () =>
-          mediaTranscription.completeParentEnrichment(
-            BACKGROUND_TRANSCRIPTION_WAIT,
+          runBoundaryEffect(
+            mediaTranscription.completeParentEnrichment(
+              BACKGROUND_TRANSCRIPTION_WAIT,
+            ),
           )
       : undefined,
   });
 }
 
-async function finalizeSaveWithoutEnrichment(
+function finalizeSaveWithoutEnrichment(
   params: FinalizeSaveContentParams,
-): Promise<void> {
-  const {
-    payload,
-    contentType,
-    contentEntityId,
-    processingRequestId,
-    plan,
-    mediaTranscription,
-    autoTagging,
-    deps,
-  } = params;
-  const { activeProcessingRequest } = plan;
-  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
-  if (mediaTranscription.requestIds.length > 0) {
-    await contentProcessing.markContentProcessingStageRunning({
-      deps,
-      requestId: processingRequestId,
-      stage: "enrichment",
-    });
-    await mediaTranscription.completeParentEnrichment();
-    return;
-  }
-  const shouldRetryUnindexedExistingEntity =
-    !payload.skipEnrichmentScheduling &&
-    !isDrawingSelectorSave(params.entityData) &&
-    !plan.shouldSkipIndexedExistingContentEntityProcessing &&
-    activeProcessingRequest == null;
-  await contentProcessing.markContentProcessingStageSkipped({
-    deps,
-    requestId: processingRequestId,
-    stage: "enrichment",
-    resultPatch: {
-      asyncProcessing: {
-        skipped: !shouldRetryUnindexedExistingEntity,
-        ...(activeProcessingRequest
-          ? {
-              reason: "active-processing-request",
-              requestId: activeProcessingRequest.id,
-              currentStage: activeProcessingRequest.current_stage,
-            }
-          : plan.shouldSkipIndexedExistingContentEntityProcessing
-            ? {
-                reason: "existing-content-entity-indexed",
-              }
-            : shouldRetryUnindexedExistingEntity
-              ? {
-                  reason: "retry-unindexed-existing-content-entity",
-                }
-              : {}),
-      },
-    },
-  });
-  if (shouldRetryUnindexedExistingEntity) {
-    deps.pageInteractionsRuntimeWorkflow.scheduleDirectIndexContentInvocation({
-      deps,
-      contentEntityId,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const {
+      payload,
       contentType,
-      force: true,
+      contentEntityId,
       processingRequestId,
-    });
-    if (payload.waitForIndexing) {
-      await contentProcessing.waitForContentProcessingStage({
+      plan,
+      mediaTranscription,
+      autoTagging,
+      deps,
+    } = params;
+    const { activeProcessingRequest } = plan;
+    const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+    if (mediaTranscription.requestIds.length > 0) {
+      yield* attempt(() =>
+        contentProcessing.markContentProcessingStageRunning({
+          deps,
+          requestId: processingRequestId,
+          stage: "enrichment",
+        }),
+      );
+      yield* mediaTranscription.completeParentEnrichment();
+      return;
+    }
+    const shouldRetryUnindexedExistingEntity =
+      !payload.skipEnrichmentScheduling &&
+      !isDrawingSelectorSave(params.entityData) &&
+      !plan.shouldSkipIndexedExistingContentEntityProcessing &&
+      activeProcessingRequest == null;
+    yield* attempt(() =>
+      contentProcessing.markContentProcessingStageSkipped({
         deps,
         requestId: processingRequestId,
-        stage: "indexing",
-      });
+        stage: "enrichment",
+        resultPatch: {
+          asyncProcessing: {
+            skipped: !shouldRetryUnindexedExistingEntity,
+            ...(activeProcessingRequest
+              ? {
+                  reason: "active-processing-request",
+                  requestId: activeProcessingRequest.id,
+                  currentStage: activeProcessingRequest.current_stage,
+                }
+              : plan.shouldSkipIndexedExistingContentEntityProcessing
+                ? {
+                    reason: "existing-content-entity-indexed",
+                  }
+                : shouldRetryUnindexedExistingEntity
+                  ? {
+                      reason: "retry-unindexed-existing-content-entity",
+                    }
+                  : {}),
+          },
+        },
+      }),
+    );
+    if (shouldRetryUnindexedExistingEntity) {
+      deps.pageInteractionsRuntimeWorkflow.scheduleDirectIndexContentInvocation(
+        {
+          deps,
+          contentEntityId,
+          contentType,
+          force: true,
+          processingRequestId,
+        },
+      );
+      if (payload.waitForIndexing) {
+        yield* attempt(() =>
+          contentProcessing.waitForContentProcessingStage({
+            deps,
+            requestId: processingRequestId,
+            stage: "indexing",
+          }),
+        );
+      }
+    } else {
+      yield* syncLibraryUsersToSearchIndex(params);
+      yield* attempt(() =>
+        contentProcessing.markContentProcessingStageSkipped({
+          deps,
+          requestId: processingRequestId,
+          stage: "indexing",
+        }),
+      );
     }
-  } else {
-    await syncLibraryUsersToSearchIndex(params);
-    await contentProcessing.markContentProcessingStageSkipped({
-      deps,
-      requestId: processingRequestId,
-      stage: "indexing",
-    });
-  }
-  if (activeProcessingRequest && autoTagging.mustWaitForMedia) {
-    autoTagAfterActiveRequest(params, activeProcessingRequest.id);
-  } else if (!autoTagging.handledAfterFetch) {
-    await autoTagSavedContent(params);
-  }
-  await mediaTranscription.trigger();
+    if (activeProcessingRequest && autoTagging.mustWaitForMedia) {
+      autoTagAfterActiveRequest(params, activeProcessingRequest.id);
+    } else if (!autoTagging.handledAfterFetch) {
+      yield* attempt(() => autoTagSavedContent(params));
+    }
+    yield* mediaTranscription.trigger();
+  });
 }
 
 /** Another save of the same content adds the media that the tagging needs. */
@@ -345,28 +385,29 @@ function autoTagAfterActiveRequest(
 ): void {
   const { contentEntityId, contentType, processingRequestId, deps } = params;
   const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
-  const tagAfterEnrichment = async () => {
-    try {
-      await contentProcessing.waitForContentProcessingStage({
-        ...BACKGROUND_TRANSCRIPTION_WAIT,
-        deps,
-        requestId: activeRequestId,
-        stage: "enrichment",
-      });
-    } catch (error) {
-      // The other save reports its own failure. Without its media, tagging
-      // closes the stage of this save.
-      deps.services.logger.warn("The save that adds the media did not finish", {
-        activeRequestId,
-        processingRequestId,
-        error,
-      });
-    }
-    await autoTagSavedContent(params);
-  };
+  const tagAfterEnrichment = attempt(() =>
+    contentProcessing.waitForContentProcessingStage({
+      ...BACKGROUND_TRANSCRIPTION_WAIT,
+      deps,
+      requestId: activeRequestId,
+      stage: "enrichment",
+    }),
+  ).pipe(
+    // The other save reports its own failure. Without its media, tagging
+    // closes the stage of this save.
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        deps.services.logger.warn(
+          "The save that adds the media did not finish",
+          { activeRequestId, processingRequestId, error },
+        ),
+      ),
+    ),
+    Effect.andThen(attempt(() => autoTagSavedContent(params))),
+  );
   scheduleBackgroundSaveTask({
     deps,
-    promise: tagAfterEnrichment(),
+    work: tagAfterEnrichment,
     processingRequestId,
     contentEntityId,
     contentType,
@@ -376,34 +417,40 @@ function autoTagAfterActiveRequest(
 // A save that does not index (already-indexed shared content, an
 // indexing run already in progress, a PDF) still adds this user's library
 // row, so the content's Qdrant points need the new library users now.
-async function syncLibraryUsersToSearchIndex(
+function syncLibraryUsersToSearchIndex(
   params: FinalizeSaveContentParams,
-): Promise<void> {
-  const {
-    contentType,
-    contentEntityId,
-    savedLibraryId,
-    persistedExistingTwitterEntity,
-    deps,
-  } = params;
-  if (params.payload.skipUserLibrary) return;
-  if (
-    savedLibraryId &&
-    (contentType === "twitter" || contentType === "linkedin")
-  ) {
-    await deps.socialSaveWorkflow.syncSavedSocialPostTargets({
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const {
+      contentType,
+      contentEntityId,
+      savedLibraryId,
+      persistedExistingTwitterEntity,
       deps,
-      postId: contentEntityId,
-      libraryId: savedLibraryId,
-      tweet:
-        params.plan.hasExistingContentEntityIndexingDone &&
-        persistedExistingTwitterEntity?.type === "twitter"
-          ? persistedExistingTwitterEntity
-          : undefined,
-    });
-  }
-  await deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-    deps,
-    contentId: contentEntityId,
+    } = params;
+    if (params.payload.skipUserLibrary) return;
+    if (
+      savedLibraryId &&
+      (contentType === "twitter" || contentType === "linkedin")
+    ) {
+      yield* attempt(() =>
+        deps.socialSaveWorkflow.syncSavedSocialPostTargets({
+          deps,
+          postId: contentEntityId,
+          libraryId: savedLibraryId,
+          tweet:
+            params.plan.hasExistingContentEntityIndexingDone &&
+            persistedExistingTwitterEntity?.type === "twitter"
+              ? persistedExistingTwitterEntity
+              : undefined,
+        }),
+      );
+    }
+    yield* attempt(() =>
+      deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+        deps,
+        contentId: contentEntityId,
+      }),
+    );
   });
 }

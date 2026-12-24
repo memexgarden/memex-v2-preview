@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -24,18 +25,17 @@ export async function resumeContentProcessing(
   const recovery =
     await deps.contentProcessingRecoveryWorkflow.createLogic(deps);
   const { signal } = deps.request;
-  const track = (pass: Promise<unknown>, context: string) => {
-    const reported = pass.catch((error: unknown) => {
-      // The next start continues what a stopping process left.
-      if (signal.aborted) return;
-      backendSentry.captureException(error, { context });
-    });
+  const track = (pass: Effect.Effect<unknown, unknown>, context: string) => {
+    const reported = runHandlerEffect(pass, deps.request).catch(
+      (error: unknown) => {
+        // The next start continues what a stopping process left.
+        if (signal.aborted) return;
+        backendSentry.captureException(error, { context });
+      },
+    );
     edgeRuntime.getWaitUntil()?.(reported);
   };
-  track(
-    runHandlerEffect(recovery.recover(), deps.request),
-    "content-processing-recovery",
-  );
+  track(recovery.recover(), "content-processing-recovery");
   track(
     resumeInterruptedChatThreadIndexing(deps),
     "chat-thread-indexing-recovery",

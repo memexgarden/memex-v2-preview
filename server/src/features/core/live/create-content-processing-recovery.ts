@@ -26,8 +26,9 @@ import {
 import { getContentEmbeddingConcurrency } from "~/features/search/utils/content-embedding-concurrency";
 import { syncAndEmbedContentEntityEffect } from "~/features/search/logic/content-entity-embedding-logic";
 import { isObjectRecord } from "~/features/search/utils/finalize-content-indexing";
-import { resumeContentIndexing } from "~/features/search/utils/resume-content-indexing";
+import { resumeContentIndexingEffect } from "~/features/search/utils/resume-content-indexing";
 import type { FunctionHandlerDeps } from "../handlers/types";
+import { attempt } from "../utils/attempt";
 
 /**
  * Stages hand work to the background. The recovery of one request collects
@@ -159,26 +160,21 @@ function resumeSaveIndexing(params: {
 }): Effect.Effect<void, unknown> {
   const { deps, request } = params;
   return Effect.gen(function* () {
-    const resumed = yield* Effect.tryPromise({
-      try: async () => {
-        // Only a new indexing run counts itself. Finishing a stored one must
-        // count too, or a crash there could repeat without end.
-        if (
-          isObjectRecord(request.result_payload) &&
-          request.result_payload.indexingCheckpoint
-        ) {
-          await deps.storage.contentProcessing.updateRequest(request.id, {
-            indexing_attempts: request.indexing_attempts + 1,
-          });
-        }
-        return resumeContentIndexing({
-          deps,
-          processingRequestId: request.id,
-          ignoreStaleness: true,
-          rerunIncomplete: true,
-        });
-      },
-      catch: (error) => error,
+    // Only a new indexing run counts itself. Finishing a stored one must count
+    // too, or a crash there could repeat without end.
+    if (
+      isObjectRecord(request.result_payload) &&
+      request.result_payload.indexingCheckpoint
+    ) {
+      yield* attempt(() =>
+        deps.storage.contentProcessing.updateRequest(request.id, {
+          indexing_attempts: request.indexing_attempts + 1,
+        }),
+      );
+    }
+    const resumed = yield* resumeContentIndexingEffect({
+      deps,
+      processingRequestId: request.id,
     });
     if (!resumed) {
       return yield* Effect.fail(

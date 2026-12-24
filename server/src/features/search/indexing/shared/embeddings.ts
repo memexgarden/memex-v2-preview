@@ -1,5 +1,11 @@
+import { Effect, Result } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import {
+  attempt,
+  attemptSync,
+  attemptWrite,
+} from "../../../core/utils/attempt";
 import { EMBED_MODEL } from "../../utils/constants";
 import type {
   EmbeddingProcessingIssue,
@@ -39,6 +45,18 @@ type EmbeddingGenerationDeps = EmbeddingStorageDeps &
 
 type EmbeddingWriteDeps = EmbeddingStorageDeps & {
   services: Pick<FunctionHandlerDeps["services"], "backendSentry">;
+};
+
+type EmbeddingWriteOptions = {
+  entityId: string;
+  /** "pending" also updates chunks that already have an embedding. */
+  mode?: "pending" | "missing";
+  onChunkPersisted?: (searchChunkId: string) => void;
+};
+
+type EmbeddingInput = PendingEmbedding & {
+  entityId?: string;
+  sourceText: string;
 };
 
 function requireQdrantSearchStorage(params: { deps: EmbeddingStorageDeps }) {
@@ -152,277 +170,7 @@ const chunkArray = <T>(items: T[], chunkSize: number): T[][] => {
   return chunks;
 };
 
-async function generateEmbeddingsForBatch(params: {
-  deps: EmbeddingGenerationDeps;
-  userId?: string | null;
-  batch: Array<
-    PendingEmbedding & {
-      entityId?: string;
-      sourceText: string;
-    }
-  >;
-  errorLabel: string;
-  throwOnFailure?: boolean;
-  onEmbeddingError?: (error: unknown, searchChunkId?: string) => void;
-}): Promise<ResolvedEmbedding[]> {
-  const settledResults = await Promise.allSettled(
-    params.batch.map(async (item) => {
-      const processingJobId =
-        item.entityId ??
-        item.sourceContentEntityId ??
-        item.searchChunkId ??
-        item.id;
-      if (!processingJobId) {
-        throw new Error(
-          "Content embedding requires a stable processing job id",
-        );
-      }
-
-      return {
-        type: item.type,
-        entityId: item.entityId,
-        sourceContentEntityId: item.sourceContentEntityId,
-        searchChunkId: item.searchChunkId,
-        id: item.id,
-        sourceText: item.sourceText,
-        embedding: await params.deps.services.openRouter.generateEmbedding(
-          item.text,
-          params.deps.aiBillingWorkflow.getContentProcessingBillingContext({
-            processingJobId,
-            userId: params.userId ?? params.deps.userId,
-          }),
-        ),
-      };
-    }),
-  );
-
-  const resolvedEmbeddings: ResolvedEmbedding[] = [];
-  for (let index = 0; index < settledResults.length; index += 1) {
-    const result = settledResults[index];
-    if (result.status === "fulfilled") {
-      resolvedEmbeddings.push(result.value);
-      continue;
-    }
-
-    logEmbeddingError({
-      errorLabel: params.errorLabel,
-      error: result.reason,
-      logger: params.deps.services.logger,
-    });
-    params.onEmbeddingError?.(
-      result.reason,
-      params.batch[index]?.searchChunkId,
-    );
-    if (params.throwOnFailure) {
-      throw result.reason;
-    }
-  }
-
-  return resolvedEmbeddings;
-}
-
-async function updateSearchChunkEmbeddings(params: {
-  deps: EmbeddingWriteDeps;
-  rows: Array<ResolvedEmbedding & { entityId: string; searchChunkId: string }>;
-  updatedAt: string;
-  mode?: "pending" | "missing";
-  onChunkPersisted?: (searchChunkId: string) => void;
-}): Promise<boolean> {
-  if (params.rows.length === 0) {
-    return false;
-  }
-
-  const qdrant = requireQdrantSearchStorage(params);
-  const mode = params.mode ?? "missing";
-
-  await qdrant.updateDenseVectors(
-    params.rows.map((row) => ({
-      id: row.searchChunkId,
-      dense: row.embedding,
-    })),
-  );
-
-  let updated = false;
-  const errors: unknown[] = [];
-  for (const row of params.rows) {
-    try {
-      const written =
-        mode === "pending"
-          ? await params.deps.storage.search.updateSearchChunkEmbedding({
-              searchChunkId: row.searchChunkId,
-              modelVersion: EMBED_MODEL,
-              sourceText: row.sourceText ?? "",
-            })
-          : await params.deps.storage.search.writeMissingSearchChunkEmbedding({
-              searchChunkId: row.searchChunkId,
-              contentEntityId: row.entityId,
-              embedding: "qdrant",
-              modelVersion: EMBED_MODEL,
-              updatedAt: params.updatedAt,
-              sourceText: row.sourceText,
-            });
-      updated = written || updated;
-      params.onChunkPersisted?.(row.searchChunkId);
-    } catch (error) {
-      if (mode !== "pending") {
-        throw error;
-      }
-      errors.push(error);
-      params.deps.services.backendSentry.captureException(error, {
-        context: "content-embedding-chunk-persistence",
-        extras: {
-          entityId: row.entityId,
-          searchChunkId: row.searchChunkId,
-        },
-      });
-    }
-  }
-
-  if (errors.length > 0) {
-    throw errors[0];
-  }
-
-  return updated;
-}
-
-export async function generateEmbeddingsInBatches(params: {
-  deps: EmbeddingGenerationDeps;
-  userId?: string | null;
-  items: Array<
-    PendingEmbedding & {
-      entityId?: string;
-    }
-  >;
-  batchSize?: number;
-  concurrency?: number;
-  errorLabel: string;
-  throwOnFailure?: boolean;
-  onEmbeddingError?: (error: unknown, searchChunkId?: string) => void;
-}): Promise<ResolvedEmbedding[]> {
-  if (areContentEmbeddingsDisabled()) {
-    logContentEmbeddingsDisabledOnce({
-      context: params.errorLabel,
-      logger: params.deps.services.logger,
-    });
-    return [];
-  }
-
-  const cleanedItems = params.items
-    .map((item) => ({
-      ...item,
-      sourceText: item.text,
-      text: cleanText(item.text).slice(0, EMBEDDING_TEXT_LIMIT),
-    }))
-    .filter((item) => item.text.length > 0);
-
-  if (cleanedItems.length === 0) {
-    return [];
-  }
-
-  const uniqueItems = new Map<string, (typeof cleanedItems)[number]>();
-  for (const item of cleanedItems) {
-    if (!item.searchChunkId) {
-      throw new Error(
-        "Embedding generation requires a persisted search chunk ID",
-      );
-    }
-    if (!uniqueItems.has(item.searchChunkId))
-      uniqueItems.set(item.searchChunkId, item);
-  }
-  const missingIds = new Set(
-    await fetchWithInFilter({
-      ids: [...uniqueItems.keys()],
-      batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
-      fetchByIds: (ids) =>
-        params.deps.storage.search.getSearchChunkIdsMissingEmbeddings(ids),
-    }),
-  );
-
-  const batches = chunkArray(
-    [...uniqueItems.values()].filter((item) =>
-      missingIds.has(item.searchChunkId!),
-    ),
-    params.batchSize ?? DEFAULT_BATCH_SIZE,
-  );
-  const limiter = getContentEmbeddingConcurrencyLimiter(
-    params.deps.services.contentEmbeddingConcurrency,
-  );
-  const resolvedEmbeddings: ResolvedEmbedding[] = [];
-
-  for (
-    let i = 0;
-    i < batches.length;
-    i += params.concurrency ?? DEFAULT_CONCURRENCY
-  ) {
-    const batchGroup = batches.slice(
-      i,
-      i + (params.concurrency ?? DEFAULT_CONCURRENCY),
-    );
-    const settledResults = await Promise.allSettled(
-      batchGroup.map((batch) =>
-        limiter.run(() =>
-          generateEmbeddingsForBatch({
-            deps: params.deps,
-            userId: params.userId,
-            batch,
-            errorLabel: params.errorLabel,
-            throwOnFailure: params.throwOnFailure,
-            onEmbeddingError: params.onEmbeddingError,
-          }),
-        ),
-      ),
-    );
-
-    for (const result of settledResults) {
-      if (result.status === "fulfilled") {
-        resolvedEmbeddings.push(...result.value);
-      } else {
-        logEmbeddingError({
-          errorLabel: params.errorLabel,
-          error: result.reason,
-          logger: params.deps.services.logger,
-        });
-        params.onEmbeddingError?.(result.reason);
-        if (params.throwOnFailure) {
-          throw result.reason;
-        }
-      }
-    }
-  }
-
-  return resolvedEmbeddings;
-}
-
-export async function insertResolvedEmbeddings(params: {
-  deps: EmbeddingWriteDeps;
-  entityId: string;
-  rows: ResolvedEmbedding[];
-  mode?: "pending" | "missing";
-  onChunkPersisted?: (searchChunkId: string) => void;
-}): Promise<boolean> {
-  if (params.rows.length === 0) {
-    return false;
-  }
-
-  const now = new Date().toISOString();
-  const rows = params.rows.map((row) => ({
-    ...row,
-    entityId: params.entityId,
-  }));
-  const chunkRows = rows.flatMap((row) =>
-    row.searchChunkId ? [{ ...row, searchChunkId: row.searchChunkId }] : [],
-  );
-
-  return updateSearchChunkEmbeddings({
-    deps: params.deps,
-    rows: chunkRows,
-    updatedAt: now,
-    mode: params.mode,
-    onChunkPersisted: params.onChunkPersisted,
-  });
-}
-
-export async function insertPendingEmbeddings(params: {
+type InsertPendingEmbeddingsParams = EmbeddingWriteOptions & {
   deps: EmbeddingGenerationDeps &
     EmbeddingWriteDeps & {
       searchWorkflow: Pick<
@@ -431,54 +179,206 @@ export async function insertPendingEmbeddings(params: {
       >;
     };
   userId?: string | null;
-  entityId: string;
-  items: Array<
-    PendingEmbedding & {
-      entityId?: string;
-    }
-  >;
+  items: Array<PendingEmbedding & { entityId?: string }>;
   batchSize?: number;
   concurrency?: number;
   errorLabel: string;
-  throwOnFailure?: boolean;
   skipPrepare?: boolean;
   onEmbeddingError?: (error: unknown, searchChunkId?: string) => void;
-}): Promise<boolean> {
-  if (areContentEmbeddingsDisabled()) {
-    logContentEmbeddingsDisabledOnce({
-      context: params.errorLabel,
-      logger: params.deps.services.logger,
-    });
-    return false;
-  }
+};
 
-  const chunkIds = params.items.flatMap((item) =>
-    item.searchChunkId ? [item.searchChunkId] : [],
-  );
-  if (!params.skipPrepare && chunkIds.length > 0) {
-    await params.deps.searchWorkflow.prepareSearchContentChunks({
-      entityId: params.entityId,
-      chunks: await params.deps.storage.search.getSearchChunks({
-        contentEntityId: params.entityId,
-        searchChunkIds: chunkIds,
-      }),
+/** The embeddings of the batch that worked. Each other item is reported. */
+function generateBatch(
+  params: InsertPendingEmbeddingsParams,
+  batch: EmbeddingInput[],
+): Effect.Effect<ResolvedEmbedding[]> {
+  const { deps } = params;
+  return Effect.gen(function* () {
+    const results = yield* Effect.forEach(
+      batch,
+      ({ text, metadata: _metadata, ...item }) =>
+        attempt(async () => {
+          const processingJobId =
+            item.entityId ??
+            item.sourceContentEntityId ??
+            item.searchChunkId ??
+            item.id;
+          if (!processingJobId) {
+            throw new Error(
+              "Content embedding requires a stable processing job id",
+            );
+          }
+          const embedding = await deps.services.openRouter.generateEmbedding(
+            text,
+            deps.aiBillingWorkflow.getContentProcessingBillingContext({
+              processingJobId,
+              userId: params.userId ?? deps.userId,
+            }),
+          );
+          return { ...item, embedding };
+        }).pipe(Effect.result),
+      { concurrency: "unbounded" },
+    );
+    return results.flatMap((result, index) => {
+      if (Result.isSuccess(result)) return [result.success];
+      logEmbeddingError({
+        errorLabel: params.errorLabel,
+        error: result.failure,
+        logger: deps.services.logger,
+      });
+      params.onEmbeddingError?.(result.failure, batch[index]?.searchChunkId);
+      return [];
     });
-  }
-
-  const rows = await generateEmbeddingsInBatches({
-    deps: params.deps,
-    userId: params.userId,
-    items: params.items,
-    batchSize: params.batchSize,
-    concurrency: params.concurrency,
-    errorLabel: params.errorLabel,
-    throwOnFailure: params.throwOnFailure,
-    onEmbeddingError: params.onEmbeddingError,
   });
+}
 
-  return insertResolvedEmbeddings({
-    deps: params.deps,
-    entityId: params.entityId,
-    rows,
+export function storeEmbeddings(
+  params: EmbeddingWriteOptions & {
+    deps: EmbeddingWriteDeps;
+    rows: ResolvedEmbedding[];
+  },
+): Effect.Effect<boolean, unknown> {
+  const { deps, entityId } = params;
+  const rows = params.rows.flatMap((row) =>
+    row.searchChunkId ? [{ ...row, searchChunkId: row.searchChunkId }] : [],
+  );
+  const store = (row: (typeof rows)[number]) =>
+    attempt(() =>
+      params.mode === "pending"
+        ? deps.storage.search.updateSearchChunkEmbedding({
+            searchChunkId: row.searchChunkId,
+            modelVersion: EMBED_MODEL,
+            sourceText: row.sourceText ?? "",
+          })
+        : deps.storage.search.writeMissingSearchChunkEmbedding({
+            searchChunkId: row.searchChunkId,
+            contentEntityId: entityId,
+            embedding: "qdrant",
+            modelVersion: EMBED_MODEL,
+            updatedAt: new Date().toISOString(),
+            sourceText: row.sourceText,
+          }),
+    ).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => params.onChunkPersisted?.(row.searchChunkId)),
+      ),
+    );
+  return Effect.gen(function* () {
+    if (rows.length === 0) return false;
+    yield* attempt(async () =>
+      requireQdrantSearchStorage(params).updateDenseVectors(
+        rows.map((row) => ({ id: row.searchChunkId, dense: row.embedding })),
+      ),
+    );
+
+    let updated = false;
+    const errors: unknown[] = [];
+    for (const row of rows) {
+      const stored = yield* Effect.result(store(row));
+      if (Result.isSuccess(stored)) {
+        updated = stored.success || updated;
+        continue;
+      }
+      if (params.mode !== "pending") return yield* Effect.fail(stored.failure);
+      errors.push(stored.failure);
+      deps.services.backendSentry.captureException(stored.failure, {
+        context: "content-embedding-chunk-persistence",
+        extras: { entityId, searchChunkId: row.searchChunkId },
+      });
+    }
+    return errors.length > 0 ? yield* Effect.fail(errors[0]) : updated;
+  });
+}
+
+function selectMissingItems(
+  params: InsertPendingEmbeddingsParams,
+): Effect.Effect<EmbeddingInput[], unknown> {
+  const uniqueItems = new Map<string, EmbeddingInput>();
+  for (const item of params.items) {
+    const text = cleanText(item.text).slice(0, EMBEDDING_TEXT_LIMIT);
+    if (text.length === 0) continue;
+    if (!item.searchChunkId) {
+      return Effect.fail(
+        new Error("Embedding generation requires a persisted search chunk ID"),
+      );
+    }
+    if (!uniqueItems.has(item.searchChunkId)) {
+      uniqueItems.set(item.searchChunkId, {
+        ...item,
+        sourceText: item.text,
+        text,
+      });
+    }
+  }
+  if (uniqueItems.size === 0) return Effect.succeed([]);
+  return attempt(() =>
+    fetchWithInFilter({
+      ids: [...uniqueItems.keys()],
+      batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
+      fetchByIds: (ids) =>
+        params.deps.storage.search.getSearchChunkIdsMissingEmbeddings(ids),
+    }),
+  ).pipe(
+    Effect.map((ids) => {
+      const missing = new Set(ids);
+      return [...uniqueItems].flatMap(([id, item]) =>
+        missing.has(id) ? [item] : [],
+      );
+    }),
+  );
+}
+
+/**
+ * Embeds the chunks that have no embedding yet. An embedding costs credits, so
+ * a batch is stored before its place is free, and a stop waits for it. The
+ * next run embeds only the rest.
+ */
+export function insertPendingEmbeddings(
+  params: InsertPendingEmbeddingsParams,
+): Effect.Effect<boolean, unknown> {
+  const { deps, entityId } = params;
+  return Effect.gen(function* () {
+    if (areContentEmbeddingsDisabled()) {
+      logContentEmbeddingsDisabledOnce({
+        context: params.errorLabel,
+        logger: deps.services.logger,
+      });
+      return false;
+    }
+
+    const searchChunkIds = params.items.flatMap((item) =>
+      item.searchChunkId ? [item.searchChunkId] : [],
+    );
+    if (!params.skipPrepare && searchChunkIds.length > 0) {
+      const chunks = yield* attempt(() =>
+        deps.storage.search.getSearchChunks({
+          contentEntityId: entityId,
+          searchChunkIds,
+        }),
+      );
+      yield* attemptWrite(() =>
+        deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
+      );
+    }
+
+    const items = yield* selectMissingItems(params);
+    if (items.length === 0) return false;
+    const limiter = yield* attemptSync(() =>
+      getContentEmbeddingConcurrencyLimiter(
+        deps.services.contentEmbeddingConcurrency,
+      ),
+    );
+    const stored = yield* Effect.forEach(
+      chunkArray(items, params.batchSize ?? DEFAULT_BATCH_SIZE),
+      (batch) =>
+        limiter.withPermit(
+          generateBatch(params, batch).pipe(
+            Effect.flatMap((rows) => storeEmbeddings({ ...params, rows })),
+            Effect.uninterruptible,
+          ),
+        ),
+      { concurrency: params.concurrency ?? DEFAULT_CONCURRENCY },
+    );
+    return stored.includes(true);
   });
 }

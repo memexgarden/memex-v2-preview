@@ -33,7 +33,7 @@ export function holdContentProcessingEffect<A, E>(params: {
  * before this returns: work handed to the background must take its own hold
  * before the caller releases one.
  */
-export function holdContentProcessing<T>(params: {
+function holdContentProcessing<T>(params: {
   deps: ContentProcessingOwnershipDeps;
   requestId: string | null | undefined;
   work: () => Promise<T>;
