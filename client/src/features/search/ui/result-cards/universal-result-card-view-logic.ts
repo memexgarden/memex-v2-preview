@@ -295,107 +295,130 @@ export class UniversalResultCardViewLogic extends Logic<
     this.loadMissingQuotedContentOfEntity();
   };
 
-  pollPdfIndexingStatus = async (params: {
+  pollPdfIndexingStatus = (params: {
     bgModules: ExtUIContextType["bgModules"];
     contentId: string;
     isCancelled: () => boolean;
     addContentEntitiesToCache:
       ((entities: ContentEntity[]) => void) | undefined;
   }): Promise<void> => {
-    try {
-      const [updatedEntity] =
-        await params.bgModules.pageInteractions.getContentEntities({
-          contentIds: [params.contentId],
-        });
-      this.hasReportedPdfPollFailure = false;
-      if (params.isCancelled() || updatedEntity == null) {
-        return;
-      }
-      params.addContentEntitiesToCache?.([updatedEntity]);
-      this.setPolledEntity(updatedEntity as SearchResultEntity);
-    } catch (error) {
-      // The poll repeats every few seconds, so one outage gives one report.
-      if (params.isCancelled() || this.hasReportedPdfPollFailure) return;
-      this.hasReportedPdfPollFailure = true;
-      this.captureError(
-        error,
-        "result-card:refresh-pdf-status",
-        params.bgModules.errorHandling,
-      );
-    }
+    const { bgModules, contentId, isCancelled } = params;
+    return runBoundaryEffect(
+      cacheRead(() =>
+        bgModules.pageInteractions.getContentEntities({
+          contentIds: [contentId],
+        }),
+      ).pipe(
+        Effect.flatMap(([updatedEntity]) =>
+          Effect.try({
+            try: () => {
+              this.hasReportedPdfPollFailure = false;
+              if (isCancelled() || updatedEntity == null) return;
+              params.addContentEntitiesToCache?.([updatedEntity]);
+              this.setPolledEntity(updatedEntity as SearchResultEntity);
+            },
+            catch: (error) => error,
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            // The poll repeats every few seconds, so one outage gives one report.
+            if (isCancelled() || this.hasReportedPdfPollFailure) return;
+            this.hasReportedPdfPollFailure = true;
+            this.captureError(
+              error,
+              "result-card:refresh-pdf-status",
+              bgModules.errorHandling,
+            );
+          }),
+        ),
+      ),
+    );
   };
 
-  private getPublicToken = async (params: {
+  private getPublicToken(params: {
     bgModules: ExtUIContextType["bgModules"] | undefined;
     contentId: string;
     unavailableMessage: string;
-  }): Promise<string | undefined> => {
+  }): Effect.Effect<string | undefined, unknown> {
     const ensureSharedLibraryEntryLink =
       params.bgModules?.search.ensureSharedLibraryEntryLink;
     if (!ensureSharedLibraryEntryLink) {
-      throw new Error(params.unavailableMessage);
+      return Effect.fail(new Error(params.unavailableMessage));
     }
-    const link = await ensureSharedLibraryEntryLink({
-      contentId: params.contentId,
-      accessMode: "public_link",
-    });
-    return link.publicToken;
-  };
+    return Effect.tryPromise({
+      try: () =>
+        ensureSharedLibraryEntryLink({
+          contentId: params.contentId,
+          accessMode: "public_link",
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.map((link) => link.publicToken));
+  }
 
-  getCopyResultText = async (
+  private getImageCopyText(
+    { entity, bgModules }: UniversalResultCardCopyContext,
+    runtimeConfig: ExtUIContextType["services"]["runtimeConfig"],
+  ): Effect.Effect<string, unknown> {
+    return this.getPublicToken({
+      bgModules,
+      contentId: entity.id,
+      unavailableMessage: "Image sharing is unavailable",
+    }).pipe(
+      Effect.flatMap((publicToken) =>
+        publicToken
+          ? Effect.succeed(
+              buildPublicImageReferenceUrl(publicToken, runtimeConfig),
+            )
+          : Effect.fail(new Error("Public image link token was not returned")),
+      ),
+    );
+  }
+
+  private readCopyResultText(
     params: UniversalResultCardCopyContext,
-  ): Promise<string | null> => {
+  ): Effect.Effect<string | null, unknown> {
+    const { entity, services } = params;
+    if (services == null) return Effect.succeed(null);
+    if (entity.type === "image") {
+      return this.getImageCopyText(params, services.runtimeConfig);
+    }
+    return Effect.try({
+      try: () => this.buildCopyResultText(params, services.runtimeConfig),
+      catch: (error) => error,
+    });
+  }
+
+  private buildCopyResultText(
+    params: UniversalResultCardCopyContext,
+    runtimeConfig: ExtUIContextType["services"]["runtimeConfig"],
+  ): string | null {
     const {
       entity,
-      services,
-      bgModules,
       contentEntitiesById,
       referencesByContentEntityId,
       currentUserId,
     } = params;
-    if (services == null) {
-      return null;
-    }
-    if (entity.type === "annotation") {
-      return buildAnnotationCopyText({
-        entity,
-        runtimeConfig: services.runtimeConfig,
-        contentEntitiesById,
-        relatedContentIds: getContentEntityReferenceIds(
-          referencesByContentEntityId[entity.id]?.contentEntityIds,
-        ),
-        userId: currentUserId,
-        getParentEntity: (id) =>
-          contentEntitiesById[id] as ContentEntity | undefined,
-        getRelatedContentIds: (id) =>
-          getContentEntityReferenceIds(
-            referencesByContentEntityId[id]?.contentEntityIds,
-          ),
-      });
-    }
-    if (entity.type === "image") {
-      const publicToken = await this.getPublicToken({
-        bgModules,
-        contentId: entity.id,
-        unavailableMessage: "Image sharing is unavailable",
-      });
-      if (!publicToken) {
-        throw new Error("Public image link token was not returned");
-      }
-      return buildPublicImageReferenceUrl(publicToken, services.runtimeConfig);
-    }
-    return getEntityShareUrl({
-      entity,
-      runtimeConfig: services?.runtimeConfig,
+    const context = {
+      runtimeConfig,
       userId: currentUserId,
-      getParentEntity: (id) =>
+      getParentEntity: (id: string) =>
         contentEntitiesById[id] as ContentEntity | undefined,
-      getRelatedContentIds: (id) =>
+      getRelatedContentIds: (id: string) =>
         getContentEntityReferenceIds(
           referencesByContentEntityId[id]?.contentEntityIds,
         ),
-    });
-  };
+    };
+    if (entity.type === "annotation") {
+      return buildAnnotationCopyText({
+        ...context,
+        entity,
+        contentEntitiesById,
+        relatedContentIds: context.getRelatedContentIds(entity.id),
+      });
+    }
+    return getEntityShareUrl({ ...context, entity });
+  }
 
   private writeText = (
     clipboard: ClipboardServiceInterface | undefined,
@@ -413,13 +436,15 @@ export class UniversalResultCardViewLogic extends Logic<
       catch: (error) => error,
     });
 
+  getCopyResultText = (
+    params: UniversalResultCardCopyContext,
+  ): Promise<string | null> =>
+    runBoundaryEffect(this.readCopyResultText(params));
+
   /** Rejects when the copy fails. The copy action of the card reports it. */
   copyResult = (params: UniversalResultCardCopyContext): Promise<boolean> =>
     runBoundaryEffect(
-      Effect.tryPromise({
-        try: () => this.getCopyResultText(params),
-        catch: (error) => error,
-      }).pipe(
+      this.readCopyResultText(params).pipe(
         Effect.flatMap((text) =>
           text
             ? this.writeText(params.services?.clipboard, text).pipe(
@@ -444,14 +469,10 @@ export class UniversalResultCardViewLogic extends Logic<
           getMemexUrl(`/note/${encodeURIComponent(entity.id)}`),
         );
         if (entity.private === true) {
-          const key = yield* Effect.tryPromise({
-            try: () =>
-              this.getPublicToken({
-                bgModules,
-                contentId: entity.id,
-                unavailableMessage: "Note sharing is unavailable",
-              }),
-            catch: (error) => error,
+          const key = yield* this.getPublicToken({
+            bgModules,
+            contentId: entity.id,
+            unavailableMessage: "Note sharing is unavailable",
           });
           if (key) url.searchParams.set("key", key);
         }
