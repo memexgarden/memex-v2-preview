@@ -147,14 +147,15 @@ it("keeps a theme that the person chooses during a read of the stored one", asyn
   const read = local.get.bind(local);
   const reached = Promise.withResolvers<unknown>();
   const answer = Promise.withResolvers<void>();
-  vi.spyOn(local, "get").mockImplementation(async (key: never) => {
+  const readLate = async (key: string) => {
     const stored = await read(key);
     if (key === "ui-theme") {
       reached.resolve(stored);
       await answer.promise;
     }
     return stored;
-  });
+  };
+  vi.spyOn(local, "get").mockImplementation(readLate as never);
   const load = globalLogic.refreshGlobalState({ force: true });
   await expect(reached.promise).resolves.toEqual({ "ui-theme": "dark" });
 
