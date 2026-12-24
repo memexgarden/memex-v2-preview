@@ -1647,6 +1647,12 @@
           "issue": "testing/e2e/coverage-plan/",
           "note": "AI runtime area; real subscription accounts"
         },
+        "connect-x-failure": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/connect-x-failure.e2e.ts"
+          ]
+        },
         "x-sync-and-developer-credentials": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
