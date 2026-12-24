@@ -308,7 +308,7 @@ function insertReferenceEffect(
     }
 
     const readyEditor = yield* waitForEditorReady(ctx, params.editorId);
-    if (Option.isNone(readyEditor)) return;
+    if (signal.aborted || Option.isNone(readyEditor)) return;
     const editor = readyEditor.value;
     if (!editor) {
       return yield* Effect.fail(

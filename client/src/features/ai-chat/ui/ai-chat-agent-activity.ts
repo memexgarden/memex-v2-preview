@@ -14,6 +14,7 @@ import type {
   AgentRunStreamMessage,
 } from "@app/common/features/agent-runs/types";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { reportChatError } from "./ai-chat-error-report";
 import { cacheContentEntities } from "./ai-chat-references";
 
 export type AIChatAgentActivityContext = Pick<
@@ -277,13 +278,9 @@ function decideAgentApproval(
           });
         },
         onFailure: (error) => {
-          ctx.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "AI chat approval decision failed",
-              errorClass: "red",
-            },
+          reportChatError(ctx, error, {
+            context: "AI chat approval decision failed",
+            errorClass: "red",
           });
           if (!isShown()) return;
           ctx.setState({

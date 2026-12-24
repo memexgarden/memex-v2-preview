@@ -10,6 +10,7 @@ import type { AiRuntimeSubscriptionCeremony } from "@/features/ai-runtime/servic
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { AIChatDependencies } from "../ai-chat-logic-types";
+import { reportChatError } from "../ai-chat-error-report";
 import { consumeAsyncIterableEffect } from "../chat-stream-lifecycle";
 import {
   PROVIDER_LABELS,
@@ -166,13 +167,9 @@ export class ProviderConnectionGateLogic extends Logic<
               this.pendingSubscriptionCancellations.delete(id);
             },
             onFailure: (error) =>
-              this.deps.bgModules.errorHandling.events.emitDetached({
-                type: "captureError",
-                error,
-                options: {
-                  context: "provider-connection-gate:cancel-subscription",
-                  errorClass: "yellow",
-                },
+              reportChatError({ deps: this.deps }, error, {
+                context: "provider-connection-gate:cancel-subscription",
+                errorClass: "yellow",
               }),
           }),
         );

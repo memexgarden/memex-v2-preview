@@ -249,7 +249,7 @@ export function quoteAssistantMessage(
       setEditMode(ctx, String(draft.id), "edit");
       const editorId = ctx.getEditorCacheId(String(draft.id));
       const readyEditor = yield* waitForEditorReady(ctx, editorId);
-      if (Option.isNone(readyEditor)) return;
+      if (signal.aborted || Option.isNone(readyEditor)) return;
       const editor = readyEditor.value;
       if (!editor)
         return yield* Effect.fail(new Error("The reply editor is not ready"));

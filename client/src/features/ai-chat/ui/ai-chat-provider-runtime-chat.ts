@@ -278,12 +278,8 @@ function runProviderRuntimeChat(
       sourcePreparation.sources,
       sourcePreparation.annotations,
     );
-    if (
-      !(yield* ensureSessionActive(ctx, session)) ||
-      ctx.getSignal().aborted
-    ) {
-      return;
-    }
+    const isSessionActive = yield* ensureSessionActive(ctx, session);
+    if (!isSessionActive || ctx.getSignal().aborted) return;
     const executionId = generateUUID();
     const execution = yield* Effect.tryPromise({
       try: () =>

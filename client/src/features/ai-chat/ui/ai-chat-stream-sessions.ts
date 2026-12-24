@@ -14,6 +14,7 @@ import {
   type ActiveChatStreamSession,
 } from "./chat-stream-lifecycle";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { reportChatError } from "./ai-chat-error-report";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 
 export type AIChatStreamSessionContext = Pick<
@@ -127,27 +128,17 @@ export function disposeSession(
   clearStreamSessionIfMatches(ctx, session);
 }
 
-function captureStreamShutdownError(
-  ctx: Pick<AIChatOperationContext, "deps">,
-  error: unknown,
-): void {
-  ctx.deps.bgModules.errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: {
-      context: "AI chat stream shutdown failed",
-      errorClass: "yellow",
-    },
-  });
-}
-
 export function closeProviderIteratorForSession(
   ctx: Pick<AIChatOperationContext, "deps">,
   session: ActiveChatStreamSession,
 ): void {
   closeProviderIterator({
     session,
-    onError: (error) => captureStreamShutdownError(ctx, error),
+    onError: (error) =>
+      reportChatError(ctx, error, {
+        context: "AI chat stream shutdown failed",
+        errorClass: "yellow",
+      }),
   });
 }
 
@@ -162,13 +153,9 @@ function cancelExecutionDirect(
   }).pipe(
     Effect.catch((error) =>
       Effect.sync(() => {
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "AI chat execution cancellation failed",
-            errorClass: "red",
-          },
+        reportChatError(ctx, error, {
+          context: "AI chat execution cancellation failed",
+          errorClass: "red",
         });
         if (ctx.getSignal().aborted) return;
         const message = error instanceof Error ? error.message : String(error);
