@@ -1,10 +1,12 @@
 import { backendLogger } from "../../core/live/backend-logger";
+import { isWorkerStop } from "../../core/utils/direct-work";
 import type { BackgroundWorkerRunner } from "../types";
 import {
   isAuthorizedBearer,
   readJsonBody,
   resolveBackgroundWorkerAuthToken,
   sendJson,
+  WORKERS_STOPPING_ERROR,
   type BackgroundWorkerRequest,
 } from "./runtime-helpers";
 
@@ -13,9 +15,10 @@ export async function handleRunRequest(
   deps: {
     enabledRunnerNames: string[];
     startedRunnersByName: ReadonlyMap<string, BackgroundWorkerRunner>;
-    /** The background jobs that keep the runtime awake. */
-    activeRuns: Set<Promise<unknown>>;
+    /** The background jobs that keep the runtime awake, with their runner. */
+    activeRuns: Map<Promise<unknown>, string>;
     beginActive: () => () => void;
+    isStopping: () => boolean;
   },
 ) {
   const expectedToken = resolveBackgroundWorkerAuthToken();
@@ -74,6 +77,17 @@ export async function handleRunRequest(
     return;
   }
 
+  // The stop can come while the body still arrives.
+  if (deps.isStopping()) {
+    sendJson(
+      response,
+      503,
+      { error: WORKERS_STOPPING_ERROR },
+      { "x-request-id": requestId },
+    );
+    return;
+  }
+
   const waitForCompletion = url.searchParams.get("wait") === "true";
   backendLogger.info("[background-workers] run request accepted", {
     activeRuns: deps.activeRuns.size,
@@ -81,7 +95,9 @@ export async function handleRunRequest(
     runnerName,
     waitForCompletion,
   });
-  const runPromise = runner.run(payload);
+  // A runner that throws before its first wait fails the run, not the request.
+  const run = async () => runner.run(payload);
+  const runPromise = run();
 
   if (waitForCompletion) {
     try {
@@ -103,7 +119,7 @@ export async function handleRunRequest(
     } catch (error) {
       sendJson(
         response,
-        500,
+        isWorkerStop(error) ? 503 : 500,
         {
           error: error instanceof Error ? error.message : String(error),
           runnerName,
@@ -115,9 +131,16 @@ export async function handleRunRequest(
   }
 
   const endAsyncRun = deps.beginActive();
-  deps.activeRuns.add(runPromise);
+  deps.activeRuns.set(runPromise, runnerName);
   void runPromise
     .catch((error) => {
+      if (isWorkerStop(error)) {
+        backendLogger.info("[background-workers] runner execution stopped", {
+          requestId,
+          runnerName,
+        });
+        return;
+      }
       backendLogger.error("[background-workers] runner execution failed", {
         error,
         requestId,

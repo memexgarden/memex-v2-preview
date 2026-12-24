@@ -1,20 +1,19 @@
 import { Effect } from "effect";
-import {
-  RequestCancelledError,
-  runBoundaryEffect,
-} from "../../../core/utils/boundary-effect";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { createRunnerLogger } from "../../utils/runner-logger";
 import { invokeDirectFunction } from "../../../core/live/direct-invoke";
 import { isRegisteredUnaryFunctionName } from "../../../cloud-functions/utils/registry";
 import { setupDatabaseDeps } from "../../../core/live/setup-deps";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import type { WorkOwnershipServiceInterface } from "../../../core/services/types";
+import type { BackendSentryServiceInterface } from "../../../error-handling/types";
 import {
   createWorkerApiUrlGetter,
   pdfSourceStorageBucket,
 } from "../dependencies";
 import {
   createDirectWork,
-  WorkerStoppingError,
+  isWorkerStop,
 } from "../../../core/utils/direct-work";
 import {
   getWorkerPayload,
@@ -53,17 +52,33 @@ export function createXSyncWorkerFunctionDeps(
   return deps;
 }
 
+function createImportDependencies() {
+  const deps = createXSyncWorkerFunctionDeps();
+  return {
+    logic: deps.xSyncWorkflow.createLogic(deps),
+    sentry: deps.services.backendSentry,
+    workOwnership: deps.services.workOwnership,
+  };
+}
+
 export function createXHistoryImportRunner({
   activity,
   consoleLike,
+  createDependencies = createImportDependencies,
 }: {
   activity?: BackgroundWorkerActivityReporter;
   consoleLike?: Pick<Console, "error">;
+  createDependencies?: () => {
+    logic: Pick<
+      ReturnType<typeof createImportDependencies>["logic"],
+      "listUnfinishedImportUserIds" | "runImport"
+    >;
+    sentry: Pick<BackendSentryServiceInterface, "captureException">;
+    workOwnership: WorkOwnershipServiceInterface;
+  };
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
-  const deps = createXSyncWorkerFunctionDeps();
-  const logic = deps.xSyncWorkflow.createLogic(deps);
-  const { backendSentry, workOwnership } = deps.services;
+  const { logic, sentry, workOwnership } = createDependencies();
   const work = createDirectWork<{ userId: string; resumed: boolean }, number>({
     runnerName: RUNNER_NAME,
     concurrency: MAX_PARALLEL_USERS,
@@ -81,14 +96,9 @@ export function createXHistoryImportRunner({
 
   function reportError(error: unknown) {
     // A stop leaves the import unfinished, and the next start resumes it.
-    if (
-      error instanceof RequestCancelledError ||
-      error instanceof WorkerStoppingError
-    ) {
-      return;
-    }
+    if (isWorkerStop(error)) return;
     logger.error("[x-history-import-runner] failed", { error });
-    backendSentry.captureException(error, {
+    sentry.captureException(error, {
       context: "background-workers.x-history-import",
     });
   }

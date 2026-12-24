@@ -1,6 +1,7 @@
 import http from "node:http";
 
 const MAX_REQUEST_BODY_BYTES = 1_000_000;
+export const WORKERS_STOPPING_ERROR = "Background workers are stopping";
 
 export interface BackgroundWorkerRequest {
   request: http.IncomingMessage;

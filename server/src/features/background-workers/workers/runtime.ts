@@ -1,4 +1,8 @@
 import { backendLogger } from "../../core/live/backend-logger";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { isWorkerStop } from "../../core/utils/direct-work";
+import { Effect, Exit, Scope } from "effect";
 import http from "node:http";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
@@ -21,7 +25,7 @@ import { handlePdfInitializeRequest } from "./pdf-initialize-route";
 import { installBackgroundWorkerProcessErrorHandlers } from "./process-error-handlers";
 import { handleRunRequest } from "./run-route";
 import { createBackgroundWorkersRuntimeDependencies } from "./runtime-dependencies";
-import { sendJson } from "./runtime-helpers";
+import { sendJson, WORKERS_STOPPING_ERROR } from "./runtime-helpers";
 import { handleStorageQuotaRequest } from "./storage-quota-route";
 
 const configuredImageRenderConcurrencyRaw =
@@ -42,6 +46,9 @@ if (configuredImageRenderConcurrencyRaw) {
 }
 
 const PORT = Number.parseInt(process.env.PORT ?? "8082", 10);
+// The watchdog of the launcher kills a process 10 seconds after its stop
+// signal, and the supervisor after 15.
+const STOP_LIMIT = "9 seconds";
 
 function parseEnabledRunnerNames() {
   const rawValue = process.env.ENABLED_BACKGROUND_RUNNERS?.trim() ?? "";
@@ -90,11 +97,11 @@ export async function startBackgroundWorkersRuntime(
   port = PORT,
   options: {
     /**
-     * Resolves when the process that this one replaces has ended. Runners
-     * start only then, so recovery sees all work that it left. Direct calls do
-     * not wait for it.
+     * Ends when the process that this one replaces has ended. Runners start
+     * only then, so recovery sees all work that it left. Direct calls do not
+     * wait for it. Its scope closes when this process has no work left.
      */
-    waitForPredecessor?: (signal: AbortSignal) => Promise<void>;
+    waitForPredecessor?: Effect.Effect<void, unknown, Scope.Scope>;
   } = {},
 ) {
   const {
@@ -126,11 +133,15 @@ export async function startBackgroundWorkersRuntime(
     runner: BackgroundWorkerRunner;
   }> = [];
   const startedRunnersByName = new Map<string, BackgroundWorkerRunner>();
-  const activeRuns = new Set<Promise<unknown>>();
+  const activeRuns = new Map<Promise<unknown>, string>();
+  const openRequests = new Map<Promise<void>, string>();
+  const stoppingRunners = new Set<string>();
   const runnersWithPendingWork = new Set<string>();
   let stopping = false;
   let shutdownPromise: Promise<void> | null = null;
-  const lifetime = new AbortController();
+  let startup: Promise<void> | null = null;
+  const startupLifetime = new AbortController();
+  const processLock = Scope.makeUnsafe();
 
   const idleSleepMinutes = parseIdleSleepMinutes(
     process.env.MEMEX_IDLE_SLEEP_MINUTES,
@@ -144,9 +155,7 @@ export async function startBackgroundWorkersRuntime(
         idleMinutes,
         reason: "idle-timeout",
       });
-      void shutdown("idle-sleep").finally(() => {
-        process.exit(0);
-      });
+      void shutdown("idle-sleep").then(() => process.exit(0));
     },
   });
 
@@ -190,7 +199,7 @@ export async function startBackgroundWorkersRuntime(
         response,
         503,
         {
-          error: "Background workers are stopping",
+          error: WORKERS_STOPPING_ERROR,
         },
         { "x-request-id": requestId },
       );
@@ -284,6 +293,7 @@ export async function startBackgroundWorkersRuntime(
           startedRunnersByName,
           activeRuns,
           beginActive: () => idleSleep.beginActive(),
+          isStopping: () => stopping,
         },
       );
       return;
@@ -306,75 +316,135 @@ export async function startBackgroundWorkersRuntime(
     await handleTranscriptionRequest(request, response, url, requestId);
   };
 
-  const server = http.createServer(async (request, response) => {
+  const answerRequest = async (
+    request: http.IncomingMessage,
+    response: http.ServerResponse,
+  ) => {
     const requestId = request.headers["x-request-id"] || randomUUID();
-    const url = new URL(
-      request.url ?? "/",
-      `http://${request.headers.host ?? "127.0.0.1"}`,
-    );
+    const requestUrl = request.url ?? "/";
+    const baseUrl = `http://${request.headers.host ?? "127.0.0.1"}`;
+    if (!URL.canParse(requestUrl, baseUrl)) {
+      sendJson(
+        response,
+        400,
+        { error: "Invalid request URL" },
+        { "x-request-id": requestId },
+      );
+      return;
+    }
+    const url = new URL(requestUrl, baseUrl);
     const isHealthRequest =
       request.method === "GET" &&
       (url.pathname === "/ping" ||
         url.pathname === "/runners" ||
         url.pathname === "/transcription/ping");
 
-    if (isHealthRequest) {
-      await handleHttpRequest(request, response, requestId, url);
-      return;
-    }
-
-    const endRequest = idleSleep.beginActive();
+    const endRequest = isHealthRequest ? undefined : idleSleep.beginActive();
     try {
       await handleHttpRequest(request, response, requestId, url);
+    } catch (error) {
+      backendLogger.error("[background-workers] request failed", {
+        error,
+        requestId,
+      });
+      void captureException(error, {
+        context: "background-workers.request",
+        extras: { requestId: String(requestId) },
+      });
+      if (response.headersSent) response.destroy();
+      else
+        sendJson(
+          response,
+          500,
+          { error: "Internal server error" },
+          { "x-request-id": requestId },
+        );
     } finally {
-      endRequest();
+      endRequest?.();
     }
+  };
+
+  const server = http.createServer((request, response) => {
+    const answered = answerRequest(request, response).finally(() => {
+      openRequests.delete(answered);
+    });
+    openRequests.set(answered, (request.url ?? "/").split("?")[0]);
   });
 
-  const shutdown = async (signal: string) => {
-    if (shutdownPromise) {
-      return shutdownPromise;
-    }
-    stopping = true;
-    idleSleep.stop();
+  const stopRunner = ({ name, runner }: (typeof startedRunners)[number]) =>
+    attempt(async () => {
+      stoppingRunners.add(name);
+      await runner.stop?.();
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          backendLogger.error("[background-workers] runner stop failed", {
+            error,
+            name,
+          });
+        }),
+      ),
+      Effect.andThen(Effect.sync(() => stoppingRunners.delete(name))),
+    );
 
-    shutdownPromise = (async () => {
+  const closeServer = Effect.callback<void>((resume) => {
+    server.close(() => resume(Effect.void));
+    server.closeIdleConnections();
+  });
+
+  const stopRuntime = (signal: string) =>
+    Effect.gen(function* () {
       backendLogger.info("[background-workers] runtime stopping", {
         signal,
         startedRunnerCount: startedRunners.length,
       });
-
-      for (const { name, runner } of startedRunners.toReversed()) {
-        if (typeof runner.stop === "function") {
-          try {
-            await runner.stop();
-          } catch (error) {
-            backendLogger.error("[background-workers] runner stop failed", {
-              error,
-              name,
-            });
-          }
-        }
-      }
-
-      await closeDirectSearchPgPool();
+      // All at the same time: while one runner drains, the others must not
+      // start the work that still waits in them.
+      yield* Effect.forEach(startedRunners.toReversed(), stopRunner, {
+        concurrency: "unbounded",
+        discard: true,
+      });
+      yield* Effect.promise(() =>
+        Promise.allSettled([
+          startup,
+          ...activeRuns.keys(),
+          ...openRequests.keys(),
+        ]),
+      );
+      yield* Effect.promise(closeDirectSearchPgPool);
       // The next process may recover what is left from here on.
-      lifetime.abort();
+      yield* Scope.close(processLock, Exit.void);
+      if (server.listening) yield* closeServer;
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: STOP_LIMIT,
+        // The exit of the process releases the rest, and the next start
+        // recovers the items that are not done.
+        orElse: () =>
+          Effect.sync(() => {
+            backendLogger.error(
+              "[background-workers] runtime stop reached its time limit",
+              {
+                runners: [...stoppingRunners],
+                runs: [...activeRuns.values()],
+                requests: [...openRequests.values()],
+              },
+            );
+          }),
+      }),
+    );
 
-      if (server.listening) {
-        await new Promise<void>((resolve, reject) => {
-          server.close((error) => {
-            if (error) {
-              reject(error);
-              return;
-            }
-            resolve(undefined);
-          });
-          server.closeIdleConnections?.();
+  const shutdown = (signal: string): Promise<void> => {
+    stopping = true;
+    idleSleep.stop();
+    startupLifetime.abort();
+    shutdownPromise ??= runBoundaryEffect(stopRuntime(signal)).catch(
+      (error) => {
+        backendLogger.error("[background-workers] runtime stop failed", {
+          error,
         });
-      }
-    })();
-
+      },
+    );
     return shutdownPromise;
   };
 
@@ -407,6 +477,14 @@ export async function startBackgroundWorkersRuntime(
   if (address && typeof address === "object") {
     process.env.MEDIA_TRANSCRIPTION_SERVICE_URL ||= `http://127.0.0.1:${address.port}/transcribe`;
   }
+  // Each signal can come two times: systemd signals the whole service, and the
+  // launcher then its child. Without a listener the second one ends the drain.
+  const handleSignal = (signal: string) => {
+    void shutdown(signal).then(() => process.exit(0));
+  };
+  process.on("SIGINT", handleSignal);
+  process.on("SIGTERM", handleSignal);
+
   try {
     for (const runnerName of enabledRunnerNames) {
       const createRunner = backgroundRunnerFactories.get(runnerName);
@@ -415,6 +493,7 @@ export async function startBackgroundWorkersRuntime(
       const runner = await createRunner(
         activityReporter ? { activity: activityReporter } : undefined,
       );
+      if (stopping) return server;
       startedRunners.push({ name: runnerName, runner });
       startedRunnersByName.set(runnerName, runner);
     }
@@ -423,51 +502,50 @@ export async function startBackgroundWorkersRuntime(
     throw error;
   }
 
-  const startRunners = async () => {
-    try {
-      await options.waitForPredecessor?.(lifetime.signal);
-    } catch (error) {
-      if (stopping) return;
-      // Recovery still skips each item that another process holds.
-      backendLogger.error("[background-workers] predecessor wait failed", {
+  const reportStartError = (
+    error: unknown,
+    step: "predecessor wait" | "runner start",
+    extras: { name?: string } = {},
+  ) =>
+    Effect.sync(() => {
+      backendLogger.error(`[background-workers] ${step} failed`, {
         error,
+        ...extras,
       });
       void captureException(error, {
-        context: "background-workers.predecessor-wait",
+        context: `background-workers.${step.replace(" ", "-")}`,
+        ...(extras.name ? { extras: { runnerName: extras.name } } : {}),
       });
+    });
+
+  const startRunners = Effect.gen(function* () {
+    if (options.waitForPredecessor) {
+      // Recovery still skips each item that another process holds.
+      yield* options.waitForPredecessor.pipe(
+        Scope.provide(processLock),
+        Effect.catch((error) => reportStartError(error, "predecessor wait")),
+      );
     }
     for (const { name, runner } of startedRunners) {
-      if (stopping) return;
-      try {
-        await runner.start();
-      } catch (error) {
-        // One runner that cannot recover must not stop direct calls.
-        backendLogger.error("[background-workers] runner start failed", {
-          error,
-          name,
-        });
-        void captureException(error, {
-          context: "background-workers.runner-start",
-          extras: { runnerName: name },
-        });
-      }
+      const endStart = idleSleep.beginActive();
+      // One runner that cannot recover must not stop direct calls. A stop
+      // waits for the start in progress, which can still use the database.
+      yield* attempt(() => runner.start()).pipe(
+        Effect.catch((error) =>
+          reportStartError(error, "runner start", { name }),
+        ),
+        Effect.ensuring(Effect.sync(endStart)),
+        Effect.uninterruptible,
+      );
     }
-  };
-
-  const handleSignal = (signal: string) => {
-    void shutdown(signal).finally(() => {
-      process.exit(0);
-    });
-  };
-  process.once("SIGINT", () => {
-    handleSignal("SIGINT");
-  });
-  process.once("SIGTERM", () => {
-    handleSignal("SIGTERM");
   });
 
   idleSleep.start();
-  void startRunners();
+  startup = runBoundaryEffect(startRunners, {
+    signal: startupLifetime.signal,
+  }).catch((error) => {
+    if (!isWorkerStop(error)) throw error;
+  });
 
   backendLogger.info("[background-workers] runtime started", {
     availableRunnerNames,

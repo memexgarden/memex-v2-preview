@@ -1,3 +1,6 @@
+import { Effect, Schedule } from "effect";
+import { attempt } from "../../../core/utils/attempt";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { backendLogger } from "../../../core/live/backend-logger";
 import { getEnv } from "../../../core/utils/env";
 import { BackendSentryService } from "../../../error-handling/services/backend-sentry-service";
@@ -26,10 +29,7 @@ function parseOptionalNumber(value: unknown): number | undefined {
   return undefined;
 }
 
-export function createQdrantSearchSyncRunner(
-  options: BackgroundWorkerRunnerOptions = {},
-) {
-  const { activity } = options;
+function createQdrantDependencies() {
   const db = createWorkerDatabaseClient();
   const endpoint = required("QDRANT_URL");
   const apiKey = required("QDRANT_API_KEY");
@@ -69,6 +69,31 @@ export function createQdrantSearchSyncRunner(
     }),
     captureBackendSentryException,
   });
+  return { logic, namedEntitiesSync };
+}
+
+export function createQdrantSearchSyncRunner({
+  activity,
+  createDependencies = createQdrantDependencies,
+}: BackgroundWorkerRunnerOptions & {
+  createDependencies?: () => {
+    logic: Pick<
+      QdrantSearchSyncLogic,
+      | "drain"
+      | "health"
+      | "initializeTarget"
+      | "maintainSnapshots"
+      | "recover"
+      | "runBackfill"
+      | "status"
+    >;
+    namedEntitiesSync: Pick<
+      QdrantNamedEntitiesSyncLogic,
+      "backfill" | "drainQueue" | "initialize" | "status"
+    >;
+  };
+} = {}) {
+  const { logic, namedEntitiesSync } = createDependencies();
   const batchSize = Number(process.env.QDRANT_SYNC_BATCH_SIZE ?? 10);
   const concurrency = Number(process.env.QDRANT_SYNC_CONCURRENCY ?? 10);
   if (
@@ -97,7 +122,8 @@ export function createQdrantSearchSyncRunner(
   ) {
     throw new Error("Invalid Qdrant snapshot schedule");
   }
-  let snapshotTimer: ReturnType<typeof setInterval> | null = null;
+  const lifetime = new AbortController();
+  let snapshotSchedule: Promise<void> | null = null;
   let inFlight: ReturnType<QdrantSearchSyncLogic["drain"]> | null = null;
   let backfillInFlight: ReturnType<
     QdrantSearchSyncLogic["runBackfill"]
@@ -114,7 +140,7 @@ export function createQdrantSearchSyncRunner(
   let namedEntitiesBackfillInFlight: ReturnType<
     QdrantNamedEntitiesSyncLogic["backfill"]
   > | null = null;
-  let stopping = false;
+  const isStopping = () => lifetime.signal.aborted;
   let lastProgressAt = 0;
   const drain = () => {
     if (inFlight) return inFlight;
@@ -125,7 +151,7 @@ export function createQdrantSearchSyncRunner(
         limit: batchSize,
         concurrency,
         refill: true,
-        shouldStop: () => stopping,
+        shouldStop: isStopping,
         onProgress: (progress) => {
           if (
             progress.active > 0 ||
@@ -161,7 +187,7 @@ export function createQdrantSearchSyncRunner(
   const drainUntilSettled = async () => {
     if (inFlight) {
       await inFlight;
-      if (stopping) {
+      if (isStopping()) {
         return {
           claimed: 0,
           completed: 0,
@@ -196,7 +222,7 @@ export function createQdrantSearchSyncRunner(
     let didWork = false;
     backfillInFlight = logic
       .runBackfill(input, {
-        shouldStop: () => stopping,
+        shouldStop: isStopping,
         drain: drainUntilSettled,
         onPage: (progress) => {
           didWork = true;
@@ -226,7 +252,7 @@ export function createQdrantSearchSyncRunner(
     let didWork = false;
     namedEntitiesDrainInFlight = namedEntitiesSync
       .drainQueue({
-        shouldStop: () => stopping,
+        shouldStop: isStopping,
       })
       .then((result) => {
         if (result.processed > 0) {
@@ -240,7 +266,7 @@ export function createQdrantSearchSyncRunner(
       })
       .finally(() => {
         namedEntitiesDrainInFlight = null;
-        const shouldReschedule = namedEntitiesDrainRequested && !stopping;
+        const shouldReschedule = namedEntitiesDrainRequested && !isStopping();
         finishCheck?.({
           didWork,
           hasPendingWork: shouldReschedule,
@@ -282,7 +308,7 @@ export function createQdrantSearchSyncRunner(
             ? payload.pruneStale
             : undefined,
         force: typeof payload.force === "boolean" ? payload.force : undefined,
-        shouldStop: () => stopping,
+        shouldStop: isStopping,
       })
       .then((result) => {
         backendLogger.info("[qdrant-named-entities-backfill]", {
@@ -327,7 +353,7 @@ export function createQdrantSearchSyncRunner(
       .then((result) => {
         if (
           Boolean(result.created) ||
-          (Array.isArray(result.deleted) && result.deleted.length > 0)
+          (Array.isArray(result.removed) && result.removed.length > 0)
         ) {
           didWork = true;
         }
@@ -342,24 +368,24 @@ export function createQdrantSearchSyncRunner(
   };
   return {
     async start() {
-      stopping = false;
       await logic.initializeTarget();
       await namedEntitiesSync.initialize();
-      if (snapshotsEnabled) {
-        void snapshot().catch((error) =>
-          backendLogger.error("[qdrant-search-snapshots]", { error }),
-        );
-        snapshotTimer = setInterval(
-          () => {
-            void snapshot().catch((error) =>
-              backendLogger.error("[qdrant-search-snapshots]", {
-                error,
-              }),
-            );
-          },
-          Math.min(snapshotIntervalMs, 3_600_000),
-        );
-      }
+      // The stop can come during the two calls above.
+      if (!snapshotsEnabled || isStopping()) return;
+      snapshotSchedule = runBoundaryEffect(
+        attempt(snapshot).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              backendLogger.error("[qdrant-search-snapshots]", { error }),
+            ),
+          ),
+          Effect.repeat(
+            Schedule.fixed(Math.min(snapshotIntervalMs, 3_600_000)),
+          ),
+          Effect.asVoid,
+        ),
+        { signal: lifetime.signal },
+      ).catch(() => {});
     },
     async run(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
@@ -395,10 +421,9 @@ export function createQdrantSearchSyncRunner(
       return drain();
     },
     async stop() {
-      stopping = true;
-      if (snapshotTimer) clearInterval(snapshotTimer);
-      snapshotTimer = null;
+      lifetime.abort();
       await Promise.allSettled([
+        snapshotSchedule,
         inFlight,
         backfillInFlight,
         monitorInFlight,
