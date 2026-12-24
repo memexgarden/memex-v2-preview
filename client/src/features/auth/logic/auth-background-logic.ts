@@ -137,7 +137,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async claimTwitterBotAccount(
     params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
   ) {
-    return claimTwitterBotAccount(this.operationContext(), params);
+    return Effect.runPromise(
+      claimTwitterBotAccount(this.operationContext(), params),
+    );
   }
   async resolveTwitterBotDashboardViewer(params: { tid: string }) {
     return this.deps.services.cloudFunctions.callFunction(
@@ -337,7 +339,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return hydrateCurrentUserProfile(this.operationContext());
   }
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
-    return hydrateCurrentUserBootBundle(this.operationContext());
+    return Effect.runPromise(
+      hydrateCurrentUserBootBundle(this.operationContext()),
+    );
   }
   getCurrentUserMemexHandle() {
     return this.withRpcReadSignal((signal) =>
@@ -365,10 +369,12 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     onboardingPath: OnboardingPathDoc,
     expectedUserId?: string,
   ): Promise<void> {
-    return updateStoredUserOnboardingPath(
-      this.operationContext(),
-      onboardingPath,
-      expectedUserId,
+    return Effect.runPromise(
+      updateStoredUserOnboardingPath(
+        this.operationContext(),
+        onboardingPath,
+        expectedUserId,
+      ),
     );
   }
   async getCurrentUser(
