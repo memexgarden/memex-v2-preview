@@ -9,7 +9,6 @@ async function openCard() {
   const app = await setupSharedReadApp();
   const { cloud, globalLogic, storage } = app;
   const server = { isOffline: false };
-  // The server reads the stored profiles.
   cloud.setMockResponse(
     "get-user-profiles-by-ids",
     async ({ userIds }: { userIds: string[] }) => {
