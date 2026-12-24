@@ -39,14 +39,15 @@ import type {
  *
  * An open issue is addressed when each model that gave it a status says it is
  * addressed. When its quote is not in its file now, it is also addressed with
- * no status from any model. A model that says it is open, or reports it again,
- * keeps it open without the quote, because an edit of the quoted line can
- * leave the problem in place. A finding of the script is addressed when the
- * script does not report it again. Otherwise an issue that a maintainer
- * accepted is accepted. An addressed issue that a model reports again is open
- * again. A finding or a note that no issue covers gets the next ID of its
- * kind. `head` is the newest commit at which the issue was open and its file
- * had the quote. Links use it with the line.
+ * no status from any model, unless a model failed and so could not check it. A
+ * model that says it is open, or reports it again, keeps it open without the
+ * quote, because an edit of the quoted line can leave the problem in place. A
+ * finding of the script is addressed when the script does not report it again.
+ * Otherwise an issue that a maintainer accepted is accepted. An addressed
+ * issue that a model reports again is open again. A finding or a note that no
+ * issue covers gets the next ID of its kind. `head` is the newest commit at
+ * which the issue was open and its file had the quote. Links use it with the
+ * line.
  */
 export function followUp({
   issues,
@@ -72,6 +73,7 @@ export function followUp({
   head: string;
 }): { issues: Issue[]; changes: Changes } {
   const answered = models.filter((model) => model.state === "ok");
+  const modelFailed = models.some((model) => model.state === "failed");
   // The findings and notes that report each issue again, by its ID.
   const reported = new Map<string, Finding[]>();
   const unmatched: (Finding & { kind: "F" | "N" })[] = [];
@@ -166,7 +168,7 @@ export function followUp({
     }
     const heldOpen =
       again || statuses.some((vote) => vote.status !== "addressed");
-    if (quoteGone && !heldOpen) {
+    if (quoteGone && !heldOpen && (statuses.length > 0 || !modelFailed)) {
       return fix("The quoted text is not in the file now.");
     }
     if (!heldOpen && statuses.length > 0) {
@@ -209,7 +211,11 @@ export function followUp({
       ...(again
         ? { reason: "A model reported it again." }
         : statuses.length === 0
-          ? { reason: "No model gave a status for it." }
+          ? {
+              reason: quoteGone
+                ? "The quoted text is not in the file now, but a model failed and no model gave a status for it."
+                : "No model gave a status for it.",
+            }
           : quoteGone && {
               reason:
                 "The quoted text is not in the file now, but a model says that the issue is open.",

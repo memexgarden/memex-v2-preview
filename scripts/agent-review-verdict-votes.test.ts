@@ -2,7 +2,7 @@
 // clear an issue that a model says is open.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import {
@@ -38,6 +38,8 @@ const GONE = "Run `pnpm run db:reset` for a fresh database.";
 const GONE_REASON = "The quoted text is not in the file now.";
 const HELD_REASON =
   "The quoted text is not in the file now, but a model says that the issue is open.";
+const UNCHECKED_REASON =
+  "The quoted text is not in the file now, but a model failed and no model gave a status for it.";
 const stale = (fields: Partial<IssueFixture> = {}) =>
   issue("F1", {
     rule: "stale-document",
@@ -178,6 +180,62 @@ test("a finding without its quote is addressed when each vote says so, or when n
     assert.match(summary, /: the check passes\n\n0 open rule violations /);
     assert.match(summary, /\*\*Addressed: 1\*\*/);
     assert.match(body, /blockers=0 /);
+  }
+});
+
+test("a finding without its quote and without a vote stays open when a model failed, and the next review asks about it", async (context) => {
+  const { repo, head } = await withoutPlan(context);
+  const failed = JSON.stringify({ result: "failure", outputs: {} });
+  const [silent = ""] = says(undefined);
+  for (const jobs of [
+    [silent, failed],
+    [failed, silent],
+    [failed, failed],
+  ]) {
+    const first = await verdict({
+      repo,
+      head,
+      master: masterComment({ issues: [stale()] }),
+      jobs,
+    });
+    assert.equal(first.result.status, 1, first.result.output);
+    assert.deepEqual(
+      first.issues.map(({ status, line, reason }) => [status, line, reason]),
+      [["open", 9, UNCHECKED_REASON]],
+    );
+    assert.doesNotMatch(first.summary, /\*\*Addressed/);
+
+    const master = { ...masterComment({ issues: [] }), body: first.body };
+    const asked = await run({
+      repo,
+      command: "claude",
+      action: "synchronize",
+      head,
+      env: {
+        CLAUDE_CODE_OAUTH_TOKEN: "test-token",
+        EARLIER_REVIEW: earlierOf(master),
+        FAKE_CLAUDE_OUTPUT: JSON.stringify({
+          structured_output: { findings: [], notes: [], earlier: [] },
+        }),
+      },
+    });
+    assert.equal(asked.status, 0, asked.output);
+    const file = path.join(repo.directory, ".agent-review/earlier-issues.md");
+    const questions = await readFile(file, "utf8");
+    assert.match(questions, /^## F1: stale-document in /m);
+    await rm(file);
+
+    const next = await verdict({
+      repo,
+      head,
+      master,
+      jobs: says(undefined, undefined),
+    });
+    assert.equal(next.result.status, 0, next.result.output);
+    assert.deepEqual(
+      next.issues.map(({ status, reason }) => [status, reason]),
+      [["fixed", GONE_REASON]],
+    );
   }
 });
 

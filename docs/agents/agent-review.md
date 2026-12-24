@@ -57,10 +57,11 @@ acceptances.
 - Models recheck open issues. Only line replies or comments naming IDs from
   members of `TEMPLATE_MAINTAINERS` count. An issue is resolved when each model
   that gives it a status says "addressed". A missing quote resolves it only when
-  no model says that it is open. One open vote or a renewed report keeps it
-  open, also without its quote. Renewed reports reopen resolved issues. Master
-  entries show each model's reasoning. Replies and code comments can explain
-  errors but cannot approve exceptions.
+  no model says that it is open. If a model failed, it also needs a status from
+  the other model. One open vote or a renewed report keeps it open, also without
+  its quote. Renewed reports reopen resolved issues. Master entries show each
+  model's reasoning. Replies and code comments can explain errors but cannot
+  approve exceptions.
 
 ### Approved exceptions in the code
 
