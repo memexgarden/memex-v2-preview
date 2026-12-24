@@ -21,7 +21,10 @@ import {
 } from "./view-helpers";
 import { buildRequestedTagScopeExpression } from "./views-helpers";
 
-/** Checks the filters of the caller and gives the expression that they select. */
+/**
+ * The search runs as the view owner, so a tag from outside the view would show
+ * a reader more of the library than the owner shares.
+ */
 function resolveRequestedTagScope(
   executableScope: ViewAccess["executableScope"],
   tagIds: ExecuteViewSearchInput["tagIds"],

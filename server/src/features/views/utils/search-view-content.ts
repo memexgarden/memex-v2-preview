@@ -8,7 +8,7 @@ import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functi
 import { readEffect } from "~/features/core/utils/read-effect";
 import type { ViewSearchContext } from "../types";
 
-/** Runs one search over the content of a view. */
+/** The search takes its signal from the request of the caller, so it gets none here. */
 export function searchViewContent(
   search: ViewSearchContext["search"],
   params: {
