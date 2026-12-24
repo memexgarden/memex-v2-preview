@@ -696,7 +696,7 @@
           "issue": "testing/e2e/coverage-plan/",
           "note": "not written yet (P2)"
         },
-        "pricing-overlay-and-checkout-route": {
+        "pricing-page-and-checkout-route": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
           "note": "credits-only pricing rework pending"
