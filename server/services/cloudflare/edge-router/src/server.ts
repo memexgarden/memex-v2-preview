@@ -10,7 +10,6 @@ import {
   isPublicGatewayPathAtOrBelow,
   mapPublicGatewayApiPath as mapApiPath,
   mapPublicGatewayMediaPath,
-  resolveParakeetModelArtifactPath,
   resolvePublicGatewayOAuthWellKnownRoute,
   resolvePublicGatewayRoute,
 } from "@app/common/features/core/utils/instance/public-gateway-routes";
@@ -28,6 +27,7 @@ import {
   answerLegacyApiRequest,
   upgradeLegacyApiRequest,
 } from "./features/edge-router/utils/legacy-api";
+import { proxyModelFileRequest } from "./features/edge-router/handlers/model-file-proxy";
 import {
   handleViewerProxyRequest,
   VIEWER_PROXY_PATH,
@@ -362,65 +362,6 @@ const allowAppOrigin = (
   return allowed;
 };
 
-const proxyParakeetArtifactRequest = async (
-  request: Request,
-  env: Env,
-  apiPath: string,
-): Promise<Response> => {
-  if (request.method === "OPTIONS") {
-    return new Response(null, {
-      status: 204,
-      headers: {
-        "access-control-allow-headers": "*",
-        "access-control-allow-methods": "GET, HEAD, OPTIONS",
-        "access-control-allow-origin": "*",
-        "access-control-max-age": "86400",
-      },
-    });
-  }
-
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    return new Response("Method not allowed", {
-      status: 405,
-      headers: { allow: "GET, HEAD, OPTIONS" },
-    });
-  }
-
-  const incomingUrl = new URL(request.url);
-  const artifactPath = resolveParakeetModelArtifactPath(apiPath);
-  if (!artifactPath) {
-    return new Response("Not found", { status: 404 });
-  }
-
-  const upstreamUrl = new URL(
-    `${normalizeOrigin(env.HUGGING_FACE_ORIGIN)}${artifactPath}`,
-  );
-  const headers = new Headers(request.headers);
-  headers.set("host", upstreamUrl.host);
-  headers.set("x-forwarded-host", incomingUrl.host);
-  headers.set("x-forwarded-path", incomingUrl.pathname);
-  headers.set("x-forwarded-proto", incomingUrl.protocol.replace(":", ""));
-
-  const upstream = await fetch(upstreamUrl, {
-    method: request.method,
-    headers,
-    redirect: "follow",
-  });
-  const responseHeaders = new Headers(upstream.headers);
-  responseHeaders.set("access-control-allow-origin", "*");
-  responseHeaders.set(
-    "access-control-expose-headers",
-    "Accept-Ranges, Content-Length, Content-Range, ETag, Last-Modified",
-  );
-  responseHeaders.set("cache-control", "public, max-age=31536000, immutable");
-
-  return new Response(request.method === "HEAD" ? null : upstream.body, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: responseHeaders,
-  });
-};
-
 export const fetchPublicGatewayRequest = async (
   incoming: Request,
   env: Env,
@@ -512,7 +453,7 @@ const fetchCurrentApiRequest = async (
       }
       return proxyRequest(request, env, mapApiPath(route.pathname));
     case "model":
-      return proxyParakeetArtifactRequest(request, env, route.pathname);
+      return proxyModelFileRequest(request, env, route.pathname);
     case "transcriptionRuntime":
       return proxyRequest(
         request,

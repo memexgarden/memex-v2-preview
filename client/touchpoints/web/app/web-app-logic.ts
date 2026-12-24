@@ -1,7 +1,5 @@
-import {
-  notifyHostedOAuthOpener,
-  type HostedOAuthTokenMessage,
-} from "@/features/auth/ui/hosted-oauth-popup";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { relaySessionToOpenerEffect } from "@/features/auth/ui/hosted-oauth-popup";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
@@ -12,7 +10,7 @@ import {
   resolvePostAuthTarget,
   resolvePostAuthUser,
 } from "@/features/auth/utils/post-auth-routing";
-import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
+import { runReportedTask } from "../run-reported-task";
 import type { Props } from "./index";
 
 interface WebAppLogicInputs extends Props {
@@ -54,6 +52,7 @@ export class WebAppLogic extends Logic<
   }
 
   private ready = false;
+  private readonly authRelay = new LatestRequest(() => this.signal);
 
   protected onInputsChange(previous: WebAppLogicProps): void {
     const inputs = this.currentInputs;
@@ -63,24 +62,42 @@ export class WebAppLogic extends Logic<
       previous.shouldHandleAuthRelay !== inputs.shouldHandleAuthRelay ||
       previous.requestId !== inputs.requestId
     ) {
-      void this.applyAuthRelay();
+      this.applyAuthRelay();
     }
   }
 
-  private async applyAuthRelay(): Promise<void> {
+  /** Sends the session of the present account to the page that opened this one. */
+  private applyAuthRelay(): void {
     if (!this.ready || this.signal.aborted) return;
-    if (this.currentInputs.shouldHandleAuthRelay) {
-      await this.handleAuthRelay(this.currentInputs.currentUser).catch(
-        (error) => {
-          console.error("Auth relay failed", error);
-        },
-      );
+    this.authRelay.cancel();
+    const { authMode, currentUser, requestId, shouldHandleAuthRelay } =
+      this.currentInputs;
+    if (
+      !shouldHandleAuthRelay ||
+      !currentUser ||
+      authMode !== "auth" ||
+      !requestId
+    ) {
+      return;
     }
+
+    const { bgModules, browserWindow } = this.deps;
+    void runReportedTask({
+      name: "relayAuthSession",
+      signal: this.authRelay.start(),
+      deps: this.deps,
+      errorHandling: bgModules.errorHandling,
+      work: relaySessionToOpenerEffect({
+        auth: bgModules.auth,
+        browserWindow,
+        requestId,
+      }),
+    });
   }
 
   protected async onInitialize(): Promise<void> {
     this.ready = true;
-    await this.applyAuthRelay();
+    this.applyAuthRelay();
   }
 
   completeAuth = async (params?: { isNewUser?: boolean }): Promise<void> => {
@@ -128,36 +145,6 @@ export class WebAppLogic extends Logic<
       }
     });
   };
-
-  private async handleAuthRelay(user: UserDoc | null): Promise<void> {
-    if (
-      !user ||
-      this.currentInputs.authMode !== "auth" ||
-      !this.currentInputs.requestId
-    ) {
-      return;
-    }
-
-    const signal = this.signal;
-    const session = await this.deps.bgModules.auth.refreshIdToken();
-    if (signal.aborted) return;
-
-    const message: HostedOAuthTokenMessage = {
-      type: "MEMEX_AUTH_TOKEN",
-      requestId: this.currentInputs.requestId,
-      session: applyOAuthRelayProviderToken(
-        session,
-        this.currentInputs.requestId,
-      ),
-    };
-
-    notifyHostedOAuthOpener(this.deps.browserWindow, message);
-
-    const timeout = this.deps.browserWindow.setTimeout(() => {
-      this.deps.browserWindow.close();
-    }, 1000);
-    this.registerCleanup(() => this.deps.browserWindow.clearTimeout(timeout));
-  }
 }
 
 function getCurrentDashboardPostAuthTarget(location: Location): string {
