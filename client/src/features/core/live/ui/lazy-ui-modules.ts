@@ -321,11 +321,13 @@ type BackgroundPreloadOptions = {
 export function preloadResultCardModulesInBackground(
   options: BackgroundPreloadOptions,
 ): Promise<void> {
-  // The work reports its own failures, so only the stop of the owner rejects.
   return runCacheRead(
     Effect.scoped(preloadResultCardModulesEffect(options)),
     options.signal,
-  ).catch(() => undefined);
+  ).catch((error) => {
+    // The work reports its own failures, so this is the stop or a defect.
+    if (!options.signal.aborted) options.onError(error, "result-card:preload");
+  });
 }
 
 function preloadResultCardModulesEffect({

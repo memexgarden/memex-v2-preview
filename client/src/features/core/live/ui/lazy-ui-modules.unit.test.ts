@@ -7,7 +7,7 @@ import {
 
 afterEach(() => vi.restoreAllMocks());
 
-function startPreload() {
+function startPreload(isBusy?: () => boolean) {
   const loading = Promise.withResolvers<void>();
   const reply = Promise.withResolvers<never>();
   vi.spyOn(lazyMemexStaticContent, "load").mockImplementation(() => {
@@ -19,6 +19,7 @@ function startPreload() {
   const done = preloadResultCardModulesInBackground({
     signal: owner.signal,
     deviceInfo: { isTouchDevice: false } as never,
+    isBusy,
     onError: (error, context) => {
       errors.push({ error, context });
       owner.abort();
@@ -46,4 +47,13 @@ it("reports nothing for a load that fails after the owner closed", async () => {
   await done;
   await new Promise((resolve) => setTimeout(resolve));
   expect(errors).toEqual([]);
+});
+
+it("reports an unexpected error of the preload itself", async () => {
+  const error = new Error("The view state is broken");
+  const { errors, done } = startPreload(() => {
+    throw error;
+  });
+  await done;
+  expect(errors).toEqual([{ error, context: "result-card:preload" }]);
 });

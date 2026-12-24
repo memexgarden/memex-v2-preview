@@ -167,11 +167,12 @@ export async function setupKindleImportInContentScript(params: {
   addCleanup(
     setupKindleImportLoginCompleteDetector({
       onLoginComplete: ({ marketplaceDomain }) => {
-        // Only the removal of the page UI can stop this read.
         void runCacheRead(
           showLoginComplete(marketplaceDomain),
           closed.signal,
-        ).catch(() => undefined);
+        ).catch((error) => {
+          if (!closed.signal.aborted) throw error;
+        });
       },
     }),
   );
