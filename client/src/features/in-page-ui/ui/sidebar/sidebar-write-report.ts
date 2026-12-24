@@ -35,7 +35,6 @@ export function reportSidebarWriteFailure<A, E>(
   );
 }
 
-/** One request to save, with its failure report. */
 export function reportedSidebarWrite<A>(
   deps: SidebarWriteReportDeps,
   {

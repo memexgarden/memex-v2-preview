@@ -50,7 +50,6 @@ async function setup() {
       );
       return hydrateUserSettingsFromStorage(rows[0].settings);
     },
-    /** The database refuses each change of the settings of this account. */
     refuseSettingSaves: async () => {
       await sql.query(
         "create or replace function public.refuse_settings() returns trigger language plpgsql as $$ begin raise exception 'settings refused'; end $$",
