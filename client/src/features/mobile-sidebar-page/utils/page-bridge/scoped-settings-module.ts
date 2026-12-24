@@ -71,7 +71,7 @@ export function createScopedSettingsModule(deps: {
         }
         return () => bgModules.settings.getLocalSetting(key);
       },
-      finish: answer,
+      finish: (scope, sent) => answer(scope, sent),
     }),
     setLocalSetting: pageCall({
       check: (scope, key, value) => {
@@ -104,7 +104,7 @@ export function createScopedSettingsModule(deps: {
           return settings ? { [setting]: settings[setting] } : null;
         };
       },
-      finish: answer,
+      finish: (scope, sent) => answer(scope, sent),
     }),
   });
 }

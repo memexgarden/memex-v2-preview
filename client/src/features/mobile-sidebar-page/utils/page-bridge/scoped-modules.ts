@@ -309,7 +309,7 @@ export function createPageHelperScopedModules(deps: {
         }
         return () => pageInteractions.getUserProfilesByIds({ userIds });
       },
-      finish: answer,
+      finish: (scope, sent) => answer(scope, sent),
     }),
     saveContentEntity: pageWrite({
       check: (scope, params) => {
@@ -495,7 +495,7 @@ export function createPageHelperScopedModules(deps: {
           return () =>
             bgModules.youtubeTranscripts.fetchTranscript(videoId, language);
         },
-        finish: answer,
+        finish: (scope, sent) => answer(scope, sent),
       }),
       // The rate applies in the page's own player; this view has none.
       setPagePlaybackRate: async (rate: unknown) => {
