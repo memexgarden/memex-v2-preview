@@ -30,6 +30,11 @@ async function openApp() {
     return rows[0].settings;
   };
   const switchSession = () => app.switchTo(app.second);
+  /** Holds the first request of the next save, which comes before its write. */
+  const holdNextRead = () => {
+    storage.user.clearUserCache();
+    return holdNext("user_profiles");
+  };
   return {
     settings,
     failures,
@@ -37,10 +42,10 @@ async function openApp() {
     storedRow,
     switchSession,
     shownUser: () => globalLogic.state.user,
+    holdNextRead,
     /** Holds the answers of the next save, in the order of its requests. */
     holdNextSave: () => {
-      storage.user.clearUserCache();
-      const read = holdNext("user_profiles");
+      const read = holdNextRead();
       const write = async () => {
         await read.reached;
         const held = holdNext("user_profiles");
@@ -216,6 +221,23 @@ it("keeps both changes when the page closes during the first save", async () => 
   await Promise.all([first, queued]);
 
   expect(await app.stored("firstUser")).toEqual({ hidden: true, date: "d.M." });
+}, 30000);
+
+it("gives a failed save to its caller after the page closes and stores the next change", async () => {
+  const app = await openApp();
+  const before = await app.stored("firstUser");
+  const save = app.holdNextRead();
+  const failed = expect(hideScrollbars(app)).rejects.toMatchObject({
+    message: expect.stringContaining("offline"),
+  });
+  const queued = changeDateFormat(app);
+  await save.reached;
+
+  await app.settings.cleanup();
+  save.fail(new Error("offline"));
+  await Promise.all([failed, queued]);
+
+  expect(await app.stored("firstUser")).toEqual({ ...before, date: "d.M." });
 }, 30000);
 
 it("does not store the AI models of an account for the next account", async () => {
