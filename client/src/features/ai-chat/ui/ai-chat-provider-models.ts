@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { resolveCatalogModel } from "@app/common/features/core/utils/ai/ai-runtime-model-catalog";
 import type {
   AIChatModelSpeed,
@@ -408,7 +409,7 @@ export function loadModelsForCurrentRuntime(
   ctx: AIChatProviderModelsContext,
   options?: LoadCurrentModelsOptions,
 ): Promise<void> {
-  return Effect.runPromise(loadModelsForCurrentRuntimeEffect(ctx, options));
+  return runBoundaryEffect(loadModelsForCurrentRuntimeEffect(ctx, options));
 }
 
 export function loadModelsForCurrentRuntimeEffect(
