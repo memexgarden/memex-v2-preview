@@ -1,9 +1,54 @@
+import { Effect } from "effect";
+import { loadImage } from "../utils/load-image";
 import type { HighlightExportMediaServiceInterface } from "./types";
+
+type CanvasRecording = Parameters<
+  HighlightExportMediaServiceInterface["recordCanvas"]
+>[0];
 
 const VIDEO_EXPORT_MIME_TYPES: Record<"webm" | "mp4", string[]> = {
   webm: ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"],
   mp4: ["video/mp4;codecs=avc1.42E01E", "video/mp4"],
 };
+
+/** Draws the frames at their times while the recorder runs, and gives the video. */
+function recordFrames(
+  recorder: MediaRecorder,
+  { mimeType, fps, durationMs, drawFrame }: CanvasRecording,
+): Effect.Effect<Blob, Error> {
+  const frameCount = Math.max(1, Math.round((durationMs / 1000) * fps));
+  const frameIntervalMs = durationMs / frameCount;
+  const video = Effect.callback<Blob, Error>((resume) => {
+    const chunks: BlobPart[] = [];
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size > 0) {
+        chunks.push(event.data);
+      }
+    });
+    recorder.addEventListener("stop", () =>
+      resume(Effect.succeed(new Blob(chunks, { type: mimeType }))),
+    );
+    recorder.addEventListener("error", (event) =>
+      resume(Effect.fail(new Error("Video export failed.", { cause: event }))),
+    );
+  });
+  const drawFrames = Effect.gen(function* () {
+    recorder.start();
+    const startedAt = performance.now();
+    for (let frameIndex = 1; frameIndex <= frameCount; frameIndex += 1) {
+      yield* Effect.sleep(
+        startedAt + frameIndex * frameIntervalMs - performance.now(),
+      );
+      if (recorder.state === "inactive") return;
+      drawFrame(frameIndex / frameCount);
+    }
+    recorder.stop();
+  });
+  return Effect.all([video, drawFrames], { concurrency: "unbounded" }).pipe(
+    Effect.map(([blob]) => blob),
+  );
+}
+
 export class HighlightExportMediaService implements HighlightExportMediaServiceInterface {
   getSupportedVideoMimeType(format: "webm" | "mp4"): string | null {
     if (typeof MediaRecorder === "undefined") {
@@ -15,78 +60,33 @@ export class HighlightExportMediaService implements HighlightExportMediaServiceI
       ) ?? null
     );
   }
-  loadImage(dataUrl: string): Promise<HTMLImageElement> {
-    const image = new Image();
-    image.decoding = "async";
-    return new Promise((resolve, reject) => {
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error("Could not load page frame."));
-      image.src = dataUrl;
+  loadImage(dataUrl: string): Effect.Effect<HTMLImageElement, Error> {
+    return loadImage({
+      src: dataUrl,
+      errorMessage: "Could not load page frame.",
     });
   }
-  async recordCanvas(params: {
-    canvas: HTMLCanvasElement;
-    mimeType: string;
-    fps: number;
-    durationMs: number;
-    drawFrame: (progress: number) => Promise<void>;
-  }): Promise<Blob> {
-    await params.drawFrame(0);
-    const stream = params.canvas.captureStream(params.fps);
-    let recorder: MediaRecorder | undefined;
-    let frameTimer: number | undefined;
-    try {
-      const activeRecorder = new MediaRecorder(stream, {
-        mimeType: params.mimeType,
-      });
-      recorder = activeRecorder;
-      const chunks: BlobPart[] = [];
-      const frameCount = Math.max(
-        1,
-        Math.round((params.durationMs / 1000) * params.fps),
+  recordCanvas(params: CanvasRecording): Effect.Effect<Blob, Error> {
+    return Effect.suspend(() => {
+      params.drawFrame(0);
+      return Effect.acquireUseRelease(
+        Effect.sync(() => params.canvas.captureStream(params.fps)),
+        (stream) =>
+          Effect.acquireUseRelease(
+            Effect.sync(
+              () => new MediaRecorder(stream, { mimeType: params.mimeType }),
+            ),
+            (recorder) => recordFrames(recorder, params),
+            (recorder) =>
+              Effect.sync(() => {
+                if (recorder.state !== "inactive") recorder.stop();
+              }),
+          ),
+        (stream) =>
+          Effect.sync(() => {
+            for (const track of stream.getTracks()) track.stop();
+          }),
       );
-      const frameIntervalMs = params.durationMs / frameCount;
-      activeRecorder.addEventListener("dataavailable", (event) => {
-        if (event.data.size > 0) {
-          chunks.push(event.data);
-        }
-      });
-      return await new Promise<Blob>((resolve, reject) => {
-        activeRecorder.addEventListener("stop", () => {
-          resolve(new Blob(chunks, { type: params.mimeType }));
-        });
-        activeRecorder.addEventListener("error", (event) => {
-          reject(new Error("Video export failed.", { cause: event }));
-        });
-        activeRecorder.start();
-        const startedAt = performance.now();
-        const scheduleFrame = (frameIndex: number) => {
-          const delay =
-            startedAt + frameIndex * frameIntervalMs - performance.now();
-          frameTimer = window.setTimeout(async () => {
-            if (activeRecorder.state === "inactive") return;
-            try {
-              await params.drawFrame(frameIndex / frameCount);
-              if (activeRecorder.state !== "recording") return;
-              if (frameIndex === frameCount) {
-                activeRecorder.stop();
-              } else {
-                scheduleFrame(frameIndex + 1);
-              }
-            } catch (error) {
-              reject(error);
-            }
-          }, delay);
-        };
-        scheduleFrame(1);
-      });
-    } finally {
-      window.clearTimeout(frameTimer);
-      try {
-        if (recorder && recorder.state !== "inactive") recorder.stop();
-      } finally {
-        stream.getTracks().forEach((track) => track.stop());
-      }
-    }
+    });
   }
 }

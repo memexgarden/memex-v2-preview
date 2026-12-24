@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { HighlightExportMediaServiceInterface } from "../services/types";
 export type HighlightAnimatorExportFormat =
   "png" | "webp" | "gif" | "webm" | "mp4";
@@ -244,13 +245,13 @@ function drawAnimatedHighlight(params: {
   }
   context.restore();
 }
-async function drawFrame(params: {
+function drawFrame(params: {
   canvas: HTMLCanvasElement;
   context: CanvasRenderingContext2D;
   frameImage: HTMLImageElement;
   input: HighlightAnimatorExportInput;
   progress: number;
-}): Promise<void> {
+}): void {
   params.context.clearRect(0, 0, params.canvas.width, params.canvas.height);
   params.context.drawImage(
     params.frameImage,
@@ -284,14 +285,14 @@ function createCanvas(input: HighlightAnimatorExportInput): {
 function canvasToBlob(
   canvas: HTMLCanvasElement,
   mimeType: string,
-): Promise<Blob> {
-  return new Promise((resolve, reject) => {
+): Effect.Effect<Blob, Error> {
+  return Effect.callback((resume) => {
     canvas.toBlob((blob) => {
-      if (!blob) {
-        reject(new Error("Could not create export file."));
-        return;
-      }
-      resolve(blob);
+      resume(
+        blob
+          ? Effect.succeed(blob)
+          : Effect.fail(new Error("Could not create export file.")),
+      );
     }, mimeType);
   });
 }
@@ -416,119 +417,125 @@ function writeGifImageData(bytes: number[], indexedPixels: Uint8Array): void {
   }
   bytes.push(0);
 }
-async function exportGif(
+function exportGif(
   input: HighlightAnimatorExportInput,
   mediaService: HighlightExportMediaServiceInterface,
-): Promise<Blob> {
-  const { canvas, context } = createCanvas(input);
-  const frameImage = await mediaService.loadImage(input.frameImageDataUrl);
-  const gifFps = Math.min(input.fps, GIF_EXPORT_FPS);
-  const frameCount = Math.max(
-    2,
-    Math.round((input.durationMs / 1000) * gifFps),
-  );
-  const frameDelay = Math.max(2, Math.round(100 / gifFps));
-  const bytes: number[] = [];
-  writeAscii(bytes, "GIF89a");
-  writeUint16(bytes, canvas.width);
-  writeUint16(bytes, canvas.height);
-  bytes.push(0xf7, 0, 0);
-  bytes.push(...GIF_GLOBAL_COLOR_TABLE);
-  bytes.push(0x21, 0xff, 0x0b);
-  writeAscii(bytes, "NETSCAPE2.0");
-  bytes.push(0x03, 0x01);
-  writeUint16(bytes, 0);
-  bytes.push(0);
-  for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
-    const progress = frameIndex / (frameCount - 1);
-    await drawFrame({
-      canvas,
-      context,
-      frameImage,
-      input,
-      progress,
-    });
-    const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-    const indexedPixels = quantizeImageDataToPalette(imageData);
-    bytes.push(0x21, 0xf9, 0x04, 0x04);
-    writeUint16(bytes, frameDelay);
-    bytes.push(0, 0);
-    bytes.push(0x2c);
-    writeUint16(bytes, 0);
-    writeUint16(bytes, 0);
+): Effect.Effect<Blob, Error> {
+  return Effect.gen(function* () {
+    const { canvas, context } = createCanvas(input);
+    const frameImage = yield* mediaService.loadImage(input.frameImageDataUrl);
+    const gifFps = Math.min(input.fps, GIF_EXPORT_FPS);
+    const frameCount = Math.max(
+      2,
+      Math.round((input.durationMs / 1000) * gifFps),
+    );
+    const frameDelay = Math.max(2, Math.round(100 / gifFps));
+    const bytes: number[] = [];
+    writeAscii(bytes, "GIF89a");
     writeUint16(bytes, canvas.width);
     writeUint16(bytes, canvas.height);
+    bytes.push(0xf7, 0, 0);
+    bytes.push(...GIF_GLOBAL_COLOR_TABLE);
+    bytes.push(0x21, 0xff, 0x0b);
+    writeAscii(bytes, "NETSCAPE2.0");
+    bytes.push(0x03, 0x01);
+    writeUint16(bytes, 0);
     bytes.push(0);
-    writeGifImageData(bytes, indexedPixels);
-  }
-  bytes.push(0x3b);
-  return new Blob([new Uint8Array(bytes)], {
-    type: "image/gif",
-  });
-}
-async function exportImage(
-  input: HighlightAnimatorExportInput,
-  mediaService: HighlightExportMediaServiceInterface,
-): Promise<Blob> {
-  const { canvas, context } = createCanvas(input);
-  const frameImage = await mediaService.loadImage(input.frameImageDataUrl);
-  await drawFrame({
-    canvas,
-    context,
-    frameImage,
-    input,
-    progress: 1,
-  });
-  const mimeType = input.format === "webp" ? "image/webp" : "image/png";
-  return canvasToBlob(canvas, mimeType);
-}
-async function exportVideo(
-  input: HighlightAnimatorExportInput,
-  mediaService: HighlightExportMediaServiceInterface,
-): Promise<Blob> {
-  if (input.format !== "webm" && input.format !== "mp4") {
-    throw new Error("Unsupported video export format.");
-  }
-  const mimeType = mediaService.getSupportedVideoMimeType(input.format);
-  if (!mimeType) {
-    throw new Error(
-      `${input.format.toUpperCase()} export is not supported by this browser.`,
-    );
-  }
-  const { canvas, context } = createCanvas(input);
-  const frameImage = await mediaService.loadImage(input.frameImageDataUrl);
-  return mediaService.recordCanvas({
-    canvas,
-    mimeType,
-    fps: input.fps,
-    durationMs: input.durationMs,
-    drawFrame: (progress) =>
+    for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
+      // The page can close the tool only between two frames.
+      yield* Effect.yieldNow;
+      const progress = frameIndex / (frameCount - 1);
       drawFrame({
         canvas,
         context,
         frameImage,
         input,
         progress,
-      }),
+      });
+      const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+      const indexedPixels = quantizeImageDataToPalette(imageData);
+      bytes.push(0x21, 0xf9, 0x04, 0x04);
+      writeUint16(bytes, frameDelay);
+      bytes.push(0, 0);
+      bytes.push(0x2c);
+      writeUint16(bytes, 0);
+      writeUint16(bytes, 0);
+      writeUint16(bytes, canvas.width);
+      writeUint16(bytes, canvas.height);
+      bytes.push(0);
+      writeGifImageData(bytes, indexedPixels);
+    }
+    bytes.push(0x3b);
+    return new Blob([new Uint8Array(bytes)], {
+      type: "image/gif",
+    });
   });
 }
-export async function exportHighlightAnimation(
+function exportImage(
   input: HighlightAnimatorExportInput,
   mediaService: HighlightExportMediaServiceInterface,
-): Promise<{
-  blob: Blob;
-  filename: string;
-}> {
-  const blob =
+): Effect.Effect<Blob, Error> {
+  return Effect.gen(function* () {
+    const { canvas, context } = createCanvas(input);
+    const frameImage = yield* mediaService.loadImage(input.frameImageDataUrl);
+    drawFrame({
+      canvas,
+      context,
+      frameImage,
+      input,
+      progress: 1,
+    });
+    const mimeType = input.format === "webp" ? "image/webp" : "image/png";
+    return yield* canvasToBlob(canvas, mimeType);
+  });
+}
+function exportVideo(
+  input: HighlightAnimatorExportInput,
+  mediaService: HighlightExportMediaServiceInterface,
+): Effect.Effect<Blob, Error> {
+  return Effect.gen(function* () {
+    if (input.format !== "webm" && input.format !== "mp4") {
+      return yield* Effect.fail(new Error("Unsupported video export format."));
+    }
+    const mimeType = mediaService.getSupportedVideoMimeType(input.format);
+    if (!mimeType) {
+      return yield* Effect.fail(
+        new Error(
+          `${input.format.toUpperCase()} export is not supported by this browser.`,
+        ),
+      );
+    }
+    const { canvas, context } = createCanvas(input);
+    const frameImage = yield* mediaService.loadImage(input.frameImageDataUrl);
+    return yield* mediaService.recordCanvas({
+      canvas,
+      mimeType,
+      fps: input.fps,
+      durationMs: input.durationMs,
+      drawFrame: (progress) =>
+        drawFrame({
+          canvas,
+          context,
+          frameImage,
+          input,
+          progress,
+        }),
+    });
+  });
+}
+export function exportHighlightAnimation(
+  input: HighlightAnimatorExportInput,
+  mediaService: HighlightExportMediaServiceInterface,
+): Effect.Effect<{ blob: Blob; filename: string }, Error> {
+  const media =
     input.format === "png" || input.format === "webp"
-      ? await exportImage(input, mediaService)
+      ? exportImage(input, mediaService)
       : input.format === "gif"
-        ? await exportGif(input, mediaService)
-        : await exportVideo(input, mediaService);
-  return {
-    blob,
-    filename: getSafeFilename(input),
-  };
+        ? exportGif(input, mediaService)
+        : exportVideo(input, mediaService);
+  return media.pipe(
+    Effect.map((blob) => ({ blob, filename: getSafeFilename(input) })),
+  );
 }
 export function getVideoExportSupport(
   mediaService: HighlightExportMediaServiceInterface,
