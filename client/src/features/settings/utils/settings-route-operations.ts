@@ -1,7 +1,13 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
+  AccountChangedError,
+  requireCurrentAccount,
+} from "@/features/core/utils/require-current-account";
+import {
+  reportActionFailure,
   request,
+  showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
@@ -15,27 +21,69 @@ import {
 } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { matchesSettingsSearch } from "./settings-search";
 
-export async function runAtomicSettingsMutation(
+/**
+ * Stores one settings change at a time, for the account that asked for it. A
+ * failure is reported, and only that account sees it.
+ */
+export function runAtomicSettingsMutation(
   ctx: Pick<
     SettingsOperationContext,
-    "runtime" | "getSignal" | "setState" | "runSettingsTask"
+    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
-  mutation: () => Promise<void>,
+  save: () => Effect.Effect<void, unknown>,
 ): Promise<void> {
-  await ctx.runSettingsTask("settingsMutation", async () => {
-    await mutation();
-    if (!ctx.getSignal().aborted) showSavedMessage(ctx);
-  });
+  const { globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  return ctx.runSettingsWrite("settingsMutation", () =>
+    save().pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          if (globalLogic.state.user?.id === userId) showSavedMessage(ctx);
+        }),
+      ),
+      reportActionFailure(ctx, { context: "settings-update-failed", userId }),
+      Effect.asVoid,
+    ),
+  );
+}
+
+/** The settings on the page, when they belong to the signed-in account. */
+export function getAccountSettings({
+  deps: { globalLogic },
+  getState,
+}: Pick<SettingsOperationContext, "deps" | "getState">):
+  UserSettings | undefined {
+  return (
+    getState().settingsForSettingsRoute ??
+    globalLogic.plugins.settings.getSettingsOf(globalLogic.state.user?.id)
+  );
 }
 
 export function getCurrentRouteSettings(
   ctx: Pick<SettingsOperationContext, "deps" | "getState">,
 ): UserSettings {
-  return (
-    ctx.getState().settingsForSettingsRoute ??
-    ctx.deps.globalLogic.plugins.settings.state.settings ??
-    SETTINGS_CONFIG
-  );
+  return getAccountSettings(ctx) ?? SETTINGS_CONFIG;
+}
+
+/**
+ * Removes the settings and secrets of the previous account from the page.
+ * Returns whether the account changed.
+ */
+export function forgetSettingsOfEarlierAccount(
+  ctx: Pick<SettingsOperationContext, "deps" | "runtime" | "setState">,
+): boolean {
+  const { runtime } = ctx;
+  const userId = ctx.deps.globalLogic.state.user?.id;
+  if (runtime.settingsUserId === userId) return false;
+  runtime.settingsUserId = userId;
+  runtime.pendingSettingConfigMutations = [];
+  runtime.colorsBeforeChoice = null;
+  ctx.setState({
+    settingsForSettingsRoute: undefined,
+    sensitiveSettingHints: null,
+    revealedMcpApiKey: null,
+  });
+  return true;
 }
 
 export function loadSettingsForSettingsRoute(
@@ -45,10 +93,8 @@ export function loadSettingsForSettingsRoute(
   >,
 ): Promise<void> {
   return ctx.runSettingsEffect("loadSettings", () =>
-    readRouteSettings(ctx).pipe(
-      Effect.map((settingsForSettingsRoute) =>
-        ctx.setState({ settingsForSettingsRoute }),
-      ),
+    showToSameAccount(ctx, readRouteSettings(ctx), (settingsForSettingsRoute) =>
+      ctx.setState({ settingsForSettingsRoute }),
     ),
   );
 }
@@ -83,10 +129,10 @@ export function loadSensitiveSettingHints(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
 ): Promise<void> {
   return runBoundaryEffect(
-    readSensitiveSettingHints(ctx).pipe(
-      Effect.map((sensitiveSettingHints) =>
-        ctx.setState({ sensitiveSettingHints }),
-      ),
+    showToSameAccount(
+      ctx,
+      readSensitiveSettingHints(ctx),
+      (sensitiveSettingHints) => ctx.setState({ sensitiveSettingHints }),
     ),
   );
 }
@@ -107,18 +153,30 @@ function persistRouteSettings(
     : settingsModule.updateSettings(settings);
 }
 
-export function updateSettingsForSettingsRoute(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
-  settings: UserSettings,
-): Promise<UserSettings> {
-  return Effect.runPromise(
-    saveRouteSettingsEffect(ctx, { getSettings: () => settings }),
-  );
+/**
+ * Without the settings of the account, a change would replace its stored
+ * settings with the defaults.
+ */
+function requireAccountSettings(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    if (getAccountSettings(ctx)) return;
+    yield* showToSameAccount(ctx, readRouteSettings(ctx), (settings) =>
+      ctx.setState({ settingsForSettingsRoute: settings ?? SETTINGS_CONFIG }),
+    );
+    if (!getAccountSettings(ctx)) {
+      return yield* Effect.fail(new Error("The settings are not loaded."));
+    }
+  });
 }
 
-/** A started save finishes, also after the page closes. */
+/**
+ * A started save finishes, also after the page closes. The background saves
+ * for the account of the session, which changes before the page does.
+ */
 export function saveRouteSettingsEffect(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
   {
     getSettings,
     shouldApplyResult = () => true,
@@ -129,15 +187,20 @@ export function saveRouteSettingsEffect(
 ): Effect.Effect<UserSettings, unknown> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      const { globalLogic } = ctx.deps;
+      const { globalLogic, bgModules } = ctx.deps;
       const userId = globalLogic.state.user?.id;
-      const settings = yield* Effect.try({
-        try: getSettings,
-        catch: (error) => error,
-      });
-      const persistedSettings = yield* Effect.tryPromise({
-        try: () => persistRouteSettings(ctx, settings),
-        catch: (error) => error,
+      if (userId !== undefined) {
+        yield* requireCurrentAccount(
+          { getCurrentUser: () => bgModules.auth.getCurrentAuthUser() },
+          userId,
+        );
+      }
+      yield* requireAccountSettings(ctx);
+      const persistedSettings = yield* request(async () => {
+        if (globalLogic.state.user?.id !== userId) {
+          throw new AccountChangedError();
+        }
+        return persistRouteSettings(ctx, getSettings());
       });
       const settingsForSettingsRoute = yield* Effect.try({
         try: () => hydrateUserSettingsFromStorage(persistedSettings),
@@ -175,60 +238,6 @@ export function updateSettingConfigEffect(
     saveRouteSettingsEffect(ctx, {
       getSettings: () => mergeSettingConfig(ctx, settingId, config),
     }),
-  );
-}
-
-export async function updateHighlightColorsConfig(
-  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
-  config: {
-    defaultColor?: number;
-    colorId?: string;
-    colorValue?: string;
-  },
-): Promise<UserSettings> {
-  const storedConfigs = serializeUserSettingsForStorage(
-    getCurrentRouteSettings(ctx),
-  );
-  const highlightColorsId = SETTINGS_CONFIG.highlightColors.id;
-  const currentConfig = storedConfigs[highlightColorsId] as
-    | {
-        colors?: Record<
-          number,
-          {
-            id: string;
-            label: string;
-            value: string;
-          }
-        >;
-      }
-    | undefined;
-  const updatedColors = {
-    ...(currentConfig?.colors ?? {}),
-  };
-  if (config.colorId !== undefined && config.colorValue !== undefined) {
-    const numId = Number(config.colorId);
-    if (Number.isFinite(numId)) {
-      const existingColor = updatedColors[numId];
-      updatedColors[numId] = {
-        ...existingColor,
-        id: config.colorId,
-        value: config.colorValue,
-        label: existingColor?.label ?? config.colorId,
-      };
-    }
-  }
-  storedConfigs[highlightColorsId] = {
-    ...storedConfigs[highlightColorsId],
-    colors: updatedColors,
-    ...(config.defaultColor !== undefined
-      ? {
-          defaultColor: config.defaultColor,
-        }
-      : {}),
-  };
-  return updateSettingsForSettingsRoute(
-    ctx,
-    hydrateUserSettingsFromStorage(storedConfigs),
   );
 }
 

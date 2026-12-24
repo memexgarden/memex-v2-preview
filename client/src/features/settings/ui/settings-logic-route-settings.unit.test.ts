@@ -231,7 +231,7 @@ describe("SettingsLogic route settings", () => {
       logic.state.settingsForSettingsRoute?.highlightColors.config.colors[2],
     ).toEqual({ id: "2", label: "Green", value: "#222222" });
     expect(emitted).toEqual([{ type: "highlightColorSettingChange" }]);
-    await logic.persistSettings();
+    await logic.saveHighlightColor("2", "#222222");
     expect(
       lastRouteSave(bgModules).highlightColors.config.colors[2].value,
     ).toBe("#222222");
@@ -258,6 +258,31 @@ describe("SettingsLogic route settings", () => {
     expect(lastRouteSave(bgModules).highlightColors.localConfig).toEqual({
       defaultColor: 4,
     });
+  });
+
+  it("restores the color before the choice when its save fails", async () => {
+    const { logic, bgModules } = createSettingsLogic();
+    await logic.initialize();
+    const colors = () =>
+      logic.state.settingsForSettingsRoute?.highlightColors.config.colors;
+    const before = colors();
+    bgModules.settings.updateSettingsForSettingsRoute.mockRejectedValueOnce(
+      new Error("save failed"),
+    );
+    await logic.setHighlightColor("2", "#111111");
+    await logic.setHighlightColor("2", "#222222");
+
+    await logic.saveHighlightColor("2", "#222222");
+
+    expect(colors()).toEqual(before);
+    expect(logic.state.settingsMutationState).toBe("error");
+    expect(
+      bgModules.errorHandling.events.emitDetached,
+    ).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        options: { context: "settings-update-failed", errorClass: "yellow" },
+      }),
+    );
   });
 
   it("falls back to the global settings and the plain write", async () => {

@@ -11,26 +11,18 @@ import {
   type UserSettings,
 } from "@app/common/features/users/types";
 import type { FeatureFlagId } from "@app/common/features/feature-flags/types";
-import { mutateSettingConfig } from "./settings-config-mutation";
+import {
+  mutateSettingConfig,
+  type SettingConfigContext,
+} from "./settings-config-mutation";
 import {
   getCurrentRouteSettings,
-  runAtomicSettingsMutation,
-  updateSettingsForSettingsRoute,
-  updateHighlightColorsConfig,
   showSavedMessage,
   updateSettingConfigEffect,
 } from "./settings-route-operations";
 
 export async function setSettingEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   settingId: string,
   enabled: boolean,
 ) {
@@ -39,92 +31,57 @@ export async function setSettingEnabled(
   });
 }
 
-export async function setHighlightColor(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "getState" | "setState" | "getInputs"
-  >,
-  colorId: string,
-  value: string,
-) {
+function showHighlightColors(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
+  colors: UserSettings["highlightColors"]["config"]["colors"],
+): void {
   const settings = getCurrentRouteSettings(ctx);
-  const colorsDict = settings.highlightColors.config.colors;
-  const numId = Number(colorId);
-  if (!Number.isFinite(numId) || !colorsDict[numId]) {
-    return;
-  }
   ctx.setState({
     settingsForSettingsRoute: {
       ...settings,
       highlightColors: {
         ...settings.highlightColors,
-        config: {
-          ...settings.highlightColors.config,
-          colors: {
-            ...colorsDict,
-            [numId]: {
-              ...colorsDict[numId],
-              value,
-            },
-          },
-        },
+        config: { ...settings.highlightColors.config, colors },
       },
     },
   });
+}
+
+export async function setHighlightColor(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "runtime" | "getState" | "setState" | "getInputs"
+  >,
+  colorId: string,
+  value: string,
+) {
+  const { colors } = getCurrentRouteSettings(ctx).highlightColors.config;
+  const id = Number(colorId);
+  if (!Number.isFinite(id) || !colors[id]) {
+    return;
+  }
+  ctx.runtime.colorsBeforeChoice ??= colors;
+  showHighlightColors(ctx, { ...colors, [id]: { ...colors[id], value } });
   ctx.getInputs().events.emitDetached({
     type: "highlightColorSettingChange",
   });
 }
 
-export async function persistSettings(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
-) {
-  await runAtomicSettingsMutation(ctx, async () => {
-    await updateSettingsForSettingsRoute(ctx, getCurrentRouteSettings(ctx));
-  });
-}
-
 export async function setDefaultHighlightColor(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   colorId: string,
 ) {
-  const parsed = Number(colorId);
-  if (!Number.isFinite(parsed)) {
+  const defaultColor = Number(colorId);
+  if (!Number.isFinite(defaultColor)) {
     return;
   }
-  await runAtomicSettingsMutation(ctx, async () => {
-    await updateHighlightColorsConfig(ctx, {
-      defaultColor: parsed,
-    });
+  await mutateSettingConfig(ctx, SETTINGS_CONFIG.highlightColors.id, {
+    defaultColor,
   });
 }
 
 export async function setSearchResultDateFormat(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   config: {
     shortDatePattern: string;
     longDatePattern: string;
@@ -197,15 +154,7 @@ function storeOpenRouterApiKey(
 }
 
 export function setAIChatMasterPrompt(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsWrite"
-  >,
+  ctx: SettingConfigContext,
   masterPrompt: string,
 ): Promise<void> {
   return ctx.runSettingsWrite("updateMasterPrompt", () =>
@@ -220,15 +169,7 @@ export function setAIChatMasterPrompt(
 }
 
 export async function setBlocklist(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   settingId: string,
   blocklist: string[],
 ) {
@@ -238,15 +179,7 @@ export async function setBlocklist(
 }
 
 export async function saveBlocklist(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   settingId: string,
   blocklist: string[],
 ) {
@@ -254,15 +187,7 @@ export async function saveBlocklist(
 }
 
 export async function setFeatureFlagEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   flagId: FeatureFlagId,
   enabled: boolean,
 ) {
@@ -271,37 +196,37 @@ export async function setFeatureFlagEnabled(
   });
 }
 
+/** Saves the chosen color. A failure restores the colors before the choice. */
 export async function saveHighlightColor(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   colorId: string,
   value: string,
 ) {
-  await runAtomicSettingsMutation(ctx, async () => {
-    await updateHighlightColorsConfig(ctx, {
-      colorId,
-      colorValue: value,
-    });
+  const { highlightColors } = getCurrentRouteSettings(ctx);
+  const { colors } = highlightColors.config;
+  const id = Number(colorId);
+  const colorsBeforeChoice = ctx.runtime.colorsBeforeChoice;
+  if (colorsBeforeChoice) {
+    ctx.runtime.colorsBeforeChoice = null;
+    showHighlightColors(ctx, colorsBeforeChoice);
+  }
+  await mutateSettingConfig(ctx, SETTINGS_CONFIG.highlightColors.id, {
+    colors: Number.isFinite(id)
+      ? {
+          ...colors,
+          [id]: {
+            ...colors[id],
+            label: colors[id]?.label ?? colorId,
+            id: colorId,
+            value,
+          },
+        }
+      : colors,
   });
 }
 
 export async function setShortcutActionEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   enabled: boolean,
 ) {
@@ -318,15 +243,7 @@ export async function setShortcutActionEnabled(
 }
 
 export async function setShortcutActionShortcut(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   shortcut: [string, string],
 ) {
@@ -343,15 +260,7 @@ export async function setShortcutActionShortcut(
 }
 
 export function setConfiguredSettingEnabled(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   item: { id: string; config?: unknown } | undefined,
   enabled: boolean,
 ): void {
@@ -361,15 +270,7 @@ export function setConfiguredSettingEnabled(
 }
 
 export function selectSidebarTriggerPosition(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   value: string | null,
 ): void {
   if (value === "top" || value === "bottom") {
@@ -378,15 +279,7 @@ export function selectSidebarTriggerPosition(
 }
 
 export function selectSidebarTriggerSize(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   value: string | null,
 ): void {
   if (value === "small" || value === "medium" || value === "large") {
@@ -395,15 +288,7 @@ export function selectSidebarTriggerSize(
 }
 
 export function selectSidebarMode(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   value: string | null,
 ): void {
   if (value === "sideBySide" || value === "overlay") {
@@ -412,15 +297,7 @@ export function selectSidebarMode(
 }
 
 export function setSidebarWidthFromInput(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   nextValue: string,
 ): void {
   const value = Number(nextValue);
@@ -430,15 +307,7 @@ export function setSidebarWidthFromInput(
 }
 
 export async function setSidebarTriggerPosition(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   position: "top" | "bottom",
 ) {
   await mutateSettingConfig(ctx, "sidebarTrigger", {
@@ -447,15 +316,7 @@ export async function setSidebarTriggerPosition(
 }
 
 export async function setSidebarTriggerSize(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   size: "small" | "medium" | "large",
 ) {
   await mutateSettingConfig(ctx, "sidebarTrigger", {
@@ -464,15 +325,7 @@ export async function setSidebarTriggerSize(
 }
 
 export async function setSidebarMode(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   mode: "sideBySide" | "overlay",
 ) {
   await mutateSettingConfig(ctx, "sidebarMode", {
@@ -481,15 +334,7 @@ export async function setSidebarMode(
 }
 
 export async function setSidebarWidth(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "runSettingsTask"
-  >,
+  ctx: SettingConfigContext,
   width: number,
 ) {
   await mutateSettingConfig(ctx, "sidebarMode", {
