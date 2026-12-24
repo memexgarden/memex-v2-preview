@@ -8,6 +8,7 @@ import type {
 } from "../../core/types";
 import {
   forkInRuntimeScope,
+  runRuntimeEffect,
   sleepUnrefEffect,
 } from "../../core/utils/runtime-scope";
 import {
@@ -57,6 +58,8 @@ export class ExecutionCoordinator {
     { clearTimer?: () => void }
   >();
   private readonly pendingCancellations = new Set<string>();
+  /** Aborted when a run must not wait for its next attempt. */
+  private readonly runStops = new Map<string, AbortController>();
   private readonly conversationAdmissions = new Map<string, Promise<void>>();
   private readonly scopes: ExecutionScopeRegistry;
   private connectionWatcherActive = false;
@@ -204,7 +207,9 @@ export class ExecutionCoordinator {
     const control = {
       isStopping: () => this.stopping || this.scopes.isClosed(),
       cancelActiveExecutions: (owner: string, threadId: string) =>
-        this.cancelActiveExecutionsForRestart(owner, threadId),
+        runRuntimeEffect(
+          this.cancelActiveExecutionsForRestart(owner, threadId),
+        ),
       acquireCapacity,
     };
     const restart = executionRequest.conversationRestart;
@@ -268,6 +273,7 @@ export class ExecutionCoordinator {
     return Effect.gen({ self: this }, function* () {
       this.stopping = true;
       this.credentials.shutdown();
+      for (const stop of this.runStops.values()) stop.abort();
       for (const active of this.active.values()) active.process.cancel();
       yield* this.scopes.awaitAllRunning();
       yield* this.scopes.close();
@@ -370,27 +376,34 @@ export class ExecutionCoordinator {
     }
   }
 
-  private async cancelActiveExecutionsForRestart(
+  private cancelActiveExecutionsForRestart(
     userId: string,
     memexThreadId: string,
-  ): Promise<void> {
-    const draining = new Set<Promise<void>>();
-    for (const admitted of this.scopes.admittedValues()) {
-      if (
-        admitted.execution.userId !== userId ||
-        admitted.session.memexThreadId !== memexThreadId
-      ) {
-        continue;
+  ): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const draining = new Set<Promise<void>>();
+      for (const admitted of this.scopes.admittedValues()) {
+        if (
+          admitted.execution.userId !== userId ||
+          admitted.session.memexThreadId !== memexThreadId
+        ) {
+          continue;
+        }
+        this.requestStop(admitted.execution.id);
+        const active = this.active.get(admitted.execution.id);
+        if (active) {
+          this.dispatchStopToActive(active, true);
+        }
+        const running = this.scopes.getSessionRun(admitted.session.id);
+        if (running) draining.add(running);
       }
-      this.pendingCancellations.add(admitted.execution.id);
-      const active = this.active.get(admitted.execution.id);
-      if (active) {
-        this.dispatchStopToActive(active, true);
-      }
-      const running = this.scopes.getSessionRun(admitted.session.id);
-      if (running) draining.add(running);
-    }
-    await Promise.allSettled(draining);
+      return Effect.promise(() => Promise.allSettled(draining));
+    }).pipe(Effect.asVoid);
+  }
+
+  private requestStop(executionId: string): void {
+    this.pendingCancellations.add(executionId);
+    this.runStops.get(executionId)?.abort();
   }
 
   private dispatchStopToActive(
@@ -454,8 +467,7 @@ export class ExecutionCoordinator {
 
   cancel(userId: string, executionId: string): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const active = this.active.get(executionId);
-      if (!active) {
+      if (!this.active.has(executionId)) {
         const admitted = this.scopes.getExecution(executionId);
         if (admitted && admitted.execution.userId !== userId) {
           return yield* Effect.fail(new Error("Active execution not found"));
@@ -475,15 +487,15 @@ export class ExecutionCoordinator {
         ) {
           return yield* Effect.fail(new Error("Execution is already terminal"));
         }
-        this.pendingCancellations.add(executionId);
-        return;
       }
-      if (active.execution.userId !== userId) {
+      // The provider can start during the read above.
+      const active = this.active.get(executionId);
+      if (active && active.execution.userId !== userId) {
         return yield* Effect.fail(new Error("Active execution not found"));
       }
+      this.requestStop(executionId);
       // A successful provider result can still complete during the cancellation grace period.
-      this.pendingCancellations.add(executionId);
-      this.dispatchStopToActive(active, false);
+      if (active) this.dispatchStopToActive(active, false);
     });
   }
 
@@ -532,6 +544,7 @@ export class ExecutionCoordinator {
     const control: ExecutionAttemptControl = {
       isCancellationPending: () => this.pendingCancellations.has(execution.id),
       dispatchPendingStop: (active) => this.dispatchStopToActive(active, true),
+      isStopping: () => this.stopping,
       verifyConnection: () => this.verifyConnections([admission]),
       onProviderStarted: (active) => this.active.set(execution.id, active),
       onAttemptEnded: ({ retrying }) => {
@@ -544,19 +557,28 @@ export class ExecutionCoordinator {
         if (!retrying) this.pendingCancellations.delete(execution.id);
       },
     };
-    return runWithRetries(
-      {
-        events: this.events,
-        runAttempt: (options) =>
-          runExecutionAttempt(attemptDeps, control, {
-            ...options,
-            execution,
-            session,
-            persistInitialChat,
-            signal,
-          }),
-      },
-      { execution, signal },
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const stop = new AbortController();
+        this.runStops.set(execution.id, stop);
+        return stop.signal;
+      }),
+      (stopSignal) =>
+        runWithRetries(
+          {
+            events: this.events,
+            runAttempt: (options) =>
+              runExecutionAttempt(attemptDeps, control, {
+                ...options,
+                execution,
+                session,
+                persistInitialChat,
+                signal,
+              }),
+          },
+          { execution, signal, stopSignal },
+        ),
+      () => Effect.sync(() => this.runStops.delete(execution.id)),
     );
   }
 }

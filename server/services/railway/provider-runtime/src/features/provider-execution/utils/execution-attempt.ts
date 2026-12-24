@@ -55,6 +55,8 @@ export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
 /** What the attempt shares with the owner of the running executions. */
 export interface ExecutionAttemptControl {
   isCancellationPending(): boolean;
+  /** Whether the runtime shuts down, so that no attempt may start. */
+  isStopping(): boolean;
   /** Sends a pending Stop to the newly started process at most once. */
   dispatchPendingStop(active: ActiveExecution): void;
   /** Aborts the signal when the user disconnected the provider. */
@@ -108,8 +110,8 @@ export function runExecutionAttempt(
         if (isCancellationPending()) throw new Error("Execution cancelled");
       };
 
-      // Registered in reverse execution order (LIFO): final chat persistence,
-      // then coordinator detach, then resource release.
+      // Registered in reverse execution order (LIFO): provider stop, final chat
+      // persistence, then coordinator detach, then resource release.
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
           // Wait for an interrupted launch to settle before releasing resources
@@ -158,12 +160,17 @@ export function runExecutionAttempt(
           }
         }).pipe(Effect.orDie),
       );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => resources.process?.cancel()),
+      );
 
       const attemptBody = Effect.gen(function* () {
         yield* Effect.try({
           try: () => {
             signal.throwIfAborted();
             assertNotCancelled();
+            if (control.isStopping())
+              throw new Error("Provider runtime is shutting down");
           },
           catch: (error) => error,
         });
@@ -249,34 +256,27 @@ export function runExecutionAttempt(
         }
 
         const { terminalStatus, citationRepairRequested } =
-          yield* Effect.tryPromise({
-            try: (effectSignal) =>
-              readProviderOutput(active, {
-                turn,
-                answer: answerStream,
-                events,
-                latency,
-                sources: registry,
-                preparedSourceEffects,
-                takeTransportFailure: () =>
-                  resources.mcpProxy?.takeTransportFailure(),
-                storage: deps.storage,
-                signal: combineSignals(signal, effectSignal),
-              }),
-            catch: (error) => error,
+          yield* readProviderOutput(active, {
+            turn,
+            answer: answerStream,
+            events,
+            latency,
+            sources: registry,
+            preparedSourceEffects,
+            takeTransportFailure: () =>
+              resources.mcpProxy?.takeTransportFailure(),
+            storage: deps.storage,
+            signal,
+            isCancellationPending,
           });
-        yield* Effect.tryPromise({
-          try: (effectSignal) =>
-            assertProviderCompleted({
-              process: active.process,
-              terminalStatus,
-              turn,
-              latency,
-              startedAt,
-              timeoutMs,
-              signal: combineSignals(signal, effectSignal),
-            }),
-          catch: (error) => error,
+        yield* assertProviderCompleted({
+          process: active.process,
+          terminalStatus,
+          turn,
+          latency,
+          startedAt,
+          timeoutMs,
+          signal,
         });
 
         const finalAnswer = yield* Effect.try({
