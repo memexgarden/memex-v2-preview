@@ -1,31 +1,43 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { Effect, Exit, Scope } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AiExecution, AiExecutionEvent } from "../../core/types";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { AiExecutionEvent } from "../../core/types";
 import { answerWithActivity } from "../../core/utils/request-activity";
 import { sendRequest } from "../../core/utils/request-test-helpers";
 import {
   createRuntimeScope,
   runRuntimeEffect,
 } from "../../core/utils/runtime-scope";
-import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
-import {
-  createRecordedDatabase,
-  eventRow,
-  executionRow,
-  testEncryption,
-} from "../../provider-state/utils/test-recorded-database";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { handleExecutionRequest } from "../handlers/execution-routes";
 import { ExecutionRequestLogic } from "../logic/execution-request-logic";
 import { streamExecution } from "./stream-execution";
 import {
   chatCapture,
   setupCoordinator,
-  toolFreeRequest,
 } from "./test-execution-coordinator-scenario";
+import { createStoredRequest } from "./test-stored-execution";
+
+// Each test uses a real database, which is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000 });
 
 const { validAnswer } = chatCapture;
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
+
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
 
 afterEach(() => {
   vi.useRealTimers();
@@ -40,18 +52,24 @@ function parseEvents(chunks: string[]): AiExecutionEvent[] {
     .map((line) => JSON.parse(line) as AiExecutionEvent);
 }
 
-function createStreamHarness(
-  answers: Parameters<typeof createRecordedDatabase>[0],
-  options?: {
-    onBeforeListEvents?: () => Promise<void>;
-    onAfterListEvents?: () => void;
-  },
-) {
+/** A running execution in the database, with a server for its readers. */
+async function createStreamHarness(send = database.answer) {
   const processScope = createRuntimeScope();
-  const recorded = createRecordedDatabase(answers);
-  const storage = new AiRuntimeStorage({
-    db: recorded.db,
-    encryption: testEncryption,
+  const { storage, request, userId, storedEvents } = await createStoredRequest(
+    database,
+    { send },
+  );
+  const connection = await storage.getConnection(userId, request.connectionId);
+  const session = await storage.createSession({ userId, connection, request });
+  const execution = await storage.createExecution({
+    request,
+    connection,
+    session,
+  });
+  await storage.updateExecution({
+    userId,
+    executionId: execution.id,
+    status: "running",
   });
   const eventPublisher = new DurableEventPublisher(storage);
   let activeSubscriptions = 0;
@@ -69,19 +87,6 @@ function createStreamHarness(
       };
     },
   );
-  if (options?.onBeforeListEvents || options?.onAfterListEvents) {
-    const originalListAfter = eventPublisher.listAfter.bind(eventPublisher);
-    vi.spyOn(eventPublisher, "listAfter").mockImplementation(
-      (userId, executionId, after) =>
-        Effect.gen(function* () {
-          yield* Effect.promise(async () => options.onBeforeListEvents?.());
-          const result = yield* originalListAfter(userId, executionId, after);
-          options.onAfterListEvents?.();
-          return result;
-        }),
-    );
-  }
-
   const executionRequests = new ExecutionRequestLogic({
     storage,
     createForTask: async () => {
@@ -126,7 +131,7 @@ function createStreamHarness(
             request: req,
             response: res,
             url: new URL(req.url ?? "/", "http://runtime.test"),
-            auth: { userId: "user-1", isServiceAuthenticated: false },
+            auth: { userId, isServiceAuthenticated: false },
           },
         ).pipe(
           Effect.asVoid,
@@ -142,41 +147,38 @@ function createStreamHarness(
     });
   });
 
-  const openStream = (executionId = "execution-1", after = 0) =>
+  const openStream = (after = 0) =>
     sendRequest(
       server,
       "GET",
-      `/executions/${encodeURIComponent(executionId)}/stream?after=${after}`,
+      `/executions/${execution.id}/stream?after=${after}`,
     );
-
-  const execution = {
-    id: "execution-1",
-    userId: "user-1",
-    connectionId: "connection-1",
-    provider: "codex",
-    taskKind: "chat",
-    status: "running",
-    request: toolFreeRequest({ executionId: "execution-1", userId: "user-1" }),
-    capabilities: { provider: "codex" },
-    lastEventSequence: 0,
-    createdAt: "2026-12-08T09:00:00.000Z",
-    updatedAt: "2026-12-08T09:00:00.000Z",
-  } as AiExecution;
 
   return {
     processScope,
-    requests: recorded.requests,
     eventPublisher,
     execution,
+    storedEvents,
     activity,
     getActiveSubscriptions: () => activeSubscriptions,
     openStream,
   };
 }
 
+async function setupStoredCoordinator(
+  options: Parameters<typeof setupCoordinator>[0] = {},
+) {
+  const stored = await createStoredRequest(database);
+  const { request, storage: realStorage } = stored;
+  return {
+    ...stored,
+    ...setupCoordinator({ ...options, request, realStorage }),
+  };
+}
+
 describe("provider-runtime coordinator and attempt Effect scopes", () => {
   it("leaves an admitted execution running to completion after subscribers detach", async () => {
-    const scenario = setupCoordinator();
+    const scenario = await setupStoredCoordinator();
     const execution = await scenario.create();
     await expect.poll(() => scenario.processes.length).toBe(1);
     const [process] = scenario.processes;
@@ -202,25 +204,22 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
     process.answer(validAnswer);
     await scenario.settle();
     expect(seen).toHaveLength(countBeforeDetach);
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
-      status: "completed",
-    });
-    expect(scenario.live.at(-1)?.type).toBe("completed");
+    expect((await scenario.storedExecution()).status).toBe("completed");
+    expect((await scenario.storedEvents()).at(-1)?.type).toBe("completed");
+    const messages = await scenario.storedMessages();
+    expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
   });
 
   it("targets an active execution at most once on repeated authorized Stop and rejects unauthorized Stop", async () => {
-    let status = "running";
-    const scenario = setupCoordinator({
-      storage: {
-        getExecution: () => ({ status }),
-      },
-    });
+    const scenario = await setupStoredCoordinator();
     const execution = await scenario.create();
     await expect.poll(() => scenario.processes.length).toBe(1);
     const [process] = scenario.processes;
 
     await expect(
-      runRuntimeEffect(scenario.coordinator.cancel("other-user", execution.id)),
+      runRuntimeEffect(
+        scenario.coordinator.cancel(await database.createUser(), execution.id),
+      ),
     ).rejects.toThrow("Active execution not found");
     expect(process.written).toEqual([]);
 
@@ -236,9 +235,8 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
 
     process.end(1);
     await scenario.settle();
-    expect(scenario.lastCall("updateExecution")?.status).toBe("cancelled");
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
 
-    status = "cancelled";
     await expect(
       runRuntimeEffect(
         scenario.coordinator.cancel(execution.userId, execution.id),
@@ -247,10 +245,8 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
   });
 
   it("cancels immediately when conversation restart overtakes a user Stop without duplicate cancel writes", async () => {
-    let threadConnection: string | undefined;
-    const scenario = setupCoordinator({
+    const scenario = await setupStoredCoordinator({
       turns: [undefined!, (process) => process.answer(validAnswer)],
-      storage: { getThreadSessionConnectionId: () => threadConnection },
     });
     const first = await scenario.create();
     await expect.poll(() => scenario.processes.length).toBe(1);
@@ -260,13 +256,22 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
     expect(firstProcess.written).toEqual([{ cancel: true }]);
     expect(scenario.log).not.toContain("process.cancel");
 
-    threadConnection = "old-connection";
+    // The chat moves to another provider account.
+    const next = {
+      ...scenario.request,
+      executionId: randomUUID(),
+      connectionId: await scenario.connect(),
+    };
     const before = scenario.log.length;
-    await scenario.create(toolFreeRequest({ executionId: "run-2" }));
+    await scenario.create(next);
     const restartLog = scenario.log.slice(before);
     expect(restartLog).toContain("process.cancel");
     expect(firstProcess.written).toEqual([{ cancel: true }]);
     await scenario.settle();
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+    expect((await scenario.storedExecution(next.executionId)).status).toBe(
+      "completed",
+    );
   });
 
   it("aborts an in-flight provider launch and disposes late-acquired resources when processScope closes", async () => {
@@ -280,7 +285,7 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
       releaseWorkspace = resolve;
     });
 
-    const scenario = setupCoordinator({
+    const scenario = await setupStoredCoordinator({
       processScope,
       onWorkspaceAcquire: async () => {
         workspaceStarted();
@@ -300,35 +305,17 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
     expect(scenario.log).toContain("workspace.acquire");
     expect(scenario.log).toContain("workspace.dispose");
     expect(scenario.log).toContain("home.dispose");
-    expect(scenario.log).toContain("storage.releaseSessionLease");
+    expect(await scenario.storedLeases()).toEqual([{ lease: null }]);
   });
 });
+
+const isReplayRead = ({ method, url }: Request) =>
+  method === "GET" && new URL(url).searchParams.has("sequence");
 
 describe("provider-runtime stream subscriber Effect scopes", () => {
   it("detaches only a disconnecting subscriber and isolates other active readers", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const harness = createStreamHarness([
-      { table: "ai_runtime_executions", data: executionRow() },
-      { table: "ai_runtime_events", data: [] },
-      { table: "ai_runtime_executions", data: executionRow() },
-      { table: "ai_runtime_events", data: [] },
-      {
-        table: "rpc/append_ai_runtime_event",
-        data: eventRow({
-          sequence: 1,
-          event_type: "message_delta",
-          payload: { messageId: "answer", text: "Shared prefix. " },
-        }),
-      },
-      {
-        table: "rpc/append_ai_runtime_event",
-        data: eventRow({
-          sequence: 2,
-          event_type: "completed",
-          payload: {},
-        }),
-      },
-    ]);
+    const harness = await createStreamHarness();
 
     const first = harness.openStream();
     const second = harness.openStream();
@@ -375,17 +362,11 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
 
   it("releases a subscriber that disconnects while event replay is still loading", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    let releaseReplay!: () => void;
-    const replayGate = new Promise<void>((resolve) => {
-      releaseReplay = resolve;
+    const replay = Promise.withResolvers<void>();
+    const harness = await createStreamHarness(async (request) => {
+      if (isReplayRead(request)) await replay.promise;
+      return database.answer(request);
     });
-    const harness = createStreamHarness(
-      [
-        { table: "ai_runtime_executions", data: executionRow() },
-        { table: "ai_runtime_events", data: [] },
-      ],
-      { onBeforeListEvents: () => replayGate },
-    );
 
     const reader = harness.openStream();
     await expect.poll(() => harness.getActiveSubscriptions()).toBe(1);
@@ -393,79 +374,22 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
     reader.response.destroy();
     await expect.poll(() => harness.getActiveSubscriptions()).toBe(0);
     expect(reader.response.listenerCount("close")).toBe(0);
-    releaseReplay();
+    replay.resolve();
     await expect.poll(() => harness.activity.active).toBe(0);
     expect(reader.chunks).toEqual([]);
   });
 
   it("deduplicates live events already covered by replay and closes immediately on a terminal cursor", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    let emitDuringReplay = true;
-
-    const harness = createStreamHarness(
-      [
-        // Background persistence for initial appendLive calls (seq 1..2)
-        {
-          table: "rpc/append_ai_runtime_event",
-          data: eventRow({ sequence: 1 }),
-        },
-        {
-          table: "rpc/append_ai_runtime_event",
-          data: eventRow({ sequence: 2 }),
-        },
-        // First stream (?after=2): replays sequence 3, then stops paging.
-        { table: "ai_runtime_executions", data: executionRow() },
-        {
-          table: "ai_runtime_events",
-          data: [
-            eventRow({
-              sequence: 3,
-              event_type: "message_delta",
-              payload: { messageId: "answer", text: "Replayed. " },
-            }),
-          ],
-        },
-        { table: "ai_runtime_events", data: [] },
-        // hasTerminalEventThrough(sequence=2) -> false
-        { table: "ai_runtime_events", data: [] },
-        // Background persistence for live events emitted while replaying (seq 3..4)
-        {
-          table: "rpc/append_ai_runtime_event",
-          data: eventRow({ sequence: 3 }),
-        },
-        {
-          table: "rpc/append_ai_runtime_event",
-          data: eventRow({
-            sequence: 4,
-            event_type: "completed",
-            payload: {},
-          }),
-        },
-        // Second stream (?after=4): no events after 4, terminal exists through 4.
-        { table: "ai_runtime_executions", data: executionRow() },
-        { table: "ai_runtime_events", data: [] },
-        { table: "ai_runtime_events", data: [{ sequence: 4 }] },
-      ],
-      {
-        onAfterListEvents: () => {
-          if (!emitDuringReplay) return;
-          emitDuringReplay = false;
-          // Sequence 3 overlaps replay and sequence 4 completes while replaying is still true.
-          harness.eventPublisher.appendLive({
-            execution: harness.execution,
-            payload: {
-              type: "message_delta",
-              messageId: "answer",
-              text: "Replayed. ",
-            },
-          });
-          harness.eventPublisher.appendLive({
-            execution: harness.execution,
-            payload: { type: "completed", result: undefined as never },
-          });
-        },
-      },
-    );
+    let onReplay: (() => Promise<void>) | undefined;
+    const harness = await createStreamHarness(async (request) => {
+      if (isReplayRead(request)) {
+        const run = onReplay;
+        onReplay = undefined;
+        await run?.();
+      }
+      return database.answer(request);
+    });
 
     // Advance publisher sequence to 2 before the reconnecting reader attaches.
     harness.eventPublisher.appendLive({
@@ -480,9 +404,25 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
         text: "Earlier. ",
       },
     });
-    await harness.eventPublisher.flush("execution-1");
+    await harness.eventPublisher.flush(harness.execution.id);
+    // The database has the live events before it answers the replay.
+    onReplay = async () => {
+      harness.eventPublisher.appendLive({
+        execution: harness.execution,
+        payload: {
+          type: "message_delta",
+          messageId: "answer",
+          text: "Replayed. ",
+        },
+      });
+      harness.eventPublisher.appendLive({
+        execution: harness.execution,
+        payload: { type: "completed", result: undefined as never },
+      });
+      await harness.eventPublisher.flush(harness.execution.id);
+    };
 
-    const resumed = harness.openStream("execution-1", 2);
+    const resumed = harness.openStream(2);
     await resumed.finished;
     expect(
       parseEvents(resumed.chunks).map((event) => [event.sequence, event.type]),
@@ -490,12 +430,14 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
       [3, "message_delta"],
       [4, "completed"],
     ]);
-    expect(harness.requests).toContain(
-      "GET ai_runtime_events?select=*&execution_id=eq.execution-1&user_id=eq.user-1&sequence=gt.2&order=sequence.asc&limit=500 (has signal)",
-    );
-    await harness.eventPublisher.flush("execution-1");
+    expect((await harness.storedEvents()).map(({ type }) => type)).toEqual([
+      "status",
+      "message_delta",
+      "message_delta",
+      "completed",
+    ]);
 
-    const caughtUp = harness.openStream("execution-1", 4);
+    const caughtUp = harness.openStream(4);
     await caughtUp.finished;
     expect(parseEvents(caughtUp.chunks)).toEqual([]);
     expect(harness.getActiveSubscriptions()).toBe(0);
@@ -503,10 +445,7 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
 
   it("closes active subscriber streams cleanly when the process scope closes", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const harness = createStreamHarness([
-      { table: "ai_runtime_executions", data: executionRow() },
-      { table: "ai_runtime_events", data: [] },
-    ]);
+    const harness = await createStreamHarness();
 
     const reader = harness.openStream();
     await expect.poll(() => harness.getActiveSubscriptions()).toBe(1);
