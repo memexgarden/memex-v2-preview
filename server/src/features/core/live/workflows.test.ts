@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { bindSearchHandlerWorkflows } from "./workflows";
 import { createFakeBackend } from "./test-fake-backend";
@@ -277,7 +278,9 @@ describe("user workflows", () => {
       },
     });
 
-    await workflows.usersWorkflow.deleteUserAccount.execute("user-1");
+    await Effect.runPromise(
+      workflows.usersWorkflow.deleteUserAccount.execute("user-1"),
+    );
 
     expect(steps).toEqual([
       "collect user-1",

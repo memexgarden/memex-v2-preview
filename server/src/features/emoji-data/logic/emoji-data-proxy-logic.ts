@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 
@@ -76,19 +77,23 @@ export class EmojiDataProxyLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async proxy(request: Request): Promise<Response> {
+  proxy(request: Request): Effect.Effect<Response, unknown> {
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response(null, {
-        status: 405,
-        headers: { Allow: "GET, HEAD" },
-      });
+      return Effect.succeed(
+        new Response(null, {
+          status: 405,
+          headers: { Allow: "GET, HEAD" },
+        }),
+      );
     }
 
     const pathParts = getEmojiDataPathParts(request.url);
     if (!pathParts) {
-      return new Response(
-        JSON.stringify({ error: "Invalid emoji data path" }),
-        { status: 400, headers: { "Content-Type": "application/json" } },
+      return Effect.succeed(
+        new Response(JSON.stringify({ error: "Invalid emoji data path" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }),
       );
     }
 

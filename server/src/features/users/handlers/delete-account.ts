@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { DeleteUserAccountInput, DeleteUserAccountOutput } from "./types";
 import type {
   FunctionHandlerDeps,
@@ -9,9 +10,9 @@ export const deleteUserAccountOptions: FunctionHandlerOptions = {
   requireServerVerifiedAuth: true,
 };
 
-export async function deleteUserAccount(
+export function deleteUserAccount(
   _input: DeleteUserAccountInput,
   deps: FunctionHandlerDeps,
-): Promise<DeleteUserAccountOutput> {
+): Effect.Effect<DeleteUserAccountOutput, unknown> {
   return deps.usersWorkflow.deleteUserAccount.execute(deps.userId);
 }

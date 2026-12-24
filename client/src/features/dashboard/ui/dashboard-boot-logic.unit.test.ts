@@ -1,94 +1,15 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { SaveContentBatchInput } from "@app/common/features/page-interactions/handlers/types";
-import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
-import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
-import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
-import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
-import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import {
-  holdCloudCalls,
-  setupSharedReadApp,
-} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { KindleClippingsToolBackgroundLogic } from "@/features/kindle-clippings/logic/kindle-clippings-tool-background-logic";
-import { openKindleClippingsStorage } from "@/features/kindle-clippings/storage/test-kindle-clippings-storage";
-import type { StoredKindleClippingsImportState } from "@/features/kindle-clippings/storage/types";
-import {
-  createRpcClient,
-  createRpcServer,
-} from "@/features/web-extension-rpc/utils/web-extension-rpc";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { DashboardInnerProps } from "../types";
 import { DashboardBootLogic } from "./dashboard-boot-logic";
-
-const BOOK_KEY = "attention";
-const STORED_IMPORT: Omit<StoredKindleClippingsImportState, "id"> = {
-  savedAt: 2_000,
-  manualImportStartedAt: 1_500,
-  sourceText: "",
-  filename: null,
-  format: "csv",
-  shouldEnrich: false,
-  dateFilterFromPreset: "beginning",
-  dateFilterToPreset: "today",
-  lastSuccessfulParseAt: null,
-  parsed: {
-    books: [
-      {
-        clientBookKey: BOOK_KEY,
-        title: "The Book",
-        isbn_13: ["9780306406157"],
-      },
-    ],
-    highlights: [
-      {
-        id: "clipping-1",
-        bookKey: BOOK_KEY,
-        title: "The Book",
-        type: "highlight",
-        content: "A saved highlight",
-        rawMetadata: "",
-        sourceIndex: 0,
-      },
-    ],
-    rawBlockCount: 1,
-    parsedBlockCount: 1,
-  },
-  bookMetadata: [],
-  selectedBookKey: null,
-  query: "",
-  notice: null,
-};
+import { setupKindleImportApp } from "./test-kindle-import-app";
 
 /** The app after an auth redirect, with a Kindle import in the browser storage. */
 async function setup() {
-  const app = await setupSharedReadApp();
-  const { cloud, globalLogic, capturedErrors } = app;
-  const clippings = await openKindleClippingsStorage();
-  onTestFinished(() => clippings.close());
-  await clippings.storage.saveLastImportState(STORED_IMPORT);
+  const app = await setupKindleImportApp();
+  const { bgModules, cloud, globalLogic, uiCapabilities } = app;
   window.history.replaceState(null, "", "/dashboard?kindleImport=auth");
-
-  const transport = new DirectRpcTransport();
-  const background = new KindleClippingsToolBackgroundLogic({
-    webExtAPIs: app.webExtAPIs,
-    services: app.services,
-    storage: app.storage,
-    contentScriptRpcClient:
-      createRpcClient<ContentScriptRemoteInterface>(transport),
-    optionsScriptRpcClient:
-      createRpcClient<OptionsScriptRemoteInterface>(transport),
-    kindleClippingsStorage: clippings.storage,
-  });
-  const stopServer = createRpcServer(transport, {
-    kindleClippingsTool: background,
-  });
-  onTestFinished(async () => {
-    await background.cleanup();
-    stopServer();
-    transport.destroy();
-  });
-  const { kindleClippingsTool } =
-    createRpcClient<BackgroundModuleRemoteInterfaces>(transport);
 
   const saves = holdCloudCalls<SaveContentBatchInput>(
     cloud,
@@ -105,24 +26,12 @@ async function setup() {
       })),
     });
   };
-  const messages: ExtUIEvent[] = [];
-  globalLogic.events.listen((event) => {
-    if (event.type === "showError") messages.push(event);
-  });
-  const uiCapabilities = createAppUICapabilities();
   const loadedImport = Promise.withResolvers<void>();
-  const { errorHandling, pageInteractions } = app.bgModules;
   const props: Partial<DashboardInnerProps> = {
     events: globalLogic.events,
     services: app.uiServices,
     uiCapabilities,
-    // A spread of the RPC client copies no modules, so the used ones are named.
-    bgModules: {
-      ...app.bgModules,
-      errorHandling,
-      pageInteractions,
-      kindleClippingsTool,
-    },
+    bgModules,
     globalLogic,
   };
   const logic = new DashboardBootLogic({
@@ -149,23 +58,7 @@ async function setup() {
     logic,
     saves,
     accept,
-    messages,
     finishLoad: loadedImport.resolve,
-    storedRows: clippings.rows,
-    reports: () =>
-      capturedErrors.filter(
-        (event) =>
-          event.type === "captureError" &&
-          event.options?.context?.includes("Kindle import"),
-      ),
-    importedEntities: () =>
-      Object.values(globalLogic.state.contentEntities).map((entity) => ({
-        type: entity.type,
-        saveState:
-          "kindleImportSaveState" in entity
-            ? entity.kindleImportSaveState
-            : undefined,
-      })),
   };
 }
 
