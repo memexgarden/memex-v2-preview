@@ -72,6 +72,28 @@ describe("global UI theme", () => {
     expect(globalLogic.state.loadState).toBe("success");
   });
 
+  it("keeps a theme that the person chooses during a read of the stored one", async () => {
+    const storedTheme = Promise.withResolvers<string>();
+    const getLocalSetting = vi.fn(async (): Promise<unknown> => undefined);
+    const { globalLogic } = await setupLoadedGlobalUILogicTest({
+      remote: {
+        settings: { getLocalSetting, setLocalSetting: async () => undefined },
+      },
+      initialInputs: { skipStoredThemePreferenceRead: false },
+    });
+    getLocalSetting.mockClear();
+    getLocalSetting.mockReturnValue(storedTheme.promise);
+    const load = globalLogic.refreshGlobalState({ force: true });
+    await vi.waitFor(() => expect(getLocalSetting).toHaveBeenCalled());
+
+    await globalLogic.setColorThemePreference("light");
+    storedTheme.resolve("dark");
+    await load;
+
+    expect(globalLogic.state.colorTheme).toBe("light");
+    expect(globalLogic.state.colorThemePreference).toBe("light");
+  });
+
   it("stores a new theme preference and tells the mobile shell", async () => {
     const postMessage = vi.fn();
     (window as WindowWithNativeBridge).ReactNativeWebView = { postMessage };
