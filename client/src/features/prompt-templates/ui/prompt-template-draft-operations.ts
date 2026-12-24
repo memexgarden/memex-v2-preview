@@ -11,7 +11,6 @@ interface TemplateEditor {
 
 const toError = (error: unknown) => error;
 
-/** Creates the template of a new draft, or stores the edited one. */
 export function saveDraftEffect(
   editor: TemplateEditor,
   { templateId, draft }: { templateId: string; draft: PromptTemplateDraft },
