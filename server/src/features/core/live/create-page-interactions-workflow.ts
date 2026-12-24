@@ -180,8 +180,6 @@ export function createPageInteractionsWorkflow({
           ...input,
           deps: { storage, userId: input.userId },
         }),
-      completeStage: (input) =>
-        markContentProcessingStageCompleted({ ...input, deps }),
     }),
     enrichment: new SaveContentEnrichmentLogic({
       logger: services.logger,

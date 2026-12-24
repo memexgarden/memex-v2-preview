@@ -28,24 +28,11 @@ import type {
 } from "@app/common/features/core/database/database.types";
 
 export interface ChatThreadIndexingStorageInterface {
-  claimJobs(params?: {
-    limit?: number;
-    leaseDuration?: string;
-  }): Promise<ChatThreadIndexingJob[]>;
-  finishJob(params: {
-    threadId: string;
-    claimId: string;
-    succeeded: boolean;
-    errorMessage?: string;
-    retryDelay?: string;
-  }): Promise<boolean>;
-}
-
-export interface ChatThreadIndexingJob {
-  thread_id: string;
-  claim_id: string;
-  claim_revision: number;
-  attempts: number;
+  /** Every write to a chat that search can show moves this time. */
+  getThreadChangedAt(threadId: string): Effect.Effect<string | null, unknown>;
+  listThreadIdsChangedSince(
+    changedSince: string,
+  ): Effect.Effect<string[], unknown>;
 }
 
 export interface SearchStorageInterface {
@@ -187,9 +174,11 @@ export interface SearchStorageInterface {
       started_at?: string | null;
       finished_at?: string | null;
       last_error?: string | null;
-      next_retry_at?: string | null;
     };
   }): Promise<void>;
+  listPdfProcessingRequestIds(
+    entityId: string,
+  ): Effect.Effect<string[], unknown>;
   getContentEntityIdentity(contentEntityId: string): Promise<{
     id: string;
     type: string;
@@ -215,7 +204,7 @@ export interface SearchStorageInterface {
     userId: string;
     indexingGenerationId: string;
     maxAttempts: number;
-  }): Promise<void>;
+  }): Promise<string>;
   getRelationshipSources(targetId: string): Promise<string[]>;
   getRelationshipsInvolvingContentEntity(
     contentEntityId: string,
@@ -292,19 +281,6 @@ export interface SearchStorageInterface {
     last_error_chunk_id: string;
     total: number;
   }>;
-  listUnfinishedContentIndexingRequests(params: {
-    updatedSince: string;
-    excludedSource: string;
-    excludedSourcePattern: string;
-  }): Promise<
-    Array<{
-      id: string;
-      content_entity_id: string;
-      content_type: string | null;
-      user_id: string | null;
-      created_at: string;
-    }>
-  >;
   listRunningContentIndexingEntityIds(
     entityIds: string[],
   ): Promise<Set<string>>;

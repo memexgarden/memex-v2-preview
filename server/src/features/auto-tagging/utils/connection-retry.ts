@@ -3,9 +3,8 @@ import type {
   AutoTaggingFailedStageRow,
   AutoTaggingOutcomeRow,
 } from "../storage/auto-tagging-storage";
+import { BACKFILL_QUEUE_SOURCE } from "./auto-tagging-storage-helpers";
 import { enqueueAutoTaggingBackfillForContentEntities } from "./backfill";
-
-const BACKFILL_QUEUE_SOURCE = "auto-tagging-backfill";
 
 /**
  * Provider runtime messages for a task that found no usable connected
@@ -105,12 +104,7 @@ function selectRetryContentEntityIds(params: {
  * Does nothing while the user has no connected account.
  */
 export async function retryConnectionFailedAutoTagging(
-  input: {
-    userId: string;
-    /** Only failures that finished at or after this time. */
-    failedSince?: string;
-    dryRun?: boolean;
-  },
+  input: { userId: string },
   deps: FunctionHandlerDeps,
 ): Promise<ConnectionRetryUserResult> {
   const storage = deps.storage.autoTagging;
@@ -141,7 +135,6 @@ export async function retryConnectionFailedAutoTagging(
       (
         await storage.listFailedAutoTaggingRows({
           userId: input.userId,
-          failedSince: input.failedSince,
         })
       )
         .filter(isConnectionUnavailableFailure)
@@ -165,48 +158,6 @@ export async function retryConnectionFailedAutoTagging(
       deps,
       userId: input.userId,
       contentEntityIds: result.retryContentEntityIds,
-      dryRun: input.dryRun,
     })),
   };
-}
-
-/**
- * Runs `retryConnectionFailedAutoTagging` for every user with a connected
- * account (validated at or after `connectedSince`, when given).
- */
-export async function retryConnectionFailedAutoTaggingAfterReconnect(
-  input: {
-    connectedSince?: string;
-    userId?: string;
-    failedSince?: string;
-    dryRun?: boolean;
-  },
-  deps: FunctionHandlerDeps,
-): Promise<{ users: ConnectionRetryUserResult[] }> {
-  const storage = deps.storage.autoTagging;
-  const userIds = [
-    ...new Set(
-      (
-        await storage.listConnectedAiRuntimeConnections({
-          userId: input.userId,
-          connectedSince: input.connectedSince,
-        })
-      ).map((connection) => connection.userId),
-    ),
-  ];
-
-  const users: ConnectionRetryUserResult[] = [];
-  for (const userId of userIds) {
-    users.push(
-      await retryConnectionFailedAutoTagging(
-        {
-          userId,
-          failedSince: input.failedSince,
-          dryRun: input.dryRun,
-        },
-        deps,
-      ),
-    );
-  }
-  return { users };
 }

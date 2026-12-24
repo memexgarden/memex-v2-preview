@@ -3,22 +3,20 @@ import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
 import type { MemexV1Projection } from "./contracts";
 import { chunks } from "./memex-v1-migration-worker-helpers";
 import { MIGRATION_SAVE_CONCURRENCY } from "./migration-item-save";
-import { renewLease } from "./migration-lease";
+import { confirmRunActive } from "./migration-run-state";
 import type {
   MigrationRun,
   MigrationWorkerContext,
 } from "./migration-worker-context";
 
 export async function persistTags(
-  context: Pick<MigrationWorkerContext, "db" | "backendContext" | "lease">,
+  context: Pick<MigrationWorkerContext, "db" | "backendContext" | "activity">,
   {
     run,
     projection,
-    workerId,
   }: {
     run: MigrationRun;
     projection: MemexV1Projection;
-    workerId: string | null;
   },
 ): Promise<Map<string, string>> {
   const resolvedTagIds = new Map<string, string>();
@@ -68,25 +66,23 @@ export async function persistTags(
     for (const { tags, id } of saved) {
       for (const tag of tags) resolvedTagIds.set(tag.id, id);
     }
-    await renewLease(context, run.id, workerId);
+    await confirmRunActive(context, run.id);
   }
   return resolvedTagIds;
 }
 
 export async function persistContentTagRelationships(
-  context: Pick<MigrationWorkerContext, "db" | "backendContext" | "lease">,
+  context: Pick<MigrationWorkerContext, "db" | "backendContext" | "activity">,
   {
     run,
     projection,
     resolvedTagIds,
     resolvedContentIds,
-    workerId,
   }: {
     run: MigrationRun;
     projection: MemexV1Projection;
     resolvedTagIds: Map<string, string>;
     resolvedContentIds: Map<string, string>;
-    workerId: string | null;
   },
 ): Promise<void> {
   const relationships = [
@@ -112,6 +108,6 @@ export async function persistContentTagRelationships(
           { user_id: run.destination_user_id },
         ),
     });
-    await renewLease(context, run.id, workerId);
+    await confirmRunActive(context, run.id);
   }
 }

@@ -7,13 +7,15 @@ import type {
 import { scheduleAutoTagContentInvocation } from "./schedule-auto-tag-content-invocation";
 import { triggerMediaTranscriptionWorker } from "./trigger-media-transcription-worker";
 
+type TranscriptionWait = { timeoutMs: number; pollIntervalMs: number };
+
 export type QueuedMediaTranscription = {
   requestIds: string[];
   createdRequestIds: string[];
   /** Starts the worker once. Later calls get the same result. */
   trigger: () => Promise<void>;
   /** Waits for the transcriptions and completes the enrichment of the save. */
-  completeParentEnrichment: () => Promise<void>;
+  completeParentEnrichment: (wait?: TranscriptionWait) => Promise<void>;
 };
 
 /** Creates the transcription requests for the media of the saved content. */
@@ -68,12 +70,15 @@ export async function queueSaveContentMediaTranscription(params: {
     });
     return triggerPromise;
   };
-  const completeParentEnrichment = async (): Promise<void> => {
+  const completeParentEnrichment = async (
+    wait?: TranscriptionWait,
+  ): Promise<void> => {
     try {
       await trigger();
       await Promise.all(
         requestIds.map((requestId) =>
           contentProcessing.waitForContentProcessingStage({
+            ...wait,
             deps,
             requestId,
             stage: "enrichment",

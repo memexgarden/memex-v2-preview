@@ -37,26 +37,18 @@ export interface FetchPageInteractionsServiceInterface extends Omit<
 }
 
 export type SaveContentBulkImportRunnerTriggerInput = {
-  parentRequestId?: string;
-  claimBatchSize?: number;
-  refillBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
+  parentRequestId: string;
 };
 
 export type MediaTranscriptionRunnerTriggerInput = {
-  requestIds?: string[];
-  contentEntityId?: string;
-  mediaIndex?: number;
-  claimBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
+  contentEntityId: string;
+  requestIds: string[];
 };
 
 export interface SaveContentBulkImportRunnerServiceInterface {
-  trigger(input?: SaveContentBulkImportRunnerTriggerInput): Promise<void>;
+  trigger(input: SaveContentBulkImportRunnerTriggerInput): Promise<void>;
 }
 
 export interface MediaTranscriptionRunnerServiceInterface {
-  trigger(input?: MediaTranscriptionRunnerTriggerInput): Promise<void>;
+  trigger(input: MediaTranscriptionRunnerTriggerInput): Promise<void>;
 }

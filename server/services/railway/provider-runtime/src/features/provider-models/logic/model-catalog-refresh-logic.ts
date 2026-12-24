@@ -23,7 +23,7 @@ type Account = { userId: string; connectionId: string };
 type CatalogSnapshot = {
   checkedAt: string;
   models: ModelPrice[];
-  capabilities: AiIqCatalog;
+  capabilities: AiIqCatalog | null;
 };
 
 interface ModelCatalogRefreshDeps extends ProviderRuntimeLogicProps<
@@ -39,7 +39,8 @@ interface ModelCatalogRefreshDeps extends ProviderRuntimeLogicProps<
 /**
  * Discovers each connection's own models from its provider, with the user's
  * credential, and serves them from the connection's cache, priced and
- * classified from the shared OpenRouter and AI IQ catalogs. Discovery runs when
+ * classified from the shared OpenRouter and AI IQ catalogs. On an installation
+ * without those catalogs the models have no price and no class. Discovery runs when
  * an account is linked, when a connection has no cached list yet, and when the
  * user asks for a refresh; never on a schedule.
  */
@@ -159,13 +160,20 @@ export class ModelCatalogRefreshLogic extends Logic<
 
   private async enrich(models: AiRuntimeModel[]): Promise<AiRuntimeModel[]> {
     const snapshot = await this.getSnapshot();
-    return enrichModelCapabilities(
-      priceAccountModels(models, snapshot.models, snapshot.checkedAt),
-      snapshot.capabilities,
+    const priced = priceAccountModels(
+      models,
+      snapshot.models,
+      snapshot.checkedAt,
     );
+    return snapshot.capabilities
+      ? enrichModelCapabilities(priced, snapshot.capabilities)
+      : priced;
   }
 
-  /** Prices and AI IQ classifications, read again once a day. */
+  /**
+   * Prices and AI IQ classifications, read again once a day. A missing catalog
+   * is read again on the next call, so its first refresh shows at once.
+   */
   private getSnapshot(): Promise<CatalogSnapshot> {
     const checkedAt = new Date().toISOString();
     const checkedOn = checkedAt.slice(0, 10);
@@ -189,6 +197,7 @@ export class ModelCatalogRefreshLogic extends Logic<
           .then(([models, capabilities]) => {
             const snapshot = { checkedAt, models, capabilities };
             this.lastSnapshot = snapshot;
+            if (!models.length || !capabilities) entry.retryAfter = Date.now();
             return snapshot;
           })
           .catch((error) => {

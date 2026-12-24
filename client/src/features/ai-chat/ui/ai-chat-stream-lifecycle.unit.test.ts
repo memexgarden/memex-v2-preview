@@ -400,8 +400,7 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     });
     expect(saved.selectorContentId).toBeUndefined();
     expect(persistence.operations).toEqual([
-      "persistThreadState",
-      "persistThreadMessages",
+      "save-chat-thread",
       "clearThreadRelationships",
       "upsertRelationships",
     ]);

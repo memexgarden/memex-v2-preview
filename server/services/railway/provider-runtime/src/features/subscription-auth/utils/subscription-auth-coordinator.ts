@@ -95,6 +95,7 @@ export class SubscriptionAuthCoordinator {
       AiRuntimeProvider,
       AiRuntimeCapabilitySnapshot
     >,
+    private readonly onConnected: (connection: AiRuntimeConnection) => void,
   ) {}
 
   hasActiveCeremonies(): boolean {
@@ -276,6 +277,7 @@ export class SubscriptionAuthCoordinator {
           status: "completed",
           connection,
         });
+        this.onConnected(connection);
         return;
       }
       const handle = await this.processExecutor.start({
@@ -352,6 +354,7 @@ export class SubscriptionAuthCoordinator {
         status: "completed",
         connection,
       });
+      if (connection) this.onConnected(connection);
     } catch (error) {
       const current = this.ceremonies.get(ceremony.id);
       if (!current || isTerminalCeremony(current)) return;

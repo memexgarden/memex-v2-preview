@@ -116,6 +116,7 @@ import {
   createAutoTaggingRulesRequestLogic,
   createContentEnrichmentRequestLogic,
   createContentNoteRequestLogic,
+  createContentProcessingRecoveryRequestLogic,
   createCurrentUserSettingsRequestLogic,
   createEmojiDataRequestLogic,
   createFaviconRequestLogic,
@@ -244,6 +245,8 @@ export function createBackendWorkflows(
     autoTaggingWorkflow: createAutoTaggingRequestLogic(),
     autoTaggingRulesWorkflow: createAutoTaggingRulesRequestLogic(),
     contentEnrichmentRequestWorkflow: createContentEnrichmentRequestLogic(),
+    contentProcessingRecoveryWorkflow:
+      createContentProcessingRecoveryRequestLogic(),
     contentNoteWorkflow: createContentNoteRequestLogic(),
     currentUserSettingsWorkflow: createCurrentUserSettingsRequestLogic(),
     emojiDataWorkflow: createEmojiDataRequestLogic(),

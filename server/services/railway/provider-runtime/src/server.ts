@@ -41,6 +41,7 @@ const {
   executionCoordinator,
   subscriptionAuth,
   subscriptionKeepAlive,
+  autoTaggingRetry,
   modelCatalogRefresh,
   connections,
   credentials,
@@ -224,7 +225,8 @@ const idleSleep = createIdleSleepController({
     subscriptionAuth.hasActiveCeremonies() ||
     credentials.hasActiveRefreshes() ||
     subscriptionKeepAlive.hasActiveWork() ||
-    modelCatalogRefresh.hasActiveWork(),
+    modelCatalogRefresh.hasActiveWork() ||
+    autoTaggingRetry.hasActiveWork(),
   onIdle: ({ idleMinutes }) => {
     console.warn(
       `[provider-runtime] idle exit ${JSON.stringify({
@@ -277,6 +279,7 @@ async function shutdown(): Promise<void> {
         ],
         { concurrency: "unbounded" },
       );
+      yield* Effect.promise(() => autoTaggingRetry.settled());
       yield* Scope.close(processScope, Exit.void);
       server.closeIdleConnections?.();
       server.closeAllConnections();

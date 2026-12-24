@@ -75,11 +75,16 @@ function getOrigin(server: http.Server) {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-export async function startRuntime(enabledRunnerNames: string[] = []) {
+export async function startRuntime(
+  enabledRunnerNames: string[] = [],
+  options: {
+    waitForPredecessor?: (signal: AbortSignal) => Promise<void>;
+  } = {},
+) {
   vi.stubEnv("ENABLED_BACKGROUND_RUNNERS", enabledRunnerNames.join(","));
   expectLog("info", "", 0);
   const { startBackgroundWorkersRuntime } = await import("./runtime");
-  const server = await startBackgroundWorkersRuntime(0);
+  const server = await startBackgroundWorkersRuntime(0, options);
   openServers.push(server);
   return getOrigin(server);
 }

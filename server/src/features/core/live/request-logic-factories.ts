@@ -90,6 +90,16 @@ export function createContentEnrichmentRequestLogic(): FunctionHandlerDeps["cont
   };
 }
 
+export function createContentProcessingRecoveryRequestLogic(): FunctionHandlerDeps["contentProcessingRecoveryWorkflow"] {
+  return {
+    createLogic: async (deps) => {
+      const { createContentProcessingRecoveryLogic } =
+        await import("./create-content-processing-recovery");
+      return createContentProcessingRecoveryLogic(deps);
+    },
+  };
+}
+
 export function createContentNoteRequestLogic(): FunctionHandlerDeps["contentNoteWorkflow"] {
   return {
     createLogic: async (deps) => {

@@ -133,29 +133,30 @@ export interface NamedEntityIndexingStorageInterface {
   loadSearchChunks(entityId: string): Promise<SearchChunkRecord[]>;
   hasExtractionBatchJobs(parentJobId: string): Promise<boolean>;
   insertExtractionBatchJobs(records: ExtractionBatchJobRecord[]): Promise<void>;
-  updateIndexingJob(
+  /** Null when the job does not exist or already ended. */
+  loadUnfinishedIndexingJob(
+    jobId: string,
+  ): Effect.Effect<NamedEntityIndexingJob | null, unknown>;
+  listUnfinishedIndexingJobIds(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown>;
+  /**
+   * False when the job already ended, so work of an older generation cannot
+   * reopen a job that a newer one cancelled.
+   */
+  updateUnfinishedIndexingJob(
     jobId: string,
     update: NamedEntityIndexingJobUpdate,
-  ): Promise<void>;
+  ): Effect.Effect<boolean, unknown>;
   updateExtractionBatchJob(
     batchJobId: string,
     update: ExtractionBatchJobUpdate,
   ): Promise<void>;
   clearStagedMentions(batchJobId: string): Promise<void>;
   insertStagedMentions(records: StagedMentionWrite[]): Promise<void>;
-  loadPendingExtractionBatches(
+  loadUnfinishedExtractionBatches(
     parentJobId: string,
-  ): Promise<ExtractionBatchJob[]>;
-  loadNextPendingExtractionBatchRetryAt(
-    parentJobId: string,
-    params?: { nullsFirst?: boolean },
-  ): Promise<string | null>;
-  resetRunningExtractionBatches(parentJobId: string): Promise<void>;
-  loadExtractionBatchStatusCounts(
-    parentJobId: string,
-  ): Promise<Map<string, number>>;
-  claimExtractionJobs(limit: number): Promise<NamedEntityIndexingJob[]>;
-  claimResolutionJob(): Promise<NamedEntityIndexingJob | null>;
+  ): Effect.Effect<ExtractionBatchJob[], unknown>;
   loadStagedMentions(parentJobId: string): Promise<StagedMentionRecord[]>;
   loadExtractionBatchUnits(parentJobId: string): Promise<unknown[]>;
 }

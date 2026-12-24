@@ -171,7 +171,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 - Entry point(s): History sidebar: search field (`setThreadHistorySearchQuery`), sections (`toggleThreadHistorySection`), sidebar lock/overlay (`lockThreadHistorySidebar`), delete (`deleteThread`, `logic.ts:3938`).
 - Starting state: several threads from real runs.
 - Steps: search by a word from a thread; delete a thread; reload.
-- Acceptance: filtered list; deleted thread gone after reload; persisted: thread entity soft-deleted/removed and its `chat_thread_messages` no longer returned; search uses Qdrant chat index (dd3dfc8ee) → new thread findable after indexing (`chat_thread_indexing_queue` drained).
+- Acceptance: filtered list; deleted thread gone after reload; persisted: thread entity soft-deleted/removed and its `chat_thread_messages` no longer returned; search uses Qdrant chat index (dd3dfc8ee) → new thread findable after indexing (`save-chat-thread` starts it).
 - Cases: no match → empty state; delete the open thread → composer resets to new chat.
 - Layer: black-box E2E (web).
 - Real data needed: threads from live runs.

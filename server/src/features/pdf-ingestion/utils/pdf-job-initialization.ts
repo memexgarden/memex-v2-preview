@@ -1,8 +1,5 @@
+import type { Json } from "@app/common/features/core/database/database.types";
 import type { PdfIngestionJobRow, PdfIngestionStageResult } from "../types";
-import {
-  triggerIndexContentBestEffort,
-  triggerAutoTagContentBestEffort,
-} from "./pdf-content-dispatch";
 import {
   patchContentEntityMetadata,
   patchPdfFileMetadataBestEffort,
@@ -13,15 +10,9 @@ import { getErrorMessage } from "./pdf-ingestion-errors";
 import type {
   PdfIngestionOperationContext,
   PdfInitializeJobOptions,
-  PdfIndexContentDispatch,
-  PdfAutoTagContentDispatch,
 } from "./pdf-ingestion-logic-types";
-import {
-  finalizePdfIngestionJob,
-  fetchPdfIngestionJob,
-} from "./pdf-job-finalization";
+import { recordPdfIngestionProgress } from "./pdf-job-finalization";
 import { getPdfIngestionJobOptions } from "./pdf-job-options";
-import { emptyPdfLlmUsage } from "./pdf-llm-usage";
 import { openPdfIngestionJobDocument } from "./pdf-source-opening";
 import {
   DEFAULT_PDF_VISION_MODEL,
@@ -71,17 +62,26 @@ export async function markPdfIngestionJobFailed(
   });
 }
 
+/** Leaves the page jobs that exist as they are, and skips pages with a text. */
+async function seedPdfPageJobs(
+  deps: Pick<PdfJobInitializationDeps, "storage">,
+  params: { jobId: string; totalPages: number; pageJobMaxAttempts: number },
+) {
+  await deps.storage.seedPageJobs({
+    p_ingestion_job_id: params.jobId,
+    p_total_pages: params.totalPages,
+    p_default_max_attempts: Math.max(1, params.pageJobMaxAttempts),
+  });
+  await deps.storage.syncPageJobsFromPages(params.jobId);
+}
+
 export async function initializePdfIngestionJob(
   deps: PdfJobInitializationDeps,
   {
-    triggerIndexContent = (input) => triggerIndexContentBestEffort(deps, input),
-    triggerAutoTagContent = (input) =>
-      triggerAutoTagContentBestEffort(deps, input),
     jobId,
     pageJobMaxAttempts,
     openJobDocument = (input) => openPdfIngestionJobDocument(deps, input),
     ownsJobDocument = true,
-    finalizeJob = (input) => finalizePdfIngestionJob(deps, input),
   }: PdfInitializeJobOptions,
 ): Promise<PdfIngestionStageResult> {
   const storage = deps.storage;
@@ -89,7 +89,7 @@ export async function initializePdfIngestionJob(
   deps.logger.info("[pdf-ingestion-runner] Parent initialization started", {
     jobId,
   });
-  const jobRow = await fetchPdfIngestionJob(deps, { jobId });
+  const jobRow = await storage.getIngestionJob(jobId);
   if (!jobRow) {
     deps.logger.info(
       "[pdf-ingestion-runner] Skipping parent initialization because the job is missing",
@@ -117,6 +117,13 @@ export async function initializePdfIngestionJob(
   }
 
   if (jobRow.status === "running" && jobRow.total_pages > 0) {
+    // The earlier run can have stopped before it stored every page job, or
+    // after it stored the text of a page but not the page's outcome.
+    await seedPdfPageJobs(deps, {
+      jobId: jobRow.id,
+      totalPages: jobRow.total_pages,
+      pageJobMaxAttempts,
+    });
     return {
       success: true,
       status: "noop",
@@ -124,15 +131,29 @@ export async function initializePdfIngestionJob(
     };
   }
 
+  const options = getPdfIngestionJobOptions(jobRow);
+  const initializationAttempts = Number(options.initialization_attempts ?? 0);
+  if (initializationAttempts >= pageJobMaxAttempts) {
+    const message = `The worker stopped ${initializationAttempts} times while it opened this PDF`;
+    await markPdfIngestionJobFailed(deps, { jobRow, message });
+    return { success: false, status: "failed", message };
+  }
+  jobRow.options = {
+    ...options,
+    initialization_attempts: initializationAttempts + 1,
+  };
+
   const runningPatch: {
     status: string;
     finished_at: null;
     error_message: null;
+    options: Json;
     started_at?: string;
   } = {
     status: "running",
     finished_at: null,
     error_message: null,
+    options: jobRow.options,
   };
   if (!jobRow.started_at) {
     runningPatch.started_at = new Date().toISOString();
@@ -208,21 +229,13 @@ export async function initializePdfIngestionJob(
       };
     }
 
-    await storage.seedPageJobs({
-      p_ingestion_job_id: jobRow.id,
-      p_total_pages: totalPages,
-      p_default_max_attempts: Math.max(1, pageJobMaxAttempts),
-      p_completed_pages: Math.max(0, jobRow.processed_pages ?? 0),
-    });
-
-    await storage.syncPageJobsFromPages(jobRow.id);
-
-    await finalizeJob({
-      triggerIndexContent,
-      triggerAutoTagContent,
+    await seedPdfPageJobs(deps, {
       jobId: jobRow.id,
-      usageDelta: emptyPdfLlmUsage(),
+      totalPages,
+      pageJobMaxAttempts,
     });
+
+    await recordPdfIngestionProgress(deps, { jobId: jobRow.id });
 
     deps.logger.info("[pdf-ingestion-runner] Parent initialization completed", {
       jobId,
@@ -250,29 +263,6 @@ export async function initializePdfIngestionJob(
   } finally {
     if (ownsJobDocument) await openedDocument?.renderer.destroy();
   }
-}
-
-export async function processPdfIngestionJob(
-  deps: PdfJobInitializationDeps,
-  {
-    triggerIndexContent = (input) => triggerIndexContentBestEffort(deps, input),
-    triggerAutoTagContent = (input) =>
-      triggerAutoTagContentBestEffort(deps, input),
-    jobId,
-    pageJobMaxAttempts,
-  }: {
-    triggerIndexContent?: PdfIndexContentDispatch;
-    triggerAutoTagContent?: PdfAutoTagContentDispatch;
-    jobId: string;
-    pageJobMaxAttempts: number;
-  },
-): Promise<PdfIngestionStageResult> {
-  return initializePdfIngestionJob(deps, {
-    triggerIndexContent,
-    triggerAutoTagContent,
-    jobId,
-    pageJobMaxAttempts,
-  });
 }
 
 export async function createPdfIngestionJobForInitialize(

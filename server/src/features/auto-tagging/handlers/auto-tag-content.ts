@@ -3,6 +3,7 @@ import type {
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
+import { holdContentProcessing } from "../../core/utils/content-processing-ownership";
 import type { AutoTagContentInput, AutoTagContentOutput } from "../types";
 import { runAutoTaggingForContentEntity } from "../utils/run-auto-tagging";
 
@@ -34,12 +35,17 @@ export async function autoTagContent(
     };
   }
 
-  const result = await runAutoTaggingForContentEntity({
+  const result = await holdContentProcessing({
     deps,
-    userId: input.user_id ?? deps.userId,
-    contentEntityId,
-    contentType: input.content_type,
-    processingRequestId: input.processing_request_id,
+    requestId: input.processing_request_id,
+    work: () =>
+      runAutoTaggingForContentEntity({
+        deps,
+        userId: input.user_id ?? deps.userId,
+        contentEntityId,
+        contentType: input.content_type,
+        processingRequestId: input.processing_request_id,
+      }),
   });
 
   return {

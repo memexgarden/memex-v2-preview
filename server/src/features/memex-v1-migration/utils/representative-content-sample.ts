@@ -72,7 +72,7 @@ export async function runRepresentativeContentSample(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   runId: string,
   options: MemexV1SampleMigrationOptions = {},
@@ -80,20 +80,13 @@ export async function runRepresentativeContentSample(
   const { data: run, error: runError } = await context.db
     .from("user_data_migration_runs")
     .select(
-      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, lease_owner, lease_expires_at",
+      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status",
     )
     .eq("id", runId)
     .single();
   if (runError) throw runError;
   if (!["completed", "failed"].includes(run.status)) {
     throw new Error("Sample migration requires a terminal migration run");
-  }
-  if (
-    run.lease_owner &&
-    run.lease_expires_at &&
-    Date.parse(run.lease_expires_at) > Date.now()
-  ) {
-    throw new Error("Sample migration requires an unleased migration run");
   }
 
   const snapshot = await context.source.readSnapshot(run.legacy_firebase_uid);
@@ -135,7 +128,6 @@ export async function runRepresentativeContentSample(
             annotations: [],
             annotationTagRelationships: [],
           },
-          workerId: null,
         }),
       );
     } catch (error) {
@@ -152,14 +144,12 @@ export async function runRepresentativeContentSample(
   const resolvedTagIds = await persistTags(context, {
     run,
     projection: sampleProjection,
-    workerId: null,
   });
   await persistContentTagRelationships(context, {
     run,
     projection: sampleProjection,
     resolvedTagIds,
     resolvedContentIds,
-    workerId: null,
   });
 
   let annotationFailure: string | null = null;
@@ -169,7 +159,6 @@ export async function runRepresentativeContentSample(
       projection: sampleProjection,
       resolvedTagIds,
       resolvedContentIds,
-      workerId: null,
       options: { continueOnError: true },
     });
     annotationFailure = annotationFailures[0]?.message ?? null;

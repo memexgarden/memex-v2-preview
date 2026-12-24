@@ -92,6 +92,11 @@ export interface NamedEntityResolutionWorkflow {
   persistResolution(params: PersistNamedEntityResolutionParams): Promise<void>;
 }
 
+/** Hands one recorded job to the process that does named-entity indexing. */
+export interface NamedEntityIndexingRunnerServiceInterface {
+  start(input: { jobId: string }): Effect.Effect<void, unknown>;
+}
+
 export interface SearchNamedEntityFilterOptionsParams {
   userId: string;
   query?: string;

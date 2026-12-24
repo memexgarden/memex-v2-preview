@@ -84,6 +84,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       saveXDeveloperCredentials: this.saveXDeveloperCredentials,
       removeXDeveloperCredentials: this.removeXDeveloperCredentials,
       fetchOpenRouterModels: this.fetchOpenRouterModels,
+      refreshOpenRouterModels: this.refreshOpenRouterModels,
       generateMcpApiKey: this.generateMcpApiKey,
       getSensitiveSettingHints: this.getSensitiveSettingHints,
       getMcpApiKey: this.getMcpApiKey,
@@ -464,6 +465,9 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     return this.withRpcReadSignal((signal) =>
       this.plugins.openRouterModels.listModels(modelIds, options, signal),
     );
+  }
+  async refreshOpenRouterModels(): Promise<void> {
+    await this.plugins.openRouterModels.refresh();
   }
   async setLocalSetting(key: string, value: unknown): Promise<void> {
     await this.deps.localSettingsStorage.set(key, value);

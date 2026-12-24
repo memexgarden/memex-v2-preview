@@ -30,6 +30,7 @@ interface ProviderConnectionsDeps {
   ) => Promise<string>;
   capabilities: (provider: AiRuntimeProvider) => AiRuntimeCapabilitySnapshot;
   initializeModels: (connection: AiRuntimeConnection) => void;
+  onConnected: (connection: AiRuntimeConnection) => void;
   cancelConnection: (userId: string, connectionId: string) => void;
   acquireCredentials(params: {
     userId: string;
@@ -96,6 +97,7 @@ export class ProviderConnectionsLogic extends Logic<
       });
       const created = connection.createdAt === connection.updatedAt;
       if (created) this.deps.initializeModels(connection);
+      this.deps.onConnected(connection);
       return { connection, created };
     }
     const connection = await this.deps.storage.createConnection({
@@ -107,6 +109,7 @@ export class ProviderConnectionsLogic extends Logic<
       capabilities,
     });
     this.deps.initializeModels(connection);
+    this.deps.onConnected(connection);
     return { connection, created: true };
   }
 

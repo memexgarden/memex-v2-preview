@@ -234,6 +234,12 @@ export class SearchStorage {
     return indexingWork.updatePdfEmbeddingJob(this.deps.db, ...args);
   }
 
+  listPdfProcessingRequestIds(
+    ...args: Args<typeof indexingWork.listPdfProcessingRequestIds>
+  ) {
+    return indexingWork.listPdfProcessingRequestIds(this.deps.db, ...args);
+  }
+
   getContentEntityIdentity(
     ...args: Args<typeof entities.getContentEntityIdentity>
   ) {
@@ -367,15 +373,6 @@ export class SearchStorage {
     ...args: Args<typeof indexingWork.getContentEmbeddingQueueSummary>
   ) {
     return indexingWork.getContentEmbeddingQueueSummary(this.deps.db, ...args);
-  }
-
-  listUnfinishedContentIndexingRequests(
-    ...args: Args<typeof indexingWork.listUnfinishedContentIndexingRequests>
-  ) {
-    return indexingWork.listUnfinishedContentIndexingRequests(
-      this.deps.db,
-      ...args,
-    );
   }
 
   listRunningContentIndexingEntityIds(

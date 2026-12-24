@@ -205,6 +205,17 @@ export class PdfIngestionStorage {
     return data ?? null;
   }
 
+  async listUnfinishedIngestionJobs(updatedSince: string) {
+    const { data, error } = await this.deps.db
+      .from("pdf_ingestion_jobs")
+      .select("id")
+      .in("status", ["pending", "running"])
+      .gte("updated_at", updatedSince)
+      .order("created_at", { ascending: true });
+    throwStorageError(error, "Failed to list unfinished PDF ingestion jobs");
+    return data ?? [];
+  }
+
   async insertIngestionJob(row: Tables["pdf_ingestion_jobs"]["Insert"]) {
     const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
@@ -273,17 +284,23 @@ export class PdfIngestionStorage {
     throwStorageError(error, "Failed to upsert PDF page text");
   }
 
-  async listPendingAutoTaggingRequests(contentEntityId: string) {
+  /** The unfinished saves of a PDF, and the save that started its job. */
+  async listProcessingRequests(params: {
+    contentEntityId: string;
+    jobRequestId?: string;
+  }) {
+    const ofEntity = `and(content_entity_id.eq.${params.contentEntityId},content_type.eq.pdf,overall_status.in.(queued,running))`;
     const { data, error } = await this.deps.db
       .from("content_processing_requests")
-      .select("id, user_id")
-      .eq("content_entity_id", contentEntityId)
-      .eq("content_type", "pdf")
-      .in("overall_status", ["queued", "running"])
-      .in("auto_tagging_status", ["pending", "running"]);
+      .select("id, user_id, overall_status, auto_tagging_status")
+      .or(
+        params.jobRequestId
+          ? `${ofEntity},id.eq.${params.jobRequestId}`
+          : ofEntity,
+      );
     throwStorageError(
       error,
-      "Failed to fetch pending PDF auto-tagging requests",
+      "Failed to fetch the processing requests of a PDF",
     );
     return data ?? [];
   }
@@ -334,21 +351,6 @@ export class PdfIngestionStorage {
       { p_ingestion_job_id: jobId },
     );
     throwStorageError(error, "Failed to summarize PDF ingestion page jobs");
-    return data ?? [];
-  }
-
-  async claimIngestionJobs({
-    limit,
-    staleAfter,
-  }: {
-    limit: number;
-    staleAfter: string;
-  }) {
-    const { data, error } = await this.deps.db.rpc("claim_pdf_ingestion_jobs", {
-      p_limit: limit,
-      p_stale_after: staleAfter,
-    });
-    throwStorageError(error, "Failed to claim PDF ingestion jobs");
     return data ?? [];
   }
 }

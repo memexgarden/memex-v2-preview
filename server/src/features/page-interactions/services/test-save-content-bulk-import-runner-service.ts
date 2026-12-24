@@ -6,9 +6,7 @@ import type {
 export class TestSaveContentBulkImportRunnerService implements SaveContentBulkImportRunnerServiceInterface {
   readonly triggers: SaveContentBulkImportRunnerTriggerInput[] = [];
 
-  async trigger(
-    input: SaveContentBulkImportRunnerTriggerInput = {},
-  ): Promise<void> {
+  async trigger(input: SaveContentBulkImportRunnerTriggerInput): Promise<void> {
     this.triggers.push(input);
   }
 }

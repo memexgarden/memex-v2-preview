@@ -19,6 +19,7 @@ export function createNamedEntityIndexingWorkflow(
     | "contentBodies",
     "openRouter" | "typeSafe" | "backendSentry" | "logger"
   >,
+  config: { extractionRequestConcurrency: number },
 ): NamedEntityIndexingLogic {
   const batchLimits = {
     maxBatchChars: getPositiveIntegerEnvValue("NAMED_ENTITY_MAX_BATCH_CHARS"),
@@ -69,6 +70,7 @@ export function createNamedEntityIndexingWorkflow(
     },
     contentBodies,
     batchLimits,
+    extractionRequestConcurrency: config.extractionRequestConcurrency,
     batchLogging: {
       isVitest: isVitestRuntime(),
       verbose: isVerboseBatchLoggingEnabled(),

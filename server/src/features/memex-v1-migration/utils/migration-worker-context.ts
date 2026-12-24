@@ -24,6 +24,8 @@ type MigrationContentPipeline = {
   resumeContentIndexing: (params: {
     deps: FunctionHandlerDeps;
     processingRequestId: string;
+    ignoreStaleness?: boolean;
+    rerunIncomplete?: boolean;
   }) => Promise<boolean>;
 };
 
@@ -34,9 +36,6 @@ export type MigrationRun = {
   consecutive_failures: number;
   status: string;
   stage?: string;
-  lease_owner: string | null;
-  lease_expires_at: string | null;
-  started_at?: string | null;
 };
 
 /** The progress of the run that the worker handles now. */
@@ -48,9 +47,11 @@ type MigrationProgress = {
   pendingCheckpoints: Map<string, MigrationProcessingCheckpoint>;
 };
 
-type MigrationLease = {
-  active: { runId: string; workerId: string } | null;
-  error: unknown;
+type MigrationActivity = {
+  /** The run that the worker imports. Empty during an admin operation. */
+  runId: string | null;
+  /** Set when no more items may start. */
+  stopped: Error | null;
 };
 
 /**
@@ -64,7 +65,10 @@ export type MigrationWorkerContext = {
   readonly progressStorage: MemexV1MigrationProgressStorage;
   readonly backendContext: BackendContext;
   readonly backendSentry: BackendSentryServiceInterface;
-  readonly createFunctionDeps: (userId: string) => FunctionHandlerDeps;
+  readonly createFunctionDeps: (
+    userId: string,
+    onBackgroundTask?: (task: Promise<unknown>) => void,
+  ) => FunctionHandlerDeps;
   readonly progress: MigrationProgress;
-  readonly lease: MigrationLease;
+  readonly activity: MigrationActivity;
 };

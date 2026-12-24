@@ -13,7 +13,6 @@ import {
   isContentProcessingPending,
   saveMigrationItem,
 } from "./migration-item-save";
-import { MigrationLeaseLostError, renewLease } from "./migration-lease";
 import {
   checkpointItem,
   loadRequests,
@@ -24,12 +23,25 @@ import type {
   MigrationRun,
   MigrationWorkerContext,
 } from "./migration-worker-context";
+import { confirmRunActive, MigrationStoppedError } from "./migration-run-state";
 import { saveWithProgress } from "./save-progress";
 import { isRetryableSaveDatabaseError, saveWithLockRetry } from "./save-retry";
+import { createSaveWork } from "./save-work";
 
 const MEMEX_V1_CONTENT_CONCURRENCY = 200;
 
-export function stageContentRequests(
+/** A stopped run is an expected failure, so it must not become a defect. */
+function confirmActive(
+  context: Pick<MigrationWorkerContext, "db" | "activity">,
+  runId: string,
+): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: () => confirmRunActive(context, runId),
+    catch: (error) => error,
+  });
+}
+
+function stageContentRequests(
   context: Pick<
     MigrationWorkerContext,
     | "db"
@@ -39,33 +51,25 @@ export function stageContentRequests(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   {
     run,
     items,
-    workerId,
-    queued,
   }: {
     run: MigrationRun;
     items: MemexV1ProjectedContent[];
-    workerId: string | null;
-    queued: boolean;
   },
 ) {
   return Effect.gen(function* () {
     const deps = context.createFunctionDeps(run.destination_user_id);
-    const queueBaseTimestamp = Date.now();
-    for (const { batch, offset } of stagingBatches(items)) {
+    for (const { batch } of stagingBatches(items)) {
       const seeds = yield* Effect.forEach(
         batch,
-        (item, index) => {
-          const queueOrderTimestamp = queued
-            ? queueBaseTimestamp + offset + index
-            : undefined;
+        (item) => {
           const prepare =
             context.progress.completedContent.has(item.contentId) ||
-            (!queued && !isWebSnapshot(item))
+            !isWebSnapshot(item)
               ? Effect.succeed(contentPayloadForItem(item))
               : prepareContentPayloadForItem({
                   source: context.source,
@@ -78,7 +82,6 @@ export function stageContentRequests(
             {
               run,
               item,
-              queueOrderTimestamp,
               previousStatus: context.progress.requests.get(item.contentId)
                 ?.overall_status,
             },
@@ -91,14 +94,8 @@ export function stageContentRequests(
         },
         { concurrency: 8 },
       );
-      yield* Effect.promise(() =>
-        context.progressStorage.seedRequests(
-          seeds.flat(),
-          workerId ?? undefined,
-        ),
-      );
-      if (workerId)
-        yield* Effect.promise(() => renewLease(context, run.id, workerId));
+      yield* context.progressStorage.seedRequests(seeds.flat());
+      yield* confirmActive(context, run.id);
     }
     yield* loadRequests(context, run.id);
   });
@@ -115,17 +112,15 @@ export function persistContent(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   {
     run,
     projection,
-    workerId,
     options = {},
   }: {
     run: MigrationRun;
     projection: MemexV1Projection;
-    workerId: string | null;
     options?: {
       continueOnError?: boolean;
       concurrency?: number;
@@ -138,14 +133,11 @@ export function persistContent(
     const contentItems = earliestContentItems(projection.content);
     const concurrency = options.concurrency ?? MEMEX_V1_CONTENT_CONCURRENCY;
     const resolvedContentIds = context.progress.completedContent;
-    const deps = context.createFunctionDeps(run.destination_user_id);
-    const shouldPersistProgress = Boolean(workerId || options.persistProgress);
+    const shouldPersistProgress = options.persistProgress === true;
     if (shouldPersistProgress) {
       yield* stageContentRequests(context, {
         run,
         items: contentItems,
-        workerId,
-        queued: false,
       });
       for (const itemId of options.forceItemIds ?? []) {
         context.progress.itemFailures.delete(itemId);
@@ -155,6 +147,10 @@ export function persistContent(
     let deferredItems = 0;
     const saveItem = (item: MemexV1ProjectedContent) =>
       Effect.gen(function* () {
+        const { deps, settled } = createSaveWork(
+          context,
+          run.destination_user_id,
+        );
         const savePayload = yield* prepareContentPayloadForItem({
           source: context.source,
           requestId: context.progress.requests.get(item.contentId)?.id,
@@ -163,30 +159,36 @@ export function persistContent(
           deps,
         });
         const forced = options.forceItemIds?.has(item.contentId);
-        return yield* saveWithLockRetry(
-          () =>
-            saveMigrationItem(context, {
-              run,
-              itemId: item.contentId,
-              kind: "content",
-              payload: savePayload,
-              deps,
-              durable: shouldPersistProgress,
-              reprocess: forced,
-              waitForExistingProcessing: forced ? false : undefined,
-            }),
-          (attempt, delayMs) =>
-            context.backendContext.services.logger.warn(
-              "[user-data-migration-worker] retrying save after transient database timeout",
-              {
-                runId: run.id,
+        const saved = yield* Effect.result(
+          saveWithLockRetry(
+            () =>
+              saveMigrationItem(context, {
+                run,
                 itemId: item.contentId,
-                url: savePayload.data.url,
-                attempt,
-                delayMs,
-              },
-            ),
+                kind: "content",
+                payload: savePayload,
+                deps,
+                durable: shouldPersistProgress,
+                reprocess: forced,
+                resumeProcessing: !forced,
+              }),
+            (attempt, delayMs) =>
+              context.backendContext.services.logger.warn(
+                "[user-data-migration-worker] retrying save after transient database timeout",
+                {
+                  runId: run.id,
+                  itemId: item.contentId,
+                  url: savePayload.data.url,
+                  attempt,
+                  delayMs,
+                },
+              ),
+          ),
         );
+        yield* settled;
+        return Result.isSuccess(saved)
+          ? saved.success
+          : yield* Effect.fail(saved.failure);
       });
     const pending = contentItems.filter(
       (item) =>
@@ -203,14 +205,17 @@ export function persistContent(
       concurrency,
       checkpoint: shouldPersistProgress
         ? Effect.suspend(() =>
-            context.lease.error
-              ? Effect.fail(context.lease.error)
-              : Effect.promise(() => persistProgress(context, run.id)),
+            context.activity.stopped
+              ? Effect.fail(context.activity.stopped)
+              : Effect.tryPromise({
+                  try: () => persistProgress(context, run.id),
+                  catch: (error) => error,
+                }),
           )
         : undefined,
       save: (item) =>
         Effect.gen(function* () {
-          if (context.lease.error) return;
+          if (context.activity.stopped) return;
           const result = yield* Effect.result(saveItem(item));
           if (Result.isSuccess(result)) {
             resolvedContentIds.set(item.contentId, result.success);
@@ -219,22 +224,19 @@ export function persistContent(
             return;
           }
           const error = result.failure;
-          if (error instanceof MigrationLeaseLostError) {
-            context.lease.error = error;
-            return;
-          }
+          if (error instanceof MigrationStoppedError) return;
           if (isContentProcessingPending(error)) {
             pendingError = error;
             deferredItems += 1;
             return;
           }
-          if (!workerId && !options.continueOnError)
-            return yield* Effect.fail(error);
+          if (!options.continueOnError) return yield* Effect.fail(error);
           recordItemFailure(context, run, item.contentId, error);
         }),
     });
-    if (context.lease.error) return yield* Effect.fail(context.lease.error);
-    yield* Effect.promise(() => renewLease(context, run.id, workerId));
+    if (context.activity.stopped)
+      return yield* Effect.fail(context.activity.stopped);
+    yield* confirmActive(context, run.id);
     if (pendingError) {
       context.backendContext.services.logger.warn(
         "[user-data-migration-worker] deferred pending content",

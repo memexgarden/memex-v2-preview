@@ -25,19 +25,22 @@ interface ProviderModelCatalogStorageDeps {
   db: SupabaseClient;
 }
 
-/** Reads the centrally refreshed OpenRouter and AI IQ catalogs. */
+/**
+ * Reads the shared OpenRouter and AI IQ catalogs. Both stay empty until
+ * someone connects OpenRouter, because only that fills them.
+ */
 export class ProviderModelCatalogStorage {
   constructor(private readonly deps: ProviderModelCatalogStorageDeps) {}
 
-  async readCapabilities(signal?: AbortSignal): Promise<AiIqCatalog> {
+  async readCapabilities(signal?: AbortSignal): Promise<AiIqCatalog | null> {
     let query = this.deps.db
       .from("ai_model_capability_catalogs")
       .select("catalog")
       .eq("source", "ai_iq");
     if (signal) query = query.abortSignal(signal);
-    const { data, error } = await query.single();
+    const { data, error } = await query.maybeSingle();
     if (error) throw new Error(error.message);
-    return parseAiIqCatalog(data.catalog);
+    return data && parseAiIqCatalog(data.catalog);
   }
 
   async listPriceRows(

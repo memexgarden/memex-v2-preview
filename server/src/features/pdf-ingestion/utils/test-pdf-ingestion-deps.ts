@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { OpenRouterChatOptions } from "~/features/open-router/types";
 import type { PdfIngestionLogicDeps } from "./pdf-ingestion-logic-types";
@@ -55,14 +56,9 @@ export const paperRecording = JSON.parse(
 ) as PdfRecording;
 
 export const runnerConfig: PdfIngestionRunnerConfig = {
-  claimBatchSize: 1,
-  staleInterval: "20 minutes",
-  pageStaleInterval: "20 minutes",
+  documentConcurrency: 1,
   pageJobMaxAttempts: 5,
   pageClaimBatchSize: 40,
-  notifyChannel: "pdf_ingestion_pending",
-  listenEnabled: true,
-  fallbackSweepMs: 60_000,
 };
 
 export function recordedChat(kind: "page" | "metadata", pageNumber?: number) {
@@ -164,15 +160,14 @@ export function createTestPdfIngestionDeps({
     string,
     { status: number; contentType?: string; bytes: Uint8Array }
   >();
-  const notifications: {
-    channel?: string;
-    onNotification?: (payload: string) => void;
-    closed: number;
-    startError?: Error;
-  } = { closed: 0 };
-  const intervals: Array<{ callback: () => void; ms: number; live: boolean }> =
-    [];
-  const intervalHandles = new Map<unknown, (typeof intervals)[number]>();
+  const dispatchFailure: { index?: Error; autoTag?: Error } = {};
+  const failedRequests: Array<{
+    requestId: string | undefined;
+    stage: string;
+    message: string;
+  }> = [];
+  const ownedKeys: string[] = [];
+  const takenKeys = new Set<string>();
   const chat = {
     respond: async (
       request: OpenRouterChatOptions,
@@ -191,6 +186,22 @@ export function createTestPdfIngestionDeps({
       if (searchFailure.error) throw searchFailure.error;
     };
 
+  const recordRequestFailure = async ({
+    requestId,
+    stage,
+    error,
+  }: {
+    requestId?: string;
+    stage: string;
+    error: unknown;
+  }) => {
+    failedRequests.push({
+      requestId,
+      stage,
+      message: (error as Error).message,
+    });
+  };
+
   const deps: PdfIngestionLogicDeps = {
     storage: { pdfIngestion: storage },
     services: {
@@ -205,26 +216,23 @@ export function createTestPdfIngestionDeps({
       pdfIngestion: {
         dispatchIndexContent: async (contentEntityId) => {
           indexDispatches.push(contentEntityId);
+          if (dispatchFailure.index) throw dispatchFailure.index;
         },
         dispatchAutoTagContent: async (input) => {
           autoTagDispatches.push(input);
+          if (dispatchFailure.autoTag) throw dispatchFailure.autoTag;
         },
-        startNotifications: async ({ channel, onNotification }) => {
-          if (notifications.startError) throw notifications.startError;
-          Object.assign(notifications, { channel, onNotification });
-          return async () => {
-            notifications.closed += 1;
-          };
+      },
+      workOwnership: {
+        hold: (key, work) => {
+          ownedKeys.push(key);
+          return work;
         },
-        startInterval: (callback, ms) => {
-          const interval = { callback, ms, live: true };
-          intervals.push(interval);
-          const handle = {} as ReturnType<typeof setInterval>;
-          intervalHandles.set(handle, interval);
-          return handle;
-        },
-        stopInterval: (handle) => {
-          intervalHandles.get(handle)!.live = false;
+        waitUntilFree: () => Effect.void,
+        runIfFree: (key, work) => {
+          if (takenKeys.has(key)) return Effect.succeed({ acquired: false });
+          ownedKeys.push(key);
+          return Effect.map(work, (result) => ({ acquired: true, result }));
         },
       },
       safeOutboundRequests: {
@@ -254,6 +262,10 @@ export function createTestPdfIngestionDeps({
       >;
     },
     saveContentEntityDeps: {
+      contentProcessingWorkflow: {
+        markContentProcessingStageFailed: recordRequestFailure,
+      },
+      contentProcessingTriggerWorkflow: { recordFailure: recordRequestFailure },
       searchWorkflow: {
         syncSearchContentUserIds: recordSearchCall("sync-users"),
         deleteSearchContentPoints: recordSearchCall("delete-points"),
@@ -283,7 +295,9 @@ export function createTestPdfIngestionDeps({
     searchFailure,
     capturedErrors,
     sourceResponses,
-    notifications,
-    intervals,
+    dispatchFailure,
+    failedRequests,
+    ownedKeys,
+    takenKeys,
   };
 }
