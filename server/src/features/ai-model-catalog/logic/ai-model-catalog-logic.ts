@@ -55,15 +55,17 @@ export class AIModelCatalogLogic extends Logic<
         { concurrency: "unbounded" },
       );
       const updatedModelCount = yield* Effect.uninterruptible(
-        Effect.tryPromise({
-          try: async () => {
-            await aiModelCatalog.replaceAiIqCatalog({ catalog, refreshedAt });
-            return aiModelCatalog.replaceOpenRouterModels({
-              models,
-              refreshedAt,
-            });
-          },
-          catch: (error) => error,
+        Effect.gen(function* () {
+          yield* Effect.tryPromise({
+            try: () =>
+              aiModelCatalog.replaceAiIqCatalog({ catalog, refreshedAt }),
+            catch: (error) => error,
+          });
+          return yield* Effect.tryPromise({
+            try: () =>
+              aiModelCatalog.replaceOpenRouterModels({ models, refreshedAt }),
+            catch: (error) => error,
+          });
         }),
       );
       return { updatedModelCount, refreshedAt };
