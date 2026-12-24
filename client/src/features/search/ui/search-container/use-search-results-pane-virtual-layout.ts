@@ -18,7 +18,10 @@ import type {
 import { SEARCH_RESULT_LOADING_GRID_CARD_SPECS } from "./search-results-loading-specs";
 import type { SearchResultsPaneProps } from "./search-results-pane-props";
 import { isSearchResultsPromoItem } from "./search-results-promos";
-import { isSearchResultsSectionTitle } from "./search-results-sections";
+import {
+  isSearchResultsSectionTitle,
+  spreadSectionTitle,
+} from "./search-results-sections";
 import type { useSearchResultsPaneState } from "./use-search-results-pane-state";
 import { useDomHost } from "@/features/core/logic/dom-host";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
@@ -105,11 +108,13 @@ export const useSearchResultsPaneVirtualLayout = ({
 }: UseSearchResultsPaneVirtualLayoutInputs) => {
   const resultVirtualListItems: SearchResultsVirtualResultItem[] =
     resultsViewMode === "grid" || maxMountedVirtualResultItems != null
-      ? allResults.map((item, originalIndex) => ({
-          kind: "result",
-          item,
-          originalIndex,
-        }))
+      ? allResults.flatMap((result, originalIndex) =>
+          spreadSectionTitle(result, actualNumColumns).map((item) => ({
+            kind: "result" as const,
+            item,
+            originalIndex,
+          })),
+        )
       : [];
   const getEffectiveSearchResultEntityForMeasurement = (
     item: SearchResultsListItem,

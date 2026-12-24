@@ -1,11 +1,4 @@
-import {
-  preprocessSearchQuery,
-  tokenizeQuery,
-} from "@app/common/features/core/utils/search/search-query-text";
-import {
-  normalizeLexicalCoverageToken,
-  normalizeTitleLightText,
-} from "@app/common/features/core/utils/search/search-lexical-coverage";
+import { normalizeLexicalCoverageToken } from "@app/common/features/core/utils/search/search-lexical-coverage";
 import { SEARCH_STOPWORDS } from "@app/common/features/search/utils";
 import { GENERIC_OPTIONAL_SEARCH_TERMS } from "@app/common/features/search/utils/search-intent-normalization";
 import { QDRANT_BM25_ENGLISH_STOPWORDS } from "../../core/utils/qdrant-keyword-match";
@@ -16,6 +9,7 @@ export const SHORT_QUERY_MAX_CONCEPTS = 4;
 export const SAME_PASSAGE_KEY = "same passage";
 const MAX_PHRASE_TOKENS = 8;
 const MAX_PHRASES = 8;
+const MAX_PHRASE_SPELLINGS = 27;
 const ROMAN_NUMERALS = [
   "",
   "",
@@ -75,29 +69,54 @@ export type SearchMatchEvidence = {
   phraseShare: number;
 };
 
-export function tokenizeMatchText(text: string): string[] {
-  // "3.6" is one number, not a 3 next to a 6.
+/** The lower-case words of a text as written. "3.6" is one word. */
+function splitWords(text: string): string[] {
   return (
-    normalizeTitleLightText(text).match(
-      /[\p{L}\p{M}\p{N}]+(?:(?<=\d)\.\d+)*/gu,
-    ) ?? []
-  ).map(normalizeLexicalCoverageToken);
+    text
+      .toLowerCase()
+      .normalize("NFC")
+      // "john's" and "john" are one word, and the "s" is not a word.
+      .replace(/(?<=\p{L})['’](?:s|t|d|m|ll|re|ve)(?!\p{L})/gu, "")
+      .match(/[\p{L}\p{M}\p{N}]+(?:(?<=\d)\.\d+)*/gu) ?? []
+  );
 }
 
-/** A lone "6" or "b" matches every text that counts or lists something. */
-const saysNothingAlone = (token: string) => /^(?:\d{1,2}|[a-z])$/.test(token);
+export const tokenizeMatchText = (text: string): string[] =>
+  splitWords(text).map(normalizeLexicalCoverageToken);
 
-const isContentWord = (token: string) =>
-  !SEARCH_STOPWORDS.has(token) &&
-  !GENERIC_OPTIONAL_SEARCH_TERMS.has(token) &&
-  !QDRANT_BM25_ENGLISH_STOPWORDS.has(token);
+/** A lone "6" or "b" matches every text that counts or lists something. */
+const saysNothingAlone = (word: string) => /^(?:\d{1,2}|[a-z])$/.test(word);
+
+const isContentWord = (word: string) =>
+  !SEARCH_STOPWORDS.has(word) &&
+  !GENERIC_OPTIONAL_SEARCH_TERMS.has(word) &&
+  !QDRANT_BM25_ENGLISH_STOPWORDS.has(word);
+
+const isTopicWord = (word: string | undefined): word is string =>
+  word != null && !saysNothingAlone(word) && isContentWord(word);
+
+/** A letter that is part of a name, as in "vitamin d". "A" and "I" are words. */
+const isNameLetter = (word: string) => /^[b-hj-z]$/.test(word);
+
+const isShortNumber = (word: string | undefined): word is string =>
+  /^\d{1,2}$/.test(word ?? "");
+
+// A year stands alone.
+const isVersion = (word: string | undefined): word is string =>
+  word != null &&
+  (/^\d{1,3}(?:\.\d+)*$/.test(word) || ROMAN_NUMERALS.includes(word));
+
+const wordConcept = (word: string): SearchMatchConcept => ({
+  key: normalizeLexicalCoverageToken(word),
+  spellings: [[word]],
+});
 
 function versionedConcept(name: string, version: string): SearchMatchConcept {
   const fromRoman = ROMAN_NUMERALS.indexOf(version);
   const number = fromRoman > 0 ? String(fromRoman) : version;
   const roman = ROMAN_NUMERALS[Number(number)];
   return {
-    key: `${name} ${number}`,
+    key: `${normalizeLexicalCoverageToken(name)} ${number}`,
     name,
     spellings: [
       [name, number],
@@ -107,25 +126,25 @@ function versionedConcept(name: string, version: string): SearchMatchConcept {
   };
 }
 
-const isShortNumber = (token: string | undefined): boolean =>
-  /^\d{1,2}$/.test(token ?? "");
+/** A letter next to its name: "vitamin d", "c++ templates". */
+const letteredConcept = (name: string, letter: string): SearchMatchConcept => ({
+  key: `${normalizeLexicalCoverageToken(name)} ${letter}`,
+  name,
+  spellings: [
+    [name, letter],
+    [letter, name],
+  ],
+});
 
-function isVersion(token: string | undefined): token is string {
-  if (!token) return false;
-  // A year stands alone, and "v" and "x" are more often letters than numbers.
-  return (
-    /^\d{1,3}(?:\.\d+)*$/.test(token) ||
-    (token.length > 1 && ROMAN_NUMERALS.includes(token))
-  );
-}
-
-function buildConcepts(tokens: string[]): SearchMatchConcept[] {
+function buildConcepts(words: string[]): SearchMatchConcept[] {
   const concepts: SearchMatchConcept[] = [];
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index];
-    const next = tokens[index + 1];
-    const joined = /^([a-z]{3,})(\d{1,2}(?:\.\d+)*)$/.exec(token);
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index];
+    const next = words[index + 1];
+    const afterNext = words[index + 2];
+    const joined = /^([a-z]{3,})(\d{1,2}(?:\.\d+)*)$/.exec(word);
     if (joined) {
+      // "3.6" arrives as two numbers after its punctuation is removed.
       const isDecimal = !joined[2].includes(".") && isShortNumber(next);
       concepts.push(
         versionedConcept(
@@ -134,20 +153,32 @@ function buildConcepts(tokens: string[]): SearchMatchConcept[] {
         ),
       );
       if (isDecimal) index += 1;
-    } else if (
-      /^[a-z]{2,}$/.test(token) &&
-      isContentWord(token) &&
-      isVersion(next)
-    ) {
-      // "3.6" arrives as two numbers after its punctuation is removed.
-      const minor = tokens[index + 2];
-      const isDecimal = isShortNumber(next) && isShortNumber(minor);
+    } else if (isTopicWord(word) && isVersion(next)) {
+      const isDecimal = isShortNumber(next) && isShortNumber(afterNext);
       concepts.push(
-        versionedConcept(token, isDecimal ? `${next}.${minor}` : next),
+        versionedConcept(word, isDecimal ? `${next}.${afterNext}` : next),
       );
       index += isDecimal ? 2 : 1;
+    } else if (isTopicWord(word) && next != null && isNameLetter(next)) {
+      concepts.push(letteredConcept(word, next));
+      index += 1;
+    } else if (
+      isTopicWord(next) &&
+      !isVersion(afterNext) &&
+      (isNameLetter(word) || isShortNumber(word))
+    ) {
+      concepts.push(
+        isNameLetter(word)
+          ? letteredConcept(next, word)
+          : {
+              key: `${word} ${normalizeLexicalCoverageToken(next)}`,
+              name: next,
+              spellings: [[word, next]],
+            },
+      );
+      index += 1;
     } else {
-      concepts.push({ key: token, spellings: [[token]] });
+      concepts.push(wordConcept(word));
     }
   }
   return concepts;
@@ -157,9 +188,11 @@ const joinConcepts = (concepts: SearchMatchConcept[]): SearchMatchConcept => ({
   key: `"${concepts.map(({ key }) => key).join(" ")}"`,
   spellings: concepts.reduce<string[][]>(
     (joined, { spellings }) =>
-      joined.flatMap((before) =>
-        spellings.map((spelling) => [...before, ...spelling]),
-      ),
+      joined
+        .flatMap((before) =>
+          spellings.map((spelling) => [...before, ...spelling]),
+        )
+        .slice(0, MAX_PHRASE_SPELLINGS),
     [[]],
   ),
 });
@@ -172,12 +205,14 @@ const uniqueByKey = (concepts: SearchMatchConcept[]): SearchMatchConcept[] => [
 export function buildSearchMatchPlan(
   query: string | undefined,
 ): SearchMatchPlan | undefined {
-  const queryWords = tokenizeQuery(preprocessSearchQuery(query ?? "")).map(
-    ({ term }) => term,
+  // A word after a minus is one that the user does not want.
+  const text = (query ?? "").replace(/(?<=^|\s)-\S+/g, " ");
+  const words = splitWords(text);
+  const queryConcepts = buildConcepts(words);
+  const contentConcepts = queryConcepts.filter(
+    ({ spellings }) =>
+      spellings[0].length > 1 || isContentWord(spellings[0][0]),
   );
-  const tokens = queryWords.flatMap(tokenizeMatchText);
-  const queryConcepts = buildConcepts(tokens);
-  const contentConcepts = queryConcepts.filter(({ key }) => isContentWord(key));
   const meaningful = contentConcepts.filter(
     ({ key }) => !saysNothingAlone(key),
   );
@@ -189,19 +224,20 @@ export function buildSearchMatchPlan(
   if (concepts.length === 0) return undefined;
 
   const lookupWords = new Set(
-    queryWords
-      .map((word) => word.toLowerCase())
-      .filter((word) => meaningful.length === 0 || !saysNothingAlone(word)),
+    words.filter((word) => meaningful.length === 0 || !saysNothingAlone(word)),
   );
   for (const { spellings } of concepts) {
-    if (spellings.length === 1) continue;
-    const [[name], [joined], roman] = spellings;
-    if (roman) lookupWords.delete(roman[1]);
-    lookupWords.add(name).add(joined);
+    for (const spelling of spellings) {
+      for (const word of spelling) {
+        // The number of a name, in any form.
+        if (spelling.length > 1 && isVersion(word)) lookupWords.delete(word);
+        else if (!saysNothingAlone(word)) lookupWords.add(word.split(".")[0]);
+      }
+    }
   }
 
   const wholePhrase =
-    queryConcepts.length > 1 && tokens.length <= MAX_PHRASE_TOKENS
+    queryConcepts.length > 1 && words.length <= MAX_PHRASE_TOKENS
       ? joinConcepts(queryConcepts)
       : undefined;
   const conceptKeys = new Set(concepts.map(({ key }) => key));
@@ -212,7 +248,8 @@ export function buildSearchMatchPlan(
       : [];
   });
   return {
-    ...(concepts.length <= SHORT_QUERY_MAX_CONCEPTS
+    // A quoted phrase is looked up as the user wrote it.
+    ...(concepts.length <= SHORT_QUERY_MAX_CONCEPTS && !/["“”]/.test(text)
       ? { lookupText: [...lookupWords].join(" ") }
       : {}),
     concepts,

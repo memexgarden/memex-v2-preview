@@ -131,3 +131,48 @@ test.each([
     expect(world.reported).toMatchObject(reported);
   },
 );
+
+test("a later block has no good matches once a loose result was shown", async () => {
+  const findGoodMatchesJev = vi.fn(
+    async ({ candidates }: { candidates: Array<{ id: string }> }) =>
+      ids(candidates).filter((id) => id === "doc-3"),
+  );
+  const world = createSearchWorld({
+    documents,
+    services: withJev,
+    workflow: { rerankJev: inOrder, findGoodMatchesJev },
+  });
+  const blocksOfTwo = { ...deep, limit: 1, rerankWindow: 2 };
+
+  const first = await runSearchFlow(blocksOfTwo, world.deps());
+  const third = await runSearchFlow(
+    { ...blocksOfTwo, offset: 2, searchSessionId: first.meta.searchSessionId },
+    world.deps(),
+  );
+
+  expect(first.meta.goodMatchResultIds).toEqual(["doc-3"]);
+  expect(third.results).toHaveLength(1);
+  expect(third.meta.goodMatchResultIds).toEqual([]);
+  expect(findGoodMatchesJev).toHaveBeenCalledTimes(1);
+});
+
+test("a later block is judged while every result was a good match", async () => {
+  const findGoodMatchesJev = vi.fn(
+    async ({ candidates }: { candidates: Array<{ id: string }> }) =>
+      ids(candidates),
+  );
+  const world = createSearchWorld({
+    documents,
+    services: withJev,
+    workflow: { rerankJev: inOrder, findGoodMatchesJev },
+  });
+  const blocksOfTwo = { ...deep, limit: 1, rerankWindow: 2 };
+
+  const first = await runSearchFlow(blocksOfTwo, world.deps());
+  const third = await runSearchFlow(
+    { ...blocksOfTwo, offset: 2, searchSessionId: first.meta.searchSessionId },
+    world.deps(),
+  );
+
+  expect(third.meta.goodMatchResultIds).toEqual(ids(third.results));
+});

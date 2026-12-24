@@ -12,7 +12,8 @@ import type {
   SearchRerankCandidateSummary,
 } from "./types";
 
-const JUDGE_TIMEOUT_MS = 10_000;
+/** It runs next to the reranker, and the words of the query can replace it. */
+const JUDGE_TIMEOUT_MS = 3_000;
 /**
  * In the labeled searches, right results score far above this and results that
  * share only a topic score close to zero.
@@ -52,7 +53,7 @@ function buildSearchMatchRequest(
   );
 }
 
-/** Judges each search candidate alone: is it what the user searched for? */
+/** Judges whether each search candidate is what the user searched for. */
 export class JevSearchMatchLogic
   extends Logic<JevSearchDeps, object>
   implements JevSearchMatchLogicInterface

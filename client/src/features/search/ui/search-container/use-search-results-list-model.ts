@@ -156,7 +156,6 @@ export const useSearchResultsListModel = ({
         resultsListSelection.isSelectionViewActive
           ? undefined
           : state.goodMatchResultIds,
-        actualNumColumns,
         hidesAnnotationResults({
           displayContext: props.displayContext,
           resultsViewMode,

@@ -17,10 +17,12 @@ import {
   type SearchResultsVirtualLayoutParams,
 } from "./results-virtual-layout-types";
 import {
-  estimateSectionTitleHeight,
-  getSectionLayoutKey,
+  SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX,
+  firstMovedItem,
+  getSectionKeys,
   getSectionTitleResizes,
   isSearchResultsSectionTitle,
+  placeSectionTitles,
 } from "./search-results-sections";
 import {
   buildGridNavigationItems,
@@ -71,6 +73,8 @@ export function useSearchResultsVirtualLayout(
   >({});
   /** The result keys of the last committed, fully measured grid. */
   const committedGridKeysRef = useRef<string[]>([]);
+  /** The results above the last section title that the layout placed. */
+  const placedSectionKeysRef = useRef<string[]>([]);
   const lastHandledNavigationScrollRequestKeyRef = useRef<number | null>(null);
   const resultVirtualListItemKeys = resultVirtualListItems.map(({ item }) =>
     getResultsListItemKey(item),
@@ -176,19 +180,15 @@ export function useSearchResultsVirtualLayout(
   const listItems = virtualListItems.map((virtualListItem) =>
     virtualListItem.kind === "result" ? virtualListItem.item : undefined,
   );
-  const estimateVirtualItemSize = (index: number): number =>
-    isSearchResultsSectionTitle(listItems[index])
-      ? estimateSectionTitleHeight({
-          items: listItems,
-          index,
-          laneCount: params.lanes,
-          gapPx: params.gapPx,
-          estimateSize: estimateVirtualItemSize,
-        })
+  const estimateVirtualItemSize = (index: number): number => {
+    const item = listItems[index];
+    return isSearchResultsSectionTitle(item)
+      ? SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX[item.section]
       : params.estimateItemSize(virtualListItems[index], {
           heightsByKey: measuredGridItemHeightsByKeyRef.current,
           appendedOffsetByKey,
         });
+  };
   // oxlint-disable-next-line react/incompatible-library -- TanStack useVirtualizer is isolated in this hook so React Compiler skips only this hook and receives plain values in the results pane
   const resultVirtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: virtualListItems.length,
@@ -272,12 +272,9 @@ export function useSearchResultsVirtualLayout(
       pendingVirtualResultItemMeasureFrameIdsRef.current = {};
     };
   }, []);
-  const sectionLayoutKey = getSectionLayoutKey(
-    listItems,
-    getResultsListItemKey,
-  );
-  // Effect: refreshes the virtualizer's computed sizes and lanes and observes mounted estimates when the grid layout or the sections change.
+  // Effect: refreshes the virtualizer's computed sizes and observes mounted estimates when the grid layout changes.
   useLayoutEffect(() => {
+    placedSectionKeysRef.current = [];
     resultVirtualizer.measure();
     resultVirtualizer.getVirtualItems();
     virtualResultItemElementsByKeyRef.current.forEach((element, key) => {
@@ -290,24 +287,37 @@ export function useSearchResultsVirtualLayout(
     });
   }, [
     layoutKey,
-    sectionLayoutKey,
     isHeightModelReady,
     paneLogic,
     resultVirtualizer,
     handleResultCardHeightMayChange,
   ]);
   const virtualItems = resultVirtualizer.getVirtualItems();
-  // Effect: keeps the lanes above a section title on one line after a card above it got another height, before the browser paints.
+  // Effect: starts the cards below each section title on one line, for new sections and after a card above got another height, before the browser paints.
   useLayoutEffect(() => {
-    if (resultsViewMode !== "grid") return;
-    // The card already moved the scroll position by its own change. The titles
-    // of the other lanes would each move it by that change again.
+    const sectionKeys = getSectionKeys(listItems, getResultsListItemKey);
+    const from = firstMovedItem(placedSectionKeysRef.current, sectionKeys);
+    placedSectionKeysRef.current = sectionKeys;
+    if (params.lanes === 1) return;
+    // The list moved the scroll position when the card changed. Each title
+    // would move it again.
     resultVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
-    getSectionTitleResizes({
-      items: listItems,
-      measurements: resultVirtualizer.measurementsCache,
-      gapPx: params.gapPx,
-    }).forEach(({ index, size }) => resultVirtualizer.resizeItem(index, size));
+    if (from != null) {
+      placeSectionTitles({
+        virtualizer: resultVirtualizer,
+        items: listItems,
+        from,
+      });
+      resultVirtualizer.options.onChange(resultVirtualizer, false);
+    } else {
+      getSectionTitleResizes({
+        items: listItems,
+        measurements: resultVirtualizer.measurementsCache,
+        gapPx: params.gapPx,
+      }).forEach(({ index, size }) =>
+        resultVirtualizer.resizeItem(index, size),
+      );
+    }
     resultVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = undefined;
   });
   const mountedVirtualItems = selectMountedVirtualItems({

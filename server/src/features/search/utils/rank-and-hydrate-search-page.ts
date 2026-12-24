@@ -33,6 +33,7 @@ export async function rankAndHydrateSearchPage({
   executedSearch,
   candidates,
   goodMatchResultIds,
+  followsLooseResults,
   pageOffsetInBlock,
 }: {
   context: Pick<
@@ -54,6 +55,8 @@ export async function rankAndHydrateSearchPage({
   executedSearch: ExecutedPreparedSearchOutput;
   candidates: Awaited<ReturnType<typeof selectSearchPageCandidates>>;
   goodMatchResultIds?: ReadonlySet<string>;
+  /** The list already left the good matches, so none can follow. */
+  followsLooseResults: boolean;
   pageOffsetInBlock: number;
 }) {
   const {
@@ -159,6 +162,7 @@ export async function rankAndHydrateSearchPage({
     deps,
     query: input.query,
     shouldRerank,
+    shouldFindGoodMatches: !followsLooseResults,
     rerankWindow,
     rerankProfile: input.rerankProfile,
     results: rerankEvidence
@@ -174,9 +178,11 @@ export async function rankAndHydrateSearchPage({
   });
   // The judge knows the subject of a result, so it decides over the words of
   // the query, unless it finds nothing.
-  const pageGoodMatchIds = reranked.judgedGoodMatchIds?.length
-    ? new Set(reranked.judgedGoodMatchIds)
-    : goodMatchResultIds;
+  const pageGoodMatchIds = followsLooseResults
+    ? new Set<string>()
+    : reranked.judgedGoodMatchIds?.length
+      ? new Set(reranked.judgedGoodMatchIds)
+      : goodMatchResultIds;
   const rerankedPage = {
     ...reranked,
     results: putGoodMatchesFirst(reranked.results, pageGoodMatchIds),

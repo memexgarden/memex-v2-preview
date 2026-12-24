@@ -1,3 +1,4 @@
+import type { Virtualizer } from "@tanstack/react-virtual";
 import type {
   SearchResultsListItem,
   SearchResultsSectionTitleItem,
@@ -25,13 +26,12 @@ export const isSearchResultsSectionTitle = (
 
 /**
  * Puts the section titles before the good matches and before the results that
- * are only loosely related. A title takes one item per grid lane. Without a
- * good match that the list shows, it has no sections.
+ * are only loosely related. Without a good match that the list shows, it has
+ * no sections.
  */
 export function insertSearchResultsSectionTitles(
   items: SearchResultsListItem[],
   goodMatchResultIds: string[] | undefined,
-  laneCount: number,
   isHidden: (item: SearchResultsListItem) => boolean = () => false,
 ): SearchResultsListItem[] {
   if (!goodMatchResultIds?.length) return items;
@@ -47,98 +47,119 @@ export function insertSearchResultsSectionTitles(
   const firstRelated = items.findIndex(
     (item, index) => index > firstGood && isShownResult(item) && !isGood(item),
   );
-  const titles = (
-    section: SearchResultsSectionTitleItem["section"],
-  ): SearchResultsSectionTitleItem[] =>
-    Array.from({ length: laneCount }, (_, laneItem) => ({
-      listItemType: "section-title",
-      section,
-      laneItem,
-      renderKey: `section-title:${section}:${laneItem}`,
-    }));
+  const title = (section: SectionName): SearchResultsSectionTitleItem => ({
+    listItemType: "section-title",
+    section,
+    laneItem: 0,
+    renderKey: `section-title:${section}`,
+  });
   const related = firstRelated < 0 ? items.length : firstRelated;
   return [
     ...items.slice(0, firstGood),
-    ...titles("good"),
+    title("good"),
     ...items.slice(firstGood, related),
-    ...(firstRelated < 0 ? [] : titles("related")),
+    ...(firstRelated < 0 ? [] : [title("related")]),
     ...items.slice(related),
   ];
 }
 
 /**
- * Changes when a title moves or the results above it change. The virtualizer
- * keeps the lane of each position in the list, so without a new layout a title
- * would take the lanes that the previous results had there.
+ * A title takes one item in each lane of the grid, so that the cards below it
+ * start on one line.
  */
-export function getSectionLayoutKey(
-  items: Array<SearchResultsListItem | undefined>,
-  getKey: (item: SearchResultsListItem) => string,
-): string {
-  return items
-    .slice(0, items.findLastIndex(isSearchResultsSectionTitle) + 1)
-    .map((item) => (item == null ? "" : getKey(item)))
-    .join("|");
-}
+export const spreadSectionTitle = (
+  item: SearchResultsListItem,
+  laneCount: number,
+): SearchResultsListItem[] =>
+  isSearchResultsSectionTitle(item)
+    ? Array.from({ length: laneCount }, (_, laneItem) => ({
+        ...item,
+        laneItem,
+        renderKey: `${item.renderKey}:${laneItem}`,
+      }))
+    : [item];
 
-type PlacedItem = { lane: number; end: number };
+type LaneEnds = ReadonlyMap<number, number>;
 
+/** The height that makes a title end on one line with those of other lanes. */
 function sectionTitleSize(
-  laneEnds: ReadonlyMap<number, PlacedItem>,
+  laneEnds: LaneEnds,
   lane: number,
   gapPx: number,
   section: SectionName,
 ): number {
   const startOf = (end: number | undefined) => (end == null ? 0 : end + gapPx);
-  const line = Math.max(
-    0,
-    ...[...laneEnds.values()].map(({ end }) => startOf(end)),
-  );
+  const line = Math.max(0, ...[...laneEnds.values()].map(startOf));
   return (
     line +
     SEARCH_RESULTS_SECTION_TITLE_HEIGHT_PX[section] +
     lane * LANE_ORDER_OFFSET_PX -
-    startOf(laneEnds.get(lane)?.end)
+    startOf(laneEnds.get(lane))
   );
 }
 
 /**
- * The height that makes each lane end on one line below the title at `index`.
- * Places the items above as the virtualizer does on its first pass.
+ * Places the titles, and the cards below them, from the item at `from` on. The
+ * virtualizer keeps the lane that each position in the list had, also for other
+ * results. It forgets the lanes from a position on when the list ends there.
  */
-export function estimateSectionTitleHeight(params: {
+export function placeSectionTitles(params: {
+  virtualizer: Virtualizer<HTMLDivElement, HTMLDivElement>;
   items: Array<SearchResultsListItem | undefined>;
-  index: number;
-  laneCount: number;
-  gapPx: number;
-  estimateSize: (index: number) => number;
-}): number {
-  const { items, index, laneCount, gapPx } = params;
-  const laneEnds = new Map<number, PlacedItem & { index: number }>();
-  let aboveTitle = new Map(laneEnds);
-  for (let current = 0; current <= index; current += 1) {
-    const item = items[current];
-    const isTitle = isSearchResultsSectionTitle(item);
-    if (isTitle && item.laneItem === 0) aboveTitle = new Map(laneEnds);
-    const shortest =
-      laneEnds.size === laneCount
-        ? [...laneEnds.values()].sort(
-            (left, right) => left.end - right.end || left.index - right.index,
-          )[0]
-        : undefined;
-    const lane = shortest?.lane ?? current % laneCount;
-    const size = isTitle
-      ? sectionTitleSize(aboveTitle, lane, gapPx, item.section)
-      : params.estimateSize(current);
-    if (current === index) return size;
-    laneEnds.set(lane, {
-      lane,
-      index: current,
-      end: (shortest == null ? 0 : shortest.end + gapPx) + size,
-    });
+  from: number;
+}): void {
+  const { virtualizer, items, from } = params;
+  const { lanes, gap } = virtualizer.options;
+  const layOutUntil = (count: number) => {
+    virtualizer.setOptions({ ...virtualizer.options, count });
+    virtualizer.getTotalSize();
+  };
+  layOutUntil(from);
+  for (let index = from; index < items.length; index += 1) {
+    const item = items[index];
+    if (!isSearchResultsSectionTitle(item) || item.laneItem !== 0) continue;
+    layOutUntil(index);
+    const laneEnds = new Map<number, number>();
+    for (const { lane, end } of virtualizer.measurementsCache)
+      laneEnds.set(lane, end);
+    // The virtualizer gives each title the shortest lane that is left.
+    const shortestFirst = Array.from({ length: lanes }, (_, lane) => lane).sort(
+      (left, right) =>
+        (laneEnds.get(left) ?? -1) - (laneEnds.get(right) ?? -1) ||
+        left - right,
+    );
+    layOutUntil(index + lanes);
+    shortestFirst.forEach((lane, laneItem) =>
+      virtualizer.resizeItem(
+        index + laneItem,
+        sectionTitleSize(laneEnds, lane, gap, item.section),
+      ),
+    );
+    layOutUntil(index);
   }
-  throw new Error(`No item at index ${index}`);
+  layOutUntil(items.length);
 }
+
+/** The first position whose lane can have changed, or undefined for none. */
+export function firstMovedItem(
+  previousKeys: string[],
+  keys: string[],
+): number | undefined {
+  const moved = Array.from(
+    { length: Math.max(previousKeys.length, keys.length) },
+    (_, index) => index,
+  ).find((index) => previousKeys[index] !== keys[index]);
+  return moved == null ? undefined : Math.min(moved, keys.length);
+}
+
+/** The keys of the results above the last title, and of the title itself. */
+export const getSectionKeys = (
+  items: Array<SearchResultsListItem | undefined>,
+  getKey: (item: SearchResultsListItem) => string,
+): string[] =>
+  items
+    .slice(0, items.findLastIndex(isSearchResultsSectionTitle) + 1)
+    .map((item) => (item == null ? "" : getKey(item)));
 
 /**
  * The titles whose lanes no longer end on one line, because a card above got
@@ -150,7 +171,7 @@ export function getSectionTitleResizes(params: {
   gapPx: number;
 }): Array<{ index: number; size: number }> {
   const { items, measurements, gapPx } = params;
-  const laneEnds = new Map<number, PlacedItem>();
+  const laneEnds = new Map<number, number>();
   let aboveTitle = new Map(laneEnds);
   const resizes: Array<{ index: number; size: number }> = [];
   const lastTitle = items.findLastIndex(isSearchResultsSectionTitle);
@@ -169,7 +190,7 @@ export function getSectionTitleResizes(params: {
       if (Math.abs(size - measurement.size) > 0.5)
         resizes.push({ index, size });
     }
-    laneEnds.set(measurement.lane, measurement);
+    laneEnds.set(measurement.lane, measurement.end);
   }
   return resizes;
 }

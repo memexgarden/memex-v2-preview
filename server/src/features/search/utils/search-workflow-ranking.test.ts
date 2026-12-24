@@ -221,6 +221,7 @@ test("keyword hits lead the reranked page of a one-topic query", async () => {
       deps: world.deps(),
       query: "bread",
       shouldRerank: true,
+      shouldFindGoodMatches: true,
       rerankWindow: 3,
       results,
       chunkMatches: [],

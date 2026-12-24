@@ -50,6 +50,7 @@ describe("search result sections", () => {
       await library.layoutButton("Grid").click();
       await expect(library.layoutButton("List")).toBeVisible();
       await expect(related).toBeVisible();
+      await good.scrollIntoView();
       await evidence.capture("sections-other-layout", good, { layout: true });
       expect(await topOf(library.card(moss))).toBeLessThan(
         await topOf(related),

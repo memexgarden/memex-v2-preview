@@ -9,6 +9,7 @@ import {
   SHORT_QUERY_MAX_CONCEPTS,
 } from "./search-match-plan";
 import { getContentEntityValue } from "./search-result-entities";
+import type { SearchSessionSnapshotPayloadV2 } from "./types";
 
 const RANK_SCORE_K = 60;
 const DIAGNOSTIC_RANK_LIMIT = 30;
@@ -137,6 +138,16 @@ export function keepGoodMatches(
   const good = new Set(goodMatchResultIds);
   return pageResultIds.filter((id) => good.has(id));
 }
+
+/** Whether every result of the reranked blocks so far is a good match. */
+export const hasOnlyGoodMatches = (
+  payload: SearchSessionSnapshotPayloadV2 | undefined,
+): boolean =>
+  payload != null &&
+  [payload, ...Object.values(payload.followingBlocks ?? {})].every(
+    ({ goodMatchResultIds, baseResultIds }) =>
+      goodMatchResultIds?.length === baseResultIds.length,
+  );
 
 export function putGoodMatchesFirst<T extends { id: string }>(
   results: T[],

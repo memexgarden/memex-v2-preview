@@ -33,7 +33,7 @@ import {
 } from "./search-page-chunk-contexts";
 import { publishFreshSearchSession } from "./publish-fresh-search-session";
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
-import { keepGoodMatches } from "./rank-by-match-evidence";
+import { hasOnlyGoodMatches, keepGoodMatches } from "./rank-by-match-evidence";
 import type { MemorySearchSession } from "./types";
 
 /** Searches again for a page that no stored session answers. */
@@ -111,6 +111,8 @@ export async function executeFreshSearch(
     executedSearch,
     candidates,
     goodMatchResultIds: search.rankedSearch.goodMatchResultIds,
+    followsLooseResults:
+      candidateBlockStart > 0 && !hasOnlyGoodMatches(extendingSession?.payload),
     pageOffsetInBlock,
   });
   const { hydratedPageSearch, rerankedPage } = page;

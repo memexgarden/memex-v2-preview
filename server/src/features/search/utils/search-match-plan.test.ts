@@ -19,6 +19,66 @@ const matches = (query: string, text: string) =>
     textHasSpelling(tokenizeMatchText(text), spellings),
   );
 
+const lookupOf = (query: string) => planOf(query).lookupText?.split(" ").sort();
+
+describe("a letter or number that is part of a name", () => {
+  test.each([
+    ["vitamin d", "Vitamin D and sleep", "Vitamin B12 deficiency"],
+    ["gta v", "GTA V map", "GTA 6 trailer"],
+    ["gta v", "GTA 5 map", "Grand GTA"],
+    ["c++ templates", "How C++ templates work", "Notion templates"],
+    ["r programming", "R programming for beginners", "Programming in Python"],
+    ["8 mile", "8 Mile soundtrack", "Ran a mile today"],
+    ["여행 7", "여행 7 코스", "여행 코스"],
+  ])("%s matches %s and not %s", (query, same, other) => {
+    expect(matches(query, same)).toBe(true);
+    expect(matches(query, other)).toBe(false);
+  });
+
+  test("is not looked up on its own", () => {
+    expect(lookupOf("c++ templates")).toEqual(["templates"]);
+    expect(lookupOf("vitamin d deficiency")).toEqual(["deficiency", "vitamin"]);
+  });
+});
+
+describe("the words that the index is asked for", () => {
+  const spellingsOf = (query: string) =>
+    planOf(query).concepts.flatMap(({ spellings }) => spellings.flat());
+
+  // The index holds the words as written and stems them itself.
+  test.each([
+    ["hacker news", ["hacker", "news"]],
+    ["how does OAuth work", ["oauth", "work"]],
+    ["서울 여행", ["서울", "여행"]],
+    ["ガンダム", ["ガンダム"]],
+    ["Толстой", ["толстой"]],
+    ["café paris", ["café", "paris"]],
+    ["john's garden", ["john", "garden"]],
+  ])("%s", (query, words) => {
+    expect(spellingsOf(query)).toEqual(words);
+    expect(matches(query, query)).toBe(true);
+  });
+
+  test("a quoted phrase keeps its own keyword query", () => {
+    expect(planOf('"gta 6" trailer').lookupText).toBeUndefined();
+  });
+
+  test("a word after a minus is not one that the user looks for", () => {
+    expect(planOf("gta -trailer").concepts.map(({ key }) => key)).toEqual([
+      "gta",
+    ]);
+    expect(lookupOf("gta -trailer")).toEqual(["gta"]);
+  });
+
+  test("many names with numbers do not multiply without a limit", () => {
+    const { phrases } = planOf(
+      "fifa17 fifa18 fifa19 fifa20 gta3 gta4 gta5 gta6",
+    );
+    for (const { spellings } of phrases)
+      expect(spellings.length).toBeLessThanOrEqual(27);
+  });
+});
+
 describe("a name with its number", () => {
   test.each(["gta 6", "gta6", "GTA VI", "Gta 6"])(
     "%s asks for one thing, in any spelling",
@@ -39,14 +99,14 @@ describe("a name with its number", () => {
   });
 
   test("looks up the name and the joined spelling, never the number alone", () => {
-    const words = planOf("gta 6").lookupText?.split(" ");
-    expect(words).toEqual(expect.arrayContaining(["gta", "gta6"]));
-    expect(words).not.toContain("6");
+    expect(lookupOf("gta 6")).toEqual(["gta", "gta6"]);
+    expect(lookupOf("gta vi missions")).toEqual(["gta", "gta6", "missions"]);
   });
 
   test("a decimal number is one version", () => {
     expect(matches("qwen 3.6", "Qwen 3.6 is out")).toBe(true);
     expect(matches("qwen 3.6", "Qwen 3 has 6 sizes")).toBe(false);
+    expect(lookupOf("qwen 3.6")).toEqual(["qwen", "qwen3"]);
   });
 
   test("a year is a word of its own", () => {

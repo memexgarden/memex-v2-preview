@@ -229,6 +229,7 @@ export async function rerankSearchResultPage(params: {
   deps: SearchPageRerankDeps;
   query?: string;
   shouldRerank: boolean;
+  shouldFindGoodMatches: boolean;
   rerankWindow: number;
   rerankProfile?: SearchRerankProfile;
   rerankModelSelection?: SearchPageRerankModelSelection;
@@ -300,17 +301,19 @@ export async function rerankSearchResultPage(params: {
         request: params.deps.request,
         userId: params.deps.userId,
       });
-    const judged = params.deps.searchWorkflow
-      .findGoodMatchesJev({
-        billingContext,
-        query,
-        candidates: candidateSummaries,
-        signal: params.deps.request.signal,
-      })
-      .then(
-        (goodMatchIds) => ({ goodMatchIds }),
-        (error: unknown) => ({ error }),
-      );
+    const judged = params.shouldFindGoodMatches
+      ? params.deps.searchWorkflow
+          .findGoodMatchesJev({
+            billingContext,
+            query,
+            candidates: candidateSummaries,
+            signal: params.deps.request.signal,
+          })
+          .then(
+            (goodMatchIds) => ({ goodMatchIds }),
+            (error: unknown) => ({ error }),
+          )
+      : { goodMatchIds: [] };
     const outcome = await params.deps.searchWorkflow
       .rerankJev({
         billingContext,
