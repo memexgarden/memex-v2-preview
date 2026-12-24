@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
@@ -61,7 +62,7 @@ export class SearchPersistenceBackgroundLogic extends LogicWithRPC<
 
   /** Reports a failed save here, because the callers do not wait for it. */
   private save(context: string, write: () => Promise<void>): Promise<void> {
-    return Effect.runPromise(
+    return runBoundaryEffect(
       Effect.tryPromise({ try: write, catch: (error) => error }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() =>

@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { createEmptySearchResultsRelatedContent } from "../utils/enrich-search-results-related-content";
 import { submitNamedEntityFeedback } from "../utils/named-entity-feedback";
@@ -373,7 +374,7 @@ export class SearchBackgroundLogic extends LogicWithRPC<
   submitNamedEntityFeedback(
     params: Input<"submitNamedEntityFeedback">,
   ): Promise<void> {
-    return Effect.runPromise(submitNamedEntityFeedback(params, this.deps));
+    return runBoundaryEffect(submitNamedEntityFeedback(params, this.deps));
   }
 
   async loadSearchRelatedAnnotationsForResults(params: {
