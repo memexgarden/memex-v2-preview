@@ -198,6 +198,7 @@ export function createInitialSearchState(
     isShareModalOpen: false,
     isExternalAgentConnectionGateOpen: false,
     externalAgentConnectionGateProvider: null,
+    isOpenRouterOfferedInAgentSetup: false,
     isExternalAgentConnectionGateSubscriptionConnected: false,
     shareCreationState: "pristine",
     shareUrl: undefined,

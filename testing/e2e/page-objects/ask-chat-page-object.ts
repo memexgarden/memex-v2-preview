@@ -162,7 +162,7 @@ export class AskChatPageObject {
    */
   get askSetupDialog(): Locator {
     return this.#screen.getByRole("dialog", {
-      name: "Set up an MCP connector to use Ask",
+      name: "Connect your AI to use Ask",
       exact: true,
     });
   }

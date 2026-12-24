@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import type { ExternalAgentLaunchPreference } from "@app/common/features/users/types";
 import { defaultSettings } from "@/features/settings/ui/test-settings-global-plugin";
+import type { SearchLogicProps } from "./search-logic-types";
 import { fixtureResults, startDashboard } from "./test-search-logic";
 
 const OPENROUTER: AiProviderConnectionSummary = {
@@ -27,10 +28,11 @@ const CLAUDE: AiProviderConnectionSummary = {
 async function setup(
   connections: AiProviderConnectionSummary[] = [],
   preference: ExternalAgentLaunchPreference | null = null,
+  inputs: Partial<SearchLogicProps> = {},
 ) {
   const onRequestModeChange = vi.fn();
   const harness = await startDashboard({
-    inputs: { onRequestModeChange },
+    inputs: { onRequestModeChange, ...inputs },
     pages: [{ results: fixtureResults }],
   });
   const { logic, globalLogic } = harness;
@@ -38,9 +40,6 @@ async function setup(
   settings.aiChat.config.aiProviderConnections = connections;
   settings.aiChat.config.externalAgentLaunchPreference = preference;
   globalLogic.plugins.settings.applyViewerBridgeSnapshot({ settings });
-  const updateSettingConfig = vi
-    .spyOn(globalLogic.plugins.settings, "updateSettingConfig")
-    .mockResolvedValue(undefined);
   const mentionedIds: string[] = [];
   globalLogic.events.listen((event) => {
     if (event.type === "dashboardMentionRequested" && event.contentEntityId)
@@ -58,7 +57,6 @@ async function setup(
     logic,
     globalLogic,
     onRequestModeChange,
-    updateSettingConfig,
     mentionedIds,
     connectKey,
     settle: harness.settle,
@@ -66,38 +64,6 @@ async function setup(
 }
 
 describe("Ask with OpenRouter", () => {
-  it("connects a key from the agent setup, then asks in Memex's chat", async () => {
-    const {
-      logic,
-      globalLogic,
-      onRequestModeChange,
-      updateSettingConfig,
-      connectKey,
-    } = await setup();
-    await logic.openConfiguredExternalAgentChat();
-    expect(logic.state.isExternalAgentConnectionGateOpen).toBe(true);
-
-    logic.continueRequestWithOpenRouter();
-
-    expect(logic.state.isExternalAgentConnectionGateOpen).toBe(false);
-    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toMatchObject({
-      type: "ai-provider-connection-required",
-      props: { provider: "openrouter" },
-    });
-    expect(onRequestModeChange).not.toHaveBeenCalled();
-    expect(updateSettingConfig).not.toHaveBeenCalled();
-
-    connectKey();
-
-    expect(onRequestModeChange).toHaveBeenCalledExactlyOnceWith({
-      nextMode: "ask",
-      query: "",
-    });
-    expect(updateSettingConfig).toHaveBeenCalledExactlyOnceWith("aiChat", {
-      externalAgentLaunchPreference: OPENROUTER_DEFAULT,
-    });
-  });
-
   it("opens Memex's chat without the agent setup when a key is connected", async () => {
     const { logic, onRequestModeChange } = await setup([OPENROUTER]);
 
@@ -167,6 +133,21 @@ describe("Ask with OpenRouter", () => {
     connectKey();
     await settle();
 
+    expect(mentionedIds).toEqual([contentId]);
+  });
+
+  it("adds a note's item to Memex's chat where the search has no Ask mode", async () => {
+    const { logic, mentionedIds, settle } = await setup(
+      [CLAUDE, OPENROUTER],
+      OPENROUTER_DEFAULT,
+      { displayContext: "sidebar", onRequestModeChange: undefined },
+    );
+    const contentId = fixtureResults[0]!.id;
+
+    await logic.addSearchResultToAi(contentId);
+    await settle();
+
+    expect(logic.state.isExternalAgentConnectionGateOpen).toBe(false);
     expect(mentionedIds).toEqual([contentId]);
   });
 });

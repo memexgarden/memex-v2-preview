@@ -47,14 +47,14 @@ export class LibraryPageObject {
   /** What Ask shows before an AI connection exists. */
   get askConnectorGate(): Locator {
     return this.#screen.getByRole("heading", {
-      name: "Set up an MCP connector to use Ask",
+      name: "Connect your AI to use Ask",
       exact: true,
     });
   }
 
   get agentSetup(): Locator {
     return this.#screen.getByRole("dialog", {
-      name: "Set up an MCP connector to use Ask",
+      name: "Connect your AI to use Ask",
       exact: true,
     });
   }

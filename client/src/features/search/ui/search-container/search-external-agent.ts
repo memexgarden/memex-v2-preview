@@ -49,12 +49,13 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
    * one that is connected. "openrouter-key" when OpenRouter is chosen but has
    * no working key, null when the user has to choose first.
    */
-  const resolveAgentTarget = ():
-    ExternalAgentLaunchTarget | "memex-chat" | "openrouter-key" | null => {
+  const resolveAgentTarget = (
+    canUseMemexChat: boolean,
+  ): ExternalAgentLaunchTarget | "memex-chat" | "openrouter-key" | null => {
     const preference =
       ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config
         .externalAgentLaunchPreference;
-    const memexChat = ctx.getInputs().onRequestModeChange ? "memex-chat" : null;
+    const memexChat = canUseMemexChat ? "memex-chat" : null;
     const connected = getConnectedProviders();
     if (preference) {
       const { provider, destination } = preference;
@@ -73,27 +74,31 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
       : null;
   };
 
-  /** Does the request where the settings say, or opens the agent setup. */
   const openConfiguredExternalAgent = (params: {
     prompt: string;
     actionLabel: string;
-    openInMemexChat: () => void;
+    /** Null where the search has no Memex chat to go to. */
+    openInMemexChat: (() => void) | null;
   }): boolean => {
     if (ctx.getSignal().aborted || ctx.runtime.pendingExternalAgentRequest)
       return false;
 
-    const target = resolveAgentTarget();
+    const { openInMemexChat } = params;
+    const target = resolveAgentTarget(openInMemexChat != null);
     if (target === "memex-chat" || target === "openrouter-key") {
-      if (target === "memex-chat") params.openInMemexChat();
-      else connectOpenRouter(params.openInMemexChat);
+      if (openInMemexChat && target === "memex-chat") openInMemexChat();
+      else if (openInMemexChat) connectOpenRouter(openInMemexChat);
       return false;
     }
+    ctx.setState({
+      isOpenRouterOfferedInAgentSetup: openInMemexChat != null,
+    });
     const request = {
       prompt: params.prompt,
       actionLabel: params.actionLabel,
       userId: ctx.deps.globalLogic.state.user?.id,
       window: null as Window | null,
-      openInMemexChat: params.openInMemexChat,
+      openInMemexChat,
     };
     ctx.runtime.pendingExternalAgentRequest = request;
     if (!target) {
@@ -194,7 +199,10 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     openConfiguredExternalAgent({
       prompt,
       actionLabel: "Add to AI",
-      openInMemexChat: () => void addContentIdsToAgentChat(contentIds),
+      // A shared search page has no chat that takes the item.
+      openInMemexChat: ctx.getInputs().sharedSearchScope
+        ? null
+        : () => void addContentIdsToAgentChat(contentIds),
     });
   };
 
@@ -376,14 +384,17 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
     });
 
   const openExternalAgentForSearch = (): boolean => {
+    const { onRequestModeChange } = ctx.getInputs();
     return openConfiguredExternalAgent({
       prompt: buildMemexAskHandoffPrompt(getMemexAskSearchScope()),
       actionLabel: "Ask",
-      openInMemexChat: () =>
-        ctx.getInputs().onRequestModeChange?.({
-          nextMode: "ask",
-          query: ctx.getState().draftQuery,
-        }),
+      openInMemexChat: onRequestModeChange
+        ? () =>
+            onRequestModeChange({
+              nextMode: "ask",
+              query: ctx.getState().draftQuery,
+            })
+        : null,
     });
   };
 
@@ -438,11 +449,12 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
   const continueRequestWithOpenRouter = (): void => {
     const request = ctx.runtime.pendingExternalAgentRequest;
     closeExternalAgentConnectionGate();
-    if (!request) return;
+    const openInMemexChat = request?.openInMemexChat;
+    if (!openInMemexChat) return;
     const continueRequest = () => {
       if (request.userId !== ctx.deps.globalLogic.state.user?.id) return;
       void saveOpenRouterAsDefault();
-      request.openInMemexChat();
+      openInMemexChat();
     };
     if (getConnectedProviders().has("openrouter")) continueRequest();
     else connectOpenRouter(continueRequest);

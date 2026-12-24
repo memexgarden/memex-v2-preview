@@ -1,15 +1,9 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import {
-  providerApiKey,
-  readChatThreads,
-  savePages,
-  signIn,
-  test,
-} from "../../fixtures.ts";
+import { readChatThreads, savePages, signIn, test } from "../../fixtures.ts";
+import { connectAiProvider } from "../../fixtures-ai-connections.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
-import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
 // A real public page; its title comes from the saved live page.
 const TARDIGRADE = "https://en.wikipedia.org/wiki/Tardigrade";
@@ -27,13 +21,10 @@ describe("add a search result to AI on the desktop dashboard", () => {
   }) => {
     const account = await accounts.create();
     const [tardigrade] = await savePages(account, [TARDIGRADE]);
+    await connectAiProvider(account, "openrouter");
     await signIn(app, browser, account);
-    const settings = new SettingsAiPageObject(app, screen);
     const library = new LibraryPageObject(app, screen);
     const ask = new AskChatPageObject(app, screen, browser);
-    await settings.goto();
-    await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
-    await expect(settings.addProviderDialog).toBeHidden();
     await library.goto();
     await expect(library.card(tardigrade!.title!)).toBeVisible();
 

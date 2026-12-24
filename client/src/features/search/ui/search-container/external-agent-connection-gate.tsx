@@ -40,7 +40,7 @@ export const ExternalAgentConnectionGate = (props: {
       >
         <AgentPluginSetup
           source="dashboard-ask"
-          initialTitle="Set up an MCP connector to use Ask"
+          initialTitle="Connect your AI to use Ask"
           initialSubtitle="Connect Memex to your AI so it can answer from your library."
           initialAgentPlugin={props.initialAgentPlugin}
           initialAgentConnectionEstablished={
@@ -66,7 +66,7 @@ export const ExternalAgentConnectionGate = (props: {
       >
         <AgentPluginSetup
           source="dashboard-ask"
-          initialTitle="Set up an MCP connector to use Ask"
+          initialTitle="Connect your AI to use Ask"
           initialSubtitle="Connect Memex to your AI so it can answer from your library."
           initialAgentPlugin={props.initialAgentPlugin}
           initialAgentConnectionEstablished={

@@ -33,6 +33,17 @@ export class SettingsAiPageObject {
     });
   }
 
+  get askButtonOptions(): Locator {
+    return this.#screen.getByRole("listbox");
+  }
+
+  askButtonOption(providerLabel: string): Locator {
+    return this.askButtonOptions.getByRole("option", {
+      name: providerLabel,
+      exact: true,
+    });
+  }
+
   get accountsSection(): Locator {
     return this.#screen.getByRole("region", {
       name: "Your AI subscriptions and API keys",
