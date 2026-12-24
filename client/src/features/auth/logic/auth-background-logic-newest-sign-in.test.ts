@@ -115,8 +115,15 @@ async function setup(options: { isNewAccount?: boolean } = {}) {
       ...input,
     );
   }) as Deps["services"]["cloudFunctions"]["call"];
+  /** The browser storage below the storage classes. */
+  const pageStorage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = {
+    getItem: (key) => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+    removeItem: (key) => localStorage.removeItem(key),
+  };
+  const storageArea = new WebChromeLocalStorage({ storage: pageStorage });
   const profileCache = new AuthCurrentUserCacheStorage({
-    storage: new WebChromeLocalStorage({ storage: localStorage }),
+    storage: storageArea,
   });
   const logic = new AuthBackgroundLogic({
     ...outside.deps,
@@ -159,15 +166,15 @@ async function setup(options: { isNewAccount?: boolean } = {}) {
       { timeout: 5_000 },
     );
   };
-  /** Holds the end of each write of the stored profile of the first account. */
+  /** Holds the browser's answer to each write of the first account's profile. */
   const holdProfileStore = () => {
-    const set = profileCache.set.bind(profileCache);
+    const set = storageArea.set.bind(storageArea);
     const reached = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     onTestFinished(() => release.resolve());
-    vi.spyOn(profileCache, "set").mockImplementation(async (value) => {
-      await set(value);
-      if (value.user.id !== first.user.id) return;
+    vi.spyOn(storageArea, "set").mockImplementation(async (values) => {
+      await set(values);
+      if (!JSON.stringify(values).includes(first.user.id)) return;
       reached.resolve();
       await release.promise;
     });
@@ -180,7 +187,7 @@ async function setup(options: { isNewAccount?: boolean } = {}) {
     outside,
     logic,
     events,
-    profileCache,
+    pageStorage,
     first,
     second,
     guest,
@@ -366,8 +373,13 @@ describe(
   () => {
     it("rejects the sign-in and announces no account", async () => {
       const t = await setup();
-      const full = new Error("The storage is full.");
-      vi.spyOn(t.profileCache, "set").mockRejectedValue(full);
+      const full = new DOMException(
+        "The storage is full.",
+        "QuotaExceededError",
+      );
+      vi.spyOn(t.pageStorage, "setItem").mockImplementation(() => {
+        throw full;
+      });
       await expect(t.signIn(t.first)).rejects.toBe(full);
       expect(t.events.filter((event) => "user" in event && event.user)).toEqual(
         [],
