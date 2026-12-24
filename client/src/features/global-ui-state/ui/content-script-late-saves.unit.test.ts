@@ -11,7 +11,6 @@ const IMAGE_URL =
 /** The content script with the real background and database. Only the server functions are doubles. */
 async function setup() {
   const app = await setupSharedContentScriptApp({ url: PAGE_URL });
-  const { sql, cloud, firstUser } = app;
   app.contentExtraction.setPageContent({
     cleanedHtml: "<html><body><p>Memex</p></body></html>",
     innerText: "Memex",
@@ -19,40 +18,18 @@ async function setup() {
   const requested = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<void>();
   onTestFinished(() => answer.resolve());
-  // The server stores the page when the test lets it answer.
-  cloud.setMockResponse(
+  const requests: SaveContentInput[] = [];
+  app.cloud.setMockResponse(
     "save-content-entity",
-    async ({ data }: SaveContentInput) => {
+    async (input: SaveContentInput) => {
+      requests.push(input);
       requested.resolve();
       await answer.promise;
-      // The server keeps the HTML outside the metadata.
-      const { rows } = await sql.query<{ id: string }>(
-        "insert into public.content_entities (type, external_id, metadata) values ('web', $1, $2::jsonb - 'html') returning id",
-        [data.external_id, JSON.stringify(data)],
-      );
-      await sql.query(
-        "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $2, 'web')",
-        [firstUser.id, rows[0].id],
-      );
-      const entity = { ...data, id: rows[0].id };
+      const entity = { ...input.data, id: crypto.randomUUID() };
       return { entity, entities: [entity], isNew: true };
     },
   );
-  return {
-    ...app,
-    requested: requested.promise,
-    answer,
-    storedEntities: async () => {
-      const { rows } = await sql.query<{ type: string; url: string }>(
-        `select content.type, content.metadata->>'url' as url
-           from public.user_content_entities library
-           join public.content_entities content on content.id = library.content_id
-          where library.user_id = $1`,
-        [firstUser.id],
-      );
-      return rows;
-    },
-  };
+  return { ...app, requests, requested: requested.promise, answer };
 }
 
 it.each([{ stopped: false }, { stopped: true }])(
@@ -79,9 +56,7 @@ it.each([{ stopped: false }, { stopped: true }])(
 
     app.answer.resolve();
     await save;
-    expect(await app.storedEntities()).toEqual([
-      { type: "web", url: PAGE_URL },
-    ]);
+    expect(app.requests.map(({ data }) => data.url)).toEqual([PAGE_URL]);
     expect(await backgroundCredits()).toBe(before);
     if (stopped) expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(SAVE_ENTITLEMENTS_REFRESH_DELAY_MS);
@@ -117,5 +92,5 @@ it("reports a refused image read one time after the page stops", async () => {
       options: { context: "cs-save-image-failed", errorClass: "red" },
     },
   ]);
-  expect(await app.storedEntities()).toEqual([]);
+  expect(app.requests).toEqual([]);
 }, 30000);
