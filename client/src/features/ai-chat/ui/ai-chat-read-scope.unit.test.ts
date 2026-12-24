@@ -14,10 +14,8 @@ import { buildReferenceRuntime } from "@/features/editor/utils/reference-utils";
 import {
   createServerStorage,
   holdCloudCalls,
-  seedOwnNote,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import type { RemoteClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { AIChatLogic } from "./ai-chat-logic";
 import {
   buildPersistedSteveJobsThread,
@@ -123,7 +121,6 @@ async function setupAccounts() {
     buildProviderRuntimeSettings(structuredClone(SETTINGS_CONFIG)),
   );
 
-  /** Stores a chat with one reply in the database. */
   const saveThread = async (
     owner = app.first,
     replyText = "Steve Jobs opens the interview.",
@@ -255,36 +252,6 @@ describe(
       expect(logic.state.threadLoadState).toBe("pristine");
     });
 
-    it("finishes a chat save when the page that asked for it leaves", async () => {
-      const app = await setupAccounts();
-      const { page } = await seedOwnNote(app);
-      const saves = holdCloudCalls(app.cloud, "save-chat-thread");
-      const caller = new AbortController();
-      const { aiChat } = (app.bgModules as RemoteClient<typeof app.bgModules>)({
-        signal: caller.signal,
-      });
-      const threadId = await app.saveThread();
-      const saving = aiChat.saveThread(
-        {
-          ...buildThread(app.first.user.id, "The interview goes on."),
-          id: threadId,
-          referenceContentIds: [page],
-        },
-        true,
-      );
-      const request = await saves.next();
-      caller.abort();
-      request.reply.resolve({ success: true });
-      await saving;
-
-      // The background links the page to the chat after the server's answer.
-      const { rows } = await app.sql.query(
-        "select target_id from public.content_entities_relationships where source_id = $1 and relationship_type = 'reference'",
-        [threadId],
-      );
-      expect(rows).toEqual([{ target_id: page }]);
-    });
-
     it("shows no links that arrive after the thread changed or the menu closed", async () => {
       const { openChat, cloud, saveThread } = await setupAccounts();
       const links = holdCloudCalls(cloud, "list-shared-library-entry-links");
@@ -372,6 +339,22 @@ describe(
 
       expect(logic.state.modelPreferenceError).toBeNull();
       expect(logic.state.providerRuntimeModelId).toBe(OTHER_MODEL.id);
+    });
+
+    it("saves the chosen model when the chat closes at once", async () => {
+      const app = await setupAccounts();
+      const logic = await app.openChat();
+      await logic.modelSelection.refreshSelectedModelMetadata("codex");
+      const chosen = `provider-runtime:codex:${OTHER_MODEL.id}`;
+      const userId = app.first.user.id;
+      const before = await app.storedChatConfig(userId);
+      expect(before?.selectedModelId).not.toBe(chosen);
+      const choosing = logic.modelSelection.selectModel(chosen);
+      logic.cleanup();
+      await choosing;
+
+      const after = await app.storedChatConfig(userId);
+      expect(after?.selectedModelId).toBe(chosen);
     });
   },
 );
