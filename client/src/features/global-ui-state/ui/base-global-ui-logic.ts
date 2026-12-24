@@ -199,7 +199,6 @@ export abstract class BaseGlobalUILogic<
   readonly uploadImage = this.parts.imageUpload.uploadImage;
   readonly getCurrentUser = this.parts.userState.getCurrentUser;
   readonly refreshGlobalState = this.parts.globalLoad.refreshGlobalState;
-  readonly refreshGlobalPlugins = this.parts.globalLoad.refreshGlobalPlugins;
   readonly applyViewerBridgePluginState =
     this.parts.viewer.applyViewerBridgePluginState;
   readonly setColorThemePreference =
@@ -214,8 +213,6 @@ export abstract class BaseGlobalUILogic<
     this.parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage;
   readonly retryUnsavedAnnotationSaves =
     this.parts.annotationSaveQueue.retryUnsavedAnnotationSaves;
-  readonly loadAnnotationRepliesForContentIds =
-    this.parts.notesLoad.loadAnnotationRepliesForContentIds;
   readonly releaseDeferredBootBundle =
     this.parts.boot.releaseDeferredBootBundle;
   readonly loadLibraryResourcesIntoGlobalCache =

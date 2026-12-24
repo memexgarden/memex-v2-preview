@@ -184,15 +184,6 @@ export class GlobalUIGlobalLoadController {
     });
   }
 
-  refreshGlobalPlugins = async (): Promise<void> => {
-    await this.deps.plugins.settings.loadSettings();
-    await Promise.all([
-      this.deps.plugins.tags.loadAllTagsIntoCache(),
-      this.deps.plugins.onboarding.refreshForCurrentPage(),
-      this.deps.plugins.highlightAnchoring.rerenderHighlightsForCurrentState(),
-    ]);
-  };
-
   /** Runs the first global state load when the Logic initializes. */
   initializeGlobalState = async (): Promise<void> => {
     await this.refreshGlobalState().catch((error) => {
