@@ -5,6 +5,7 @@ import {
   type ChatMessageEntity,
 } from "@app/common/features/ai-chat/types";
 import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { createStoredReferenceToken } from "@app/common/features/core/utils/ai/reference-tokens";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
@@ -17,6 +18,7 @@ import {
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { RemoteClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import { SaveChatThreadLogic } from "../../../../../server/src/features/ai-chat/logic/save-chat-thread-logic";
 import { AIChatLogic } from "./ai-chat-logic";
 import {
   buildPersistedSteveJobsThread,
@@ -107,13 +109,14 @@ async function setupAccounts() {
     buildProviderRuntimeSettings(structuredClone(SETTINGS_CONFIG)),
   );
 
-  /** The server stores the chat for the account of the request. */
-  const storeChat = async ({ messages, ...state }: SaveChatThreadInput) => {
-    const { threadId } = state;
+  const serverSave = new SaveChatThreadLogic({ storage: { aiChat } });
+  /** The server saves the chat for the account of the request. */
+  const storeChat = async (input: SaveChatThreadInput) => {
     const userId = (await auth.getCurrentUser())!.uid;
-    await aiChat.persistThreadState({ userId, ...state });
-    await aiChat.persistThreadMessages({ userId, threadId, messages });
-    return { success: true };
+    return runBoundaryEffect(
+      // The search index is an outside service of the save.
+      serverSave.execute({ input, userId, startIndexing: () => {} }),
+    );
   };
   cloud.setMockResponse("save-chat-thread", storeChat);
 
