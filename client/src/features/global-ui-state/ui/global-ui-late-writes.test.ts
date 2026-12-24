@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import type { TagEntity } from "@app/common/features/page-interactions/types";
 import {
   buildSavedPage,
   holdCloudCalls,
@@ -14,8 +15,8 @@ const DELETED = {
 };
 
 /** A saved page with an own note. The server answers each write in the test. */
-async function setup() {
-  const app = await setupSharedReadApp();
+async function setup(options?: { signedOut: boolean }) {
+  const app = await setupSharedReadApp(options);
   const { cloud, globalLogic } = app;
   const { note, page, externalId } = await seedOwnNote(app);
   const savedPage = buildSavedPage(page, externalId);
@@ -267,4 +268,100 @@ it("does not report the page of the next account as saved", async () => {
   save.resolve();
 
   await expect(saving).resolves.toBe(false);
+});
+
+const TAG_LINKS = "user_content_entity_tags";
+
+/** A saved post whose save notification has an open tag picker. */
+async function setupFeedSave(options?: { signedOut: boolean }) {
+  const app = await setup(options);
+  const { globalLogic, page, savedPage } = app;
+  const tags: TagEntity[] = [];
+  for (const name of ["Reading", "Later"]) {
+    const { rows } = await app.sql.query<{ id: string }>(
+      "insert into public.user_tags(user_id,name) values ($1,$2) returning id",
+      [app.firstUser.id, name],
+    );
+    tags.push({ id: rows[0].id, name, created_at: 1, updated_at: 1 });
+  }
+  const saveRequest = { id: page, url: "https://example.com/post" };
+  const post = { type: "tweet", saveRequest } as const;
+  globalLogic.showSaveNotification({ ...post, status: "saving" });
+  globalLogic.openSaveNotificationTagPicker();
+  globalLogic.showSaveNotification({
+    ...post,
+    status: "success",
+    saveRequest: { ...saveRequest, entity: savedPage },
+  });
+  return {
+    ...app,
+    tags,
+    shownTags: () => {
+      const entity = globalLogic.state.contentEntities[page];
+      return entity && "tag_ids" in entity ? (entity.tag_ids ?? []) : [];
+    },
+  };
+}
+
+it("reports a failed tag of a saved post one time after a close", async () => {
+  const app = await setupFeedSave();
+  const write = app.holdNext(TAG_LINKS);
+  app.globalLogic.selectSaveNotificationTag(app.tags[0]);
+  await write.reached;
+
+  await app.close();
+  write.fail(new Error("Server unavailable"));
+
+  await expect.poll(app.reports).toEqual(["feed-save-tag"]);
+  expect(app.messages).toEqual([
+    expect.stringContaining("Error updating tag on saved post: "),
+  ]);
+});
+
+it("shows a tag that was stored during a close", async () => {
+  const app = await setupFeedSave();
+  const write = app.holdNext(TAG_LINKS);
+  app.globalLogic.selectSaveNotificationTag(app.tags[0]);
+  await write.reached;
+
+  await app.close();
+  write.release();
+  // The write reads the saved post again, and this read ends after it.
+  await expect
+    .poll(() => app.paths.at(-1))
+    .toBe("get_accessible_content_entity_tags");
+  await app.modules.pageInteractions.getContentEntities({
+    contentIds: [app.page],
+  });
+  await app.open();
+
+  await expect.poll(app.shownTags).toEqual([app.tags[0].id]);
+});
+
+it("does not store a waiting tag for the next account", async () => {
+  const app = await setupFeedSave();
+  const write = app.holdNext(TAG_LINKS);
+  app.globalLogic.selectSaveNotificationTag(app.tags[0]);
+  app.globalLogic.selectSaveNotificationTag(app.tags[1]);
+  await write.reached;
+
+  await app.signInSecondUser();
+  app.paths.length = 0;
+  write.fail(new Error("Server unavailable"));
+
+  await expect.poll(app.reports).toEqual(["feed-save-tag"]);
+  expect(app.paths).toEqual([]);
+  expect(app.messages).toEqual([]);
+  app.globalLogic.selectSaveNotificationTag(app.tags[1]);
+  expect(app.paths).toEqual([]);
+});
+
+it("stores a tag that was chosen before the user finished loading", async () => {
+  const app = await setupFeedSave({ signedOut: true });
+  app.globalLogic.acceptAuthenticatedUser(app.firstUser);
+
+  app.globalLogic.selectSaveNotificationTag(app.tags[0]);
+
+  await expect.poll(app.shownTags).toEqual([app.tags[0].id]);
+  expect(app.reports()).toEqual([]);
 });
