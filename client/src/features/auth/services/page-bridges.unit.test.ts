@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // @vitest-environment-options { "url": "https://app.example.com/" }
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { requestMobileOAuth } from "../ui/mobile-oauth-operations";
 import { McpAppSessionService } from "./mcp-app-session-service";
 import { NativeAuthBridgeService } from "./native-auth-bridge-service";
 
@@ -14,24 +16,39 @@ afterEach(() => {
 });
 
 describe("NativeAuthBridgeService", () => {
-  it("sends the message once the native app added its bridge", async () => {
+  /** Starts a provider sign-in that asks the native app of this page. */
+  const requestSignIn = (page: object | undefined) =>
+    runBoundaryEffect(
+      requestMobileOAuth({
+        providerId: "google",
+        returnUrl: "https://app.example.com/",
+        auth: {
+          getCurrentAuthUser: async () => null,
+          refreshIdToken: vi.fn(),
+        },
+        nativeAuthBridge: new NativeAuthBridgeService({
+          getWindow: () => page as Window | undefined,
+        }),
+        pendingRequest: { current: null },
+        getSignal: () => new AbortController().signal,
+      }),
+    );
+
+  it("sends the request once the native app added its bridge", async () => {
     const page: { ReactNativeWebView?: { postMessage: () => void } } = {};
-    const bridge = new NativeAuthBridgeService({
-      getWindow: () => page as unknown as Window,
-    });
-    const sent = bridge.postMessage("message");
+    void requestSignIn(page);
     await vi.advanceTimersByTimeAsync(500);
     const postMessage = vi.fn();
     page.ReactNativeWebView = { postMessage };
     await vi.advanceTimersByTimeAsync(500);
-    await sent;
-    expect(postMessage).toHaveBeenCalledExactlyOnceWith("message");
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('"provider":"google"'),
+    );
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("fails when the page has no bridge", async () => {
-    const bridge = new NativeAuthBridgeService({ getWindow: () => undefined });
-    const failed = expect(bridge.postMessage("message")).rejects.toThrow(
+  it("fails the sign-in when the page has no bridge", async () => {
+    const failed = expect(requestSignIn(undefined)).rejects.toThrow(
       "Mobile app bridge unavailable",
     );
     await vi.advanceTimersByTimeAsync(60_000);
