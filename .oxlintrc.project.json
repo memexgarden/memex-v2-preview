@@ -56,7 +56,6 @@
           "client/src/features/global-ui-state/ui/global-ui-bulk-import-cache-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-entitlements-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-note-actions-controller.ts",
-          "client/src/features/global-ui-state/ui/global-ui-note-save-request-controller.ts",
           "client/src/features/global-ui-state/ui/global-ui-page-save-controller.ts",
           "client/src/features/help/utils/open-featurebase-chat.ts",
           "client/src/features/images/utils/cached-image-fetcher.ts",

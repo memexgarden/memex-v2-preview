@@ -238,29 +238,29 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     this.currentPdfUnsavedReferenceProvider = reference;
   }
 
-  protected async buildSourceContentUnsavedReferenceForNoteSave(
+  protected buildSourceContentUnsavedReferenceForNoteSave(
     targetContentId: string,
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    const currentContentEntity = resolveCurrentContentEntity(this.state);
-    if (
-      this.state.currentContentEntity !== targetContentId ||
-      !currentContentEntity ||
-      (currentContentEntity.unsaved !== true &&
-        !this.hasInFlightSourceContentSave(targetContentId))
-    ) {
-      return undefined;
-    }
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    const cachedReference = super.buildSourceContentUnsavedReferenceForNoteSave(
+      targetContentId,
+    );
+    return Effect.gen({ self: this }, function* () {
+      const currentContentEntity = resolveCurrentContentEntity(this.state);
+      if (
+        this.state.currentContentEntity !== targetContentId ||
+        !currentContentEntity ||
+        (currentContentEntity.unsaved !== true &&
+          !this.hasInFlightSourceContentSave(targetContentId))
+      ) {
+        return undefined;
+      }
 
-    if (currentContentEntity.type === "pdf") {
-      return (
-        (await runBoundaryEffect(
-          this.getCurrentPdfUnsavedReference(targetContentId),
-        )) ??
-        super.buildSourceContentUnsavedReferenceForNoteSave(targetContentId)
-      );
-    }
-
-    return super.buildSourceContentUnsavedReferenceForNoteSave(targetContentId);
+      const pdfReference =
+        currentContentEntity.type === "pdf"
+          ? yield* this.getCurrentPdfUnsavedReference(targetContentId)
+          : undefined;
+      return pdfReference ?? (yield* cachedReference);
+    });
   }
 
   protected clearSourceContentUnsavedReferenceForNoteSave(
