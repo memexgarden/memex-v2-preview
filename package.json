@@ -125,6 +125,7 @@
     "lint:ext": "node scripts/checks/run-shared-check.mjs lint-ext pnpm --filter client run lint",
     "check:ext": "node scripts/checks/run-shared-check.mjs --watcher-tsconfig client/tsconfig.checker.json check-ext pnpm --filter client run check",
     "check:ext:tests": "pnpm --filter client run check:tests",
+    "check:build-config": "node scripts/checks/run-shared-check.mjs --no-confirm check-build-config tsc --noEmit --incremental false --project client/tsconfig.build-config.json",
     "check:react-compiler": "node scripts/checks/run-shared-check.mjs --no-confirm check-react-compiler node scripts/checks/check-react-compiler-coverage.mjs",
     "check:file-size": "node scripts/check-file-size.ts",
     "check:touched-file-size": "node scripts/checks/check-touched-file-size.mjs",
