@@ -47,7 +47,7 @@ export class BrowserSharePageObject {
   /** Browser menu → Share → Memex. */
   async shareToMemex(): Promise<void> {
     if (platform === "ios") {
-      await this.#openIosShareSheet();
+      await this.#openIosShareSheetWithTarget();
       await this.#tapIosShareTarget();
       return;
     }
@@ -102,6 +102,37 @@ export class BrowserSharePageObject {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     throw new Error("Chrome's Share… did not open the Android share sheet.");
+  }
+
+  /**
+   * iOS sometimes reports a share sheet that shows its apps as an empty remote
+   * view, and it stays empty until the sheet closes. Close it and open it
+   * again then.
+   */
+  async #openIosShareSheetWithTarget(): Promise<void> {
+    for (let attempt = 1; attempt < 3; attempt += 1) {
+      await this.#openIosShareSheet();
+      try {
+        await this.memexTarget.waitFor({ state: "visible", timeout: 10_000 });
+        return;
+      } catch {
+        await this.#closeIosShareSheet();
+      }
+    }
+    // The wait for the target reports a sheet that has none.
+    await this.#openIosShareSheet();
+  }
+
+  /** Taps the area above the sheet, which closes it. */
+  async #closeIosShareSheet(): Promise<void> {
+    const outside = await this.#screen
+      .getByTestId("PopoverDismissRegion")
+      .boundingBox();
+    if (!outside) throw new Error("The iOS share sheet is not open.");
+    await this.#screen.tapAt({
+      x: outside.x + outside.width / 2,
+      y: outside.y + 100,
+    });
   }
 
   async #openIosShareSheet(): Promise<void> {
