@@ -32,6 +32,8 @@ export class EditorVoiceInputPlugin
   private selectedTextAtRecordingStart: string | undefined;
   private recordingResources: VoiceCaptureServiceInterface | undefined;
   private recordingRequest: LatestRequest | undefined;
+  /** The processing that owns the shown state. A cancel removes it. */
+  private currentProcessingId: string | undefined;
   constructor(
     deps: EditorVoiceInputLogicDependencies & {
       initialInputs: EditorVoiceInputLogicProps;
@@ -180,19 +182,25 @@ export class EditorVoiceInputPlugin
       samples: [],
       durationMs: 0,
     });
+    const userActionId = generateUUID();
+    this.currentProcessingId = userActionId;
     await this.executeTask("processRecording", () =>
-      this.processRecording(action, resources),
+      this.processRecording({ action, resources, userActionId }),
     );
   };
   /**
    * Rule W: the accepted voice command finishes and reports its failure, also
    * after the editor closes.
    */
-  private processRecording(
-    action: EditorVoiceInputAction,
-    resources: VoiceCaptureServiceInterface,
-  ): Effect.Effect<void> {
-    const userActionId = generateUUID();
+  private processRecording({
+    action,
+    resources,
+    userActionId,
+  }: {
+    action: EditorVoiceInputAction;
+    resources: VoiceCaptureServiceInterface;
+    userActionId: string;
+  }): Effect.Effect<void> {
     const placeholder: { id: string | null } = { id: null };
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
@@ -208,7 +216,7 @@ export class EditorVoiceInputPlugin
         });
       }).pipe(
         Effect.catch((error) =>
-          Effect.sync(() => this.showProcessingFailure(error)),
+          Effect.sync(() => this.showProcessingFailure(error, userActionId)),
         ),
         Effect.ensuring(
           Effect.sync(() => {
@@ -217,6 +225,9 @@ export class EditorVoiceInputPlugin
                 placeholder.id,
               );
             }
+            // A newer recording owns the microphone and the state.
+            if (this.currentProcessingId !== userActionId) return;
+            this.currentProcessingId = undefined;
             this.releaseRecordingResources();
             this.selectedTextAtRecordingStart = undefined;
             this.setState({
@@ -270,7 +281,13 @@ export class EditorVoiceInputPlugin
       }).pipe(
         // The recording is complete, so another editor can use the microphone
         // while the server still works.
-        Effect.ensuring(Effect.sync(() => this.releaseRecordingResources())),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.currentProcessingId === userActionId) {
+              this.releaseRecordingResources();
+            }
+          }),
+        ),
       );
       const audioBase64 = yield* blobToBase64({ blob: audio, browserFile });
       const { text } = yield* Effect.tryPromise({
@@ -334,12 +351,16 @@ export class EditorVoiceInputPlugin
       options: { context: "voice-input:process-recording", errorClass: "red" },
     });
   }
-  private showProcessingFailure(processingError: unknown): void {
+  private showProcessingFailure(
+    processingError: unknown,
+    userActionId: string,
+  ): void {
     const wasConnectionError =
       this.deps.globalReader.handleAIProviderConnectionRequiredError(
         processingError,
       );
     if (!wasConnectionError) this.reportProcessingFailure(processingError);
+    if (this.currentProcessingId !== userActionId) return;
     this.setState({
       error: wasConnectionError
         ? null
@@ -350,6 +371,7 @@ export class EditorVoiceInputPlugin
     });
   }
   cancelRecording = async (): Promise<void> => {
+    this.currentProcessingId = undefined;
     this.releaseRecordingResources();
     this.selectedTextAtRecordingStart = undefined;
     this.setState({
@@ -357,6 +379,9 @@ export class EditorVoiceInputPlugin
       samples: [],
       durationMs: 0,
       processingStage: null,
+      // The next recording can then run while the server still answers.
+      processRecordingState: "pristine",
+      processRecordingError: null,
       isExpanded: this.state.error != null,
       isDisabled: this.viewInputs.disabled === true,
     });

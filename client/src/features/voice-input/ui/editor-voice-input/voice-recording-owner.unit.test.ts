@@ -137,3 +137,38 @@ it("reports a failed transcription after the editor closes", async () => {
 
   expect(contexts()).toEqual(["voice-input:process-recording"]);
 });
+
+it("keeps a new recording apart from a cancelled one that still transcribes", async () => {
+  const { createEditor, tracks, answer, processVoiceInput, contexts } =
+    await setup();
+  const editor = createEditor();
+  await editor.startRecording();
+  const first = editor.stopRecording("stop");
+  await vi.waitFor(() => expect(processVoiceInput).toHaveBeenCalledOnce());
+  await editor.cancelRecording();
+
+  await editor.startRecording();
+  answer.reject(new Error("Transcription failed."));
+  await first;
+  expect(editor.state).toMatchObject({ isRecording: true, error: null });
+  expect(tracks[1].stop).not.toHaveBeenCalled();
+  expect(contexts()).toEqual(["voice-input:process-recording"]);
+});
+
+it("transcribes a new recording while a cancelled one still transcribes", async () => {
+  const { createEditor, tracks, answer, processVoiceInput } = await setup();
+  const editor = createEditor();
+  await editor.startRecording();
+  const first = editor.stopRecording("stop");
+  await vi.waitFor(() => expect(processVoiceInput).toHaveBeenCalledOnce());
+  await editor.cancelRecording();
+
+  await editor.startRecording();
+  const second = editor.stopRecording("stop");
+  await vi.waitFor(() => expect(processVoiceInput).toHaveBeenCalledTimes(2));
+  expect(tracks[1].stop).toHaveBeenCalledOnce();
+
+  answer.resolve({ transcript: "", text: "" });
+  await Promise.all([first, second]);
+  expect(editor.state).toMatchObject({ processingStage: null, error: null });
+});
