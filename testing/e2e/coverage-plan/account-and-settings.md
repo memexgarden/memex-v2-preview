@@ -539,9 +539,9 @@ Localhost-testable: billing overview with credits granted by fixture; Add Credit
 - Layer: black-box up to the Stripe portal URL.
 - Priority: P2
 
-### Workflow: pricing-overlay-and-checkout-route
+### Workflow: pricing-page-and-checkout-route
 
-- Intent: see plans and upgrade (pricing overlay, `/checkout`, `/upgradeSuccessful`).
+- Intent: see plans and upgrade (website pricing, `/checkout`, `/upgradeSuccessful`).
 - Layer: black-box E2E (web) up to Stripe.
 - Blockers: pricing model about to change.
 - Priority: P2 (unstable)
