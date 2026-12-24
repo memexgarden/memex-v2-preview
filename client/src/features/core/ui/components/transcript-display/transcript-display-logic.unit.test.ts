@@ -42,3 +42,13 @@ it("gives a failed reference to the caller", async () => {
   expect(logic.state.addReferenceState).toBe("error");
   await logic.cleanup();
 });
+
+it("gives a reference that fails after the transcript closed to the caller", async () => {
+  const { logic, reply } = await setup();
+  const click = logic.addSegmentsAsReference(segment);
+  const closed = logic.cleanup();
+  reply.reject(new Error("Not added"));
+
+  await expect(click).rejects.toThrow("Not added");
+  await closed;
+});

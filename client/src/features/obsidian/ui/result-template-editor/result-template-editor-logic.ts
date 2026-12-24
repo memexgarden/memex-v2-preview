@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import {
@@ -207,10 +207,20 @@ export class ResultTemplateEditorLogic extends Logic<
       return;
     }
 
-    // The save finishes after the editor closes, so the task does not stop it.
-    const save = runCacheRead(this.saveEffect(this.signal));
-    await this.executeTask("save", () => save);
-    await save;
+    const signal = this.signal;
+    let failure: { error: unknown } | undefined;
+    // The save finishes after the editor closes.
+    await this.executeTask("save", () =>
+      this.saveEffect(signal).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
+    if (failure) throw failure.error;
   };
 
   private saveEffect(signal: AbortSignal): Effect.Effect<void, unknown> {

@@ -47,3 +47,14 @@ it("gives a failed save to the caller and stays open", async () => {
   expect(closes()).toBe(0);
   await logic.cleanup();
 });
+
+it("gives a save that fails after the editor closed to the caller", async () => {
+  const { logic, reply, closes } = await setup();
+  const click = logic.save();
+  const closed = logic.cleanup();
+  reply.reject(new Error("Not saved"));
+
+  await expect(click).rejects.toThrow("Not saved");
+  expect(closes()).toBe(0);
+  await closed;
+});
