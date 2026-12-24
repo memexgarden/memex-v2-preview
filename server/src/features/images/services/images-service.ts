@@ -33,7 +33,7 @@ export class ImagesService implements ImagesServiceInterface {
       fetch: typeof globalThis.fetch;
       outbound: Pick<
         SafeOutboundRequestServiceInterface,
-        "fetchResponse" | "fetchBytesEffect"
+        "fetchResponse" | "fetchResponseEffect"
       >;
     },
   ) {}
@@ -128,28 +128,41 @@ export class ImagesService implements ImagesServiceInterface {
   fetchRemoteImageForAnalysis(
     sourceUrl: string,
   ): Effect.Effect<ImagesFetchedBase64Asset, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const { status, bytes } = yield* this.deps.outbound.fetchBytesEffect(
-        sourceUrl,
-        {
-          allowedProtocols: ["http:", "https:"],
-          headers: { Accept: IMAGE_ACCEPT_HEADER },
-          maxResponseBytes: REMOTE_IMAGE_MAX_BYTES,
-          timeoutMs: REMOTE_IMAGE_TIMEOUT_MS,
-        },
-      );
-      if (status < 200 || status >= 300) {
-        return yield* Effect.fail(
-          new Error(
-            `Failed to fetch remote asset for analysis (status ${status})`,
-          ),
-        );
-      }
-      const mimeType = yield* Effect.try({
-        try: () => requireRasterImage(bytes),
-        catch: (error) => error,
-      });
-      return { mimeType, bytesBase64: arrayBufferToBase64(bytes) };
-    });
+    return Effect.acquireUseRelease(
+      Effect.sync(() => new AbortController()),
+      (request) =>
+        Effect.gen({ self: this }, function* () {
+          const response = yield* this.deps.outbound.fetchResponseEffect(
+            sourceUrl,
+            {
+              allowedProtocols: ["http:", "https:"],
+              headers: { Accept: IMAGE_ACCEPT_HEADER },
+              maxResponseBytes: REMOTE_IMAGE_MAX_BYTES,
+              timeoutMs: REMOTE_IMAGE_TIMEOUT_MS,
+              signal: request.signal,
+            },
+          );
+          if (!response.ok) {
+            return yield* Effect.fail(
+              new Error(
+                `Failed to fetch remote asset for analysis (status ${response.status})`,
+              ),
+            );
+          }
+          const bytes = new Uint8Array(
+            yield* Effect.tryPromise({
+              try: () => response.arrayBuffer(),
+              catch: (error) => error,
+            }),
+          );
+          const mimeType = yield* Effect.try({
+            try: () => requireRasterImage(bytes),
+            catch: (error) => error,
+          });
+          return { mimeType, bytesBase64: arrayBufferToBase64(bytes) };
+        }),
+      // The signal also stops a body that nobody reads to its end.
+      (request) => Effect.sync(() => request.abort()),
+    );
   }
 }
