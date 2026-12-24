@@ -134,8 +134,6 @@ export function saveMigrationItem(
         context.contentPipeline.resumeContentIndexing({
           deps: params.deps,
           processingRequestId: request.id,
-          ignoreStaleness: true,
-          rerunIncomplete: true,
         }),
       );
       const finished = yield* attempt(() =>

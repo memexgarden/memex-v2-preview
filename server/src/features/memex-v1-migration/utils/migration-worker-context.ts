@@ -24,8 +24,6 @@ type MigrationContentPipeline = {
   resumeContentIndexing: (params: {
     deps: FunctionHandlerDeps;
     processingRequestId: string;
-    ignoreStaleness?: boolean;
-    rerunIncomplete?: boolean;
   }) => Promise<boolean>;
 };
 
