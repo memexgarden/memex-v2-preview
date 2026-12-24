@@ -1,4 +1,5 @@
 // The posts and the subreddit are captured Reddit3 responses.
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   loadRedditFixture,
@@ -350,7 +351,9 @@ it("takes the audio with the highest bitrate from the video manifests", async ()
         "https://v.redd.it/three/DASH_720.mp4",
         "https://example.com/one.mp4",
         undefined,
-      ].map((url) => service.resolveVideoAudioFileUrl(url)),
+      ].map((url) =>
+        Effect.runPromise(service.resolveVideoAudioFileUrlEffect(url)),
+      ),
     ),
   ).toEqual([
     "https://v.redd.it/one/CMAF_AUDIO_128.mp4",
@@ -363,19 +366,19 @@ it("takes the audio with the highest bitrate from the video manifests", async ()
 
 it("takes the type of a remote asset from its bytes", async () => {
   const service = createService();
+  const fetchAsset = (sourceUrl: string) =>
+    Effect.runPromise(service.fetchRemoteAssetEffect(sourceUrl));
   const url = "https://i.redd.it/file";
   const mp4 = new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 1]);
   responses[url] = () => new Response(mp4);
-  expect(await service.fetchRemoteAsset(url)).toEqual({
+  expect(await fetchAsset(url)).toEqual({
     bytes: mp4,
     contentType: "video/mp4",
   });
   responses[url] = () => new Response(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]));
-  expect((await service.fetchRemoteAsset(url)).contentType).toBe("video/webm");
+  expect((await fetchAsset(url)).contentType).toBe("video/webm");
   responses[url] = () => new Response("text");
-  await expect(service.fetchRemoteAsset(url)).rejects.toThrow(
-    "not a supported media type",
-  );
+  await expect(fetchAsset(url)).rejects.toThrow("not a supported media type");
   responses[url] = () => new Response("", { status: 404 });
-  await expect(service.fetchRemoteAsset(url)).rejects.toThrow("status 404");
+  await expect(fetchAsset(url)).rejects.toThrow("status 404");
 });

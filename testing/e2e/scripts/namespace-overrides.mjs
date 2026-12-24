@@ -50,6 +50,7 @@ export const writeOverrides = Effect.fnUntraced(function* ({ home, offset }) {
     // `node --watch` on workers or provider-runtime.
     "MEMEX_LAUNCHER_DISABLE_WATCH=true",
     "MEMEX_LAUNCHER_SMALL_WAL=true",
+    `MEMEX_LAUNCHER_PROVIDER_PRELOAD=${new URL("provider-http-replay.mjs", import.meta.url).href}`,
     // Several namespaces run at once on one Mac, each with little data.
     // A value above this block or in provider-keys.env wins, such as the
     // short idle sleep that run-full.mjs sets for one namespace.

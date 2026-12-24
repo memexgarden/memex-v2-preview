@@ -473,24 +473,24 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     return { success: true };
   }
 
-  async executeViewSearch(
+  executeViewSearch(
     input: ExecuteViewSearchInput,
     context: ViewSearchContext,
-  ): Promise<ExecuteViewSearchOutput> {
-    const access = await runBoundaryEffect(
-      this.resolveViewAccess({
-        ...input,
-        userId: context.userId,
-      }),
+  ): Effect.Effect<ExecuteViewSearchOutput, unknown> {
+    return this.resolveViewAccess({ ...input, userId: context.userId }).pipe(
+      Effect.flatMap((access) =>
+        searchWithinView({
+          input,
+          access,
+          context,
+          viewsStorage: this.deps.storage.views,
+          resolveViewExpressionContentEntityIds: (params) =>
+            this.deps.searchWorkflow.resolveViewExpressionContentEntityIds(
+              params,
+            ),
+        }),
+      ),
     );
-    return searchWithinView({
-      input,
-      access,
-      context,
-      viewsStorage: this.deps.storage.views,
-      resolveViewExpressionContentEntityIds: (params) =>
-        this.deps.searchWorkflow.resolveViewExpressionContentEntityIds(params),
-    });
   }
 
   async addContentToView(

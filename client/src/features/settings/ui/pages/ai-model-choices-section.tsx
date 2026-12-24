@@ -93,7 +93,9 @@ export function AiModelChoicesSection({
     settings.aiChat.config.externalAgentLaunchPreference?.provider ?? "";
   // Only providers with a connected account are selectable; a saved
   // provider that is not connected stays shown but disabled.
-  const askProviderOptions = (["codex", "claude", "grok"] as const)
+  const askProviderOptions = (
+    ["codex", "claude", "grok", "openrouter"] as const
+  )
     .map((provider) => ({
       label: AI_RUNTIME_PROVIDER_LABELS[provider],
       value: provider as string,

@@ -1,5 +1,6 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import {
@@ -123,30 +124,28 @@ export function autoSaveViewerDocument({
           sourceUrl,
           userId,
         });
-  // The save is a write of the user, so the task gets no signal.
-  void runTask({
-    name: "autoSaveViewerDocument",
-    deps: { services: deps.getContext().services },
-    task: () =>
-      save.pipe(
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            deps
-              .getContext()
-              .services.logger.error("Error auto-saving viewer entity", {
-                error,
-              });
-            requestKeys.delete(requestKey);
-          }),
-        ),
-        Effect.ensuring(
-          Effect.sync(() => {
-            // The next account can save the same document.
-            if (!isSameAccount()) requestKeys.delete(requestKey);
-          }),
-        ),
+  // The user opened this document, so its save also finishes after the page closes.
+  void runBoundaryEffect(
+    save.pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          deps
+            .getContext()
+            .services.logger.error("Error auto-saving viewer entity", {
+              error: Cause.squash(cause),
+            });
+          requestKeys.delete(requestKey);
+        }),
       ),
-  });
+      Effect.ensuring(
+        Effect.sync(() => {
+          // The next account can save the same document.
+          if (!isSameAccount()) requestKeys.delete(requestKey);
+        }),
+      ),
+      Effect.uninterruptible,
+    ),
+  );
 }
 
 function saveCurrentPdf(

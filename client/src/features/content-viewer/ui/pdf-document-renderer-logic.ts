@@ -79,6 +79,7 @@ export class PdfDocumentRendererLogic extends Logic<
 > {
   private stopViewerEvents: (() => void) | null = null;
   private loadRequest = new LatestRequest(this.signal);
+  private readonly scrollRequest = new LatestRequest(() => this.signal);
   private ready = false;
   private objectUrl: {
     url: string;
@@ -120,6 +121,7 @@ export class PdfDocumentRendererLogic extends Logic<
   pdfAnnotationColorRef = createRef(this.currentInputs.pdfAnnotationColor);
 
   disposeEmbedPdfIntegrationResources(): void {
+    this.scrollRequest.cancel();
     this.embedPdfTextSelectionCleanupRef.current?.();
     this.embedPdfTextSelectionCleanupRef.current = null;
     this.embedPdfDocumentCleanupRef.current?.();
@@ -138,6 +140,11 @@ export class PdfDocumentRendererLogic extends Logic<
     this.pendingAnnotationAppearancePatchesRef.current.clear();
     this.pendingPdfImageSelectionsRef.current.clear();
     this.pendingEmbedPdfTextMarkupRecolorsRef.current.clear();
+  }
+
+  /** The signal aborts when the reader opens another highlight or the document closes. */
+  startScrollRequest(): AbortSignal {
+    return this.scrollRequest.start();
   }
 
   setShiftKeyDown(shiftKeyDown: boolean): void {

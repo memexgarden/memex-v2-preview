@@ -496,10 +496,7 @@ export class WebDocumentRendererLogic extends Logic<
     signal: AbortSignal,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      yield* Effect.tryPromise({
-        try: () => bridge.start(),
-        catch: (error) => error,
-      });
+      yield* bridge.start();
       if (signal.aborted || this.pageBridge !== bridge) {
         return;
       }

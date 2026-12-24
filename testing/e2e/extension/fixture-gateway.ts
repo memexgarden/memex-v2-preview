@@ -58,26 +58,27 @@ export async function gatewayJson<T>(
   return (text ? JSON.parse(text) : null) as T;
 }
 
-export async function signInExtensionTestAccountToken(
+export function signInExtensionTestAccount(
   namespace: ExtensionNamespace,
   env: NamespaceEnvironment,
   user: ExtensionTestUser,
-): Promise<string> {
-  const session = await gatewayJson<{ access_token: string }>(
-    namespace,
-    "/api/v1/auth/token?grant_type=password",
-    {
-      method: "POST",
-      headers: {
-        "x-memex-key": env.MEMEX_PUBLISHABLE_KEY,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        email: user.email,
-        password: user.password,
-      }),
-      operation: "Test account password sign-in",
+): Promise<{ access_token: string }> {
+  return gatewayJson(namespace, "/api/v1/auth/token?grant_type=password", {
+    method: "POST",
+    headers: {
+      "x-memex-key": env.MEMEX_PUBLISHABLE_KEY,
+      "content-type": "application/json",
     },
-  );
-  return session.access_token;
+    body: JSON.stringify({
+      email: user.email,
+      password: user.password,
+    }),
+    operation: "Test account password sign-in",
+  });
+}
+
+export async function signInExtensionTestAccountToken(
+  ...account: Parameters<typeof signInExtensionTestAccount>
+): Promise<string> {
+  return (await signInExtensionTestAccount(...account)).access_token;
 }

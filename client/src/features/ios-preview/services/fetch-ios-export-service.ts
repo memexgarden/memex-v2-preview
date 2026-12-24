@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   IosExportServiceInterface,
   IosPreviewExportedFile,
@@ -12,39 +13,45 @@ interface IosPreviewExportResponse {
 export class FetchIosExportService implements IosExportServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
-  async requestExport(params: {
+  requestExport(params: {
     endpoint: string;
     previewUrl: string;
     timeoutMs: number;
-  }): Promise<IosPreviewExportedFile[]> {
-    const controller = new AbortController();
-    const timeoutId = globalThis.setTimeout(
-      () => controller.abort(),
-      params.timeoutMs,
-    );
-    let response: Response;
-    try {
-      response = await this.deps.fetch(params.endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source: "ios-preview-ui",
-          previewUrl: params.previewUrl,
-        }),
-        signal: controller.signal,
+  }): Effect.Effect<IosPreviewExportedFile[], unknown> {
+    const { fetch } = this.deps;
+    return Effect.gen(function* () {
+      const response = yield* Effect.tryPromise({
+        try: (signal) =>
+          fetch(params.endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              source: "ios-preview-ui",
+              previewUrl: params.previewUrl,
+            }),
+            signal,
+          }),
+        catch: (error) => error,
       });
-    } finally {
-      globalThis.clearTimeout(timeoutId);
-    }
-    const payload = (await response
-      .json()
-      .catch(() => null)) as IosPreviewExportResponse | null;
-    if (!response.ok || !payload?.success) {
-      throw new Error(
-        payload?.error ??
-          "Export failed. Run pnpm run dev:ios-export-bridge and start Chrome with --remote-debugging-port=9222.",
-      );
-    }
-    return payload.files;
+      const payload = (yield* Effect.tryPromise(() => response.json()).pipe(
+        Effect.catch(() => Effect.succeed(null)),
+      )) as IosPreviewExportResponse | null;
+      if (!response.ok || !payload?.success) {
+        return yield* Effect.fail(
+          new Error(
+            payload?.error ??
+              "Export failed. Run pnpm run dev:ios-export-bridge and start Chrome with --remote-debugging-port=9222.",
+          ),
+        );
+      }
+      return payload.files;
+    }).pipe(
+      // The bridge can also stop in the middle of its answer.
+      Effect.timeoutOrElse({
+        duration: params.timeoutMs,
+        orElse: () =>
+          Effect.fail(new Error("Export timed out after 4 minutes.")),
+      }),
+    );
   }
 }

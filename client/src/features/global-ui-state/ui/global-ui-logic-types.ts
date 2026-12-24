@@ -3,6 +3,7 @@ import type {
   TaskState,
 } from "@app/common/features/core/logic/logic";
 import type { ExtDependencies } from "@/features/core/live/types";
+import type { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import type { RemotelyCallableInterface } from "@/features/core/utils/rpc/types";
 import type { RpcTransport } from "@/features/web-extension-rpc/types";
 
@@ -74,4 +75,6 @@ export interface ExtUIPlugins extends Record<string, LogicPluginLifecycle> {
   autoTagging: AutoTaggingGlobalPluginInterface;
   highlightAnchoring: HighlightAnchoringGlobalPluginInterface;
   onboarding: OnboardingGlobalPluginInterface;
+  /** The writes of PDF highlights. They can run longer than their viewer. */
+  highlightSaves: KeyedSavesPlugin;
 }

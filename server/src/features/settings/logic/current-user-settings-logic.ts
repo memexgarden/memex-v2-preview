@@ -66,9 +66,7 @@ export class CurrentUserSettingsLogic extends Logic<
                 userId,
               }) ?? [],
           ),
-          readEffect(() =>
-            this.deps.mcpRuntimeWorkflow.listActiveClientSourcesForUser(userId),
-          ),
+          this.deps.mcpRuntimeWorkflow.listActiveClientSourcesForUser(userId),
           readEffect(() =>
             this.deps.storage.openRouterCredentials.getCredentialStatus(userId),
           ),

@@ -1,12 +1,14 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { MemexCompatibilityResponse } from "@app/common/features/self-hosting/utils/contracts";
 import {
   addBackendProfile,
   getActiveBackendProfile,
   initializeExtensionBackendProfile,
   isConfiguredExternalOrigin,
-  loadBackendProfileStore,
 } from "./backend-profiles";
+import { loadBackendProfileStore } from "./backend-profile-store";
 import {
   HOSTED_ID,
   HOSTED_ORIGIN,
@@ -18,6 +20,7 @@ import {
   configure,
   createBackendProfileRuntime,
   disposeBackendProfileRuntime,
+  endExtensionLocks,
   runtimeConfig,
 } from "./test-backend-profile-runtime";
 import { EXTENSION_VERSION, instanceDiscovery } from "./test-extension-browser";
@@ -37,7 +40,10 @@ beforeEach(() => {
   browser = runtime.browser;
 });
 
-afterEach(disposeBackendProfileRuntime);
+afterEach(async () => {
+  await endExtensionLocks();
+  disposeBackendProfileRuntime();
+});
 
 describe("default server", () => {
   it("describes Memex Cloud without a request and keeps the store unwritten", async () => {
@@ -111,6 +117,23 @@ describe("default server", () => {
     });
   });
 
+  it("does not hold the store while a new default server answers", async () => {
+    runtime.addServer(LAB_ORIGIN, LAB_ID);
+    const release = browser.holdDiscovery(LAB_ORIGIN);
+    configure({ hostedAppOrigin: LAB_ORIGIN });
+    const starting = initializeExtensionBackendProfile({
+      persistDefault: true,
+    });
+    await browser.discoveryStarted(LAB_ORIGIN);
+
+    expect((await navigator.locks.query()).held).toEqual([]);
+    release();
+    await expect(starting).resolves.toMatchObject({ id: LAB_ID });
+    expect(browser.stored(STORE_KEY)).toMatchObject({
+      activeProfileId: LAB_ID,
+    });
+  });
+
   it("follows a new default server unless another server is active", async () => {
     runtime.addServer(TEAM_ORIGIN, TEAM_ID);
     runtime.addServer(LAB_ORIGIN, LAB_ID);
@@ -122,7 +145,7 @@ describe("default server", () => {
     });
 
     configure();
-    await addBackendProfile(TEAM_ORIGIN);
+    await runBoundaryEffect(addBackendProfile(TEAM_ORIGIN));
     configure({ hostedAppOrigin: LAB_ORIGIN });
     await expect(getActiveBackendProfile()).resolves.toMatchObject({
       id: TEAM_ID,
@@ -131,7 +154,7 @@ describe("default server", () => {
 
   it("accepts the origins of the stored servers only", async () => {
     runtime.addServer(TEAM_ORIGIN, TEAM_ID);
-    await addBackendProfile(TEAM_ORIGIN);
+    await runBoundaryEffect(addBackendProfile(TEAM_ORIGIN));
 
     for (const [url, accepted] of [
       [`${TEAM_ORIGIN}/dashboard`, true],
@@ -210,7 +233,7 @@ describe("server commands", () => {
       ok: true,
       reloadRequired: true,
     });
-    expect(await loadBackendProfileStore()).toMatchObject({
+    expect(await runBoundaryEffect(loadBackendProfileStore())).toMatchObject({
       activeProfileId: HOSTED_ID,
       profiles: [{ lastUsedAt: NOW + 5_000 }, { lastUsedAt: NOW }],
     });
@@ -219,8 +242,8 @@ describe("server commands", () => {
   it("removes a server with its session and its unused permission", async () => {
     runtime.addServer(TEAM_ORIGIN, TEAM_ID);
     await runtime.command({ action: "add", origin: TEAM_ORIGIN });
-    const authKey = `memex-auth:${TEAM_ID}:${TEAM_ORIGIN}`;
-    browser.store(authKey, { access_token: "token" });
+    await runtime.signIn(TEAM_ORIGIN, TEAM_ID, "account");
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBe("account");
 
     expect(
       await runtime.command({ action: "remove", profileId: HOSTED_ID }),
@@ -234,12 +257,86 @@ describe("server commands", () => {
       ok: true,
       reloadRequired: true,
     });
-    expect(browser.stored(authKey)).toBeUndefined();
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
     expect(browser.grantedOrigins).toEqual(new Set());
-    expect(await loadBackendProfileStore()).toMatchObject({
+    expect(await runBoundaryEffect(loadBackendProfileStore())).toMatchObject({
       activeProfileId: HOSTED_ID,
       profiles: [{ id: HOSTED_ID }],
     });
+  });
+
+  it("does not sign in again to a removed server before the reload", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    await runtime.signIn(TEAM_ORIGIN, TEAM_ID, "account");
+
+    await runtime.command({ action: "remove", profileId: TEAM_ID });
+    const signedIn = vi.fn();
+    void runtime
+      .signInThroughLink(TEAM_ORIGIN, TEAM_ID, "account")
+      .then(signedIn, () => undefined);
+
+    await vi.waitFor(async () =>
+      expect((await navigator.locks.query()).pending).toHaveLength(1),
+    );
+    expect(signedIn).not.toHaveBeenCalled();
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
+  });
+
+  it("removes a server whose sign-in does not end", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    void navigator.locks
+      .request(
+        `lock:memex-auth:${TEAM_ID}:${TEAM_ORIGIN}`,
+        () => new Promise(() => undefined),
+      )
+      .catch(() => undefined);
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(
+      AbortSignal.abort(new DOMException("Timeout", "TimeoutError")),
+    );
+
+    expect(
+      await runtime.command({ action: "remove", profileId: TEAM_ID }),
+    ).toEqual({ ok: true, reloadRequired: true });
+    expect(await runBoundaryEffect(loadBackendProfileStore())).toMatchObject({
+      profiles: [{ id: HOSTED_ID }],
+    });
+  });
+
+  it("removes a server whose origin the browser does not take back", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    await runtime.signIn(TEAM_ORIGIN, TEAM_ID, "account");
+    browser.requireAllOrigins();
+
+    expect(
+      await runtime.command({ action: "remove", profileId: TEAM_ID }),
+    ).toEqual({ ok: true, reloadRequired: true });
+    expect(await runBoundaryEffect(loadBackendProfileStore())).toMatchObject({
+      activeProfileId: HOSTED_ID,
+      profiles: [{ id: HOSTED_ID }],
+    });
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
+  });
+
+  it("completes a removal again after the storage failed", async () => {
+    runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+    await runtime.command({ action: "add", origin: TEAM_ORIGIN });
+    await runtime.signIn(TEAM_ORIGIN, TEAM_ID, "account");
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBe("account");
+    vi.spyOn(chrome.storage.local, "set").mockRejectedValueOnce(
+      new Error("Disk full"),
+    );
+
+    const remove = () =>
+      runtime.command({ action: "remove", profileId: TEAM_ID });
+    expect(await remove()).toEqual({ ok: false, error: "Disk full" });
+    expect(await runBoundaryEffect(loadBackendProfileStore())).toMatchObject({
+      activeProfileId: TEAM_ID,
+    });
+    expect(await remove()).toEqual({ ok: true, reloadRequired: true });
+    expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
   });
 
   it("answers extension pages only", async () => {
@@ -323,7 +420,7 @@ describe("compatibility check", () => {
 
   it("stores the answer of the active server beside the others and shows it", async () => {
     browser.store(COMPATIBILITY_KEY, { [LAB_ID]: { profileId: LAB_ID } });
-    runtime.http.getCompatibility.mockResolvedValue(answer);
+    runtime.http.getCompatibility.mockReturnValue(Effect.succeed(answer));
 
     const compatibility = {
       profileId: TEAM_ID,
@@ -352,13 +449,47 @@ describe("compatibility check", () => {
     expect(badge()).toEqual([["EXT"]]);
   });
 
+  it("keeps both answers of two servers that answer together", async () => {
+    runtime.addServer(LAB_ORIGIN, LAB_ID);
+    await runtime.command({ action: "add", origin: LAB_ORIGIN });
+    runtime.http.getCompatibility.mockReturnValue(Effect.succeed(answer));
+
+    await Promise.all(
+      [TEAM_ID, LAB_ID].map((profileId) =>
+        runtime.command({ action: "check-compatibility", profileId }),
+      ),
+    );
+
+    expect(browser.stored(COMPATIBILITY_KEY)).toMatchObject({
+      [TEAM_ID]: { profileId: TEAM_ID },
+      [LAB_ID]: { profileId: LAB_ID },
+    });
+  });
+
+  it("lets the user change servers while the browser looks for an update", async () => {
+    runtime.http.getCompatibility.mockReturnValue(Effect.succeed(answer));
+    browser.extensionUpdate.canRequestUpdate = () => true;
+    const updateCheck = Promise.withResolvers<undefined>();
+    browser.extensionUpdate.requestUpdate.mockReturnValue(updateCheck.promise);
+
+    const checking = runtime.command({ action: "check-compatibility" });
+    await vi.waitFor(() =>
+      expect(browser.extensionUpdate.requestUpdate).toHaveBeenCalledOnce(),
+    );
+    expect((await navigator.locks.query()).held).toEqual([]);
+    updateCheck.resolve(undefined);
+    expect(await checking).toMatchObject({ ok: true });
+  });
+
   it("reads the error code of a refused client", async () => {
     const { status: errorCode, helpUrl: _, ...rest } = answer;
-    runtime.http.getCompatibility.mockResolvedValue({
-      ...rest,
-      error: "memex_incompatible_client",
-      errorCode,
-    });
+    runtime.http.getCompatibility.mockReturnValue(
+      Effect.succeed({
+        ...rest,
+        error: "memex_incompatible_client",
+        errorCode,
+      }),
+    );
 
     const result = await runtime.command({ action: "check-compatibility" });
 
@@ -367,13 +498,15 @@ describe("compatibility check", () => {
   });
 
   it("asks for a server update when the server is below the minimum", async () => {
-    runtime.http.getCompatibility.mockResolvedValue({
-      ...answer,
-      status: "compatible",
-      blocked: false,
-      componentToUpdate: null,
-      serverVersion: "1.9.9",
-    });
+    runtime.http.getCompatibility.mockReturnValue(
+      Effect.succeed({
+        ...answer,
+        status: "compatible",
+        blocked: false,
+        componentToUpdate: null,
+        serverVersion: "1.9.9",
+      }),
+    );
 
     expect(
       await runtime.command({ action: "check-compatibility" }),

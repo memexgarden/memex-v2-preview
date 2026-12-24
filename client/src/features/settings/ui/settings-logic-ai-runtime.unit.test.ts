@@ -245,6 +245,10 @@ describe("SettingsLogic AI runtime", () => {
     expect(
       lastRouteSave(bgModules).aiChat.config.externalAgentLaunchPreference,
     ).toEqual({ provider: "claude", destination: "web" });
+    await logic.setAskButtonProvider("openrouter");
+    expect(
+      lastRouteSave(bgModules).aiChat.config.externalAgentLaunchPreference,
+    ).toEqual({ provider: "openrouter", destination: "web" });
     expect(logic.state.showSavedMessage).toBe(true);
     await logic.setAskButtonProvider("");
     expect(

@@ -12,6 +12,7 @@ import { resolveMediaRangeTextFromYoutubeEntity } from "~/features/page-interact
 import { normalizeWebContentEntitiesForResponse } from "~/features/page-interactions/utils/normalize-web-content-entity";
 import { recordUserQueryEvent } from "~/features/query-tracking/utils/record-user-query-event";
 import { resolveApiRouting } from "~/features/core/utils/api-routing";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import {
   clearViewReadAccessCache,
   invalidateViewReadAccessCache,
@@ -45,7 +46,9 @@ export function createSearchRuntimeWorkflow({
     assertViewsAccessible: (deps, viewIds) =>
       deps.viewReadAccessWorkflow.assertViewsAccessible(viewIds, deps.userId),
     executeViewSearch: (deps, input) =>
-      deps.viewsWorkflow.executeViewSearch(input, deps),
+      runBoundaryEffect(deps.viewsWorkflow.executeViewSearch(input, deps), {
+        signal: deps.request?.signal,
+      }),
     createJevEvaluator: (deps) => new JevEvaluationLogic(deps),
     createScopedPageInteractionsStorage: (deps, db, executor) =>
       createPageInteractionsStorage({

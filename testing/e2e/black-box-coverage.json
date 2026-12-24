@@ -44,7 +44,7 @@
         "add-reference-from-search-result": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
-          "note": "agent-chat/add-reference-from-search-result.e2e.ts covers the desktop contract (Add to AI hands off to an outside agent); the phone path into Memex Ask belongs to the mobile-web scenarios, and the send half needs a finished Ask run"
+          "note": "agent-chat/add-reference-from-search-result.e2e.ts covers the desktop path into Memex Ask with OpenRouter connected; the phone path into Memex Ask belongs to the mobile-web scenarios, and the send half needs a finished Ask run"
         },
         "add-reference-from-composer-picker": {
           "status": "unstable",
@@ -743,6 +743,12 @@
     "external-agent-handoff": {
       "workflows": {
         "dismiss-and-reopen-agent-setup": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/dashboard/external-agent-handoff.e2e.ts"
+          ]
+        },
+        "ask-with-openrouter-from-agent-setup": {
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/dashboard/external-agent-handoff.e2e.ts"
@@ -1631,13 +1637,16 @@
         "extension-pairing-link": {
           "status": "covered",
           "scenarios": [
-            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts"
+            "testing/e2e/scenarios/self-hosting/instance-admin.e2e.ts",
+            "testing/e2e/scenarios/extension/signed-in/newest-server-sign-in.e2e.ts"
           ]
         },
         "extension-add-self-hosted-server": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/",
-          "note": "Server list, compatibility check and the refusal of unreachable or invalid addresses covered by scenarios/extension/fresh-install/memex-servers.e2e.ts. Adding a second reachable server is not black-box testable here: \"Add server\" calls chrome.runtime.reload(), which unloads the test browser's extension (verified with a second namespace and with CDP Extensions.loadUnpacked)."
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/memex-servers.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/second-server.e2e.ts"
+          ]
         },
         "performance-preset": {
           "status": "unstable",

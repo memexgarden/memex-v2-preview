@@ -1,4 +1,4 @@
-import { fetchRemoteRasterImage } from "../../images/services/remote-image-service";
+import { fetchRemoteRasterImageEffect } from "../../images/services/remote-image-service";
 import type { FetchRasterImage } from "../../images/services/types";
 import type { FacebookServiceInterface } from "../../facebook/types";
 import type { InstagramServiceInterface } from "../../instagram/types";
@@ -36,7 +36,13 @@ function createSocialOutboundRequests(): SafeOutboundRequestService {
 }
 
 const fetchSocialRasterImage: FetchRasterImage = (sourceUrl, params) =>
-  fetchRemoteRasterImage(createSocialOutboundRequests(), sourceUrl, params);
+  runBoundaryEffect(
+    fetchRemoteRasterImageEffect(
+      createSocialOutboundRequests(),
+      sourceUrl,
+      params,
+    ),
+  );
 
 export function createYoutubeTranscriptService(
   provider: SocialContentProviderService,
@@ -174,7 +180,7 @@ export function createTiktokService(
       await import("../../tiktok/services/tiktok-service.js");
     return wrapTiktokService({
       acquire,
-      legacy: new TiktokService({
+      direct: new TiktokService({
         outbound: createSocialOutboundRequests(),
         fetchRasterImage: fetchSocialRasterImage,
       }),
@@ -211,7 +217,7 @@ export function createRedditService({
       acquire,
       config,
       currentProviderMode: providerResponseTape.currentProviderMode,
-      legacy: new RedditService({ outbound: createSocialOutboundRequests() }),
+      direct: new RedditService({ outbound: createSocialOutboundRequests() }),
       mapReddit3PostToEntity,
       mapSubredditAboutToEntity,
     });

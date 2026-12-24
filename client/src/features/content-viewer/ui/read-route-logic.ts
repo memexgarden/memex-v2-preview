@@ -5,6 +5,7 @@ import { LatestRequest } from "@app/common/features/cancellation/utils/latest-re
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { buildReaderEntryPath } from "../utils/reader-entry-path";
 import {
@@ -38,6 +39,8 @@ interface ReadRouteDeps {
     importUrlToLibrary(params: {
       url: string;
       pageInteractions: ReadRouteLogicInputs["pageInteractions"];
+      expectedUserId?: string;
+      isSameAccount?: () => boolean;
     }): Promise<{ libraryEntryId: string }>;
   }>;
 }
@@ -167,18 +170,20 @@ export class ReadRouteLogic extends Logic<
             if (signal.aborted) return;
             this.applyResolution(resolution);
           }),
+          Effect.tapCause(() =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              // The reader loads the content itself and shows why it cannot open it.
+              this.applyResolution({
+                kind: "reader",
+                contentId: target.contentId,
+                mode: target.mode,
+                inviteToken: target.inviteToken,
+                sharedResourceId: target.sharedResourceId,
+              });
+            }),
+          ),
         ),
-    }).then((outcome) => {
-      if (signal.aborted) return;
-      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
-      // The reader loads the content itself and shows why it cannot open it.
-      this.applyResolution({
-        kind: "reader",
-        contentId: target.contentId,
-        mode: target.mode,
-        inviteToken: target.inviteToken,
-        sharedResourceId: target.sharedResourceId,
-      });
     });
   }
 
@@ -234,11 +239,16 @@ export class ReadRouteLogic extends Logic<
             if (!libraryEntryId || libraryEntryId === shownId) return;
             this.replaceReaderRouteContentId(libraryEntryId);
           }),
+          Effect.tapCause((cause) =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              this.captureFailure(
+                Cause.squash(cause),
+                "Look up reader library entry",
+              );
+            }),
+          ),
         ),
-    }).then((outcome) => {
-      if (signal.aborted) return;
-      if (outcome.kind !== "error" && outcome.kind !== "defect") return;
-      this.captureFailure(outcome.error, "Look up reader library entry");
     });
   }
 
@@ -247,7 +257,15 @@ export class ReadRouteLogic extends Logic<
     this.importRunId += 1;
     const runId = this.importRunId;
     const { signal } = this;
-    const { targetKind, targetUrl, pageInteractions } = this.currentInputs;
+    const {
+      targetKind,
+      targetUrl,
+      pageInteractions,
+      currentUserId: userId,
+    } = this.currentInputs;
+    // The user can still load when the import starts.
+    const isSameAccount = () =>
+      userId === undefined || this.currentInputs.currentUserId === userId;
     if (targetKind !== "externalUrl" || !targetUrl) {
       return;
     }
@@ -261,16 +279,25 @@ export class ReadRouteLogic extends Logic<
           catch: (error) => error,
         });
         const { libraryEntryId } = yield* Effect.tryPromise({
-          try: () => importUrlToLibrary({ url: targetUrl, pageInteractions }),
+          try: () =>
+            importUrlToLibrary({
+              url: targetUrl,
+              pageInteractions,
+              expectedUserId: userId,
+              isSameAccount,
+            }),
           catch: (error) => error,
         });
         if (signal.aborted || runId !== this.importRunId) return;
         this.replaceReaderRouteContentId(libraryEntryId);
       }).pipe(
         Effect.tapCause((cause) =>
-          Effect.sync(() =>
-            this.captureFailure(Cause.squash(cause), "Import reader URL"),
-          ),
+          Effect.sync(() => {
+            const error = Cause.squash(cause);
+            // The next account starts an import of its own.
+            if (isAccountChangedError(error)) return;
+            this.captureFailure(error, "Import reader URL");
+          }),
         ),
         Effect.uninterruptible,
       ),

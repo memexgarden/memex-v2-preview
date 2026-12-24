@@ -12,9 +12,9 @@ type WarmUpTarget = "postgrest" | "qdrant" | "library-index";
 const warmUpTarget = (
   deps: FunctionHandlerDeps,
   target: WarmUpTarget,
-  warmUp: () => Promise<void>,
+  warmUp: Effect.Effect<void, unknown>,
 ): Effect.Effect<void> =>
-  readEffect(warmUp).pipe(
+  warmUp.pipe(
     Effect.catch((reason) =>
       Effect.sync(() => {
         const error =
@@ -51,17 +51,27 @@ export function warmUpSearchConnections(
   const tasks: Effect.Effect<void>[] = [];
   if (typeof search?.warmConnection === "function") {
     tasks.push(
-      warmUpTarget(deps, "postgrest", () => search.warmConnection(options)),
+      warmUpTarget(
+        deps,
+        "postgrest",
+        readEffect(() => search.warmConnection(options)),
+      ),
     );
   }
   if (typeof searchQdrant?.warmConnection === "function") {
     tasks.push(
-      warmUpTarget(deps, "qdrant", () => searchQdrant.warmConnection(options)),
+      warmUpTarget(
+        deps,
+        "qdrant",
+        readEffect(() => searchQdrant.warmConnection(options)),
+      ),
     );
     const { userId } = deps;
     if (userId && !deps.isServiceRequest) {
       tasks.push(
-        warmUpTarget(deps, "library-index", () =>
+        warmUpTarget(
+          deps,
+          "library-index",
           warmQdrantLibrary(searchQdrant, userId, deps.request.signal),
         ),
       );

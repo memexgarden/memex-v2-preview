@@ -1,3 +1,4 @@
+import { trackAccount } from "@/features/core/utils/track-account";
 import { MatchFlag, type PdfEngineError } from "@embedpdf/models";
 import {
   type AnnotationCapability,
@@ -35,7 +36,10 @@ import {
   PDF_ANNOTATION_TOOL_IDS,
   PDF_SHAPE_TOOL_IDS,
 } from "./embedpdf-annotation-tools";
-import { reportPdfViewerError } from "./pdf-viewer-error-report";
+import {
+  isLoggedDefect,
+  reportPdfViewerError,
+} from "./pdf-viewer-error-report";
 import {
   getPdfTextMarkupType,
   isTextMarkupAnnotation,
@@ -228,6 +232,9 @@ function createPdfToolbarControls(params: {
         style,
       });
       if (didUpdate) {
+        const isSameAccount = trackAccount(
+          () => params.context.globalLogic.state,
+        );
         void persistSelectedEmbedPdfAnnotationAppearance({
           annotations: selectedAnnotations,
           annotationScope: scope,
@@ -239,15 +246,18 @@ function createPdfToolbarControls(params: {
             params.pendingAnnotationAppearancePatchesRef,
           patch: { textMarkupStyle: style },
         }).catch((error) => {
-          params.context.services.logger.error(
-            "Failed to update PDF annotation style",
-            { error },
-          );
+          if (!isLoggedDefect(error)) {
+            params.context.services.logger.error(
+              "Failed to update PDF annotation style",
+              { error },
+            );
+          }
           reportPdfViewerError({
             context: params.context,
             error,
             operation: "pdf-viewer:update-annotation-style",
             message: "Failed to update PDF annotation style",
+            isSameAccount,
           });
         });
       }
@@ -326,6 +336,9 @@ function createPdfToolbarControls(params: {
           patch: buildEmbedPdfAnnotationColorPatch(annotation, color),
         })),
       );
+      const isSameAccount = trackAccount(
+        () => params.context.globalLogic.state,
+      );
       void persistSelectedEmbedPdfAnnotationAppearance({
         annotations: selectedAnnotationObjects,
         annotationScope: scope,
@@ -336,15 +349,18 @@ function createPdfToolbarControls(params: {
           params.pendingAnnotationAppearancePatchesRef,
         patch: { color },
       }).catch((error) => {
-        params.context.services.logger.error(
-          "Failed to update PDF annotation color",
-          { error },
-        );
+        if (!isLoggedDefect(error)) {
+          params.context.services.logger.error(
+            "Failed to update PDF annotation color",
+            { error },
+          );
+        }
         reportPdfViewerError({
           context: params.context,
           error,
           operation: "pdf-viewer:update-annotation-color",
           message: "Failed to update PDF annotation color",
+          isSameAccount,
         });
       });
     },
