@@ -110,10 +110,15 @@ meet() {
 [ "$*" = "$COMMIT_DURING" ] && git commit --allow-empty -q -m During
 [ "$*" = "$EDIT_DURING" ] && : > during.txt
 [ "$*" = "run ci:local:project" ] && [ -n "$BENCHMARK_FLAG" ] && echo "[render-benchmark] REVIEW $BENCHMARK_FLAG"
+# Another worktree fetches a newer main during a step.
+if [ -n "$MOVE_FILE" ] && [ "$*" = "\${MOVE_DURING:-run ci:checks}" ]; then
+  printf "main" > "$UPSTREAM/$MOVE_FILE"
+  git -C "$UPSTREAM" add . && git -C "$UPSTREAM" commit -q -m "Move main" && git -C "$UPSTREAM" push -q origin main && git fetch -q origin main || exit 5
+fi
 if [ "$*" = "run review:local" ]; then
   meet review check
   if [ "\${REVIEW_STATUS:-0}" = 0 ] && [ -n "$AGENT_REVIEW_RESULT" ]; then
-    printf '{"head":"%s","base":"%s","pull":%s,"text":%s%s}' "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" "\${LOCAL_PULL:-null}" "\${LOCAL_TEXT:-null}" "\${LOCAL_APPROVED:-}" > "$AGENT_REVIEW_RESULT"
+    printf '{"head":"%s","base":"%s","pull":%s,"text":%s%s}' "$(git rev-parse HEAD)" "$(git merge-base HEAD origin/main)" "\${LOCAL_PULL:-null}" "\${LOCAL_TEXT:-null}" "\${LOCAL_APPROVED:-}" > "$AGENT_REVIEW_RESULT"
   fi
   exit "\${REVIEW_STATUS:-0}"
 fi
@@ -164,6 +169,7 @@ exit 0
           ...env,
           PATH: `${bin}${path.delimiter}${env.PATH}`,
           CALLS: calls,
+          UPSTREAM: upstream,
           PULLS: pullRequest(true, sourceHead),
           RUNS: JSON.stringify({
             workflow_runs: [
