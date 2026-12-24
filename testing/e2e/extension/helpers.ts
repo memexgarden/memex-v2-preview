@@ -264,16 +264,30 @@ export class ExtensionHarness {
   }
 
   /**
-   * The state after a person turned on auto mode in an old tab: the next page
-   * asks for the update permission (prerequisite).
+   * Tells the open tabs about an update, as the background does before an
+   * update without access to the site (prerequisite for the update notice).
+   * The extension keeps running.
    */
-  async askForUpdatePermissionOnNextPage(): Promise<void> {
+  async announceUpdateToOpenTabs(): Promise<void> {
     const worker = await this.serviceWorker();
-    await cdpSend(worker.webSocketDebuggerUrl, "Runtime.evaluate", {
-      expression:
-        'chrome.storage.local.set({ "memex-enable-auto-mode": "true" })',
-      awaitPromise: true,
-    });
+    const { exceptionDetails } = await cdpSend<{ exceptionDetails?: unknown }>(
+      worker.webSocketDebuggerUrl,
+      "Runtime.evaluate",
+      {
+        expression: `
+          chrome.tabs.query({ url: "https://*/*" }).then((tabs) =>
+            Promise.all(tabs.map((tab) =>
+              contentScriptRpcClient({ tabId: tab.id }).lifecycle.unload({
+                newVersion: "4.0.999",
+                canReinject: false,
+              }))))`,
+        awaitPromise: true,
+        returnByValue: true,
+      },
+    );
+    if (exceptionDetails) {
+      throw new Error("The open tabs did not take the update message");
+    }
   }
 
   /**

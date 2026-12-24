@@ -6,20 +6,24 @@ import { ExtensionSidebarPageObject } from "../../../page-objects/extension-side
 const STATUS_PAGES =
   "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status";
 
-test("a request for the update permission that Chrome refuses is reported and can be repeated", async ({
+test("auto mode asks for the update permission, and a request that Chrome refuses is reported and can be repeated", async ({
   browser,
   extension,
   signedInExtension,
 }) => {
   expect(signedInExtension.id).toBeTruthy();
-  await extension.askForUpdatePermissionOnNextPage();
-  await browser.goto(`${STATUS_PAGES}/428`);
-  const sidebar = new ExtensionSidebarPageObject(extension.inPage(browser));
+  await extension.openWebsite(browser, `${STATUS_PAGES}/428`);
+  const inPage = extension.inPage(browser);
+  const sidebar = new ExtensionSidebarPageObject(inPage);
+  await new ExtensionRibbonPageObject(inPage, browser).open();
+  await extension.announceUpdateToOpenTabs();
+
+  // The page reloads and asks for the permission.
+  await sidebar.enableAutoMode.tap();
   const permissionPages = async () =>
     (await extension.openTabUrls()).filter((url) =>
       url.includes("request_permissions=auto-update"),
     ).length;
-  // The card takes the place of the corner button.
   await expect(sidebar.grantUpdatePermission).toBeVisible({ timeout: 30_000 });
 
   const windows = await extension.refuseNewWindows();
