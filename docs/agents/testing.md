@@ -62,6 +62,9 @@ provider.
   [`external-http-replay.ts`](../../server/src/features/core/tests/external-http-replay.ts).
   For a running backend use the
   [fixture bundles](../../server/functions/_shared/test-fixtures/fixture-bundles.ts).
+  The provider runtime of an E2E namespace answers the key check of
+  `RECORDED_OPENROUTER_KEY` ([`fixtures-provider-replay.ts`](../../testing/e2e/fixtures-provider-replay.ts))
+  from a recording, so a scenario can connect OpenRouter through the app.
 - Record a response once from the real provider and remove private data and
   secrets. Never invent provider output that a test presents as real.
 - A call without a recording fails the test. Never fall back to a live call.

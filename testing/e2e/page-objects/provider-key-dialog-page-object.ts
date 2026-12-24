@@ -22,4 +22,11 @@ export class ProviderKeyDialogPageObject {
       exact: true,
     });
   }
+
+  async saveKey(apiKey: string): Promise<void> {
+    await this.keyField.fill(apiKey);
+    await this.dialog
+      .getByRole("button", { name: "Save API key", exact: true })
+      .click();
+  }
 }

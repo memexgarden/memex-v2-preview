@@ -44,7 +44,7 @@
         "add-reference-from-search-result": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
-          "note": "agent-chat/add-reference-from-search-result.e2e.ts covers the desktop setup without a connected AI; the path into Memex Ask with OpenRouter connected needs a recorded provider response; the phone path into Memex Ask belongs to the mobile-web scenarios, and the send half needs a finished Ask run"
+          "note": "agent-chat/add-reference-from-search-result.e2e.ts covers the desktop path into Memex Ask with OpenRouter connected; the phone path into Memex Ask belongs to the mobile-web scenarios, and the send half needs a finished Ask run"
         },
         "add-reference-from-composer-picker": {
           "status": "unstable",
@@ -749,9 +749,10 @@
           ]
         },
         "ask-with-openrouter-from-agent-setup": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",
-          "note": "dashboard/external-agent-handoff.e2e.ts covers the setup up to the key field; the save of the key and the chat after it need a recorded provider response."
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/dashboard/external-agent-handoff.e2e.ts"
+          ]
         },
         "set-up-agent-plugin": {
           "status": "unstable",

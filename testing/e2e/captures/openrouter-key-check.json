@@ -1,0 +1,46 @@
+{
+  "provenance": {
+    "source": "https://openrouter.ai/api/v1/key",
+    "provider": "OpenRouter",
+    "capturedAt": "2026-12-24T12:36:08.237Z",
+    "redactions": [
+      "request.headers.authorization",
+      "response.body.data.label",
+      "response.body.data.limit",
+      "response.body.data.limit_reset",
+      "response.body.data.limit_remaining",
+      "response.body.data.budgets",
+      "response.body.data.effective_budget",
+      "response.body.data.usage",
+      "response.body.data.usage_daily",
+      "response.body.data.usage_weekly",
+      "response.body.data.usage_monthly",
+      "response.body.data.byok_usage",
+      "response.body.data.byok_usage_daily",
+      "response.body.data.byok_usage_weekly",
+      "response.body.data.byok_usage_monthly",
+      "response.body.data.organization_id",
+      "response.body.data.workspace_id",
+      "response.body.data.allowed_data_regions",
+      "response.body.data.data_policy",
+      "response.body.data.free_model_daily_requests",
+      "response.body.data.rate_limit"
+    ]
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://openrouter.ai/api/v1/key",
+    "headers": {
+      "authorization": "[REDACTED]"
+    },
+    "body": null
+  },
+  "outcome": {
+    "type": "response",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{\"data\":{\"label\":\"[REDACTED]\",\"is_management_key\":false,\"is_provisioning_key\":false,\"limit\":\"[REDACTED]\",\"limit_reset\":\"[REDACTED]\",\"limit_remaining\":\"[REDACTED]\",\"include_byok_in_limit\":false,\"budgets\":\"[REDACTED]\",\"effective_budget\":\"[REDACTED]\",\"usage\":\"[REDACTED]\",\"usage_daily\":\"[REDACTED]\",\"usage_weekly\":\"[REDACTED]\",\"usage_monthly\":\"[REDACTED]\",\"byok_usage\":\"[REDACTED]\",\"byok_usage_daily\":\"[REDACTED]\",\"byok_usage_weekly\":\"[REDACTED]\",\"byok_usage_monthly\":\"[REDACTED]\",\"is_free_tier\":false,\"expires_at\":null,\"creator_user_id\":null,\"organization_id\":\"[REDACTED]\",\"workspace_id\":\"[REDACTED]\",\"allowed_data_regions\":\"[REDACTED]\",\"data_policy\":\"[REDACTED]\",\"free_model_daily_requests\":\"[REDACTED]\",\"rate_limit\":\"[REDACTED]\"}}"
+  }
+}
