@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { DeleteContentEntityInput } from "@app/common/features/page-interactions/handlers/types";
 import { persistContentIndexChunkBatch } from "../../search/storage/search-chunk-storage";
+import { createTestBackend } from "../../core/tests/api";
 import {
   addChatWithSummary,
   addNote,
@@ -21,7 +22,7 @@ import {
   useDeleteBackend,
 } from "./test-delete-backend";
 
-useDeleteBackend();
+useDeleteBackend(createTestBackend);
 
 describe("the search rows of deleted content", () => {
   const contents: {

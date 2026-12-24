@@ -14,11 +14,7 @@ import { PageInteractionsStorage } from "@app/common/features/page-interactions/
 import type { BackendDatabase } from "../../core/database/database";
 import { createBackendStorage } from "../../core/live/backend-storage";
 import { openObjectStorage } from "../../core/live/object-storage";
-import {
-  createTestBackend,
-  type TestBackend,
-  type TestUser,
-} from "../../core/tests/api";
+import type { TestBackend, TestUser } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { createTestBackendWorkflows } from "../../core/tests/test-workflows";
 import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
@@ -44,10 +40,14 @@ export let backend: TestBackend;
 export let owner: TestUser;
 export let reader: TestUser;
 
-/** Starts the backend and its users for the tests of one file. */
-export function useDeleteBackend() {
+/**
+ * Starts the backend and its users for the tests of one file. The file passes
+ * `createTestBackend` itself, because CI looks for this name in a test file to
+ * decide whether the file gets a backend.
+ */
+export function useDeleteBackend(createBackend: () => Promise<TestBackend>) {
   beforeAll(async () => {
-    backend = await createTestBackend();
+    backend = await createBackend();
     [owner, reader] = await Promise.all([
       backend.createUser(),
       backend.createUser(),

@@ -3,6 +3,7 @@
  * writes and then run again, on the isolated backend.
  */
 import { describe, expect, it } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import {
   addChatWithSummary,
   addNoteWithSharedHighlights,
@@ -17,7 +18,7 @@ import {
   useDeleteBackend,
 } from "./test-delete-backend";
 
-useDeleteBackend();
+useDeleteBackend(createTestBackend);
 
 describe("a delete that stops after one of its writes and runs again", () => {
   const usedElsewhere = [
