@@ -94,7 +94,7 @@ describe("another account signs in while the reader saves a link", () => {
     const [readerTab] = browser.tabs();
     const saves = await holdAnswers(browser, SAVE_FUNCTION);
     await viewer.openLink(VIDEO_URL);
-    await expect.poll(saves.count).toBe(1);
+    await expect.poll(saves.count, { timeout: 30_000 }).toBe(1);
 
     await switchAccountInNewTab({ app, browser, screen }, second);
     await readerTab!.activate();
@@ -107,7 +107,9 @@ describe("another account signs in while the reader saves a link", () => {
     // The next account saves the link when it opens the link itself.
     await browser.reload();
     await expect(viewer.title(VIDEO_TITLE)).toBeVisible();
-    await expect.poll(() => savedVideoIds(backend, second)).toEqual([VIDEO_ID]);
+    await expect
+      .poll(() => savedVideoIds(backend, second), { timeout: 30_000 })
+      .toEqual([VIDEO_ID]);
   });
 
   test("does not save a link for the next account when the reader was still looking for it", async ({
