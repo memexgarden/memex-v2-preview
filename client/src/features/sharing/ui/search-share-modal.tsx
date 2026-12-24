@@ -19,8 +19,12 @@ import {
 import type { FC } from "react";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useLogic } from "@/features/core/logic/use-logic";
+import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
 import type { SearchShareModalProps } from "../types";
-import { SearchShareModalLogic } from "./search-share-modal-logic";
+import {
+  type LinkField,
+  SearchShareModalLogic,
+} from "./search-share-modal-logic";
 import { SearchShareLinkRow } from "./search-share-link-row";
 import { buildSearchShareSummary } from "./search-share-summary";
 import { XIcon } from "@/features/icons/ui";
@@ -61,6 +65,7 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
     editingDescriptionLinkId,
     titleDraft,
     descriptionDraft,
+    unsavedFields,
   } = state;
   const { pendingByKey, errorsByKey } = useLogicState(logic.plugins.saves);
   const dialogOverlay0 = useOverlay({
@@ -71,6 +76,9 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
   if (!isOpen) {
     return null;
   }
+  const isSaving = (link: SharedSearchLinkListItem, field: LinkField) =>
+    link.sharedResourceId in pendingByKey &&
+    !!unsavedFields[link.sharedResourceId]?.includes(field);
   const summaryRows = buildSearchShareSummary(definition);
   const hasLink = Boolean(shareUrl);
   const createButtonLabel = hasLink ? "Link copied" : "Create Link";
@@ -215,11 +223,15 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                           isDeleting={
                             deletingSharedResourceId === link.sharedResourceId
                           }
-                          saveError={errorsByKey[link.sharedResourceId]}
+                          hasSaveError={
+                            link.sharedResourceId in errorsByKey &&
+                            !!unsavedFields[link.sharedResourceId]?.length
+                          }
+                          isLocked={link.sharedResourceId in pendingByKey}
                           titleField={{
                             isEditing:
                               editingTitleLinkId === link.sharedResourceId,
-                            isSaving: link.sharedResourceId in pendingByKey,
+                            isSaving: isSaving(link, "title"),
                             draft: titleDraft,
                             onDraftChange: logic.setTitleDraft,
                             onKeyDown: (event) =>
@@ -232,7 +244,7 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                             isEditing:
                               editingDescriptionLinkId ===
                               link.sharedResourceId,
-                            isSaving: link.sharedResourceId in pendingByKey,
+                            isSaving: isSaving(link, "description"),
                             draft: descriptionDraft,
                             onDraftChange: logic.setDescriptionDraft,
                             onKeyDown: (event) =>

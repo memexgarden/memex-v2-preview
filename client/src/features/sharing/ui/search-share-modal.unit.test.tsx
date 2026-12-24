@@ -77,6 +77,11 @@ async function renderModal(options: {
   return calls;
 }
 
+const SAVE_FAILURE =
+  "Could not save the text of the shared link. Check your connection, then try again.";
+const isSpinning = (name: string) =>
+  button(name).querySelector('[role="status"]') !== null;
+
 const button = (name: string, index = 0) =>
   screen.getAllByRole("button", { name })[index] as HTMLButtonElement;
 
@@ -135,9 +140,7 @@ test("shows a failed save at its link until the next save", async () => {
   fireEvent.click(button("Edit title"));
   fireEvent.click(button("Save title"));
 
-  expect((await screen.findByRole("alert")).textContent).toBe(
-    "Failed to fetch",
-  );
+  expect((await screen.findByRole("alert")).textContent).toBe(SAVE_FAILURE);
   expect(screen.getByLabelText("Shared link title")).toBeTruthy();
   isOffline = false;
   fireEvent.click(button("Save title"));
@@ -165,3 +168,54 @@ test.each(["title", "description"])(
     expect(calls).toMatchObject([["update", "second", { [field]: "" }]]);
   },
 );
+
+test("shows progress only at the field that is saved", async () => {
+  let finish = () => {};
+  await renderModal({
+    onUpdate: () => new Promise((resolve) => (finish = resolve)),
+  });
+  fireEvent.click(button("Edit title"));
+  fireEvent.click(button("Edit description"));
+  fireEvent.click(button("Save title"));
+
+  await waitFor(() => expect(isSpinning("Save title")).toBe(true));
+  expect(isSpinning("Save description")).toBe(false);
+  expect(button("Save description").disabled).toBe(true);
+
+  finish();
+  await waitFor(() => expect(button("Save description").disabled).toBe(false));
+});
+
+test("removes a failure when the user discards its text", async () => {
+  await renderModal({
+    onUpdate: async () => {
+      throw new Error("Failed to fetch");
+    },
+  });
+  fireEvent.click(button("Edit title"));
+  fireEvent.click(button("Edit description"));
+  fireEvent.click(button("Save title"));
+  await screen.findByRole("alert");
+
+  fireEvent.click(button("Cancel description edit"));
+  expect(screen.queryByRole("alert")).toBeTruthy();
+  fireEvent.click(button("Cancel title edit"));
+
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("shows a failure at its link while the user edits another link", async () => {
+  let fail = (_error: Error) => {};
+  await renderModal({
+    onUpdate: () => new Promise((_, reject) => (fail = reject)),
+  });
+  fireEvent.click(button("Edit title"));
+  fireEvent.click(button("Save title"));
+  await waitFor(() => expect(button("Save title").disabled).toBe(true));
+  fireEvent.click(button("Edit title"));
+  fail(new Error("Failed to fetch"));
+
+  expect((await screen.findByRole("alert")).textContent).toBe(SAVE_FAILURE);
+  fireEvent.click(button("Cancel title edit"));
+  expect(screen.queryByRole("alert")).toBeTruthy();
+});

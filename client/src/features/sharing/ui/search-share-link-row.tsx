@@ -11,6 +11,7 @@ import { buildExistingLinkSummary } from "./search-share-summary";
 
 interface SharedLinkFieldEditing {
   isEditing: boolean;
+  /** The save of this field runs or waits. */
   isSaving: boolean;
   draft: string;
   onDraftChange: (value: string) => void;
@@ -25,7 +26,9 @@ export const SearchShareLinkRow: FC<{
   link: SharedSearchLinkListItem;
   url: string;
   isDeleting: boolean;
-  saveError?: string;
+  hasSaveError: boolean;
+  /** A save of this link runs, so neither field takes another one. */
+  isLocked: boolean;
   titleField: SharedLinkFieldEditing;
   descriptionField: SharedLinkFieldEditing;
   onCopy: () => void;
@@ -34,7 +37,8 @@ export const SearchShareLinkRow: FC<{
   link,
   url,
   isDeleting,
-  saveError,
+  hasSaveError,
+  isLocked,
   titleField,
   descriptionField,
   onCopy,
@@ -53,6 +57,7 @@ export const SearchShareLinkRow: FC<{
           name="title"
           value={link.title}
           placeholder="Untitled link"
+          isLocked={isLocked}
           {...titleField}
         />
         <SharedLinkField
@@ -60,6 +65,7 @@ export const SearchShareLinkRow: FC<{
           value={link.description}
           placeholder="No description"
           valueClassName="text-muted-foreground"
+          isLocked={isLocked}
           {...descriptionField}
         />
         {buildExistingLinkSummary(link.definition) ? (
@@ -72,9 +78,12 @@ export const SearchShareLinkRow: FC<{
         {new Date(link.createdAt).toLocaleString()}
       </span>
     </div>
-    {saveError ? (
-      <Alert variant="error" role="alert">
-        <AlertDescription>{saveError}</AlertDescription>
+    {hasSaveError ? (
+      <Alert variant="error" role="alert" className="mx-4 w-auto">
+        <AlertDescription>
+          Could not save the text of the shared link. Check your connection,
+          then try again.
+        </AlertDescription>
       </Alert>
     ) : null}
     <div
@@ -106,6 +115,7 @@ const SharedLinkField: FC<
     value: string | undefined;
     placeholder: string;
     valueClassName?: string;
+    isLocked: boolean;
   }
 > = ({
   name,
@@ -114,6 +124,7 @@ const SharedLinkField: FC<
   valueClassName,
   isEditing,
   isSaving,
+  isLocked,
   draft,
   onDraftChange,
   onKeyDown,
@@ -146,7 +157,7 @@ const SharedLinkField: FC<
           <Button
             aria-label={`Save ${name}`}
             onClick={onSave}
-            disabled={isSaving}
+            disabled={isLocked}
             variant={"ghost"}
             size={"sm"}
           >
@@ -163,7 +174,7 @@ const SharedLinkField: FC<
           <Button
             aria-label={`Cancel ${name} edit`}
             onClick={onCancel}
-            disabled={isSaving}
+            disabled={isLocked}
             variant={"ghost"}
             size={"sm"}
           >

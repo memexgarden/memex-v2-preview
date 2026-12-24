@@ -9,8 +9,11 @@ export interface SearchShareModalLogicState {
   editingDescriptionLinkId: string | null;
   titleDraft: string;
   descriptionDraft: string;
+  /** The fields of each link whose save runs, waits or failed. */
+  unsavedFields: Record<string, LinkField[]>;
 }
 
+export type LinkField = "title" | "description";
 type LinkText = { title?: string; description?: string };
 
 export type SearchShareModalLogicDeps = Record<never, never>;
@@ -42,6 +45,7 @@ export class SearchShareModalLogic extends Logic<
         editingDescriptionLinkId: null,
         titleDraft: "",
         descriptionDraft: "",
+        unsavedFields: {},
       },
       plugins: { saves: () => new KeyedSavesPlugin() },
     });
@@ -55,8 +59,13 @@ export class SearchShareModalLogic extends Logic<
   };
 
   cancelEditingTitle = (): void => {
-    this.setState({ editingTitleLinkId: null, titleDraft: "" });
+    this.dropFailedField(this.state.editingTitleLinkId, "title");
+    this.closeTitleEditor();
   };
+
+  private closeTitleEditor(): void {
+    this.setState({ editingTitleLinkId: null, titleDraft: "" });
+  }
 
   setTitleDraft = (titleDraft: string): void => {
     this.setState({ titleDraft });
@@ -70,11 +79,34 @@ export class SearchShareModalLogic extends Logic<
   };
 
   cancelEditingDescription = (): void => {
-    this.setState({
-      editingDescriptionLinkId: null,
-      descriptionDraft: "",
-    });
+    this.dropFailedField(this.state.editingDescriptionLinkId, "description");
+    this.closeDescriptionEditor();
   };
+
+  private closeDescriptionEditor(): void {
+    this.setState({ editingDescriptionLinkId: null, descriptionDraft: "" });
+  }
+
+  /** A failure has no meaning after the user discards its text. */
+  private dropFailedField(linkId: string | null, field: LinkField): void {
+    if (!linkId || this.plugins.saves.state.pendingByKey[linkId]) return;
+    this.setUnsavedFields(linkId, (fields) =>
+      fields.filter((other) => other !== field),
+    );
+  }
+
+  private setUnsavedFields(
+    linkId: string,
+    change: (fields: LinkField[]) => LinkField[],
+  ): void {
+    const { unsavedFields } = this.state;
+    this.setState({
+      unsavedFields: {
+        ...unsavedFields,
+        [linkId]: change(unsavedFields[linkId] ?? []),
+      },
+    });
+  }
 
   setDescriptionDraft = (descriptionDraft: string): void => {
     this.setState({ descriptionDraft });
@@ -84,6 +116,7 @@ export class SearchShareModalLogic extends Logic<
     const title = this.state.titleDraft;
     return this.saveText({
       link,
+      field: "title",
       change: { title },
       onSaved: () => {
         const { editingTitleLinkId, titleDraft } = this.state;
@@ -91,7 +124,7 @@ export class SearchShareModalLogic extends Logic<
           editingTitleLinkId === link.sharedResourceId &&
           titleDraft === title
         ) {
-          this.cancelEditingTitle();
+          this.closeTitleEditor();
         }
       },
     });
@@ -101,6 +134,7 @@ export class SearchShareModalLogic extends Logic<
     const description = this.state.descriptionDraft;
     return this.saveText({
       link,
+      field: "description",
       change: { description },
       onSaved: () => {
         const { editingDescriptionLinkId, descriptionDraft } = this.state;
@@ -108,7 +142,7 @@ export class SearchShareModalLogic extends Logic<
           editingDescriptionLinkId === link.sharedResourceId &&
           descriptionDraft === description
         ) {
-          this.cancelEditingDescription();
+          this.closeDescriptionEditor();
         }
       },
     });
@@ -121,14 +155,19 @@ export class SearchShareModalLogic extends Logic<
    */
   private saveText(options: {
     link: SharedSearchLinkListItem;
+    field: LinkField;
     change: LinkText;
     onSaved: () => void;
   }): Promise<boolean> {
-    const { link, change, onSaved } = options;
+    const { link, field, change, onSaved } = options;
     const { saves } = this.plugins;
     const id = link.sharedResourceId;
     const signal = this.signal;
-    if (!saves.state.pendingByKey[id]) this.savedTexts.delete(id);
+    const isIdle = !saves.state.pendingByKey[id];
+    if (isIdle) this.savedTexts.delete(id);
+    this.setUnsavedFields(id, (fields) =>
+      isIdle ? [field] : [...fields, field],
+    );
     return saves.save(id, () => {
       const text = {
         title: link.title,
@@ -142,6 +181,8 @@ export class SearchShareModalLogic extends Logic<
         .pipe(
           Effect.map(() => {
             this.savedTexts.set(id, text);
+            // Saves of a link run in order, so the first entry is this save.
+            this.setUnsavedFields(id, (fields) => fields.slice(1));
             onSaved();
           }),
         );
