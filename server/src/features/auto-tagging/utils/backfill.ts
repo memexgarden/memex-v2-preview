@@ -189,7 +189,7 @@ export async function enqueueAutoTaggingBackfillForContentEntities(params: {
     return result;
   }
 
-  const rules = await storage.getActiveRules(params.userId);
+  const rules = await runBoundaryEffect(storage.getActiveRules(params.userId));
   result.ruleCount = rules.length;
   const batchId = getBatchId();
   for (const rule of rules) {

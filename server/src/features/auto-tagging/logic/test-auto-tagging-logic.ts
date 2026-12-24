@@ -64,7 +64,7 @@ export function createAutoTaggingLogicKit(options: {
       calls.push([name, input]);
     };
   const storage = {
-    getActiveRules: async (userId: string) => rulesOf(userId),
+    getActiveRules: (userId: string) => Effect.succeed(rulesOf(userId)),
     getEnabledRulesByIds: (params: { userId: string; ruleIds: string[] }) =>
       Effect.succeed(
         rulesOf(params.userId).filter((entry) =>

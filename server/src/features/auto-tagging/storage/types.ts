@@ -105,7 +105,7 @@ export type AutoTaggingContentChunkRow = {
 
 export interface AutoTaggingStorageInterface {
   getContentType(contentEntityId: string): Promise<string | null>;
-  getActiveRules(userId: string): Promise<AutoTagRuleRow[]>;
+  getActiveRules(userId: string): Effect.Effect<AutoTagRuleRow[], unknown>;
   getEnabledRulesByIds(params: {
     userId: string;
     ruleIds: string[];

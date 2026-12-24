@@ -94,7 +94,7 @@ async function createLibrary() {
         };
       },
     });
-  return { backend, ruleId, open };
+  return { backend, user, ruleId, open };
 }
 
 type Library = Awaited<ReturnType<typeof createLibrary>>;
@@ -177,4 +177,61 @@ it("queues each page one time when the caller leaves during the submit", async (
   expect(await listQueue(library.open())).toMatchObject({
     summary: { queued: 2, total: 2 },
   });
+});
+
+it("fails the estimate for a rule whose stored relevance rubric is not valid", async () => {
+  const library = await createLibrary();
+  const { backend, user } = library;
+  const { data: viewId } = await backend.serviceClient
+    .rpc("create_view_with_ai", {
+      p_user_id: user.id,
+      p_title: "Bread",
+      p_editor_scope: {
+        version: 1,
+        expression: { type: "aiFilter", aiFilterId: "baking" },
+      },
+      p_ai_filters: [
+        {
+          id: "baking",
+          prompt: "Pages about baking bread",
+          relevanceRubric: { version: 2 },
+        },
+      ],
+    })
+    .throwOnError();
+  const { rows } = await backend.db.query<{ ruleId: string }>(
+    `select auto_tagging_rule_id as "ruleId"
+     from public.view_ai_filter_artifacts where view_id = $1`,
+    [viewId],
+  );
+  const viewLibrary = { ...library, ...rows[0] };
+
+  await expect(estimate(library.open(), viewLibrary)).rejects.toThrow(
+    "Unsupported relevance rubric version",
+  );
+});
+
+it("fails the estimate for a page whose search chunk lost its passage", async () => {
+  const library = await createLibrary();
+  const { backend, user } = library;
+  await backend.db.query(
+    `with page as (
+       insert into public.content_entities (type, external_id, lifecycle_status, metadata)
+       values ('web', $1, 'enrichment-done', '{"title": "Rye bread"}') returning id
+     ), saved as (
+       insert into public.user_content_entities (user_id, content_id, content_type)
+       select $2, id, 'web' from page
+     )
+     insert into public.content_search_chunks
+       (content_entity_id, strategy_key, strategy_version, chunk_type, ordinal, context_text)
+     select id, 'page', 1, 'text', 0, 'Rye bread is' from page`,
+    [
+      `https://en.wikipedia.org/wiki/Rye_bread?test=${crypto.randomUUID()}`,
+      user.id,
+    ],
+  );
+
+  await expect(estimate(library.open(), library)).rejects.toThrow(
+    "the passage of its primary anchor selector cannot be read",
+  );
 });

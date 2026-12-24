@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { FunctionHandlerDeps } from "../handlers/types";
 
 // Each factory loads its Logic on the first request that needs it, because the
@@ -54,13 +55,17 @@ export function createAutoTaggingRequestLogic(): FunctionHandlerDeps["autoTaggin
           import("~/features/auto-tagging/logic/auto-tagging-logic"),
           import("~/features/auto-tagging/logic/provider-runtime-auto-tagging-logic"),
         ]);
-      return new AutoTaggingLogic({
+      const logic = new AutoTaggingLogic({
         storage: storage.autoTagging,
         contentBodies: storage.contentBodies,
         getAiServiceForUser: (userId) =>
           new ProviderRuntimeAutoTaggingLogic({ aiRuntimeWorkflow, userId }),
         billingStorage: storage,
       });
+      return {
+        applyAutoTagging: (input) =>
+          runBoundaryEffect(logic.applyAutoTagging(input)),
+      };
     },
   };
 }

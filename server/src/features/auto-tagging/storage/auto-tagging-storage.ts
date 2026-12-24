@@ -77,7 +77,7 @@ export class AutoTaggingStorage {
     return getContentType(this.deps.db, contentEntityId);
   }
 
-  getActiveRules(userId: string): Promise<AutoTagRuleRow[]> {
+  getActiveRules(userId: string): Effect.Effect<AutoTagRuleRow[], unknown> {
     return getActiveRules(this.deps.db, userId);
   }
 

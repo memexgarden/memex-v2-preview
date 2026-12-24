@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   type RelevanceRubric,
   isAutoTaggingConditionExpression,
@@ -25,23 +24,23 @@ type StoredRuleRow = {
   condition_expression: unknown;
 };
 
-export async function getActiveRules(
+export function getActiveRules(
   db: BackendDatabaseClient,
   userId: string,
-): Promise<AutoTagRuleRow[]> {
-  const { data, error } = await db
-    .from("user_auto_tagging_rules")
-    .select(
-      "id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression",
-    )
-    .eq("user_id", userId)
-    .eq("enabled", true);
-
-  if (error) {
-    throw error;
-  }
-
-  return runBoundaryEffect(attachTagNames(db, data ?? []));
+): Effect.Effect<AutoTagRuleRow[], unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("user_auto_tagging_rules")
+        .select(
+          "id, user_id, tag_id, add_tag_ids, text_queries, ai_prompt, content_types, condition_expression",
+        )
+        .eq("user_id", userId)
+        .eq("enabled", true)
+        .abortSignal(signal),
+    );
+    return yield* attachTagNames(db, data ?? []);
+  });
 }
 
 export function getRulesByIdsForUser(

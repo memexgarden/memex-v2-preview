@@ -75,7 +75,7 @@ describe("AutoTaggingStorage rules", () => {
       ],
     });
 
-    const rules = await storage.getActiveRules("u1");
+    const rules = await Effect.runPromise(storage.getActiveRules("u1"));
 
     expect(rules.map(({ id }) => id)).toEqual(["r1", "r2"]);
     expect(rules[0]).toMatchObject({
