@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attempt } from "../../core/utils/attempt";
 import type {
   AuthUserInitializationProfile,
   AuthStorageInterface,
@@ -19,55 +21,55 @@ export class AuthStorage implements AuthStorageInterface {
     },
   ) {}
 
-  async uploadSignupAvatar(params: {
+  uploadSignupAvatar(params: {
     assetPath: string;
     bytes: Uint8Array;
     contentType: string;
-  }): Promise<void> {
-    const { error } = await this.deps.uploadObject({
-      bucket: "images",
-      path: params.assetPath,
-      body: params.bytes,
-      contentType: params.contentType,
-      upsert: true,
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { error } = yield* attempt(() =>
+        this.deps.uploadObject({
+          bucket: "images",
+          path: params.assetPath,
+          body: params.bytes,
+          contentType: params.contentType,
+          upsert: true,
+        }),
+      );
+      if (error) return yield* Effect.fail(error);
     });
-
-    if (error) {
-      throw error;
-    }
   }
 
-  async createDefaultTagPickerStructure(params: {
+  createDefaultTagPickerStructure(params: {
     tags: TablesInsert<"user_tags">[];
     folders: TablesInsert<"user_folders">[];
-  }): Promise<void> {
-    const { error: tagsError } = await this.deps.db
-      .from("user_tags")
-      .insert(params.tags);
-    if (tagsError) {
-      throw tagsError;
-    }
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { error: tagsError } = yield* attempt(() =>
+        this.deps.db.from("user_tags").insert(params.tags),
+      );
+      if (tagsError) return yield* Effect.fail(tagsError);
 
-    const { error: foldersError } = await this.deps.db
-      .from("user_folders")
-      .insert(params.folders);
-    if (foldersError) {
-      throw foldersError;
-    }
+      const { error: foldersError } = yield* attempt(() =>
+        this.deps.db.from("user_folders").insert(params.folders),
+      );
+      if (foldersError) return yield* Effect.fail(foldersError);
+    });
   }
 
-  async getUserInitializationProfile(
+  getUserInitializationProfile(
     userId: string,
-  ): Promise<AuthUserInitializationProfile | null> {
-    const { data, error } = await this.deps.db
-      .from("user_profiles")
-      .select("email,entitlements,picture,featurebase_jwt_token")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-    return data;
+  ): Effect.Effect<AuthUserInitializationProfile | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* attempt(() =>
+        this.deps.db
+          .from("user_profiles")
+          .select("email,entitlements,picture,featurebase_jwt_token")
+          .eq("id", userId)
+          .maybeSingle(),
+      );
+      if (error) return yield* Effect.fail(error);
+      return data;
+    });
   }
 }
