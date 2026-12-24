@@ -161,6 +161,12 @@ export async function setupChatStreamLifecycleTest(options?: {
   let storedSettings: UserSettings | null = null;
   const settingsSaves: UserSettings[] = [];
   const disposeRpcServer = createRpcServer(rpcTransport, {
+    auth: {
+      events: new EventEmitter<unknown>(),
+      remoteInterface: {
+        getCurrentAuthUser: async () => ({ uid: DEMO_USER.id }),
+      },
+    },
     chatgptComposer: {
       events: new EventEmitter<unknown>(),
       remoteInterface: { hasHostConnection: async () => false },
