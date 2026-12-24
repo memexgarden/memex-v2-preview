@@ -3,6 +3,7 @@ import { subscriptionAuthenticationFailure } from "../../core/utils/subscription
 import { MuseHost, museCommandId } from "../../core/utils/muse-host";
 import { getRecord, getString } from "../../core/utils/record-fields";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import { readProcessOutput } from "../../provider-models/utils/model-discovery-process";
 
 import type {
   SubscriptionConnectionValidationServiceInterface,
@@ -13,6 +14,8 @@ import type {
   ProcessLaunchSpec,
   RuntimeProcessHandle,
 } from "../../provider-execution/types";
+
+const VALIDATION_TIMEOUT_MS = 45_000;
 
 interface NativeSubscriptionValidationServiceDeps {
   processes: ProcessExecutor;
@@ -116,11 +119,36 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
 
   private runCommand(
     spec: ProcessLaunchSpec,
-    read: (handle: RuntimeProcessHandle) => Promise<void>,
+    read: (handle: RuntimeProcessHandle) => Effect.Effect<void, unknown>,
   ): Effect.Effect<void, unknown> {
-    return Effect.tryPromise({
-      try: () => this.run(spec, read),
-      catch: (error) => error,
+    return Effect.suspend(() => {
+      const signal = AbortSignal.any([
+        AbortSignal.timeout(VALIDATION_TIMEOUT_MS),
+        ...(spec.signal ? [spec.signal] : []),
+      ]);
+      return Effect.acquireUseRelease(
+        Effect.tryPromise({
+          try: () => this.deps.processes.start({ ...spec, signal }),
+          catch: (error) => error,
+        }),
+        (handle) =>
+          read(handle).pipe(
+            Effect.andThen(
+              Effect.suspend(() =>
+                signal.aborted ? Effect.fail(signal.reason) : Effect.void,
+              ),
+            ),
+          ),
+        (handle) =>
+          Effect.promise(() => {
+            handle.cancel();
+            // A failed exit must not replace the validation result.
+            return handle.wait().then(
+              () => undefined,
+              () => undefined,
+            );
+          }),
+      );
     });
   }
 
@@ -183,146 +211,143 @@ export class NativeSubscriptionValidationService implements SubscriptionConnecti
     );
   }
 
-  private async run(
-    spec: ProcessLaunchSpec,
-    read: (handle: RuntimeProcessHandle) => Promise<void>,
-  ): Promise<void> {
-    const timeout = AbortSignal.timeout(45_000);
-    const signal = AbortSignal.any([
-      timeout,
-      ...(spec.signal ? [spec.signal] : []),
-    ]);
-    const handle = await this.deps.processes.start({ ...spec, signal });
-    try {
-      await read(handle);
-      signal.throwIfAborted();
-    } finally {
-      handle.cancel();
-      await handle.wait().catch(() => undefined);
-    }
+  private readCodexValidation(
+    handle: RuntimeProcessHandle,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen(function* () {
+      let stderr = "";
+      let expectedId = "validate-initialize";
+      const verified = yield* readProcessOutput(handle, (output) => {
+        if (output.channel === "stderr") {
+          stderr = `${stderr}\n${output.line}`.slice(-8000);
+          return undefined;
+        }
+        let frame;
+        try {
+          frame = JSON.parse(output.line);
+        } catch {
+          return undefined;
+        }
+        if (!frame || frame.id !== expectedId) return undefined;
+        if (frame.error) {
+          throw new Error(
+            subscriptionAuthenticationFailure(
+              typeof frame.error.message === "string"
+                ? frame.error.message
+                : "",
+              stderr,
+            ) ??
+              "Codex could not verify the connection with the provider. Try again shortly.",
+          );
+        }
+        if (!frame.result || typeof frame.result !== "object")
+          throw new Error("Codex returned an invalid validation response");
+        if (expectedId === "validate-initialize") {
+          handle.write({ jsonrpc: "2.0", method: "initialized" });
+          expectedId = "validate-account";
+          handle.write({
+            jsonrpc: "2.0",
+            id: expectedId,
+            method: "account/read",
+            params: { refreshToken: true },
+          });
+        } else if (expectedId === "validate-account") {
+          if (frame.result.account?.type !== "chatgpt")
+            throw new Error("Codex connection requires authentication");
+          expectedId = "validate-live-account";
+          // This method fetches live account usage; model/list may be cached.
+          handle.write({
+            jsonrpc: "2.0",
+            id: expectedId,
+            method: "account/rateLimits/read",
+            params: { excludeResetCreditDetails: true },
+          });
+        } else {
+          if (
+            !frame.result.rateLimits ||
+            typeof frame.result.rateLimits !== "object"
+          )
+            throw new Error("Codex returned an invalid live account response");
+          return true;
+        }
+        return undefined;
+      });
+      if (verified) return;
+      return yield* Effect.fail(
+        new Error(
+          subscriptionAuthenticationFailure("", stderr) ??
+            "Codex connection validation ended without a provider response",
+        ),
+      );
+    });
   }
 
-  private async readCodexValidation(
+  private readClaudeValidation(
     handle: RuntimeProcessHandle,
-  ): Promise<void> {
-    let stderr = "";
-    let expectedId = "validate-initialize";
-    for await (const output of handle.output) {
-      if (output.channel === "stderr") {
-        stderr = `${stderr}\n${output.line}`.slice(-8000);
-        continue;
-      }
-      let frame;
-      try {
-        frame = JSON.parse(output.line);
-      } catch {
-        continue;
-      }
-      if (!frame || frame.id !== expectedId) continue;
-      if (frame.error) {
-        throw new Error(
-          subscriptionAuthenticationFailure(
-            typeof frame.error.message === "string" ? frame.error.message : "",
-            stderr,
-          ) ??
-            "Codex could not verify the connection with the provider. Try again shortly.",
-        );
-      }
-      if (!frame.result || typeof frame.result !== "object")
-        throw new Error("Codex returned an invalid validation response");
-      if (expectedId === "validate-initialize") {
-        handle.write({ jsonrpc: "2.0", method: "initialized" });
-        expectedId = "validate-account";
-        handle.write({
-          jsonrpc: "2.0",
-          id: expectedId,
-          method: "account/read",
-          params: { refreshToken: true },
-        });
-      } else if (expectedId === "validate-account") {
-        if (frame.result.account?.type !== "chatgpt")
-          throw new Error("Codex connection requires authentication");
-        expectedId = "validate-live-account";
-        // This method fetches live account usage; model/list may be cached.
-        handle.write({
-          jsonrpc: "2.0",
-          id: expectedId,
-          method: "account/rateLimits/read",
-          params: { excludeResetCreditDetails: true },
-        });
-      } else {
-        if (
-          !frame.result.rateLimits ||
-          typeof frame.result.rateLimits !== "object"
-        )
-          throw new Error("Codex returned an invalid live account response");
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen(function* () {
+      let stderr = "";
+      let result:
+        | {
+            is_error?: boolean;
+            subtype?: string;
+            errors?: unknown[];
+            result?: unknown;
+            error?: unknown;
+          }
+        | undefined;
+      yield* readProcessOutput(handle, (output) => {
+        if (output.channel === "stderr") {
+          stderr = `${stderr}\n${output.line}`.slice(-8000);
+          return undefined;
+        }
+        try {
+          const frame = JSON.parse(output.line);
+          if (frame?.type === "result") result = frame;
+        } catch {
+          /* Ignore non-protocol startup output. */
+        }
+        return undefined;
+      });
+      const exit = yield* Effect.tryPromise({
+        try: () => handle.wait(),
+        catch: (error) => error,
+      });
+      if (
+        exit.code === 0 &&
+        result?.subtype === "success" &&
+        result.is_error === false
+      )
         return;
+      const reasonParts: string[] = [];
+      if (typeof result?.result === "string" && result.result.trim()) {
+        reasonParts.push(result.result);
       }
-    }
-    throw new Error(
-      subscriptionAuthenticationFailure("", stderr) ??
-        "Codex connection validation ended without a provider response",
-    );
-  }
-
-  private async readClaudeValidation(
-    handle: RuntimeProcessHandle,
-  ): Promise<void> {
-    let stderr = "";
-    let result:
-      | {
-          is_error?: boolean;
-          subtype?: string;
-          errors?: unknown[];
-          result?: unknown;
-          error?: unknown;
-        }
-      | undefined;
-    for await (const output of handle.output) {
-      if (output.channel === "stderr") {
-        stderr = `${stderr}\n${output.line}`.slice(-8000);
-        continue;
+      if (typeof result?.error === "string" && result.error.trim()) {
+        reasonParts.push(result.error);
+      } else if (
+        result?.error &&
+        typeof result.error === "object" &&
+        "message" in result.error &&
+        typeof result.error.message === "string" &&
+        result.error.message.trim()
+      ) {
+        reasonParts.push(result.error.message);
       }
-      try {
-        const frame = JSON.parse(output.line);
-        if (frame?.type === "result") result = frame;
-      } catch {
-        /* Ignore non-protocol startup output. */
-      }
-    }
-    const exit = await handle.wait();
-    if (
-      exit.code === 0 &&
-      result?.subtype === "success" &&
-      result.is_error === false
-    )
-      return;
-    const reasonParts: string[] = [];
-    if (typeof result?.result === "string" && result.result.trim()) {
-      reasonParts.push(result.result);
-    }
-    if (typeof result?.error === "string" && result.error.trim()) {
-      reasonParts.push(result.error);
-    } else if (
-      result?.error &&
-      typeof result.error === "object" &&
-      "message" in result.error &&
-      typeof result.error.message === "string" &&
-      result.error.message.trim()
-    ) {
-      reasonParts.push(result.error.message);
-    }
-    if (Array.isArray(result?.errors)) {
-      for (const entry of result.errors) {
-        if (typeof entry === "string" && entry.trim()) {
-          reasonParts.push(entry);
+      if (Array.isArray(result?.errors)) {
+        for (const entry of result.errors) {
+          if (typeof entry === "string" && entry.trim()) {
+            reasonParts.push(entry);
+          }
         }
       }
-    }
-    const reason = reasonParts.join("\n");
-    throw new Error(
-      subscriptionAuthenticationFailure(reason, stderr) ??
-        "Claude could not complete the connection validation request. Check provider availability and account quota.",
-    );
+      const reason = reasonParts.join("\n");
+      return yield* Effect.fail(
+        new Error(
+          subscriptionAuthenticationFailure(reason, stderr) ??
+            "Claude could not complete the connection validation request. Check provider availability and account quota.",
+        ),
+      );
+    });
   }
 }
