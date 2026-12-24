@@ -2,6 +2,7 @@ import type { ResolvedDashboardFilterSidebarMode } from "../search-filter-sideba
 import { DASHBOARD_FULLSCREEN_FILTER_MAX_WIDTH_PX } from "./search-logic-constants";
 import type { SearchComponentInnerProps } from "./search-component-props";
 import { DASHBOARD_ACTION_LABEL_MIN_CONTAINER_WIDTH_PX } from "./search-container-constants";
+import { getSearchPlaceholder } from "./search-placeholder";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
 
 type GetDashboardLayoutFlagsInputs = {
@@ -30,11 +31,13 @@ export const getDashboardLayoutFlags = ({
   const isDashboard = props.displayContext === "dashboard";
   const isWebsiteDashboardRoute =
     typeof window !== "undefined" && window.location.pathname === "/dashboard";
-  const searchPlaceholder = isOverlaySelect
-    ? (props.mobileSearchPlaceholder ?? "Search & Select references")
-    : (isMobile || isNarrowViewport) && props.mobileSearchPlaceholder != null
-      ? props.mobileSearchPlaceholder
-      : "Search or paste urls";
+  const searchPlaceholder = getSearchPlaceholder({
+    isOverlaySelect,
+    isPhoneLayout: isMobile || isNarrowViewport,
+    mobileSearchPlaceholder: props.mobileSearchPlaceholder,
+    pageScopeContentEntityId: props.pageScopeContentEntityId,
+    selectedContentScope: state.selectedContentScope,
+  });
   const hasImportableDraftUrls = logic.hasImportableQueryUrls(state.draftQuery);
   const dashboardViewType = props.dashboardViewType ?? "desktop";
   const shouldUseDashboardTouchInteractions = isDashboard && isTouchDevice;

@@ -197,6 +197,22 @@ export class AddContentPageObject {
     await this.filePicker.setInputFiles(paths);
   }
 
+  failedImportCard(url: string): Locator {
+    return this.#screen.getByRole("article").filter({ hasText: url });
+  }
+
+  async cancelFailedImport(url: string): Promise<void> {
+    await this.failedImportCard(url)
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+  }
+
+  async retryFailedImport(url: string): Promise<void> {
+    await this.failedImportCard(url)
+      .getByRole("button", { name: "Retry", exact: true })
+      .click();
+  }
+
   /** Every library card title that reads exactly `title`. */
   cardTitles(title: string): Locator {
     return this.#screen.getByText(title, { exact: true });

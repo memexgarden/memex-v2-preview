@@ -93,6 +93,19 @@ export class LibraryPageObject {
     });
   }
 
+  async expandCard(title: string): Promise<void> {
+    await this.card(title)
+      .getByRole("button", { name: "Expand result card", exact: true })
+      .click();
+  }
+
+  collapseCardButton(title: string): Locator {
+    return this.card(title).getByRole("button", {
+      name: "Collapse result card",
+      exact: true,
+    });
+  }
+
   /** A command in the open card actions menu, such as "Tag" or "Delete". */
   menuItem(label: string): Locator {
     return this.#screen.getByRole("menuitem", {
@@ -199,9 +212,9 @@ export class LibraryPageObject {
     await this.searchField.press("Enter");
   }
 
-  /** Picks "Use text search", "Use AI search" or "Ask AI". */
+  /** Picks a search mode; "Search this page" shows only over an open page. */
   async chooseSearchMode(
-    option: "Use text search" | "Use AI search" | "Ask AI",
+    option: "Use text search" | "Use AI search" | "Ask AI" | "Search this page",
   ): Promise<void> {
     await this.searchModeSelect.click();
     await this.#screen
