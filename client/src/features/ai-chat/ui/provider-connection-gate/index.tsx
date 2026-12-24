@@ -39,10 +39,8 @@ import type {
   ProviderConnectionGateProps,
   ProviderConnectionOverlayProps,
 } from "../../types";
-import {
-  ProviderConnectionGateLogic,
-  type ConnectionProvider,
-} from "./provider-connection-gate-logic";
+import { ProviderConnectionGateLogic } from "./provider-connection-gate-logic";
+import type { ConnectionProvider } from "./provider-connection-errors";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
