@@ -28,7 +28,6 @@ import type {
 import type { SupportedCurrentWindowTabImportPreview } from "../services/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
-import { getCurrentWindowTabImportPreview } from "./page-actions";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 import {
@@ -239,9 +238,10 @@ export function saveCurrentWindowTabs(
   return Effect.runPromise(
     Effect.gen(function* () {
       const userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
-      const preview = yield* tryAsync(() =>
-        getCurrentWindowTabImportPreview(ctx),
-      );
+      const preview =
+        yield* ctx.deps.services.pageInteractions.getCurrentWindowTabImportPreview(
+          ctx.getCallingTabId(),
+        );
       const supportedTabs = preview.supportedTabs.filter((tab) =>
         requestedTabIds.has(tab.tabId),
       );
@@ -275,9 +275,10 @@ function readTabItem(
   tagNames: string[],
 ): Effect.Effect<SaveContentItemInput, unknown> {
   return Effect.gen(function* () {
-    const data = yield* tryAsync(() =>
-      ctx.deps.services.pageInteractions.getPageEntityDataFromTab(tab.tabId),
-    );
+    const data =
+      yield* ctx.deps.services.pageInteractions.getPageEntityDataFromTab(
+        tab.tabId,
+      );
     const url = data.url ?? tab.url;
     const title = data.title ?? tab.title;
     if (tagNames.length === 0) return { data: { ...data, url, title } };

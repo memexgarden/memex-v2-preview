@@ -161,12 +161,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     url: string;
     saveType: FacebookReelSaveType;
   }): Promise<ContentEntity>;
-  scrollToSelector(
-    contentId: string,
-    context?: { tabId?: number },
-  ): Promise<void>;
   setBadgeText(text: string, context?: { tabId?: number }): Promise<void>;
-  getHtmlFromTab(tabId?: number): Promise<string>;
   getHtmlFromContentEntity(contentId: string): Promise<string | undefined>;
   createAnnotation(
     annotation: Pick<AnnotationEntity, "id" | "type" | "content">,
