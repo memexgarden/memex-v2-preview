@@ -1,96 +1,79 @@
+/** Which library the preview of an X bot dashboard may search. */
 import { Effect } from "effect";
-import { expect, it } from "vitest";
-import { TwitterBotDashboardViewerLogic } from "../../twitter-bot/logic/twitter-bot-dashboard-viewer-logic";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createTestBackend, type TestBackend } from "../../core/tests/api";
+import {
+  createTestTwitterBot,
+  createXAccount,
+  deleteXBotAccounts,
+} from "../../twitter-bot/utils/test-twitter-bot-backend";
 import { resolveEffectiveSearchUser } from "./resolve-effective-search-user";
 
-type ViewerDeps = ConstructorParameters<
-  typeof TwitterBotDashboardViewerLogic
->[0];
 type SearchDeps = Parameters<typeof resolveEffectiveSearchUser>[0]["deps"];
 
-const savedProfile = {
-  id: "profile-1",
-  external_id: "42",
-  created_at: "2026-01-01T00:00:00Z",
-  updated_at: "2026-01-01T00:00:00Z",
-  metadata: {},
-};
+let backend: TestBackend;
+const xAccount = createXAccount();
 
-function createSearch(accounts: Array<Record<string, unknown>>) {
-  const savedProfileOwners: string[] = [];
-  const viewer = new TwitterBotDashboardViewerLogic({
-    storage: {
-      user: { getUsersByTwitterHandle: async () => accounts },
-      twitterBot: {
-        findTwitterProfileContentEntity: (handle: string) =>
-          Effect.succeed(handle === "known" ? savedProfile : null),
-      },
-      pageInteractions: {
-        saveContentEntity: async ({ userId }: { userId: string }) => {
-          savedProfileOwners.push(userId);
-          return { contentEntityId: "profile-2" };
-        },
-      },
-    } as unknown as ViewerDeps["storage"],
-    getTwitterProfileData: async () =>
-      ({ author_handle: "new" }) as Awaited<
-        ReturnType<ViewerDeps["getTwitterProfileData"]>
-      >,
-  });
+beforeAll(async () => {
+  backend = await createTestBackend();
+});
+
+afterAll(async () => {
+  await backend.db.query(
+    `delete from public.content_entities
+      where type = 'twitterProfile' and external_id = $1`,
+    [xAccount.handle],
+  );
+  await deleteXBotAccounts(backend, [xAccount.id]);
+  await backend.close();
+});
+
+function createSearch(callerId: string) {
+  const { services, storage, workflows } = createTestTwitterBot(backend);
   const deps = {
-    userId: "caller",
-    getApiUrl: () => "https://api.example",
-    searchRuntimeWorkflow: { resolveLandingDemoOwnerUserId: () => null },
-    twitterBotWorkflow: {
-      resolveDashboardViewer: viewer.execute.bind(viewer),
-    },
+    ...workflows,
+    services,
+    storage,
+    userId: callerId,
+    getApiUrl: () => backend.stack.apiUrl,
   } as unknown as SearchDeps;
   return {
-    savedProfileOwners,
-    resolve: (twitterBotDashboardTid: string) =>
+    workflows,
+    preview: (twitterBotDashboardTid: string) =>
       resolveEffectiveSearchUser({ deps, twitterBotDashboardTid }),
   };
 }
 
-it("searches the library of an X bot account that nobody claimed", async () => {
-  const search = createSearch([
-    {
-      id: "bot-user",
-      twitterHandle: "Known",
-      email: "42@twitter-bot.memex.garden",
-    },
-  ]);
+it("previews only the library of an X bot account that nobody claimed", async () => {
+  const caller = await backend.createUser();
+  const { preview, workflows } = createSearch(caller.id);
+  const placeholder = await Effect.runPromise(
+    workflows.twitterBotWorkflow.getOrCreateUser({
+      twitterUserId: xAccount.id,
+      twitterHandle: xAccount.handle,
+    }),
+  );
+  const noLibrary = { effectiveUserId: null, isTwitterBotPreview: false };
 
-  expect(await search.resolve("@known")).toEqual({
-    effectiveUserId: "bot-user",
-    isTwitterBotPreview: true,
-    twitterHandle: "known",
-  });
-  expect(search.savedProfileOwners).toEqual([]);
-});
+  expect(await preview(createXAccount().handle)).toEqual(noLibrary);
+  for (const tid of [`@${xAccount.handle.toUpperCase()}`, xAccount.handle]) {
+    expect(await preview(tid)).toEqual({
+      effectiveUserId: placeholder.id,
+      isTwitterBotPreview: true,
+      twitterHandle: xAccount.handle,
+    });
+  }
+  const { rows } = await backend.db.query<{ handle: string }>(
+    `select metadata->>'author_handle' as handle from public.content_entities
+      where type = 'twitterProfile' and external_id = $1`,
+    [xAccount.handle],
+  );
+  expect(rows).toEqual([{ handle: xAccount.handle }]);
 
-it("saves the missing X profile of the account one time", async () => {
-  const search = createSearch([
-    { id: "bot-user", twitterHandle: "new", isTwitterBotPlaceholder: true },
-  ]);
-
-  expect(await search.resolve("new")).toMatchObject({
-    effectiveUserId: "bot-user",
-  });
-  expect(search.savedProfileOwners).toEqual(["bot-user"]);
-});
-
-it.each([
-  {
-    name: "claimed",
-    accounts: [
-      { id: "owner", twitterHandle: "known", email: "owner@example.com" },
-    ],
-  },
-  { name: "unknown", accounts: [] },
-])("gives no library for a handle that is $name", async ({ accounts }) => {
-  expect(await createSearch(accounts).resolve("known")).toEqual({
-    effectiveUserId: null,
-    isTwitterBotPreview: false,
-  });
+  await backend.db.query(
+    `update public.user_profiles
+        set is_twitter_bot_placeholder = false, email = $2 where id = $1`,
+    [placeholder.id, `${xAccount.handle}@example.com`],
+  );
+  expect(await preview(xAccount.handle)).toEqual(noLibrary);
 });

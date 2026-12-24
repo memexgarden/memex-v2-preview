@@ -1,4 +1,9 @@
-import { createServer, type RequestListener, type Server } from "node:http";
+import {
+  createServer,
+  type RequestListener,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { backendLogger } from "../../core/live/backend-logger";
 import { Effect, Fiber } from "effect";
@@ -38,24 +43,26 @@ const post = { text: "Hello", inReplyToTweetId: "1" };
 it("finishes a sent post when its caller stops", async () => {
   const requests: string[] = [];
   let answerPost = () => {};
+  let sentPost: ServerResponse | undefined;
   const service = await createService((request, response) => {
     requests.push(`${request.method} ${request.url}`);
+    sentPost = response;
     answerPost = () => response.end(JSON.stringify({ data: { id: " 99 " } }));
   });
-  const posts: string[] = [];
-  const fiber = Effect.runFork(
-    service.createPost(post).pipe(
-      Effect.tap(({ id }) => Effect.sync(() => posts.push(id))),
-      Effect.uninterruptible,
-    ),
-  );
+  const fiber = Effect.runFork(service.createPost(post));
   await expect.poll(() => requests.length).toBe(1);
 
-  const stopped = Effect.runPromise(Fiber.interrupt(fiber));
+  let isStopped = false;
+  const stopped = Effect.runPromise(Fiber.interrupt(fiber)).then(() => {
+    isStopped = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(isStopped).toBe(false);
+  expect(sentPost?.destroyed).toBe(false);
   answerPost();
   await stopped;
 
-  expect(posts).toEqual(["99"]);
+  expect(sentPost?.writableFinished).toBe(true);
   expect(requests).toEqual(["POST /2/tweets"]);
 });
 

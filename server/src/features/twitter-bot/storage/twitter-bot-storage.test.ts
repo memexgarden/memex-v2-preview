@@ -39,11 +39,17 @@ it("stores a mention once and gives it to one run at a time", async () => {
     twitter_handle: "author",
     status: "received",
   };
-  const load = () => Effect.runPromise(storage.loadMention(tweetId));
+  const readRows = async () => {
+    const { rows } = await backend.db.query(
+      "select * from public.twitter_bot_mentions where tweet_id = $1",
+      [tweetId],
+    );
+    return rows;
+  };
   const claim = () =>
     Effect.runPromise(storage.claimMentionForProcessing(tweetId));
 
-  expect(await load()).toBeNull();
+  expect(await Effect.runPromise(storage.loadMention(tweetId))).toBeNull();
   for (const mention_text of [receipt.mention_text, "a second delivery"]) {
     await Effect.runPromise(
       storage.upsertMentionReceipt(
@@ -52,10 +58,12 @@ it("stores a mention once and gives it to one run at a time", async () => {
       ),
     );
   }
-  expect(await load()).toMatchObject({
-    ...receipt,
-    reply_thread_tweet_ids: [],
-  });
+  expect(await readRows()).toMatchObject([
+    {
+      ...receipt,
+      reply_thread_tweet_ids: [],
+    },
+  ]);
 
   const claims = (await Promise.all([claim(), claim()])).filter(Boolean);
   expect(claims).toHaveLength(1);
@@ -64,7 +72,7 @@ it("stores a mention once and gives it to one run at a time", async () => {
   await Effect.runPromise(
     storage.markMentionDispatchFailed(tweetId, "too late"),
   );
-  expect(await load()).toMatchObject({ status: "processing" });
+  expect(await readRows()).toMatchObject([{ status: "processing" }]);
 
   const reset = (updatedAt: string) =>
     Effect.runPromise(
@@ -81,10 +89,12 @@ it("stores a mention once and gives it to one run at a time", async () => {
       reply_thread_tweet_ids: ["1", "2"],
     }),
   );
-  expect(await load()).toMatchObject({
-    status: "replied",
-    reply_thread_tweet_ids: ["1", "2"],
-  });
+  expect(await readRows()).toMatchObject([
+    {
+      status: "replied",
+      reply_thread_tweet_ids: ["1", "2"],
+    },
+  ]);
 });
 
 it("fails with the error of the database", async () => {

@@ -1,148 +1,165 @@
+/**
+ * Mentions that X delivers, on the isolated backend. X, the call of the next
+ * function and error reports are test doubles.
+ */
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { Effect } from "effect";
-import { expect, it } from "vitest";
-import { TestBackendSentryService } from "../../error-handling/services/test-backend-sentry-service";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createTestBackend, type TestBackend } from "../../core/tests/api";
+import { TestTwitterService } from "../../core/tests/test-twitter-services";
+import { TWEET_FIXTURE_ID } from "../../twitter/testing/fixtures";
+import { parseTweetPayload } from "../../twitter/utils/parse-tweet-payload";
+import {
+  createTestTwitterBot,
+  createXAccount,
+} from "../utils/test-twitter-bot-backend";
 import { TwitterBotWebhookLogic } from "./twitter-bot-webhook-logic";
 
-type WebhookDeps = ConstructorParameters<typeof TwitterBotWebhookLogic>[0];
+const mentionIds: string[] = [];
+let backend: TestBackend;
 
-function createWebhook(
-  options: {
-    failDispatch?: boolean;
-    storedReceipt?: Record<string, unknown>;
-  } = {},
+beforeAll(async () => {
+  backend = await createTestBackend();
+});
+
+afterAll(async () => {
+  await backend.db.query(
+    "delete from public.twitter_bot_mentions where tweet_id = any($1)",
+    [mentionIds],
+  );
+  await backend.close();
+});
+
+function createMentionId() {
+  const { id } = createXAccount();
+  mentionIds.push(id);
+  return id;
+}
+
+async function readMention(tweetId: string) {
+  const { rows } = await backend.db.query(
+    "select * from public.twitter_bot_mentions where tweet_id = $1",
+    [tweetId],
+  );
+  return rows[0];
+}
+
+/** The webhook has no author, so the bot reads each one from the post on X. */
+async function receive(
+  tweetIds: string[],
+  options: { withoutAuthor?: string; failDispatch?: boolean } = {},
 ) {
-  const updated: unknown[] = [];
-  const received: unknown[] = [];
-  const failed: unknown[] = [];
   const dispatched: unknown[] = [];
-  const logs: string[] = [];
   const backgroundTasks: Promise<unknown>[] = [];
-  const backendSentry = new TestBackendSentryService();
+  const x = new TestTwitterService();
+  const { reports, services, storage } = createTestTwitterBot(backend);
   const logic = new TwitterBotWebhookLogic({
-    storage: {
-      twitterBot: {
-        loadMentionReceipt: () => Effect.succeed(options.storedReceipt ?? null),
-        updateMentionReceipt: (id: string, updates: unknown) =>
-          Effect.sync(() => updated.push({ id, updates })),
-        upsertMentionReceipt: (input: { tweet_id: string }) =>
-          Effect.sync(() => received.push(input.tweet_id)),
-        markMentionDispatchFailed: (tweetId: string, reason: string) =>
-          Effect.sync(() => failed.push({ tweetId, reason })),
-      },
-    } as unknown as WebhookDeps["storage"],
+    storage,
     services: {
-      backendSentry,
-      twitter: {
-        fetchTweet: async (tweetId: string) => {
-          if (tweetId === "unknown-author") throw new Error("X is down");
-          return { handle: "found" };
+      ...services,
+      logger: new MemoryLoggerService(),
+      twitter: new TestTwitterService({
+        fetchTweet: async (tweetId) => {
+          if (tweetId === options.withoutAuthor) throw new Error("X is down");
+          return x.fetchTweet(TWEET_FIXTURE_ID);
         },
-      },
+      }),
       cloudFunctions: {
-        callInternal: async ({ data }: { data: { tweetId: string } }) => {
+        invoke: () => Effect.die("Unexpected function call"),
+        callInternal: async ({ functionName, data }) => {
           if (options.failDispatch) throw new Error("worker is down");
-          dispatched.push(data.tweetId);
+          dispatched.push({ functionName, data });
+          return undefined as never;
         },
       },
-      logger: {
-        debug: () => {},
-        error: (message: string) => logs.push(message),
-      },
-    } as unknown as WebhookDeps["services"],
+    },
     backgroundTask: { waitUntil: (task) => backgroundTasks.push(task) },
-    parseTweetPayload: (payload) => ({
-      author_handle: (payload as { handle: string }).handle,
-    }),
+    parseTweetPayload,
     config: {
-      botHandle: "memexbot",
+      botHandle: "memexgarden",
       botUserId: null,
       workerToken: "token",
       debugWebhook: false,
     },
   });
-  return {
-    receive: async (...tweetIds: string[]) => {
-      const result = await runBoundaryEffect(
-        logic.execute({
-          payload: {
-            data: tweetIds.map((id) => ({
-              id,
-              text: "@memexbot summary",
-              author_id: `author-${id}`,
-            })),
-          },
-          webhookStartedAt: 1,
-        }),
-      );
-      await Promise.all(backgroundTasks);
-      return result;
-    },
-    received,
-    updated,
-    failed,
-    dispatched,
-    logs,
-    reports: backendSentry.reports,
-  };
+  const result = await Effect.runPromise(
+    logic.execute({
+      payload: {
+        data: tweetIds.map((id) => ({
+          id,
+          text: "@memexgarden summary",
+          author_id: "42",
+        })),
+      },
+      webhookStartedAt: 1,
+    }),
+  );
+  await Promise.all(backgroundTasks);
+  return { result, dispatched, reports };
 }
 
 it("reports a mention whose author X cannot give, and accepts the others", async () => {
-  const webhook = createWebhook();
+  const [lost, accepted] = [createMentionId(), createMentionId()];
 
-  expect(await webhook.receive("unknown-author", "2")).toEqual({
-    ok: true,
-    processedMentions: 1,
+  const { result, dispatched, reports } = await receive([lost, accepted], {
+    withoutAuthor: lost,
   });
 
-  expect(webhook.received).toEqual(["2"]);
-  expect(webhook.dispatched).toEqual(["2"]);
-  expect(webhook.reports).toEqual([
+  expect(result).toEqual({ ok: true, processedMentions: 1 });
+  expect(dispatched).toEqual([
+    {
+      functionName: "process-twitter-mention",
+      data: expect.objectContaining({ tweetId: accepted }),
+    },
+  ]);
+  expect(await readMention(lost)).toBeUndefined();
+  expect(await readMention(accepted)).toMatchObject({
+    status: "received",
+    mention_text: "@memexgarden summary",
+    twitter_user_id: "42",
+    twitter_handle: "signulll",
+  });
+  expect(reports).toEqual([
     {
       error: new Error("X is down"),
       options: {
         context: "twitter-bot:webhook:resolve-mention-author",
-        extras: { tweetId: "unknown-author" },
+        extras: { tweetId: lost },
       },
     },
   ]);
 });
 
 it("accepts the mention and marks it failed when its dispatch fails", async () => {
-  const webhook = createWebhook({ failDispatch: true });
+  const tweetId = createMentionId();
 
-  expect(await webhook.receive("3")).toEqual({
-    ok: true,
-    processedMentions: 1,
+  const { result, reports } = await receive([tweetId], { failDispatch: true });
+
+  expect(result).toEqual({ ok: true, processedMentions: 1 });
+  expect(await readMention(tweetId)).toMatchObject({
+    status: "failed",
+    failure_reason: "worker is down",
   });
-
-  expect(webhook.failed).toEqual([{ tweetId: "3", reason: "worker is down" }]);
-  expect(webhook.reports.map(({ options }) => options.context)).toEqual([
+  expect(reports.map(({ options }) => options.context)).toEqual([
     "twitter-bot:webhook:schedule-process-twitter-mention",
-  ]);
-  expect(webhook.logs).toEqual([
-    "Error triggering process-twitter-mention from twitter-bot-webhook",
   ]);
 });
 
 it("adds only the missing values to a stored mention", async () => {
-  const webhook = createWebhook({
-    storedReceipt: {
-      id: "row-1",
-      mention_text: " ",
-      in_reply_to_tweet_id: "600",
-      twitter_user_id: "stored-author",
-      twitter_handle: null,
-    },
+  const tweetId = createMentionId();
+  await backend.db.query(
+    `insert into public.twitter_bot_mentions
+       (tweet_id, mention_text, in_reply_to_tweet_id, twitter_user_id, status)
+     values ($1, ' ', $2, '7', 'received')`,
+    [tweetId, TWEET_FIXTURE_ID],
+  );
+
+  await receive([tweetId]);
+
+  expect(await readMention(tweetId)).toMatchObject({
+    mention_text: "@memexgarden summary",
+    in_reply_to_tweet_id: TWEET_FIXTURE_ID,
+    twitter_user_id: "7",
+    twitter_handle: "signulll",
   });
-
-  await webhook.receive("4");
-
-  expect(webhook.received).toEqual([]);
-  expect(webhook.updated).toEqual([
-    {
-      id: "row-1",
-      updates: { mention_text: "@memexbot summary", twitter_handle: "found" },
-    },
-  ]);
 });

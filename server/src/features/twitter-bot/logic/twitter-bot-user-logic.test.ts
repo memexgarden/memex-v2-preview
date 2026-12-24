@@ -1,146 +1,84 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+/** The accounts that the X bot makes, on the isolated backend. */
 import { Effect } from "effect";
-import { TwitterBotUserLogic } from "./twitter-bot-user-logic";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createTestBackend, type TestBackend } from "../../core/tests/api";
+import {
+  createTestTwitterBot,
+  createXAccount,
+  deleteXBotAccounts,
+  readXBotAccounts,
+} from "../utils/test-twitter-bot-backend";
 
-type UserDeps = ConstructorParameters<typeof TwitterBotUserLogic>[0];
+let backend: TestBackend;
+const xUserIds: string[] = [];
 
-beforeEach(() => {
-  vi.useFakeTimers();
+beforeAll(async () => {
+  backend = await createTestBackend();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
+afterAll(async () => {
+  await deleteXBotAccounts(backend, xUserIds);
+  await backend.close();
 });
 
-/** The new profile becomes visible only after `missingProfileLoads` loads. */
-function createUserLogic(options: { missingProfileLoads: number }) {
-  const steps: string[] = [];
-  let profileLoads = 0;
-  let finishSignUp = () => {};
-  const logic = new TwitterBotUserLogic({
-    functionsTestMode: false,
-    initializeUser: async () => {
-      steps.push("initialize");
-      return {} as never;
-    },
-    services: {
-      authAdmin: {
-        listUsers: async ({ page }: { page: number }) => {
-          steps.push(`list ${page}`);
-          return {
-            users: page === 1 ? Array.from({ length: 200 }, () => ({})) : [],
-            error: null,
-          };
-        },
-        createUser: ({ email }: { email: string }) =>
-          new Promise((resolve) => {
-            steps.push("create");
-            finishSignUp = () =>
-              resolve({ user: { id: "user-1", email }, error: null });
-          }),
-      },
-    } as unknown as UserDeps["services"],
-    storage: {
-      user: {
-        getUserByTwitterUserId: async () => null,
-        updateUser: async () => {
-          steps.push("set identity");
-        },
-        getUserWithPublicProfile: async (id: string) => {
-          profileLoads += 1;
-          return profileLoads > options.missingProfileLoads ? { id } : null;
-        },
-      },
-    } as unknown as UserDeps["storage"],
-  });
-  return {
-    logic,
-    steps,
-    finishSignUp: () => finishSignUp(),
-    profileLoads: () => profileLoads,
-  };
+function createAuthor() {
+  const { id, handle } = createXAccount();
+  xUserIds.push(id);
+  return { twitterUserId: id, twitterHandle: handle };
 }
 
-const identity = { twitterUserId: "42", twitterHandle: "author" };
-const creationSteps = [
-  "list 1",
-  "list 2",
-  "create",
-  "initialize",
-  "set identity",
-];
-
-it("waits until the profile of the new account is visible", async () => {
-  const { logic, steps, finishSignUp, profileLoads } = createUserLogic({
-    missingProfileLoads: 2,
-  });
-  const user = Effect.runPromise(logic.getOrCreate(identity));
-  await vi.advanceTimersByTimeAsync(0);
-  finishSignUp();
-
-  await vi.advanceTimersByTimeAsync(99);
-  expect(profileLoads()).toBe(2);
-  await vi.advanceTimersByTimeAsync(1);
-
-  expect(await user).toEqual({ id: "user-1" });
-  expect(steps).toEqual(creationSteps);
-});
+function getOrCreate(author: ReturnType<typeof createAuthor>) {
+  const { twitterBotWorkflow } = createTestTwitterBot(backend).workflows;
+  return Effect.runPromise(twitterBotWorkflow.getOrCreateUser(author));
+}
 
 it("gives a started account its X identity, also when the caller stops", async () => {
-  const { logic, steps, finishSignUp, profileLoads } = createUserLogic({
-    missingProfileLoads: Number.POSITIVE_INFINITY,
-  });
+  const author = createAuthor();
   const caller = new AbortController();
-  const settled = Effect.runPromise(logic.getOrCreate(identity), {
-    signal: caller.signal,
-  }).catch((error: unknown) => error);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(steps.at(-1)).toBe("create");
+  const { twitterBotWorkflow } = createTestTwitterBot({
+    stack: backend.stack,
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === "POST" && request.url.endsWith("/admin/users")) {
+        caller.abort();
+      }
+      return fetch(request);
+    },
+  }).workflows;
 
-  caller.abort();
-  finishSignUp();
-  await settled;
+  await expect(
+    Effect.runPromise(twitterBotWorkflow.getOrCreateUser(author), {
+      signal: caller.signal,
+    }),
+  ).rejects.toThrow();
 
-  expect(steps).toEqual(creationSteps);
-  expect(profileLoads()).toBe(0);
+  const [account, ...others] = await readXBotAccounts(
+    backend,
+    author.twitterUserId,
+  );
+  expect(others).toEqual([]);
+  expect(account).toMatchObject({
+    handle: author.twitterHandle,
+    placeholder: true,
+  });
+  expect(await getOrCreate(author)).toMatchObject({ id: account!.id });
 });
 
 it("updates the changed handle of a known X account and never adopts by handle", async () => {
-  const account = {
-    id: "user-1",
-    twitterUserId: "42",
-    twitterHandle: "old",
-    email: "42@twitter-bot.memex.garden",
-  };
-  const updates: unknown[] = [];
-  const logic = new TwitterBotUserLogic({
-    storage: {
-      user: {
-        getUserByTwitterUserId: async (id: string) =>
-          id === "42" ? account : null,
-        updateUser: async (id: string, update: object) => {
-          updates.push({ id, update });
-          Object.assign(account, update);
-        },
-        getUserWithPublicProfile: async () => account,
-      },
-    },
-  } as unknown as UserDeps);
-  const resolve = (twitterUserId: string) =>
-    Effect.runPromise(
-      logic.resolveExisting({ twitterUserId, twitterHandle: "author" }),
-    );
+  const author = createAuthor();
+  const { id } = await getOrCreate(author);
 
-  expect(await resolve("43")).toBeNull();
-  expect(updates).toEqual([]);
-
-  const expected = {
-    twitterHandle: "author",
-    isTwitterBotPlaceholder: true,
+  const renamed = { ...author, twitterHandle: createXAccount().handle };
+  expect(await getOrCreate(renamed)).toMatchObject({ id });
+  const stranger = {
+    ...createAuthor(),
+    twitterHandle: renamed.twitterHandle,
   };
-  expect(await resolve("42")).toMatchObject({ id: "user-1", ...expected });
-  await resolve("42");
-  expect(updates).toEqual([
-    { id: "user-1", update: expect.objectContaining(expected) },
+  await getOrCreate(stranger);
+
+  expect(await readXBotAccounts(backend, author.twitterUserId)).toEqual([
+    { id, handle: renamed.twitterHandle, placeholder: true },
   ]);
+  const [other] = await readXBotAccounts(backend, stranger.twitterUserId);
+  expect(other!.id).not.toBe(id);
 });

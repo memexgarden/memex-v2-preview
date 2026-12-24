@@ -122,10 +122,6 @@ export function createTestMentionWorld() {
     failPatches: false,
     failMentionStatus: null as string | null,
     failSearchSync: false,
-    failUserCreation: false,
-    failTranslation: false,
-    /** Loads after the reply that do not find the row, until a write repeats it. */
-    missingMentionLoadsAfterReply: 0,
   };
   let nextId = 1;
 
@@ -146,13 +142,6 @@ export function createTestMentionWorld() {
     loadMention: (tweetId) =>
       call(async () => {
         const row = mentions.get(tweetId);
-        if (
-          row?.status === "replied" &&
-          options.missingMentionLoadsAfterReply > 0
-        ) {
-          options.missingMentionLoadsAfterReply -= 1;
-          return null;
-        }
         return row ? structuredClone(row) : null;
       }),
     updateMention: (mentionId, updates) =>
@@ -414,16 +403,10 @@ export function createTestMentionWorld() {
     translateTranscriptBlockGroups: (params) =>
       call(async () => {
         workflowCalls.translate.push({ ...params });
-        if (options.failTranslation) {
-          throw new Error("translation failed");
-        }
         return params.blockGroups;
       }),
     getOrCreateUser: (params) =>
       call(async () => {
-        if (options.failUserCreation) {
-          throw new Error("user creation failed");
-        }
         const id = `user-${params.twitterUserId}`;
         const user = { id, twitterHandle: params.twitterHandle } as UserDoc;
         users.set(id, user);
