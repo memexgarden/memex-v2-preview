@@ -341,4 +341,20 @@ describe("ChatGPT composer of a card", () => {
       { context: "result-card:add-to-chatgpt", error: { message: "full" } },
     ]);
   });
+
+  it("adds nothing when the card closes and opens again during the load", async () => {
+    const chatgptComposer = composer(async () => {});
+    const { logic } = await mountResultCard({
+      chatgptComposer: chatgptComposer as never,
+    });
+    const transfer = await lazyResultCardTransfer.load();
+    const load = Promise.withResolvers<typeof transfer>();
+    vi.spyOn(lazyResultCardTransfer, "load").mockReturnValueOnce(load.promise);
+    const adding = logic.addToChatGpt(params);
+    await logic.cleanup();
+    await logic.initialize();
+    load.resolve(transfer);
+    await adding;
+    expect(chatgptComposer.addReference).not.toHaveBeenCalled();
+  });
 });
