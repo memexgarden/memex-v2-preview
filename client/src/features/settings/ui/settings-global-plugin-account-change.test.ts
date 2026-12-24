@@ -70,8 +70,10 @@ async function openApp() {
       const models = Promise.withResolvers<AiRuntimeModel[]>();
       onTestFinished(() => models.resolve([]));
       const connection = connectionSummary("first-connection");
-      services.aiRuntime.listConnections = async () => [connection] as never;
-      services.aiRuntime.listConnectionModelsEffect = () =>
+      const { aiRuntime } = services;
+      if (!aiRuntime) throw new Error("Expected the AI runtime service");
+      aiRuntime.listConnections = async () => [connection] as never;
+      aiRuntime.listConnectionModelsEffect = () =>
         Effect.promise(() => models.promise);
       await settings.refreshDeferredSettings();
       expect(connectionIds()).toEqual([connection.id]);
