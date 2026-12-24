@@ -144,6 +144,15 @@ exit 0
   fake(
     "gh",
     `printf "gh %s\\n" "$*" >> "$CALLS"
+# A commit of the person during the GitHub call number COMMIT_GH_CALL that
+# contains COMMIT_GH.
+if [ -n "$COMMIT_GH" ]; then
+  case "$*" in *"$COMMIT_GH"*)
+    if [ "$(grep -cF -- "$COMMIT_GH" "$CALLS")" = "\${COMMIT_GH_CALL:-1}" ]; then
+      git commit --allow-empty -q -m During || exit 5
+    fi;;
+  esac
+fi
 next_response() {
   dir="$1"; fallback="$2"
   if [ -n "$dir" ] && [ -d "$dir" ]; then
@@ -227,4 +236,43 @@ exit 0
     record: () =>
       JSON.parse(readFileSync(path.join(root, ".git/pr-ready.json"), "utf8")),
   };
+}
+
+/**
+ * After a commit during the GitHub calls: a refusal posts and pushes nothing,
+ * and a publication signs off and pushes only the checked commit.
+ */
+export function assertOnlyCheckedHead({
+  x,
+  result,
+  checked,
+  refused,
+  published = refused ? "" : checked,
+}: {
+  x: ReturnType<typeof setup>;
+  result: { status: number | null; output: string };
+  checked: string;
+  refused: boolean;
+  published?: string;
+}) {
+  assert.notEqual(git(x.root, "rev-parse", "HEAD"), checked, result.output);
+  assert.equal(result.status, refused ? 1 : 0, result.output);
+  assert.deepEqual(
+    [...x.calls().matchAll(/agent-review-local-pass head=(\w+)/g)].map(
+      ([, sha]) => sha,
+    ),
+    refused ? [] : [checked],
+  );
+  assert.equal(
+    git(
+      x.origin,
+      "for-each-ref",
+      "--format=%(objectname)",
+      "refs/heads/feature/trial",
+    ),
+    published,
+  );
+  if (refused) {
+    assert.match(result.output, new RegExp(`HEAD changed .*${checked}`));
+  }
 }

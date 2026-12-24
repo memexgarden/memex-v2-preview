@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { git, setup, pullRequest, withPull } from "./pr-ship-fixture.ts";
+import {
+  assertOnlyCheckedHead,
+  git,
+  setup,
+  pullRequest,
+  withPull,
+} from "./pr-ship-fixture.ts";
 
 function draft(root: string) {
   const head = git(root, "rev-parse", "HEAD");
@@ -79,6 +85,30 @@ test("remote publication reviews locally and requires sign-off before readiness"
     /jobs\?.*\nrun review:local[\s\S]*agent-review-local-pass[\s\S]*gh pr ready 7/,
   );
   assert.doesNotMatch(x.calls(), /run ci:checks|run test:/);
+});
+
+test("remote publication never signs off a commit made during its GitHub calls", (t) => {
+  // The second read of the jobs comes after the last check of HEAD.
+  for (const during of [
+    { COMMIT_GH: "/jobs?", COMMIT_GH_CALL: "2" },
+    { COMMIT_GH: "/comments " },
+  ]) {
+    const x = setup(t);
+    const checked = git(x.root, "rev-parse", "HEAD");
+    git(x.root, "push", "origin", "HEAD:refs/heads/feature/trial");
+    const result = x.run("ship-all --remote", { ...draft(x.root), ...during });
+    assertOnlyCheckedHead({
+      x,
+      result,
+      checked,
+      refused: during.COMMIT_GH === "/jobs?",
+      published: checked,
+    });
+    assert.equal(
+      /gh pr ready 7/.test(x.calls()),
+      during.COMMIT_GH === "/comments ",
+    );
+  }
 });
 
 test("only a public repository with active draft CI selects hosted checks", (t) => {

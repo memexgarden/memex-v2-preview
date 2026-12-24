@@ -171,7 +171,11 @@ export function remoteShip({
   update: boolean;
   reviewIfNeeded: () => void;
   review: () => ReviewResult | null | undefined;
-  signOff: (input: { pull: Pull; passed: ReviewResult }) => boolean;
+  signOff: (input: {
+    pull: Pull;
+    passed: ReviewResult;
+    checkedHead: string;
+  }) => boolean;
   warnings: () => void;
 }) {
   const { owner, name } = repository();
@@ -247,7 +251,7 @@ export function remoteShip({
     !passed ||
     passed.base !== command("merge-base", "HEAD", "origin/main").stdout ||
     requireCI(current) !== run ||
-    !signOff({ pull: current, passed })
+    !signOff({ pull: current, passed, checkedHead: head })
   ) {
     fail(
       "Remote publication stopped. Check the draft, CI and local review sign-off.",
