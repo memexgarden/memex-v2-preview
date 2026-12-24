@@ -7,6 +7,10 @@ export function createLazyStripeService(params: {
   getStripe: () => Promise<StripeService>;
 }): StripeServiceInterface {
   const { secretKey, getStripe } = params;
+  const loadStripe = Effect.tryPromise({
+    try: () => getStripe(),
+    catch: (error) => error,
+  });
   return {
     isConfigured: () => secretKey.length > 0,
     cancelUserSubscriptions: async (options) =>
@@ -25,25 +29,23 @@ export function createLazyStripeService(params: {
     getCreditPackCharge: async (chargeId) =>
       (await getStripe()).getCreditPackCharge(chargeId),
     createAgenticPayment: (options) =>
-      Effect.flatMap(
-        Effect.tryPromise({
-          try: () => getStripe(),
-          catch: (error) => error,
-        }),
-        (stripe) => stripe.createAgenticPayment(options),
+      Effect.flatMap(loadStripe, (stripe) =>
+        stripe.createAgenticPayment(options),
       ),
     getCheckoutSessionPriceIds: async (sessionId) =>
       (await getStripe()).getCheckoutSessionPriceIds(sessionId),
-    getSubscriptionPriceIds: async (subscriptionId) =>
-      (await getStripe()).getSubscriptionPriceIds(subscriptionId),
+    getSubscriptionPriceIds: (subscriptionId) =>
+      Effect.flatMap(loadStripe, (stripe) =>
+        stripe.getSubscriptionPriceIds(subscriptionId),
+      ),
     getSubscriptionUserId: async (subscriptionId) =>
       (await getStripe()).getSubscriptionUserId(subscriptionId),
     getDisputeContext: async (disputeId) =>
       (await getStripe()).getDisputeContext(disputeId),
     createCustomer: async (options) =>
       (await getStripe()).createCustomer(options),
-    getSavedCard: async (customerId) =>
-      (await getStripe()).getSavedCard(customerId),
+    getSavedCard: (customerId) =>
+      Effect.flatMap(loadStripe, (stripe) => stripe.getSavedCard(customerId)),
     chargeSavedCard: async (options) =>
       (await getStripe()).chargeSavedCard(options),
   };

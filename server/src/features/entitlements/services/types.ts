@@ -87,10 +87,14 @@ export interface StripeServiceInterface {
     idempotencyKey?: string;
   }): Effect.Effect<{ paymentIntentId: string; status: string }, unknown>;
   getCheckoutSessionPriceIds(sessionId: string): Promise<string[]>;
-  getSubscriptionPriceIds(subscriptionId: string): Promise<string[]>;
+  getSubscriptionPriceIds(
+    subscriptionId: string,
+  ): Effect.Effect<string[], unknown>;
   getSubscriptionUserId(subscriptionId: string): Promise<string | null>;
   createCustomer?(options: { userId: string; email?: string }): Promise<string>;
-  getSavedCard?(customerId: string): Promise<StripeSavedCard | null>;
+  getSavedCard?(
+    customerId: string,
+  ): Effect.Effect<StripeSavedCard | null, unknown>;
   chargeSavedCard?(options: {
     customerId: string;
     paymentMethodId: string;
