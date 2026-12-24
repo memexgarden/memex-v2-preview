@@ -1,3 +1,4 @@
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   ListSharedLibraryEntryLinksInput,
   ListSharedLibraryEntryLinksOutput,
@@ -17,5 +18,8 @@ export async function listSharedLibraryEntryLinks(
   deps: FunctionHandlerDeps,
 ): Promise<ListSharedLibraryEntryLinksOutput> {
   const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.listSharedLibraryEntryLinks(input);
+  return runHandlerEffect(
+    sharing.listSharedLibraryEntryLinks(input),
+    deps.request,
+  );
 }

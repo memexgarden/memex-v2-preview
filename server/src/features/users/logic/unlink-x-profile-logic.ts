@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { UnlinkXProfileOutput } from "@app/common/features/users/handlers/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
@@ -36,7 +37,7 @@ function isXIdentity(identity: AuthIdentity): boolean {
 }
 
 type UnlinkXProfileDeps = {
-  storage: Pick<BackendStorageModules, "user">;
+  storage: { user: Pick<BackendStorageModules["user"], "updateUser"> };
   services: Pick<BackendServicesModules, "authAdmin" | "users">;
 };
 
@@ -48,7 +49,7 @@ export class UnlinkXProfileLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute({
+  execute({
     userId,
     request,
     getApiUrl,
@@ -56,47 +57,87 @@ export class UnlinkXProfileLogic extends Logic<
     userId: string | null;
     request: Request;
     getApiUrl: () => string;
-  }): Promise<UnlinkXProfileOutput> {
-    const { storage, services } = this.deps;
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
+  }): Effect.Effect<UnlinkXProfileOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { services } = this.deps;
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
+      }
 
-    const accessToken = getBearerToken(request);
-    const apiKey = getApiKey(request, accessToken);
-    const { user, error } = await services.authAdmin.getUserById(userId);
-    if (error) {
-      throw error;
-    }
-
-    const identityIds = ((user?.identities ?? []) as AuthIdentity[])
-      .filter(isXIdentity)
-      .map(getIdentityId)
-      .filter((identityId): identityId is string => identityId != null);
-
-    for (const identityId of identityIds) {
-      await services.users.unlinkAuthIdentity({
-        apiUrl: getApiUrl(),
-        identityId,
-        accessToken,
-        apiKey,
+      const accessToken = yield* Effect.try({
+        try: () => getBearerToken(request),
+        catch: (error) => error,
       });
-    }
+      const { user, error } = yield* Effect.tryPromise({
+        try: () => services.authAdmin.getUserById(userId),
+        catch: (cause) => cause,
+      });
+      if (error) {
+        return yield* Effect.fail(error);
+      }
 
-    await storage.user.updateUser(userId, {
-      twitterHandle: null,
-      twitterUserId: null,
-      twitterProfile: {
-        handle: null,
-        displayName: null,
-        userId: null,
-        bio: null,
-        profilePictureUrl: null,
-      },
+      const identityIds = ((user?.identities ?? []) as AuthIdentity[])
+        .filter(isXIdentity)
+        .map(getIdentityId)
+        .filter((identityId): identityId is string => identityId != null);
+
+      yield* this.removeIdentities({
+        userId,
+        identityIds,
+        accessToken,
+        apiKey: getApiKey(request, accessToken),
+        getApiUrl,
+      }).pipe(Effect.uninterruptible);
+
+      return {
+        unlinkedIdentityIds: identityIds,
+      };
     });
+  }
 
-    return {
-      unlinkedIdentityIds: identityIds,
-    };
+  private removeIdentities({
+    userId,
+    identityIds,
+    accessToken,
+    apiKey,
+    getApiUrl,
+  }: {
+    userId: string;
+    identityIds: string[];
+    accessToken: string;
+    apiKey: string;
+    getApiUrl: () => string;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { storage, services } = this.deps;
+      for (const identityId of identityIds) {
+        yield* Effect.tryPromise({
+          try: () =>
+            services.users.unlinkAuthIdentity({
+              apiUrl: getApiUrl(),
+              identityId,
+              accessToken,
+              apiKey,
+            }),
+          catch: (error) => error,
+        });
+      }
+
+      yield* Effect.tryPromise({
+        try: () =>
+          storage.user.updateUser(userId, {
+            twitterHandle: null,
+            twitterUserId: null,
+            twitterProfile: {
+              handle: null,
+              displayName: null,
+              userId: null,
+              bio: null,
+              profilePictureUrl: null,
+            },
+          }),
+        catch: (error) => error,
+      });
+    });
   }
 }

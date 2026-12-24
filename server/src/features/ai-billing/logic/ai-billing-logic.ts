@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ModelCreditActivity,
@@ -38,23 +39,25 @@ export class AiBillingLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async getModelCreditBalance(
+  getModelCreditBalance(
     userId: string,
-  ): Promise<{ balance: ModelCreditBalance }> {
-    return {
-      balance: balanceFromRow(
-        await this.deps.storage.aiBilling.getModelCreditBalance(userId),
+  ): Effect.Effect<{ balance: ModelCreditBalance }, unknown> {
+    return this.deps.storage.aiBilling.getModelCreditBalance(userId).pipe(
+      Effect.flatMap((row) =>
+        Effect.try({
+          try: () => ({ balance: balanceFromRow(row) }),
+          catch: (error) => error,
+        }),
       ),
-    };
+    );
   }
 
-  async getModelCreditActivity(userId: string): Promise<{
-    activity: ModelCreditActivity;
-  }> {
-    return {
-      activity:
-        await this.deps.storage.aiBilling.getModelCreditActivity(userId),
-    };
+  getModelCreditActivity(
+    userId: string,
+  ): Effect.Effect<{ activity: ModelCreditActivity }, unknown> {
+    return this.deps.storage.aiBilling
+      .getModelCreditActivity(userId)
+      .pipe(Effect.map((activity) => ({ activity })));
   }
 
   async setOpenRouterCredential(input: {

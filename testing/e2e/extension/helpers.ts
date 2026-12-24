@@ -204,6 +204,30 @@ export class ExtensionHarness {
     );
   }
 
+  async clickToolbarButton(browser: Browser): Promise<void> {
+    const url = await browser.url();
+    const endpoint = await readDevToolsEndpoint(this.namespace.profileDir);
+    if (!endpoint) {
+      throw new Error("The extension browser is not running");
+    }
+    const session = await CdpConnection.open(endpoint.browserWebSocketUrl);
+    try {
+      const { targetInfos } = await session.send<{
+        targetInfos: { targetId: string; url: string }[];
+      }>("Target.getTargets", { filter: [{ type: "tab" }] });
+      const tab = targetInfos.find((target) => target.url === url);
+      if (!tab) {
+        throw new Error(`No browser tab shows ${url}`);
+      }
+      const { targetId } = tab;
+      // Chrome gives the click the active tab, which can be another one.
+      await session.send("Target.activateTarget", { targetId });
+      await session.send("Extensions.triggerAction", { id: this.id, targetId });
+    } finally {
+      session.close();
+    }
+  }
+
   /**
    * Cuts the extension background's network, as a lost connection would
    * (prerequisite for the offline cases; the action under test still goes

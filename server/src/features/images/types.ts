@@ -22,7 +22,7 @@ export interface ImageProxyWorkflow {
   execute(params: {
     input: FetchImageProxyInput;
     getApiUrl: () => string;
-  }): Promise<FetchImageProxyOutput>;
+  }): Effect.Effect<FetchImageProxyOutput, unknown>;
 }
 
 export interface PrepareImageUploadWorkflow {
