@@ -113,3 +113,81 @@ it.each([
     expect(countLast(beforeLast)).toBe(countLast(steps));
   },
 );
+
+it("does not run or replay a finished write when the client reconnects", async () => {
+  const {
+    backend,
+    user,
+    requests,
+    serverOrigin,
+    send,
+    sendAndLeaveDuring,
+    toRequest,
+  } = await setup();
+  const title = `Web pages ${crypto.randomUUID()}`;
+  const countViews = async () => {
+    const { rows } = await backend.db.query(
+      "select title from public.views where user_id = $1 and title = $2",
+      [user.id, title],
+    );
+    return rows.length;
+  };
+  await sendAndLeaveDuring(
+    toRequest(
+      toolCall("write", "views.create", {
+        title,
+        scope: {
+          version: 1,
+          expression: { type: "contentType", contentType: "web" },
+        },
+      }),
+    ),
+    SIGN_IN,
+  );
+  await backend.waitFor(async () => (await countViews()) || null, {
+    description: "view created after disconnect",
+  });
+  const list = toRequest(toolCall("read", "views.list", {}));
+  const complete = async () => {
+    const start = requests.length;
+    const response = await send(list);
+    expect(response.status).toBe(200);
+    await response.json();
+    return requests.slice(start);
+  };
+  // A complete request takes longer than the rest of the released write.
+  await complete();
+
+  const start = requests.length;
+  const stream = new AbortController();
+  onTestFinished(() => stream.abort());
+  const reconnected = await fetch(`${serverOrigin}${list.path}`, {
+    headers: { ...list.headers, "last-event-id": "1" },
+    signal: stream.signal,
+  });
+  expect(reconnected.status).toBe(200);
+  expect(reconnected.headers.get("content-type")).toContain(
+    "text/event-stream",
+  );
+  let replayed = "";
+  const reading = reconnected
+    .body!.pipeThrough(new TextDecoderStream())
+    .pipeTo(
+      new WritableStream({
+        write(chunk) {
+          replayed += chunk;
+        },
+      }),
+    )
+    .catch(() => undefined);
+  const signInOnly = requests.slice(start);
+  await complete();
+  stream.abort();
+  await reading;
+
+  expect(replayed).toBe("");
+  // The reconnect only signs the client in.
+  expect(signInOnly.length).toBeGreaterThan(0);
+  expect(signInOnly.every((path) => path.endsWith(SIGN_IN))).toBe(true);
+  expect(await countViews()).toBe(1);
+});
