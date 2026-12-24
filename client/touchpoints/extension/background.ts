@@ -22,6 +22,11 @@ import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-
 import { setupBackgroundModules } from "@/features/core/live/background-worker/modules";
 import { setupOffscreenRuntime } from "@/features/core/live/services/background/offscreen-runtime";
 import { BackgroundContextType } from "@/features/core/live/background-worker/types";
+import { runCacheRead } from "@/features/core/utils/cache-read";
+import {
+  followBackgroundAuthSession,
+  initializeBackgroundModules,
+} from "./background-auth-session";
 import { hasAllowedApiConnectSources } from "./background-manifest-diagnostics";
 import { setupOffscreenLatexRenderer } from "./offscreen-latex-background";
 import {
@@ -216,15 +221,17 @@ async function main() {
     global["signOutMemex"] = () => services.auth.signOut();
 
     await modules.auth.initialize();
-    await initializeBackgroundModules({
-      context,
-      names: [
-        "onboarding",
-        "pageInteractions",
-        "kindleImport",
-        "substackImport",
-      ],
-    });
+    await runCacheRead(
+      initializeBackgroundModules({
+        context,
+        names: [
+          "onboarding",
+          "pageInteractions",
+          "kindleImport",
+          "substackImport",
+        ],
+      }),
+    );
   } catch (error) {
     logger.error("Failed to initialize background script", { error });
   }
@@ -249,56 +256,7 @@ function setupGlobalBackgroundListeners(context: BackgroundContextType): void {
     });
   });
 
-  context.services.auth.onAuthStateChanged(async (authUser) => {
-    if (authUser) {
-      await initializeModules(context, authUser.uid);
-      const user = await context.modules.auth.getCurrentUser();
-      context.services.errorHandling.setUser(user);
-    } else {
-      context.services.errorHandling.setUser(null);
-    }
-  });
-}
-
-async function initializeBackgroundModules(params: {
-  context: BackgroundContextType;
-  names?: readonly string[];
-}): Promise<void> {
-  const { context, names } = params;
-  const selectedModules = Object.entries(context.modules).filter(([name]) =>
-    names ? names.includes(name) : name !== "auth",
-  );
-  const results = await Promise.allSettled(
-    selectedModules.map(async ([, module]) => module.initialize()),
-  );
-  for (const [index, result] of results.entries()) {
-    if (result.status === "rejected") {
-      const [name] = selectedModules[index];
-      context.services.errorHandling.captureError(result.reason, {
-        context: `background:initialize:${name}`,
-        errorClass: "red",
-      });
-    }
-  }
-}
-
-let lastInitializedUid: string | null = null;
-async function initializeModules(
-  context: BackgroundContextType,
-  uid: string,
-): Promise<void> {
-  if (lastInitializedUid === uid) {
-    return;
-  }
-  await context.modules.auth.initialize();
-  if (lastInitializedUid === uid) {
-    return;
-  }
-  lastInitializedUid = uid;
-
-  await initializeBackgroundModules({ context });
-  void context.modules.kindleImport.refreshForCurrentUser();
-  void context.modules.pageInteractions.refreshForCurrentUser();
+  followBackgroundAuthSession(context);
 }
 
 setupExtensionBackendProfileConfig();
