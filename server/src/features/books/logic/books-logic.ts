@@ -54,7 +54,8 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
         (yield* this.lookupByTitleAuthor(entity)) ??
         {}
       );
-    });
+      // A broken provider record throws in the match code.
+    }).pipe(Effect.catchDefect((error) => Effect.fail(error)));
   }
 
   private search(

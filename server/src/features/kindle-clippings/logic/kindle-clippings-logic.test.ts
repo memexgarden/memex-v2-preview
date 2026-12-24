@@ -6,7 +6,9 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { BooksLogic } from "../../books/logic/books-logic";
 import { KindleClippingsService } from "../services/kindle-clippings-service";
+import { KindleClippingsLogic } from "./kindle-clippings-logic";
 
 const COVER = "https://m.media-amazon.com/images/I/cover.jpg";
 const BOOK = { title: "Kill It with Fire", authors: ["Marianne Bellotti"] };
@@ -73,6 +75,55 @@ it("looks each book up one time and saves the found books", async () => {
     { type: "book", external_id: expect.stringContaining(isbn!) },
   ]);
 }, 60_000);
+
+it("keeps the other books when one provider record is broken", async () => {
+  const warnings: unknown[] = [];
+  const booksLogic = new BooksLogic({
+    books: {
+      searchOpenLibrary: async (search: object) =>
+        JSON.stringify(search).includes("Ada") ? [null] : docs,
+      searchOpenLibraryAuthors: async () => [],
+    } as never,
+  });
+  const logic = new KindleClippingsLogic({
+    services: {
+      kindleClippings: new KindleClippingsService({
+        fetch: async () => image(),
+      }),
+    },
+    enrichBook: (book) => booksLogic.enrichBookEffect(book),
+    edgeBackgroundTask: { waitUntil: () => {} },
+  } as ConstructorParameters<typeof KindleClippingsLogic>[0]);
+
+  const { books } = await Effect.runPromise(
+    logic.enrichBooks({
+      payload: {
+        books: [
+          { clientBookKey: "broken", title: "Ada", authors: ["Ann Author"] },
+          { clientBookKey: "good", ...BOOK },
+        ],
+      },
+      userId: null,
+      saveBatch: async () => ({ results: [] }) as never,
+      logger: {
+        warn: (...entry: unknown[]) => warnings.push(entry),
+      } as never,
+    }),
+  );
+
+  expect(books[0]?.isbn_13).toBeUndefined();
+  expect(books[1]?.isbn_13?.[0]).toEqual(expect.any(String));
+  expect(warnings).toEqual([
+    [
+      "Failed to enrich Kindle clipping book metadata",
+      {
+        clientBookKey: "broken",
+        title: "Ada",
+        error: expect.any(TypeError),
+      },
+    ],
+  ]);
+});
 
 it("checks a cover again when the server refuses HEAD", async () => {
   const methods: unknown[] = [];
