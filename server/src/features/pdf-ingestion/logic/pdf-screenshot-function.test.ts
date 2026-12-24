@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as mupdf from "mupdf";
 import {
+  ObjectStorageError,
+  type ObjectStorageServiceInterface,
+} from "@app/common/features/object-storage/types";
+import {
   runFunctionHandler,
   type FunctionHandlerReturn,
 } from "../../core/handlers/handler-effect";
 
-type Upload = { pageNumber: number; storagePath: string };
+type Upload = Parameters<ObjectStorageServiceInterface["upload"]>[0];
 type Screenshots = {
   pagesProcessed: number;
   uploads: { pageNumber: number; byteLength: number }[];
@@ -15,10 +19,15 @@ const load = async (file: string) =>
   import(`../../../../functions/pdf-screenshot-mupdf/${file}.ts`);
 const { PdfScreenshotLogic } = (await load("logic")) as {
   PdfScreenshotLogic: new (
-    storage: { uploadScreenshot(upload: Upload): Promise<void> },
+    storage: unknown,
     source: { readFile(path: string): Promise<Uint8Array> },
     render: unknown,
   ) => { execute(input: object): FunctionHandlerReturn<Screenshots> };
+};
+const { PdfScreenshotStorage } = (await load("storage")) as {
+  PdfScreenshotStorage: new (
+    objectStorage: Pick<ObjectStorageServiceInterface, "upload">,
+  ) => unknown;
 };
 const { MupdfService } = (await load("services")) as {
   MupdfService: new () => unknown;
@@ -77,12 +86,12 @@ function createPdf(pages: number): string {
 
 const screenshot = (
   input: object,
-  uploadScreenshot: (upload: Upload) => Promise<void>,
+  upload: ObjectStorageServiceInterface["upload"],
 ) =>
   runFunctionHandler({
     handler: () =>
       new PdfScreenshotLogic(
-        { uploadScreenshot },
+        new PdfScreenshotStorage({ upload }),
         { readFile: async () => new Uint8Array() },
         new MupdfService(),
       ).execute(input),
@@ -91,22 +100,35 @@ const screenshot = (
   }) as Promise<Screenshots>;
 
 it("uploads the selected pages in order and frees the document", async () => {
-  const uploads: string[] = [];
+  const stored: Upload[] = [];
   const result = await screenshot(
     { pdfBase64: createPdf(3), pageNumbers: [3, 1, 9], storagePrefix: "shots" },
-    async ({ storagePath }) => void uploads.push(storagePath),
+    async (object) => {
+      stored.push(object);
+      return { data: { path: object.path }, error: null };
+    },
   );
 
-  expect(uploads).toEqual(["shots/page-0001.png", "shots/page-0003.png"]);
+  expect(stored.map(({ bucket, path }) => `${bucket}/${path}`)).toEqual([
+    "images/shots/page-0001.png",
+    "images/shots/page-0003.png",
+  ]);
+  for (const { body, contentType } of stored) {
+    expect(contentType).toBe("image/png");
+    expect(Buffer.from(body as Uint8Array).toString("latin1", 1, 4)).toBe(
+      "PNG",
+    );
+  }
   expect(result.pagesProcessed).toBe(2);
   expect(result.uploads.every(({ byteLength }) => byteLength > 0)).toBe(true);
   expect([...live]).toEqual([]);
 });
 
 it("frees the document when an upload fails", async () => {
-  const upload = vi.fn(async () => {
-    throw new Error("storage is full");
-  });
+  const upload = vi.fn(async () => ({
+    data: null,
+    error: new ObjectStorageError("storage is full", 507),
+  }));
 
   await expect(screenshot({ pdfBase64: createPdf(2) }, upload)).rejects.toThrow(
     "storage is full",
