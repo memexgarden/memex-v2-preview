@@ -225,6 +225,34 @@ describe("SettingsGlobalLogicPlugin background events", () => {
     );
   });
 
+  it("reports a failed refresh after a connection change", async () => {
+    const { plugin, deps, aiExecutionsEvents } = createSettingsPlugin({
+      user: { id: "user-1", settings: defaultSettings() },
+    });
+    await plugin.initialize();
+    await plugin.loadSettings();
+    const failure = new Error("offline");
+    deps.settings.refreshSettings.mockRejectedValueOnce(failure);
+
+    await aiExecutionsEvents.emit({
+      type: "connectionDeleted",
+      connectionId: "c1",
+    });
+
+    await vi.waitFor(() =>
+      expect(
+        deps.errorHandling.events.emitDetached,
+      ).toHaveBeenCalledExactlyOnceWith({
+        type: "captureError",
+        error: failure,
+        options: {
+          context: "refresh-user-settings-ai-provider-connections",
+          errorClass: "yellow",
+        },
+      }),
+    );
+  });
+
   it("emits a triggered shortcut unless it is the voice shortcut", async () => {
     const { plugin, deps } = createSettingsPlugin({
       user: { id: "user-1", settings: defaultSettings() },
