@@ -11,16 +11,20 @@ A draft runs it only with the `remote-babysit` label. Adding the label starts
 "Draft CI" on the current commit. Later pushes run it again. Other labels
 cannot cancel the active run or replace the "CI passed" result.
 
-For this public repository, use `pnpm run pr:ship --remote` on a draft and
-`pnpm run pr:push --remote` for a new commit on a ready pull request. The
+## Draft CI or local checks
+
+For this public repository, use `pnpm run pr:ship` on a draft and
+`pnpm run pr:push` for a new commit on a ready pull request. The
 second command returns the pull request to draft before the push. Both apply
 the label. Exit code 2 means to wait for "Draft CI" on that commit and repeat
 the same command after it passes. The project check and agent review still
 run locally. The command checks the result again before it posts the sign-off
 and marks the pull request ready. Wait for the ready checks before merging.
 
-Without `--remote`, `pr:ship` and `pr:push` run local checks and review in
-parallel. `pnpm run pr:ready mode` reports this default as `local`.
+Without a flag, `pr:ship` and `pr:push` use "Draft CI" when the repository is
+public and its CI workflow supports labeled drafts. In every other case, or
+with `--local`, they run local checks and review in parallel.
+`pnpm run pr:ready mode` prints the choice, `remote` or `local`.
 `scripts/ci-inputs.project.json` sets `hostedOnly` for `appTests`, `browser`
 and `liveStart`. GitHub runs these checks on the ready pull request.
 The fast checks include `check:effect`. Drafts also have a separate

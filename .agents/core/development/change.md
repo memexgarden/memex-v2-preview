@@ -48,7 +48,7 @@ it finds an issue that is not closed, [harden the feature](fast-mode.md#harden-t
    reuse a draft where supported. Include intent, checks and safe evidence.
    Repeat affected UI and black-box checks after a change.
 3. Use the required project or bundled shipping command when it performs
-   local verification and reporting. Otherwise run
+   verification, locally or in draft CI, and reporting. Otherwise run
    `pnpm run publish:verify <base-ref>` on the clean integrated branch.
    This needs local Claude Code and Codex logins. Review any PR text
    separately. Resolve findings and reverify changes. Complete extra

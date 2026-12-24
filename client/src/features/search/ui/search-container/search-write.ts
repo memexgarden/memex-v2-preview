@@ -1,5 +1,5 @@
 import type { Effect, Result } from "effect";
-import { submittedWrite } from "@/features/core/logic/submitted-write";
+import { submittedWrite } from "@/features/core/utils/submitted-write";
 import type { SearchLogicDeps } from "./search-logic-core";
 
 /** A write of the search that shows its failure to the user. */

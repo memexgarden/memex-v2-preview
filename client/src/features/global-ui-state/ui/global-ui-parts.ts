@@ -1,4 +1,4 @@
-import { ClosedViewUpdates } from "@/features/core/logic/closed-view-updates";
+import { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
 import type { GlobalUIHost, GlobalUILinks } from "./global-ui-host";
 import { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
