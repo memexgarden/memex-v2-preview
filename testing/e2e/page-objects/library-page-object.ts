@@ -73,7 +73,6 @@ export class LibraryPageObject {
     return this.#screen.getByRole("article", { name: title, exact: true });
   }
 
-  /** The title above a group of search results. */
   resultsSectionTitle(name: "Good matches" | "Loosely related"): Locator {
     return this.#screen.getByRole("heading", { name, exact: true });
   }

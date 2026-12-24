@@ -1,4 +1,5 @@
 import { normalizeLexicalCoverageToken } from "@app/common/features/core/utils/search/search-lexical-coverage";
+import { tokenizeQuery } from "@app/common/features/core/utils/search/search-query-text";
 import { SEARCH_STOPWORDS } from "@app/common/features/search/utils";
 import { GENERIC_OPTIONAL_SEARCH_TERMS } from "@app/common/features/search/utils/search-intent-normalization";
 import { QDRANT_BM25_ENGLISH_STOPWORDS } from "../../core/utils/qdrant-keyword-match";
@@ -201,6 +202,9 @@ const uniqueByKey = (concepts: SearchMatchConcept[]): SearchMatchConcept[] => [
   ...new Map(concepts.map((concept) => [concept.key, concept])).values(),
 ];
 
+const hasQuotedPhrase = (text: string) =>
+  /[“”]/.test(text) || tokenizeQuery(text).some(({ quoted }) => quoted);
+
 /** What a saved text must contain to match an ordinary search query. */
 export function buildSearchMatchPlan(
   query: string | undefined,
@@ -249,7 +253,7 @@ export function buildSearchMatchPlan(
   });
   return {
     // A quoted phrase is looked up as the user wrote it.
-    ...(concepts.length <= SHORT_QUERY_MAX_CONCEPTS && !/["“”]/.test(text)
+    ...(concepts.length <= SHORT_QUERY_MAX_CONCEPTS && !hasQuotedPhrase(text)
       ? { lookupText: [...lookupWords].join(" ") }
       : {}),
     concepts,

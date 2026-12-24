@@ -162,7 +162,7 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
     });
   }
   const rerankStartedAt = Date.now();
-  // Ranking read no text. The reranker reads each candidate's matched title
+  // Ranking returned no text. The reranker reads each candidate's matched title
   // and first matched text, fetched now for only the candidates it reads.
   const rerankEvidence = shouldDeferPageHydration
     ? yield* loadRankingEvidence({
@@ -193,12 +193,15 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
     retrievalQuery: executedSearch.executedSearchParams,
   });
   // The judge knows the subject of a result, so it decides over the words of
-  // the query, unless it finds nothing.
+  // the query. When it names none, a result with the phrase or all the words is
+  // still a good match. Without its answer, the page has no groups.
   const pageGoodMatchIds = followsLooseResults
     ? new Set<string>()
-    : reranked.judgedGoodMatchIds?.length
-      ? new Set(reranked.judgedGoodMatchIds)
-      : goodMatchResultIds;
+    : reranked.judgeFailed
+      ? undefined
+      : reranked.judgedGoodMatchIds?.length
+        ? new Set(reranked.judgedGoodMatchIds)
+        : goodMatchResultIds;
   const rerankedPage = {
     ...reranked,
     results: putGoodMatchesFirst(reranked.results, pageGoodMatchIds),

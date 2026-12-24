@@ -1,197 +1,182 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SearchFlowInput } from "../logic/types";
-import { nameKey, SAME_PASSAGE_KEY } from "./search-match-plan";
-import { runSearchFlow } from "./search-workflow";
-import { createSearchWorld } from "./test-search-world";
-
-type WorldOptions = NonNullable<Parameters<typeof createSearchWorld>[0]>;
+import { expect, test } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
+import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
+import { createRecordedSearch } from "./test-recorded-search";
 
 const ids = (results: Array<{ id: string }>) => results.map(({ id }) => id);
-const topicOnly = [nameKey("gta")];
-const exact = ["gta 6", SAME_PASSAGE_KEY];
-const documents: WorldOptions["documents"] = [
-  { id: "doc-1", coveredTerms: topicOnly },
-  { id: "doc-2", coveredTerms: [] },
-  { id: "doc-3", coveredTerms: exact },
-  { id: "doc-4", coveredTerms: topicOnly },
-];
-const text: SearchFlowInput = {
-  query: "gta 6",
+
+type JevRequest = {
+  state: { documents: Record<string, string> };
+  questions: Record<string, { criteria?: Record<string, string> }>;
+};
+type JevAnswers = {
+  /** The documents that the judge finds good. */
+  judge?: (documents: string[]) => boolean[];
+  /** The document that the reranker is sure about. */
+  isBest?: (document: string) => boolean;
+};
+
+/** Jev, which answers from the texts it gets. */
+function answerAsJev({ judge, isBest }: JevAnswers) {
+  const judged: string[][] = [];
+  const evaluate = async ({ state, questions }: JevRequest) => {
+    const usage = { input_tokens: 1, output_tokens: 0 };
+    if (questions.best?.criteria) {
+      const probabilities = Object.fromEntries(
+        Object.entries(questions.best.criteria).map(([key, text]) => [
+          key,
+          isBest?.(text) ? 0.9 : 0.05,
+        ]),
+      );
+      return {
+        model: "jev-test",
+        answers: { best: { type: "choice", probabilities } },
+        usage,
+      };
+    }
+    if (!questions.d1) throw new Error("The test has no query classifier");
+    const documents = Object.values(state.documents);
+    judged.push(documents);
+    if (!judge) throw new Error("The judge is down");
+    const good = judge(documents);
+    return {
+      model: "jev-test",
+      answers: Object.fromEntries(
+        documents.map((_, index) => [
+          `d${index + 1}`,
+          { type: "noul", noul: good[index] ? 0.9 : 0.01 },
+        ]),
+      ),
+      usage,
+    };
+  };
+  const service = {
+    hasApiKey: () => true,
+    evaluate,
+  } as unknown as TypeSafeServiceInterface;
+  return { judged, service };
+}
+
+/** The recorded video, the post about it and the post on another site. */
+async function setup(answers: JevAnswers = {}) {
+  const { judged, service } = answerAsJev(answers);
+  const world = await createRecordedSearch(
+    await createTestBackend(),
+    undefined,
+    service,
+  );
+  const [video, post, otherPost] = world.library;
+  return { ...world, judged, video, post, otherPost };
+}
+const text = {
+  query: "Claude Code",
   searchMode: "lexical",
   limit: 10,
-};
-const deep: SearchFlowInput = {
-  query: "gta 6",
+} as const;
+const deep = {
+  query: "Claude Code",
   enableRerank: true,
-  limit: 2,
-  rerankWindow: 4,
+  limit: 3,
+  rerankWindow: 3,
 };
-const withJev = { typeSafe: { hasApiKey: () => true } };
-const inOrder = async ({
-  candidates,
-}: {
-  candidates: Array<{ id: string }>;
-}) => ({
-  rankedIds: ids(candidates),
-  confidentIds: [] as string[],
-  rerankModelSelection: { source: "typesafe" as const, model: "test-model" },
-});
-
-beforeEach(() => {
-  vi.stubEnv("MEMEX_SERVICE_ROLE_KEY", "service-key");
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+const isAboutQuestNutrition = (document: string) =>
+  document.includes("multi-million dollar business");
 
 test("text search puts the results that match the query first", async () => {
-  const world = createSearchWorld({ documents });
+  const { searchPage, post, otherPost } = await setup();
 
-  const { results, meta } = await runSearchFlow(text, world.deps());
+  const { results, meta } = await searchPage(text);
 
-  expect(results[0].id).toBe("doc-3");
-  expect(meta.goodMatchResultIds).toEqual(["doc-3"]);
-});
-
-test("a result with the rarer words of the query comes first", async () => {
-  const world = createSearchWorld({
-    documents: [
-      { id: "doc-1", coveredTerms: ["mission"] },
-      { id: "doc-2", coveredTerms: ["mission"] },
-      { id: "doc-3", coveredTerms: ["mission"] },
-      { id: "doc-4", coveredTerms: ["gta 6"] },
-    ],
-  });
-
-  const { results, meta } = await runSearchFlow(
-    { ...text, query: "gta 6 missions" },
-    world.deps(),
-  );
-
-  expect(results[0].id).toBe("doc-4");
-  expect(meta.goodMatchResultIds).toEqual([]);
+  expect(meta.goodMatchResultIds).toContain(post);
+  // This post has only the word Claude.
+  expect(meta.goodMatchResultIds).not.toContain(otherPost);
+  expect(ids(results).at(-1)).toBe(otherPost);
 });
 
 test("a search by date names no good matches", async () => {
-  const world = createSearchWorld({ documents });
+  const { searchPage } = await setup();
 
-  const { meta } = await runSearchFlow(
-    { ...text, sortBy: "date-desc" },
-    world.deps(),
-  );
+  const { results, meta } = await searchPage({ ...text, sortBy: "date-desc" });
 
+  expect(results.length).toBeGreaterThan(0);
   expect(meta.goodMatchResultIds).toBeUndefined();
 });
 
-test("in AI search the judge decides, also on the next page", async () => {
-  const world = createSearchWorld({
-    documents,
-    services: withJev,
-    workflow: {
-      rerankJev: inOrder,
-      findGoodMatchesJev: async () => ["doc-2", "doc-4"],
-    },
+test("in AI search the judge decides over the words of the query", async () => {
+  const { searchPage, otherPost } = await setup({
+    judge: (documents) => documents.map(isAboutQuestNutrition),
   });
 
-  const first = await runSearchFlow(deep, world.deps());
-  const second = await runSearchFlow(
-    { ...deep, offset: 2, searchSessionId: first.meta.searchSessionId },
-    world.deps(),
-  );
+  const { results, meta } = await searchPage(deep);
 
-  expect(new Set(ids(first.results))).toEqual(new Set(["doc-2", "doc-4"]));
-  expect(new Set(first.meta.goodMatchResultIds)).toEqual(
-    new Set(["doc-2", "doc-4"]),
-  );
-  expect(new Set(ids(second.results))).toEqual(new Set(["doc-1", "doc-3"]));
-  expect(second.meta.goodMatchResultIds).toEqual([]);
+  expect(results[0].id).toBe(otherPost);
+  expect(meta.goodMatchResultIds).toEqual([otherPost]);
 });
 
-test("a result that the reranker is confident about is a good match", async () => {
-  const world = createSearchWorld({
-    documents,
-    services: withJev,
-    workflow: {
-      rerankJev: async (input) => ({
-        ...(await inOrder(input)),
-        confidentIds: ["doc-1"],
-      }),
-      findGoodMatchesJev: async () => ["doc-4"],
-    },
+test("a result that the reranker is sure about is a good match", async () => {
+  const { searchPage, otherPost } = await setup({
+    judge: (documents) => documents.map(() => false),
+    isBest: isAboutQuestNutrition,
   });
 
-  const { results } = await runSearchFlow(deep, world.deps());
+  const { meta } = await searchPage(deep);
 
-  expect(new Set(ids(results))).toEqual(new Set(["doc-1", "doc-4"]));
+  expect(meta.goodMatchResultIds).toEqual([otherPost]);
+});
+
+test("when the judge names none, the words of the query decide", async () => {
+  const { searchPage, post, otherPost } = await setup({
+    judge: (documents) => documents.map(() => false),
+  });
+
+  const { meta } = await searchPage(deep);
+
+  expect(meta.goodMatchResultIds).toContain(post);
+  expect(meta.goodMatchResultIds).not.toContain(otherPost);
+});
+
+test("when the judge fails, no result is named a good match", async () => {
+  const { searchPage, reported } = await setup();
+
+  const { results, meta } = await searchPage(deep);
+
+  expect(results).toHaveLength(3);
+  expect(meta.goodMatchResultIds).toBeUndefined();
+  expect(reported).toContainEqual(new Error("The judge is down"));
 });
 
 test.each([
-  { name: "finds nothing", findGoodMatchesJev: async () => [], reported: [] },
   {
-    name: "fails",
-    findGoodMatchesJev: async () => {
-      throw new Error("no judge");
-    },
-    reported: [{ context: "search:judge-matches-failed" }],
+    name: "has no good matches once a loose result was shown",
+    judge: (documents: string[]) => documents.map((_, index) => index === 0),
+    shown: 1,
+    later: 0,
   },
-])(
-  "when the judge $name, the words of the query decide",
-  async ({ findGoodMatchesJev, reported }) => {
-    const world = createSearchWorld({
-      documents,
-      services: withJev,
-      workflow: { rerankJev: inOrder, findGoodMatchesJev },
-    });
-
-    const { results, meta } = await runSearchFlow(deep, world.deps());
-
-    expect(results[0].id).toBe("doc-3");
-    expect(meta.goodMatchResultIds).toEqual(["doc-3"]);
-    expect(world.reported).toMatchObject(reported);
+  {
+    name: "can have good matches while every result was one",
+    judge: (documents: string[]) => documents.map(() => true),
+    shown: 2,
+    later: 1,
   },
-);
+])("a later block $name", async ({ judge, shown, later }) => {
+  const { searchPage, judged } = await setup({ judge });
+  // Each recorded item names Claude.
+  const blocksOfTwo = { ...deep, query: "Claude", limit: 2, rerankWindow: 2 };
 
-test("a later block has no good matches once a loose result was shown", async () => {
-  const findGoodMatchesJev = vi.fn(
-    async ({ candidates }: { candidates: Array<{ id: string }> }) =>
-      ids(candidates).filter((id) => id === "doc-1"),
-  );
-  const world = createSearchWorld({
-    documents,
-    services: withJev,
-    workflow: { rerankJev: inOrder, findGoodMatchesJev },
+  // A new process rebuilds the first session of a library that has content.
+  await searchPage({ ...text, query: "OpenClaw" });
+  await searchPage({ ...text, query: "OpenClaw" });
+
+  const first = await searchPage(blocksOfTwo);
+  const second = await searchPage({
+    ...blocksOfTwo,
+    offset: 2,
+    searchSessionId: first.meta.searchSessionId,
   });
-  const blocksOfTwo = { ...deep, limit: 1, rerankWindow: 2 };
 
-  const first = await runSearchFlow(blocksOfTwo, world.deps());
-  const third = await runSearchFlow(
-    { ...blocksOfTwo, offset: 2, searchSessionId: first.meta.searchSessionId },
-    world.deps(),
-  );
-
-  expect(first.meta.goodMatchResultIds).toEqual(["doc-1"]);
-  expect(third.results).toHaveLength(1);
-  expect(third.meta.goodMatchResultIds).toEqual([]);
-  expect(findGoodMatchesJev).toHaveBeenCalledTimes(1);
-});
-
-test("a later block is judged while every result was a good match", async () => {
-  const findGoodMatchesJev = vi.fn(
-    async ({ candidates }: { candidates: Array<{ id: string }> }) =>
-      ids(candidates),
-  );
-  const world = createSearchWorld({
-    documents,
-    services: withJev,
-    workflow: { rerankJev: inOrder, findGoodMatchesJev },
-  });
-  const blocksOfTwo = { ...deep, limit: 1, rerankWindow: 2 };
-
-  const first = await runSearchFlow(blocksOfTwo, world.deps());
-  const third = await runSearchFlow(
-    { ...blocksOfTwo, offset: 2, searchSessionId: first.meta.searchSessionId },
-    world.deps(),
-  );
-
-  expect(third.meta.goodMatchResultIds).toEqual(ids(third.results));
+  // One result is left for the second block, so there is nothing to judge.
+  expect(judged).toHaveLength(1);
+  expect(first.meta.goodMatchResultIds).toHaveLength(shown);
+  expect(second.results).toHaveLength(1);
+  expect(second.meta.goodMatchResultIds).toHaveLength(later);
 });

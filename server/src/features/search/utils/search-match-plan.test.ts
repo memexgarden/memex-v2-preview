@@ -59,8 +59,15 @@ describe("the words that the index is asked for", () => {
     expect(matches(query, query)).toBe(true);
   });
 
-  test("a quoted phrase keeps its own keyword query", () => {
-    expect(planOf('"gta 6" trailer').lookupText).toBeUndefined();
+  test.each(['"gta 6" trailer', "'gta 6' trailer", "“gta 6” trailer"])(
+    "a quoted phrase keeps its own keyword query: %s",
+    (query) => {
+      expect(planOf(query).lookupText).toBeUndefined();
+    },
+  );
+
+  test("an apostrophe is not a quote", () => {
+    expect(lookupOf("bob's burgers")).toContain("burgers");
   });
 
   test("a word after a minus is not one that the user looks for", () => {

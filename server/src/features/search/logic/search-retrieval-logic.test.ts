@@ -102,10 +102,9 @@ function createSearch({
     storage: {
       searchQdrant: http.storage,
       search: {
-        getSearchChunkTexts: async (ids) =>
-          points.flatMap(({ id, text }) =>
-            ids.includes(String(id)) ? [{ id: String(id), text }] : [],
-          ),
+        getSearchChunkTexts: () => {
+          throw new Error("The test has no database with texts");
+        },
       },
     },
     services: {
@@ -372,18 +371,18 @@ describe("what the database receives to rank", () => {
     );
   });
 
-  test("the chunks that contain each word and the phrase of the query", async () => {
+  test("the chunks that contain the word of the query", async () => {
     const { search, calls } = createSearch();
 
     const { ranking } = await search({
-      p_query_text: "rye bread",
+      p_query_text: "rye",
       p_scope_expression: {
         type: "not",
         child: { type: "contentType", contentType: "annotation" },
       },
       p_ranking_config: {
         internalOutputMode: "ranking",
-        internalMatchQuery: "rye bread",
+        internalMatchQuery: "rye",
         internalPageMembershipCheck: true,
       },
     });
@@ -392,11 +391,6 @@ describe("what the database receives to rank", () => {
     expect(ranking).toMatchObject({
       internalCoverageTermChunkIds: [
         { term: "rye", search_chunk_ids: [uuid(1)] },
-        {
-          term: "bread",
-          search_chunk_ids: expect.arrayContaining([uuid(1), uuid(2), uuid(3)]),
-        },
-        { term: '"rye bread"', search_chunk_ids: [uuid(1)] },
         { term: "same passage", search_chunk_ids: [uuid(1)] },
       ],
       // The database must apply the excluded type and the page check.

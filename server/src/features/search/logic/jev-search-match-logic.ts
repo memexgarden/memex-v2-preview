@@ -12,7 +12,7 @@ import type {
   SearchRerankCandidateSummary,
 } from "./types";
 
-/** It runs next to the reranker, and the words of the query can replace it. */
+/** It runs next to the reranker, and the page can do without its answer. */
 const JUDGE_TIMEOUT_MS = 3_000;
 /**
  * In the labeled searches, right results score far above this and results that

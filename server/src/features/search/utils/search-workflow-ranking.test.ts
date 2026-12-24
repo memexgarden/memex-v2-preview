@@ -1,7 +1,9 @@
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { SearchFlowInput } from "../logic/types";
+import { rankByMatchEvidence } from "./rank-by-match-evidence";
 import { applyLexicalTermCoverageBoostWithDiagnostic } from "./lexical-coverage-boost";
 import {
   rerankSearchResultPage,
@@ -309,27 +311,45 @@ test("a result with more of the query words moves up", async () => {
   });
 });
 
+test("a result with the rarer words of the query comes first", () => {
+  const ranking = rankByMatchEvidence({
+    query: "sourdough bread",
+    results: entities([
+      { id: "a", type: "web", rankingCoveredTerms: ["bread"] },
+      { id: "b", type: "web", rankingCoveredTerms: ["bread"] },
+      { id: "c", type: "web", rankingCoveredTerms: ["bread"] },
+      { id: "d", type: "web", rankingCoveredTerms: ["sourdough"] },
+    ]),
+    isOrderedByEvidence: false,
+  });
+
+  expect(ids(ranking?.results ?? [])[0]).toBe("d");
+  expect(ranking?.goodMatchResultIds?.size).toBe(0);
+});
+
 test("an exact phrase match in both channels keeps the first place", async () => {
   const results = entities([
     { id: "a", type: "web", title: "" },
     { id: "b", type: "web", title: longQuery },
   ]);
   const boosted = async (searchableUnitCount: number) => {
-    const boost = await applyLexicalTermCoverageBoostWithDiagnostic({
-      query: longQuery,
-      results,
-      resultScores: [
-        {
-          resultId: "a",
-          contentId: "a",
-          ftsScore: 1,
-          vectorScore: 1,
-          ranking: { exactPhraseWeight: 1, searchableUnitCount },
-        },
-      ] as unknown as Parameters<
-        typeof applyLexicalTermCoverageBoostWithDiagnostic
-      >[0]["resultScores"],
-    });
+    const boost = await runBoundaryEffect(
+      applyLexicalTermCoverageBoostWithDiagnostic({
+        query: longQuery,
+        results,
+        resultScores: [
+          {
+            resultId: "a",
+            contentId: "a",
+            ftsScore: 1,
+            vectorScore: 1,
+            ranking: { exactPhraseWeight: 1, searchableUnitCount },
+          },
+        ] as unknown as Parameters<
+          typeof applyLexicalTermCoverageBoostWithDiagnostic
+        >[0]["resultScores"],
+      }),
+    );
     return boost.results;
   };
 

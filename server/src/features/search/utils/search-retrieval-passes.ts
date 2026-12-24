@@ -48,24 +48,20 @@ export const executeHybridSearchEffect = (
 ): Effect.Effect<SearchExecutionResult, unknown> =>
   Effect.gen(function* () {
     if (useDirectSearch) {
-      const directResult = yield* Effect.tryPromise({
-        try: () =>
-          executeHybridSearchRpcDirect(
-            {
-              ...prepared,
-              searchParams,
-            },
-            deps,
-            {
-              includeNotes: options?.includeNotes,
-              rankingOnly,
-              rankingCandidateLimit: options?.rankingCandidateLimit,
-              onRetrievalTiming: options?.onRetrievalTiming,
-              preResolvedScope,
-            },
-          ),
-        catch: (error) => error,
-      });
+      const directResult = yield* executeHybridSearchRpcDirect(
+        {
+          ...prepared,
+          searchParams,
+        },
+        deps,
+        {
+          includeNotes: options?.includeNotes,
+          rankingOnly,
+          rankingCandidateLimit: options?.rankingCandidateLimit,
+          onRetrievalTiming: options?.onRetrievalTiming,
+          preResolvedScope,
+        },
+      );
 
       return {
         results: directResult.results,
@@ -118,25 +114,21 @@ export const executeLexicalSearchEffect = (
 ): Effect.Effect<SearchExecutionResult, unknown> =>
   Effect.gen(function* () {
     if (useDirectSearch) {
-      const directResult = yield* Effect.tryPromise({
-        try: () =>
-          executeLexicalSearchRpcDirect(
-            {
-              ...prepared,
-              searchParams,
-            },
-            deps,
-            {
-              includeNotes: options?.includeNotes,
-              rankingOnly,
-              rankingCandidateLimit: options?.rankingCandidateLimit,
-              onRetrievalTiming: options?.onRetrievalTiming,
-              preResolvedScope,
-              pageMembershipCheck: options?.pageMembershipCheck,
-            },
-          ),
-        catch: (error) => error,
-      });
+      const directResult = yield* executeLexicalSearchRpcDirect(
+        {
+          ...prepared,
+          searchParams,
+        },
+        deps,
+        {
+          includeNotes: options?.includeNotes,
+          rankingOnly,
+          rankingCandidateLimit: options?.rankingCandidateLimit,
+          onRetrievalTiming: options?.onRetrievalTiming,
+          preResolvedScope,
+          pageMembershipCheck: options?.pageMembershipCheck,
+        },
+      );
 
       return {
         results: directResult.results,

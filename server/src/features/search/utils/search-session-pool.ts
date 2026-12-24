@@ -7,7 +7,6 @@ import {
 } from "@app/common/features/content-entity-types/types";
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { readEffect } from "../../core/utils/read-effect";
 import { EMBED_MODEL } from "./constants";
 import { getContentEntityValue } from "./search-result-entities";
 import {
@@ -211,15 +210,18 @@ export const applyPostRetrievalRanking = Effect.fnUntraced(function* (params: {
       rewriteClassification:
         executedSearch.retrievalDebug.searchRewrite?.decision?.classification,
     });
-  const matchRanking = canRankByWords
-    ? rankByMatchEvidence({
-        query: executedSearch.retrievalDebug.executedQuery.text,
-        results: executedSearch.results,
-        resultScores: executedSearch.retrievalDebug.resultScores,
-        isOrderedByEvidence:
-          executedSearch.retrievalDebug.executedQuery.strictIntentApplied,
-      })
-    : undefined;
+  // A ranking has the evidence of retrieval and no text. Other results have
+  // their text.
+  const matchRanking =
+    canRankByWords && executedSearch.rankingOnlyApplied
+      ? rankByMatchEvidence({
+          query: executedSearch.retrievalDebug.executedQuery.text,
+          results: executedSearch.results,
+          resultScores: executedSearch.retrievalDebug.resultScores,
+          isOrderedByEvidence:
+            executedSearch.retrievalDebug.executedQuery.strictIntentApplied,
+        })
+      : undefined;
   const coverageBoost = prePaginationCoverageConfig
     ? {
         results: executedSearch.results,
@@ -232,16 +234,14 @@ export const applyPostRetrievalRanking = Effect.fnUntraced(function* (params: {
       }
     : matchRanking
       ? matchRanking
-      : canRankByWords
-        ? yield* readEffect(() =>
-            applyLexicalTermCoverageBoostWithDiagnostic({
-              query: executedSearch.retrievalDebug.executedQuery.text,
-              results: executedSearch.results,
-              coverageEvidenceByResultId:
-                executedSearch.lexicalCoverageEvidenceByResultId,
-              resultScores: executedSearch.retrievalDebug.resultScores,
-            }),
-          )
+      : canRankByWords && !executedSearch.rankingOnlyApplied
+        ? yield* applyLexicalTermCoverageBoostWithDiagnostic({
+            query: executedSearch.retrievalDebug.executedQuery.text,
+            results: executedSearch.results,
+            coverageEvidenceByResultId:
+              executedSearch.lexicalCoverageEvidenceByResultId,
+            resultScores: executedSearch.retrievalDebug.resultScores,
+          })
         : {
             results: executedSearch.results,
             diagnostic: {

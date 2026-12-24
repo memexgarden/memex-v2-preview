@@ -269,6 +269,8 @@ export type RerankedSearchPage = {
   rerankModelSelection?: SearchPageRerankModelSelection;
   /** The reranked results that are about what the query asks for. */
   judgedGoodMatchIds?: string[];
+  /** The judge gave no answer, so no result can be named a good match. */
+  judgeFailed?: boolean;
 };
 
 export const rerankSearchResultPageEffect = Effect.fnUntraced(function* (
@@ -333,7 +335,6 @@ export const rerankSearchResultPageEffect = Effect.fnUntraced(function* (
     ).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
-          // The words of the query still separate the good matches.
           params.deps.services.backendSentry.captureException(error, {
             context: "search:judge-matches-failed",
             extras: { candidateCount: candidates.length },
@@ -410,7 +411,7 @@ export const rerankSearchResultPageEffect = Effect.fnUntraced(function* (
               ...new Set([...judgedIds, ...outcome.confidentIds]),
             ],
           }
-        : {}),
+        : { judgeFailed: true }),
     };
   }
 

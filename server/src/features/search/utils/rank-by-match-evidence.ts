@@ -154,7 +154,6 @@ export function rankByMatchEvidence(params: {
   };
 }
 
-/** The good matches among the results of one page. */
 export function keepGoodMatches(
   goodMatchResultIds: Iterable<string> | undefined,
   pageResultIds: string[],
