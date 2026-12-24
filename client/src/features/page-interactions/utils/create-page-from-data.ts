@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   detectContentType,
   getContentIdForUrl,
@@ -71,7 +72,7 @@ export function createPageFromData(
 ): Promise<ContentEntity> {
   const signal = ctx.getRunSignal();
   const { url } = input.data;
-  return Effect.runPromise(
+  return runBoundaryEffect(
     Effect.gen(function* () {
       if (typeof url !== "string" || !url.trim()) {
         return yield* Effect.fail(new Error("A page URL is required"));

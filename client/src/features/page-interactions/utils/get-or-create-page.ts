@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   detectContentType,
   getContentIdForUrl,
@@ -70,7 +70,7 @@ async function getOrCreatePage(
   }
 
   let input: Partial<ContentEntity> = {};
-  const contentEntityId = await Effect.runPromise(
+  const contentEntityId = await runBoundaryEffect(
     resolveClientContentEntityId(ctx.deps, {
       contentType,
       externalId,

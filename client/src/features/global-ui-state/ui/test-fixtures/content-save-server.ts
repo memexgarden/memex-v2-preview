@@ -80,7 +80,6 @@ export function serveContentSaves({
   vi.spyOn(cloud, "callFunction").mockImplementation(callFunction as never);
 
   return {
-    /** The names of the requests, in their order. */
     calls,
     /** Holds the answer of a request that the server has already handled. */
     holdAnswer: (name: string, index = 1) => {

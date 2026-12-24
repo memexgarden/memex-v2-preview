@@ -207,7 +207,6 @@ function buildAnnotationItems(
   });
 }
 
-/** The saved books by each key that a highlight can have. */
 function indexSavedBooks(
   saveableBooks: SaveableBook[],
   bookResults: SaveContentOutput[],

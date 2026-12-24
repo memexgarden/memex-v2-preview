@@ -1,4 +1,5 @@
 import { Effect, Result } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { KindleImportSettings } from "@app/common/features/books/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
@@ -238,7 +239,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
       KindleImportBackgroundRemoteInterface["updateSettings"]
     >[0],
   ): Promise<KindleImportSettings> {
-    return Effect.runPromise(this.saveSettings(input));
+    return runBoundaryEffect(this.saveSettings(input));
   }
 
   private saveSettings(
@@ -494,7 +495,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
       );
     });
 
-    return Effect.runPromise(
+    return runBoundaryEffect(
       sync.pipe(
         Effect.catchDefect((defect) => Effect.fail(defect)),
         Effect.tapError((error) => this.finishFailedSync(error, started)),

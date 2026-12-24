@@ -51,7 +51,6 @@ export function readAccountAccessToken(
   });
 }
 
-/** Fails when `userId` is not the signed-in account. */
 export function requireCurrentAccount(
   auth: { getCurrentUser(): Promise<{ uid: string } | null> },
   userId: string,
