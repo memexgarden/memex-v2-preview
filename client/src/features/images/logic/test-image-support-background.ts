@@ -3,7 +3,7 @@ import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/c
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { SaveOutboxStorageInterface } from "@/features/save-outbox/storage/types";
 
-/** The real image Logic. `images` reads the uploads that the database has. */
+/** The real image Logic, with the files that the server has. */
 export async function createTestImageSupportBackground(
   saveOutbox?: SaveOutboxStorageInterface,
 ) {
@@ -16,10 +16,10 @@ export async function createTestImageSupportBackground(
   return {
     logic: app.modules.imageSupport,
     captureError,
+    files: server.files,
+    pathOf: (imageId: string) => `images/${app.first.user.id}/${imageId}`,
+    /** An upload of only the file must not add content to the library. */
+    savedTypes: () => server.savedTypes(app.first.user.id),
     holdUpload: () => server.holdRequest("upload-image"),
-    images: async () => {
-      const rows = await server.saved(app.first.user.id);
-      return rows.map(({ metadata }) => metadata);
-    },
   };
 }

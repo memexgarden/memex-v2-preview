@@ -1,4 +1,5 @@
 import { onTestFinished, vi } from "vitest";
+import type { UploadImageInput } from "@app/common/features/images/types";
 import type { setupSharedReadApp } from "./shared-read-app";
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
@@ -41,6 +42,7 @@ export function serveContentSaves(
   readSource?: () => { id?: string },
 ) {
   const calls: string[] = [];
+  const files = new Map<string, { bytes: string; mimeType: string }>();
   const holds: {
     stage: Stage;
     name: string;
@@ -101,6 +103,20 @@ export function serveContentSaves(
     return { results };
   };
 
+  /** As on the server, some uploads only store the file. */
+  const uploadImage = async (
+    { bytesBase64, ...input }: UploadImageInput,
+    accessToken?: string,
+  ) => {
+    files.set(`images/${accountOf(accessToken)}/${input.id}`, {
+      bytes: bytesBase64,
+      mimeType: input.mimeType,
+    });
+    return input.skipContentEntitySave
+      ? { entity: { id: input.id, contentEntityId: input.id, type: "image" } }
+      : save({ data: { ...input, type: "image" } }, accessToken);
+  };
+
   const answerOther = cloud.call as CloudCall;
   const callFunction: CloudCall = async (name, input, options) => {
     calls.push(name);
@@ -117,13 +133,12 @@ export function serveContentSaves(
       (await services.auth.getCurrentSession())?.accessToken;
     await wait("request");
     options?.signal?.throwIfAborted();
-    // The server keeps an image as a file. Here its row has the whole request.
-    const saveInput =
-      name === "upload-image" ? { data: { ...input, type: "image" } } : input;
     const answer =
-      name === "save-content-entity" || name === "upload-image"
-        ? await save(saveInput as SaveInput, accessToken)
-        : await answerOther(name, input, { ...options, accessToken });
+      name === "save-content-entity"
+        ? await save(input as SaveInput, accessToken)
+        : name === "upload-image"
+          ? await uploadImage(input as UploadImageInput, accessToken)
+          : await answerOther(name, input, { ...options, accessToken });
     await wait("answer");
     return answer;
   };
@@ -165,6 +180,8 @@ export function serveContentSaves(
 
   return {
     calls,
+    /** The object storage of the server, which is outside the database. */
+    files,
     /** Holds a request before the server handles it. */
     holdRequest: (name: string, index = 1) => hold("request", name, index),
     /** Holds the answer of a request that the server has already handled. */

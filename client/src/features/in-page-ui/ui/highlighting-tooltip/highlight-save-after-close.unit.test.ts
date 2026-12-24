@@ -16,7 +16,7 @@ async function setup() {
   for (const name of ["Selection", "Range", "Node", "NodeFilter"] as const)
     vi.stubGlobal(name, window[name]);
   const { globalLogic, uiServices, bgModules } = app;
-  serveContentSaves(app);
+  const { files } = serveContentSaves(app);
   const { page, externalId, note } = await seedOwnNote(app);
   const highlights = new AnnotationHighlightingService({
     dom: new HighlightDom({ document }, new CryptoService(crypto)),
@@ -43,6 +43,7 @@ async function setup() {
     services: uiServices,
     page,
     errors,
+    files,
     /** What the database got after the saved page and its note. */
     stored: async () => {
       const { rows } = await app.sql.query<{
@@ -68,7 +69,7 @@ function pictureRange(): Range {
 }
 
 it("stores the highlight, its image and its note after the tooltip closes", async () => {
-  const { tooltip, services, page, stored, errors } = await setup();
+  const { tooltip, services, page, stored, errors, files } = await setup();
   const requested = Promise.withResolvers<void>();
   const picture = Promise.withResolvers<{
     bytesBase64: string;
@@ -91,10 +92,10 @@ it("stores the highlight, its image and its note after the tooltip closes", asyn
   const find = (type: string) => rows.find((row) => row.type === type)!;
   const image = find("image");
   const selector = find("selector");
-  expect(image.metadata).toMatchObject({
-    bytesBase64: "aW1hZ2U=",
-    description: "Chart",
-  });
+  expect(image.metadata).toMatchObject({ description: "Chart" });
+  expect([...files.values()]).toEqual([
+    { bytes: "aW1hZ2U=", mimeType: "image/png" },
+  ]);
   expect(selector.metadata).toMatchObject({ target_id: page });
   expect(JSON.stringify(selector.metadata.content)).toContain(image.id);
   expect(find("annotation").metadata).toMatchObject({

@@ -62,7 +62,12 @@ async function setup() {
     ]);
   };
   return {
-    images: background.images,
+    files: background.files,
+    savedTypes: background.savedTypes,
+    screenshotFile: [
+      background.pathOf(IMAGE_ID),
+      { bytes: SCREENSHOT.base64, mimeType: SCREENSHOT.mimeType },
+    ],
     holdUpload: background.holdUpload,
     captured,
     expectOneReport,
@@ -80,19 +85,12 @@ describe("retryYoutubeScreenshotEffect", () => {
   });
 
   it("shows the new screenshot and stores it under the image of the pill", async () => {
-    const { captured, image, images, retry, shown } = await setup();
+    const { captured, files, image, retry, savedTypes, screenshotFile, shown } =
+      await setup();
     await retry();
 
-    expect(await images()).toMatchObject([
-      {
-        id: IMAGE_ID,
-        bytesBase64: SCREENSHOT.base64,
-        mimeType: SCREENSHOT.mimeType,
-        skipContentEntitySave: true,
-        isReference: true,
-        sourceUrl: window.location.href,
-      },
-    ]);
+    expect([...files]).toEqual([screenshotFile]);
+    expect(await savedTypes()).toEqual([]);
     expect(image.state).toMatchObject({
       imageSrc: `data:${SCREENSHOT.mimeType};base64,${SCREENSHOT.base64}`,
       imageLoadFailed: false,
@@ -104,7 +102,8 @@ describe("retryYoutubeScreenshotEffect", () => {
   });
 
   it("stores the screenshot when the pill closes during the capture", async () => {
-    const { captured, image, images, player, retry } = await setup();
+    const { captured, files, image, player, retry, screenshotFile } =
+      await setup();
     const started = Promise.withResolvers<void>();
     const screenshot = Promise.withResolvers<typeof SCREENSHOT>();
     player.getScreenshot = () => {
@@ -115,14 +114,10 @@ describe("retryYoutubeScreenshotEffect", () => {
     void retry();
     await started.promise;
     await image.cleanup();
-    expect(await images()).toEqual([]);
+    expect(files.size).toBe(0);
     screenshot.resolve(SCREENSHOT);
 
-    await vi.waitFor(async () =>
-      expect(await images()).toMatchObject([
-        { id: IMAGE_ID, bytesBase64: SCREENSHOT.base64 },
-      ]),
-    );
+    await vi.waitFor(() => expect([...files]).toEqual([screenshotFile]));
     expect(captured).toEqual([]);
   });
 
@@ -130,7 +125,7 @@ describe("retryYoutubeScreenshotEffect", () => {
     { name: "while the pill is open", closes: false },
     { name: "after the pill closes", closes: true },
   ])("reports a refused upload one time, $name", async ({ closes }) => {
-    const { captured, expectOneReport, holdUpload, image, images, retry } =
+    const { captured, expectOneReport, files, holdUpload, image, retry } =
       await setup();
     const upload = holdUpload();
     const error = new Error("offline");
@@ -143,11 +138,11 @@ describe("retryYoutubeScreenshotEffect", () => {
 
     await vi.waitFor(() => expect(captured).toHaveLength(1));
     expectOneReport(error);
-    expect(await images()).toEqual([]);
+    expect(files.size).toBe(0);
   });
 
   it("reports a player call that throws", async () => {
-    const { expectOneReport, image, images, retry, video } = await setup();
+    const { expectOneReport, files, image, retry, video } = await setup();
     const error = new Error("player is gone");
     video.findFirstVideoPlayer = () => {
       throw error;
@@ -160,6 +155,6 @@ describe("retryYoutubeScreenshotEffect", () => {
       isImageLoading: false,
       retryScreenshotState: "error",
     });
-    expect(await images()).toEqual([]);
+    expect(files.size).toBe(0);
   });
 });

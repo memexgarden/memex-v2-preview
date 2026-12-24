@@ -33,23 +33,24 @@ describe("upload of a reference image", () => {
   });
 
   it("answers after the queue has the image and before the server has it", async () => {
-    const { images, logic, outbox, upload } = await setup();
+    const { files, logic, outbox, pathOf, savedTypes, upload } = await setup();
 
     await expect(logic.uploadImage(image)).resolves.toEqual({ staged: true });
     expect(await outbox.rows()).toHaveLength(1);
-    expect(await images()).toEqual([]);
+    expect(files.size).toBe(0);
 
     await logic.cleanup();
     upload.release();
     await vi.waitFor(async () => expect(await outbox.rows()).toEqual([]));
-    expect(await images()).toMatchObject([
-      { id: image.id, bytesBase64: image.bytes },
+    expect([...files]).toEqual([
+      [pathOf(image.id), { bytes: image.bytes, mimeType: image.mimeType }],
     ]);
+    expect(await savedTypes()).toEqual([]);
   });
 
   it("keeps the queued image when the connection fails", async () => {
     const error = new Error("offline");
-    const { events, failures, images, logic, outbox } = await setup(error);
+    const { events, failures, files, logic, outbox } = await setup(error);
 
     await logic.uploadImage(image);
 
@@ -68,7 +69,7 @@ describe("upload of a reference image", () => {
       },
     ]);
     expect(await outbox.rows()).toHaveLength(1);
-    expect(await images()).toEqual([]);
+    expect(files.size).toBe(0);
   });
 
   it("drops a refused image from the queue", async () => {
