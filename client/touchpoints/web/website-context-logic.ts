@@ -56,7 +56,7 @@ function settle<A>(
 interface WebsiteContextLogicDeps<RouteModule> {
   initialInputs: WebsiteContextLogicInputs<RouteModule>;
   startContext: (context: OptionsContextType) => () => void;
-  /** Must work without a context: a failed setup leaves none. */
+  /** For a failure that has no context to report it. */
   captureError: (error: unknown, context: string) => void;
 }
 
@@ -165,6 +165,7 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
     const routeModule = this.settleRouteModule(
       loadRouteModule,
       routeModuleResult,
+      setupResult.status === "fulfilled" ? setupResult.value : null,
     );
     if (setupResult.status === "rejected") {
       this.deps.captureError(
@@ -196,7 +197,13 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
     if (signal.aborted || setupKey !== this.currentInputs.setupKey) {
       return;
     }
-    this.setState(this.settleRouteModule(loadRouteModule, routeModuleResult));
+    this.setState(
+      this.settleRouteModule(
+        loadRouteModule,
+        routeModuleResult,
+        this.state.context,
+      ),
+    );
   });
 
   /**
@@ -206,6 +213,7 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
   private settleRouteModule(
     load: WebAppRouteModuleLoader<RouteModule>,
     result: PromiseSettledResult<RouteModule>,
+    context: OptionsContextType | null,
   ): Partial<WebsiteContextLogicState<RouteModule>> {
     if (load !== this.currentInputs.loadRouteModule) {
       return {};
@@ -217,7 +225,16 @@ export class WebsiteContextLogic<RouteModule> extends Logic<
       };
     }
     console.error("Failed to load the route module", result.reason);
-    this.deps.captureError(result.reason, "web-app:route-module-load");
+    const reportContext = "web-app:route-module-load";
+    if (context) {
+      context.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error: result.reason,
+        options: { context: reportContext, errorClass: "red" },
+      });
+    } else {
+      this.deps.captureError(result.reason, reportContext);
+    }
     return {
       routeModuleState: "error",
       routeModuleError: getErrorMessage(result.reason),
