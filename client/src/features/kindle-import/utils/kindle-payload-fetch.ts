@@ -186,7 +186,6 @@ function requestNotebookDomPayload(
   });
 }
 
-/** Skips a page that fails or that asks for a login. */
 function fetchDigitalLibraryBooks(
   deps: Pick<KindlePayloadFetchDeps, "httpService" | "logger">,
   marketplaceDomain: string,
