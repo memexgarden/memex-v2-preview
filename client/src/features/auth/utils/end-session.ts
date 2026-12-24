@@ -13,7 +13,7 @@ export function signOut(
   const { auth, authSession, currentUser } = context;
   return Effect.gen(function* () {
     authSession.startSignOut();
-    yield* call(() => unlinkExtensionSessionForSignOut(context));
+    yield* unlinkExtensionSessionForSignOut(context);
     yield* call(() => currentUser.clear());
     yield* call(() => auth.signOut());
   });

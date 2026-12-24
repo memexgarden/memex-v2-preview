@@ -177,6 +177,19 @@ describe("AuthBackgroundLogic with a late sign-in link", TIMEOUT, () => {
     await settle();
     expect(await t.usedAccounts()).toMatchObject(signedOut);
   });
+
+  it("removes a link that the server records after the sign-out", async () => {
+    const t = await setupAuthAccounts({ outside: { sessionLink: true } });
+    const gate = t.holdNext("link");
+    await t.signIn(t.first);
+    await gate.reached;
+    await t.logic.signOut();
+    gate.release();
+    await vi.waitFor(() => expect(t.logic.state.syncState).not.toBe("running"));
+    await settle();
+    expect(t.server.hasLink).toBe(false);
+    expect(await t.usedAccounts()).toMatchObject(signedOut);
+  });
 });
 
 describe("AuthBackgroundLogic landing demo", TIMEOUT, () => {

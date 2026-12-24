@@ -318,6 +318,37 @@ describe("AuthBackgroundLogic onboarding tabs after an extension sign-in", () =>
     );
   });
 
+  it("does not move the tabs of an account that left", async () => {
+    const t = createAuthBackground({
+      sessionLink: true,
+      signedInAs: authUser("a"),
+      users: [
+        userDoc("a", {
+          onboardingPath: {
+            ...createInitialOnboardingPath(),
+            progress: { questionnaire: "2026-01-01" },
+          },
+        }),
+      ],
+      tabs,
+    });
+    const release = t.hold("user.update");
+    await t.logic.initialize();
+    await vi.waitFor(() =>
+      expect(t.trace).toContain("user.update a onboardingPath"),
+    );
+    t.takeTrace();
+    t.server.authUser = authUser("b");
+    t.authListeners.send(t.server.authUser);
+    release();
+    await t.logic.waitForSync();
+    await vi.dynamicImportSettled();
+    await settle();
+    expect(
+      t.trace.filter((line) => /^(tabs|capture|cache\.set a)/.test(line)),
+    ).toEqual([]);
+  });
+
   it("reports a failed handoff and keeps the link", async () => {
     const t = createAuthBackground({
       sessionLink: true,
