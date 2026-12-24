@@ -84,7 +84,12 @@ export class FilterSidebarPageObject {
 
   /** Expands a Filters folder such as "Tags" or "Content Types". */
   async expandFilter(
-    folder: "Time Range" | "Content Types" | "Domains" | "Tags",
+    folder:
+      | "Time Range"
+      | "Content Types"
+      | "Domains"
+      | "Associated Named Entities"
+      | "Tags",
   ): Promise<void> {
     const expand = this.#screen.getByRole("button", {
       name: `Expand folder "${folder}"`,
@@ -128,6 +133,17 @@ export class FilterSidebarPageObject {
       name: "Clear domains",
       exact: true,
     });
+  }
+
+  get entitySearchField(): Locator {
+    return this.#screen.getByRole("textbox", {
+      name: "Search entities",
+      exact: true,
+    });
+  }
+
+  get noEntitiesMessage(): Locator {
+    return this.#screen.getByText("No matching entities", { exact: true });
   }
 
   /** The relative time range button, named by the current range. */

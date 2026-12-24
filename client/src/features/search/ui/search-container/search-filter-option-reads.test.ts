@@ -59,7 +59,6 @@ const savePostEntities = async ({ sql, firstUser }: SearchApp) => {
   }
 };
 
-/** Reads the answer of the server for these entities from the database. */
 const readEntityPage = async (
   { sql, firstUser }: SearchApp,
   names: string[],

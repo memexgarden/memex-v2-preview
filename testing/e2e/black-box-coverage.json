@@ -1522,7 +1522,7 @@
         "filter-by-entities": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written (P2). Needs the beta switch and an AI extraction."
+          "note": "search/filter-by-entities.e2e.ts covers a replaced and a failed search. Choosing an entity needs an AI extraction."
         },
         "drop-content-on-folder-or-tag": {
           "status": "unstable",
