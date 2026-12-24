@@ -98,8 +98,10 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  process.once("SIGINT", () => void stop("SIGINT"));
-  process.once("SIGTERM", () => void stop("SIGTERM"));
+  // Each signal can come two times: systemd signals the whole service, and the
+  // launcher then its child. Without a listener the second one ends the drain.
+  process.on("SIGINT", () => void stop("SIGINT"));
+  process.on("SIGTERM", () => void stop("SIGTERM"));
 }
 
 void main().catch((error: unknown) => {

@@ -30,6 +30,15 @@ work that no call causes gets a schedule: X sync and the content body cleanup.
 With idle sleep, a direct call wakes the workers. Work that no call wakes them
 for needs a check in `self-hosting/runtime/core-idle-waker.ts`.
 
+## Stop
+
+A stop signals all runners at the same time, waits for the runs and requests
+that it accepted, and only then closes the database pool and the process lock.
+The whole stop has 9 seconds, because the launcher kills the process after 10.
+`stop()` of a runner interrupts its work or lets a short step finish. It leaves
+the item unfinished for the next start, never completed or failed. A runner owns
+its schedule and starts none after a stop.
+
 ## Existing code
 
 Some runners contain legacy raw persistence, HTTP, and workflow logic. Those files

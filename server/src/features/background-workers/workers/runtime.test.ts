@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -118,10 +119,12 @@ describe("background workers runtime", () => {
       run: async () => "done",
     });
     const origin = await startRuntime(["alpha"], {
-      waitForPredecessor: () =>
-        new Promise((resolve) => {
-          endPredecessor = resolve;
-        }),
+      waitForPredecessor: Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            endPredecessor = resolve;
+          }),
+      ),
     });
     const call = await post(`${origin}/run/alpha?wait=true`, {
       token: RUN_TOKEN,
