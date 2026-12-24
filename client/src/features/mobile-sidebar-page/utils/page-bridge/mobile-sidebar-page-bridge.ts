@@ -204,7 +204,7 @@ export class MobileSidebarPageBridge
         return;
       }
       if ((update.user?.id ?? null) !== this.pushedUserId) {
-        Effect.runFork(
+        void runCacheRead(
           this.pushWholeStateEffect().pipe(
             Effect.catch((error) =>
               Effect.sync(() =>
