@@ -95,14 +95,17 @@ export function getRouteToastLayout(location: ReturnType<typeof useLocation>): {
   isAboveOverlays: boolean;
 } {
   const target = getSharedLinkTargetFromLocation(location);
+  const query = getDashboardQuery(location.search);
   const isReader =
     target?.kind === "content" ||
     target?.kind === "externalUrl" ||
-    getDashboardQuery(location.search).shouldShowMobileViewerOverlay;
+    query.shouldShowMobileViewerOverlay ||
+    // A shared page opens in the reader; a shared search has no rail at the left.
+    query.sharedResourceId != null;
   return {
     // The reader docks its sidebar there, the sign-in page its theme switch.
     desktopPosition:
-      isReader || isAuthLikePath(location.pathname)
+      isReader || isAuthLikePath(location.pathname.replace(/\/$/, ""))
         ? "bottom-left"
         : "bottom-right",
     // On phones the reader's sheets open over the place of the toasts.
