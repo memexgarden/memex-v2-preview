@@ -15,6 +15,7 @@ import type {
   ClaimTwitterBotAccountResult,
   TwitterBotBackendDeps,
 } from "../types";
+import { call } from "../utils/bot-effects";
 import { isTwitterBotPlaceholderEmail } from "../utils/placeholder-email";
 
 type TwitterBotClaimDeps = {
@@ -161,10 +162,6 @@ function getTwitterEmailUserUpdate(params: {
 }
 
 type AccountPair = { placeholderUserId: string; userId: string };
-
-function call<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: work, catch: (error) => error });
-}
 
 function getContentTagKey(link: TwitterBotContentTagRow): string {
   return `${link.content_entity_id}:${link.tag_id}`;

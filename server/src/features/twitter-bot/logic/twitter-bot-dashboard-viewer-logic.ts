@@ -1,6 +1,8 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
+import { call, callWrite } from "../utils/bot-effects";
 import { isTwitterBotPlaceholderEmail } from "../utils/placeholder-email";
 
 import type {
@@ -19,70 +21,76 @@ type DashboardViewerDeps = {
   }): Promise<TwitterProfileContentEntity>;
 };
 
-async function loadTwitterProfileEntityByHandle(
+function loadTwitterProfileEntityByHandle(
   deps: DashboardViewerDeps,
   twitterHandle: string,
-): Promise<TwitterProfileContentEntity | null> {
+): Effect.Effect<TwitterProfileContentEntity | null, unknown> {
   const normalizedHandle = normalizeTwitterHandle(twitterHandle);
   if (!normalizedHandle) {
-    return null;
+    return Effect.succeed(null);
   }
 
-  const data =
-    await deps.storage.twitterBot.findTwitterProfileContentEntity(
-      normalizedHandle,
+  return deps.storage.twitterBot
+    .findTwitterProfileContentEntity(normalizedHandle)
+    .pipe(
+      Effect.map((data) => {
+        if (!data) {
+          return null;
+        }
+
+        const metadata = (data.metadata ??
+          {}) as Partial<TwitterProfileContentEntity>;
+
+        return {
+          ...metadata,
+          id: data.id,
+          external_id: data.external_id ?? undefined,
+          created_at: Date.parse(data.created_at),
+          updated_at: Date.parse(data.updated_at),
+          type: "twitterProfile" as const,
+          author_name: metadata.author_name ?? "",
+          author_handle: metadata.author_handle ?? normalizedHandle,
+          author_id: metadata.author_id ?? "",
+          description: metadata.description ?? "",
+          media: metadata.media ?? [],
+        };
+      }),
     );
-
-  if (!data) {
-    return null;
-  }
-
-  const metadata = (data.metadata ??
-    {}) as Partial<TwitterProfileContentEntity>;
-
-  return {
-    ...metadata,
-    id: data.id,
-    external_id: data.external_id ?? undefined,
-    created_at: Date.parse(data.created_at),
-    updated_at: Date.parse(data.updated_at),
-    type: "twitterProfile",
-    author_name: metadata.author_name ?? "",
-    author_handle: metadata.author_handle ?? normalizedHandle,
-    author_id: metadata.author_id ?? "",
-    description: metadata.description ?? "",
-    media: metadata.media ?? [],
-  };
 }
 
-async function ensureTwitterProfileEntity(params: {
+function ensureTwitterProfileEntity(params: {
   deps: DashboardViewerDeps;
   profileOwnerId: string;
   callerUserId: string | null;
   twitterHandle: string;
-}): Promise<TwitterProfileContentEntity | null> {
-  const existingEntity = await loadTwitterProfileEntityByHandle(
-    params.deps,
-    params.twitterHandle,
-  );
-  if (existingEntity) {
-    return existingEntity;
-  }
+}): Effect.Effect<TwitterProfileContentEntity | null, unknown> {
+  return Effect.gen(function* () {
+    const existingEntity = yield* loadTwitterProfileEntityByHandle(
+      params.deps,
+      params.twitterHandle,
+    );
+    if (existingEntity) {
+      return existingEntity;
+    }
 
-  const twitterProfile = await params.deps.getTwitterProfileData({
-    twitterHandle: params.twitterHandle,
-    userId: params.callerUserId,
+    const twitterProfile = yield* call(() =>
+      params.deps.getTwitterProfileData({
+        twitterHandle: params.twitterHandle,
+        userId: params.callerUserId,
+      }),
+    );
+    const saveResult = yield* callWrite(() =>
+      params.deps.storage.pageInteractions.saveContentEntity({
+        data: twitterProfile,
+        userId: params.profileOwnerId,
+      }),
+    );
+
+    return {
+      ...twitterProfile,
+      id: saveResult.contentEntityId,
+    };
   });
-  const saveResult =
-    await params.deps.storage.pageInteractions.saveContentEntity({
-      data: twitterProfile,
-      userId: params.profileOwnerId,
-    });
-
-  return {
-    ...twitterProfile,
-    id: saveResult.contentEntityId,
-  };
 }
 
 /**
@@ -92,61 +100,66 @@ async function ensureTwitterProfileEntity(params: {
  * A matching profile allows preview if `is_twitter_bot_placeholder` is true or
  * its email uses the bot placeholder domain. Other matching profiles are claimed.
  */
-async function resolveTwitterBotDashboardViewer(
+function resolveTwitterBotDashboardViewer(
   deps: DashboardViewerDeps,
   params: { tid: string | null | undefined; userId: string | null },
-): Promise<TwitterBotDashboardViewerResolution> {
-  const normalizedHandle = normalizeTwitterHandle(params.tid);
-  if (!normalizedHandle) {
-    return {
-      status: "not-found",
-      twitterHandle: null,
-      isReadOnly: true,
-    };
-  }
+): Effect.Effect<TwitterBotDashboardViewerResolution, unknown> {
+  return Effect.gen(function* () {
+    const normalizedHandle = normalizeTwitterHandle(params.tid);
+    if (!normalizedHandle) {
+      return {
+        status: "not-found",
+        twitterHandle: null,
+        isReadOnly: true,
+      };
+    }
 
-  const matchingUser =
-    (await deps.storage.user.getUsersByTwitterHandle(normalizedHandle)).find(
-      (user) => normalizeTwitterHandle(user.twitterHandle) === normalizedHandle,
-    ) ?? null;
+    const matchingUser =
+      (yield* call(() =>
+        deps.storage.user.getUsersByTwitterHandle(normalizedHandle),
+      )).find(
+        (user) =>
+          normalizeTwitterHandle(user.twitterHandle) === normalizedHandle,
+      ) ?? null;
 
-  if (!matchingUser) {
-    return {
-      status: "not-found",
-      twitterHandle: normalizedHandle,
-      isReadOnly: true,
-    };
-  }
+    if (!matchingUser) {
+      return {
+        status: "not-found",
+        twitterHandle: normalizedHandle,
+        isReadOnly: true,
+      };
+    }
 
-  const resolvedHandle =
-    normalizeTwitterHandle(matchingUser.twitterHandle) ?? normalizedHandle;
-  const twitterProfile = await ensureTwitterProfileEntity({
-    deps,
-    profileOwnerId: matchingUser.id,
-    callerUserId: params.userId,
-    twitterHandle: resolvedHandle,
-  });
-
-  const isLegacyPlaceholder =
-    matchingUser.isTwitterBotPlaceholder === true ||
-    isTwitterBotPlaceholderEmail(matchingUser.email);
-
-  if (!isLegacyPlaceholder) {
-    return {
-      status: "claimed",
+    const resolvedHandle =
+      normalizeTwitterHandle(matchingUser.twitterHandle) ?? normalizedHandle;
+    const twitterProfile = yield* ensureTwitterProfileEntity({
+      deps,
+      profileOwnerId: matchingUser.id,
+      callerUserId: params.userId,
       twitterHandle: resolvedHandle,
+    });
+
+    const isLegacyPlaceholder =
+      matchingUser.isTwitterBotPlaceholder === true ||
+      isTwitterBotPlaceholderEmail(matchingUser.email);
+
+    if (!isLegacyPlaceholder) {
+      return {
+        status: "claimed",
+        twitterHandle: resolvedHandle,
+        isReadOnly: true,
+        ...(twitterProfile ? { twitterProfile } : {}),
+      };
+    }
+
+    return {
+      status: "active",
+      twitterHandle: resolvedHandle,
+      userId: matchingUser.id,
       isReadOnly: true,
       ...(twitterProfile ? { twitterProfile } : {}),
     };
-  }
-
-  return {
-    status: "active",
-    twitterHandle: resolvedHandle,
-    userId: matchingUser.id,
-    isReadOnly: true,
-    ...(twitterProfile ? { twitterProfile } : {}),
-  };
+  });
 }
 
 export class TwitterBotDashboardViewerLogic extends Logic<
