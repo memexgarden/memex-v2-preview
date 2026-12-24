@@ -129,6 +129,11 @@ async function openPageHelper() {
     helper,
     failures,
     relay,
+    /** The page tools close and their host stays, as at the end of a page. */
+    closePageTools: async () => {
+      detachPageTools();
+      await helper.cleanup();
+    },
     turnOffTooltip: () =>
       helper.plugins.settings.updateSettingConfig("highlightTooltip", {
         enabled: false,
@@ -171,7 +176,7 @@ it("sends a queued change when the page helper closes during a save", async () =
   const second = page.turnOffTooltip();
   await save.reached;
 
-  await page.helper.cleanup();
+  await page.closePageTools();
   save.release();
   await Promise.all([first, second]);
 
@@ -202,6 +207,25 @@ it("stores no change of the page helper for an account that it does not have yet
     expect(await page.isTooltipStoredAsOff(secondUser.id)).toBe(true);
   });
   expect(await page.isTooltipStoredAsOff(firstUser.id)).toBe(false);
+}, 30_000);
+
+it("does not store a queued change of a closed page helper for the next account", async () => {
+  const page = await openPageHelper();
+  const { secondUser } = page.app;
+  const save = page.holdNextSave();
+  const first = page.chooseColor(2);
+  const second = page.turnOffTooltip();
+  await save.reached;
+
+  await page.closePageTools();
+  await page.signInSecondAccount();
+  await page.loadSettings();
+  save.release();
+  await Promise.allSettled([first, second]);
+
+  expect(await page.isTooltipStoredAsOff(secondUser.id)).toBe(false);
+  expect(await page.getStoredColor(secondUser.id)).not.toBe(2);
+  expect(page.failures).toContain("mobile-sidebar:push-account");
 }, 30_000);
 
 it("does not store the settings of the earlier account with a change of the next one", async () => {

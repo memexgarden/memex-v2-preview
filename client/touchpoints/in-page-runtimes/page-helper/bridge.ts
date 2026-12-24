@@ -104,6 +104,7 @@ export function installMobilePageHelperHost(params: {
 }): MobilePageHelperHost {
   const { transport, sidebar, reportError, onChromeStateUpdate } = params;
   let tools: MobilePageHelperTools | null = null;
+  let haveToolsClosed = false;
   let resolveTools: (tools: MobilePageHelperTools) => void = () => {};
   const toolsReady = new Promise<MobilePageHelperTools>((resolve) => {
     resolveTools = resolve;
@@ -223,6 +224,11 @@ export function installMobilePageHelperHost(params: {
         update: unknown,
       ) => {
         receiveSidebarState(update);
+        // Closed page tools keep their account and can still send a queued
+        // save, so the sidebar view must not take this state as applied.
+        if (haveToolsClosed) {
+          throw new Error("The page tools have closed");
+        }
       },
     }),
   );
@@ -251,6 +257,7 @@ export function installMobilePageHelperHost(params: {
     attachPageTools: (nextTools) => {
       const { globalLogic } = nextTools;
       tools = nextTools;
+      haveToolsClosed = false;
       if (pendingStateUpdate) {
         const update = pendingStateUpdate;
         pendingStateUpdate = null;
@@ -306,6 +313,10 @@ export function installMobilePageHelperHost(params: {
         );
       });
       return () => {
+        if (tools === nextTools) {
+          tools = null;
+          haveToolsClosed = true;
+        }
         unsubscribeOutgoingEvents();
         unsubscribeIncomingEvents();
         unsubscribeOutgoingState();

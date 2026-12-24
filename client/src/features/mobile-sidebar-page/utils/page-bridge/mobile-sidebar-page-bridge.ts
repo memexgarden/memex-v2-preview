@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { ReaderDocumentPagePart } from "@/features/in-page-ui/ui/phone-shell/types";
 import {
   VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD,
@@ -145,29 +147,43 @@ export class MobileSidebarPageBridge
    * the helper is ready, and when the account changes. Until the helper
    * answers, a settings save from it can be one of the previous account.
    */
-  async pushInitialState(): Promise<void> {
-    const update = this.buildStateUpdate();
-    const userId = update.user?.id ?? null;
-    const accountPush = ++this.accountPushes;
-    this.lastPushedState = JSON.stringify(update);
-    this.pushedUserId = userId;
-    this.confirmedUserId = undefined;
-    try {
-      await this.deps.transport.call(
-        VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
-        VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD,
-        [update],
-        { timeoutMs: PAGE_HELPER_CALL_TIMEOUT_MS },
+  pushInitialState(): Promise<void> {
+    return runCacheRead(this.pushWholeStateEffect());
+  }
+
+  private pushWholeStateEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const accountPush = ++this.accountPushes;
+      const { update, serialized } = yield* Effect.try({
+        try: () => {
+          const nextUpdate = this.buildStateUpdate();
+          return { update: nextUpdate, serialized: JSON.stringify(nextUpdate) };
+        },
+        catch: (error) => error,
+      });
+      const userId = update.user?.id ?? null;
+      this.lastPushedState = serialized;
+      this.pushedUserId = userId;
+      this.confirmedUserId = undefined;
+      yield* cacheRead(() =>
+        this.deps.transport.call(
+          VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
+          VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD,
+          [update],
+          { timeoutMs: PAGE_HELPER_CALL_TIMEOUT_MS },
+        ),
+      ).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (accountPush !== this.accountPushes) return;
+            // The next state change tries again.
+            this.lastPushedState = null;
+            this.pushedUserId = undefined;
+          }),
+        ),
       );
-    } catch (error) {
-      if (accountPush === this.accountPushes) {
-        // The next state change tries again.
-        this.lastPushedState = null;
-        this.pushedUserId = undefined;
-      }
-      throw error;
-    }
-    if (accountPush === this.accountPushes) this.confirmedUserId = userId;
+      if (accountPush === this.accountPushes) this.confirmedUserId = userId;
+    });
   }
 
   scheduleStatePush(): void {
@@ -188,8 +204,14 @@ export class MobileSidebarPageBridge
         return;
       }
       if ((update.user?.id ?? null) !== this.pushedUserId) {
-        this.pushInitialState().catch((error) =>
-          this.deps.reportError(error, "mobile-sidebar:push-account"),
+        Effect.runFork(
+          this.pushWholeStateEffect().pipe(
+            Effect.catch((error) =>
+              Effect.sync(() =>
+                this.deps.reportError(error, "mobile-sidebar:push-account"),
+              ),
+            ),
+          ),
         );
         return;
       }
