@@ -8,7 +8,7 @@ import { isKindleImportAuthIntent } from "@/features/kindle-import-routing/utils
 import { withPostAuthNextPath } from "./post-auth-path";
 const POST_AUTH_USER_REFRESH_ATTEMPTS = 5;
 const POST_AUTH_USER_REFRESH_DELAY_MS = 150;
-export interface PostAuthRoutingAuth {
+interface PostAuthRoutingAuth {
   getCurrentUser(): Promise<UserDoc | null>;
   refreshCurrentUser?(): Promise<UserDoc | null>;
 }

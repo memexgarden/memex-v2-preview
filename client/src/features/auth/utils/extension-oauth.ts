@@ -5,13 +5,13 @@ import type {
   OAuthProviderId,
   OAuthRequestOptions,
 } from "@app/common/features/auth/services/types";
-import type { ExtensionOAuthRequest } from "../logic/extension-oauth-plugin";
 import type { OffscreenAuthResponseMessage } from "../logic/types";
 import {
   MEMEX_OFFSCREEN_AUTH_START,
   type OffscreenAuthStartResponse,
 } from "./offscreen-messages";
 import type { AuthBrowserWindow } from "../services/types";
+import type { ExtensionOAuthRequest } from "./extension-oauth-request";
 import { isRecentlyCreatedAuthUser } from "./auth-user-checks";
 import { getNewUserLandingUrl } from "./new-user-onboarding-url";
 import type { AuthOperationContext } from "./operation-context";
