@@ -71,6 +71,7 @@ export function createSettingsLogic(
         refreshDeferredSettings: vi.fn(async () => undefined),
       },
     },
+    subscribe: vi.fn(() => () => undefined),
     refreshEntitlementsOnce: vi.fn(async () => undefined),
     setCurrentUser: vi.fn(),
     cachePublicUserProfile: vi.fn(),
