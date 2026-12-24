@@ -2,6 +2,7 @@ import * as cheerio from "cheerio";
 import { Effect, Schedule } from "effect";
 import { XMLParser } from "fast-xml-parser";
 import { marked } from "marked";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import Turndown from "turndown";
 import {
   normalizeArtifactUrl,
@@ -356,7 +357,7 @@ export function verifySubstackFeedXml(xml, publicationUrl) {
 }
 
 export function verifySubstackPublication(input) {
-  return Effect.runPromise(
+  return runBoundaryEffect(
     Effect.gen(function* () {
       const publicationUrl = yield* attempt(() => getPublicationUrl(input.url));
       const fetchImpl = input.fetchImpl || fetch;
@@ -658,7 +659,7 @@ class SubstackArtifactScraper {
 }
 
 export async function scrapeSubstackArtifacts(options) {
-  return Effect.runPromise(
+  return runBoundaryEffect(
     new SubstackArtifactScraper(options).scrapeArtifacts(),
   );
 }
