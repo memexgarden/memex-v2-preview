@@ -8,6 +8,7 @@ import {
 } from "@app/common/features/page-interactions/types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
 import type { RenderCapability } from "@embedpdf/react-pdf-viewer";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   PdfDocumentRendererProps,
   PdfRendererContext,
@@ -244,13 +245,15 @@ export async function saveEmbedPdfPaintedAnnotationSelector(params: {
 
   let savedEntity: ContentEntity | undefined;
   try {
-    const unsavedPdfReference = await buildPdfUnsavedReference({
-      entity: params.resolvedDocument.entity,
-      document: params.resolvedDocument.document,
-      sourceUrl: params.resolvedDocument.sourceUrl,
-      uploadPdfSourceForIngestion:
-        params.context.bgModules.pageInteractions.uploadPdfSourceForIngestion,
-    });
+    const unsavedPdfReference = await runBoundaryEffect(
+      buildPdfUnsavedReference({
+        entity: params.resolvedDocument.entity,
+        document: params.resolvedDocument.document,
+        sourceUrl: params.resolvedDocument.sourceUrl,
+        uploadPdfSourceForIngestion:
+          params.context.bgModules.pageInteractions.uploadPdfSourceForIngestion,
+      }),
+    );
     if (snapshot && imageEntity) {
       // Wait for the local outbox commit. The background module sends
       // the image independently of the selector save.
