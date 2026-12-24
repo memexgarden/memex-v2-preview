@@ -8,11 +8,7 @@ import {
 import { createYouTubeInjectionInitialState } from "./youtube-injection-initial-state";
 import { createYoutubeMainMount } from "./youtube-main-mount";
 import { takeYoutubeSnapshot } from "./youtube-snapshot";
-import {
-  fetchYoutubeTranscript,
-  openYoutubeTranscriptInSidebar,
-  toggleYoutubeTranscript,
-} from "./youtube-transcript";
+import { openYoutubeTranscriptInSidebar } from "./youtube-transcript";
 import {
   createYoutubeVideoCache,
   type YoutubeVideoMetadata,
@@ -79,10 +75,6 @@ export class YouTubeInjectionLogic extends Logic<
     page: this.page,
     getPlayer: () => this.session.getPlayer(),
   });
-  private readonly transcriptContext = {
-    ...this.core,
-    videoCache: this.videoCache,
-  };
   private readonly mainMount = createYoutubeMainMount({
     ...this.core,
     page: this.page,
@@ -372,14 +364,6 @@ export class YouTubeInjectionLogic extends Logic<
 
   setPlaybackSpeed(speed: number) {
     this.playerSettings.setPlaybackSpeed(speed);
-  }
-
-  async fetchTranscript() {
-    await fetchYoutubeTranscript(this.transcriptContext);
-  }
-
-  async toggleTranscript() {
-    await toggleYoutubeTranscript(this.transcriptContext);
   }
 
   openTranscriptInSidebar = () =>

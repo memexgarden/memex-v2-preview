@@ -4,7 +4,6 @@ import {
   addDesktopPlayer,
   clearDocument,
   createInjection,
-  deferred,
   startWithPlayer,
   VIDEO_ID,
   WATCH_URL,
@@ -14,75 +13,6 @@ describe("YouTubeInjectionLogic transcript", () => {
   afterEach(() => {
     clearDocument();
     vi.restoreAllMocks();
-  });
-
-  it("loads the transcript on the first toggle and hides it on the next", async () => {
-    addDesktopPlayer();
-    const injection = createInjection();
-    const { logic, youtubeTranscripts } = injection;
-    await startWithPlayer(injection);
-
-    await logic.toggleTranscript();
-
-    expect(youtubeTranscripts.fetchTranscript).toHaveBeenCalledWith(
-      VIDEO_ID,
-      "en",
-    );
-    expect(logic.state.showTranscript).toBe("success");
-    expect(logic.state.loadTranscriptState).toBe("success");
-    expect(logic.state.transcript).toEqual([
-      { offset: "00:00", duration: 40, text: "First words More words" },
-      { offset: "00:40", duration: 20, text: "Last words" },
-    ]);
-
-    await logic.toggleTranscript();
-    expect(logic.state.showTranscript).toBe("pristine");
-    expect(youtubeTranscripts.fetchTranscript).toHaveBeenCalledTimes(1);
-    await logic.cleanup();
-  });
-
-  it("shows the transcript error state when there is no transcript", async () => {
-    addDesktopPlayer();
-    const injection = createInjection();
-    injection.youtubeTranscripts.fetchTranscript.mockResolvedValue(null);
-    await startWithPlayer(injection);
-
-    await injection.logic.toggleTranscript();
-
-    expect(injection.logic.state.showTranscript).toBe("error");
-    expect(injection.logic.state.transcript).toBeNull();
-    await injection.logic.cleanup();
-  });
-
-  it("rejects and records a failed transcript load", async () => {
-    addDesktopPlayer();
-    const injection = createInjection();
-    injection.youtubeTranscripts.fetchTranscript.mockRejectedValue(
-      new Error("no captions"),
-    );
-    await startWithPlayer(injection);
-
-    await expect(injection.logic.fetchTranscript()).rejects.toThrow(
-      "no captions",
-    );
-    expect(injection.logic.state.loadTranscriptState).toBe("error");
-    await injection.logic.cleanup();
-  });
-
-  it("does not load the transcript twice while one load runs", async () => {
-    addDesktopPlayer();
-    const injection = createInjection();
-    const { logic, youtubeTranscripts } = injection;
-    const pending = deferred<null>();
-    youtubeTranscripts.fetchTranscript.mockReturnValueOnce(pending.promise);
-    await startWithPlayer(injection);
-
-    const first = logic.toggleTranscript();
-    expect(logic.state.showTranscript).toBe("running");
-    pending.resolve(null);
-    await first;
-    expect(youtubeTranscripts.fetchTranscript).toHaveBeenCalledTimes(1);
-    await logic.cleanup();
   });
 
   it("opens the transcript in the sidebar", async () => {
@@ -130,7 +60,6 @@ describe("YouTubeInjectionLogic transcript", () => {
     await injection.logic.initialize();
 
     injection.logic.openTranscriptInSidebar();
-    await injection.logic.fetchTranscript();
 
     expect(injection.eventsOfType("showError")).toEqual([
       {
@@ -139,7 +68,6 @@ describe("YouTubeInjectionLogic transcript", () => {
         message: "No YouTube video found for transcript",
       },
     ]);
-    expect(injection.youtubeTranscripts.fetchTranscript).not.toHaveBeenCalled();
     await injection.logic.cleanup();
   });
 
