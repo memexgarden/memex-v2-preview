@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { UserDoc } from "@app/common/features/users/types";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { WebChromeLocalStorage } from "@/features/local-storage/storage/web-chrome-local-storage";
@@ -361,5 +362,46 @@ describe(
         [],
       );
     });
+  },
+);
+
+describe(
+  "AuthBackgroundLogic account results after an account change",
+  TIMEOUT,
+  () => {
+    const entitlements = {
+      createdAt: 1,
+      updatedAt: 2,
+      status: "active",
+    } as const satisfies UserDoc["entitlements"];
+
+    it.each(["another account signs in", "the user signs out"])(
+      "does not announce entitlements when %s during their store",
+      async (change) => {
+        const t = await setup();
+        await t.signIn(t.first);
+        await settle();
+        const store = t.holdProfileStore();
+        const update = t.logic.setCurrentUserEntitlements(entitlements);
+        await store.reached;
+        if (change === "the user signs out") await t.logic.signOut();
+        else await t.signIn(t.second);
+        await settle();
+        const events = t.events.length;
+        store.release();
+        await update;
+        expect(t.events.slice(events)).toEqual([]);
+        expect(
+          t.outside.trace.filter((entry) => entry.startsWith("content.")),
+        ).toEqual([]);
+        const id =
+          change === "the user signs out" ? undefined : t.second.user.id;
+        expect(await t.usedAccounts()).toMatchObject({
+          session: id,
+          memory: id,
+          stored: id,
+        });
+      },
+    );
   },
 );

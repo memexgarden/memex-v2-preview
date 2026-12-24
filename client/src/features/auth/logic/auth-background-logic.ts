@@ -474,17 +474,13 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async setCurrentUserEntitlements(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    if (!this.plugins.currentUser.user) {
-      return;
-    }
-    await this.setCurrentUserEntitlementsInMemory(entitlements);
+    return this.setCurrentUserEntitlementsInMemory(entitlements);
   }
   async setCurrentUserEntitlementsInMemory(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    return setCurrentUserEntitlementsInMemory(
-      this.operationContext(),
-      entitlements,
+    return Effect.runPromise(
+      setCurrentUserEntitlementsInMemory(this.operationContext(), entitlements),
     );
   }
   async signOut() {
