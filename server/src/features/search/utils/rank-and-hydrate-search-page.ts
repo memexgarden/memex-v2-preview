@@ -192,14 +192,13 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
     resultScores: executedSearch.retrievalDebug.resultScores,
     retrievalQuery: executedSearch.executedSearchParams,
   });
-  // The judge knows the subject of a result, so it decides over the words of
-  // the query. When it names none, a result with the phrase or all the words is
-  // still a good match. Without its answer, the page has no groups.
+  // The judge knows the subject of a result, so its answer replaces the words of
+  // the query. Without its answer, the page has no groups.
   const pageGoodMatchIds = followsLooseResults
     ? new Set<string>()
     : reranked.judgeFailed
       ? undefined
-      : reranked.judgedGoodMatchIds?.length
+      : reranked.judgedGoodMatchIds
         ? new Set(reranked.judgedGoodMatchIds)
         : goodMatchResultIds;
   const rerankedPage = {

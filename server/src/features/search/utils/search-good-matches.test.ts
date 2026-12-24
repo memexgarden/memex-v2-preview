@@ -10,9 +10,7 @@ type JevRequest = {
   questions: Record<string, { criteria?: Record<string, string> }>;
 };
 type JevAnswers = {
-  /** The documents that the judge finds good. */
   judge?: (documents: string[]) => boolean[];
-  /** The document that the reranker is sure about. */
   isBest?: (document: string) => boolean;
 };
 
@@ -124,15 +122,15 @@ test("a result that the reranker is sure about is a good match", async () => {
   expect(meta.goodMatchResultIds).toEqual([otherPost]);
 });
 
-test("when the judge names none, the words of the query decide", async () => {
-  const { searchPage, post, otherPost } = await setup({
+test("when the judge names none, no result is a good match", async () => {
+  const { searchPage } = await setup({
     judge: (documents) => documents.map(() => false),
   });
 
-  const { meta } = await searchPage(deep);
+  const { results, meta } = await searchPage(deep);
 
-  expect(meta.goodMatchResultIds).toContain(post);
-  expect(meta.goodMatchResultIds).not.toContain(otherPost);
+  expect(results).toHaveLength(3);
+  expect(meta.goodMatchResultIds).toEqual([]);
 });
 
 test("when the judge fails, no result is named a good match", async () => {
