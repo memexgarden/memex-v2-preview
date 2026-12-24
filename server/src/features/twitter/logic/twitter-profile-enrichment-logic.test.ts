@@ -22,11 +22,8 @@ import {
   getTwitterProfileBannerAssetPath,
 } from "../utils/image-assets";
 
-// From the recorded profile testing/profile-andrewyang.json.
-const AVATAR_URL =
-  "https://pbs.twimg.com/profile_images/1974998523805421568/0K2jK_mC_normal.jpg";
-const BANNER_URL =
-  "https://pbs.twimg.com/profile_banners/0000000001/1758016805";
+const AVATAR_URL = "https://images.example.com/avatar.jpg";
+const BANNER_URL = "https://images.example.com/banner.jpg";
 
 let backend: TestBackend;
 
@@ -78,9 +75,9 @@ async function saveProfile() {
      values ($1, 'twitterProfile', $2, 'enrichment-done', $3::jsonb)`,
     [
       id,
-      `andrewyang-${id}`,
+      `example_author-${id}`,
       JSON.stringify({
-        author_handle: "AndrewYang",
+        author_handle: "example_author",
         media: [
           { type: "avatar", original_url: AVATAR_URL },
           { type: "banner", original_url: BANNER_URL },
@@ -204,7 +201,7 @@ it("gives a waiting caller the described profile and stores its images after tha
   expect(required).toMatchObject({
     success: true,
     updated: true,
-    entity: { type: "twitterProfile", author_handle: "AndrewYang", media },
+    entity: { type: "twitterProfile", author_handle: "example_author", media },
   });
   expect(background).toEqual({
     success: true,
