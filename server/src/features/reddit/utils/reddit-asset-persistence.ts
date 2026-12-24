@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { mapRedditMediaAssetIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import type {
   ImageMediaEntry,
@@ -9,170 +10,131 @@ import {
   hasStoredRedditAsset,
 } from "./media-assets";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import type { RedditContentEnrichmentCollaborators } from "./content-enrichment";
 
-export async function persistRedditAssets(params: {
+type RedditMedia = NonNullable<RedditContentEntity["media"]>;
+
+export function persistRedditAssets(params: {
   deps: FunctionHandlerDeps;
   contentEnrichment: RedditContentEnrichmentCollaborators;
-  media: NonNullable<RedditContentEntity["media"]>;
+  media: RedditMedia;
   entityId: string;
-}): Promise<{
-  media: NonNullable<RedditContentEntity["media"]>;
-  updated: boolean;
-  errors: string[];
-}> {
-  const errors: string[] = [];
-  let updated = false;
+}): Effect.Effect<
+  { media: RedditMedia; updated: boolean; errors: string[] },
+  unknown
+> {
+  const { deps, contentEnrichment } = params;
+  return Effect.gen(function* () {
+    const errors: string[] = [];
+    let updated = false;
 
-  const persistImageAsset = async (args: {
-    image: ImageMediaEntry;
-    type: "image" | "video-thumbnail";
-    index: number;
-  }): Promise<{ image: ImageMediaEntry; updated: boolean }> => {
-    if (!args.image.original_url?.trim()) {
-      return { image: args.image, updated: false };
-    }
-
-    const existingAssetId = args.image.asset_id?.trim();
-    const assetId =
-      existingAssetId ??
-      (await mapRedditMediaAssetIdDeterministic({
-        contentEntityId: params.entityId,
-        type: args.type,
-        index: args.index,
-      }));
-
-    const assetPath = getRedditMediaAssetPath(assetId);
-    const assetExists = await hasStoredRedditAsset({
-      deps: params.deps,
-      assetPath,
-    });
-
-    if (!assetExists) {
-      try {
-        await params.deps.redditMediaWorkflow.uploadRedditImageAsset({
-          media: {
-            ...args.image,
-            asset_id: assetId,
-          },
-        });
-      } catch (error) {
-        errors.push(
-          `Failed to upload Reddit image asset ${assetId}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-        params.contentEnrichment.reportAsyncEnrichmentIssue({
-          backendSentry: params.deps.services.backendSentry,
-          error,
-          contentType: "reddit",
-          stage: "upload-image",
-          userId: params.deps.userId,
-          extras: {
-            assetId,
-          },
-        });
-        return { image: args.image, updated: false };
-      }
-    }
-
-    if (existingAssetId) {
-      return { image: args.image, updated: false };
-    }
-
-    return {
-      image: {
-        ...args.image,
-        asset_id: assetId,
-      },
-      updated: true,
-    };
-  };
-
-  const media = await Promise.all(
-    params.media.map(async (item, index) => {
-      let nextItem = item;
-
-      if (nextItem.type === "video" && nextItem.original_url?.trim()) {
-        const existingAssetId = nextItem.asset_id?.trim();
+    /** Gives the ID of the stored asset, or null when it could not be stored. */
+    const store = (asset: {
+      existingId: string | undefined;
+      type: "image" | "video-thumbnail" | "video";
+      index: number;
+      getPath: (assetId: string) => string;
+      upload: (assetId: string) => Promise<unknown>;
+    }): Effect.Effect<string | null, unknown> =>
+      Effect.gen(function* () {
+        const kind = asset.type === "video" ? "video" : "image";
         const assetId =
-          existingAssetId ??
-          (await mapRedditMediaAssetIdDeterministic({
-            contentEntityId: params.entityId,
-            type: "video",
+          asset.existingId ??
+          (yield* attempt(async () =>
+            mapRedditMediaAssetIdDeterministic({
+              contentEntityId: params.entityId,
+              type: asset.type,
+              index: asset.index,
+            }),
+          ));
+        return yield* Effect.gen(function* () {
+          const isStored = yield* attempt(async () =>
+            hasStoredRedditAsset({ deps, assetPath: asset.getPath(assetId) }),
+          );
+          if (!isStored) yield* attempt(async () => asset.upload(assetId));
+          if (!asset.existingId) updated = true;
+          return assetId;
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              errors.push(
+                `Failed to upload Reddit ${kind} asset ${assetId}: ${
+                  error instanceof Error ? error.message : String(error)
+                }`,
+              );
+              contentEnrichment.reportAsyncEnrichmentIssue({
+                backendSentry: deps.services.backendSentry,
+                error,
+                contentType: "reddit",
+                stage: `upload-${kind}`,
+                userId: deps.userId,
+                extras: { assetId },
+              });
+              return null;
+            }),
+          ),
+        );
+      });
+
+    const storeImage = (
+      image: ImageMediaEntry,
+      type: "image" | "video-thumbnail",
+      index: number,
+    ): Effect.Effect<ImageMediaEntry, unknown> =>
+      image.original_url?.trim()
+        ? store({
+            existingId: image.asset_id?.trim(),
+            type,
             index,
-          }));
-        const videoAssetPath = getRedditVideoAssetPath(assetId);
-        const videoAssetExists = await hasStoredRedditAsset({
-          deps: params.deps,
-          assetPath: videoAssetPath,
-        });
+            getPath: getRedditMediaAssetPath,
+            upload: (assetId) =>
+              deps.redditMediaWorkflow.uploadRedditImageAsset({
+                media: { ...image, asset_id: assetId },
+              }),
+          }).pipe(
+            Effect.map((assetId) =>
+              assetId ? { ...image, asset_id: assetId } : image,
+            ),
+          )
+        : Effect.succeed(image);
 
-        if (!videoAssetExists) {
-          try {
-            await params.deps.redditMediaWorkflow.uploadRedditVideoAsset({
-              assetId,
-              sourceUrl: nextItem.original_url,
-            });
-          } catch (error) {
-            errors.push(
-              `Failed to upload Reddit video asset ${assetId}: ${
-                error instanceof Error ? error.message : String(error)
-              }`,
-            );
-            params.contentEnrichment.reportAsyncEnrichmentIssue({
-              backendSentry: params.deps.services.backendSentry,
-              error,
-              contentType: "reddit",
-              stage: "upload-video",
-              userId: params.deps.userId,
-              extras: {
-                assetId,
-              },
-            });
-            return nextItem;
+    const media = yield* Effect.forEach(
+      params.media,
+      (item, index) =>
+        Effect.gen(function* () {
+          if (item.type === "image") {
+            return yield* storeImage(item, "image", index);
           }
-        }
-
-        if (!existingAssetId) {
-          nextItem = {
-            ...nextItem,
-            asset_id: assetId,
+          let video = item;
+          const sourceUrl = item.original_url;
+          if (sourceUrl?.trim()) {
+            const assetId = yield* store({
+              existingId: item.asset_id?.trim(),
+              type: "video",
+              index,
+              getPath: getRedditVideoAssetPath,
+              upload: (id) =>
+                deps.redditMediaWorkflow.uploadRedditVideoAsset({
+                  assetId: id,
+                  sourceUrl,
+                }),
+            });
+            if (!assetId) return item;
+            video = { ...item, asset_id: assetId };
+          }
+          if (!video.thumbnail) return video;
+          return {
+            ...video,
+            thumbnail: yield* storeImage(
+              video.thumbnail,
+              "video-thumbnail",
+              index,
+            ),
           };
-          updated = true;
-        }
-      }
-
-      if (nextItem.type === "image") {
-        const result = await persistImageAsset({
-          image: nextItem,
-          type: "image",
-          index,
-        });
-        if (result.updated) {
-          updated = true;
-        }
-        return result.image;
-      }
-
-      if (nextItem.thumbnail) {
-        const result = await persistImageAsset({
-          image: nextItem.thumbnail,
-          type: "video-thumbnail",
-          index,
-        });
-        if (result.updated) {
-          nextItem = {
-            ...nextItem,
-            thumbnail: result.image,
-          };
-          updated = true;
-        }
-      }
-
-      return nextItem;
-    }),
-  );
-
-  return { media, updated, errors };
+        }),
+      { concurrency: "unbounded" },
+    );
+    return { media, updated, errors };
+  });
 }

@@ -330,6 +330,31 @@ it("reports a share link that does not lead to a post", async () => {
   );
 });
 
+it("stops a share link that does not answer", async () => {
+  vi.useFakeTimers();
+  try {
+    let request: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", (_url: string, { signal }: RequestInit) => {
+      request = signal;
+      return new Promise((_resolve, reject) =>
+        signal?.addEventListener("abort", () =>
+          reject(new Error("This operation was aborted")),
+        ),
+      );
+    });
+    const expected = expect(
+      createService().resolveShareUrl(shareUrl),
+    ).rejects.toThrow(
+      "Failed to resolve Reddit share URL: This operation was aborted",
+    );
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expected;
+    expect(request?.aborted).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("takes the audio with the highest bitrate from the video manifests", async () => {
   const service = createService();
   responses["https://v.redd.it/one/DASHPlaylist.mpd"] = () =>
