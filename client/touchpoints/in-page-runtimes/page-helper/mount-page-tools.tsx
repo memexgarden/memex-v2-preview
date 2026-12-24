@@ -1,4 +1,6 @@
+import { Effect, Result } from "effect";
 import { Component, type ReactNode } from "react";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import {
   getUIFrontendRuntime,
@@ -70,11 +72,12 @@ class PageToolsErrorBoundary extends Component<
   }
 }
 
-/** Only the scoped page tools run alongside a website's scripts. The host
- * owns the sidebar and the transport, including its scope and lifetime. */
-export async function mountPageHelperTools(
-  options: PageToolsOptions,
-): Promise<void> {
+const tryAsync = <A,>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+const trySync = <A,>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
+
+function setupPageTools(options: PageToolsOptions) {
   const mockChrome = setupMockChrome({
     tabId: options.tabId,
     baseUrl: options.baseUrl,
@@ -93,12 +96,13 @@ export async function mountPageHelperTools(
     runtimeConfig: createAppRuntimeConfig(),
     inlineIcons: options.inlineIcons,
   });
-  await services.siteLogics.initialize();
-  await services.icons.initialize();
-  if (!options.isCurrent()) {
-    await services.siteLogics.cleanup();
-    return;
-  }
+  return { bgModules, services };
+}
+
+function mountPageTools(
+  options: PageToolsOptions,
+  { bgModules, services }: ReturnType<typeof setupPageTools>,
+) {
   // Without UI capabilities, shared highlights show static avatars instead
   // of profile cards, which need the user's account.
   const globalLogic = new ContentScriptGlobalUILogic({
@@ -141,64 +145,98 @@ export async function mountPageHelperTools(
     </PageToolsErrorBoundary>,
     getUIFrontendRuntime({ services, bgModules }).app,
   );
-  let detachBridge: (() => void) | undefined;
-  // Highlights pushed before the page finished loading anchor again on load.
-  const rerenderHighlightsAfterLoad = () =>
-    globalLogic.events.emitDetached({ type: "rerenderHighlights" });
-  let cleanupPromise: Promise<void> | null = null;
-  const pageTools = {
-    globalLogic,
-    cleanup: () => {
-      if (cleanupPromise) {
-        return cleanupPromise;
-      }
-      cleanupPromise = (async () => {
-        try {
-          window.removeEventListener("load", rerenderHighlightsAfterLoad);
-          detachBridge?.();
-          try {
-            root.unmount();
-          } finally {
-            try {
-              await Promise.all([
-                services.siteLogics.cleanup(),
-                services.keyboardShortcuts.cleanup(),
-              ]);
-            } finally {
-              await globalLogic.cleanup();
-            }
-          }
-        } finally {
-          options.removeMount(mount);
-        }
-      })();
-      return cleanupPromise;
-    },
-  };
-  options.onMount(pageTools);
-  try {
-    await globalLogic.initialize();
-    if (cleanupPromise) {
+  return { globalLogic, mount, root };
+}
+
+/** A failed step does not keep the later steps from their cleanup. */
+function stopInOrder(steps: (() => unknown)[]): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const results = yield* Effect.forEach(steps, (step) =>
+      Effect.result(tryAsync(async () => step())),
+    );
+    const errors = results
+      .filter(Result.isFailure)
+      .map((result) => result.failure);
+    if (errors.length === 1) return yield* Effect.fail(errors[0]);
+    if (errors.length > 1) {
+      return yield* Effect.fail(
+        new AggregateError(errors, "Failed to stop the page tools"),
+      );
+    }
+  });
+}
+
+function startPageTools(
+  options: PageToolsOptions,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const setup = yield* trySync(() => setupPageTools(options));
+    const { services } = setup;
+    yield* tryAsync(() => services.siteLogics.initialize());
+    yield* tryAsync(() => services.icons.initialize());
+    if (!options.isCurrent()) {
+      yield* tryAsync(() => services.siteLogics.cleanup());
       return;
     }
-    detachBridge = options.pageHelperHost.attachPageTools({ globalLogic });
-  } catch (error) {
-    try {
-      await pageTools.cleanup();
-    } catch (cleanupError) {
-      if (cleanupError !== error) {
-        throw new AggregateError(
-          [error, cleanupError],
-          "Failed to start and clean up page tools",
-          { cause: error },
-        );
-      }
+    const { globalLogic, mount, root } = yield* trySync(() =>
+      mountPageTools(options, setup),
+    );
+    let detachBridge: (() => void) | undefined;
+    // Highlights pushed before the page finished loading anchor again on load.
+    const rerenderHighlightsAfterLoad = () =>
+      globalLogic.events.emitDetached({ type: "rerenderHighlights" });
+    let cleanupPromise: Promise<void> | undefined;
+    const cleanup = () =>
+      (cleanupPromise ??= runBoundaryEffect(
+        stopInOrder([
+          () => {
+            window.removeEventListener("load", rerenderHighlightsAfterLoad);
+            detachBridge?.();
+          },
+          () => root.unmount(),
+          () =>
+            Promise.all([
+              services.siteLogics.cleanup(),
+              services.keyboardShortcuts.cleanup(),
+            ]),
+          () => globalLogic.cleanup(),
+          () => options.removeMount(mount),
+        ]),
+      ));
+    yield* trySync(() => options.onMount({ globalLogic, cleanup }));
+    yield* tryAsync(() => globalLogic.initialize()).pipe(
+      Effect.andThen(
+        trySync(() => {
+          if (cleanupPromise) return;
+          detachBridge = options.pageHelperHost.attachPageTools({
+            globalLogic,
+          });
+        }),
+      ),
+      Effect.tapError((error) =>
+        tryAsync(cleanup).pipe(
+          Effect.mapError((cleanupError) =>
+            cleanupError === error
+              ? error
+              : new AggregateError(
+                  [error, cleanupError],
+                  "Failed to start and clean up page tools",
+                  { cause: error },
+                ),
+          ),
+        ),
+      ),
+    );
+    if (!cleanupPromise && document.readyState !== "complete") {
+      window.addEventListener("load", rerenderHighlightsAfterLoad, {
+        once: true,
+      });
     }
-    throw error;
-  }
-  if (document.readyState !== "complete") {
-    window.addEventListener("load", rerenderHighlightsAfterLoad, {
-      once: true,
-    });
-  }
+  });
+}
+
+/** Only the scoped page tools run alongside a website's scripts. The host
+ * owns the sidebar and the transport, including its scope and lifetime. */
+export function mountPageHelperTools(options: PageToolsOptions): Promise<void> {
+  return runBoundaryEffect(startPageTools(options));
 }
