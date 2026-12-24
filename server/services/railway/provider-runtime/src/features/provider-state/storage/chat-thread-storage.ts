@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { getChatThreadTitleFromInput } from "../utils/ai-runtime-helpers";
 import {
   buildChatExecutionMessages,
@@ -176,11 +177,8 @@ async function persistChatExecutionMessages(
   params: ChatExecutionMessagesParams,
 ): Promise<boolean> {
   const { threadId } = params;
-  const storedExecutionEvents = await listEvents(
-    db,
-    params.execution.userId,
-    params.execution.id,
-    0,
+  const storedExecutionEvents = await runRuntimeEffect(
+    listEvents(db, params.execution.userId, params.execution.id, 0),
   );
   const { data: messagesPersisted, error: messagesError } = await db.rpc(
     "persist_ai_runtime_chat_messages",

@@ -356,7 +356,10 @@ describe.each([
     let frameSignal: AbortSignal | undefined;
     vi.mocked(captureLoginHashInFrame).mockImplementation(({ signal }) => {
       frameSignal = signal;
-      return captured.promise;
+      return Effect.tryPromise({
+        try: () => captured.promise,
+        catch: (error) => error as Error,
+      });
     });
     const service = {
       resume: vi.fn((hash?: string) => Boolean(hash)),

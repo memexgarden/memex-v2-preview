@@ -1,5 +1,8 @@
 export const MEMEX_V1_FIREBASE_PROJECT_ID = "worldbrain-1057";
 
+/** How many users' runs one process imports at the same time. */
+export const MAX_CONCURRENT_MIGRATION_RUNS = 5;
+
 export type MigrationAdminOperation =
   | "migrate-stored-pdfs"
   | "retry-failed-content"

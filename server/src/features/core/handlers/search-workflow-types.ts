@@ -69,14 +69,15 @@ export type SearchWorkflow = {
   resolveSearchFilterViewKeywords: <T extends SearchEntitiesFilters>(input: {
     userId: string;
     filters: T;
+    signal?: AbortSignal;
   }) => Promise<T>;
   resolveViewExpressionContentEntityIds: (
     input: Omit<
       Parameters<
         ViewKeywordOperations["resolveViewExpressionContentEntityIds"]
       >[0],
-      "viewStorage" | "qdrant"
-    >,
+      "viewStorage" | "qdrant" | "ownerLibraryIds"
+    > & { signal?: AbortSignal },
   ) => Promise<string[]>;
   collectUserSearchIndexTargets: SearchContentIndexingOperation<"collectUserSearchIndexTargets">;
   deleteSearchContentPoints: SearchContentIndexingOperation<"deleteSearchContentPoints">;

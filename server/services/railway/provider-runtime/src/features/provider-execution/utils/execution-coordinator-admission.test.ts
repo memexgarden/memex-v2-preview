@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { AiExecution } from "../../core/types";
+import { CodexProtocolSession } from "../../provider-adapters/adapters/codex-app-server-adapter";
+import type { ProviderLaunchContext } from "../../provider-adapters/types";
+import { recordedCodexAnswer } from "../../provider-adapters/utils/test-codex-capture";
 import { ExecutionCapacity } from "./execution-capacity";
 import {
   chatCapture,
@@ -210,11 +213,13 @@ describe("ExecutionCoordinator conversation restart", () => {
         "storage.updateExecution cancelled",
         "event error",
         "storage.persistChatExecution final",
+        "chat.index",
         "storage.releaseSessionLease",
         "workspace.dispose",
         "home.dispose",
         "storage.restartConversation",
         "storage.persistChatExecution initial",
+        "chat.index",
         "storage.startExecutionAttempt",
         "home.acquire",
         "workspace.acquire",
@@ -234,6 +239,7 @@ describe("ExecutionCoordinator conversation restart", () => {
         "storage.commitCheckpoint",
         "event checkpoint_created",
         "storage.persistChatExecution final",
+        "chat.index",
         "event completed",
         "storage.updateExecution completed",
         "workspace.dispose",
@@ -355,6 +361,41 @@ describe("ExecutionCoordinator controls", () => {
     ).rejects.toThrow("Execution is already terminal");
   });
 
+  it("ends a steering request when the run ends without an answer to it", async () => {
+    const request = toolFreeRequest();
+    const session = new CodexProtocolSession({
+      execution: { request },
+      session: {},
+      connection: {},
+    } as ProviderLaunchContext);
+    session.handleFrame(recordedCodexAnswer("thread"));
+    session.handleFrame(recordedCodexAnswer("turn"));
+    const scenario = setupCoordinator({
+      turns: [undefined!],
+      protocol: {
+        prepareSteer: (text) => session.prepareSteer(text),
+        close: () => session.close(),
+      },
+    });
+    await scenario.create();
+    await expect.poll(() => scenario.processes.length).toBe(1);
+    const steered = scenario.coordinator.steer(
+      scenario.request.userId,
+      scenario.request.executionId,
+      "Shorter",
+    );
+    const failure = expect(steered).rejects.toThrow(
+      "The run ended before Codex took the steering message",
+    );
+    await expect.poll(() => scenario.processes[0].written.length).toBe(1);
+    answer(scenario.processes[0]);
+    await failure;
+    await scenario.settle();
+    expect(scenario.live.map((event) => event.type)).not.toContain(
+      "user_message",
+    );
+  });
+
   it("steers the active run of its owner", async () => {
     const scenario = setupCoordinator({ turns: [undefined!] });
     await scenario.create();
@@ -441,6 +482,7 @@ describe("ExecutionCoordinator controls", () => {
         "storage.updateExecution failed",
         "event error",
         "storage.persistChatExecution final",
+        "chat.index",
         "storage.releaseSessionLease",
         "workspace.dispose",
         "home.dispose",

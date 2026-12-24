@@ -62,8 +62,14 @@ export function buildSharedUIServices(deps: UIServicesDeps) {
         }),
         (loadedRenderer) => loadedRenderer.renderOneHighlight(...args),
       ),
-    createHighlightSelector: async (...args) =>
-      (await getRenderer()).createHighlightSelector(...args),
+    createHighlightSelector: (...args) =>
+      Effect.flatMap(
+        Effect.tryPromise({
+          try: () => getRenderer(),
+          catch: (error) => error,
+        }),
+        (loadedRenderer) => loadedRenderer.createHighlightSelector(...args),
+      ),
   };
   return {
     ...sharedServices,

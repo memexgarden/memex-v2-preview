@@ -3,6 +3,10 @@ import type {
   ExecuteMemexActionOutput,
 } from "@app/common/features/agent-actions/types";
 import type {
+  IndexChatThreadInput,
+  IndexChatThreadOutput,
+} from "@app/common/features/ai-chat/handlers/types";
+import type {
   GetContentInput,
   GetContentOutput,
 } from "@app/common/features/content-api/types";
@@ -134,7 +138,7 @@ export type RegisteredUnaryFunctionName =
   | "get-auto-tagging-backfill-estimate"
   | "enqueue-auto-tagging-backfill"
   | "list-auto-tagging-backfill-queue"
-  | "sweep-auto-tagging-backfill"
+  | "retry-connection-failed-auto-tagging"
   | "process-pdf-embeddings"
   | "search"
   | "search-content"
@@ -144,7 +148,10 @@ export type RegisteredUnaryFunctionName =
   | "set-openrouter-credential"
   | "delete-openrouter-credential"
   | "get-openrouter-credential-status"
+  | "index-chat-thread"
+  | "save-chat-thread"
   | "manage-openrouter-key"
+  | "refresh-openrouter-models"
   | "manage-x-developer-credentials"
   | "manage-x-sync"
   | "manage-elevenlabs-key"
@@ -167,6 +174,10 @@ export type RegisteredFunctionIOMap = Pick<
   "self-hosted-services": {
     input: unknown;
     output: unknown;
+  };
+  "index-chat-thread": {
+    input: IndexChatThreadInput;
+    output: IndexChatThreadOutput;
   };
   prices: {
     input: Record<string, never>;

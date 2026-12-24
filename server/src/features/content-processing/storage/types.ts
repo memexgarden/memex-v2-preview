@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   CommonDatabase,
   CommonJson,
@@ -22,6 +23,11 @@ export interface ContentProcessingStorageInterface {
     requestId: string,
     patch: ContentProcessingRequestUpdate,
   ): Promise<void>;
+  /** Open save requests changed since then, oldest first. */
+  listInterruptedRequests(params: {
+    updatedSince: string;
+    excludedSources: string[];
+  }): Effect.Effect<InterruptedContentProcessingRequestRow[], unknown>;
   updateRequestIfUnchanged(params: {
     requestId: string;
     updatedAt: string;
@@ -96,6 +102,11 @@ export type ContentProcessingRetryCandidateRow = Pick<
 
 export type ContentProcessingRequestRow =
   CommonDatabase["public"]["Tables"]["content_processing_requests"]["Row"];
+
+export type InterruptedContentProcessingRequestRow = Pick<
+  ContentProcessingRequestRow,
+  "id" | "updated_at"
+>;
 
 export type ActiveContentProcessingRequestForEntityRow = Pick<
   ContentProcessingRequestRow,

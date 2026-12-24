@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   GetSharedResourceInput,
   GetSharedResourceOutput,
@@ -11,10 +13,11 @@ export const getSharedResourceOptions: FunctionHandlerOptions = {
   anonymousAccessAllowed: true,
 };
 
-export async function getSharedResource(
+export function getSharedResource(
   input: GetSharedResourceInput,
   deps: FunctionHandlerDeps,
-): Promise<GetSharedResourceOutput> {
-  const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.getSharedResource(input);
+): Effect.Effect<GetSharedResourceOutput, unknown> {
+  return readEffect(() => deps.sharingWorkflow.createLogic(deps)).pipe(
+    Effect.flatMap((sharing) => sharing.getSharedResource(input)),
+  );
 }

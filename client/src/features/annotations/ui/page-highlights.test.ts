@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
@@ -97,10 +98,6 @@ async function setupPage() {
         updateContentEntity: (entity) => {
           globalState.contentEntities[entity.id] = entity;
         },
-        deleteAnnotation: (annotationContentId) =>
-          background.pageInteractions.deleteAnnotation({
-            annotationContentId,
-          }),
         isExtensionContextInvalid: () =>
           webExtension.isRuntimeContextInvalidated(),
       }),
@@ -108,11 +105,13 @@ async function setupPage() {
   const select = async (index: number) => {
     const range = document.createRange();
     range.selectNodeContents(document.body.children[index]);
-    const selector = await renderer.createHighlightSelector(
-      range,
-      pageId,
-      externalId,
-      crypto.randomUUID(),
+    const selector = await Effect.runPromise(
+      renderer.createHighlightSelector(
+        range,
+        pageId,
+        externalId,
+        crypto.randomUUID(),
+      ),
     );
     if (!selector) throw new Error("Failed to select article text");
     return selector;

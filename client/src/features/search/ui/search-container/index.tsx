@@ -69,7 +69,6 @@ type LoadingRowSkeletonFrameProps = {
   "data-view-mode"?: string;
 };
 export {
-  dispatchMobileSharedImports,
   getMobileSharedItemsFromPayload,
   type MobileSharedPayloadItem,
 } from "./mobile-share";
@@ -103,7 +102,6 @@ export const SearchComponent = (props: SearchComponentProps) => {
   const twitterClaimDashboardNotice = globalState.twitterClaimDashboardNotice;
   const twitterBotDashboardViewer = globalState.twitterBotDashboardViewer;
   const hasAuthSession = globalState.hasAuthSession;
-  const visitedSharedLinks = globalState.visitedSharedLinks;
   const searchResultDateFormat =
     settingsState.settings?.searchResultDateFormat?.config;
   const featureFlagConfig = settingsState.settings?.featureFlags?.config;
@@ -129,7 +127,6 @@ export const SearchComponent = (props: SearchComponentProps) => {
             twitterBotDashboardViewer ?? INACTIVE_TWITTER_BOT_DASHBOARD_VIEWER
           }
           hasAuthSession={hasAuthSession}
-          visitedSharedLinks={visitedSharedLinks}
           globalViews={globalViews ?? EMPTY_GLOBAL_VIEWS}
           globalViewsLoadState={viewsLoadState}
           canShareViews={isFeatureFlagEnabled({

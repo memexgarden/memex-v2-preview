@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { attemptSync } from "~/features/core/utils/attempt";
+import { readEffect } from "~/features/core/utils/read-effect";
 import { isPersistedContentEntityType } from "@app/common/features/page-interactions/types";
 import type {
   ResolveSharedInviteOutput,
@@ -39,24 +42,15 @@ export function normalizeInviteEmails(emails?: string[]): string[] {
   return [...new Set(emails.map(normalizeInviteEmail).filter(Boolean))];
 }
 
-async function resolvePublicSharedResourceByToken(params: {
-  publicToken: string;
-  deps: PublicSharedResourceDeps;
-}): Promise<
-  SharedResourceRow & {
-    resource_type: SharedResourceType;
-    access_mode: "public_link" | "public_link_contribute";
-  }
-> {
-  const tokenHash = await hashSecretToken(
-    params.deps.services.crypto,
-    params.publicToken,
-  );
-  const sharedResource =
-    await params.deps.storage.sharing.getSharedResourceByPublicTokenHash(
-      tokenHash,
-    );
+type PublicSharedResourceRow = SharedResourceRow & {
+  resource_type: SharedResourceType;
+  access_mode: "public_link" | "public_link_contribute";
+};
 
+function assertPublicSharedResource(
+  sharedResource: SharedResourceRow | null,
+  tokenHash: string,
+): PublicSharedResourceRow {
   if (!sharedResource) {
     throw new Error("Invalid shared resource token");
   }
@@ -76,276 +70,294 @@ async function resolvePublicSharedResourceByToken(params: {
     throw new Error("Invalid shared resource token");
   }
 
-  return sharedResource as SharedResourceRow & {
-    resource_type: SharedResourceType;
-    access_mode: "public_link" | "public_link_contribute";
-  };
+  return sharedResource as PublicSharedResourceRow;
 }
 
-export async function createMissingPublicSharedGrantForRequester(params: {
+/**
+ * Resolves a public link and stores the missing grant of the requester. The
+ * first open of a link stores the grant also when the requester leaves.
+ */
+function openPublicSharedResource({
+  deps,
+  ...params
+}: {
+  publicToken?: string;
+  deps: SharedAccessDeps;
+}): Effect.Effect<
+  {
+    sharedResource: PublicSharedResourceRow;
+    grant: SharedResourceGrantRow | null;
+  },
+  unknown
+> {
+  return Effect.gen(function* () {
+    const publicToken = params.publicToken?.trim();
+    if (!publicToken) {
+      return yield* Effect.fail(
+        new Error("A valid public link token is required"),
+      );
+    }
+
+    const tokenHash = yield* readEffect(() =>
+      hashSecretToken(deps.services.crypto, publicToken),
+    );
+    const found =
+      yield* deps.storage.sharing.getSharedResourceByPublicTokenHash(tokenHash);
+    const sharedResource = yield* attemptSync(() =>
+      assertPublicSharedResource(found, tokenHash),
+    );
+    const grant = yield* createMissingPublicSharedGrantForRequester({
+      deps,
+      sharedResource,
+    });
+    return { sharedResource, grant };
+  }).pipe(Effect.uninterruptible);
+}
+
+/** Stops between its steps with the request. A started write finishes. */
+export function createMissingPublicSharedGrantForRequester({
+  deps,
+  sharedResource,
+}: {
   deps: Pick<PublicSharedResourceDeps, "storage"> &
     Pick<FunctionHandlerDeps, "userId">;
   sharedResource: SharedResourceRow;
-}): Promise<SharedResourceGrantRow | null> {
-  if (!params.deps.userId) {
-    return null;
-  }
+}): Effect.Effect<SharedResourceGrantRow | null, unknown> {
+  return Effect.gen(function* () {
+    if (!deps.userId) {
+      return null;
+    }
+    const { sharing } = deps.storage;
+    const requester = {
+      sharedResourceId: sharedResource.id,
+      granteeUserId: deps.userId,
+    };
 
-  const existingGrant =
-    await params.deps.storage.sharing.getSharedResourceGrant({
-      sharedResourceId: params.sharedResource.id,
-      granteeUserId: params.deps.userId,
+    const existingGrant = yield* sharing.getSharedResourceGrant(requester);
+    const isContributingView =
+      sharedResource.resource_type === "view" &&
+      sharedResource.access_mode === "public_link_contribute";
+    if (
+      existingGrant &&
+      isContributingView &&
+      existingGrant.role === "viewer" &&
+      existingGrant.revoked_at === null
+    ) {
+      yield* sharing.promoteActiveSharedResourceGrant(requester);
+      return yield* sharing.getSharedResourceGrant(requester);
+    }
+    if (existingGrant) {
+      return existingGrant;
+    }
+
+    const accessMode = sharedResource.access_mode;
+    if (
+      accessMode !== "public_link" &&
+      accessMode !== "public_link_contribute"
+    ) {
+      return null;
+    }
+
+    yield* sharing.createSharedResourceGrantIfMissing({
+      ...requester,
+      role: isContributingView ? "writer" : DEFAULT_SHARED_RESOURCE_GRANT_ROLE,
     });
-  const isContributingView =
-    params.sharedResource.resource_type === "view" &&
-    params.sharedResource.access_mode === "public_link_contribute";
-  if (
-    existingGrant &&
-    isContributingView &&
-    existingGrant.role === "viewer" &&
-    existingGrant.revoked_at === null
-  ) {
-    await params.deps.storage.sharing.promoteActiveSharedResourceGrant({
-      sharedResourceId: params.sharedResource.id,
-      granteeUserId: params.deps.userId,
-    });
-    return params.deps.storage.sharing.getSharedResourceGrant({
-      sharedResourceId: params.sharedResource.id,
-      granteeUserId: params.deps.userId,
-    });
-  }
-  if (existingGrant) {
-    return existingGrant;
-  }
-
-  const accessMode = params.sharedResource.access_mode;
-  if (accessMode !== "public_link" && accessMode !== "public_link_contribute") {
-    return null;
-  }
-
-  await params.deps.storage.sharing.createSharedResourceGrantIfMissing({
-    sharedResourceId: params.sharedResource.id,
-    granteeUserId: params.deps.userId,
-    role: isContributingView ? "writer" : DEFAULT_SHARED_RESOURCE_GRANT_ROLE,
-  });
-
-  return params.deps.storage.sharing.getSharedResourceGrant({
-    sharedResourceId: params.sharedResource.id,
-    granteeUserId: params.deps.userId,
+    return yield* sharing.getSharedResourceGrant(requester);
   });
 }
 
-export async function ensurePublicSharedGrantForToken(params: {
+export function ensurePublicSharedGrantForToken(params: {
   publicToken?: string;
-  deps: FunctionHandlerDeps;
-}): Promise<SharedResourceGrantRow | null> {
-  const publicToken = params.publicToken?.trim();
-  if (!publicToken) {
-    throw new Error("A valid public link token is required");
-  }
-
-  const sharedResource = await resolvePublicSharedResourceByToken({
-    deps: params.deps,
-    publicToken,
-  });
-
-  return createMissingPublicSharedGrantForRequester({
-    deps: params.deps,
-    sharedResource,
-  });
+  deps: SharedAccessDeps;
+}): Effect.Effect<SharedResourceGrantRow | null, unknown> {
+  return openPublicSharedResource(params).pipe(
+    Effect.map(({ grant }) => grant),
+  );
 }
 
-export async function resolvePublicSharedInvite(params: {
+export function resolvePublicSharedInvite({
+  deps,
+  createGrantForRequester,
+  ...params
+}: {
   publicToken: string;
   deps: FunctionHandlerDeps;
   createGrantForRequester?: boolean;
-}): Promise<PublicSharedInviteOutput | null> {
-  const publicToken = params.publicToken.trim();
-  if (!publicToken) {
-    throw new Error("A valid public link token is required");
-  }
-
-  const tokenHash = await hashSecretToken(
-    params.deps.services.crypto,
-    publicToken,
-  );
-  const sharedResource =
-    await params.deps.storage.sharing.getSharedResourceByPublicTokenHash(
-      tokenHash,
-    );
-
-  if (!sharedResource) {
-    return null;
-  }
-
-  if (
-    !sharedResource.public_token_hash ||
-    sharedResource.public_token_hash !== tokenHash ||
-    (sharedResource.access_mode !== "public_link" &&
-      sharedResource.access_mode !== "public_link_contribute")
-  ) {
-    throw new Error("Invalid shared invite key");
-  }
-  const accessMode = sharedResource.access_mode as Extract<
-    SharedResourceAccessMode,
-    "public_link" | "public_link_contribute"
-  >;
-
-  if (params.createGrantForRequester) {
-    await createMissingPublicSharedGrantForRequester({
-      deps: params.deps,
-      sharedResource,
-    });
-  }
-
-  if (sharedResource.resource_type === "search_scope") {
-    return {
-      kind: "public_resource",
-      resourceType: "search_scope",
-      sharedResourceId: sharedResource.id,
-      accessMode,
-    };
-  }
-
-  if (sharedResource.resource_type === "view") {
-    if (!sharedResource.view_id) {
-      throw new Error("Shared view is missing its resource anchor");
+}): Effect.Effect<PublicSharedInviteOutput | null, unknown> {
+  return Effect.gen(function* () {
+    const { sharing } = deps.storage;
+    const publicToken = params.publicToken.trim();
+    if (!publicToken) {
+      return yield* Effect.fail(
+        new Error("A valid public link token is required"),
+      );
     }
 
-    return {
-      kind: "public_resource",
-      resourceType: "view",
+    const tokenHash = yield* readEffect(() =>
+      hashSecretToken(deps.services.crypto, publicToken),
+    );
+    const sharedResource =
+      yield* sharing.getSharedResourceByPublicTokenHash(tokenHash);
+    if (!sharedResource) {
+      return null;
+    }
+
+    const accessMode = sharedResource.access_mode;
+    if (
+      !sharedResource.public_token_hash ||
+      sharedResource.public_token_hash !== tokenHash ||
+      (accessMode !== "public_link" && accessMode !== "public_link_contribute")
+    ) {
+      return yield* Effect.fail(new Error("Invalid shared invite key"));
+    }
+
+    if (createGrantForRequester) {
+      yield* createMissingPublicSharedGrantForRequester({
+        deps,
+        sharedResource,
+      });
+    }
+
+    const opened = {
+      kind: "public_resource" as const,
       sharedResourceId: sharedResource.id,
       accessMode,
-      viewId: sharedResource.view_id,
     };
-  }
+    if (sharedResource.resource_type === "search_scope") {
+      return { ...opened, resourceType: "search_scope" as const };
+    }
 
-  if (sharedResource.resource_type !== "library_entry") {
-    throw new Error("Unsupported shared resource type");
-  }
+    if (sharedResource.resource_type === "view") {
+      if (!sharedResource.view_id) {
+        return yield* Effect.fail(
+          new Error("Shared view is missing its resource anchor"),
+        );
+      }
+      return {
+        ...opened,
+        resourceType: "view" as const,
+        viewId: sharedResource.view_id,
+      };
+    }
 
-  if (!sharedResource.resource_id) {
-    throw new Error("Shared library entry not found");
-  }
+    if (sharedResource.resource_type !== "library_entry") {
+      return yield* Effect.fail(new Error("Unsupported shared resource type"));
+    }
+    if (!sharedResource.resource_id) {
+      return yield* Effect.fail(new Error("Shared library entry not found"));
+    }
 
-  const contentEntity =
-    await params.deps.storage.sharing.getShareableContentEntityById({
+    const contentEntity = yield* sharing.getShareableContentEntityById({
       ownerUserId: sharedResource.owner_user_id,
       contentEntityId: sharedResource.resource_id,
     });
+    if (!contentEntity) {
+      return yield* Effect.fail(new Error("Shared library entry not found"));
+    }
+    if (!isPersistedContentEntityType(contentEntity.content_type)) {
+      return yield* Effect.fail(
+        new Error("Unsupported shared library entry content type"),
+      );
+    }
 
-  if (!contentEntity) {
-    throw new Error("Shared library entry not found");
-  }
-
-  if (!isPersistedContentEntityType(contentEntity.content_type)) {
-    throw new Error("Unsupported shared library entry content type");
-  }
-
-  const libraryEntryId =
-    await params.deps.storage.sharing.getUserLibraryEntryIdForContentId({
+    const libraryEntryId = yield* sharing.getUserLibraryEntryIdForContentId({
       userId: sharedResource.owner_user_id,
       contentEntityId: contentEntity.id,
     });
-  if (!libraryEntryId) {
-    throw new Error("Shared library entry not found");
-  }
+    if (!libraryEntryId) {
+      return yield* Effect.fail(new Error("Shared library entry not found"));
+    }
 
-  return {
-    kind: "public_resource",
-    resourceType: "library_entry",
-    sharedResourceId: sharedResource.id,
-    accessMode,
-    libraryEntryId,
-    contentId: contentEntity.id,
-    contentType: contentEntity.content_type,
-  };
+    return {
+      ...opened,
+      resourceType: "library_entry" as const,
+      libraryEntryId,
+      contentId: contentEntity.id,
+      contentType: contentEntity.content_type,
+    };
+  });
 }
 
-export async function resolvePublicSharedAccessContext(params: {
+export function resolvePublicSharedAccessContext(params: {
   publicToken?: string;
   deps: SharedAccessDeps;
-}): Promise<PublicSharedAccessContext> {
-  const publicToken = params.publicToken?.trim();
-  if (!publicToken) {
-    throw new Error("A valid public link token is required");
-  }
+}): Effect.Effect<PublicSharedAccessContext, unknown> {
+  return Effect.gen(function* () {
+    const { sharedResource } = yield* openPublicSharedResource(params);
+    const access = {
+      mode: "public_shared" as const,
+      sharedResourceId: sharedResource.id,
+      ownerUserId: sharedResource.owner_user_id,
+    };
+    const anchor = yield* attemptSync(() => readAccessAnchor(sharedResource));
+    if (anchor.resourceType !== "library_entry") {
+      return { ...access, ...anchor };
+    }
 
-  const sharedResource = await resolvePublicSharedResourceByToken({
-    deps: params.deps,
-    publicToken,
-  });
-  await createMissingPublicSharedGrantForRequester({
-    deps: params.deps,
-    sharedResource,
-  });
+    const contentEntity =
+      yield* params.deps.storage.sharing.getShareableContentEntityById({
+        ownerUserId: sharedResource.owner_user_id,
+        contentEntityId: anchor.contentEntityId,
+      });
+    if (!contentEntity) {
+      return yield* Effect.fail(new Error("Shared library entry not found"));
+    }
 
+    return {
+      ...access,
+      resourceType: "library_entry" as const,
+      rootContentEntityId: contentEntity.id,
+      contentType: normalizeSharedLibraryEntryContentType(
+        contentEntity.content_type,
+      ),
+    };
+  });
+}
+
+/** The row that a shared resource gives access to. */
+function readAccessAnchor(sharedResource: PublicSharedResourceRow) {
   if (sharedResource.resource_type === "search_scope") {
     assertSharedSearchResource(sharedResource);
     return {
-      mode: "public_shared",
-      sharedResourceId: sharedResource.id,
-      ownerUserId: sharedResource.owner_user_id,
-      resourceType: "search_scope",
+      resourceType: "search_scope" as const,
       searchDefinition: sharedResource.metadata,
     };
   }
 
   if (sharedResource.resource_type === "view") {
     assertSharedViewResource(sharedResource);
-    return {
-      mode: "public_shared",
-      sharedResourceId: sharedResource.id,
-      ownerUserId: sharedResource.owner_user_id,
-      resourceType: "view",
-      viewId: sharedResource.view_id,
-    };
+    return { resourceType: "view" as const, viewId: sharedResource.view_id };
   }
 
   assertSharedLibraryEntryResource(sharedResource);
-  const contentEntity =
-    await params.deps.storage.sharing.getShareableContentEntityById({
-      ownerUserId: sharedResource.owner_user_id,
-      contentEntityId: sharedResource.resource_id,
-    });
-
-  if (!contentEntity) {
-    throw new Error("Shared library entry not found");
-  }
-
   return {
-    mode: "public_shared",
-    sharedResourceId: sharedResource.id,
-    ownerUserId: sharedResource.owner_user_id,
-    resourceType: "library_entry",
-    rootContentEntityId: contentEntity.id,
-    contentType: normalizeSharedLibraryEntryContentType(
-      contentEntity.content_type,
-    ),
+    resourceType: "library_entry" as const,
+    contentEntityId: sharedResource.resource_id,
   };
 }
 
-export async function isContentIdWithinSharedLibraryEntryReadScope(params: {
+export function isContentIdWithinSharedLibraryEntryReadScope(params: {
   deps: Pick<PublicSharedResourceDeps, "storage">;
   rootContentEntityId: string;
   rootContentType: string;
   requestedContentId: string;
-}): Promise<boolean> {
-  if (params.requestedContentId === params.rootContentEntityId) {
-    return true;
-  }
+}): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    if (params.requestedContentId === params.rootContentEntityId) {
+      return true;
+    }
 
-  if (params.rootContentType !== "chatThread") {
-    return false;
-  }
+    if (params.rootContentType !== "chatThread") {
+      return false;
+    }
 
-  const referenceContentIds =
-    await params.deps.storage.sharing.getContentEntityReferenceContentIds({
-      contentEntityId: params.rootContentEntityId,
-    });
+    const referenceContentIds =
+      yield* params.deps.storage.sharing.getContentEntityReferenceContentIds({
+        contentEntityId: params.rootContentEntityId,
+      });
 
-  return referenceContentIds.includes(params.requestedContentId);
+    return referenceContentIds.includes(params.requestedContentId);
+  });
 }
 
 export const DEFAULT_SHARED_RESOURCE_TYPE: SharedResourceType = "search_scope";

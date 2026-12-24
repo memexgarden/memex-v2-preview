@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import type { Deps, InitializeUserFunctionOutput } from "../logic/types";
 import { getClientTimeZone } from "./auth-user-checks";
@@ -20,65 +21,74 @@ export type InitializeUserOptions = {
   clientTimeZone?: string | null;
 };
 
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
+
 /** Creates or completes the account's records on the server. */
-export async function initializeUser(
+export function initializeUser(
   services: InitializeUserServices,
   options?: InitializeUserOptions,
-): Promise<InitializeUserFunctionOutput> {
-  const currentUser = options?.userId
-    ? {
-        uid: options.userId,
-      }
-    : await services.auth.getCurrentUser();
-  const clientTimeZone = options?.clientTimeZone ?? getClientTimeZone();
-  const result =
-    await services.cloudFunctions.call<InitializeUserFunctionOutput>(
-      "initialize-user",
-      {
-        ...(currentUser?.uid
-          ? {
-              userId: currentUser.uid,
-            }
-          : {}),
-        ...(options?.providerId && options.providerToken
-          ? {
-              providerId: options.providerId,
-            }
-          : {}),
-        ...(options?.providerToken
-          ? {
-              providerToken: options.providerToken,
-            }
-          : {}),
-        ...(options?.sharedInviteKey
-          ? {
-              sharedInviteKey: options.sharedInviteKey,
-            }
-          : {}),
-        ...(clientTimeZone
-          ? {
-              clientTimeZone,
-            }
-          : {}),
-      },
-      {
-        accessToken: options?.accessToken,
-      },
+): Effect.Effect<InitializeUserFunctionOutput, unknown> {
+  return Effect.gen(function* () {
+    const currentUser = options?.userId
+      ? {
+          uid: options.userId,
+        }
+      : yield* call(() => services.auth.getCurrentUser());
+    const clientTimeZone = options?.clientTimeZone ?? getClientTimeZone();
+    const result = yield* call(() =>
+      services.cloudFunctions.call<InitializeUserFunctionOutput>(
+        "initialize-user",
+        {
+          ...(currentUser?.uid
+            ? {
+                userId: currentUser.uid,
+              }
+            : {}),
+          ...(options?.providerId && options.providerToken
+            ? {
+                providerId: options.providerId,
+              }
+            : {}),
+          ...(options?.providerToken
+            ? {
+                providerToken: options.providerToken,
+              }
+            : {}),
+          ...(options?.sharedInviteKey
+            ? {
+                sharedInviteKey: options.sharedInviteKey,
+              }
+            : {}),
+          ...(clientTimeZone
+            ? {
+                clientTimeZone,
+              }
+            : {}),
+        },
+        {
+          accessToken: options?.accessToken,
+        },
+      ),
     );
-  if (
-    options?.providerId === "chatgpt" ||
-    options?.providerId === "claude" ||
-    options?.providerId === "grok"
-  ) {
-    // The profile must exist before the runtime can save its connection.
-    if (!services.aiRuntime) {
-      throw new Error("Agent connection service is unavailable");
+    if (
+      options?.providerId === "chatgpt" ||
+      options?.providerId === "claude" ||
+      options?.providerId === "grok"
+    ) {
+      // The profile must exist before the runtime can save its connection.
+      const { aiRuntime } = services;
+      if (!aiRuntime) {
+        return yield* Effect.fail(
+          new Error("Agent connection service is unavailable"),
+        );
+      }
+      yield* call(() => aiRuntime.listConnections());
     }
-    await services.aiRuntime.listConnections();
-  }
-  return (
-    result ?? {
-      ok: true,
-    }
-  );
+    return (
+      result ?? {
+        ok: true,
+      }
+    );
+  });
 }

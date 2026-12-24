@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { parseAIModelSelection } from "@app/common/features/core/utils/billing/ai-billing";
 import {
   type AIModelSelection,
@@ -103,95 +104,120 @@ export function createDirectOpenRouterBillingGateway({
 }): OpenRouterChatBillingGateway {
   const userCache = new DirectOpenRouterBillingUserCache();
 
-  const userHasByokPlan = async (userId: string): Promise<boolean> => {
-    return userCache.byokPlan.getOrLoad(userId, async () => {
-      const entitlementState = await users.getEntitlementResolution(userId);
-      return (
-        entitlementState.status === "ok" &&
-        resolveBillingPlanTierIdFromPlanId(
-          entitlementState.entitlement.currentPlanId,
-        ) === "byok"
-      );
+  // Several calls of one user share the plan read, so no caller cancels it.
+  const userHasByokPlan = (userId: string): Effect.Effect<boolean, unknown> =>
+    Effect.tryPromise({
+      try: () =>
+        userCache.byokPlan.getOrLoad(userId, async () => {
+          const entitlementState = await users.getEntitlementResolution(userId);
+          return (
+            entitlementState.status === "ok" &&
+            resolveBillingPlanTierIdFromPlanId(
+              entitlementState.entitlement.currentPlanId,
+            ) === "byok"
+          );
+        }),
+      catch: (error) => error,
     });
-  };
 
-  const getUserOpenRouterApiKey = async (params: {
+  const getUserOpenRouterApiKey = (params: {
     userId: string;
     required: boolean;
-  }): Promise<{ apiKey: string; credentialIv: string } | undefined> => {
-    const { status, apiKey, credentialIv } =
-      await credentials.getCredentialForDispatch(params.userId);
-    if (status.valid) {
-      if (!apiKey || !credentialIv) {
-        throw new AiProviderGatewayError(
-          "provider_key_invalid",
-          "The configured OpenRouter key could not be decrypted",
-        );
+  }): Effect.Effect<
+    { apiKey: string; credentialIv: string } | undefined,
+    unknown
+  > =>
+    Effect.gen(function* () {
+      const { status, apiKey, credentialIv } = yield* Effect.tryPromise({
+        try: () => credentials.getCredentialForDispatch(params.userId),
+        catch: (error) => error,
+      });
+      if (status.valid) {
+        if (!apiKey || !credentialIv) {
+          return yield* Effect.fail(
+            new AiProviderGatewayError(
+              "provider_key_invalid",
+              "The configured OpenRouter key could not be decrypted",
+            ),
+          );
+        }
+        return { apiKey, credentialIv };
       }
-      return { apiKey, credentialIv };
-    }
-    if (!params.required) return undefined;
-    throw new AiProviderGatewayError(
-      status.configured ? "provider_key_invalid" : "provider_key_missing",
-      status.configured
-        ? "The configured OpenRouter key is invalid"
-        : CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
-    );
-  };
+      if (!params.required) return undefined;
+      return yield* Effect.fail(
+        new AiProviderGatewayError(
+          status.configured ? "provider_key_invalid" : "provider_key_missing",
+          status.configured
+            ? "The configured OpenRouter key is invalid"
+            : CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
+        ),
+      );
+    });
 
   return {
-    async beforeDispatch(params): Promise<OpenRouterBillingDispatch> {
-      if (params.context.billingScope === "content_entity_processing") {
-        const byokCredential =
-          params.context.userId &&
-          (await userHasByokPlan(params.context.userId))
-            ? await getUserOpenRouterApiKey({
-                userId: params.context.userId,
-                required: true,
-              })
-            : undefined;
-        return { ...byokCredential };
-      }
+    beforeDispatch({
+      context,
+    }): Effect.Effect<OpenRouterBillingDispatch, unknown> {
+      return Effect.gen(function* () {
+        if (context.billingScope === "content_entity_processing") {
+          const byokCredential =
+            context.userId && (yield* userHasByokPlan(context.userId))
+              ? yield* getUserOpenRouterApiKey({
+                  userId: context.userId,
+                  required: true,
+                })
+              : undefined;
+          return { ...byokCredential };
+        }
 
-      const { userId } = params.context;
-      const modelSelection = parseAIModelSelection(
-        params.context.modelSelection,
-      );
-      if (!modelSelection) {
-        throw new Error("AI dispatch requires a supported model selection");
-      }
-      const byokCredential = await getUserOpenRouterApiKey({
-        userId,
-        required: modelSelection.kind === "custom",
+        const modelSelection = parseAIModelSelection(context.modelSelection);
+        if (!modelSelection) {
+          return yield* Effect.fail(
+            new Error("AI dispatch requires a supported model selection"),
+          );
+        }
+        const byokCredential = yield* getUserOpenRouterApiKey({
+          userId: context.userId,
+          required: modelSelection.kind === "custom",
+        });
+        return { ...byokCredential };
       });
-      return { ...byokCredential };
     },
 
-    async failDispatch({ context, dispatch, error }): Promise<void> {
-      // OpenRouter answers 403 for content its filters flag, not for a bad key.
-      if (
-        !dispatch.apiKey ||
-        !context.userId ||
-        !error ||
-        typeof error !== "object" ||
-        !("status" in error) ||
-        error.status !== 401
-      ) {
-        return;
-      }
-      if (!dispatch.credentialIv) {
-        throw new Error("Missing OpenRouter dispatch credential IV");
-      }
-      await credentials.markCredentialInvalid({
-        userId: context.userId,
-        credentialIv: dispatch.credentialIv,
+    failDispatch({ context, dispatch, error }): Effect.Effect<void, unknown> {
+      return Effect.gen(function* () {
+        const { userId } = context;
+        const { apiKey, credentialIv } = dispatch;
+        // OpenRouter answers 403 for content its filters flag, not for a bad key.
+        if (
+          !apiKey ||
+          !userId ||
+          !error ||
+          typeof error !== "object" ||
+          !("status" in error) ||
+          error.status !== 401
+        ) {
+          return;
+        }
+        if (!credentialIv) {
+          return yield* Effect.fail(
+            new Error("Missing OpenRouter dispatch credential IV"),
+          );
+        }
+        yield* Effect.tryPromise({
+          try: () =>
+            credentials.markCredentialInvalid({ userId, credentialIv }),
+          catch: (cause) => cause,
+        }).pipe(Effect.uninterruptible);
+        if (context.billingScope === "user_action") {
+          return yield* Effect.fail(
+            new AiProviderGatewayError(
+              "provider_key_invalid",
+              "OpenRouter rejected the configured key",
+            ),
+          );
+        }
       });
-      if (context.billingScope === "user_action") {
-        throw new AiProviderGatewayError(
-          "provider_key_invalid",
-          "OpenRouter rejected the configured key",
-        );
-      }
     },
   };
 }

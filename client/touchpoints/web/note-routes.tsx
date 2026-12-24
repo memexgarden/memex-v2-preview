@@ -1,74 +1,11 @@
-import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
-import { lazy, type FC } from "react";
+import type { FC } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Navigate, useLocation, useParams } from "react-router-dom";
-import { lazyNotesList } from "@/features/core/live/ui/lazy-app-ui-modules";
-import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
-import { useLogic } from "@/features/core/logic/use-logic";
-import { NoteCardRouteLogic } from "./website-entry-logic";
+import { NoteCardRouteContent } from "@/features/notes-list/ui/note-card-route-content";
 import { AppSurfaceRoute } from "./app-surface-route";
 
-const NotesList = lazy(() =>
-  lazyNotesList.load().then((m) => ({
-    default: m.NotesList,
-  })),
-);
-const NoteCardRouteContent: FC<{
-  context: OptionsContextType;
-  noteId: string;
-  publicToken?: string;
-}> = ({ context, noteId, publicToken }) => {
-  const pageInteractions = context.bgModules.pageInteractions;
-  const globalLogic = context.globalLogic;
-  const { state: noteCardRouteState } = useLogic({
-    LogicClass: NoteCardRouteLogic,
-    deps: {
-      noteId,
-      publicToken,
-      pageInteractions,
-      errorHandling: context.bgModules.errorHandling,
-    },
-    inputs: {
-      cacheEntities: (entities) =>
-        globalLogic.addContentEntitiesToCache(entities),
-    },
-  });
-  const { loadState, isUnavailable } = noteCardRouteState;
-  if (loadState === "pristine" || loadState === "running") {
-    return <FullPageLoadingFallback />;
-  }
-  if (loadState === "error") {
-    return (
-      <MessagePanel
-        title="Could not load this note"
-        subtitle="Reload the page to try again."
-      />
-    );
-  }
-  if (isUnavailable) {
-    return (
-      <div
-        role={"status"}
-        className={cn("", "p-4 text-sm text-muted-foreground")}
-      >
-        This note is unavailable or private.
-      </div>
-    );
-  }
-  return (
-    <NotesList
-      contentEntityId={noteId}
-      displayContext={"sidebar"}
-      sourceContext={{
-        publicNoteId: noteId,
-        publicToken,
-      }}
-      renderMode={"single-note-card"}
-    />
-  );
-};
 export const NoteRoute: FC = () => {
   const { noteId } = useParams<{
     noteId: string;
@@ -120,6 +57,7 @@ export const NoteRoute: FC = () => {
               context={context}
               noteId={normalizedNoteId}
               publicToken={key || undefined}
+              loadingFallback={<FullPageLoadingFallback />}
             />
           </div>
         </main>

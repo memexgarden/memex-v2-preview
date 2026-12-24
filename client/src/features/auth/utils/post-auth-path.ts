@@ -1,9 +1,4 @@
-import {
-  isSafePostAuthPath,
-  NEXT_PATH_PARAM,
-  PENDING_CHECKOUT_OFFER_PARAM,
-} from "../types";
-import { PENDING_CHECKOUT_VARIANT_PARAM } from "@/features/checkout-routing/utils/query-params";
+import { isSafePostAuthPath, NEXT_PATH_PARAM } from "../types";
 
 const DASHBOARD_PATH = "/dashboard";
 const POST_AUTH_FLOW_PARAM = "flow";
@@ -88,11 +83,4 @@ export function extractTwitterPreviewHandleFromPostAuthPath(
     return null;
   }
   return normalizeTwitterHandle(parsedPath.searchParams.get("tid"));
-}
-export function removePendingCheckoutVariant(search?: string): string {
-  const params = new URLSearchParams(search ?? "");
-  params.delete(PENDING_CHECKOUT_VARIANT_PARAM);
-  params.delete(PENDING_CHECKOUT_OFFER_PARAM);
-  const nextSearch = params.toString();
-  return nextSearch ? `?${nextSearch}` : "";
 }

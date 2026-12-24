@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type {
   OpenRouterBillingContext,
@@ -29,45 +30,39 @@ export class BillingDispatchPlugin extends LogicPlugin<
     super({ deps, initialState: {} });
   }
 
-  private requireBillingContext(options: {
-    billingContext?: OpenRouterBillingContext;
-  }): OpenRouterBillingContext | null {
-    if (!this.deps.billingGateway) {
-      return null;
-    }
-    if (!options.billingContext) {
-      throw new Error(
-        "Unclassified OpenRouter chat call: billingContext is required",
-      );
-    }
-    return options.billingContext;
-  }
-
-  async beginDispatch(params: {
+  beginDispatch(params: {
     options: { billingContext?: OpenRouterBillingContext };
     modelId: string;
     enforceSelectedModel?: boolean;
-  }): Promise<ProviderDispatch | null> {
-    const context = this.requireBillingContext(params.options);
-    if (!context || !this.deps.billingGateway) {
-      return null;
-    }
-    if (
-      params.enforceSelectedModel !== false &&
-      context.billingScope === "user_action" &&
-      context.modelSelection.kind === "custom" &&
-      context.modelSelection.modelId !== params.modelId
-    ) {
-      throw new Error(
-        `Custom action selected ${context.modelSelection.modelId}, but attempted to dispatch ${params.modelId}`,
-      );
-    }
-    return {
-      context,
-      dispatch: await this.deps.billingGateway.beforeDispatch({
-        context,
-      }),
-    };
+  }): Effect.Effect<ProviderDispatch | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { billingGateway } = this.deps;
+      if (!billingGateway) {
+        return null;
+      }
+      const context = params.options.billingContext;
+      if (!context) {
+        return yield* Effect.fail(
+          new Error(
+            "Unclassified OpenRouter chat call: billingContext is required",
+          ),
+        );
+      }
+      if (
+        params.enforceSelectedModel !== false &&
+        context.billingScope === "user_action" &&
+        context.modelSelection.kind === "custom" &&
+        context.modelSelection.modelId !== params.modelId
+      ) {
+        return yield* Effect.fail(
+          new Error(
+            `Custom action selected ${context.modelSelection.modelId}, but attempted to dispatch ${params.modelId}`,
+          ),
+        );
+      }
+      const dispatch = yield* billingGateway.beforeDispatch({ context });
+      return { context, dispatch };
+    });
   }
 
   resolveDispatchApiKey(
@@ -82,39 +77,40 @@ export class BillingDispatchPlugin extends LogicPlugin<
     return apiKey;
   }
 
-  async failDispatch(
+  failDispatch(
     providerDispatch: ProviderDispatch | null,
     error: unknown,
-  ): Promise<void> {
-    if (providerDispatch && this.deps.billingGateway) {
-      await this.deps.billingGateway.failDispatch({
-        ...providerDispatch,
-        error,
-      });
-    }
+  ): Effect.Effect<void, unknown> {
+    const { billingGateway } = this.deps;
+    return providerDispatch && billingGateway
+      ? billingGateway.failDispatch({ ...providerDispatch, error })
+      : Effect.void;
   }
 
-  async executeDispatch<T>(params: {
+  executeDispatch<T>(params: {
     options: { billingContext?: OpenRouterBillingContext };
     modelId: string;
     configuredApiKey?: string;
     enforceSelectedModel?: boolean;
     /** Whether the service can answer without a key of the request. */
     isAvailable: boolean;
-    dispatch(apiKey?: string): Promise<DispatchResult<T>>;
-  }): Promise<DispatchResult<T>> {
-    const providerDispatch = await this.beginDispatch(params);
-    try {
-      return await params.dispatch(
-        this.resolveDispatchApiKey(
-          providerDispatch,
-          params.configuredApiKey,
-          params.isAvailable,
-        ),
+    dispatch(apiKey?: string): Effect.Effect<DispatchResult<T>, unknown>;
+  }): Effect.Effect<T, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const providerDispatch = yield* this.beginDispatch(params);
+      const { value } = yield* Effect.try({
+        try: () =>
+          this.resolveDispatchApiKey(
+            providerDispatch,
+            params.configuredApiKey,
+            params.isAvailable,
+          ),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap((apiKey) => params.dispatch(apiKey)),
+        Effect.tapError((error) => this.failDispatch(providerDispatch, error)),
       );
-    } catch (error) {
-      await this.failDispatch(providerDispatch, error);
-      throw error;
-    }
+      return value;
+    });
   }
 }

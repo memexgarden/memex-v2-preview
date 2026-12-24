@@ -1,3 +1,4 @@
+import { Deferred, Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
 import type {
@@ -30,19 +31,21 @@ export class FetchImageProxyLogic extends Logic<
   >();
   private readonly inFlightImageProxyRequests = new Map<
     string,
-    Promise<ImagesFetchedBase64Asset>
+    Deferred.Deferred<ImagesFetchedBase64Asset, unknown>
   >();
 
   constructor(deps: FetchImageProxyLogicProps) {
     super({ deps, initialState: {} });
   }
 
-  async execute(params: {
+  execute(params: {
     input: FetchImageProxyInput;
     getApiUrl: () => string;
-  }): Promise<FetchImageProxyOutput> {
-    const resolvedUrl = this.resolveUrl(params.input.url, params.getApiUrl);
-    return this.fetchCachedImageProxyAsset(resolvedUrl);
+  }): Effect.Effect<FetchImageProxyOutput, unknown> {
+    return Effect.try({
+      try: () => this.resolveUrl(params.input.url, params.getApiUrl),
+      catch: (error) => error,
+    }).pipe(Effect.flatMap((url) => this.fetchCachedImageProxyAsset(url)));
   }
 
   resolveUrl(url: string, getApiUrl: () => string): string {
@@ -96,48 +99,76 @@ export class FetchImageProxyLogic extends Logic<
     }
   }
 
-  private async fetchCachedImageProxyAsset(
+  private fetchCachedImageProxyAsset(
     sourceUrl: string,
-  ): Promise<ImagesFetchedBase64Asset> {
-    const cached = this.imageProxyCache.get(sourceUrl);
-    if (cached != null && cached.expiresAt > Date.now()) {
-      return cloneBase64Asset(cached);
-    }
-    if (cached != null) {
-      this.imageProxyCache.delete(sourceUrl);
-    }
+  ): Effect.Effect<ImagesFetchedBase64Asset, unknown> {
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.suspend(() => {
+        const cached = this.imageProxyCache.get(sourceUrl);
+        if (cached != null && cached.expiresAt > Date.now()) {
+          return Effect.succeed(cloneBase64Asset(cached));
+        }
+        if (cached != null) {
+          this.imageProxyCache.delete(sourceUrl);
+        }
 
-    const existing = this.inFlightImageProxyRequests.get(sourceUrl);
-    if (existing != null) {
-      return cloneBase64Asset(await existing);
-    }
-    if (
-      this.inFlightImageProxyRequests.size >= IMAGE_PROXY_MAX_IN_FLIGHT_REQUESTS
-    ) {
-      throw new Error("Image proxy is busy");
-    }
+        const existing = this.inFlightImageProxyRequests.get(sourceUrl);
+        if (existing != null) {
+          return restore(Deferred.await(existing)).pipe(
+            Effect.map(cloneBase64Asset),
+          );
+        }
+        if (
+          this.inFlightImageProxyRequests.size >=
+          IMAGE_PROXY_MAX_IN_FLIGHT_REQUESTS
+        ) {
+          return Effect.fail(new Error("Image proxy is busy"));
+        }
 
-    const request = (async () => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15_000);
-      try {
-        const output = await this.deps.images.fetchImageProxyAsset(
-          sourceUrl,
-          controller.signal,
+        const shared = Deferred.makeUnsafe<ImagesFetchedBase64Asset, unknown>();
+        this.inFlightImageProxyRequests.set(sourceUrl, shared);
+        // One download for all callers: a caller that leaves must not fail the others.
+        const download = this.downloadImageProxyAsset(sourceUrl).pipe(
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              this.inFlightImageProxyRequests.delete(sourceUrl);
+            }).pipe(Effect.andThen(Deferred.done(shared, exit))),
+          ),
         );
-        this.imageProxyCache.set(sourceUrl, {
-          ...cloneBase64Asset(output),
-          expiresAt: Date.now() + 30_000,
-        });
-        this.evictImageProxyCache();
-        return output;
-      } finally {
-        clearTimeout(timeoutId);
-        this.inFlightImageProxyRequests.delete(sourceUrl);
-      }
-    })();
-    this.inFlightImageProxyRequests.set(sourceUrl, request);
-    return cloneBase64Asset(await request);
+        return Effect.forkDetach(download).pipe(
+          Effect.andThen(restore(Deferred.await(shared))),
+          Effect.map(cloneBase64Asset),
+        );
+      }),
+    );
+  }
+
+  private downloadImageProxyAsset(
+    sourceUrl: string,
+  ): Effect.Effect<ImagesFetchedBase64Asset, unknown> {
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15_000);
+        return { signal: controller.signal, timeoutId };
+      }),
+      ({ signal }) =>
+        Effect.tryPromise({
+          try: () => this.deps.images.fetchImageProxyAsset(sourceUrl, signal),
+          catch: (error) => error,
+        }),
+      ({ timeoutId }) => Effect.sync(() => clearTimeout(timeoutId)),
+    ).pipe(
+      Effect.tap((output) =>
+        Effect.sync(() => {
+          this.imageProxyCache.set(sourceUrl, {
+            ...cloneBase64Asset(output),
+            expiresAt: Date.now() + 30_000,
+          });
+          this.evictImageProxyCache();
+        }),
+      ),
+    );
   }
 }
 

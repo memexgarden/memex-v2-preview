@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import {
@@ -35,9 +36,10 @@ export function startAuthSession(
     },
 ): Effect.Effect<void> {
   const { logger, authSession, currentUser, events, signal } = context;
-  const clearProfile = Effect.promise(() =>
-    currentUser.clear().catch(() => undefined),
-  );
+  const clearProfile = Effect.tryPromise({
+    try: () => currentUser.clear(),
+    catch: (error) => error,
+  }).pipe(Effect.catch((error) => reportFailedStore(logger, error)));
   return Effect.gen(function* () {
     if (context.disableExtensionAuthSync) {
       context.setSyncState("success");
@@ -98,6 +100,16 @@ export function startAuthSession(
   });
 }
 
+/** The session is good, but the next start can read an old profile. */
+function reportFailedStore(
+  logger: AuthOperationContext["logger"],
+  error: unknown,
+): Effect.Effect<void> {
+  return Effect.sync(() =>
+    logger.error("Failed to store the current user on this device", { error }),
+  );
+}
+
 /** Loads the profile again for each other user; returns the unsubscribe. */
 function listenForAuthChanges(
   context: HydrationContext &
@@ -128,16 +140,19 @@ function listenForAuthChanges(
     currentUser.setUser(
       currentUser.user?.id === nextAuthUserId ? currentUser.user : null,
     );
-    void currentUser.persist().catch(() => undefined);
+    void runBoundaryEffect(
+      Effect.tryPromise({
+        try: () => currentUser.persist(),
+        catch: (error) => error,
+      }).pipe(Effect.catch((error) => reportFailedStore(logger, error))),
+    );
     const hydration = Effect.tryPromise({
       try: () => hydrateCurrentUser(context, authUser),
       catch: (error) => error,
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (hydrationSignal.aborted) {
-            return;
-          }
+          if (signal.aborted || hydrationSignal.aborted) return;
           logger.error("Failed to hydrate user after auth change", { error });
           events.emitDetached({
             type: "authStateChanged",

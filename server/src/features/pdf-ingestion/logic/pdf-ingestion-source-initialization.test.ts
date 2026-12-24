@@ -6,7 +6,9 @@ import {
   createTestPdfIngestionDeps,
   paperBytes,
   paperRecording,
+  recordedChat,
 } from "../utils/test-pdf-ingestion-deps";
+import type { PdfIngestionInitializeInput } from "../types";
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
 
 function setupPdfIngestionTest() {
@@ -16,7 +18,14 @@ function setupPdfIngestionTest() {
     logger,
     nativeDocuments: new PdfNativeDocumentService({ logger }),
   });
-  return { ...test, logic: new PdfIngestionLogic(test.deps) };
+  const logic = new PdfIngestionLogic(test.deps);
+  const startedJobs: string[] = [];
+  const initializeSource = (payload: PdfIngestionInitializeInput) =>
+    logic.initializePdfSource({
+      payload,
+      startIngestion: (jobId) => startedJobs.push(jobId),
+    });
+  return { ...test, initializeSource, startedJobs };
 }
 
 const FINGERPRINT = paperRecording.source.sha256;
@@ -35,9 +44,10 @@ function setupUploadedPaper() {
 
 describe("PDF source initialization", () => {
   it("turns a new upload into a canonical entity with a seeded job", async () => {
-    const { logic, storage, documents } = setupUploadedPaper();
+    const { initializeSource, storage, documents, startedJobs } =
+      setupUploadedPaper();
 
-    const result = await logic.initializeSource({
+    const result = await initializeSource({
       ...uploadedSource,
       processingRequestId: "request-1",
       metadata: { url: SOURCE_URL, source_urls: [SOURCE_URL], user_id: "x" },
@@ -86,17 +96,18 @@ describe("PDF source initialization", () => {
       Array.from({ length: 12 }, (_unused, index) => index + 1),
     );
     expect(documents).toEqual({ opened: 1, destroyed: 1 });
+    expect(startedJobs).toEqual(["job-1"]);
   });
 
   it("keeps the new entity when the cover cannot be saved", async () => {
-    const { logic, storage, logger } = setupUploadedPaper();
+    const { initializeSource, storage, logger } = setupUploadedPaper();
     storage.failNext(
       "uploadObject",
       new Error("cover bucket is full"),
       (input) => (input as { bucket: string }).bucket === "images",
     );
 
-    const result = await logic.initializeSource(uploadedSource);
+    const result = await initializeSource(uploadedSource);
 
     expect(result.isNew).toBe(true);
     expect(logger.entries).toContainEqual(
@@ -110,7 +121,7 @@ describe("PDF source initialization", () => {
   it("copies the source when it cannot be moved, and keeps the pending path when both fail", async () => {
     const copied = setupUploadedPaper();
     copied.storage.failNext("moveObject", new Error("move refused"));
-    const copy = await copied.logic.initializeSource(uploadedSource);
+    const copy = await copied.initializeSource(uploadedSource);
     expect(
       copied.storage.object("pdf-assets", copy.sourceStoragePath!),
     ).toEqual(paperBytes);
@@ -119,7 +130,7 @@ describe("PDF source initialization", () => {
     const kept = setupUploadedPaper();
     kept.storage.failNext("moveObject", new Error("move refused"));
     kept.storage.failNext("uploadObject", new Error("upload refused"));
-    const result = await kept.logic.initializeSource(uploadedSource);
+    const result = await kept.initializeSource(uploadedSource);
     expect(result.sourceStoragePath).toBe(PENDING_PATH);
     expect(kept.storage.jobs.get("job-1")?.source_storage_path).toBe(
       PENDING_PATH,
@@ -127,14 +138,15 @@ describe("PDF source initialization", () => {
   });
 
   it("downloads a PDF from its URL and records the URL", async () => {
-    const { logic, storage, sourceResponses } = setupPdfIngestionTest();
+    const { initializeSource, storage, sourceResponses } =
+      setupPdfIngestionTest();
     sourceResponses.set(SOURCE_URL, {
       status: 200,
       contentType: "application/pdf",
       bytes: paperBytes,
     });
 
-    const result = await logic.initializeSource({
+    const result = await initializeSource({
       userId: " user-1 ",
       sourceUrl: SOURCE_URL,
     });
@@ -150,7 +162,8 @@ describe("PDF source initialization", () => {
   });
 
   it("refuses a source that is missing, unreachable, empty or not a PDF", async () => {
-    const { logic, storage, sourceResponses } = setupPdfIngestionTest();
+    const { initializeSource, storage, sourceResponses } =
+      setupPdfIngestionTest();
     const html = new TextEncoder().encode("<html></html>");
     const pageUrl = "https://arxiv.org/abs/2406.00693v2";
     const emptyUrl = "https://arxiv.org/empty";
@@ -167,14 +180,14 @@ describe("PDF source initialization", () => {
 
     const userId = "user-1";
     const fromUrl = (sourceUrl: string) =>
-      logic.initializeSource({ userId, sourceUrl });
+      initializeSource({ userId, sourceUrl });
     const fromStorage = (storagePath: string) =>
-      logic.initializeSource({ userId, sourceStorage: { storagePath } });
+      initializeSource({ userId, sourceStorage: { storagePath } });
 
-    await expect(logic.initializeSource({ userId: " " })).rejects.toThrow(
+    await expect(initializeSource({ userId: " " })).rejects.toThrow(
       "PDF initialization requires a userId",
     );
-    await expect(logic.initializeSource({ userId })).rejects.toThrow(
+    await expect(initializeSource({ userId })).rejects.toThrow(
       "PDF initialization requires a storage source or HTTP(S) URL",
     );
     await expect(fromUrl("ftp://arxiv.org/paper.pdf")).rejects.toThrow(
@@ -202,10 +215,10 @@ describe("PDF source initialization", () => {
   });
 
   it("refuses a PDF with more pages than the credits pay for and removes the upload", async () => {
-    const { logic, storage, documents } = setupUploadedPaper();
+    const { initializeSource, storage, documents } = setupUploadedPaper();
 
     await expect(
-      logic.initializeSource({ ...uploadedSource, maxBillablePages: 11 }),
+      initializeSource({ ...uploadedSource, maxBillablePages: 11 }),
     ).rejects.toMatchObject({
       name: "PdfInsufficientCreditsError",
       errorCode: "SAVE_CONTENT_INSUFFICIENT_CREDITS",
@@ -217,7 +230,7 @@ describe("PDF source initialization", () => {
   });
 
   it("returns an indexed PDF without new work and removes the duplicate upload", async () => {
-    const { logic, storage } = setupUploadedPaper();
+    const { initializeSource, storage } = setupUploadedPaper();
     storage.addEntity({
       id: "existing-paper",
       external_id: FINGERPRINT,
@@ -225,7 +238,7 @@ describe("PDF source initialization", () => {
       metadata: { title: "2406.00693v2" },
     });
 
-    const result = await logic.initializeSource(uploadedSource);
+    const result = await initializeSource(uploadedSource);
 
     expect(result).toMatchObject({
       contentEntityId: "existing-paper",
@@ -238,10 +251,10 @@ describe("PDF source initialization", () => {
   });
 
   it("starts a job for a known PDF that was never indexed, but not a second one", async () => {
-    const { logic, storage } = setupUploadedPaper();
+    const { initializeSource, storage, startedJobs } = setupUploadedPaper();
     storage.addEntity({ id: "existing-paper", external_id: FINGERPRINT });
 
-    const restarted = await logic.initializeSource(uploadedSource);
+    const restarted = await initializeSource(uploadedSource);
     expect(restarted).toMatchObject({
       contentEntityId: "existing-paper",
       isNew: false,
@@ -250,13 +263,44 @@ describe("PDF source initialization", () => {
     });
 
     storage.objects.set(`pdf-assets/${PENDING_PATH}`, paperBytes);
-    const joined = await logic.initializeSource(uploadedSource);
+    const joined = await initializeSource(uploadedSource);
     expect(joined.jobId).toBeUndefined();
     expect(storage.jobs.size).toBe(1);
+    // The job can be left over from a stopped worker, so it starts again.
+    expect(startedJobs).toEqual(["job-1", "job-1"]);
+  });
+
+  it("starts a failed PDF again with only the pages that have no text", async () => {
+    const { initializeSource, storage, startedJobs } = setupUploadedPaper();
+    storage.addEntity({
+      id: "existing-paper",
+      external_id: FINGERPRINT,
+      lifecycle_status: "failed",
+      metadata: { ingestion_error: "The model is gone" },
+    });
+    for (let page = 1; page <= 11; page += 1) {
+      storage.pages.set(
+        `existing-paper:${page}`,
+        recordedChat("page", page).content,
+      );
+    }
+
+    const result = await initializeSource(uploadedSource);
+
+    expect(result.entity.status).toBe("indexing-started");
+    expect(storage.entities.get("existing-paper")?.metadata).toMatchObject({
+      ingestion_error: null,
+    });
+    expect(
+      storage.pageJobs
+        .filter(({ status }) => status === "pending")
+        .map(({ page_number }) => page_number),
+    ).toEqual([12]);
+    expect(startedJobs).toEqual(["job-1"]);
   });
 
   it("returns the entity of a concurrent save that inserted the same PDF first", async () => {
-    const { logic, storage } = setupUploadedPaper();
+    const { initializeSource, storage } = setupUploadedPaper();
     storage.failNext(
       "insertContentEntity",
       Object.assign(new Error("duplicate key value"), { code: "23505" }),
@@ -266,17 +310,18 @@ describe("PDF source initialization", () => {
       },
     );
 
-    await expect(logic.initializeSource(uploadedSource)).resolves.toMatchObject(
-      { contentEntityId: "raced-paper", isNew: false },
-    );
+    await expect(initializeSource(uploadedSource)).resolves.toMatchObject({
+      contentEntityId: "raced-paper",
+      isNew: false,
+    });
     expect(storage.jobs.size).toBe(0);
   });
 
   it("rejects when the new job cannot be initialized", async () => {
-    const { logic, storage, documents } = setupUploadedPaper();
+    const { initializeSource, storage, documents } = setupUploadedPaper();
     storage.failNext("seedPageJobs", new Error("page jobs are unavailable"));
 
-    await expect(logic.initializeSource(uploadedSource)).rejects.toThrow(
+    await expect(initializeSource(uploadedSource)).rejects.toThrow(
       "page jobs are unavailable",
     );
     expect(storage.jobs.get("job-1")).toMatchObject({

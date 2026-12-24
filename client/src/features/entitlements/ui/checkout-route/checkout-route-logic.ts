@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { CHECKOUT_PATH } from "@/features/app-entry-points/types";
@@ -35,63 +36,94 @@ export class CheckoutRouteLogic extends Logic<Deps, State> {
   }
 
   startCheckout = async (): Promise<void> => {
-    await this.executeTask("checkout", async () => {
-      try {
-        const linkToken = new URLSearchParams(
-          window.location.hash.slice(1),
-        ).get("link");
-        if (linkToken) {
-          // The token stays out of the history and the Referer.
-          window.history.replaceState(
-            null,
-            "",
-            `${window.location.pathname}${window.location.search}`,
-          );
-          const link =
-            await this.deps.bgModules.entitlements.openCheckoutLink(linkToken);
-          if (this.signal.aborted) return;
-          window.location.assign(link.checkoutUrl);
-          return;
-        }
-
-        const variantId = getPendingCheckoutVariantId(
-          this.currentInputs.search,
-        );
-        if (!variantId) {
-          throw new Error("No plan was chosen for checkout.");
-        }
-
-        const user = await this.deps.bgModules.auth.getCurrentAuthUser();
-        if (this.signal.aborted) return;
-        if (user == null) {
-          window.location.assign(
-            buildAuthRedirectPath({
-              pathname: CHECKOUT_PATH,
-              checkoutVariantId: variantId,
-            }),
-          );
-          return;
-        }
-
-        const result = await this.deps.bgModules.entitlements.checkout({
-          variantId,
-        });
-        if (this.signal.aborted) return;
-        if (result.status !== "payment_link" || !result.checkoutUrl) {
-          throw new Error("Stripe did not return a checkout page.");
-        }
-        window.location.assign(result.checkoutUrl);
-      } catch (error) {
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "web checkout",
-            errorClass: "red",
-          },
-        });
-        throw error;
-      }
-    });
+    const { signal } = this;
+    await this.executeTask("checkout", () => this.openCheckout(signal));
   };
+
+  // Rule W: a submitted checkout and its failure report finish also when the page closes.
+  private openCheckout(signal: AbortSignal): Effect.Effect<void, unknown> {
+    const { auth, entitlements } = this.deps.bgModules;
+    const { search } = this.currentInputs;
+    return Effect.gen(function* () {
+      const linkToken = yield* Effect.try({
+        try: takeLinkToken,
+        catch: (error) => error,
+      });
+      if (linkToken) {
+        const link = yield* Effect.tryPromise({
+          try: () => entitlements.openCheckoutLink(linkToken),
+          catch: (error) => error,
+        });
+        if (signal.aborted) return;
+        yield* openPage(link.checkoutUrl);
+        return;
+      }
+
+      const variantId = getPendingCheckoutVariantId(search);
+      if (!variantId) {
+        return yield* Effect.fail(
+          new Error("No plan was chosen for checkout."),
+        );
+      }
+      const user = yield* Effect.tryPromise({
+        try: () => auth.getCurrentAuthUser(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+      if (user == null) {
+        yield* openPage(
+          buildAuthRedirectPath({
+            pathname: CHECKOUT_PATH,
+            checkoutVariantId: variantId,
+          }),
+        );
+        return;
+      }
+
+      const result = yield* Effect.tryPromise({
+        try: () => entitlements.checkout({ variantId }),
+        catch: (error) => error,
+      });
+      if (result.status !== "payment_link" || !result.checkoutUrl) {
+        return yield* Effect.fail(
+          new Error("Stripe did not return a checkout page."),
+        );
+      }
+      if (signal.aborted) return;
+      yield* openPage(result.checkoutUrl);
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => this.reportCheckoutFailure(error)),
+      ),
+      Effect.uninterruptible,
+    );
+  }
+
+  private reportCheckoutFailure(error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "web checkout", errorClass: "red" },
+    });
+  }
+}
+
+/** Reads the token and keeps it out of the history and the Referer. */
+function takeLinkToken(): string | null {
+  const token = new URLSearchParams(window.location.hash.slice(1)).get("link");
+  if (token) {
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+  }
+  return token;
+}
+
+function openPage(url: string): Effect.Effect<void, unknown> {
+  return Effect.try({
+    try: () => window.location.assign(url),
+    catch: (error) => error,
+  });
 }

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   UploadUserBannerInput,
   UploadUserBannerOutput,
@@ -11,10 +12,10 @@ export const uploadUserBannerOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function uploadUserBanner(
+export function uploadUserBanner(
   input: UploadUserBannerInput,
   deps: FunctionHandlerDeps,
-): Promise<UploadUserBannerOutput> {
+): Effect.Effect<UploadUserBannerOutput, unknown> {
   return deps.usersWorkflow.uploadUserBanner.execute({
     input,
     userId: deps.userId,

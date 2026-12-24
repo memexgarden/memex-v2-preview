@@ -1,5 +1,8 @@
 import type { Effect } from "effect";
-import type { LogicPluginLifecycle } from "@app/common/features/core/logic/logic";
+import type {
+  LogicPluginLifecycle,
+  TaskState,
+} from "@app/common/features/core/logic/logic";
 import type { LogicStateStore } from "@app/common/features/core/logic/use-logic-state";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { MemexEditorRef } from "@/features/editor/types";
@@ -34,6 +37,8 @@ export interface EditorVoiceInputLogicState {
   samples: number[];
   durationMs: number;
   processingStage: EditorVoiceInputProcessingStage | null;
+  processRecordingState: TaskState;
+  processRecordingError: string | null;
   error: string | null;
   isDisabled: boolean;
 }

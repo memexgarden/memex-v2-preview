@@ -38,6 +38,8 @@ import {
   readProviderOutput,
   type ActiveExecution,
 } from "./provider-output";
+import type { ChatIndexingServiceInterface } from "../services/types";
+import { startChatIndexing } from "./start-chat-indexing";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
 
 export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
@@ -50,11 +52,14 @@ export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
       ): Promise<AiRuntimeEncryptedConnectionCredential>;
     };
   events: ExecutionEventSink;
+  chatIndexing: ChatIndexingServiceInterface;
 }
 
 /** What the attempt shares with the owner of the running executions. */
 export interface ExecutionAttemptControl {
   isCancellationPending(): boolean;
+  /** Whether the runtime shuts down, so that no attempt may start. */
+  isStopping(): boolean;
   /** Sends a pending Stop to the newly started process at most once. */
   dispatchPendingStop(active: ActiveExecution): void;
   /** Aborts the signal when the user disconnected the provider. */
@@ -75,7 +80,7 @@ export function runExecutionAttempt(
   params: AttemptRetryOptions & {
     execution: AiExecution;
     session: AiExecutionSessionBinding;
-    persistInitialChat: () => Promise<void>;
+    persistInitialChat: Effect.Effect<void, unknown>;
     signal: AbortSignal;
   },
 ): Effect.Effect<void, unknown> {
@@ -108,8 +113,8 @@ export function runExecutionAttempt(
         if (isCancellationPending()) throw new Error("Execution cancelled");
       };
 
-      // Registered in reverse execution order (LIFO): final chat persistence,
-      // then coordinator detach, then resource release.
+      // Registered in reverse execution order (LIFO): provider stop, final chat
+      // persistence, then coordinator detach, then resource release.
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
           // Wait for an interrupted launch to settle before releasing resources
@@ -136,10 +141,7 @@ export function runExecutionAttempt(
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
           if (!chatSaved && !retrying) {
-            yield* Effect.tryPromise({
-              try: () => persistInitialChat(),
-              catch: (error) => error,
-            });
+            yield* persistInitialChat;
             yield* Effect.tryPromise({
               try: () =>
                 deps.storage.persistChatExecution({
@@ -155,8 +157,12 @@ export function runExecutionAttempt(
                 }),
               catch: (error) => error,
             });
+            startChatIndexing(deps.chatIndexing, execution, session);
           }
         }).pipe(Effect.orDie),
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => resources.process?.cancel()),
       );
 
       const attemptBody = Effect.gen(function* () {
@@ -164,13 +170,12 @@ export function runExecutionAttempt(
           try: () => {
             signal.throwIfAborted();
             assertNotCancelled();
+            if (control.isStopping())
+              throw new Error("Provider runtime is shutting down");
           },
           catch: (error) => error,
         });
-        yield* Effect.tryPromise({
-          try: () => persistInitialChat(),
-          catch: (error) => error,
-        });
+        yield* persistInitialChat;
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
@@ -249,34 +254,27 @@ export function runExecutionAttempt(
         }
 
         const { terminalStatus, citationRepairRequested } =
-          yield* Effect.tryPromise({
-            try: (effectSignal) =>
-              readProviderOutput(active, {
-                turn,
-                answer: answerStream,
-                events,
-                latency,
-                sources: registry,
-                preparedSourceEffects,
-                takeTransportFailure: () =>
-                  resources.mcpProxy?.takeTransportFailure(),
-                storage: deps.storage,
-                signal: combineSignals(signal, effectSignal),
-              }),
-            catch: (error) => error,
+          yield* readProviderOutput(active, {
+            turn,
+            answer: answerStream,
+            events,
+            latency,
+            sources: registry,
+            preparedSourceEffects,
+            takeTransportFailure: () =>
+              resources.mcpProxy?.takeTransportFailure(),
+            storage: deps.storage,
+            signal,
+            isCancellationPending,
           });
-        yield* Effect.tryPromise({
-          try: (effectSignal) =>
-            assertProviderCompleted({
-              process: active.process,
-              terminalStatus,
-              turn,
-              latency,
-              startedAt,
-              timeoutMs,
-              signal: combineSignals(signal, effectSignal),
-            }),
-          catch: (error) => error,
+        yield* assertProviderCompleted({
+          process: active.process,
+          terminalStatus,
+          turn,
+          latency,
+          startedAt,
+          timeoutMs,
+          signal,
         });
 
         const finalAnswer = yield* Effect.try({
@@ -319,12 +317,12 @@ export function runExecutionAttempt(
               checkpoint,
               nativeSessionId: turn.nativeSessionId,
               getStateChanges,
-              persistInitialChat,
               latency,
             }),
           catch: (error) => error,
         });
         chatSaved = true;
+        startChatIndexing(deps.chatIndexing, execution, session);
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
           catch: (error) => error,

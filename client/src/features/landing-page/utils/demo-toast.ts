@@ -1,0 +1,23 @@
+export const LANDING_DEMO_TOAST_TITLE_QUERY_PARAM = "demoToastTitle";
+export const LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM = "demoToastSubtitle";
+export const LANDING_DEMO_TOAST_TITLE_FALLBACK = "This is our real app!";
+export type LandingDemoToastConfig = {
+  title?: string;
+  subtitle: string;
+};
+export function getLandingDemoToastFromSearch(
+  search: string,
+): LandingDemoToastConfig | null {
+  const params = new URLSearchParams(search);
+  const subtitle =
+    params.get(LANDING_DEMO_TOAST_SUBTITLE_QUERY_PARAM)?.trim() ?? "";
+  if (!subtitle) {
+    return null;
+  }
+  const title =
+    params.get(LANDING_DEMO_TOAST_TITLE_QUERY_PARAM)?.trim() || undefined;
+  return {
+    title,
+    subtitle,
+  };
+}

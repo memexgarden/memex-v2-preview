@@ -4,12 +4,16 @@ import {
   filterContentEntityReferences,
 } from "@app/common/features/page-interactions/types";
 import type { PdfAnnotationObject } from "@embedpdf/models";
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   PdfRendererContext,
   PdfRendererRef,
   PendingEmbedPdfTextMarkupRecolor,
 } from "./pdf-renderer-types";
 import { getMemexPdfSelectorTarget } from "./embedpdf-selector-ids";
+import { isEmbedPdfReferenceableSelector } from "./embedpdf-selector-save";
+import { submitSelectorWrite } from "./embedpdf-selector-write-order";
 import { reportPdfViewerError } from "./pdf-viewer-error-report";
 
 type PdfSelectorDeletionContext = {
@@ -131,32 +135,61 @@ export function deleteSelectorOfDeletedEmbedPdfAnnotation(params: {
   context.events.emitDetached({
     type: "rerenderHighlights",
   });
-  void context.bgModules.pageInteractions
-    .deleteSelector({
-      selectorContentId: selectorId,
-    })
-    .catch((error) => {
-      context.services.logger.error("Failed to delete PDF selector", {
-        error,
-      });
-      if (
-        deletedSelector &&
-        !context.globalLogic.state.contentEntities[selectorId]
-      ) {
-        context.globalLogic.addContentEntitiesToCache([deletedSelector]);
-      }
-      context.globalLogic.mergeReferencesByContentEntityId(removedReferences);
-      context.events.emitDetached({
-        type: "rerenderHighlights",
-      });
-      reportPdfViewerError({
-        context,
-        error,
-        operation: "pdf-viewer:delete-selector",
-        message: "Failed to delete PDF highlight",
-      });
-    })
-    .finally(() => {
-      pendingEmbedPdfSelectorDeletesRef.current.delete(selectorId);
-    });
+  const userId = context.globalLogic.state.user?.id;
+  void runBoundaryEffect(
+    submitSelectorWrite({
+      globalLogic: context.globalLogic,
+      selectorId,
+      userId,
+      stored:
+        deletedSelector && isEmbedPdfReferenceableSelector(deletedSelector)
+          ? deletedSelector
+          : undefined,
+      // The server deletes by ID, so no value of a failed change is sent.
+      runsAfterFailure: true,
+      undo: (storedSelector) => {
+        // Its creation failed, so there is no highlight to show again.
+        if (deletedSelector && !storedSelector) {
+          return;
+        }
+        if (
+          storedSelector &&
+          !context.globalLogic.state.contentEntities[selectorId]
+        ) {
+          context.globalLogic.addContentEntitiesToCache([storedSelector]);
+        }
+        context.globalLogic.mergeReferencesByContentEntityId(removedReferences);
+        context.events.emitDetached({
+          type: "rerenderHighlights",
+        });
+      },
+      write: () =>
+        Effect.tryPromise({
+          try: () =>
+            context.bgModules.pageInteractions.deleteSelector({
+              selectorContentId: selectorId,
+            }),
+          catch: (error) => error,
+        }),
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          context.services.logger.error("Failed to delete PDF selector", {
+            error,
+          });
+          reportPdfViewerError({
+            context,
+            error,
+            operation: "pdf-viewer:delete-selector",
+            message: "Failed to delete PDF highlight",
+          });
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          pendingEmbedPdfSelectorDeletesRef.current.delete(selectorId);
+        }),
+      ),
+    ),
+  );
 }

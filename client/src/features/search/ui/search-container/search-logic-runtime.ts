@@ -11,18 +11,13 @@ export interface SearchLogicRuntime {
   }> | null;
   libraryBrowseCursor: string | undefined;
   pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null;
-  latestFilterSidebarSearchRequestId: number;
   hasPendingLoadMoreRequest: boolean;
   inputsReady: boolean;
   pendingScopeRefresh: boolean;
   hasUserChangedContentScope: boolean;
   lastNonPageContentScope: PersistedDashboardContentScope;
-  pendingNamedEntityFilterSearchTimeout: ReturnType<typeof setTimeout> | null;
-  latestNamedEntityFilterSearchRequestId: number;
   hasLoadedNamedEntityFilterOptions: boolean;
   hasStartedDomainFilterLoad: boolean;
-  pendingWebDomainFilterSearchTimeout: ReturnType<typeof setTimeout> | null;
-  latestWebDomainFilterSearchRequestId: number;
   initialSearchSettled: boolean;
   userRequestedFilterDataEarly: boolean;
   warmUpSearchInFlight: boolean;
@@ -57,18 +52,13 @@ export function createSearchLogicRuntime(
     pendingEntityEvents: null,
     libraryBrowseCursor: undefined,
     pendingTimeRangeSearchTimeout: null,
-    latestFilterSidebarSearchRequestId: 0,
     hasPendingLoadMoreRequest: false,
     inputsReady: false,
     pendingScopeRefresh: false,
     hasUserChangedContentScope: false,
     lastNonPageContentScope: "library",
-    pendingNamedEntityFilterSearchTimeout: null,
-    latestNamedEntityFilterSearchRequestId: 0,
     hasLoadedNamedEntityFilterOptions: false,
     hasStartedDomainFilterLoad: false,
-    pendingWebDomainFilterSearchTimeout: null,
-    latestWebDomainFilterSearchRequestId: 0,
     initialSearchSettled: false,
     userRequestedFilterDataEarly: false,
     warmUpSearchInFlight: false,

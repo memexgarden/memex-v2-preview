@@ -124,6 +124,7 @@ export type SearchResultNotePresenceResult =
 export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterface<void> {
   searchContent(
     params: SearchBackgroundContentInput,
+    options?: RpcCallOptions,
   ): Promise<SearchContentRawOutput>;
   createSharedSearchScope(
     params: CreateSharedSearchScopeInput,
@@ -226,16 +227,22 @@ export interface SearchBackgroundRemoteInterface extends RemotelyCallableInterfa
     },
     options?: RpcCallOptions,
   ): Promise<SearchResultsRelatedContent>;
-  getNamedEntityFilterOptions(params: {
-    query?: string;
-    limit?: number;
-    cursor?: NamedEntityFilterCursor;
-  }): Promise<NamedEntityFilterOptionsPage>;
-  getWebDomainFilterOptions(params: {
-    query?: string;
-    limit?: number;
-    offset?: number;
-  }): Promise<string[]>;
+  getNamedEntityFilterOptions(
+    params: {
+      query?: string;
+      limit?: number;
+      cursor?: NamedEntityFilterCursor;
+    },
+    options?: RpcCallOptions,
+  ): Promise<NamedEntityFilterOptionsPage>;
+  getWebDomainFilterOptions(
+    params: {
+      query?: string;
+      limit?: number;
+      offset?: number;
+    },
+    options?: RpcCallOptions,
+  ): Promise<string[]>;
   submitNamedEntityFeedback(params: {
     contentEntityId: string;
     namedEntityId: string;

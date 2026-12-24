@@ -261,4 +261,99 @@ describe("OAuthConnectorConsentLogic + OAuthRelayService", () => {
 
     logic.cleanup();
   });
+
+  it("shows and approves only the client of the present request", async () => {
+    const lookups: PromiseWithResolvers<Response>[] = [];
+    const oauthRelay = new OAuthRelayService({
+      fetch: () => {
+        const lookup = Promise.withResolvers<Response>();
+        lookups.push(lookup);
+        return lookup.promise;
+      },
+    });
+    const initialInputs = {
+      oauthRelay,
+      endpoint: resolveOAuthAuthorizationCompleteUrl(baseAuthRequest.resource),
+      clientLookupEndpoint: resolveOAuthAuthorizationClientUrl(
+        baseAuthRequest.resource,
+      ),
+      authorizationRequest: baseAuthRequest,
+      accessDeniedRedirectUrl:
+        resolveOAuthAuthorizationDenyUrl(baseAuthRequest),
+      assignLocation: vi.fn(),
+    };
+    const logic = new OAuthConnectorConsentLogic({
+      auth: {} as never,
+      initialInputs,
+    });
+    const start = logic.initialize();
+    await vi.waitFor(() => expect(lookups).toHaveLength(1));
+    logic.receiveInputs({
+      ...initialInputs,
+      authorizationRequest: { ...baseAuthRequest, client_id: "mcp_client_2" },
+    });
+    lookups[0].resolve(Response.json({ client_name: "First client" }));
+    await vi.waitFor(() => expect(lookups).toHaveLength(2));
+    expect(logic.state.verifiedClientName).toBeNull();
+    expect(logic.state.verifyClientState).toBe("running");
+    lookups[1].resolve(Response.json({ client_name: "Second client" }));
+    await start;
+    await vi.waitFor(() =>
+      expect(logic.state).toMatchObject({
+        verifyClientState: "success",
+        verifiedClientName: "Second client",
+      }),
+    );
+    await logic.cleanup();
+  });
+
+  it.each([
+    { answer: "grant", status: 200, body: { redirectTo: "https://claude.ai" } },
+    { answer: "refusal", status: 400, body: { error: "invalid_scope" } },
+  ])(
+    "finishes an approval after the page closes: $answer",
+    async ({ status, body }) => {
+      const session = Promise.withResolvers<{ accessToken: string }>();
+      const paths: string[] = [];
+      const assignLocation = vi.fn();
+      const emitDetached = vi.fn();
+      const logic = new OAuthConnectorConsentLogic({
+        auth: { refreshIdToken: () => session.promise } as never,
+        errorHandling: { events: { emitDetached } } as never,
+        initialInputs: {
+          oauthRelay: new OAuthRelayService({
+            fetch: async (input) => {
+              const { pathname } = new URL(new Request(input).url);
+              paths.push(pathname);
+              return pathname.endsWith("/client")
+                ? Response.json({ client_name: "Claude" })
+                : Response.json(body, { status });
+            },
+          }),
+          endpoint: resolveOAuthAuthorizationCompleteUrl(
+            baseAuthRequest.resource,
+          ),
+          clientLookupEndpoint: resolveOAuthAuthorizationClientUrl(
+            baseAuthRequest.resource,
+          ),
+          authorizationRequest: baseAuthRequest,
+          accessDeniedRedirectUrl:
+            resolveOAuthAuthorizationDenyUrl(baseAuthRequest),
+          assignLocation,
+        },
+      });
+      await logic.initialize();
+      const approval = logic.authorize();
+      await logic.cleanup();
+      session.resolve({ accessToken: "session-jwt" });
+      await approval;
+
+      expect(paths).toEqual([
+        "/api/oauth/authorize/client",
+        "/api/oauth/authorize/complete",
+      ]);
+      expect(assignLocation).not.toHaveBeenCalled();
+      expect(emitDetached).toHaveBeenCalledTimes(status === 200 ? 0 : 1);
+    },
+  );
 });

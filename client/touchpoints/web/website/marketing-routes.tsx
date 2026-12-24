@@ -4,9 +4,9 @@ import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
 import {
   LandingPageChrome,
   WebsiteFooter,
-} from "./features/landing-page-chrome/ui";
+} from "@/features/landing-page/ui/chrome";
 import { WEBSITE_ROUTE_REDIRECTS } from "./client-route-entry";
-import { LandingPage } from "./features/landing-page/ui";
+import { LandingPageRoute } from "./landing-page-route";
 export { MarketingProviders } from "./marketing-providers";
 
 const ComparisonPage = lazy(() =>
@@ -30,23 +30,23 @@ const TermsPage = lazy(() =>
   })),
 );
 const BlogPostPage = lazy(() =>
-  import("./features/blog/composition").then((m) => ({
+  import("@/features/app-runtime/ui/blog-post-route").then((m) => ({
     default: m.BlogPostRoute,
   })),
 );
-const DynamicToolPage = lazy(() =>
-  import("./features/tools/ui/ssr").then((m) => ({
-    default: m.DynamicToolPage,
+const ToolPageRoute = lazy(() =>
+  import("./tool-page-route").then((m) => ({
+    default: m.ToolPageRoute,
   })),
 );
 const ToolsOverviewPage = lazy(() =>
-  import("./features/tools/ui").then((m) => ({
+  import("@/features/tools/ui").then((m) => ({
     default: m.ToolsOverviewPage,
   })),
 );
-const HighlightAnimatorTool = lazy(() =>
-  import("./features/highlight-animator/ui").then((m) => ({
-    default: m.HighlightAnimatorTool,
+const HighlightAnimatorRoute = lazy(() =>
+  import("./highlight-animator-route").then((m) => ({
+    default: m.HighlightAnimatorRoute,
   })),
 );
 const SkillDetailPage = lazy(() =>
@@ -103,7 +103,7 @@ export const MarketingRouteTree: FC = () => (
           element={<Navigate to={redirect.to} replace />}
         />
       ))}
-      <Route path="/" element={<LandingPage />} />
+      <Route path="/" element={<LandingPageRoute />} />
       <Route
         path="/compare/:slug"
         element={
@@ -125,9 +125,9 @@ export const MarketingRouteTree: FC = () => (
         <Route path="/tools" element={<ToolsOverviewPage />} />
         <Route
           path="/tools/highlight-animator"
-          element={<HighlightAnimatorTool />}
+          element={<HighlightAnimatorRoute />}
         />
-        <Route path="/tools/:slug" element={<DynamicToolPage />} />
+        <Route path="/tools/:slug" element={<ToolPageRoute />} />
         <Route path="/:slug" element={<ComparisonPage />} />
       </Route>
       <Route

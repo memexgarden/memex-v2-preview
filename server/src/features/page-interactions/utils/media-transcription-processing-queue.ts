@@ -38,11 +38,6 @@ export type MediaTranscriptionPayloadMetadata = MediaTranscriptionInput & {
   skipBilling?: boolean;
 };
 
-export interface ClaimedMediaTranscriptionRequest {
-  id: string;
-  metadata: MediaTranscriptionPayloadMetadata;
-}
-
 function getFiniteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
     ? value

@@ -110,59 +110,42 @@ describe("background workers runtime", () => {
     );
   });
 
-  it("answers 503 on runner routes until each runner has started", async () => {
-    let finishStart = () => {};
-    const started = new Promise<void>((resolve) => {
-      finishStart = resolve;
-    });
-    let origin = "";
-    let markListening = () => {};
-    const listening = new Promise<void>((resolve) => {
-      markListening = resolve;
-    });
+  it("takes direct calls while recovery waits for the replaced process", async () => {
+    let endPredecessor = () => {};
+    const started: string[] = [];
     registerRunner("alpha", {
-      start: () => {
-        markListening();
-        return started;
-      },
+      start: async () => void started.push("alpha"),
+      run: async () => "done",
     });
-    vi.stubEnv("MEDIA_TRANSCRIPTION_SERVICE_URL", "");
+    const origin = await startRuntime(["alpha"], {
+      waitForPredecessor: () =>
+        new Promise((resolve) => {
+          endPredecessor = resolve;
+        }),
+    });
+    const call = await post(`${origin}/run/alpha?wait=true`, {
+      token: RUN_TOKEN,
+    });
+    expect(await call.json()).toMatchObject({ result: "done" });
+    expect(started).toEqual([]);
 
-    const starting = startRuntime(["alpha"]);
-    await listening;
-    // The runtime publishes its listener address before the runners start.
-    origin = new URL(process.env.MEDIA_TRANSCRIPTION_SERVICE_URL ?? "").origin;
-    for (const path of ["/ping", "/runners"]) {
-      const response = await fetch(`${origin}${path}`);
-      expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({
-        error: "Background workers are starting",
-      });
-    }
-    expect(
-      (await post(`${origin}/run/alpha`, { token: RUN_TOKEN })).status,
-    ).toBe(503);
-    expect((await fetch(`${origin}/unknown`)).status).toBe(404);
-
-    finishStart();
-    await starting;
-    expect((await fetch(`${origin}/ping`)).status).toBe(200);
+    endPredecessor();
+    await vi.waitFor(() => expect(started).toEqual(["alpha"]));
   });
 
-  it("stops the started runners in reverse order when a start fails", async () => {
-    const stopped: string[] = [];
-    registerRunner("alpha", { stop: async () => void stopped.push("alpha") });
-    registerRunner("beta", { stop: async () => void stopped.push("beta") });
+  it("reports a runner that cannot start and starts the others", async () => {
+    expectLog("error", "runner start failed");
+    const started: string[] = [];
     registerRunner("broken", {
       start: async () => {
-        throw new Error("no queue");
+        throw new Error("no database");
       },
-      stop: async () => void stopped.push("broken"),
     });
-    await expect(startRuntime(["alpha", "beta", "broken"])).rejects.toThrow(
-      "no queue",
-    );
-    expect(stopped).toEqual(["broken", "beta", "alpha"]);
+    registerRunner("alpha", { start: async () => void started.push("alpha") });
+    const origin = await startRuntime(["broken", "alpha"]);
+    await vi.waitFor(() => expect(started).toEqual(["alpha"]));
+    await vi.waitFor(() => expect(sentryReports).toHaveLength(1));
+    expect((await fetch(`${origin}/ping`)).status).toBe(200);
   });
 
   it("rejects each protected route without its own token", async () => {

@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { ViewListItem } from "@app/common/features/views/types";
 import {
   getViewTagIds,
@@ -16,18 +19,52 @@ import { addTagToFavoritesTop } from "./tag-picker-favorite-operations";
 import { createTagByName } from "./tag-picker-entry-operations";
 import type { TagPickerOperationContext } from "./tag-picker-operation-context";
 import type { TagPickerTreeNode } from "../ui/tag-picker-logic-types";
+import { trackAccount } from "@/features/core/utils/track-account";
+
+type TagPickerSelectionOperationsDeps = Pick<
+  TagPickerOperationContext,
+  "deps" | "getState" | "setState" | "getInputs" | "getSnapshot" | "saveInOrder"
+>;
+
+/** Saves tag changes that the cache already shows. A failure reads the tags again. */
+function saveShownTags(
+  ctx: TagPickerSelectionOperationsDeps,
+  params: {
+    contentIds: string[];
+    tagIds: string[];
+    /** Reports its own failure. */
+    save: (tag: { contentId: string; tagId: string }) => Promise<void>;
+  },
+): Promise<void> {
+  const { contentIds, tagIds, save } = params;
+  return runBoundaryEffect(
+    ctx
+      .saveInOrder(
+        "persist",
+        Effect.suspend(() => {
+          const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
+          return Effect.gen(function* () {
+            for (const contentId of contentIds) {
+              for (const tagId of tagIds) {
+                if (!isSameAccount()) return;
+                yield* cacheRead(() => save({ contentId, tagId }));
+              }
+            }
+          }).pipe(
+            Effect.tapError(() =>
+              isSameAccount()
+                ? reconcileContentEntityTags(ctx, contentIds)
+                : Effect.void,
+            ),
+          );
+        }),
+      )
+      .pipe(Effect.ignore),
+  );
+}
 
 export async function selectTagIds(
-  ctx: Pick<
-    TagPickerOperationContext,
-    | "deps"
-    | "queues"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "getSnapshot"
-    | "runQueuedTask"
-  >,
+  ctx: TagPickerSelectionOperationsDeps,
   tagIds: string[],
 ) {
   const uniqueTagIds = [...new Set(tagIds)];
@@ -71,76 +108,35 @@ export async function selectTagIds(
   }
   rememberRecentTagIds(ctx, uniqueTagIds);
 
-  return ctx.queues.persistence
-    .run(async () => {
-      for (const contentId of contentIds) {
-        for (const tagId of uniqueTagIds) {
-          try {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tag write must finish also when the page has closed.
-            await ctx.deps.globalLogic.plugins.tags.persistTagForContentEntity({
-              tagId,
-              contentId,
-            });
-          } catch (error) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-            ctx.deps.services.logger.warn(
-              "Tag assignment failed, reconciling...",
-              { error },
-            );
-            await reconcileContentEntityTags(ctx, contentIds);
-            throw error;
-          }
-        }
-      }
-    })
-    .catch((error) =>
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-      ctx.deps.services.logger.warn("Failed to assign tags", {
-        error,
-      }),
-    );
+  return saveShownTags(ctx, {
+    contentIds,
+    tagIds: uniqueTagIds,
+    save: (tag) =>
+      ctx.deps.globalLogic.plugins.tags.persistTagForContentEntity(tag),
+  });
 }
 
 export async function selectView(
-  ctx: Pick<
-    TagPickerOperationContext,
-    | "deps"
-    | "queues"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "getSnapshot"
-    | "runQueuedTask"
-  >,
+  ctx: TagPickerSelectionOperationsDeps,
   view: ViewListItem,
 ) {
   const inputs = ctx.getInputs();
   if (inputs.onSelectViewId) {
-    await inputs.onSelectViewId(view.id);
-    return;
+    return inputs.onSelectViewId(view.id);
   }
 
-  await selectTagIds(ctx, getViewTagIds(view));
+  return selectTagIds(ctx, getViewTagIds(view));
 }
 
 export async function selectViewById(
-  ctx: Pick<
-    TagPickerOperationContext,
-    | "deps"
-    | "queues"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "getSnapshot"
-    | "runQueuedTask"
-  >,
+  ctx: TagPickerSelectionOperationsDeps,
   viewId: string,
 ) {
   const view = getViewById(ctx, viewId);
   if (!view) {
     return;
   }
-  await selectView(ctx, view);
+  return selectView(ctx, view);
 }
 
 export async function selectTag(
@@ -148,13 +144,12 @@ export async function selectTag(
     TagPickerOperationContext,
     | "deps"
     | "runtime"
-    | "queues"
     | "getSignal"
     | "getState"
     | "setState"
     | "getInputs"
     | "getSnapshot"
-    | "runQueuedTask"
+    | "saveInOrder"
     | "executeTask"
   >,
   tagNode: TagPickerTreeNode,
@@ -170,13 +165,18 @@ export async function selectTag(
     }
     if (tagNode.type === "tag") {
       const signal = ctx.getSignal();
-      await addTagToFavoritesTop(ctx, tagNode.id);
-      if (signal.aborted) {
-        return;
-      }
-      setQuery(ctx, "");
-      ctx.getInputs().onFavoriteAddComplete?.();
-      return;
+      const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
+      return runBoundaryEffect(
+        addTagToFavoritesTop(ctx, tagNode.id).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              if (signal.aborted || !isSameAccount()) return;
+              setQuery(ctx, "");
+              ctx.getInputs().onFavoriteAddComplete?.();
+            }),
+          ),
+        ),
+      );
     }
   }
 
@@ -194,79 +194,13 @@ export async function selectTag(
     return selectViewById(ctx, tagNode.id);
   }
 
-  if (
-    !ctx.getInputs().contentIds?.length &&
-    (ctx.getInputs().displayContext === "editor" ||
-      ctx.getInputs().displayContext === "editorFooter" ||
-      ctx.getInputs().displayContext === "searchFilters")
-  ) {
-    const tag = getTagEntityById(tagNode.id, ctx.getSnapshot());
-    if (tag) ctx.getInputs().onSelect?.(tag);
-    return;
-  }
-
-  if (getSelectedTagIds(ctx.getSnapshot()).has(tagNode.id)) {
-    return unSelectTag(ctx, tagNode);
-  }
-
-  const contentIds = ctx.getInputs().contentIds ?? [];
-  freezeListOrder(ctx);
-  let didChange = false;
-  for (const contentId of contentIds) {
-    const cacheResult =
-      ctx.deps.globalLogic.plugins.tags.applyTagToContentEntityCache({
-        contentId,
-        tagId: tagNode.id,
-      });
-    if (!cacheResult.allowed) {
-      return;
-    }
-    didChange = cacheResult.didChange || didChange;
-  }
-  if (!didChange) {
-    return;
-  }
-  rememberRecentTagIds(ctx, [tagNode.id]);
-
-  return ctx.queues.persistence
-    .run(async () => {
-      for (const contentId of contentIds) {
-        try {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tag write must finish also when the page has closed.
-          await ctx.deps.globalLogic.plugins.tags.persistTagForContentEntity({
-            tagId: tagNode.id,
-            contentId,
-          });
-        } catch (error) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-          ctx.deps.services.logger.warn(
-            "Tag assignment failed, reconciling...",
-            { error },
-          );
-          await reconcileContentEntityTags(ctx, contentIds);
-          throw error;
-        }
-      }
-    })
-    .catch((error) =>
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-      ctx.deps.services.logger.warn("Failed to assign tag", {
-        error,
-      }),
-    );
+  return getSelectedTagIds(ctx.getSnapshot()).has(tagNode.id)
+    ? unSelectTag(ctx, tagNode)
+    : selectTagIds(ctx, [tagNode.id]);
 }
 
 export async function unSelectTag(
-  ctx: Pick<
-    TagPickerOperationContext,
-    | "deps"
-    | "queues"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "getSnapshot"
-    | "runQueuedTask"
-  >,
+  ctx: TagPickerSelectionOperationsDeps,
   tagNode: TagPickerTreeNode,
 ) {
   if (tagNode.type === "folder") return;
@@ -297,31 +231,10 @@ export async function unSelectTag(
     return;
   }
 
-  return ctx.queues.persistence
-    .run(async () => {
-      for (const contentId of contentIds) {
-        try {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the tag removal must finish also when the page has closed.
-          await ctx.deps.globalLogic.plugins.tags.persistTagRemovalForContentEntity(
-            {
-              tagId: tagNode.id,
-              contentId,
-            },
-          );
-        } catch (error) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-          ctx.deps.services.logger.warn("Tag removal failed, reconciling...", {
-            error,
-          });
-          await reconcileContentEntityTags(ctx, contentIds);
-          throw error;
-        }
-      }
-    })
-    .catch((error) =>
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed write is logged also when the page has closed.
-      ctx.deps.services.logger.warn("Failed to unselect tag", {
-        error,
-      }),
-    );
+  return saveShownTags(ctx, {
+    contentIds,
+    tagIds: [tagNode.id],
+    save: (tag) =>
+      ctx.deps.globalLogic.plugins.tags.persistTagRemovalForContentEntity(tag),
+  });
 }

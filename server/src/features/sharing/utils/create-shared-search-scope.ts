@@ -1,8 +1,9 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   CreateSharedSearchScopeInput,
   CreateSharedSearchScopeOutput,
 } from "@app/common/features/sharing/types";
-import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import {
   generateSecretToken,
   hashSecretToken,
@@ -15,6 +16,12 @@ import {
   DEFAULT_SHARED_RESOURCE_TYPE,
   normalizeInviteEmails,
 } from "./sharing-utils";
+
+const attempt = <A>(run: () => A): Effect.Effect<A, unknown> =>
+  Effect.try({ try: run, catch: (error) => error });
+
+const write = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 function isPublicLinkAccessMode(
   accessMode: CreateSharedSearchScopeInput["accessMode"],
@@ -31,7 +38,7 @@ function areNormalizedDefinitionsEqual(
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export async function createSharedSearchScope({
+export function createSharedSearchScope({
   input,
   userId,
   sharing,
@@ -52,94 +59,107 @@ export async function createSharedSearchScope({
     sharedResourceId: string;
     invitedByUserId: string;
     granteeEmails?: string[];
-  }) => Promise<void>;
-}): Promise<CreateSharedSearchScopeOutput> {
-  const normalizedInviteEmails = normalizeInviteEmails(input.granteeEmails);
+  }) => Effect.Effect<void, unknown>;
+}): Effect.Effect<CreateSharedSearchScopeOutput, unknown> {
+  return Effect.gen(function* () {
+    const inviteEmails = normalizeInviteEmails(input.granteeEmails);
+    if (
+      input.accessMode === "granted" &&
+      !input.granteeUserIds?.length &&
+      inviteEmails.length === 0
+    ) {
+      return yield* Effect.fail(
+        new Error("Granted shared search scopes require at least one grantee"),
+      );
+    }
 
-  if (
-    input.accessMode === "granted" &&
-    !input.granteeUserIds?.length &&
-    normalizedInviteEmails.length === 0
-  ) {
-    throw new Error(
-      "Granted shared search scopes require at least one grantee",
+    const isPublicLink = isPublicLinkAccessMode(input.accessMode);
+    const definition = yield* attempt(() =>
+      normalizeSharedSearchDefinition(input.definition),
     );
-  }
 
-  const definition = normalizeSharedSearchDefinition(input.definition);
-
-  if (isPublicLinkAccessMode(input.accessMode)) {
-    const existingPublicResources =
-      await sharing.listOwnedPublicSharedResources({
+    if (isPublicLink) {
+      const publicResources = yield* sharing.listOwnedPublicSharedResources({
         ownerUserId: userId,
         resourceType: "search_scope",
       });
-
-    const hasDuplicatePublicLink = existingPublicResources.some((resource) =>
-      areNormalizedDefinitionsEqual(
-        normalizeSharedSearchDefinition(
-          resource.metadata as CreateSharedSearchScopeInput["definition"],
+      const hasDuplicatePublicLink = yield* attempt(() =>
+        publicResources.some((resource) =>
+          areNormalizedDefinitionsEqual(
+            normalizeSharedSearchDefinition(
+              resource.metadata as CreateSharedSearchScopeInput["definition"],
+            ),
+            definition,
+          ),
         ),
-        definition,
-      ),
-    );
-
-    if (hasDuplicatePublicLink) {
-      throw new Error("A public link already exists for this search scope");
-    }
-  }
-
-  const title = input.title?.trim() || null;
-  const description = input.description?.trim() || null;
-  const publicToken = isPublicLinkAccessMode(input.accessMode)
-    ? generateSecretToken(crypto)
-    : undefined;
-  const publicTokenHash = publicToken
-    ? await hashSecretToken(crypto, publicToken)
-    : null;
-
-  const resourceInsert: TablesInsert<"shared_resources"> = {
-    owner_user_id: userId,
-    resource_type: DEFAULT_SHARED_RESOURCE_TYPE,
-    access_mode: input.accessMode,
-    title,
-    description,
-    public_token: publicToken ?? null,
-    public_token_hash: publicTokenHash,
-    metadata: definition,
-  };
-
-  const sharedResource = await sharing.createSharedResource(resourceInsert);
-
-  try {
-    if (input.accessMode === "granted" && input.granteeUserIds?.length) {
-      const granteeUserIds = [...new Set(input.granteeUserIds)];
-      const grantRows: TablesInsert<"shared_resource_grants">[] =
-        granteeUserIds.map((granteeUserId) => ({
-          shared_resource_id: sharedResource.id,
-          grantee_user_id: granteeUserId,
-          role: DEFAULT_SHARED_RESOURCE_GRANT_ROLE,
-        }));
-
-      await sharing.createSharedResourceGrants(grantRows);
+      );
+      if (hasDuplicatePublicLink) {
+        return yield* Effect.fail(
+          new Error("A public link already exists for this search scope"),
+        );
+      }
     }
 
-    if (input.accessMode === "granted" && normalizedInviteEmails.length) {
-      await sendSharedResourceInvites({
-        sharedResourceId: sharedResource.id,
-        invitedByUserId: userId,
-        granteeEmails: normalizedInviteEmails,
+    const publicToken = isPublicLink
+      ? yield* attempt(() => generateSecretToken(crypto))
+      : undefined;
+    const publicTokenHash = publicToken
+      ? yield* readEffect(() => hashSecretToken(crypto, publicToken))
+      : null;
+
+    const shareWithGrantees = (sharedResourceId: string) =>
+      Effect.gen(function* () {
+        if (input.accessMode !== "granted") {
+          return;
+        }
+        const granteeUserIds = [...new Set(input.granteeUserIds)];
+        if (granteeUserIds.length > 0) {
+          yield* write(() =>
+            sharing.createSharedResourceGrants(
+              granteeUserIds.map((granteeUserId) => ({
+                shared_resource_id: sharedResourceId,
+                grantee_user_id: granteeUserId,
+                role: DEFAULT_SHARED_RESOURCE_GRANT_ROLE,
+              })),
+            ),
+          );
+        }
+        if (inviteEmails.length > 0) {
+          yield* sendSharedResourceInvites({
+            sharedResourceId,
+            invitedByUserId: userId,
+            granteeEmails: inviteEmails,
+          });
+        }
       });
-    }
-  } catch (error) {
-    await sharing.deleteSharedResource(sharedResource.id);
-    throw error;
-  }
 
-  return {
-    sharedResourceId: sharedResource.id,
-    accessMode:
-      sharedResource.access_mode as CreateSharedSearchScopeOutput["accessMode"],
-    publicToken,
-  };
+    // A started share finishes, or removes what it stored.
+    const sharedResource = yield* Effect.gen(function* () {
+      const created = yield* write(() =>
+        sharing.createSharedResource({
+          owner_user_id: userId,
+          resource_type: DEFAULT_SHARED_RESOURCE_TYPE,
+          access_mode: input.accessMode,
+          title: input.title?.trim() || null,
+          description: input.description?.trim() || null,
+          public_token: publicToken ?? null,
+          public_token_hash: publicTokenHash,
+          metadata: definition,
+        }),
+      );
+      yield* shareWithGrantees(created.id).pipe(
+        Effect.tapError(() =>
+          write(() => sharing.deleteSharedResource(created.id)),
+        ),
+      );
+      return created;
+    }).pipe(Effect.uninterruptible);
+
+    return {
+      sharedResourceId: sharedResource.id,
+      accessMode:
+        sharedResource.access_mode as CreateSharedSearchScopeOutput["accessMode"],
+      publicToken,
+    };
+  });
 }

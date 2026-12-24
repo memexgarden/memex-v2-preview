@@ -78,6 +78,12 @@ export interface GlobalUIStorageInterface {
   clearSaveContentBulkImportProgressCache(
     userId?: string,
   ): Effect.Effect<void, unknown>;
+  updateSaveContentBulkImportProgressCache(
+    userId: string | undefined,
+    change: (
+      stored: GlobalUICachedBulkImportProgressJob[],
+    ) => GlobalUICachedBulkImportProgressJob[],
+  ): Effect.Effect<void, unknown>;
   getAskAiDebugPreference(): Promise<boolean>;
   getUnsavedAnnotationSaves(): Promise<unknown>;
   setUnsavedAnnotationSaves(

@@ -77,7 +77,11 @@ export function createLazyOpenRouter(
     streamChat: (options) => getOpenRouter().streamChat(options),
     openChatStream: (options) => getOpenRouter().openChatStream(options),
     proxyChatCompletions: (options) =>
-      getOpenRouter().proxyChatCompletions(options),
+      Effect.try({ try: getOpenRouter, catch: (error) => error }).pipe(
+        Effect.flatMap((openRouter) =>
+          openRouter.proxyChatCompletions(options),
+        ),
+      ),
     listModels: (options) => getOpenRouter().listModels(options),
     listModelCatalogEntries: (options) =>
       getOpenRouter().listModelCatalogEntries(options),
@@ -91,10 +95,10 @@ export function createLazyOpenRouter(
       getOpenRouter().evaluateChatSearchNeed(input, billingContext),
     planChatSearchQueries: (query, billingContext) =>
       getOpenRouter().planChatSearchQueries(query, billingContext),
-    rewriteSearchQuery: (query, billingContext) =>
-      getOpenRouter().rewriteSearchQuery(query, billingContext),
-    translateQuery: (query, billingContext) =>
-      getOpenRouter().translateQuery(query, billingContext),
+    rewriteSearchQuery: (query, billingContext, options) =>
+      getOpenRouter().rewriteSearchQuery(query, billingContext, options),
+    translateQuery: (query, billingContext, options) =>
+      getOpenRouter().translateQuery(query, billingContext, options),
   };
 }
 
@@ -110,7 +114,9 @@ export function createLazyOpenRouterChat(
     streamChat: (options) => getOpenRouterChat().streamChat(options),
     openChatStream: (options) => getOpenRouterChat().openChatStream(options),
     proxyChatCompletions: (options) =>
-      getOpenRouterChat().proxyChatCompletions(options),
+      Effect.try({ try: getOpenRouterChat, catch: (error) => error }).pipe(
+        Effect.flatMap((chat) => chat.proxyChatCompletions(options)),
+      ),
     listModels: (options) => getOpenRouterChat().listModels(options),
     listModelCatalogEntries: (options) =>
       getOpenRouterChat().listModelCatalogEntries(options),
@@ -252,10 +258,22 @@ export function createOpenRouter(params: {
     planChatSearchQueries: (
       ...args: Parameters<typeof chat.planChatSearchQueries>
     ) => runBoundaryEffect(chat.planChatSearchQueries(...args)),
-    rewriteSearchQuery: (...args: Parameters<typeof chat.rewriteSearchQuery>) =>
-      runBoundaryEffect(chat.rewriteSearchQuery(...args)),
-    translateQuery: (...args: Parameters<typeof chat.translateQuery>) =>
-      runBoundaryEffect(chat.translateQuery(...args)),
+    rewriteSearchQuery: (
+      query: string,
+      billingContext: OpenRouterBillingContext,
+      options?: OpenRouterCallOptions,
+    ) =>
+      runBoundaryEffect(chat.rewriteSearchQuery(query, billingContext), {
+        signal: options?.signal,
+      }),
+    translateQuery: (
+      query: string,
+      billingContext: OpenRouterBillingContext,
+      options?: OpenRouterCallOptions,
+    ) =>
+      runBoundaryEffect(chat.translateQuery(query, billingContext), {
+        signal: options?.signal,
+      }),
     supportsEmbeddings: () =>
       runBoundaryEffect(embeddings.supportsEmbeddings()),
     supportsEmbeddingsEffect: () => embeddings.supportsEmbeddings(),

@@ -1,7 +1,10 @@
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { ClosedViewUpdates } from "@/features/core/logic/closed-view-updates";
+import { submittedWrite } from "@/features/core/logic/submitted-write";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
@@ -18,6 +21,7 @@ const SHARED_SEARCH_TAG_ROOT_ID = "shared-search-root";
 interface SharedResourcePageLogicDependencies {
   search: OptionsContextType["bgModules"]["search"];
   globalLogic: OptionsContextType["globalLogic"];
+  errorHandling: OptionsContextType["bgModules"]["errorHandling"];
   hasAuthSession: OptionsContextType["globalState"]["hasAuthSession"];
   currentUserId?: string;
   visitedSharedLinks: OptionsContextType["globalState"]["visitedSharedLinks"];
@@ -63,7 +67,7 @@ export const getSharedResourceErrorMessage = (
 
 export type SharedResourcePageLogicDeps = Pick<
   SharedResourcePageLogicDependencies,
-  "globalLogic"
+  "globalLogic" | "errorHandling"
 >;
 export type SharedResourcePageLogicProps = Omit<
   SharedResourcePageLogicDependencies,
@@ -79,6 +83,10 @@ export class SharedResourcePageLogic extends Logic<
   { confirmation: ConfirmationDialogPlugin }
 > {
   private ready = false;
+  private readonly visitedLinkUpdates = new ClosedViewUpdates({
+    isClosed: () => this.signal.aborted,
+    getUserId: () => this.deps.globalLogic.state.user?.id,
+  });
   private readonly visitedLinksRequest = new LatestRequest(() => this.signal);
   private readonly resourceRequest = new LatestRequest(() => this.signal);
 
@@ -113,6 +121,7 @@ export class SharedResourcePageLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     this.ready = true;
+    this.visitedLinkUpdates.applyWaiting();
     this.applyPageInputs();
   }
 
@@ -158,6 +167,8 @@ export class SharedResourcePageLogic extends Logic<
       });
     }
 
+    if (accountChanged) this.resetVisitedLinkChanges();
+
     if (searchChanged || accountChanged || visitedLinksLengthChanged) {
       this.loadVisitedSharedLinks();
     }
@@ -174,6 +185,16 @@ export class SharedResourcePageLogic extends Logic<
 
   protected onInputsChange(previous: SharedResourcePageLogicProps): void {
     if (this.ready) this.applyPageInputs(previous);
+  }
+
+  /** A change of the earlier account does not reset these fields itself. */
+  private resetVisitedLinkChanges(): void {
+    this.setState({
+      deletingVisitedSharedResourceId: null,
+      editingVisitedSharedResourceId: null,
+      savingVisitedSharedResourceId: null,
+      visitedLinkAliasDraft: "",
+    });
   }
 
   getSharedChatThreadEntity(
@@ -239,57 +260,108 @@ export class SharedResourcePageLogic extends Logic<
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
 
-  deleteVisitedSharedLink = async (
+  deleteVisitedSharedLink = (link: VisitedSharedLinkListItem): Promise<void> =>
+    runBoundaryEffect(this.removeVisitedLink(link));
+
+  private removeVisitedLink(
     link: VisitedSharedLinkListItem,
-  ): Promise<void> => {
-    if (
-      !(await this.plugins.confirmation.request(
-        "Do you want to remove this shared link from your visited list?",
-      ))
-    ) {
-      return;
-    }
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const isSameAccount = this.trackAccount();
+      const isConfirmed = yield* Effect.promise(() =>
+        this.plugins.confirmation.request(
+          "Do you want to remove this shared link from your visited list?",
+        ),
+      );
+      if (!isConfirmed || !isSameAccount()) return;
 
-    this.setState({
-      deletingVisitedSharedResourceId: link.sharedResourceId,
-      visitedSharedLinksError: null,
-    });
-
-    try {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user confirmed this delete, so it finishes after the page closes.
-      await this.currentInputs.search.deleteVisitedSharedSearchLink({
-        sharedResourceId: link.sharedResourceId,
+      this.setState({ deletingVisitedSharedResourceId: link.sharedResourceId });
+      yield* this.changeVisitedLinks({
+        context: "shared-page:remove-visited-link-failed",
+        message: "Could not remove the shared link from your visited list.",
+        inlineFallback: "Failed to remove visited shared link",
+        write: () =>
+          this.currentInputs.search.deleteVisitedSharedSearchLink({
+            sharedResourceId: link.sharedResourceId,
+          }),
+        change: (links) =>
+          links.filter(
+            (currentLink) =>
+              currentLink.sharedResourceId !== link.sharedResourceId,
+          ),
+        onSaved: () => {
+          if (
+            this.state.pendingVisitedSharedResourceId === link.sharedResourceId
+          ) {
+            this.setState({ pendingVisitedSharedResourceId: null });
+          }
+        },
       });
+      if (!isSameAccount()) return;
+      this.visitedLinkUpdates.apply(() =>
+        this.setState({ deletingVisitedSharedResourceId: null }),
+      );
+    });
+  }
+
+  /** The first user ID belongs to the session that already loads. */
+  private trackAccount(): () => boolean {
+    const { globalLogic } = this.deps;
+    const userId = globalLogic.state.user?.id;
+    return () => userId == null || globalLogic.state.user?.id === userId;
+  }
+
+  /**
+   * Rule W: the write of the user finishes after the page closes, and the
+   * global list then gets the change. The next account sees none of it.
+   */
+  private changeVisitedLinks(params: {
+    context: string;
+    message?: string;
+    inlineFallback: string;
+    write: () => Promise<unknown>;
+    change: (links: VisitedSharedLinkListItem[]) => VisitedSharedLinkListItem[];
+    onSaved: () => void;
+  }): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const { errorHandling, globalLogic } = this.deps;
+      const isSameAccount = this.trackAccount();
+      this.setState({ visitedSharedLinksError: null });
+      const saved = yield* submittedWrite({
+        deps: { bgModules: { errorHandling }, globalLogic },
+        context: params.context,
+        message: params.message,
+        isShownInline: () => !this.signal.aborted,
+        write: Effect.tryPromise({
+          try: params.write,
+          catch: (error) => error,
+        }),
+      });
+      if (!isSameAccount()) return;
+      if (Result.isFailure(saved)) {
+        this.setState({
+          visitedSharedLinksError:
+            saved.failure instanceof Error
+              ? saved.failure.message
+              : params.inlineFallback,
+        });
+        return;
+      }
       // A list read started before the write can return the old row.
       this.visitedLinksRequest.cancel();
-      const visitedSharedLinks = this.state.visitedSharedLinks.filter(
-        (currentLink) => currentLink.sharedResourceId !== link.sharedResourceId,
+      globalLogic.setVisitedSharedLinks(
+        params.change(globalLogic.state.visitedSharedLinks),
       );
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the delete finished, so the link also leaves the global list after the page closes.
-      this.deps.globalLogic.setVisitedSharedLinks(visitedSharedLinks);
-      if (this.signal.aborted) return;
       this.setState({
-        visitedSharedLinks,
+        visitedSharedLinks: params.change(this.state.visitedSharedLinks),
         visitedSharedLinksLoadState:
           this.state.visitedSharedLinksLoadState === "running"
             ? "success"
             : this.state.visitedSharedLinksLoadState,
-        pendingVisitedSharedResourceId:
-          this.state.pendingVisitedSharedResourceId === link.sharedResourceId
-            ? null
-            : this.state.pendingVisitedSharedResourceId,
       });
-    } catch (error) {
-      this.setState({
-        visitedSharedLinksError:
-          error instanceof Error
-            ? error.message
-            : "Failed to remove visited shared link",
-      });
-    } finally {
-      this.setState({ deletingVisitedSharedResourceId: null });
-    }
-  };
+      this.visitedLinkUpdates.apply(params.onSaved);
+    });
+  }
 
   startEditingVisitedSharedLinkAlias = (
     link: VisitedSharedLinkListItem,
@@ -321,52 +393,43 @@ export class SharedResourcePageLogic extends Logic<
     }
   };
 
-  saveVisitedSharedLinkAlias = async (
+  saveVisitedSharedLinkAlias = (
     link: VisitedSharedLinkListItem,
-  ): Promise<void> => {
-    const alias = this.state.visitedLinkAliasDraft;
-    this.setState({
-      savingVisitedSharedResourceId: link.sharedResourceId,
-      visitedSharedLinksError: null,
-    });
+  ): Promise<void> => runBoundaryEffect(this.renameVisitedLink(link));
 
-    try {
-      await this.currentInputs.search.updateVisitedSharedSearchLinkAlias({
-        sharedResourceId: link.sharedResourceId,
-        alias,
+  private renameVisitedLink(
+    link: VisitedSharedLinkListItem,
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const alias = this.state.visitedLinkAliasDraft;
+      const isSameAccount = this.trackAccount();
+      this.setState({ savingVisitedSharedResourceId: link.sharedResourceId });
+      yield* this.changeVisitedLinks({
+        context: "shared-page:rename-visited-link-failed",
+        inlineFallback: "Failed to save visited shared link alias",
+        write: () =>
+          this.currentInputs.search.updateVisitedSharedSearchLinkAlias({
+            sharedResourceId: link.sharedResourceId,
+            alias,
+          }),
+        change: (links) =>
+          links.map((currentLink) =>
+            currentLink.sharedResourceId === link.sharedResourceId
+              ? { ...currentLink, alias: alias.trim() || undefined }
+              : currentLink,
+          ),
+        onSaved: () =>
+          this.setState({
+            editingVisitedSharedResourceId: null,
+            visitedLinkAliasDraft: "",
+          }),
       });
-      // A list read started before the write can return the old row.
-      this.visitedLinksRequest.cancel();
-      const normalizedAlias = alias.trim() || undefined;
-      const visitedSharedLinks = this.state.visitedSharedLinks.map(
-        (currentLink) =>
-          currentLink.sharedResourceId === link.sharedResourceId
-            ? { ...currentLink, alias: normalizedAlias }
-            : currentLink,
+      if (!isSameAccount()) return;
+      this.visitedLinkUpdates.apply(() =>
+        this.setState({ savingVisitedSharedResourceId: null }),
       );
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the alias is saved, so the global list also gets it after the page closes.
-      this.deps.globalLogic.setVisitedSharedLinks(visitedSharedLinks);
-      if (this.signal.aborted) return;
-      this.setState({
-        visitedSharedLinks,
-        visitedSharedLinksLoadState:
-          this.state.visitedSharedLinksLoadState === "running"
-            ? "success"
-            : this.state.visitedSharedLinksLoadState,
-        editingVisitedSharedResourceId: null,
-        visitedLinkAliasDraft: "",
-      });
-    } catch (error) {
-      this.setState({
-        visitedSharedLinksError:
-          error instanceof Error
-            ? error.message
-            : "Failed to save visited shared link alias",
-      });
-    } finally {
-      this.setState({ savingVisitedSharedResourceId: null });
-    }
-  };
+    });
+  }
 
   private loadVisitedSharedLinks(): void {
     const request = this.visitedLinksRequest.start();

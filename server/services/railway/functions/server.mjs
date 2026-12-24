@@ -10,6 +10,7 @@ import {
   writeWebResponse,
 } from "../../../src/features/core/utils/node-http.ts";
 import { normalizeMemexPublicOrigin } from "../../../../common/src/features/core/utils/public-endpoints.ts";
+import { createConsoleLogger } from "../../../src/features/core/live/create-console-logger.ts";
 import { resolveApiRouting } from "../../../src/features/core/utils/api-routing.ts";
 import {
   mapPublicGatewayApiPath,
@@ -24,6 +25,9 @@ import { readProjectJwtConfig, verifyProjectRequest } from "./project-jwt.mjs";
 const FETCH_ROUTED_SYMBOL = Symbol.for("memex.functions.fetchRouted");
 const DIRECT_FETCH_SYMBOL = Symbol.for("memex.functions.directFetch");
 const TIER_FORWARDED_HEADER = "x-memex-functions-tier-forwarded";
+const RESUME_SAVES_FUNCTION = "resume-content-processing";
+// A deploy starts this process while the old one still works and then drains.
+const RESUME_AFTER_OVERLAP_MS = 150_000;
 
 function readRequestedTier(argv = process.argv, env = process.env) {
   const tierFlagIndex = argv.indexOf("--tier");
@@ -158,7 +162,7 @@ export function createFunctionsRuntime({
   if (!globalThis[FETCH_ROUTED_SYMBOL]) {
     directFetch = globalThis.fetch;
     globalThis[DIRECT_FETCH_SYMBOL] = directFetch;
-    globalThis.fetch = routing.clientFetch(directFetch);
+    globalThis.fetch = routing.clientFetch(directFetch, createConsoleLogger());
     globalThis[FETCH_ROUTED_SYMBOL] = true;
   }
 
@@ -166,23 +170,23 @@ export function createFunctionsRuntime({
     env.MEMEX_REGION = env.RAILWAY_REPLICA_REGION;
   }
 
+  function loadFunctionModule(slug) {
+    if (!handlers.has(slug)) {
+      const loadPromise = import(
+        new URL(`./functions/${slug}/index.mjs`, baseUrl).href
+      );
+      loadPromise.catch(() => {
+        if (handlers.get(slug) === loadPromise) {
+          handlers.delete(slug);
+        }
+      });
+      handlers.set(slug, loadPromise);
+    }
+    return handlers.get(slug);
+  }
+
   function createTierHandler(manifest) {
     const functions = new Set(manifest.functions.map(({ slug }) => slug));
-
-    function loadFunctionModule(slug) {
-      if (!handlers.has(slug)) {
-        const loadPromise = import(
-          new URL(`./functions/${slug}/index.mjs`, baseUrl).href
-        );
-        loadPromise.catch(() => {
-          if (handlers.get(slug) === loadPromise) {
-            handlers.delete(slug);
-          }
-        });
-        handlers.set(slug, loadPromise);
-      }
-      return handlers.get(slug);
-    }
 
     // The API gateway sends every /api/v1/functions request to one functions entry
     // point. When both tier origins are configured, a slug that belongs to the
@@ -423,6 +427,37 @@ export function createFunctionsRuntime({
     };
   }
 
+  // Continues saves that a stopped process left unfinished. Only the tier that
+  // serves saves and indexing has the function.
+  function resumeInterruptedSaves(manifest, { signal }) {
+    if (!manifest.functions.some(({ slug }) => slug === RESUME_SAVES_FUNCTION))
+      return;
+    const start = async () => {
+      const { default: handler } = await loadFunctionModule(
+        RESUME_SAVES_FUNCTION,
+      );
+      const response = await handler(
+        new Request(new URL(`/${RESUME_SAVES_FUNCTION}`, publicOrigin), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-background-worker-token":
+              env.BACKGROUND_WORKER_SERVICE_TOKEN ?? "",
+          },
+          body: "{}",
+          signal,
+        }),
+      );
+      const body = await response.text();
+      if (!response.ok) {
+        throw new Error(
+          `Interrupted saves could not resume (status ${response.status}): ${body}`,
+        );
+      }
+    };
+    globalThis.EdgeRuntime.waitUntil(start());
+  }
+
   async function waitForBackgroundTasks() {
     while (backgroundTasks.size) {
       await Promise.allSettled(backgroundTasks);
@@ -431,6 +466,7 @@ export function createFunctionsRuntime({
 
   return {
     createTierHandler,
+    resumeInterruptedSaves,
     waitForBackgroundTasks,
     backgroundTasks,
     handlers,
@@ -482,10 +518,21 @@ if (isEntrypoint) {
     });
   }
 
+  const lifetime = new AbortController();
+  const resumeSaves = () =>
+    runtime.resumeInterruptedSaves(manifest, { signal: lifetime.signal });
+  let overlapTimer;
+  server.once("listening", () => {
+    resumeSaves();
+    overlapTimer = setTimeout(resumeSaves, RESUME_AFTER_OVERLAP_MS);
+  });
+
   let stopping = false;
   async function shutdown() {
     if (stopping) return;
     stopping = true;
+    clearTimeout(overlapTimer);
+    lifetime.abort();
     const closed = once(server, "close");
     server.close();
     await closed;

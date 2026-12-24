@@ -49,7 +49,7 @@ export interface SearchInputSyncContext extends Pick<
   >;
   readonly filterOptions: () => Pick<
     SearchFilterOptions,
-    "loadNamedEntityFilterOptionsWhenVisible"
+    "loadNamedEntityFilterOptionsWhenVisible" | "reloadFilterOptionsForAccount"
   >;
   readonly views: () => Pick<SearchDashboardViews, "syncAvailableViews">;
   readonly query: () => Pick<
@@ -151,6 +151,7 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
         previousHasAuthSession = nextHasAuthSession;
         if (userChanged) {
           ctx.clearSummarySelection();
+          ctx.filterOptions().reloadFilterOptionsForAccount();
         }
         // The notes view title comes from the cached entity, so a cache
         // write that replaces that entity notifies the observers again.

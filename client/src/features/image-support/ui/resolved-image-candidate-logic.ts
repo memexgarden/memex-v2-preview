@@ -1,10 +1,10 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { base64ToDataUrl } from "@app/common/features/core/utils/blob-utils";
 import type { ImageRenderProfileId } from "@app/common/features/image-support/utils/image-url";
 
+import { LatestRequest } from "@/features/core/logic/latest-request";
 import type { FrontendLogicProps } from "@/features/core/logic/types";
 import type { ExtDependencies } from "@/features/core/live/types";
 import {
@@ -60,32 +60,14 @@ const normalizeImageResolverSrc = (src: string): string => {
   }
 };
 
-const waitForRetryInterval = (
-  intervalMs: number,
-  signal: AbortSignal,
-): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const finish = () => {
-      globalThis.clearTimeout(timeout);
-      signal.removeEventListener("abort", finish);
-      resolve();
-    };
-    const timeout = globalThis.setTimeout(finish, intervalMs);
-    signal.addEventListener("abort", finish, { once: true });
-  });
-
 export class ResolvedImageCandidateLogic extends Logic<
   FrontendLogicProps & {
     initialInputs: ResolvedImageCandidateLogicDependencies;
   },
   ResolvedImageCandidateLogicState
 > {
-  /** Aborts the running resolution, so only the last one publishes. */
-  private resolution: AbortController | null = null;
+  /** Only the last resolution publishes. Null while the Logic is closed. */
+  private resolutions: LatestRequest | null = null;
 
   constructor(
     deps: FrontendLogicProps & {
@@ -102,7 +84,7 @@ export class ResolvedImageCandidateLogic extends Logic<
     previous: ResolvedImageCandidateLogicDependencies,
   ): void {
     if (
-      this.resolution &&
+      this.resolutions &&
       (previous.src !== this.currentInputs.src ||
         previous.imageSupport !== this.currentInputs.imageSupport ||
         previous.enabled !== this.currentInputs.enabled ||
@@ -119,30 +101,33 @@ export class ResolvedImageCandidateLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
+    this.resolutions = new LatestRequest(this.signal);
     await this.resolveCandidate();
   }
 
   protected async onCleanup(): Promise<void> {
-    this.resolution?.abort();
-    this.resolution = null;
+    this.resolutions?.cancel();
+    this.resolutions = null;
   }
 
   private async resolveCandidate(): Promise<void> {
-    this.resolution?.abort();
-    const resolution = new AbortController();
-    this.resolution = resolution;
-    await this.resolve(combineSignals(this.signal, resolution.signal));
+    const signal = this.resolutions?.start();
+    if (!signal) return;
+    const outcome = await runTask({
+      name: "resolveImageCandidate",
+      signal,
+      deps: this.deps,
+      task: () => this.resolve(),
+    });
+    if (outcome.kind === "error" || outcome.kind === "defect") {
+      throw outcome.error;
+    }
   }
 
   private publish(
-    signal: AbortSignal,
     resolvedSrc: string | undefined,
     status: ResolvedImageCandidateStatus,
   ): void {
-    if (signal.aborted || this.signal.aborted) {
-      return;
-    }
-
     this.setState({ resolvedSrc, status });
     this.currentInputs.onChange?.({
       source: this.currentInputs.src,
@@ -151,95 +136,70 @@ export class ResolvedImageCandidateLogic extends Logic<
     });
   }
 
-  private async resolve(signal: AbortSignal): Promise<void> {
-    const normalizedSrc = this.currentInputs.src
-      ? normalizeImageResolverSrc(this.currentInputs.src)
-      : undefined;
+  private resolve(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const { imageSupport, retryUnavailable, profile, maxAgeMs } =
+        this.currentInputs;
+      const normalizedSrc = this.currentInputs.src
+        ? normalizeImageResolverSrc(this.currentInputs.src)
+        : undefined;
 
-    if (!normalizedSrc || this.currentInputs.enabled === false) {
-      this.publish(signal, undefined, "idle");
-      return;
-    }
-
-    if (isDirectUiSafeImageUrl(normalizedSrc)) {
-      this.publish(signal, normalizedSrc, "ready");
-      return;
-    }
-
-    if (!isBackgroundFetchableImageUrl(normalizedSrc)) {
-      this.publish(signal, undefined, "unavailable");
-      return;
-    }
-
-    const imageSupport = this.currentInputs.imageSupport;
-    if (typeof imageSupport?.fetchImage !== "function") {
-      this.publish(signal, undefined, "unavailable");
-      return;
-    }
-
-    this.publish(signal, undefined, "loading");
-    const retryOptions = this.currentInputs.retryUnavailable;
-    const maxAttempts = retryOptions
-      ? Math.max(1, retryOptions.maxAttempts)
-      : 1;
-    const fetchImageParams = {
-      url: normalizedSrc,
-      ...(this.currentInputs.profile == null
-        ? {}
-        : { profile: this.currentInputs.profile }),
-      ...(this.currentInputs.maxAgeMs == null
-        ? {}
-        : { maxAgeMs: this.currentInputs.maxAgeMs }),
-      ...(retryOptions ? { bypassRecentFailure: true } : {}),
-    };
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      if (signal.aborted || this.signal.aborted) {
+      if (!normalizedSrc || this.currentInputs.enabled === false) {
+        this.publish(undefined, "idle");
         return;
       }
-      const outcome = await runTask({
-        name: "fetchImage",
-        signal,
-        deps: this.deps,
-        task: () =>
-          Effect.tryPromise({
-            try: async () => {
-              const fetchedImage =
-                await imageSupport.fetchImage(fetchImageParams);
-              if (signal.aborted || this.signal.aborted) {
-                return;
-              }
-              this.publish(
-                signal,
-                base64ToDataUrl(
-                  fetchedImage.bytesBase64,
-                  fetchedImage.mimeType,
-                ),
-                "ready",
-              );
-            },
-            catch: (error) => error,
-          }),
-      });
+
+      if (isDirectUiSafeImageUrl(normalizedSrc)) {
+        this.publish(normalizedSrc, "ready");
+        return;
+      }
+
       if (
-        signal.aborted ||
-        this.signal.aborted ||
-        outcome.kind === "interrupted" ||
-        outcome.kind === "success"
+        !isBackgroundFetchableImageUrl(normalizedSrc) ||
+        typeof imageSupport?.fetchImage !== "function"
       ) {
+        this.publish(undefined, "unavailable");
         return;
       }
-      if (attempt < maxAttempts && retryOptions) {
-        await waitForRetryInterval(retryOptions.intervalMs, signal);
-        if (signal.aborted || this.signal.aborted) {
-          return;
-        }
-      }
-    }
 
-    if (signal.aborted || this.signal.aborted) {
-      return;
-    }
-    this.publish(signal, undefined, "unavailable");
+      this.publish(undefined, "loading");
+      const maxAttempts = retryUnavailable
+        ? Math.max(1, retryUnavailable.maxAttempts)
+        : 1;
+      const fetchImageParams = {
+        url: normalizedSrc,
+        ...(profile == null ? {} : { profile }),
+        ...(maxAgeMs == null ? {} : { maxAgeMs }),
+        ...(retryUnavailable ? { bypassRecentFailure: true } : {}),
+      };
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        if (attempt > 1 && retryUnavailable) {
+          yield* Effect.sleep(retryUnavailable.intervalMs);
+        }
+        // The signal ends only this wait. A download that another image
+        // needs continues in the background.
+        const shown = yield* Effect.tryPromise({
+          try: (signal) =>
+            imageSupport.fetchImage(fetchImageParams, { signal }),
+          catch: (error) => error,
+        }).pipe(
+          Effect.flatMap((image) =>
+            Effect.try({
+              try: () =>
+                this.publish(
+                  base64ToDataUrl(image.bytesBase64, image.mimeType),
+                  "ready",
+                ),
+              catch: (error) => error,
+            }),
+          ),
+          Effect.result,
+        );
+        if (Result.isSuccess(shown)) return;
+      }
+
+      this.publish(undefined, "unavailable");
+    });
   }
 }

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import {
   initializeUser,
@@ -5,6 +7,9 @@ import {
   type InitializeUserServices,
 } from "../utils/initialize-user";
 import type { InitializeUserFunctionOutput } from "./types";
+
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
 type Deps = { services: InitializeUserServices };
 
@@ -29,24 +34,35 @@ export class UserInitializationPlugin extends LogicPlugin<
   }
 
   /** Joins a running initialization, unless only a new one opens the invite. */
-  async initializeOnce(
+  initializeOnce(
     params: InitializeUserOptions & { userId: string },
   ): Promise<InitializeUserFunctionOutput> {
-    const inFlightInitialization = this.pendingByUserId.get(params.userId);
-    if (inFlightInitialization) {
-      const result = await inFlightInitialization;
-      if (!params.sharedInviteKey || result.sharedInvite) {
-        return result;
+    return runBoundaryEffect(this.joinOrInitialize(params));
+  }
+
+  private joinOrInitialize(
+    params: InitializeUserOptions & { userId: string },
+  ): Effect.Effect<InitializeUserFunctionOutput, unknown> {
+    const { pendingByUserId } = this;
+    return Effect.gen({ self: this }, function* () {
+      const running = pendingByUserId.get(params.userId);
+      if (running) {
+        const result = yield* call(() => running);
+        if (!params.sharedInviteKey || result.sharedInvite) return result;
       }
-    }
-    const initialization = initializeUser(this.deps.services, params);
-    this.pendingByUserId.set(params.userId, initialization);
-    try {
-      return await initialization;
-    } finally {
-      if (this.pendingByUserId.get(params.userId) === initialization) {
-        this.pendingByUserId.delete(params.userId);
-      }
-    }
+      const initialization = runBoundaryEffect(
+        initializeUser(this.deps.services, params),
+      );
+      pendingByUserId.set(params.userId, initialization);
+      return yield* call(() => initialization).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (pendingByUserId.get(params.userId) === initialization) {
+              pendingByUserId.delete(params.userId);
+            }
+          }),
+        ),
+      );
+    });
   }
 }

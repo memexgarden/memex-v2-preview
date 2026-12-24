@@ -124,15 +124,11 @@ export async function listViewExpressionContentEntityIds(
   );
 }
 
-/**
- * Connected AI runtime accounts, without credentials. `connectedSince`
- * keeps only accounts validated (or reconnected) at or after that time.
- */
+/** Connected AI runtime accounts, without credentials. */
 export async function listConnectedAiRuntimeConnections(
   db: BackendDatabaseClient,
   params: {
     userId?: string;
-    connectedSince?: string;
   },
 ): Promise<AutoTaggingConnectedAccountRow[]> {
   let query = db
@@ -142,9 +138,6 @@ export async function listConnectedAiRuntimeConnections(
     .order("id");
   if (params.userId) {
     query = query.eq("user_id", params.userId);
-  }
-  if (params.connectedSince) {
-    query = query.gte("validated_at", params.connectedSince);
   }
   const connections: AutoTaggingConnectedAccountRow[] = [];
   let offset = 0;

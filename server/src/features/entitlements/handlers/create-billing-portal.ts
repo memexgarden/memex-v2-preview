@@ -1,12 +1,13 @@
+import type { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 
-export async function createBillingPortal(
+export function createBillingPortal(
   _payload: Record<string, never>,
   deps: FunctionHandlerDeps,
-): Promise<{ portalUrl: string }> {
+): Effect.Effect<{ portalUrl: string }, unknown> {
   return deps.billingPortalWorkflow.createBillingPortalSession(deps.userId);
 }
 

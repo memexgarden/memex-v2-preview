@@ -1,0 +1,110 @@
+{
+  "slug": "website-annotate-export",
+  "updatedAt": "2026-06-26",
+  "title": {
+    "en": "Free Website Annotator: Highlight, Share, and Export Notes"
+  },
+  "description": {
+    "en": "Paste a public URL, highlight text, add notes, share an annotated page, and export your web highlights. No account needed."
+  },
+  "seoTitle": {
+    "en": "Free Website Annotator & Highlighter | Memex"
+  },
+  "seoDescription": {
+    "en": "Highlight and annotate public web pages for free. Share annotated pages, discuss source material, and export your web highlights with no account needed."
+  },
+  "toolType": "web",
+  "status": "active",
+  "faqs": [
+    {
+      "question": {
+        "en": "Can I annotate a website for free?"
+      },
+      "answer": {
+        "en": "Yes. Paste a public URL, highlight text, and add notes for free. You do not need an account to start."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I highlight text on any website?"
+      },
+      "answer": {
+        "en": "You can annotate public web pages that Memex can open. Pages behind logins, paywalls, or strict blocking may not be available."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I share annotated web pages?"
+      },
+      "answer": {
+        "en": "Yes. You can share highlights and notes by link so collaborators can review the same source context."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I export website highlights?"
+      },
+      "answer": {
+        "en": "Yes. You can export your highlights and notes for research notes, documents, reports, and knowledge-management tools."
+      }
+    },
+    {
+      "question": {
+        "en": "Do annotations stay linked to the original page?"
+      },
+      "answer": {
+        "en": "Yes. Your highlights and notes keep the source page attached so you can return to the original context."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Highlight text on any public website"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Paste a URL and mark important passages immediately. You can annotate articles, docs, research pages, product pages, and public web sources without creating an account first."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Keep notes attached to the source"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Your notes stay connected to the exact page and passage. You can return to the original source context instead of managing disconnected snippets in a separate document."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Share annotated pages with a link"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Send source-linked highlights to collaborators for review. You can share the useful part of a web page with context, notes, and discussion around the source material."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Export web highlights for research and writing"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Move highlights into documents, notes, reports, or knowledge bases. You can turn marked-up web research into outlines, briefs, source reviews, or long-term reference material."
+      }
+    }
+  ]
+}

@@ -51,7 +51,7 @@ export function deferred<T>() {
 
 /** Metadata that the enrichment function returns for Thinking, Fast and Slow. */
 export function enrichedMetadata(
-  parsed: KindleClippingsParseResult,
+  parsed: Pick<KindleClippingsParseResult, "books">,
 ): KindleClippingBookMetadata[] {
   return parsed.books.map((book) =>
     book.clientBookKey === THINKING_KEY

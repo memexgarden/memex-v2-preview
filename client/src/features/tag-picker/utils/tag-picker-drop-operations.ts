@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import {
   pushOrderedItem,
   insertOrderedItemBeforeIndex,
@@ -30,28 +33,28 @@ type TagPickerDropOperationsDeps = Pick<
   TagPickerOperationContext,
   | "deps"
   | "runtime"
-  | "queues"
   | "getState"
   | "setState"
   | "getInputs"
   | "getSnapshot"
-  | "runQueuedTask"
+  | "saveInOrder"
 >;
 
-async function addDraggedFolderMemberToFolder(
+function addDraggedFolderMemberToFolder(
   ctx: TagPickerDropOperationsDeps,
   payload: FolderMemberDragPayload,
   folderId: string,
 ): Promise<void> {
-  await ctx.runQueuedTask(
-    ctx.queues.folderMutation,
-    "mutateFolder",
-    async () => {
-      await ctx.deps.globalLogic.plugins.tags.addViewToFolder({
-        folderId,
-        viewId: payload.viewId,
-      });
-    },
+  return runBoundaryEffect(
+    ctx.saveInOrder(
+      "mutateFolder",
+      cacheRead(() =>
+        ctx.deps.globalLogic.plugins.tags.addViewToFolder({
+          folderId,
+          viewId: payload.viewId,
+        }),
+      ),
+    ),
   );
 }
 
@@ -75,13 +78,12 @@ export async function handleListDrop(
       targetNode?.type === "folder"
         ? targetNode.id
         : (targetNode?.parent_id ?? getRootFolderId(ctx.getSnapshot()));
-    await addDraggedFolderMemberToFolder(
+    handleDragEnd(ctx);
+    return addDraggedFolderMemberToFolder(
       ctx,
       draggedFolderMemberPayload,
       targetFolderId,
     );
-    handleDragEnd(ctx);
-    return;
   }
 
   const { dropTargetRowId } = ctx.getState();
@@ -92,7 +94,7 @@ export async function handleListDrop(
     if (targetNode && isSpecialTag(ctx, targetNode.id)) {
       return;
     }
-    handleDrop(ctx, dropTargetRowId, event);
+    return handleDrop(ctx, dropTargetRowId, event);
   }
 }
 
@@ -126,25 +128,26 @@ export async function handleSearchResultTagOrViewDrop(
 
     const inputs = ctx.getInputs();
     if (inputs.onDropSearchResultOnTags) {
-      await inputs.onDropSearchResultOnTags({
+      return inputs.onDropSearchResultOnTags({
         contentId,
         tagIds,
         viewId: node.id,
       });
-      return;
     }
 
-    await Promise.all(
-      tagIds.map((tagId) =>
-        assignTagToContentEntities(
-          ctx,
-          tagId,
-          getTagEntityById(tagId, ctx.getSnapshot())?.name,
-          [contentId],
-        ),
+    return runBoundaryEffect(
+      Effect.forEach(
+        tagIds,
+        (tagId) =>
+          assignTagToContentEntities(
+            ctx,
+            tagId,
+            getTagEntityById(tagId, ctx.getSnapshot())?.name,
+            [contentId],
+          ),
+        { concurrency: "unbounded", discard: true },
       ),
     );
-    return;
   }
 
   const tag = getTagEntityById(node.id, ctx.getSnapshot());
@@ -152,7 +155,7 @@ export async function handleSearchResultTagOrViewDrop(
     return;
   }
 
-  await dropSearchResultOnTag(ctx, contentId, tag.id);
+  return dropSearchResultOnTag(ctx, contentId, tag.id);
 }
 
 export async function handleSearchResultTagDrop(
@@ -174,7 +177,7 @@ export async function handleSearchResultTagDrop(
   event.stopPropagation();
   handleDragEnd(ctx);
 
-  await dropSearchResultOnTag(ctx, contentId, params.tagId);
+  return dropSearchResultOnTag(ctx, contentId, params.tagId);
 }
 
 async function dropSearchResultOnTag(
@@ -189,15 +192,16 @@ async function dropSearchResultOnTag(
 
   const inputs = ctx.getInputs();
   if (inputs.onDropSearchResultOnTag) {
-    await inputs.onDropSearchResultOnTag({
+    return inputs.onDropSearchResultOnTag({
       contentId,
       tagId: tag.id,
       tagName: tag.name,
     });
-    return;
   }
 
-  await assignTagToContentEntities(ctx, tag.id, tag.name, [contentId]);
+  return runBoundaryEffect(
+    assignTagToContentEntities(ctx, tag.id, tag.name, [contentId]),
+  );
 }
 
 export async function handleDrop(
@@ -224,17 +228,13 @@ export async function handleDrop(
   if (draggedFolderMemberPayload) {
     const visible = getVisibleNodes(ctx.getSnapshot());
     const targetNode = visible.find((n) => n.rowId === targetRowId);
-    if (targetNode) {
-      const targetFolderId =
-        targetNode.type === "folder" ? targetNode.id : targetNode.parent_id;
-      await addDraggedFolderMemberToFolder(
-        ctx,
-        draggedFolderMemberPayload,
-        targetFolderId,
-      );
-    }
     handleDragEnd(ctx);
-    return;
+    if (!targetNode) return;
+    return addDraggedFolderMemberToFolder(
+      ctx,
+      draggedFolderMemberPayload,
+      targetNode.type === "folder" ? targetNode.id : targetNode.parent_id,
+    );
   }
 
   if (!draggedItem) return;
@@ -246,7 +246,7 @@ export async function handleDrop(
   }
   const draggedItemType: FolderMemberType = draggedItem.type;
 
-  const p = ctx.queues.treeMutation.run(async () => {
+  const move = Effect.gen(function* () {
     const visible = getVisibleNodes(ctx.getSnapshot());
     const targetNode = visible.find((n) => n.rowId === targetRowId);
     if (!targetNode) return;
@@ -339,14 +339,16 @@ export async function handleDrop(
       }
     }
 
-    await ctx.deps.globalLogic.plugins.tags.moveTagOrFolder({
-      itemId: draggedItem.id,
-      newparent_id,
-      newPosition,
-      oldparent_id: draggedItem.parent_id,
-      itemType: draggedItemType,
-      isMove: draggedItemType === "tag" ? isCopying === false : true,
-    });
+    yield* cacheRead(() =>
+      ctx.deps.globalLogic.plugins.tags.moveTagOrFolder({
+        itemId: draggedItem.id,
+        newparent_id,
+        newPosition,
+        oldparent_id: draggedItem.parent_id,
+        itemType: draggedItemType,
+        isMove: draggedItemType === "tag" ? isCopying === false : true,
+      }),
+    );
 
     if (
       isCopying &&
@@ -357,8 +359,9 @@ export async function handleDrop(
     }
   });
 
+  const moving = runBoundaryEffect(ctx.saveInOrder("mutateTree", move));
   handleDragEnd(ctx);
-  await p;
+  return moving;
 }
 
 function isAncestor(

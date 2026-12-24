@@ -20,6 +20,9 @@ export async function getImportEstimate(
   if (connection?.authMode !== "own_keys") {
     throw new Error("Importing requires your own X API keys");
   }
+  if (!connection.enabled) {
+    throw new Error("X sync is off. Reconnect X first");
+  }
 
   const account = await deps.services.xSync.getAccount(
     await authorize(deps, connection),

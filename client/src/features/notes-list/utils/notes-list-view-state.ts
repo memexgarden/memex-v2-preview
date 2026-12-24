@@ -91,6 +91,23 @@ export interface NotesListViewLogicState {
   useCompactHeaderActions: boolean;
 }
 
+/** The share state of an account that did not open the share dropdown yet. */
+export const initialNotesShareState = {
+  shareState: "idle",
+  shareError: null,
+  isShareDropdownOpen: false,
+  shareLink: null,
+  shareGrants: [],
+  isShareInviteCopied: false,
+  isShareInviteRoleMenuOpen: false,
+  isSharePermissionSaving: false,
+  isShareDisplayNameGateOpen: false,
+  sharePermission: "read",
+  shareTitleInput: "",
+  isShareTitleSaving: false,
+  removingGrantUserId: null,
+} satisfies Partial<NotesListViewLogicState>;
+
 /** The state of a new notes list view for its first inputs. */
 export function getInitialNotesListViewState(params: {
   inputs: Pick<
@@ -104,23 +121,11 @@ export function getInitialNotesListViewState(params: {
 }): NotesListViewLogicState {
   const { inputs, hasPendingNewNoteEditorCommands } = params;
   return {
-    shareState: "idle",
-    shareError: null,
-    isShareDropdownOpen: false,
-    shareLink: null,
-    shareGrants: [],
-    isShareInviteCopied: false,
-    isShareInviteRoleMenuOpen: false,
+    ...initialNotesShareState,
     shareInviteRoleButtonElement: null,
     sourceDropdownButtonElement: null,
     exportButtonElement: null,
     shareButtonElement: null,
-    isSharePermissionSaving: false,
-    isShareDisplayNameGateOpen: false,
-    sharePermission: "read",
-    shareTitleInput: "",
-    isShareTitleSaving: false,
-    removingGrantUserId: null,
     isAnonymousDisplayNameGateOpen: false,
     hasNewNoteComposerActivated:
       inputs.initialNewNoteContentPresent || hasPendingNewNoteEditorCommands,

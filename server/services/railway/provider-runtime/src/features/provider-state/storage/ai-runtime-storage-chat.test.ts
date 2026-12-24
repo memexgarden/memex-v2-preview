@@ -142,7 +142,7 @@ describe("AiRuntimeStorage chat persistence", () => {
         "GET ai_runtime_sessions?select=id&id=eq.session-1&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&memex_thread_id=eq.20581c5e-2325-4273-9cc1-b65736f03ba7&status=neq.closed",
         "GET content_entities?select=metadata,created_at&id=eq.20581c5e-2325-4273-9cc1-b65736f03ba7&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&type=eq.chatThread",
         "POST rpc/persist_ai_runtime_chat_state",
-        "GET ai_runtime_events?select=*&execution_id=eq.3bc0bac7-ff27-421b-8e87-7e9e81bcaa25&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&sequence=gt.0&order=sequence.asc&limit=500",
+        "GET ai_runtime_events?select=*&execution_id=eq.3bc0bac7-ff27-421b-8e87-7e9e81bcaa25&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&sequence=gt.0&order=sequence.asc&limit=500 (has signal)",
         "POST rpc/persist_ai_runtime_chat_messages",
       ]
     `);

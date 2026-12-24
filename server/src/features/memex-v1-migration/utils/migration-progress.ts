@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getMigrationErrorMessage } from "./migration-error-message";
+import { confirmRunActive } from "./migration-run-state";
 import type {
   MigrationRun,
   MigrationWorkerContext,
@@ -47,22 +48,21 @@ export function recordItemFailure(
 export async function persistProgress(
   context: Pick<
     MigrationWorkerContext,
-    "progressStorage" | "progress" | "lease"
+    "db" | "progressStorage" | "progress" | "activity"
   >,
   runId: string,
 ): Promise<void> {
   const checkpoints = [...context.progress.pendingCheckpoints.values()];
   if (!checkpoints.length) return;
-  await context.progressStorage.checkpointRequests(
-    runId,
-    checkpoints,
-    context.lease.active?.workerId,
+  await runBoundaryEffect(
+    context.progressStorage.checkpointRequests(runId, checkpoints),
   );
   for (const checkpoint of checkpoints) {
     if (context.progress.pendingCheckpoints.get(checkpoint.id) === checkpoint) {
       context.progress.pendingCheckpoints.delete(checkpoint.id);
     }
   }
+  await confirmRunActive(context, runId, { madeProgress: true });
 }
 
 export async function loadProgress(
@@ -115,23 +115,4 @@ export function loadRequests(
       if (row.migration_item_id)
         context.progress.requests.set(row.migration_item_id, row);
   });
-}
-
-export function contentManifestProgress(
-  context: Pick<MigrationWorkerContext, "progress">,
-): {
-  total: number;
-  pending: number;
-} {
-  const contentRequests = [...context.progress.requests.values()].filter(
-    (request) => request.migration_item_kind === "content",
-  );
-  return {
-    total: contentRequests.length,
-    pending: contentRequests.filter(
-      (request) =>
-        request.overall_status !== "completed" &&
-        request.overall_status !== "failed",
-    ).length,
-  };
 }

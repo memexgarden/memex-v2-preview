@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchFlowContext } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -8,7 +9,8 @@ import type {
 import { prepareLexicalSearchRequest } from "./prepare-search-request";
 import {
   canSearchReturnRankingOnly,
-  executePreparedSearch,
+  executePreparedSearchEffect,
+  type ExecutedPreparedSearchOutput,
 } from "./execute-prepared-search";
 import { prepareAndExecuteSearchWithRewriteGate } from "./search-rewrite-gate";
 import {
@@ -28,7 +30,7 @@ import type { SearchRetrievalTiming, SearchContentInput } from "../logic/types";
  * When the request can start the result list of its query, the search returns
  * the ranking that this list starts from.
  */
-export async function retrieveFreshSearchCandidates({
+export const retrieveFreshSearchCandidates = Effect.fnUntraced(function* ({
   context,
   deps,
   searchSessionListExists,
@@ -81,9 +83,9 @@ export async function retrieveFreshSearchCandidates({
     builtInRequest: boolean;
     retrievalTiming?: SearchRetrievalTiming;
   } = { builtInRequest: false };
-  const resolveSearchSessionListSearch = async (
+  const resolveSearchSessionListSearch = Effect.fnUntraced(function* (
     candidate: PreparedSearchRequest,
-  ) => {
+  ) {
     if (
       !searchSessionBaseInput ||
       searchSessionListExists ||
@@ -93,7 +95,7 @@ export async function retrieveFreshSearchCandidates({
     ) {
       return undefined;
     }
-    const requestFilters = await prepareSearchSessionFilters({
+    const requestFilters = yield* prepareSearchSessionFilters({
       input,
       deps,
       userId,
@@ -130,13 +132,13 @@ export async function retrieveFreshSearchCandidates({
         onExecutionTimings: executionTimings.record,
       },
     };
-  };
+  });
 
   let prepared: PreparedSearchRequest;
-  let executedSearch: Awaited<ReturnType<typeof executePreparedSearch>>;
+  let executedSearch: ExecutedPreparedSearchOutput;
   if (searchMode === "lexical") {
     const preparationStartedAt = Date.now();
-    prepared = await prepareLexicalSearchRequest(
+    prepared = yield* prepareLexicalSearchRequest(
       searchInput,
       deps,
       userId,
@@ -145,11 +147,11 @@ export async function retrieveFreshSearchCandidates({
     preparationTimings.record({
       preparationMs: Date.now() - preparationStartedAt,
     });
-    const listSearch = await resolveSearchSessionListSearch(prepared);
+    const listSearch = yield* resolveSearchSessionListSearch(prepared);
     if (listSearch) {
       prepared = listSearch.prepared;
     }
-    executedSearch = await executePreparedSearch(
+    executedSearch = yield* executePreparedSearchEffect(
       prepared,
       deps,
       listSearch?.executionOptions ?? {
@@ -160,7 +162,7 @@ export async function retrieveFreshSearchCandidates({
       },
     );
   } else {
-    const gatedSearch = await prepareAndExecuteSearchWithRewriteGate({
+    const gatedSearch = yield* prepareAndExecuteSearchWithRewriteGate({
       input: searchInput,
       deps,
       namedEntityIndexingEnabled,
@@ -177,9 +179,11 @@ export async function retrieveFreshSearchCandidates({
     executedSearch = gatedSearch.executedSearch;
   }
   if (searchSessionList.builtInRequest && !executedSearch.rankingOnlyApplied) {
-    throw new Error("The search session list search returned no ranking");
+    return yield* Effect.fail(
+      new Error("The search session list search returned no ranking"),
+    );
   }
-  let rankedSearch = await applyPostRetrievalRanking({
+  let rankedSearch = yield* applyPostRetrievalRanking({
     query: input.query,
     sortBy: input.sortBy,
     executedSearch,
@@ -190,7 +194,7 @@ export async function retrieveFreshSearchCandidates({
     (searchSessionList.retrievalTiming?.moreCandidates === true ||
       (searchSessionList.retrievalTiming?.results ?? 0) >= firstPagePool);
   if (deferDeepList && rankedSearch.results.length < requestedLimit) {
-    executedSearch = await executePreparedSearch(
+    executedSearch = yield* executePreparedSearchEffect(
       {
         ...prepared,
         limit: SEARCH_SESSION_CANDIDATE_LIMIT,
@@ -213,7 +217,7 @@ export async function retrieveFreshSearchCandidates({
         onExecutionTimings: executionTimings.record,
       },
     );
-    rankedSearch = await applyPostRetrievalRanking({
+    rankedSearch = yield* applyPostRetrievalRanking({
       query: input.query,
       sortBy: input.sortBy,
       executedSearch,
@@ -227,4 +231,4 @@ export async function retrieveFreshSearchCandidates({
     searchSessionList,
     deferDeepList,
   };
-}
+});

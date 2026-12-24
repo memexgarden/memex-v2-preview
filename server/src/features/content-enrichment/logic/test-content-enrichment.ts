@@ -61,6 +61,7 @@ export function createContentEnrichment(
       failureInbox: { recordAsyncIngestionFailure: record("failureInbox") },
     },
     services: {
+      workOwnership: { hold: (_key: string, work: unknown) => work },
       logger: {
         warn: (message: string) => warnings.push(message),
         error: () => undefined,

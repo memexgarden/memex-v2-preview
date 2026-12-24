@@ -10,7 +10,7 @@ import {
 import { DemoShadowBackgroundLogic } from "@/features/demo-mode/logic/demo-shadow-background-logic";
 import { BrowserDemoPageService } from "@/features/demo-mode/services/browser-demo-page-service";
 import { DemoShadowSyncService } from "@/features/demo-mode/services/demo-shadow-sync-service";
-import type { PreviewLibrary } from "@/features/demo-mode/utils/preview-search";
+import type { PreviewLibrary } from "@/features/demo-mode/types";
 import {
   getDemoSessionStorage,
   readDemoShadowItem,

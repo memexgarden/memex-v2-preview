@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
@@ -138,40 +141,51 @@ export class SearchPerformanceBackgroundLogic extends LogicWithRPC<
       return this.flushPromise;
     }
     this.clearFlushTimer();
-    this.flushPromise = this.sendQueuedEvents().finally(() => {
-      this.flushPromise = null;
-      if (this.queue.length > 0 && !this.signal.aborted) {
-        this.scheduleFlush();
-      }
-    });
+    this.flushPromise = runBoundaryEffect(this.sendQueuedEvents()).finally(
+      () => {
+        this.flushPromise = null;
+        if (this.queue.length > 0 && !this.signal.aborted) {
+          this.scheduleFlush();
+        }
+      },
+    );
     return this.flushPromise;
   }
 
-  private async sendQueuedEvents(): Promise<void> {
-    while (this.queue.length > 0) {
-      const batch = this.queue.splice(0, MAX_BATCH_LENGTH);
-      try {
-        const user =
-          await this.deps.services.auth.getCurrentUserWithAccessToken();
-        if (!user || user.isAnonymous || isDemoUserId(user.uid)) {
-          continue;
-        }
-
-        const events = batch
-          .filter((entry) => entry.userId === user.uid)
-          .map((entry) => entry.event);
-        if (events.length > 0) {
-          await this.deps.storage.searchPerformance.recordSearchPerformanceEvents(
-            {
-              events,
-              accessToken: user.accessToken,
-            },
-          );
-        }
-      } catch (error) {
-        this.reportFlushFailure(error);
+  private sendQueuedEvents(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      while (this.queue.length > 0) {
+        yield* this.sendBatch(this.queue.splice(0, MAX_BATCH_LENGTH));
       }
-    }
+    });
+  }
+
+  private sendBatch(
+    batch: Array<{ userId: string; event: SearchPerformanceEvent }>,
+  ): Effect.Effect<void> {
+    const { services, storage } = this.deps;
+    return Effect.gen(function* () {
+      const user = yield* cacheRead(() =>
+        services.auth.getCurrentUserWithAccessToken(),
+      );
+      if (!user || user.isAnonymous || isDemoUserId(user.uid)) return;
+      const events = batch
+        .filter((entry) => entry.userId === user.uid)
+        .map((entry) => entry.event);
+      if (events.length === 0) return;
+      yield* Effect.tryPromise({
+        try: () =>
+          storage.searchPerformance.recordSearchPerformanceEvents({
+            events,
+            accessToken: user.accessToken,
+          }),
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => this.reportFlushFailure(error)),
+      ),
+    );
   }
 
   private reportFlushFailure(error: unknown): void {

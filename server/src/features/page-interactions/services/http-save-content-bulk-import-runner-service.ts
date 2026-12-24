@@ -1,3 +1,5 @@
+import { requestWorkerRun } from "../../core/utils/request-worker-run";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   SaveContentBulkImportRunnerServiceInterface,
   SaveContentBulkImportRunnerTriggerInput,
@@ -11,35 +13,14 @@ export class HttpSaveContentBulkImportRunnerService implements SaveContentBulkIm
     },
   ) {}
 
-  async trigger(
-    input: SaveContentBulkImportRunnerTriggerInput = {},
-  ): Promise<void> {
-    const serviceUrl = this.deps.serviceUrl;
-    if (!serviceUrl) {
-      throw new Error("Save content bulk import worker URL is not configured");
-    }
-
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
-    const authToken = this.deps.authToken?.trim();
-    if (authToken) {
-      headers.Authorization = `Bearer ${authToken}`;
-    }
-
-    const response = await fetch(
-      `${serviceUrl.replace(/\/+$/g, "")}/run/save-content-bulk-import`,
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify(input),
-      },
+  async trigger(input: SaveContentBulkImportRunnerTriggerInput): Promise<void> {
+    await runBoundaryEffect(
+      requestWorkerRun({
+        serviceUrl: this.deps.serviceUrl,
+        authToken: this.deps.authToken,
+        runnerName: "save-content-bulk-import",
+        payload: input,
+      }),
     );
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(
-        `Failed to trigger save content bulk import worker (status ${response.status}): ${body}`,
-      );
-    }
   }
 }

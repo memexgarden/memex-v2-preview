@@ -20,7 +20,7 @@ import type { AiRuntimeServiceInterface } from "@/features/ai-runtime/services/t
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 
 export type BackgroundServices = SharedServices &
-  CommonClientServices & {
+  Omit<CommonClientServices, "auth"> & {
     pageInteractions: PageInteractionsServiceInterface;
     contentProcessingRealtime: ContentProcessingRealtimeServiceInterface;
     contentChangesRealtime: ContentChangesRealtimeServiceInterface;

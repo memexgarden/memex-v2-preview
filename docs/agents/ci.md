@@ -5,19 +5,26 @@ starts from the one of the template, and its comments say what each step does.
 
 ## When it runs
 
-Ready pull requests and pushes to `main` run the jobs in `ci.yml`.
-Memex takes `scripts/pr-ready.ts` from the template, and
-`pnpm run pr:ready mode` selects local mode: `pr:ship` and
-`pr:push` run the local checks and the agent review at the same time.
+Ready pull requests, groups of the [merge queue](#merge-queue) and pushes to
+`main` and `develop` run `ci.yml`.
+A draft runs it only with the `remote-babysit` label. Adding the label starts
+"Draft CI" on the current commit. Later pushes run it again. Other labels
+cannot cancel the active run or replace the "CI passed" result.
+
+For this public repository, use `pnpm run pr:ship --remote` on a draft and
+`pnpm run pr:push --remote` for a new commit on a ready pull request. The
+second command returns the pull request to draft before the push. Both apply
+the label. Exit code 2 means to wait for "Draft CI" on that commit and repeat
+the same command after it passes. The project check and agent review still
+run locally. The command checks the result again before it posts the sign-off
+and marks the pull request ready. Wait for the ready checks before merging.
+
+Without `--remote`, `pr:ship` and `pr:push` run local checks and review in
+parallel. `pnpm run pr:ready mode` reports this default as `local`.
 `scripts/ci-inputs.project.json` sets `hostedOnly` for `appTests`, `browser`
-and `liveStart`, so local shipping does not run `test:app`, `test:browser` or
-`test:live-start`. It reports each as skipped (hosted only), and hosted CI runs
-them on the ready pull request. Their failures therefore show on paid hosted
-CI. The maintainer accepted this change on template pull request #274.
-`pnpm run test:app` and the other commands still run them when a person asks.
-The fast checks include `check:effect`, so `pr:ship` and `pr:push` also
-check Effect usage before the push. Draft pull requests skip `ci.yml`.
-For drafts, `effect-check.yml` runs `check:effect` separately.
+and `liveStart`. GitHub runs these checks on the ready pull request.
+The fast checks include `check:effect`. Drafts also have a separate
+`effect-check.yml` workflow.
 
 On a customized instance the local project check also runs
 `pnpm run memex:sync check-publish` after integration. It verifies that the
@@ -41,7 +48,7 @@ extension locations.
 
 ## Jobs
 
-- **Checks** always runs `ci:checks:fast`. It checks types across the app,
+- **Checks** runs `ci:checks:fast`. It checks types across the app,
   SDK, scripts, agent hooks and lint plugins, React Compiler coverage, generated agent plugins, coss CSS, vendor
   source, template paths, the black box coverage manifest,
   [file sizes](#file-sizes) and [unused code](#unused-code). It also runs lint and the tests for agent hooks
@@ -52,7 +59,7 @@ extension locations.
   `ci:checks:fast` runs each root `check:<name>` script, two at a time. It
   prints the whole output of a script as one block when the script ends. Each
   check runs even after another one failed, and the command fails when any
-  check failed. `pr:ship` and `pr:push` run the same script. A name with a
+  check failed. Local publication runs the same script. A name with a
   second `:` part, such as `check:ext:watch`, does not run. The regex in `ci:checks:fast` excludes
   checks that run separately or are not enabled yet. To add a check to CI,
   add a `check:<name>` script. To keep a check out
@@ -69,13 +76,16 @@ extension locations.
   job fails when the hashes in the build are not the ones in the key. The steps
   are in the local action `.github/actions/test-build`, and a change to it runs
   the test jobs again.
-- **Tests 1 of 2 and 2 of 2** run `test:app`. The first shard has the tests that
-  need no backend. The second has the backend tests, against an isolated
-  backend that `scripts/ci/stack.mjs` starts and deletes.
+- **Tests 1 to 4** run `test:app`. Vitest splits the client files across the
+  first three runners. Each runner runs one file at a time. The first also
+  runs the mobile, provider and server tests that need no backend. The
+  fourth runs the remaining server tests against an isolated backend that
+  `scripts/ci/stack.mjs` starts and deletes. A local `pnpm run test:app`
+  still runs all four groups.
 - **Browser tests and live start** opens the built web app in a real browser
   for a small set of scenarios (`test:browser`), and proves that the built
   server starts (`test:live-start`). The name of the job has the head commit.
-- **Rendering benchmark** runs the dashboard benchmark on a ready pull request
+- **Rendering benchmark** runs the dashboard benchmark on a pull request
   that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
   Playwright of the benchmark cannot install its Chromium on newer images. An
   invalid run, a layout error or an incompatible baseline fails it. Its
@@ -83,7 +93,15 @@ extension locations.
   than the Apple Silicon baseline. The job keeps
   the evidence as an artifact.
 - **CI passed** fails unless each job passed, or was skipped for files that
-  already passed. The benchmark has no marker, and skips only on `main`.
+  already passed.
+
+When a maintainer marks a labelled draft in this repository ready, CI can
+reuse **Checks** and **Rendering benchmark** together. The latest CI run for
+that PR and head must be a successful draft run. Both jobs and **CI passed**
+must have passed on the same merge commit. A change to the base or head,
+a missing result, a fork or a manual rerun makes both jobs run again.
+The benchmark evidence stays with the draft run. The ready run still
+reports **CI passed**.
 
 Each job except "Checks" and "Rendering benchmark" has a hash of the files
 that it reads. When a job
@@ -113,32 +131,56 @@ All public pull request checks run on GitHub's runners (`CI_RUNNER` and
 `BLACK_BOX_RUNNER` are `ubuntu-latest`). A fork gets a token that can only
 read and no secret. The repository setting asks a maintainer to approve the
 workflows of a first-time contributor. Later pull requests of that person run
-at once. Drafts run Gitleaks and `effect-check.yml`. Ready pull requests run
-`ci.yml`, which includes `check:effect`. Hosted agent review is off
+at once. Drafts run Gitleaks and `effect-check.yml`. Ready pull requests and drafts with
+`remote-babysit` run `ci.yml`, which includes `check:effect`. Hosted agent review is off
 (`AGENT_REVIEW` is `off`). A maintainer can review an external pull request
 with own models.
 
 ## Merge rules
 
-Two rulesets protect `main`. "main: checks" requires a pull request, and the
-checks "CI passed" and "Gitleaks" from GitHub Actions on its last commit. The
-branch does not have to be up to date with `main`, so pull requests do not wait
-for each other. It blocks force pushes and deletion. Nobody can bypass it.
+The ruleset "main: checks" protects `main`. It requires a pull request, the
+[merge queue](#merge-queue), and the checks "CI passed" and "Gitleaks" from
+GitHub Actions on its last commit. The branch does not have to be up to date
+with `main`, so pull requests do not wait for each other. `pr:ship` and
+`pr:push` merge `main` only when the branch conflicts with it, because each
+merge voids the review and the checks of the head. The ruleset blocks force
+pushes and deletion. Nobody can bypass it.
 
-"main: review" requires the approval of a person who can write to the
-repository. Only the organization owners, the maintainers, can write to it. A
-new push removes earlier approvals, and the approval must come after the last
-push. Only the maintainers can bypass this ruleset, and only when they merge a
-pull request. So a
-maintainer merges an own pull request after the checks pass. A pull request of
-another person needs a maintainer's approval. The bypass works on such a pull
-request too, and GitHub records each bypass. Do not use it there.
+No approval is required. The ruleset "main: review" asked for one, and it is
+off since 24 December 2026. The merge queue refuses a pull request without a
+required approval, also when a maintainer can bypass that rule. Only the
+organization owners, the maintainers, can write to the repository, so only they
+can add a pull request to the queue. GitHub does not ask for a review of a pull
+request of another person. A maintainer reviews its last commit before adding
+it to the queue.
 
 The checks do not prove that an external pull request is safe. The workflows
 of a returning contributor run with no approval, and a pull request can change
 a workflow so that a job with the name of a required check passes. A
 maintainer reads each workflow change of an external pull request before
-approving it.
+adding it to the queue.
+
+## Merge queue
+
+The merge queue of GitHub tests a pull request together with the latest `main`
+and the pull requests ahead of it, on a temporary branch. `ci.yml` and
+`secret-scan.yml` run there on `merge_group`. A failed pull request leaves the
+queue, and the others continue. The agent review does not run again, so it does
+not see a problem that exists only in the combination.
+
+The queue waits for each required check of `main`. A new required check needs
+`merge_group` in the triggers of its workflow first. `merge-queue.yml` comes
+from the template and reports the checks that judge only the pull request.
+
+Add a ready pull request after its checks pass:
+
+```sh
+gh pr merge <number> --match-head-commit <reviewed commit>
+```
+
+Do not use `--admin`. It asks for a direct merge, and nobody can bypass the
+queue. The queue always makes a merge commit. The pull request is merged only
+when the queue finishes, so confirm its state before a deployment or a cleanup.
 
 ## File sizes
 
@@ -222,8 +264,8 @@ review is such a job, and [its document](agent-review.md) has the details.
 
 ## Differences from the template
 
-- The app tests need a running backend, so `ci.yml` has a build job and two
-  shards, and not three shards in one process.
+- Memex splits the client tests across three runners. A fourth runner uses
+  the backend from the build job for tests that need a running server.
 - The build job restores an older build and builds only the stale parts, and
   checks the result against the key before the save.
 - `check:secrets` runs the template's secret check on the commits of the

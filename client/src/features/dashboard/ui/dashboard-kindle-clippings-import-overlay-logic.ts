@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
 
@@ -127,7 +128,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
               cloudFunctions: {
                 callFunction: (_name, input) =>
                   inputs.uiContext.bgModules.pageInteractions.saveContentEntityBatch(
-                    input,
+                    { ...input, expectedUserId: userId },
                   ),
               },
               contentLookup: {
@@ -160,25 +161,34 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
       }).pipe(
         Effect.mapError((error) => {
           this.submittedAt = undefined;
-          inputs.uiContext.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "Failed to import Kindle clippings",
-              errorClass: "yellow",
-            },
-          });
+          this.captureImportError(error, inputs.uiContext);
           const message =
             error instanceof Error
               ? error.message
               : "Failed to import Kindle clippings.";
-          if (isSameAccount()) this.emitMessage("red", message);
+          // The import stopped between its steps, and the person must know it.
+          if (isSameAccount() || isAccountChangedError(error))
+            this.emitMessage("red", message);
           return new Error(message, { cause: error });
         }),
         Effect.uninterruptible,
       ),
     );
   };
+
+  private captureImportError(
+    error: unknown,
+    { bgModules }: Pick<ExtUIContextType, "bgModules">,
+  ): void {
+    bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "Failed to import Kindle clippings",
+        errorClass: "yellow",
+      },
+    });
+  }
 
   private emitMessage(
     errorCategory: "green" | "yellow" | "red",

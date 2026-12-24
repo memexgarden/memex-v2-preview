@@ -1,51 +1,82 @@
-import { Effect, Exit } from "effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import { Effect, Exit, Fiber } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import {
+  getErrorMessage,
+  reportActionFailure,
+  request,
+  showToSameAccount,
+  type PurchaseRestore,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
+import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/types";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
 import {
   getCurrentRouteSettings,
-  loadSettingsForSettingsRoute,
-  loadSensitiveSettingHints,
+  readRouteSettings,
+  readSensitiveSettingHints,
 } from "./settings-route-operations";
 
+/**
+ * `signal` belongs to the newest check. The access opens only on the answer of
+ * the server for the account that is still signed in.
+ */
 export async function checkInstanceAdminAccess(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "instanceAdminAccessRequest" | "setState" | "getInputs"
-  >,
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "getInputs">,
+  signal: AbortSignal,
 ): Promise<void> {
-  const signal = ctx.instanceAdminAccessRequest.start();
   const context = ctx.getInputs().instanceAdminContext;
   ctx.setState({
     instanceAdminAccess: context ? null : false,
     instanceAdminAccessError: false,
   });
   if (!context) return;
-  try {
-    const session = await ctx.deps.bgModules.auth.refreshIdToken();
-    if (signal.aborted) return;
-    const status = await ctx.deps.services.adminUpdate.status({
-      publicOrigin: context.publicOrigin,
-      accessToken: session.accessToken,
-      signal,
-    });
-    if (signal.aborted) return;
-    ctx.setState({ instanceAdminAccess: status != null });
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "settings-instance-admin-access",
-        errorClass: "yellow",
-      },
-    });
-    ctx.setState({
-      instanceAdminAccess: false,
-      instanceAdminAccessError: true,
-    });
-  }
+  await runTask({
+    name: "instanceAdminAccess",
+    deps: ctx.deps,
+    signal,
+    task: () => readInstanceAdminAccess(ctx, context),
+  });
+}
+
+function readInstanceAdminAccess(
+  { deps, setState }: Pick<SettingsOperationContext, "deps" | "setState">,
+  { publicOrigin }: { publicOrigin: string },
+): Effect.Effect<void> {
+  const { bgModules, globalLogic, services } = deps;
+  return Effect.suspend(() => {
+    const userId = globalLogic.state.user?.id;
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    return Effect.gen(function* () {
+      const { accessToken } = yield* request(() =>
+        bgModules.auth.refreshIdToken(),
+      );
+      const status = yield* Effect.tryPromise({
+        try: (signal) =>
+          services.adminUpdate.status({ publicOrigin, accessToken, signal }),
+        catch: (error) => error,
+      });
+      if (isSameAccount()) setState({ instanceAdminAccess: status != null });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "settings-instance-admin-access",
+              errorClass: "yellow",
+            },
+          });
+          if (!isSameAccount()) return;
+          setState({
+            instanceAdminAccess: false,
+            instanceAdminAccessError: true,
+          });
+        }),
+      ),
+    );
+  });
 }
 
 export function openBillingPortal(
@@ -92,28 +123,12 @@ export function openBillingPortal(
   );
 }
 
-export async function refreshEntitlements(
+export function refreshEntitlements(
   ctx: Pick<SettingsOperationContext, "deps" | "runSettingsTask">,
 ): Promise<void> {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("entitlementsRefresh", async () => {
-      try {
-        await ctx.deps.globalLogic.refreshEntitlementsOnce();
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    });
+  return ctx.runSettingsTask("entitlementsRefresh", async () => {
+    await ctx.deps.globalLogic.refreshEntitlementsOnce();
+  });
 }
 
 export function showDeleteAccountConfirmation(
@@ -171,124 +186,131 @@ export function handleDeleteAccountConfirmationKeyDown(
   }
 }
 
-export async function confirmDeleteAccount(
-  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "runSettingsTask">,
+export function confirmDeleteAccount(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "runSettingsWrite">,
 ): Promise<void> {
-  try {
-    await deleteAccount(ctx);
-  } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed account deletion is reported also when the page has closed.
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "settings-delete-account",
-        errorClass: "yellow",
-      },
-    });
-  }
+  return deleteAccount(ctx).catch(() => {
+    // The deletion reports its own failure.
+  });
 }
 
 export async function deleteAccount(
-  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "runSettingsTask">,
-) {
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "runSettingsWrite">,
+): Promise<void> {
   if (ctx.getState().deleteAccountState === "running") return;
   if (ctx.getState().deleteAccountConfirmationText !== "Delete") {
     return;
   }
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("deleteAccount", async () => {
-      try {
-        await ctx.deps.bgModules.auth.deleteAccount();
-        try {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the account deletion must finish also when the page has closed.
-          await ctx.deps.bgModules.settings.uninstallSelf();
-        } catch (error) {
-          // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed uninstall is logged also when the page has closed.
-          ctx.deps.services.logger.warn("Extension self-uninstall failed", {
-            error,
-          });
-        }
-        try {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the account deletion must finish also when the page has closed.
-          await ctx.deps.bgModules.settings.clearLocalAuthToken();
-        } catch (error) {
-          // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed token clear is logged also when the page has closed.
-          ctx.deps.services.logger.warn("Failed to clear local auth token", {
-            error,
-          });
-        }
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    });
-  // oxlint-disable-next-line architecture/logic-signal -- the account is deleted, so the app must leave the signed-in view also after Settings closed.
-  window.location.assign(getMemexUrl("/auth"));
+  await ctx.runSettingsWrite("deleteAccount", () => deleteAccountEffect(ctx));
 }
 
-export async function generateMcpApiKey(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
-  >,
-) {
-  await ctx
-    .runSettingsTask("generateMcpApiKey", async () => {
-      try {
-        const { apiKey } =
-          await ctx.deps.bgModules.settings.generateMcpApiKey();
-        ctx.setState({
-          revealedMcpApiKey: apiKey,
-        });
-        await loadSensitiveSettingHints(ctx);
-        await loadSettingsForSettingsRoute(ctx);
-        const settings = getCurrentRouteSettings(ctx);
-        ctx.setState({
-          settingsForSettingsRoute: {
-            ...settings,
-            mcpServer: {
-              ...settings.mcpServer,
-              config: {
-                ...settings.mcpServer.config,
-                apiKey,
-              },
-            },
-          },
-        });
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed key generation or follow-up read is reported also when the page has closed. The follow-up reads are display work after close; tracked in memex-dgft.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
+/** The account is gone after the first step, so the other steps always follow. */
+function deleteAccountEffect({
+  deps,
+}: Pick<SettingsOperationContext, "deps">): Effect.Effect<void, unknown> {
+  const { auth, settings, errorHandling } = deps.bgModules;
+  const { logger } = deps.services;
+  return Effect.gen(function* () {
+    yield* request(() => auth.deleteAccount());
+    yield* request(() => settings.uninstallSelf()).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          logger.warn("Extension self-uninstall failed", { error }),
+        ),
+      ),
+    );
+    yield* request(() => settings.clearLocalAuthToken()).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          logger.warn("Failed to clear local auth token", { error }),
+        ),
+      ),
+    );
+    yield* Effect.try({
+      try: () => window.location.assign(getMemexUrl("/auth")),
+      catch: (error) => error,
+    });
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        errorHandling.events.emitDetached({
           type: "captureError",
           error,
           options: {
-            context: "settings-generate-mcp-key",
+            context: "settings-delete-account",
             errorClass: "yellow",
           },
-        });
-        throw error;
-      }
-    })
+        }),
+      ),
+    ),
+  );
+}
+
+/**
+ * The new key is stored also after the page closes. The reads that show it
+ * stop, also when another account signs in. The key of that account stays.
+ */
+export function generateMcpApiKey(
+  ctx: Pick<
+    SettingsOperationContext,
+    "deps" | "getState" | "setState" | "runSettingsEffect"
+  >,
+): Promise<void> {
+  const userId = ctx.deps.globalLogic.state.user?.id;
+  return ctx
+    .runSettingsEffect("generateMcpApiKey", () =>
+      Effect.uninterruptibleMask((restore) =>
+        request(() =>
+          ctx.deps.bgModules.settings.generateMcpApiKey(
+            userId ? { expectedUserId: userId } : undefined,
+          ),
+        ).pipe(
+          Effect.flatMap(({ apiKey }) =>
+            restore(showMcpApiKey(ctx, { apiKey, userId })),
+          ),
+          reportActionFailure(ctx, {
+            context: "settings-generate-mcp-key",
+            userId,
+          }),
+        ),
+      ),
+    )
     .catch(() => {
       // The task reports the failure beside the API key.
     });
+}
+
+/** The account can change during each read, so the key shows after the reads. */
+function showMcpApiKey(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
+  { apiKey, userId }: { apiKey: string; userId: string | undefined },
+): Effect.Effect<void, unknown> {
+  const isSameAccount = () => ctx.deps.globalLogic.state.user?.id === userId;
+  return Effect.gen(function* () {
+    if (!isSameAccount()) return;
+    const hints = yield* Effect.result(readSensitiveSettingHints(ctx));
+    const settings = yield* Effect.result(readRouteSettings(ctx));
+    // The key is stored, so a failed read does not hide it.
+    if (isSameAccount()) ctx.setState({ revealedMcpApiKey: apiKey });
+    const sensitiveSettingHints = yield* Effect.fromResult(hints);
+    const settingsForSettingsRoute = yield* Effect.fromResult(settings);
+    if (!isSameAccount()) return;
+    ctx.setState({ sensitiveSettingHints, settingsForSettingsRoute });
+    const { mcpServer, ...others } = getCurrentRouteSettings(ctx);
+    ctx.setState({
+      settingsForSettingsRoute: {
+        ...others,
+        mcpServer: { ...mcpServer, config: { ...mcpServer.config, apiKey } },
+      },
+    });
+  });
 }
 
 /** Syncs once Kindle import is set up, otherwise starts the setup. */
 export function syncOrSetUpKindleImport(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask" | "getInputs"
+    "deps" | "getState" | "setState" | "runSettingsWrite" | "getInputs"
   >,
   hasKindleImportActivated: boolean,
 ): void {
@@ -297,128 +319,187 @@ export function syncOrSetUpKindleImport(
     : setUpKindleImport(ctx));
 }
 
-export async function manualSyncKindleImport(
+export function manualSyncKindleImport(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "setState" | "runSettingsTask" | "getInputs"
+    "deps" | "setState" | "runSettingsWrite" | "getInputs"
   >,
-) {
-  try {
-    let taskFailure:
-      | {
-          error: unknown;
-        }
-      | undefined;
-    await ctx
-      .runSettingsTask("kindleManualSync", async () => {
-        try {
-          await ctx.getInputs().uiCapabilities.kindleImport.forceSync({
-            bgModules: ctx.deps.bgModules,
-            bridgeService: ctx.deps.services.kindleImportBridge,
-          });
-        } catch (error) {
-          taskFailure = {
-            error,
-          };
-          throw error;
-        }
-      })
-      .then(() => {
-        if (taskFailure) throw taskFailure.error;
-      });
-  } catch (error) {
-    ctx.setState({
-      kindleManualSyncError:
-        error instanceof Error
-          ? error.message
-          : "Failed to sync Kindle highlights",
-    });
-  }
+): Promise<void> {
+  return runKindleTask(ctx, {
+    fallbackError: "Failed to sync Kindle highlights",
+    run: () =>
+      ctx.getInputs().uiCapabilities.kindleImport.forceSync({
+        bgModules: ctx.deps.bgModules,
+        bridgeService: ctx.deps.services.kindleImportBridge,
+      }),
+  });
 }
 
-export async function setUpKindleImport(
+export function setUpKindleImport(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask" | "getInputs"
+    "deps" | "getState" | "setState" | "runSettingsWrite" | "getInputs"
   >,
-) {
-  try {
-    let taskFailure:
-      | {
-          error: unknown;
-        }
-      | undefined;
-    await ctx
-      .runSettingsTask("kindleManualSync", async () => {
-        try {
-          const settings = getCurrentRouteSettings(ctx);
-          const config = settings.kindleImport.config;
-          await ctx.getInputs().uiCapabilities.kindleImport.startLoginFlow({
-            bgModules: ctx.deps.bgModules,
-            bridgeService: ctx.deps.services.kindleImportBridge,
-            marketplaceDomain: config.marketplaceDomain ?? undefined,
-            syncsPerDay: config.syncsPerDay,
-          });
-        } catch (error) {
-          taskFailure = {
-            error,
-          };
-          throw error;
-        }
-      })
-      .then(() => {
-        if (taskFailure) throw taskFailure.error;
+): Promise<void> {
+  return runKindleTask(ctx, {
+    fallbackError: "Failed to start Kindle setup",
+    run: () => {
+      const { config } = getCurrentRouteSettings(ctx).kindleImport;
+      return ctx.getInputs().uiCapabilities.kindleImport.startLoginFlow({
+        bgModules: ctx.deps.bgModules,
+        bridgeService: ctx.deps.services.kindleImportBridge,
+        marketplaceDomain: config.marketplaceDomain ?? undefined,
+        syncsPerDay: config.syncsPerDay,
       });
-  } catch (error) {
-    ctx.setState({
-      kindleManualSyncError:
-        error instanceof Error ? error.message : "Failed to start Kindle setup",
-    });
-  }
+    },
+  });
 }
 
-export async function restorePurchase(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "setState" | "executeTask" | "getInputs"
-  >,
-) {
-  await ctx.executeTask("restorePurchase", async () => {
-    ctx.setState({
-      restorePurchaseResult: null,
-    });
-    let restoreFailure: string | null = null;
-    try {
-      const nativeResult = await ctx
-        .getInputs()
-        .uiCapabilities.entitlements.requestRestorePurchase({
-          source: RESTORE_PURCHASE_SOURCE,
-        });
-      const result =
-        nativeResult.outcome === "error"
-          ? nativeResult
-          : {
-              ...nativeResult,
-              // oxlint-disable-next-line architecture/logic-signal -- Rule W: the purchase restore must finish also when the page has closed.
-              ...(await ctx.deps.bgModules.entitlements.restoreIOSPurchase()),
-            };
+function runKindleTask(
+  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
+  {
+    run,
+    fallbackError,
+  }: { run: () => Promise<unknown>; fallbackError: string },
+): Promise<void> {
+  return ctx
+    .runSettingsWrite("kindleManualSync", () =>
+      showToSameAccount(ctx, request(run), () => undefined),
+    )
+    .catch((error) => {
       ctx.setState({
-        restorePurchaseResult: result,
+        kindleManualSyncError:
+          error instanceof Error ? error.message : fallbackError,
       });
-      if (result.outcome === "error") {
-        restoreFailure = result.error ?? "Could not restore purchase.";
-      }
-    } catch (error) {
-      ctx.setState({
-        restorePurchaseResult: {
-          requestId: "restore-purchase-error",
-          source: RESTORE_PURCHASE_SOURCE,
-          outcome: "error",
-          error: error instanceof Error ? error.message : String(error),
+    });
+}
+
+/** The app can stay silent, so the page does not wait longer for its answer. */
+const RESTORE_PURCHASE_WAIT_MS = 60_000;
+
+type RestoreContext = Pick<
+  SettingsOperationContext,
+  "deps" | "runtime" | "setState" | "getInputs"
+>;
+
+/**
+ * A started restore has no time limit and finishes for its account, also after
+ * the page closes. Only the page stops its wait, so the user can start again.
+ */
+export function restorePurchase(
+  ctx: RestoreContext & Pick<SettingsOperationContext, "executeTask">,
+): Promise<void> {
+  return ctx.executeTask("restorePurchase", () =>
+    Effect.gen(function* () {
+      const restore: PurchaseRestore = {
+        userId: ctx.deps.globalLogic.state.user?.id,
+        hasReportedFailure: false,
+      };
+      ctx.runtime.purchaseRestore = restore;
+      ctx.setState({ restorePurchaseResult: null });
+      const work = yield* requestRestore(ctx, restore).pipe(
+        Effect.flatMap((result) => endRestore(ctx, restore, result)),
+        Effect.forkDetach({ startImmediately: true }),
+      );
+      yield* Fiber.await(work).pipe(
+        Effect.asVoid,
+        Effect.timeoutOrElse({
+          duration: RESTORE_PURCHASE_WAIT_MS,
+          orElse: () => endRestore(ctx, restore, failedRestore()),
+        }),
+      );
+    }),
+  );
+}
+
+/** The next account starts without the restore of the previous one. */
+export function clearRestoreOfEarlierAccount(
+  ctx: Pick<SettingsOperationContext, "deps" | "runtime" | "setState">,
+): void {
+  const { purchaseRestore } = ctx.runtime;
+  if (
+    !purchaseRestore ||
+    purchaseRestore.userId === ctx.deps.globalLogic.state.user?.id
+  ) {
+    return;
+  }
+  ctx.runtime.purchaseRestore = null;
+  ctx.setState({
+    restorePurchaseState: "pristine",
+    restorePurchaseError: null,
+    restorePurchaseResult: null,
+  });
+}
+
+function failedRestore(error?: string): MobileRestorePurchaseBridgeResult {
+  return {
+    requestId: "restore-purchase-error",
+    source: RESTORE_PURCHASE_SOURCE,
+    outcome: "error",
+    error,
+  };
+}
+
+function requestRestore(
+  { deps, getInputs }: RestoreContext,
+  { userId }: PurchaseRestore,
+): Effect.Effect<MobileRestorePurchaseBridgeResult> {
+  return Effect.gen(function* () {
+    const nativeResult = yield* request(() =>
+      getInputs().uiCapabilities.entitlements.requestRestorePurchase({
+        source: RESTORE_PURCHASE_SOURCE,
+      }),
+    );
+    if (nativeResult.outcome === "error") return nativeResult;
+    // The server restores for the account that is signed in now.
+    if (deps.globalLogic.state.user?.id !== userId) {
+      return failedRestore(
+        "Another account signed in before the purchase was restored",
+      );
+    }
+    const restored = yield* request(() =>
+      deps.bgModules.entitlements.restoreIOSPurchase(),
+    );
+    return { ...nativeResult, ...restored };
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.succeed(failedRestore(getErrorMessage(error))),
+    ),
+  );
+}
+
+/** Reports a failure one time and shows the result of the newest restore. */
+function endRestore(
+  ctx: RestoreContext,
+  restore: PurchaseRestore,
+  result: MobileRestorePurchaseBridgeResult,
+): Effect.Effect<void> {
+  return Effect.sync(() => {
+    const error =
+      result.outcome === "error"
+        ? new Error(result.error ?? "Could not restore purchase.")
+        : null;
+    if (error && !restore.hasReportedFailure) {
+      restore.hasReportedFailure = true;
+      ctx.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: {
+          context: "settings-restore-purchase",
+          errorClass: "yellow",
         },
       });
-      throw error;
     }
-    if (restoreFailure != null) throw new Error(restoreFailure);
+    if (
+      ctx.runtime.purchaseRestore !== restore ||
+      ctx.deps.globalLogic.state.user?.id !== restore.userId
+    ) {
+      return;
+    }
+    ctx.setState({
+      restorePurchaseResult: result,
+      restorePurchaseState: error ? "error" : "success",
+      restorePurchaseError: error?.message ?? null,
+    });
   });
 }

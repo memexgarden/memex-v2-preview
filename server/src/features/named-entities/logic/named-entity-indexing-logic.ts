@@ -1,21 +1,23 @@
+import { Effect, Exit, Result, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentBodiesWorkflow } from "../../content-bodies/types";
 import { getErrorMessage } from "../../core/utils/error-message";
+import type { NamedEntityIndexingJobUpdate } from "../storage/types";
 import type {
   NamedEntityBatchLimits,
   NamedEntityResolutionWorkflow,
 } from "../types";
 import { dedupeNamedEntityMentions } from "../utils/extract-named-entity-batch";
 import { buildNamedEntityExtractionPlan } from "../utils/extraction-plan";
-import {
-  calculateRetryDelayMs,
-  type ContentEntityRow,
-  type ExtractionBatchJobRow,
-  type NamedEntityIndexingJobRow,
+import type {
+  ContentEntityRow,
+  ExtractionBatchJobRow,
+  NamedEntityIndexingJobRow,
 } from "../utils/named-entity-indexing-types";
 import type { ExtractionBatchLogging } from "../utils/extraction-batch-logging";
 import { serializeUnit } from "../utils/extraction-batch-units";
+import { fromPromise } from "../utils/from-promise";
 import {
   buildContentRow,
   isCurrentGeneration,
@@ -23,18 +25,16 @@ import {
   patchContentEntityMetadata,
 } from "../utils/indexed-content-entity";
 import {
-  getBatchStatusCounts,
-  loadClaimedExtractionJobs,
-  loadClaimedResolutionJob,
-  loadPendingExtractionBatches,
   loadSearchChunks,
+  loadUnfinishedExtractionBatches,
+  loadUnfinishedIndexingJob,
   loadUnitsById,
 } from "../utils/indexing-job-records";
 import { processExtractionBatch } from "../utils/process-extraction-batch";
 import { loadStagedMentions } from "../utils/staged-mentions";
 
-const DEFAULT_EXTRACTION_JOB_LIMIT = 10;
-const DEFAULT_EXTRACTION_BATCH_CONCURRENCY = 20;
+const RETRY_BASE_DELAY_MS = 1_000;
+const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1_000;
 
 type NamedEntityIndexingLogicProps = BackendLogicProps<
   "namedEntitiesIndexing",
@@ -43,386 +43,262 @@ type NamedEntityIndexingLogicProps = BackendLogicProps<
   contentBodies: ContentBodiesWorkflow;
   batchLimits: NamedEntityBatchLimits;
   batchLogging: ExtractionBatchLogging;
+  /** Extraction requests to the model at one time, for all items together. */
+  extractionRequestConcurrency: number;
+  retryBaseDelayMs?: number;
   resolution: NamedEntityResolutionWorkflow;
 };
 
-function calculateNamedEntityExtractionBatchConcurrency(params: {
-  claimedJobCount: number;
-  jobLimit: number;
-  batchConcurrency: number;
-}): number {
-  const normalizedClaimedJobCount = Math.max(
-    1,
-    Math.trunc(params.claimedJobCount),
-  );
-  const normalizedJobLimit = Math.max(1, Math.trunc(params.jobLimit));
-  const normalizedBatchConcurrency = Math.max(
-    1,
-    Math.trunc(params.batchConcurrency),
-  );
-  const globalConcurrencyBudget =
-    normalizedJobLimit * normalizedBatchConcurrency;
-
-  return Math.max(
-    1,
-    Math.floor(globalConcurrencyBudget / normalizedClaimedJobCount),
-  );
-}
+type JobOutcome = "completed" | "cancelled" | "failed";
 
 export class NamedEntityIndexingLogic extends Logic<
   NamedEntityIndexingLogicProps,
   Record<string, never>
 > {
+  private readonly extractionRequests: Semaphore.Semaphore;
+  /**
+   * Each resolution chooses from the entities that exist when it starts. Two
+   * at once can each create an entity for a different spelling of one name.
+   */
+  private readonly resolutionSlot = Semaphore.makeUnsafe(1);
+
   constructor(deps: NamedEntityIndexingLogicProps) {
     super({ deps, initialState: {} });
-  }
-
-  async drainExtractionJobs(params: {
-    limit?: number;
-    batchConcurrency?: number;
-  }): Promise<{ claimed: number; completed: number; failed: number }> {
-    const deps = this.deps;
-    const limit = params.limit ?? DEFAULT_EXTRACTION_JOB_LIMIT;
-    const jobs = await loadClaimedExtractionJobs({
-      storage: deps.storage.namedEntitiesIndexing,
-      limit,
-    });
-    const batchConcurrency =
-      params.batchConcurrency ?? DEFAULT_EXTRACTION_BATCH_CONCURRENCY;
-    const effectiveBatchConcurrency =
-      calculateNamedEntityExtractionBatchConcurrency({
-        claimedJobCount: jobs.length,
-        jobLimit: limit,
-        batchConcurrency,
-      });
-    const results = await Promise.all(
-      jobs.map((job) =>
-        this.drainNamedEntityExtractionJob({
-          job,
-          batchConcurrency: effectiveBatchConcurrency,
-        }),
-      ),
+    this.extractionRequests = Semaphore.makeUnsafe(
+      deps.extractionRequestConcurrency,
     );
-
-    return {
-      claimed: jobs.length,
-      completed: results.filter((result) => result === "completed").length,
-      failed: results.filter((result) => result === "failed").length,
-    };
   }
 
-  async drainResolutionJobs(): Promise<{
-    claimed: number;
-    completed: number;
-    failed: number;
-  }> {
-    const deps = this.deps;
-    const job = await loadClaimedResolutionJob({
-      storage: deps.storage.namedEntitiesIndexing,
+  listUnfinishedJobIds(): Effect.Effect<string[], unknown> {
+    return Effect.suspend(() =>
+      this.deps.storage.namedEntitiesIndexing.listUnfinishedIndexingJobIds({
+        updatedSince: new Date(Date.now() - RECOVERY_WINDOW_MS).toISOString(),
+      }),
+    );
+  }
+
+  /** Extracts and resolves the entities of one item. Repeating it is safe. */
+  indexJob(
+    jobId: string,
+  ): Effect.Effect<JobOutcome | "already_ended", unknown> {
+    return Effect.gen({ self: this }, function* () {
+      let job = yield* loadUnfinishedIndexingJob({
+        storage: this.deps.storage.namedEntitiesIndexing,
+        jobId,
+      });
+      if (!job) {
+        return "already_ended";
+      }
+      let lastError = "The process stopped during the last attempt";
+      while (job.attempts < job.max_attempts) {
+        if (job.attempts > 0) {
+          yield* Effect.sleep(
+            (this.deps.retryBaseDelayMs ?? RETRY_BASE_DELAY_MS) *
+              2 ** (job.attempts - 1),
+          );
+        }
+        const attempt: NamedEntityIndexingJobRow = {
+          ...job,
+          attempts: job.attempts + 1,
+        };
+        const result = yield* Effect.result(this.runAttempt(attempt));
+        if (Result.isSuccess(result)) {
+          return result.success;
+        }
+        const error = result.failure;
+        lastError = yield* fromPromise(() => getErrorMessage(error));
+        this.deps.services.logger.error("Named entity indexing attempt error", {
+          jobId,
+          contentEntityId: job.entity_id,
+          attempt: attempt.attempts,
+          error,
+        });
+        yield* this.updateJob(job, { last_error: lastError });
+        job = attempt;
+      }
+      return yield* this.failJob(job, lastError);
     });
-    if (!job) {
-      return {
-        claimed: 0,
-        completed: 0,
-        failed: 0,
-      };
-    }
-
-    try {
-      const didComplete = await this.processResolutionJob({
-        job,
-      });
-      return {
-        claimed: 1,
-        completed: didComplete ? 1 : 0,
-        failed: 0,
-      };
-    } catch (error) {
-      const message = await getErrorMessage(error);
-      this.deps.services.logger.error("Named entity resolution job error", {
-        error,
-      });
-      await this.failOrRetryParentJob({
-        job,
-        errorMessage: message,
-      });
-      return {
-        claimed: 1,
-        completed: 0,
-        failed: 1,
-      };
-    }
   }
 
-  private async drainNamedEntityExtractionJob(params: {
-    job: NamedEntityIndexingJobRow;
-    batchConcurrency: number;
-  }): Promise<"completed" | "failed" | "incomplete"> {
-    try {
-      const didComplete = await this.processExtractionJob({
-        job: params.job,
-        batchConcurrency: params.batchConcurrency,
-      });
-      return didComplete ? "completed" : "incomplete";
-    } catch (error) {
-      const message = await getErrorMessage(error);
-      this.deps.services.logger.error("Named entity extraction job error", {
-        error,
-      });
-      await this.failOrRetryParentJob({
-        job: params.job,
-        errorMessage: message,
-      });
-      return "failed";
-    }
+  /**
+   * The attempt counts before its work starts, so an item that crashes the
+   * process reaches the limit. An orderly stop gives the attempt back.
+   */
+  private runAttempt(
+    job: NamedEntityIndexingJobRow,
+  ): Effect.Effect<JobOutcome, unknown> {
+    const now = new Date().toISOString();
+    return Effect.acquireUseRelease(
+      this.updateJob(job, {
+        status: "extracting",
+        attempts: job.attempts,
+        finished_at: null,
+        next_retry_at: null,
+        ...(job.attempts === 1
+          ? { started_at: now, extraction_started_at: now }
+          : {}),
+      }),
+      (isUnfinished): Effect.Effect<JobOutcome, unknown> =>
+        isUnfinished
+          ? Effect.gen({ self: this }, function* () {
+              const isExtracted = yield* this.extract(job);
+              return isExtracted
+                ? yield* this.resolutionSlot.withPermit(this.resolve(job))
+                : "cancelled";
+            })
+          : Effect.succeed("cancelled"),
+      (_isUnfinished, exit) =>
+        Exit.hasInterrupts(exit)
+          ? this.updateJob(job, { attempts: job.attempts - 1 })
+          : Effect.void,
+    );
   }
 
-  private async processExtractionJob(params: {
-    job: NamedEntityIndexingJobRow;
-    batchConcurrency: number;
-  }): Promise<boolean> {
-    const deps = this.deps;
-    const contentEntity = await loadContentEntity({
-      storage: deps.storage.namedEntitiesIndexing,
-      entityId: params.job.entity_id,
-    });
-    if (!contentEntity) {
-      await this.cancelStaleJob({
-        job: params.job,
-        reason: "Content entity no longer exists",
-      });
-      return false;
-    }
-
-    if (
-      !(await isCurrentGeneration({
-        storage: deps.storage.namedEntitiesIndexing,
-        job: params.job,
-      }))
-    ) {
-      await this.cancelStaleJob({
-        job: params.job,
-        reason: "Named entity indexing generation is stale",
-      });
-      return false;
-    }
-
-    await patchContentEntityMetadata({
-      storage: deps.storage.namedEntitiesIndexing,
-      contentBodies: deps.contentBodies,
-      entityId: params.job.entity_id,
-      indexingGenerationId: params.job.indexing_generation_id,
-      metadataPatch: {
+  private extract(
+    job: NamedEntityIndexingJobRow,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const storage = this.deps.storage.namedEntitiesIndexing;
+      const contentEntity = yield* this.loadCurrentContent(job);
+      if (!contentEntity) {
+        return false;
+      }
+      yield* this.patchMetadata(job, {
         named_entity_status: "extracting",
         named_entity_error: null,
-      },
-    });
-
-    await this.ensureExtractionBatchJobs({
-      job: params.job,
-      contentEntity,
-    });
-    await deps.storage.namedEntitiesIndexing.resetRunningExtractionBatches(
-      params.job.id,
-    );
-
-    const pendingBatches = await loadPendingExtractionBatches({
-      storage: deps.storage.namedEntitiesIndexing,
-      job: params.job,
-    });
-    for (
-      let index = 0;
-      index < pendingBatches.length;
-      index += params.batchConcurrency
-    ) {
-      const group = pendingBatches.slice(
-        index,
-        index + params.batchConcurrency,
+      });
+      yield* fromPromise(() =>
+        this.ensureExtractionBatchJobs({ job, contentEntity }),
       );
-      const results = await Promise.allSettled(
-        group.map((batchJob) =>
-          processExtractionBatch({
-            storage: deps.storage.namedEntitiesIndexing,
-            openRouter: deps.services.openRouter,
-            logger: deps.services.logger,
-            batchLogging: deps.batchLogging,
-            job: params.job,
-            contentType: contentEntity.type,
-            batchJob,
+
+      const batches = yield* loadUnfinishedExtractionBatches({ storage, job });
+      const errors = yield* Effect.forEach(
+        batches,
+        (batchJob) =>
+          this.extractBatch({ job, contentType: contentEntity.type, batchJob }),
+        { concurrency: "unbounded" },
+      );
+      const messages = new Set(errors.filter((error) => error !== null));
+      if (messages.size > 0) {
+        return yield* Effect.fail(new Error([...messages].join("\n")));
+      }
+      return true;
+    });
+  }
+
+  /** Returns the error, so that the other batches of the item still finish. */
+  private extractBatch({
+    job,
+    contentType,
+    batchJob,
+  }: {
+    job: NamedEntityIndexingJobRow;
+    contentType: string;
+    batchJob: ExtractionBatchJobRow;
+  }): Effect.Effect<string | null, unknown> {
+    const { services, storage, batchLogging } = this.deps;
+    return this.extractionRequests
+      .withPermit(
+        processExtractionBatch({
+          storage: storage.namedEntitiesIndexing,
+          openRouter: services.openRouter,
+          logger: services.logger,
+          batchLogging,
+          job,
+          contentType,
+          batchJob,
+        }),
+      )
+      .pipe(
+        Effect.as(null),
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            services.logger.error("Named entity extraction batch error", {
+              error,
+            });
+            const message = yield* fromPromise(() => getErrorMessage(error));
+            const isLastAttempt = job.attempts >= job.max_attempts;
+            yield* fromPromise(() =>
+              storage.namedEntitiesIndexing.updateExtractionBatchJob(
+                batchJob.id,
+                {
+                  status: isLastAttempt ? "failed" : "pending",
+                  attempts: batchJob.attempts + 1,
+                  last_error: message,
+                  finished_at: isLastAttempt ? new Date().toISOString() : null,
+                },
+              ),
+            );
+            return message;
           }),
         ),
       );
-      const failedBatchStates: Array<{
-        message: string;
-        failedPermanently: boolean;
-      }> = [];
-      for (const [resultIndex, result] of results.entries()) {
-        if (result.status === "fulfilled") {
-          continue;
-        }
-        const batchJob = group[resultIndex];
-        const message = await getErrorMessage(result.reason);
-        deps.services.logger.error("Named entity extraction batch error", {
-          error: result.reason,
-        });
-        const failedPermanently = await this.failOrRetryBatchJob({
-          batchJob,
-          errorMessage: message,
-        });
-        failedBatchStates.push({
-          message,
-          failedPermanently,
-        });
-      }
-
-      if (failedBatchStates.length > 0) {
-        const permanentlyFailedBatch = failedBatchStates.find(
-          (state) => state.failedPermanently,
-        );
-        if (permanentlyFailedBatch) {
-          await this.failOrRetryParentJob({
-            job: params.job,
-            errorMessage: permanentlyFailedBatch.message,
-          });
-          return false;
-        }
-        const storage = deps.storage.namedEntitiesIndexing;
-        // Unattempted batches must not bypass the scheduled backoff.
-        const retryAt = await storage.loadNextPendingExtractionBatchRetryAt(
-          params.job.id,
-          { nullsFirst: false },
-        );
-        const lastError = failedBatchStates
-          .map((state) => state.message)
-          .join("\n");
-        await deps.storage.namedEntitiesIndexing.updateIndexingJob(
-          params.job.id,
-          {
-            status: "pending_extraction",
-            last_error: lastError,
-            next_retry_at: retryAt,
-          },
-        );
-        return false;
-      }
-    }
-
-    const counts = await getBatchStatusCounts({
-      storage: deps.storage.namedEntitiesIndexing,
-      job: params.job,
-    });
-    if ((counts.get("failed") ?? 0) > 0) {
-      await this.failOrRetryParentJob({
-        job: params.job,
-        errorMessage: "One or more named entity extraction batches failed",
-      });
-      return false;
-    }
-    if ((counts.get("pending") ?? 0) > 0) {
-      const storage = deps.storage.namedEntitiesIndexing;
-      const retryAt = await storage.loadNextPendingExtractionBatchRetryAt(
-        params.job.id,
-      );
-      await storage.updateIndexingJob(params.job.id, {
-        status: "pending_extraction",
-        next_retry_at: retryAt,
-      });
-      return false;
-    }
-    if ((counts.get("running") ?? 0) > 0) {
-      return false;
-    }
-
-    await this.markExtractionComplete(params.job);
-    return true;
   }
 
-  private async processResolutionJob(params: {
-    job: NamedEntityIndexingJobRow;
-  }): Promise<boolean> {
-    const deps = this.deps;
-    const contentEntity = await loadContentEntity({
-      storage: deps.storage.namedEntitiesIndexing,
-      entityId: params.job.entity_id,
-    });
-    if (!contentEntity) {
-      await this.cancelStaleJob({
-        job: params.job,
-        reason: "Content entity no longer exists",
+  private resolve(
+    job: NamedEntityIndexingJobRow,
+  ): Effect.Effect<JobOutcome, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { resolution, services } = this.deps;
+      const storage = this.deps.storage.namedEntitiesIndexing;
+      const contentEntity = yield* this.loadCurrentContent(job);
+      if (!contentEntity) {
+        return "cancelled";
+      }
+      const startedAt = new Date().toISOString();
+      yield* this.updateJob(job, {
+        status: "resolving",
+        extraction_finished_at: startedAt,
+        resolution_started_at: startedAt,
       });
-      return false;
-    }
-
-    if (
-      !(await isCurrentGeneration({
-        storage: deps.storage.namedEntitiesIndexing,
-        job: params.job,
-      }))
-    ) {
-      await this.cancelStaleJob({
-        job: params.job,
-        reason: "Named entity indexing generation is stale",
-      });
-      return false;
-    }
-
-    await patchContentEntityMetadata({
-      storage: deps.storage.namedEntitiesIndexing,
-      contentBodies: deps.contentBodies,
-      entityId: params.job.entity_id,
-      indexingGenerationId: params.job.indexing_generation_id,
-      metadataPatch: {
+      yield* this.patchMetadata(job, {
         named_entity_status: "resolving",
         named_entity_error: null,
-      },
-    });
-
-    const contentRow = buildContentRow(contentEntity);
-    const unitsById = await loadUnitsById({
-      storage: deps.storage.namedEntitiesIndexing,
-      job: params.job,
-    });
-    const mentions = dedupeNamedEntityMentions(
-      await loadStagedMentions({
-        storage: deps.storage.namedEntitiesIndexing,
-        job: params.job,
-      }),
-    );
-    const resolutionResult = await deps.resolution.resolveMentions({
-      userId: params.job.user_id,
-      contentRow,
-      mentions,
-      unitsById,
-    });
-    if (
-      !(await isCurrentGeneration({
-        storage: deps.storage.namedEntitiesIndexing,
-        job: params.job,
-      }))
-    ) {
-      await this.cancelStaleJob({
-        job: params.job,
-        reason: "Named entity indexing generation became stale",
       });
-      return false;
-    }
 
-    await deps.resolution.persistResolution({
-      userId: params.job.user_id,
-      contentEntityId: params.job.entity_id,
-      contentRow,
-      unitsById,
-      resolvedMentions: resolutionResult.resolvedMentions,
-      skippedMentions: resolutionResult.skippedMentions,
+      const contentRow = buildContentRow(contentEntity);
+      const unitsById = yield* fromPromise(() =>
+        loadUnitsById({ storage, job }),
+      );
+      const mentions = dedupeNamedEntityMentions(
+        yield* fromPromise(() => loadStagedMentions({ storage, job })),
+      );
+      const { resolvedMentions, skippedMentions } = yield* fromPromise(() =>
+        resolution.resolveMentions({
+          userId: job.user_id,
+          contentRow,
+          mentions,
+          unitsById,
+        }),
+      );
+      if (!(yield* this.loadCurrentContent(job))) {
+        return "cancelled";
+      }
+
+      // A stop between the clear and the insert would lose the old entities.
+      yield* Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          yield* fromPromise(() =>
+            resolution.persistResolution({
+              userId: job.user_id,
+              contentEntityId: job.entity_id,
+              contentRow,
+              unitsById,
+              resolvedMentions,
+              skippedMentions,
+            }),
+          );
+          yield* this.completeJob(job);
+        }),
+      );
+      services.logger.warn("Named entity resolution completed", {
+        contentEntityId: job.entity_id,
+        mentionCount: mentions.length,
+        resolvedCount: resolvedMentions.length,
+        skippedCount: skippedMentions.length,
+      });
+      return "completed";
     });
-    await this.completeJob(params.job);
-    deps.services.logger.warn("Named entity resolution completed", {
-      contentEntityId: params.job.entity_id,
-      mentionCount: mentions.length,
-      resolvedCount: resolutionResult.resolvedMentions.length,
-      skippedCount: resolutionResult.skippedMentions.length,
-    });
-    return true;
   }
 
   private async ensureExtractionBatchJobs({
@@ -478,123 +354,90 @@ export class NamedEntityIndexingLogic extends Logic<
     );
   }
 
-  private async markExtractionComplete(
+  /** Cancels the job and returns null when a newer generation replaced it. */
+  private loadCurrentContent(
     job: NamedEntityIndexingJobRow,
-  ): Promise<void> {
-    await this.deps.storage.namedEntitiesIndexing.updateIndexingJob(job.id, {
-      status: "pending_resolution",
-      extraction_finished_at: new Date().toISOString(),
-      last_error: null,
-      next_retry_at: null,
-    });
-
-    await patchContentEntityMetadata({
-      storage: this.deps.storage.namedEntitiesIndexing,
-      contentBodies: this.deps.contentBodies,
-      entityId: job.entity_id,
-      indexingGenerationId: job.indexing_generation_id,
-      metadataPatch: {
-        named_entity_status: "pending_resolution",
-        named_entity_error: null,
-      },
+  ): Effect.Effect<ContentEntityRow | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const storage = this.deps.storage.namedEntitiesIndexing;
+      const contentEntity = yield* fromPromise(() =>
+        loadContentEntity({ storage, entityId: job.entity_id }),
+      );
+      if (contentEntity && isCurrentGeneration({ contentEntity, job })) {
+        return contentEntity;
+      }
+      yield* this.updateJob(job, {
+        status: "cancelled",
+        finished_at: new Date().toISOString(),
+        last_error: contentEntity
+          ? "Named entity indexing generation is stale"
+          : "Content entity no longer exists",
+      });
+      return null;
     });
   }
 
-  private async completeJob(job: NamedEntityIndexingJobRow): Promise<void> {
-    const now = new Date().toISOString();
-    await this.deps.storage.namedEntitiesIndexing.updateIndexingJob(job.id, {
-      status: "completed",
-      resolution_finished_at: now,
-      finished_at: now,
-      last_error: null,
-      next_retry_at: null,
-    });
-
-    await patchContentEntityMetadata({
-      storage: this.deps.storage.namedEntitiesIndexing,
-      contentBodies: this.deps.contentBodies,
-      entityId: job.entity_id,
-      indexingGenerationId: job.indexing_generation_id,
-      metadataPatch: {
+  private completeJob(
+    job: NamedEntityIndexingJobRow,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const now = new Date().toISOString();
+      yield* this.updateJob(job, {
+        status: "completed",
+        resolution_finished_at: now,
+        finished_at: now,
+        last_error: null,
+      });
+      yield* this.patchMetadata(job, {
         named_entity_status: "completed",
         named_entity_error: null,
         named_entity_completed_at: now,
-      },
+      });
     });
   }
 
-  private async cancelStaleJob({
-    job,
-    reason,
-  }: {
-    job: NamedEntityIndexingJobRow;
-    reason: string;
-  }): Promise<void> {
-    await this.deps.storage.namedEntitiesIndexing.updateIndexingJob(job.id, {
-      status: "cancelled",
-      finished_at: new Date().toISOString(),
-      last_error: reason,
-      next_retry_at: null,
-    });
-  }
-
-  private async failOrRetryParentJob({
-    job,
-    errorMessage,
-  }: {
-    job: NamedEntityIndexingJobRow;
-    errorMessage: string;
-  }): Promise<void> {
-    const nextAttempt = job.attempts + 1;
-    const shouldFailPermanently = nextAttempt >= job.max_attempts;
-    const retryAt = shouldFailPermanently
-      ? null
-      : new Date(Date.now() + calculateRetryDelayMs(nextAttempt)).toISOString();
-
-    await this.deps.storage.namedEntitiesIndexing.updateIndexingJob(job.id, {
-      status: shouldFailPermanently ? "failed" : "pending_extraction",
-      attempts: nextAttempt,
-      last_error: errorMessage,
-      next_retry_at: retryAt,
-      finished_at: shouldFailPermanently ? new Date().toISOString() : null,
-    });
-
-    await patchContentEntityMetadata({
-      storage: this.deps.storage.namedEntitiesIndexing,
-      contentBodies: this.deps.contentBodies,
-      entityId: job.entity_id,
-      indexingGenerationId: job.indexing_generation_id,
-      metadataPatch: {
-        named_entity_status: shouldFailPermanently ? "failed" : "queued",
-        named_entity_error: errorMessage,
-      },
-    });
-  }
-
-  private async failOrRetryBatchJob({
-    batchJob,
-    errorMessage,
-  }: {
-    batchJob: ExtractionBatchJobRow;
-    errorMessage: string;
-  }): Promise<boolean> {
-    const nextAttempt = batchJob.attempts + 1;
-    const failedPermanently = nextAttempt >= batchJob.max_attempts;
-    const retryAt = failedPermanently
-      ? null
-      : new Date(Date.now() + calculateRetryDelayMs(nextAttempt)).toISOString();
-
-    await this.deps.storage.namedEntitiesIndexing.updateExtractionBatchJob(
-      batchJob.id,
-      {
-        status: failedPermanently ? "failed" : "pending",
-        attempts: nextAttempt,
+  private failJob(
+    job: NamedEntityIndexingJobRow,
+    errorMessage: string,
+  ): Effect.Effect<"failed", unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.updateJob(job, {
+        status: "failed",
         last_error: errorMessage,
-        next_retry_at: retryAt,
-        finished_at: failedPermanently ? new Date().toISOString() : null,
-      },
-    );
+        finished_at: new Date().toISOString(),
+      });
+      yield* this.patchMetadata(job, {
+        named_entity_status: "failed",
+        named_entity_error: errorMessage,
+      });
+      return "failed" as const;
+    });
+  }
 
-    return failedPermanently;
+  private updateJob(
+    job: NamedEntityIndexingJobRow,
+    update: NamedEntityIndexingJobUpdate,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.suspend(() =>
+      this.deps.storage.namedEntitiesIndexing.updateUnfinishedIndexingJob(
+        job.id,
+        update,
+      ),
+    );
+  }
+
+  private patchMetadata(
+    job: NamedEntityIndexingJobRow,
+    metadataPatch: Record<string, unknown>,
+  ): Effect.Effect<void, unknown> {
+    return fromPromise(() =>
+      patchContentEntityMetadata({
+        storage: this.deps.storage.namedEntitiesIndexing,
+        contentBodies: this.deps.contentBodies,
+        entityId: job.entity_id,
+        indexingGenerationId: job.indexing_generation_id,
+        metadataPatch,
+      }),
+    );
   }
 }

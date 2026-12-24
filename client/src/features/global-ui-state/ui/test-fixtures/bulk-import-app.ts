@@ -33,6 +33,8 @@ export async function setupBulkImportApp() {
   const local = webExtAPIs.storage.local;
   const save = Promise.withResolvers<void>();
   const saves: unknown[] = [];
+  /** Fields that the server adds to a single saved link. */
+  const savedEntityFields: { tag_ids?: string[] } = {};
 
   const queueRequest = async (userId: string, url: string): Promise<string> => {
     const { rows } = await sql.query<{ id: string }>(
@@ -69,6 +71,7 @@ export async function setupBulkImportApp() {
           type: "web",
           created_at: 1,
           updated_at: 1,
+          ...savedEntityFields,
         };
         return { entity, entities: [entity], isNew: true };
       }
@@ -98,6 +101,7 @@ export async function setupBulkImportApp() {
     ...app,
     save,
     saves,
+    savedEntityFields,
     failedUrlAccounts,
     queueRequest,
     signIn: async (user: UserDoc) => {

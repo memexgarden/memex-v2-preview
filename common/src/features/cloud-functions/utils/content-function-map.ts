@@ -1,4 +1,8 @@
 import type {
+  SaveChatThreadInput,
+  SaveChatThreadOutput,
+} from "@app/common/features/ai-chat/handlers/types";
+import type {
   FetchFaviconInput,
   FetchFaviconOutput,
 } from "@app/common/features/favicons/types";
@@ -36,10 +40,8 @@ import type {
   GetPdfViewerSourceOutput,
   PreparePdfSourceUploadInput,
   PreparePdfSourceUploadOutput,
-  SaveContentBatchOutput,
   SaveContentFunctionInput,
-  SaveContentOutput,
-  SaveContentReceiptOutput,
+  SaveContentFunctionOutput,
   SaveContentByUrlInput,
   SaveContentByUrlOutput,
   AddNoteToContentInput,
@@ -68,8 +70,6 @@ import type {
   ListAutoTaggingRulesOutput,
   ListAutoTaggingBackfillQueueInput,
   ListAutoTaggingBackfillQueueOutput,
-  SweepAutoTaggingBackfillInput,
-  SweepAutoTaggingBackfillOutput,
 } from "@app/common/features/auto-tagging/types";
 import type {
   EnrichKindleClippingsBooksInput,
@@ -84,10 +84,13 @@ export interface ContentFunctionMap {
     input: FetchTranscriptInput;
     output: FetchTranscriptOutput;
   };
+  "save-chat-thread": {
+    input: SaveChatThreadInput;
+    output: SaveChatThreadOutput;
+  };
   "save-content-entity": {
     input: SaveContentFunctionInput;
-    output:
-      SaveContentOutput | SaveContentBatchOutput | SaveContentReceiptOutput;
+    output: SaveContentFunctionOutput;
   };
   "save-content-by-url": {
     input: SaveContentByUrlInput;
@@ -161,9 +164,9 @@ export interface ContentFunctionMap {
     input: ListAutoTaggingBackfillQueueInput;
     output: ListAutoTaggingBackfillQueueOutput;
   };
-  "sweep-auto-tagging-backfill": {
-    input: SweepAutoTaggingBackfillInput;
-    output: SweepAutoTaggingBackfillOutput;
+  "retry-connection-failed-auto-tagging": {
+    input: Record<string, never>;
+    output: { queuedCount: number };
   };
   "enrich-kindle-clippings-books": {
     input: EnrichKindleClippingsBooksInput;

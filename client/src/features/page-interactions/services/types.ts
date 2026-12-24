@@ -32,12 +32,13 @@ export interface CurrentWindowTabImportPreview {
 export interface PageInteractionsServiceInterface {
   getPageEntityDataFromTab(
     tabId: number,
-  ): Promise<Partial<PageEntity | SubstackPostEntity>>;
+  ): Effect.Effect<Partial<PageEntity | SubstackPostEntity>, unknown>;
   getCurrentWindowTabImportPreview(
     callingTabId?: number,
-  ): Promise<CurrentWindowTabImportPreview>;
-  extractPageContentFromTabId(tabId: number): Promise<PageContent>;
-  scrollToSelector(selectorId: string, tabId?: number): Promise<void>;
+  ): Effect.Effect<CurrentWindowTabImportPreview, unknown>;
+  extractPageContentFromTabId(
+    tabId: number,
+  ): Effect.Effect<PageContent, unknown>;
 }
 
 export type PageNavigationListener = (details: {
@@ -156,5 +157,5 @@ export interface RemotePdfSource {
 }
 
 export interface RemoteMediaServiceInterface {
-  fetchPdfSource(sourceUrl: string): Promise<RemotePdfSource>;
+  fetchPdfSource(sourceUrl: string): Effect.Effect<RemotePdfSource, unknown>;
 }

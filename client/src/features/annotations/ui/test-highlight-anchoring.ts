@@ -81,16 +81,18 @@ class FakePageAnnotations extends AnnotationHighlightingTestService {
       return Effect.succeed(rendered);
     });
   override createHighlightSelector: Dependencies["annotations"]["createHighlightSelector"] =
-    async (selection, contentId, externalId, userId, color) =>
-      selection.toString()
-        ? (createTestSelector("new", {
-            target_id: contentId,
-            external_id: externalId,
-            user_id: userId,
-            color,
-            quote: selection.toString(),
-          }) as TextSelectorEntity)
-        : null;
+    (selection, contentId, externalId, userId, color) =>
+      Effect.sync(() =>
+        selection.toString()
+          ? (createTestSelector("new", {
+              target_id: contentId,
+              external_id: externalId,
+              user_id: userId,
+              color,
+              quote: selection.toString(),
+            }) as TextSelectorEntity)
+          : null,
+      );
   override findHighlightsByContentId = (id: string): HighlightElement[] => [
     ...document.querySelectorAll<HighlightElement>(`[data-content-id="${id}"]`),
   ];
@@ -150,7 +152,10 @@ export function createHighlightAnchoringFixture(
   const events: Parameters<Dependencies["events"]["emitDetached"]>[0][] = [];
   const reports: unknown[] = [];
   const incoming = new EventEmitter<
-    Extract<ExtUIEvent, { type: "annotationVisibilityModeChanged" }>
+    Extract<
+      ExtUIEvent,
+      { type: "annotationVisibilityModeChanged" | "scrollToHighlight" }
+    >
   >();
   const contentEntities = Object.fromEntries(
     [PAGE, ...(params.entities ?? [])].map((entity) => [entity.id, entity]),
@@ -189,7 +194,6 @@ export function createHighlightAnchoringFixture(
         emitDetached: (event) => void events.push(event),
       },
       updateContentEntity: () => undefined,
-      deleteAnnotation: async () => undefined,
       isExtensionContextInvalid: () => false,
       ...params.overrides,
     });

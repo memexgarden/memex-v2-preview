@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type {
   SearchIncludeNotesOption,
@@ -19,8 +20,11 @@ import type {
   SearchPreparationTimingsCallback,
 } from "./search-server-timing";
 import type { SpeculativeSearchPrefetchSlot } from "./search-prefetch";
-import { prepareSearchRequest } from "./prepare-search-request";
-import { executePreparedSearch } from "./execute-prepared-search";
+import { prepareSearchRequestEffect } from "./prepare-search-request";
+import {
+  executePreparedSearchEffect,
+  type ExecutedPreparedSearchOutput,
+} from "./execute-prepared-search";
 import type { SearchRetrievalTiming, SearchContentInput } from "../logic/types";
 
 type PreparedSearchExecutionOptions = {
@@ -36,171 +40,192 @@ type PreparedSearchExecutionOptions = {
   onExecutionTimings?: SearchExecutionTimingsCallback;
 };
 
-export async function prepareAndExecuteSearchWithRewriteGate(params: {
-  input: SearchContentInput;
-  deps: FunctionHandlerDeps;
-  namedEntityIndexingEnabled?: boolean;
-  executionOptions?: PreparedSearchExecutionOptions;
-  onPreparationTimings?: SearchPreparationTimingsCallback;
-  /**
-   * Can replace the search and its options once its preparation is final,
-   * that is when no rewrite can follow the search.
-   */
-  resolveFinalSearch?: (prepared: PreparedSearchRequest) => Promise<
-    | {
-        prepared: PreparedSearchRequest;
-        executionOptions: PreparedSearchExecutionOptions;
-      }
-    | undefined
-  >;
-}): Promise<{
-  prepared: PreparedSearchRequest;
-  executedSearch: Awaited<ReturnType<typeof executePreparedSearch>>;
-}> {
-  const firstPassStartedAt = Date.now();
-  const firstPassPrefetchSlot: SpeculativeSearchPrefetchSlot = {};
-  let prepared = await prepareSearchRequest(params.input, params.deps, {
-    deferUncertainRewrite: true,
-    namedEntityIndexingEnabled: params.namedEntityIndexingEnabled,
-    speculativePrefetchSlot: firstPassPrefetchSlot,
-    onPreparationTimings: params.onPreparationTimings,
-  });
-  const rewriteDecision = prepared.searchParams.searchRewrite?.debug?.decision;
-  const finalSearch =
-    rewriteDecision?.retrievalFirst !== true
-      ? await params.resolveFinalSearch?.(prepared)
-      : undefined;
-  if (finalSearch) {
-    prepared = finalSearch.prepared;
-  }
-  const firstPassExecutionOptions =
-    finalSearch?.executionOptions ?? params.executionOptions;
-  let executedSearch = await executePreparedSearch(prepared, params.deps, {
-    ...firstPassExecutionOptions,
-    speculativePrefetch: firstPassPrefetchSlot.prefetch,
-  });
-  if (rewriteDecision?.retrievalFirst !== true) {
-    return { prepared, executedSearch };
-  }
-  const firstPassMs = Date.now() - firstPassStartedAt;
-  if (executedSearch.retrievalDebug.timings) {
-    executedSearch.retrievalDebug.timings.rewriteGateFirstPassMs = firstPassMs;
-  }
-
-  const confidenceDecision = resolveSearchRewriteRetrievalConfidence({
-    query:
-      prepared.searchParams.searchRewrite?.debug?.originalQuery ??
-      params.input.query ??
-      "",
-    resultCount: executedSearch.results.length,
-    resultScores: executedSearch.retrievalDebug.resultScores,
-    allowCrossChannelAgreement: rewriteDecision.reason === "unknown",
-    topRankingCoveredTerms: (() => {
-      const coveredTerms = (
-        executedSearch.results[0] as unknown as Record<string, unknown>
-      )?.rankingCoveredTerms;
-      return Array.isArray(coveredTerms)
-        ? coveredTerms.filter(
-            (term): term is string => typeof term === "string",
-          )
-        : undefined;
-    })(),
-  });
-  const retrievalConfidenceDebug: NonNullable<
-    SearchRetrievalDebug["uncertainRewriteRetrievalConfidence"]
-  > = {
-    version: SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
-    minimumStrongTermCoverage: SEARCH_REWRITE_MIN_STRONG_TERM_COVERAGE,
-    minimumStrongNormalizedFtsScore:
-      SEARCH_REWRITE_MIN_STRONG_NORMALIZED_FTS_SCORE,
-    minimumStrongNormalizedVectorScore:
-      SEARCH_REWRITE_MIN_STRONG_NORMALIZED_VECTOR_SCORE,
-    minimumCrossChannelFtsScore: SEARCH_REWRITE_MIN_CROSS_CHANNEL_FTS_SCORE,
-    minimumCrossChannelVectorScore:
-      SEARCH_REWRITE_MIN_CROSS_CHANNEL_VECTOR_SCORE,
-    decisionReason: confidenceDecision.decisionReason,
-    outcome: confidenceDecision.shouldRewrite ? "escalated" : "not_escalated",
-    firstPass: confidenceDecision.firstPass,
-  };
-  executedSearch.retrievalDebug.uncertainRewriteRetrievalConfidence =
-    retrievalConfidenceDebug;
-
-  if (!confidenceDecision.shouldRewrite) {
-    return { prepared, executedSearch };
-  }
-
-  const escalationPreparationStartedAt = Date.now();
-  const escalationPrefetchSlot: SpeculativeSearchPrefetchSlot = {};
-  const rewrittenPrepared = await prepareSearchRequest(
-    params.input,
-    params.deps,
+export const prepareAndExecuteSearchWithRewriteGate = Effect.fnUntraced(
+  function* (params: {
+    input: SearchContentInput;
+    deps: FunctionHandlerDeps;
+    namedEntityIndexingEnabled?: boolean;
+    executionOptions?: PreparedSearchExecutionOptions;
+    onPreparationTimings?: SearchPreparationTimingsCallback;
+    /**
+     * Can replace the search and its options once its preparation is final,
+     * that is when no rewrite can follow the search.
+     */
+    resolveFinalSearch?: (prepared: PreparedSearchRequest) => Effect.Effect<
+      | {
+          prepared: PreparedSearchRequest;
+          executionOptions: PreparedSearchExecutionOptions;
+        }
+      | undefined,
+      unknown
+    >;
+  }): Effect.fn.Return<
     {
-      namedEntityIndexingEnabled: params.namedEntityIndexingEnabled,
-      speculativePrefetchSlot: escalationPrefetchSlot,
-      existingQueryEmbedding: firstPassPrefetchSlot.prefetch?.queryEmbedding,
-      existingScope: firstPassPrefetchSlot.prefetch?.scope,
-      onPreparationTimings: params.onPreparationTimings,
+      prepared: PreparedSearchRequest;
+      executedSearch: ExecutedPreparedSearchOutput;
     },
-  );
-  const escalationPreparationMs = Date.now() - escalationPreparationStartedAt;
-  if (
-    rewrittenPrepared.searchParams.compiledSearchPlan?.plannerApplied !== true
-  ) {
-    retrievalConfidenceDebug.outcome = "rewrite_failed";
-    prepared.searchParams.searchRewrite =
-      rewrittenPrepared.searchParams.searchRewrite;
-    executedSearch.searchRewriteStatus =
-      rewrittenPrepared.searchParams.searchRewrite?.status;
-    executedSearch.searchRewriteWarning =
-      rewrittenPrepared.searchParams.searchRewrite?.warning;
-    executedSearch.retrievalDebug.searchRewrite =
-      rewrittenPrepared.searchParams.searchRewrite?.debug;
-    if (executedSearch.searchRewriteWarning === "search_rewrite_failed") {
-      executedSearch.searchQualityWarning ??= "search_quality_degraded";
+    unknown
+  > {
+    const firstPassStartedAt = Date.now();
+    const firstPassPrefetchSlot: SpeculativeSearchPrefetchSlot = {};
+    let prepared = yield* prepareSearchRequestEffect(
+      params.input,
+      params.deps,
+      {
+        deferUncertainRewrite: true,
+        namedEntityIndexingEnabled: params.namedEntityIndexingEnabled,
+        speculativePrefetchSlot: firstPassPrefetchSlot,
+        onPreparationTimings: params.onPreparationTimings,
+      },
+    );
+    const rewriteDecision =
+      prepared.searchParams.searchRewrite?.debug?.decision;
+    const finalSearch =
+      rewriteDecision?.retrievalFirst !== true && params.resolveFinalSearch
+        ? yield* params.resolveFinalSearch(prepared)
+        : undefined;
+    if (finalSearch) {
+      prepared = finalSearch.prepared;
     }
+    const firstPassExecutionOptions =
+      finalSearch?.executionOptions ?? params.executionOptions;
+    let executedSearch = yield* executePreparedSearchEffect(
+      prepared,
+      params.deps,
+      {
+        ...firstPassExecutionOptions,
+        speculativePrefetch: firstPassPrefetchSlot.prefetch,
+      },
+    );
+    if (rewriteDecision?.retrievalFirst !== true) {
+      return { prepared, executedSearch };
+    }
+    const firstPassMs = Date.now() - firstPassStartedAt;
     if (executedSearch.retrievalDebug.timings) {
+      executedSearch.retrievalDebug.timings.rewriteGateFirstPassMs =
+        firstPassMs;
+    }
+
+    const confidenceDecision = resolveSearchRewriteRetrievalConfidence({
+      query:
+        prepared.searchParams.searchRewrite?.debug?.originalQuery ??
+        params.input.query ??
+        "",
+      resultCount: executedSearch.results.length,
+      resultScores: executedSearch.retrievalDebug.resultScores,
+      allowCrossChannelAgreement: rewriteDecision.reason === "unknown",
+      topRankingCoveredTerms: (() => {
+        const coveredTerms = (
+          executedSearch.results[0] as unknown as Record<string, unknown>
+        )?.rankingCoveredTerms;
+        return Array.isArray(coveredTerms)
+          ? coveredTerms.filter(
+              (term): term is string => typeof term === "string",
+            )
+          : undefined;
+      })(),
+    });
+    const retrievalConfidenceDebug: NonNullable<
+      SearchRetrievalDebug["uncertainRewriteRetrievalConfidence"]
+    > = {
+      version: SEARCH_REWRITE_RETRIEVAL_CONFIDENCE_VERSION,
+      minimumStrongTermCoverage: SEARCH_REWRITE_MIN_STRONG_TERM_COVERAGE,
+      minimumStrongNormalizedFtsScore:
+        SEARCH_REWRITE_MIN_STRONG_NORMALIZED_FTS_SCORE,
+      minimumStrongNormalizedVectorScore:
+        SEARCH_REWRITE_MIN_STRONG_NORMALIZED_VECTOR_SCORE,
+      minimumCrossChannelFtsScore: SEARCH_REWRITE_MIN_CROSS_CHANNEL_FTS_SCORE,
+      minimumCrossChannelVectorScore:
+        SEARCH_REWRITE_MIN_CROSS_CHANNEL_VECTOR_SCORE,
+      decisionReason: confidenceDecision.decisionReason,
+      outcome: confidenceDecision.shouldRewrite ? "escalated" : "not_escalated",
+      firstPass: confidenceDecision.firstPass,
+    };
+    executedSearch.retrievalDebug.uncertainRewriteRetrievalConfidence =
+      retrievalConfidenceDebug;
+
+    if (!confidenceDecision.shouldRewrite) {
+      return { prepared, executedSearch };
+    }
+
+    const escalationPreparationStartedAt = Date.now();
+    const escalationPrefetchSlot: SpeculativeSearchPrefetchSlot = {};
+    const rewrittenPrepared = yield* prepareSearchRequestEffect(
+      params.input,
+      params.deps,
+      {
+        namedEntityIndexingEnabled: params.namedEntityIndexingEnabled,
+        speculativePrefetchSlot: escalationPrefetchSlot,
+        existingQueryEmbedding: firstPassPrefetchSlot.prefetch?.queryEmbedding,
+        existingScope: firstPassPrefetchSlot.prefetch?.scope,
+        onPreparationTimings: params.onPreparationTimings,
+      },
+    );
+    const escalationPreparationMs = Date.now() - escalationPreparationStartedAt;
+    if (
+      rewrittenPrepared.searchParams.compiledSearchPlan?.plannerApplied !== true
+    ) {
+      retrievalConfidenceDebug.outcome = "rewrite_failed";
+      prepared.searchParams.searchRewrite =
+        rewrittenPrepared.searchParams.searchRewrite;
+      executedSearch.searchRewriteStatus =
+        rewrittenPrepared.searchParams.searchRewrite?.status;
+      executedSearch.searchRewriteWarning =
+        rewrittenPrepared.searchParams.searchRewrite?.warning;
+      executedSearch.retrievalDebug.searchRewrite =
+        rewrittenPrepared.searchParams.searchRewrite?.debug;
+      if (executedSearch.searchRewriteWarning === "search_rewrite_failed") {
+        executedSearch.searchQualityWarning ??= "search_quality_degraded";
+      }
+      if (executedSearch.retrievalDebug.timings) {
+        executedSearch.retrievalDebug.timings.rewriteGateEscalationPreparationMs =
+          escalationPreparationMs;
+      }
+      return { prepared, executedSearch };
+    }
+
+    prepared = rewrittenPrepared;
+    const escalationExecutionStartedAt = Date.now();
+    const broadenedSearch = yield* executePreparedSearchEffect(
+      prepared,
+      params.deps,
+      {
+        ...params.executionOptions,
+        forceSemanticAnchorsUpfront: true,
+        speculativePrefetch: escalationPrefetchSlot.prefetch,
+      },
+    );
+    const merged = mergeDeepSearchCandidates(
+      executedSearch,
+      broadenedSearch,
+      executedSearch.results.length + broadenedSearch.results.length,
+    );
+    executedSearch = {
+      ...broadenedSearch,
+      ...merged,
+      retrievalDebug: {
+        ...broadenedSearch.retrievalDebug,
+        resultScores: merged.resultScores,
+      },
+    };
+    executedSearch.retrievalDebug.uncertainRewriteRetrievalConfidence =
+      retrievalConfidenceDebug;
+    if (executedSearch.retrievalDebug.timings) {
+      executedSearch.retrievalDebug.timings.rewriteGateFirstPassMs =
+        firstPassMs;
       executedSearch.retrievalDebug.timings.rewriteGateEscalationPreparationMs =
         escalationPreparationMs;
+      executedSearch.retrievalDebug.timings.rewriteGateEscalationExecutionMs =
+        Date.now() - escalationExecutionStartedAt;
     }
+
     return { prepared, executedSearch };
-  }
-
-  prepared = rewrittenPrepared;
-  const escalationExecutionStartedAt = Date.now();
-  const broadenedSearch = await executePreparedSearch(prepared, params.deps, {
-    ...params.executionOptions,
-    forceSemanticAnchorsUpfront: true,
-    speculativePrefetch: escalationPrefetchSlot.prefetch,
-  });
-  const merged = mergeDeepSearchCandidates(
-    executedSearch,
-    broadenedSearch,
-    executedSearch.results.length + broadenedSearch.results.length,
-  );
-  executedSearch = {
-    ...broadenedSearch,
-    ...merged,
-    retrievalDebug: {
-      ...broadenedSearch.retrievalDebug,
-      resultScores: merged.resultScores,
-    },
-  };
-  executedSearch.retrievalDebug.uncertainRewriteRetrievalConfidence =
-    retrievalConfidenceDebug;
-  if (executedSearch.retrievalDebug.timings) {
-    executedSearch.retrievalDebug.timings.rewriteGateFirstPassMs = firstPassMs;
-    executedSearch.retrievalDebug.timings.rewriteGateEscalationPreparationMs =
-      escalationPreparationMs;
-    executedSearch.retrievalDebug.timings.rewriteGateEscalationExecutionMs =
-      Date.now() - escalationExecutionStartedAt;
-  }
-
-  return { prepared, executedSearch };
-}
+  },
+);
 
 function mergeDeepSearchCandidates(
-  primary: Awaited<ReturnType<typeof executePreparedSearch>>,
-  semantic: Awaited<ReturnType<typeof executePreparedSearch>>,
+  primary: ExecutedPreparedSearchOutput,
+  semantic: ExecutedPreparedSearchOutput,
   limit: number,
 ) {
   const results: SearchResultEntity[] = [];

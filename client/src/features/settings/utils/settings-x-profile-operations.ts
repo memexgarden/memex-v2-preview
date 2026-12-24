@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import { getMemexUserAvatarUrl } from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
@@ -11,10 +13,12 @@ import {
   getProfileFromXErrorMessage,
   isMissingLinkedXProfileMetadataError,
 } from "./x-profile-errors";
-import { mapUserDocToPublicProfile } from "../ui/public-profile";
-import type { SettingsLogicDependencies } from "../ui/logic-types";
 import { showSavedMessage } from "./settings-route-operations";
-import { getCurrentProfileEditSnapshot } from "./settings-profile-edit-operations";
+import {
+  getCurrentProfileEditSnapshot,
+  requireSameAccountEffect,
+  showSavedUserEffect,
+} from "./settings-profile-edit-operations";
 
 const HOSTED_X_LINK_POPUP_POLL_INTERVAL_MS = 250;
 
@@ -155,116 +159,59 @@ async function resolveLinkedXProviderToken(
   return null;
 }
 
-export async function fetchProfileFromX(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "runSettingsTask"
-  >,
+type XProfileContext = Pick<
+  SettingsOperationContext,
+  | "deps"
+  | "runtime"
+  | "getSignal"
+  | "getState"
+  | "setState"
+  | "getInputs"
+  | "runSettingsTask"
+>;
+
+/** Links X in a popup first when the account has no linked X profile. */
+function syncXProfileEffect(
+  ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
+  userId: string | undefined,
 ) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
+  const sync = (providerToken: string | null) =>
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        yield* requireSameAccountEffect(ctx, userId);
+        return yield* Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.userProfile.syncXProfile({ providerToken }),
+          catch: (error) => error,
+        });
+      }),
+    );
+  return Effect.tryPromise({
+    try: () => getCurrentXProviderToken(ctx),
+    catch: (error) => error,
+  }).pipe(
+    Effect.flatMap((providerToken) =>
+      providerToken
+        ? sync(providerToken)
+        : sync(null).pipe(
+            Effect.catch((error) =>
+              isMissingLinkedXProfileMetadataError(error)
+                ? Effect.tryPromise({
+                    try: () => resolveLinkedXProviderToken(ctx),
+                    catch: (linkError) => linkError,
+                  }).pipe(Effect.flatMap(sync))
+                : Effect.fail(error),
+            ),
+          ),
+    ),
+  );
+}
+
+export async function fetchProfileFromX(ctx: XProfileContext): Promise<void> {
   await ctx
-    .runSettingsTask("fetchXProfile", async () => {
-      try {
-        const providerToken = await getCurrentXProviderToken(ctx);
-        let result: Awaited<
-          ReturnType<
-            SettingsLogicDependencies["bgModules"]["userProfile"]["syncXProfile"]
-          >
-        >;
-        if (providerToken) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
-          result = await ctx.deps.bgModules.userProfile.syncXProfile({
-            providerToken,
-          });
-        } else {
-          try {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
-            result = await ctx.deps.bgModules.userProfile.syncXProfile({
-              providerToken: null,
-            });
-          } catch (error) {
-            if (!isMissingLinkedXProfileMetadataError(error)) {
-              throw error;
-            }
-            const linkedProviderToken = await resolveLinkedXProviderToken(ctx);
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the X profile sync must finish also when the page has closed.
-            result = await ctx.deps.bgModules.userProfile.syncXProfile({
-              providerToken: linkedProviderToken,
-            });
-          }
-        }
-        const syncedDisplayName =
-          result.user?.twitterProfile?.displayName?.trim() || null;
-        ctx.setState({
-          ...(syncedDisplayName
-            ? {
-                editDisplayName: syncedDisplayName,
-              }
-            : {}),
-          editBio: result.profile.bio ?? "",
-          editTwitterHandle: result.profile.twitterHandle ?? "",
-        });
-        const userId = ctx.deps.globalLogic.state.user?.id;
-        if (result.profile.profileImageUrl && userId) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the cached avatar must match the X profile also when the page has closed.
-          await ctx.deps.bgModules.imageSupport.invalidateImage(
-            getMemexUserAvatarUrl(userId, ctx.deps.services.runtimeConfig),
-          );
-          ctx.setState({
-            avatarRefreshKey: ctx.getState().avatarRefreshKey + 1,
-          });
-        }
-        if (result.user) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed. A sign-out during the save can set the old user again; tracked in memex-l94s.
-          ctx.deps.globalLogic.setCurrentUser(result.user);
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
-          ctx.deps.globalLogic.cachePublicUserProfile?.(
-            mapUserDocToPublicProfile(result.user),
-          );
-        } else {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
-          await ctx.deps.globalLogic.getCurrentUser?.();
-          if (userId) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the synced profile also when the page has closed.
-            ctx.deps.globalLogic.clearPublicUserProfileCache?.(userId);
-          }
-        }
-        const { profileEditSnapshot } = ctx.getState();
-        ctx.setState({
-          profileEditSnapshot: profileEditSnapshot
-            ? {
-                ...profileEditSnapshot,
-                ...(syncedDisplayName
-                  ? {
-                      displayName: syncedDisplayName,
-                    }
-                  : {}),
-                bio: result.profile.bio ?? "",
-                twitterHandle: result.profile.twitterHandle ?? "",
-              }
-            : getCurrentProfileEditSnapshot(ctx),
-        });
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
-      }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    })
+    .runSettingsTask("fetchXProfile", () =>
+      runBoundaryEffect(fetchProfileFromXEffect(ctx)),
+    )
     .catch((error) => {
       ctx.setState({
         profileEditError: getProfileFromXErrorMessage(error),
@@ -272,69 +219,82 @@ export async function fetchProfileFromX(
     });
 }
 
-export async function unlinkProfileFromX(
-  ctx: Pick<
-    SettingsOperationContext,
-    | "deps"
-    | "runtime"
-    | "getSignal"
-    | "getState"
-    | "setState"
-    | "getInputs"
-    | "runSettingsTask"
-  >,
-) {
-  let taskFailure:
-    | {
-        error: unknown;
-      }
-    | undefined;
-  await ctx
-    .runSettingsTask("unlinkXProfile", async () => {
-      try {
-        const result = await ctx.deps.bgModules.userProfile.unlinkXProfile();
-        const userId = ctx.deps.globalLogic.state.user?.id;
-        const { profileEditSnapshot } = ctx.getState();
-        ctx.setState({
-          editTwitterHandle: "",
-          profileEditSnapshot: profileEditSnapshot
-            ? {
-                ...profileEditSnapshot,
-                twitterHandle: "",
-              }
-            : getCurrentProfileEditSnapshot(ctx),
-          profileEditError: null,
+function fetchProfileFromXEffect(
+  ctx: XProfileContext,
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const userId = ctx.deps.globalLogic.state.user?.id;
+      const { profile, user } = yield* syncXProfileEffect(ctx, userId);
+      if (profile.profileImageUrl && userId) {
+        yield* Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.imageSupport.invalidateImage(
+              getMemexUserAvatarUrl(userId, ctx.deps.services.runtimeConfig),
+            ),
+          catch: (error) => error,
         });
-        if (result.user) {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed. A sign-out during the save can set the old user again; tracked in memex-l94s.
-          ctx.deps.globalLogic.setCurrentUser(result.user);
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
-          ctx.deps.globalLogic.cachePublicUserProfile?.(
-            mapUserDocToPublicProfile(result.user),
-          );
-        } else {
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
-          await ctx.deps.globalLogic.getCurrentUser?.();
-          if (userId) {
-            // oxlint-disable-next-line architecture/logic-signal -- Rule W: the app user must match the unlinked profile also when the page has closed.
-            ctx.deps.globalLogic.clearPublicUserProfileCache?.(userId);
-          }
-        }
-        showSavedMessage(ctx);
-      } catch (error) {
-        taskFailure = {
-          error,
-        };
-        throw error;
       }
-    })
-    .then(() => {
-      if (taskFailure) throw taskFailure.error;
-    })
+      if (!(yield* showSavedUserEffect(ctx, { userId, user }))) return;
+      const { avatarRefreshKey, profileEditSnapshot } = ctx.getState();
+      const syncedName = user?.twitterProfile?.displayName?.trim();
+      const bio = profile.bio ?? "";
+      const twitterHandle = profile.twitterHandle ?? "";
+      ctx.setState({
+        ...(syncedName ? { editDisplayName: syncedName } : {}),
+        editBio: bio,
+        editTwitterHandle: twitterHandle,
+        ...(profile.profileImageUrl && userId
+          ? { avatarRefreshKey: avatarRefreshKey + 1 }
+          : {}),
+      });
+      ctx.setState({
+        profileEditSnapshot: profileEditSnapshot
+          ? {
+              ...profileEditSnapshot,
+              ...(syncedName ? { displayName: syncedName } : {}),
+              bio,
+              twitterHandle,
+            }
+          : getCurrentProfileEditSnapshot(ctx),
+      });
+      showSavedMessage(ctx);
+    }),
+  );
+}
+
+export async function unlinkProfileFromX(ctx: XProfileContext): Promise<void> {
+  await ctx
+    .runSettingsTask("unlinkXProfile", () =>
+      runBoundaryEffect(unlinkProfileFromXEffect(ctx)),
+    )
     .catch((error) => {
       ctx.setState({
         profileEditError:
           error instanceof Error ? error.message : "Failed to unlink X profile",
       });
     });
+}
+
+function unlinkProfileFromXEffect(
+  ctx: XProfileContext,
+): Effect.Effect<void, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const userId = ctx.deps.globalLogic.state.user?.id;
+      const { user } = yield* Effect.tryPromise({
+        try: () => ctx.deps.bgModules.userProfile.unlinkXProfile(),
+        catch: (error) => error,
+      });
+      if (!(yield* showSavedUserEffect(ctx, { userId, user }))) return;
+      ctx.setState({ editTwitterHandle: "", profileEditError: null });
+      const { profileEditSnapshot } = ctx.getState();
+      ctx.setState({
+        profileEditSnapshot: profileEditSnapshot
+          ? { ...profileEditSnapshot, twitterHandle: "" }
+          : getCurrentProfileEditSnapshot(ctx),
+      });
+      showSavedMessage(ctx);
+    }),
+  );
 }

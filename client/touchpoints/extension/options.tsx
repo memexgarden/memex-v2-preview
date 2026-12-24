@@ -52,7 +52,7 @@ import {
   getViewerRedirectUrlFromLocation,
   OptionsPageLogic,
   type PermissionReason,
-} from "./options-page-logic";
+} from "@/features/options-page/ui/options-page-logic";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
 

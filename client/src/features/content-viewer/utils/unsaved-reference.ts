@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   PdfSourceStorageReference,
   SaveContentUnsavedReference,
@@ -33,60 +34,66 @@ function isLocalPdfSourceUrl(sourceUrl: string): boolean {
   return sourceUrl.startsWith("file://");
 }
 
-export async function buildPdfUnsavedReference(params: {
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+/** Uploads the file of a PDF from the disk each time that the Effect runs. */
+export function buildPdfUnsavedReference(params: {
   entity: PdfContentEntity;
   document: PdfViewerDocument;
   sourceUrl: string;
   uploadPdfSourceForIngestion?: UploadPdfSourceForIngestion;
-}): Promise<SaveContentUnsavedReference | undefined> {
-  const unsavedEntity = params.entity as PdfContentEntity & {
-    unsaved?: boolean;
-    contentEntityId?: string;
-    userLibraryId?: string;
-  };
-  if (unsavedEntity.unsaved !== true) {
-    return undefined;
-  }
+}): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+  return Effect.gen(function* () {
+    const unsavedEntity = params.entity as PdfContentEntity & {
+      unsaved?: boolean;
+      contentEntityId?: string;
+      userLibraryId?: string;
+    };
+    if (unsavedEntity.unsaved !== true) {
+      return undefined;
+    }
 
-  const {
-    unsaved: _unsaved,
-    contentEntityId: _contentEntityId,
-    userLibraryId: _userLibraryId,
-    ...entity
-  } = unsavedEntity;
-  const reference: SaveContentUnsavedReference = {
-    clientReferenceId: getPdfSelectorTargetContentId(params.entity),
-    entity: {
-      ...entity,
-      type: "pdf",
-      url: entity.url ?? params.sourceUrl,
-      source_urls:
-        entity.source_urls ??
-        (params.sourceUrl ? [params.sourceUrl] : undefined),
-    },
-  };
+    const {
+      unsaved: _unsaved,
+      contentEntityId: _contentEntityId,
+      userLibraryId: _userLibraryId,
+      ...entity
+    } = unsavedEntity;
+    const reference: SaveContentUnsavedReference = {
+      clientReferenceId: getPdfSelectorTargetContentId(params.entity),
+      entity: {
+        ...entity,
+        type: "pdf",
+        url: entity.url ?? params.sourceUrl,
+        source_urls:
+          entity.source_urls ??
+          (params.sourceUrl ? [params.sourceUrl] : undefined),
+      },
+    };
 
-  if (!isLocalPdfSourceUrl(params.sourceUrl)) {
-    return reference;
-  }
+    if (!isLocalPdfSourceUrl(params.sourceUrl)) {
+      return reference;
+    }
 
-  const sourceFileName = getPdfSourceFileName(params.sourceUrl);
-  if (!params.uploadPdfSourceForIngestion) {
-    throw new Error(
-      "Local unsaved PDF references require signed source upload support",
+    const sourceFileName = getPdfSourceFileName(params.sourceUrl);
+    const { uploadPdfSourceForIngestion } = params;
+    if (!uploadPdfSourceForIngestion) {
+      return yield* Effect.fail(
+        new Error(
+          "Local unsaved PDF references require signed source upload support",
+        ),
+      );
+    }
+
+    const bytes = yield* attempt(() => params.document.getBytes());
+    const pdfSourceStorage = yield* attempt(() =>
+      uploadPdfSourceForIngestion({
+        ...(sourceFileName ? { sourceFileName } : {}),
+        bytes,
+      }),
     );
-  }
 
-  const bytes = await params.document.getBytes();
-  const pdfSourceStorage = await params.uploadPdfSourceForIngestion({
-    ...(sourceFileName ? { sourceFileName } : {}),
-    bytes,
+    return { ...reference, pdfSourceStorage };
   });
-
-  return {
-    ...reference,
-    clientReferenceId:
-      pdfSourceStorage.temporaryUploadId ?? reference.clientReferenceId,
-    pdfSourceStorage,
-  };
 }

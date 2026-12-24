@@ -1,16 +1,19 @@
+import { Effect } from "effect";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchFlowContext } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   loadRankingEvidence,
-  rerankSearchResultPage,
+  rerankSearchResultPageEffect,
 } from "./rerank-search-page";
 import {
   type TrackedPromise,
   trackPromiseSettlement,
 } from "./promise-tracking";
 import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
-import { hydrateRankedSearchPage } from "./hydrate-search-page";
+import { hydrateRankedSearchPageEffect } from "./hydrate-search-page";
 import {
   type PreloadedChunkMatchContexts,
   preloadChunkMatchContextsForResultIds,
@@ -22,7 +25,7 @@ import type { SearchExecutionResult } from "./types";
  * Reranks the page candidates and loads the results that the page shows. The
  * matched chunk texts load at the same time.
  */
-export async function rankAndHydrateSearchPage({
+export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   context,
   deps,
   includeSocialBacklinks,
@@ -50,7 +53,7 @@ export async function rankAndHydrateSearchPage({
   deferChunkContexts: boolean;
   projection: PreparedSearchRequest["projection"];
   executedSearch: ExecutedPreparedSearchOutput;
-  candidates: Awaited<ReturnType<typeof selectSearchPageCandidates>>;
+  candidates: Effect.Success<ReturnType<typeof selectSearchPageCandidates>>;
   pageOffsetInBlock: number;
 }) {
   const {
@@ -79,10 +82,55 @@ export async function rankAndHydrateSearchPage({
   let preloadedChunkMatchContexts: PreloadedChunkMatchContexts | undefined;
   let preloadedChunkMatchContextsTracked:
     TrackedPromise<PreloadedChunkMatchContexts | undefined> | undefined;
+  const loadPage = Effect.fnUntraced(function* (page: {
+    resultIds: string[];
+    compactCards: boolean;
+    savedLibraryEntities?: ContentEntity[];
+    preload: Effect.Effect<PreloadedChunkMatchContexts | undefined> | undefined;
+  }) {
+    const pageHydrationStartedAt = Date.now();
+    const hydrate = hydrateRankedSearchPageEffect({
+      includeSocialBacklinks,
+      deps,
+      userId,
+      compactCards:
+        page.compactCards && compactCards && input.includeChunkContext === true,
+      resultIds: page.resultIds,
+      resultContentIdsByResultId,
+      resultTypesByResultId,
+      retrievalMode: executedSearch.retrievalDebug.retrievalMode,
+      projection,
+      searchParams: executedSearch.executedSearchParams,
+      includeNotes: input.includeNotes,
+      chunkMatches: executedSearch.chunkMatches,
+      savedLibraryEntities: page.savedLibraryEntities,
+    }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          pageHydrationMs += Date.now() - pageHydrationStartedAt;
+        }),
+      ),
+    );
+    if (deferChunkContexts) {
+      // The stored session page shares these texts, so no request ends the load.
+      const tracked =
+        page.preload && trackPromiseSettlement(runBoundaryEffect(page.preload));
+      hydratedPageSearch = yield* hydrate;
+      preloadedChunkMatchContextsTracked = tracked;
+    } else {
+      [hydratedPageSearch, preloadedChunkMatchContexts] = yield* Effect.all(
+        [hydrate, page.preload ?? Effect.succeed(undefined)],
+        { concurrency: "unbounded" },
+      );
+    }
+    return hydratedPageSearch.results;
+  });
   if (executedSearch.rankingOnlyApplied && basePagedResults.length > 0) {
     if (Object.keys(resultContentIdsByResultId).length !== baseResults.length) {
-      throw new Error(
-        "Ranking-only search returned a candidate without a content ID",
+      return yield* Effect.fail(
+        new Error(
+          "Ranking-only search returned a candidate without a content ID",
+        ),
       );
     }
   }
@@ -91,30 +139,13 @@ export async function rankAndHydrateSearchPage({
     basePagedResults.length > 0 &&
     !shouldDeferPageHydration
   ) {
-    const hydrateBasePagePromise = (async () => {
-      const pageHydrationStartedAt = Date.now();
-      const hydrated = await hydrateRankedSearchPage({
-        includeSocialBacklinks,
-        deps,
-        userId,
-        compactCards:
-          compactCards && input.includeChunkContext === true && !shouldRerank,
-        resultIds: basePagedResults.map((result) => result.id),
-        resultContentIdsByResultId,
-        resultTypesByResultId,
-        retrievalMode: executedSearch.retrievalDebug.retrievalMode,
-        projection,
-        searchParams: executedSearch.executedSearchParams,
-        includeNotes: input.includeNotes,
-        chunkMatches: executedSearch.chunkMatches,
-        savedLibraryEntities: savedLibraryPage?.entities,
-      });
-      pageHydrationMs += Date.now() - pageHydrationStartedAt;
-      return hydrated;
-    })();
-    const preloadTracked = !shouldRerank
-      ? trackPromiseSettlement(
-          preloadChunkMatchContextsForResultIds({
+    hydratedBasePagedResults = yield* loadPage({
+      resultIds: basePagedResults.map((result) => result.id),
+      compactCards: !shouldRerank,
+      savedLibraryEntities: savedLibraryPage?.entities,
+      preload: shouldRerank
+        ? undefined
+        : preloadChunkMatchContextsForResultIds({
             deps,
             includeChunkContext: input.includeChunkContext,
             chunkMatches: executedSearch.chunkMatches,
@@ -122,28 +153,13 @@ export async function rankAndHydrateSearchPage({
               .slice(0, requestedLimit)
               .map((result) => result.id),
           }),
-        )
-      : undefined;
-    if (deferChunkContexts) {
-      const hydratedResult = await hydrateBasePagePromise;
-      hydratedPageSearch = hydratedResult;
-      hydratedBasePagedResults = hydratedResult.results;
-      preloadedChunkMatchContextsTracked = preloadTracked;
-    } else {
-      const [hydratedResult, loadedPreloadedChunkContexts] = await Promise.all([
-        hydrateBasePagePromise,
-        preloadTracked ? preloadTracked.promise : Promise.resolve(undefined),
-      ]);
-      hydratedPageSearch = hydratedResult;
-      hydratedBasePagedResults = hydratedResult.results;
-      preloadedChunkMatchContexts = loadedPreloadedChunkContexts;
-    }
+    });
   }
   const rerankStartedAt = Date.now();
   // Ranking read no text. The reranker reads each candidate's matched title
   // and first matched text, fetched now for only the candidates it reads.
   const rerankEvidence = shouldDeferPageHydration
-    ? await loadRankingEvidence({
+    ? yield* loadRankingEvidence({
         deps,
         resultIds: hydratedBasePagedResults
           .slice(0, rerankWindow)
@@ -152,7 +168,7 @@ export async function rankAndHydrateSearchPage({
           executedSearch.rankingMatchedChunksByResultId ?? {},
       })
     : undefined;
-  const rerankedPage = await rerankSearchResultPage({
+  const rerankedPage = yield* rerankSearchResultPageEffect({
     deps,
     query: input.query,
     shouldRerank,
@@ -185,48 +201,17 @@ export async function rankAndHydrateSearchPage({
     : rerankedPage.results.slice(0, requestedLimit);
   if (shouldDeferPageHydration && pagedResults.length > 0) {
     const winningResultIds = pagedResults.map((result) => result.id);
-    const hydrateWinningPagePromise = (async () => {
-      const pageHydrationStartedAt = Date.now();
-      const hydrated = await hydrateRankedSearchPage({
-        includeSocialBacklinks,
-        deps,
-        userId,
-        compactCards: compactCards && input.includeChunkContext === true,
-        resultIds: winningResultIds,
-        resultContentIdsByResultId,
-        resultTypesByResultId,
-        retrievalMode: executedSearch.retrievalDebug.retrievalMode,
-        projection,
-        searchParams: executedSearch.executedSearchParams,
-        includeNotes: input.includeNotes,
-        chunkMatches: executedSearch.chunkMatches,
-      });
-      pageHydrationMs += Date.now() - pageHydrationStartedAt;
-      return hydrated;
-    })();
-    const preloadTracked = trackPromiseSettlement(
-      preloadChunkMatchContextsForResultIds({
+    pagedResults = yield* loadPage({
+      resultIds: winningResultIds,
+      compactCards: true,
+      preload: preloadChunkMatchContextsForResultIds({
         deps,
         includeChunkContext: input.includeChunkContext,
         chunkMatches: executedSearch.chunkMatches,
         resultIds: winningResultIds,
         existingContextsByResultId: rerankedPage.chunkMatchContextsByResultId,
       }),
-    );
-    if (deferChunkContexts) {
-      const hydratedResult = await hydrateWinningPagePromise;
-      hydratedPageSearch = hydratedResult;
-      pagedResults = hydratedResult.results;
-      preloadedChunkMatchContextsTracked = preloadTracked;
-    } else {
-      const [hydratedResult, loadedPreloadedChunkContexts] = await Promise.all([
-        hydrateWinningPagePromise,
-        preloadTracked.promise,
-      ]);
-      hydratedPageSearch = hydratedResult;
-      pagedResults = hydratedResult.results;
-      preloadedChunkMatchContexts = loadedPreloadedChunkContexts;
-    }
+    });
   }
   if (executedSearch.retrievalDebug.timings) {
     executedSearch.retrievalDebug.timings.pageHydrationMs = pageHydrationMs;
@@ -240,4 +225,4 @@ export async function rankAndHydrateSearchPage({
     preloadedChunkMatchContexts,
     preloadedChunkMatchContextsTracked,
   };
-}
+});

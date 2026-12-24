@@ -42,9 +42,11 @@ import {
 import {
   createAutoTaggingBackfillRunnerService,
   createMediaTranscriptionRunnerService,
+  createNamedEntityIndexingRunnerService,
   createPdfIngestionRunnerService,
   createSaveContentBulkImportRunnerService,
 } from "./create-worker-runner-services";
+import { getSharedWorkOwnershipService } from "./work-ownership";
 import { EmojiDataService } from "../../emoji-data/services/emoji-data-service";
 import { BlogService } from "../../blog/services/blog-service";
 import { KindleClippingsService } from "../../kindle-clippings/services/kindle-clippings-service";
@@ -122,8 +124,8 @@ export function createBackendServices(options?: {
   contentEnrichmentFetch?: typeof globalThis.fetch;
   memexV1Source?: BackendServicesModules["memexV1Source"];
 }): BackendServicesModules {
-  const db = options?.db ?? createAdminDatabaseClient();
   const logger = backendLogger;
+  const db = options?.db ?? createAdminDatabaseClient({ logger });
   const safeOutboundRequests = new SafeOutboundRequestService(
     globalThis.fetch.bind(globalThis),
   );
@@ -286,6 +288,7 @@ export function createBackendServices(options?: {
     contentEmbeddingConcurrency: parseContentEmbeddingConcurrency(
       getEnv("CONTENT_EMBEDDING_CONCURRENCY"),
     ),
+    workOwnership: getSharedWorkOwnershipService(backendSentry),
     crypto: new CryptoService(globalThis.crypto),
     backendSentry,
     xCredentialSetup: new XCredentialSetupService({
@@ -438,6 +441,7 @@ export function createBackendServices(options?: {
     autoTaggingBackfillRunner: createAutoTaggingBackfillRunnerService(),
     saveContentBulkImportRunner: createSaveContentBulkImportRunnerService(),
     mediaTranscriptionRunner: createMediaTranscriptionRunnerService(),
+    namedEntityIndexingRunner: createNamedEntityIndexingRunnerService(),
     providerRuntime: createProviderRuntimeService(),
     books: {
       searchOpenLibrary: async (params) =>

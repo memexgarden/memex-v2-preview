@@ -1,5 +1,9 @@
 import { Effect } from "effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import {
+  request,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
   SETTINGS_CONFIG,
@@ -34,43 +38,63 @@ export function getCurrentRouteSettings(
   );
 }
 
-export async function loadSettingsForSettingsRoute(
+export function loadSettingsForSettingsRoute(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
+    "deps" | "getState" | "setState" | "runSettingsEffect"
   >,
 ): Promise<void> {
-  return ctx.runSettingsTask("loadSettings", async () => {
-    const settingsModule = ctx.deps.bgModules?.settings;
-    const getSettingsForSettingsRoute =
-      settingsModule?.getSettingsForSettingsRoute;
-    if (typeof getSettingsForSettingsRoute !== "function") {
-      return;
-    }
+  return ctx.runSettingsEffect("loadSettings", () =>
+    readRouteSettings(ctx).pipe(
+      Effect.map((settingsForSettingsRoute) =>
+        ctx.setState({ settingsForSettingsRoute }),
+      ),
+    ),
+  );
+}
+
+/**
+ * Reads the full settings. A change made while the read was in flight is
+ * newer than the read; its own save puts the stored settings in place.
+ */
+export function readRouteSettings(
+  ctx: Pick<SettingsOperationContext, "deps" | "getState">,
+): Effect.Effect<UserSettings | undefined, unknown> {
+  return Effect.gen(function* () {
     const settingsBeforeRead = ctx.getState().settingsForSettingsRoute;
-    const settings = await getSettingsForSettingsRoute.call(settingsModule);
-    // A change made while the read was in flight is newer than the
-    // read; its own save puts the stored settings in place.
-    if (ctx.getState().settingsForSettingsRoute !== settingsBeforeRead) {
-      return;
+    const settingsModule = ctx.deps.bgModules?.settings;
+    if (typeof settingsModule?.getSettingsForSettingsRoute !== "function") {
+      return settingsBeforeRead;
     }
-    const hydratedSettings = settings
-      ? hydrateUserSettingsFromStorage(settings)
-      : undefined;
-    ctx.setState({
-      settingsForSettingsRoute: hydratedSettings,
+    const settings = yield* request(() =>
+      settingsModule.getSettingsForSettingsRoute(),
+    );
+    const currentSettings = ctx.getState().settingsForSettingsRoute;
+    if (currentSettings !== settingsBeforeRead) return currentSettings;
+    if (!settings) return undefined;
+    return yield* Effect.try({
+      try: () => hydrateUserSettingsFromStorage(settings),
+      catch: (error) => error,
     });
   });
 }
 
-export async function loadSensitiveSettingHints(
+export function loadSensitiveSettingHints(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
 ): Promise<void> {
-  const sensitiveSettingHints =
-    await ctx.deps.bgModules.settings.getSensitiveSettingHints();
-  ctx.setState({
-    sensitiveSettingHints,
-  });
+  return runBoundaryEffect(
+    readSensitiveSettingHints(ctx).pipe(
+      Effect.map((sensitiveSettingHints) =>
+        ctx.setState({ sensitiveSettingHints }),
+      ),
+    ),
+  );
+}
+
+export function readSensitiveSettingHints({
+  deps,
+}: Pick<SettingsOperationContext, "deps">) {
+  return request(() => deps.bgModules.settings.getSensitiveSettingHints());
 }
 
 function persistRouteSettings(
@@ -83,19 +107,48 @@ function persistRouteSettings(
     : settingsModule.updateSettings(settings);
 }
 
-export async function updateSettingsForSettingsRoute(
+export function updateSettingsForSettingsRoute(
   ctx: Pick<SettingsOperationContext, "deps" | "setState">,
   settings: UserSettings,
-  shouldApplyResult: () => boolean = () => true,
 ): Promise<UserSettings> {
-  const persistedSettings = await persistRouteSettings(ctx, settings);
-  const hydratedSettings = hydrateUserSettingsFromStorage(persistedSettings);
-  if (shouldApplyResult()) {
-    ctx.setState({
-      settingsForSettingsRoute: hydratedSettings,
-    });
-  }
-  return hydratedSettings;
+  return Effect.runPromise(
+    saveRouteSettingsEffect(ctx, { getSettings: () => settings }),
+  );
+}
+
+/** A started save finishes, also after the page closes. */
+export function saveRouteSettingsEffect(
+  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
+  {
+    getSettings,
+    shouldApplyResult = () => true,
+  }: {
+    getSettings: () => UserSettings;
+    shouldApplyResult?: () => boolean;
+  },
+): Effect.Effect<UserSettings, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const settings = yield* Effect.try({
+        try: getSettings,
+        catch: (error) => error,
+      });
+      const persistedSettings = yield* Effect.tryPromise({
+        try: () => persistRouteSettings(ctx, settings),
+        catch: (error) => error,
+      });
+      const settingsForSettingsRoute = yield* Effect.try({
+        try: () => hydrateUserSettingsFromStorage(persistedSettings),
+        catch: (error) => error,
+      });
+      if (shouldApplyResult() && globalLogic.state.user?.id === userId) {
+        ctx.setState({ settingsForSettingsRoute });
+      }
+      return settingsForSettingsRoute;
+    }),
+  );
 }
 
 export function mergeSettingConfig(
@@ -113,41 +166,15 @@ export function mergeSettingConfig(
   return hydrateUserSettingsFromStorage(storedConfigs);
 }
 
-/** A started save finishes, also after the page closes. */
 export function updateSettingConfigEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
   settingId: string,
   config: Partial<Record<string, unknown>>,
 ): Effect.Effect<void, unknown> {
-  return Effect.uninterruptible(
-    Effect.gen(function* () {
-      const settings = yield* Effect.try({
-        try: () => mergeSettingConfig(ctx, settingId, config),
-        catch: (error) => error,
-      });
-      const persistedSettings = yield* Effect.tryPromise({
-        try: () => persistRouteSettings(ctx, settings),
-        catch: (error) => error,
-      });
-      const settingsForSettingsRoute = yield* Effect.try({
-        try: () => hydrateUserSettingsFromStorage(persistedSettings),
-        catch: (error) => error,
-      });
-      ctx.setState({ settingsForSettingsRoute });
+  return Effect.asVoid(
+    saveRouteSettingsEffect(ctx, {
+      getSettings: () => mergeSettingConfig(ctx, settingId, config),
     }),
-  );
-}
-
-export async function updateSettingConfig(
-  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
-  settingId: string,
-  config: Partial<Record<string, unknown>>,
-  shouldApplyResult?: () => boolean,
-): Promise<UserSettings> {
-  return updateSettingsForSettingsRoute(
-    ctx,
-    mergeSettingConfig(ctx, settingId, config),
-    shouldApplyResult,
   );
 }
 

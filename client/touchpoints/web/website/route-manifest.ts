@@ -1,7 +1,6 @@
 import { comparisonPages } from "@/features/comparison/utils/pages";
 import { directComparisonPages } from "@/features/direct-comparison/utils/pages";
-import toolsData from "./features/tools/content.json";
-import type { ToolPageConfig } from "./features/tools/types";
+import { toolPages } from "@/features/tools/utils/pages";
 import {
   getCanonicalWebsiteUrl,
   getWebsiteUrl,
@@ -31,13 +30,12 @@ export interface WebsiteRouteManifestEntry {
 const COMPARISON_LASTMOD_SOURCE = "client/src/features/comparison/utils/pages";
 const DIRECT_COMPARISON_LASTMOD_SOURCE =
   "client/src/features/direct-comparison/utils/pages";
-const TOOL_LASTMOD_SOURCE =
-  "client/touchpoints/web/website/features/tools/content.json";
+const TOOL_LASTMOD_SOURCE = "client/src/features/tools/utils/pages";
 const SKILL_LASTMOD_SOURCE = "client/src/features/skills/utils/library";
 
 export const COMPARISON_PAGE_CONFIGS = comparisonPages;
 export const DIRECT_COMPARISON_PAGE_CONFIGS = directComparisonPages;
-export const TOOL_PAGE_CONFIGS = toolsData.pages as ToolPageConfig[];
+export const TOOL_PAGE_CONFIGS = toolPages;
 export const ACTIVE_TOOL_PAGE_CONFIGS = TOOL_PAGE_CONFIGS.filter(
   (page) => (page.status ?? "active") === "active",
 );
@@ -60,7 +58,7 @@ export const MARKETING_STATIC_ROUTE_MANIFEST: WebsiteRouteManifestEntry[] = [
     lastmodSources: [
       "client/touchpoints/web/index.html",
       "client/touchpoints/web/website/marketing-routes-eager.tsx",
-      "client/touchpoints/web/website/features/landing-page/ui/index.tsx",
+      "client/src/features/landing-page/ui/index.tsx",
     ],
   },
   {

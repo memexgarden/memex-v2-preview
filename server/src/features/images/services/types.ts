@@ -32,10 +32,10 @@ export interface ImagesServiceInterface {
   tryFetchTransformedImageAsset(params: {
     sourceUrl: string;
     timeoutMs: number;
-  }): Promise<ImagesFetchAttempt>;
+  }): Effect.Effect<ImagesFetchAttempt, unknown>;
   fetchRemoteImageForAnalysis(
     sourceUrl: string,
-  ): Promise<ImagesFetchedBase64Asset>;
+  ): Effect.Effect<ImagesFetchedBase64Asset, unknown>;
 }
 
 export type ImageRenderSourceFetchResult = {
@@ -73,7 +73,4 @@ export interface RemoteImageServiceInterface {
     { bytesBase64: string; mimeType: string } | undefined,
     never
   >;
-  downloadAsBase64(
-    url: string,
-  ): Promise<{ bytesBase64: string; mimeType: string } | undefined>;
 }

@@ -31,6 +31,9 @@ beforeAll(async () => {
     headless: true,
     channel: process.env.GITHUB_ACTIONS === "true" ? "chrome" : undefined,
   });
+  // The first page of a cold browser can take longer than the limit of a test.
+  const { page } = await openOutbox();
+  await page.close();
 }, BROWSER_HOOK_TIMEOUT_MS);
 afterAll(async () => browser?.close(), BROWSER_HOOK_TIMEOUT_MS);
 
@@ -134,6 +137,13 @@ export function createOutbox() {
   return {
     storage,
     rows: async () => (await open()).page.evaluate(readRows),
+    /** The browser then refuses each delete, so the real Storage fails. */
+    refuseDeletes: async () =>
+      (await open()).page.evaluate(() => {
+        IDBObjectStore.prototype.delete = () => {
+          throw new Error("storage is closed");
+        };
+      }),
     deletedIds,
     reads,
   };
