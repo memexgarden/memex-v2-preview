@@ -155,6 +155,16 @@ export class SettingsPageObject {
     return this.#screen.getByRole("option", { name, exact: true });
   }
 
+  // Integrations
+
+  get xSyncFailure(): Locator {
+    return this.section("X Integration").getByText("Failed to fetch");
+  }
+
+  get xFullSyncTitle(): Locator {
+    return this.section("X Integration").getByText("Full sync + 50% cheaper");
+  }
+
   // Account
 
   get accountSection(): Locator {
