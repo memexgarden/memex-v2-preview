@@ -144,13 +144,13 @@ this.currentInputs.onLoaded(
 );
 ```
 
-After `await`, `yield*` or `.then()`, check `.aborted` or call
-`throwIfAborted()` before invoking dependencies, input callbacks, events or
-navigation. `architecture/logic-signal` allows calls receiving `this.signal`,
-`setState` and branches unaffected by the wait. Explain exceptions that must
-finish after cleanup, such as discarding a draft after confirmed deletion, in a
-disable comment. `pnpm run lint` denies warnings, so each report needs a guard
-or an explained disable.
+After a wait, check the captured signal before invoking dependencies, input
+callbacks, events or navigation. Return or throw on abort, put the call in
+the active branch or call `signal.throwIfAborted()`. A read of `.aborted`
+alone does not guard the call. Pass the signal to cancellable reads.
+Keep it out of [submitted writes](effect.md#interruption-and-submitted-writes)
+and check it before later page actions. Explain any required exception on
+the line that must run after cleanup. `pnpm run lint` denies warnings.
 
 The rule checks each client class that extends `Logic`, `LogicPlugin` or a class
 whose name ends with `Logic`. In `ui/` folders it also checks a class with
@@ -170,12 +170,47 @@ reports a function that takes `setState`, `getState`, `currentInputs` or
 `getInputs()` without the signal, when that function calls outside the Logic
 after a wait. A function that takes only `deps` is not checked.
 
+`architecture/logic-signal` checks `await`, `for await`, `yield*`, Promise
+callbacks and common Effect continuations such as `flatMap`, `map` and `tap`.
+It follows local constants, destructured signals and request options such as
+`{ init: { signal } }`. By default it accepts a fresh signal lookup after a
+wait for compatibility. A restart can make that lookup unsafe.
+
+The rule looks at each wait on its own. A wait needs no check when its branch
+always returns or throws, or checks the signal and then returns or throws. A
+check that ends with `break` or `continue` counts only for calls after it in
+the same loop. A wait in `try` can fail and run on to `catch`, so check the
+signal there too.
+
+A signal counts when it comes from the owner of the work:
+
+- `this.signal`, and `this.deps.getSignal()` in a class that extends a
+  `Plugin` class
+- `start()` of a `LatestRequest` that this file creates with one of these
+  signals
+- `signal` or `getSignal()` of the context of an operation function
+- a parameter with the type `AbortSignal`, or with a type in this file that
+  has a required `signal: AbortSignal`
+
+The rule does not follow the type of another parameter to its file. Pass the
+signal of such an object as its own parameter.
+
+To migrate, capture the signal before the first wait, then set
+`"architecture/logic-signal": ["error", { "strict": true }]` in the lint
+configuration and run `pnpm run lint`. Strict mode rejects late lookups and
+checks dependency aliases even when the call has no direct `await` or
+`yield*`. Check whether each alias holds a dependency or local data.
+
+Review the first request, signal forwarding inside helpers, mutable options,
+dynamic property names and callbacks from other files. The rule cannot
+prove which requests support cancellation or when a command took ownership.
+It treats a dependency call in a Promise factory yielded directly inside
+`Effect.uninterruptible(Effect.gen(...))` or
+`Effect.gen(...).pipe(Effect.uninterruptible)` as part of the command. It
+still checks waits inside the factory and later page callbacks.
+
 The example shows existing Promise code moved out of a Logic. New async work
-follows [Effect for async work](code-architecture.md#effect-for-async-work). In
-an operation function that returns an Effect, the rule checks the calls after a
-`yield*` in `Effect.gen`. It does not follow a wait from one Effect callback
-into another, for example from `Effect.tryPromise` into a later
-`Effect.flatMap`. Waits inside one callback are still checked.
+follows [Effect for async work](code-architecture.md#effect-for-async-work).
 
 ```ts
 export async function searchTags(

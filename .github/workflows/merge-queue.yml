@@ -1,0 +1,37 @@
+name: Merge queue
+
+# The merge queue waits for each required check on the merged commit. These
+# checks judge the pull request, not the merge, and they passed before the pull
+# request could enter the queue. So each job here has the name of such a check
+# and always skips, and GitHub counts a skipped job as passed. `CI passed` is
+# not here: `ci.yml` runs its tests on the merged commit.
+#
+# This is a separate workflow, because a queue run of the workflows of these
+# checks would share their concurrency groups and could cancel a review.
+on:
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+jobs:
+  intent:
+    name: PR intent
+    if: ${{ github.event_name != 'merge_group' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+
+  review:
+    name: Agent review
+    if: ${{ github.event_name != 'merge_group' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+
+  template-owned-files:
+    name: Template-owned files
+    if: ${{ github.event_name != 'merge_group' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
