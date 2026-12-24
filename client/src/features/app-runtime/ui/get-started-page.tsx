@@ -6,7 +6,7 @@ import GetStartedPage from "@/features/onboarding/ui/get-started";
 import type { GetStartedPageDeps } from "@/features/onboarding/ui/get-started/get-started-types";
 
 const InstanceSetupGate = lazy(() =>
-  import("./self-hosted-setup").then((module) => ({
+  import("./instance-setup-gate").then((module) => ({
     default: module.InstanceSetupGate,
   })),
 );
