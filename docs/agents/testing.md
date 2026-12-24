@@ -241,9 +241,17 @@ describes the fields and the runner.
   the inputs are the same.
 - Hosted runs are on. The "Rendering benchmark" job of `ci.yml` runs on GitHub's
   Ubuntu 24.04 when a pull request in [CI](ci.md) changes a rendering input.
-  Five unchanged runs there gave false `REVIEW` flags in four runs against the
-  Apple Silicon baseline, in the scroll and return phases. So hosted flags are
-  notes until the journey gives the same counts on Linux.
+  Its `REVIEW` flags are notes.
+- A phase ends when the page has settled: no open request, no render work of
+  React, and no commit or row measurement for 250 ms. The scroll phase settles
+  after each of its 15 steps. The journey also delivers the load events of
+  images one at a time. Without this, image loads and the next page of results
+  fell into different phases on each run. The mounts, unmounts, row
+  measurements and row remounts then repeat exactly. Commits, updates, layouts
+  and style recalculations can still differ a little between runs, and more on
+  a busy machine.
+- The first row must show in 12 seconds. A busy machine, or a network change
+  such as a new container or VPN connection, can make a local run invalid.
 - Install Chromium with `pnpm exec playwright install --only-shell chromium`.
   `pnpm run benchmark` measures and compares now. `pnpm run benchmark:update`
   writes `testing/performance.project.baseline.json`.
