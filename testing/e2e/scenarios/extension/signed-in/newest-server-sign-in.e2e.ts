@@ -39,10 +39,12 @@ test("only the newest of two sign-in pages connects the extension to its server"
     "Pairing message does not match a pending request",
   );
   // Persisted: the refused page left the newest request in place.
-  expect(await extension.hasPendingServerSignIn()).toBe(true);
+  expect((await extension.storedServers()).hasPendingSignIn).toBe(true);
 
   await browser.goto(newer);
   await pairing.connect.tap();
   await expect(pairing.connected).toBeVisible();
-  await expect.poll(() => extension.hasPendingServerSignIn()).toBe(false);
+  await expect
+    .poll(async () => (await extension.storedServers()).hasPendingSignIn)
+    .toBe(false);
 });

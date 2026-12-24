@@ -13,6 +13,7 @@ import { expect } from "e2e";
 import { Pool } from "pg";
 import { evidenceFixture, type Evidence } from "../evidence.ts";
 import { ExtensionHarness } from "./helpers.ts";
+import { SecondServer } from "./second-server.ts";
 import { ExtensionSignInPageObject } from "../page-objects/extension-sign-in-page-object.ts";
 import {
   resolveExtensionNamespace,
@@ -411,6 +412,7 @@ export const test = base.extend<
     extensionNamespace: ExtensionNamespace;
     extensionUser: ExtensionTestUser;
     extensionDb: ExtensionDatabase;
+    secondServer: SecondServer;
   }
 >({
   extensionNamespace: [
@@ -453,6 +455,17 @@ export const test = base.extend<
         },
       });
       await pool.end();
+    },
+    { scope: "worker" },
+  ],
+  secondServer: [
+    async ({ extensionNamespace }, use) => {
+      const server = await SecondServer.start(extensionNamespace.serverOrigin);
+      try {
+        await use(server);
+      } finally {
+        await server.close();
+      }
     },
     { scope: "worker" },
   ],

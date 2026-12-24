@@ -43,6 +43,14 @@ export interface ExtensionNamespace {
   gatewayOrigin: string;
 }
 
+/**
+ * While this file is in a `fresh` profile, the next browser start keeps the
+ * profile once: a browser restart between two tests.
+ */
+export function keptProfileMarker(namespace: ExtensionNamespace): string {
+  return resolve(namespace.profileDir, "memex-e2e-keep-profile");
+}
+
 /** The fixed ID the manifest `key` gives every build of the extension. */
 export const MEMEX_EXTENSION_ID = "jafcdndekgfbdajgmkiogbjackacckdp";
 

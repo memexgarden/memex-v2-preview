@@ -1636,9 +1636,11 @@
           ]
         },
         "extension-add-self-hosted-server": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/",
-          "note": "Server list, compatibility check and the refusal of unreachable or invalid addresses covered by scenarios/extension/fresh-install/memex-servers.e2e.ts. Adding a second reachable server is not black-box testable here: \"Add server\" calls chrome.runtime.reload(), which unloads the test browser's extension (verified with a second namespace and with CDP Extensions.loadUnpacked)."
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/memex-servers.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/second-server.e2e.ts"
+          ]
         },
         "performance-preset": {
           "status": "unstable",

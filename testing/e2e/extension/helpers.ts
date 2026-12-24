@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Browser } from "@e2e-dev/web";
 import {
@@ -10,7 +11,11 @@ import {
   type CdpTargetInfo,
 } from "./cdp.ts";
 import { ExtensionRibbonPageObject } from "../page-objects/extension-ribbon-page-object.ts";
-import { MEMEX_EXTENSION_ID, type ExtensionNamespace } from "./namespace.ts";
+import {
+  keptProfileMarker,
+  MEMEX_EXTENSION_ID,
+  type ExtensionNamespace,
+} from "./namespace.ts";
 
 /** The element the content script mounts the in-page UI (sidebar, tooltip, ribbon) into, with an open shadow root. */
 const IN_PAGE_UI_HOST_SELECTOR = "#memex-in-page-ui-host";
@@ -25,6 +30,19 @@ const IN_PAGE_UI_READY_SELECTOR = `${IN_PAGE_UI_HOST_SELECTOR} ${IN_PAGE_UI_TRIG
 
 /** Longer than the background's content-script check: 1.5 s timeout plus one retry. */
 const IN_PAGE_UI_STABLE_MS = 3_500;
+
+/** What the extension's storage keeps of its servers, by their address. */
+export interface StoredServers {
+  active: string | null;
+  versions: Record<string, string>;
+  /** The email of the account each stored session belongs to. */
+  accounts: Record<string, string>;
+  hasPendingSignIn: boolean;
+  hasRunningUpdate: boolean;
+  /** Whether a finished server update still waits for the page that reports it. */
+  hasFinishedUpdate: boolean;
+  hasBlockedUpdate: boolean;
+}
 
 /** Options page routes (`options.html#<route>`): sign-in, self-hosted servers, help. */
 export type OptionsRoute = "auth" | "instances" | "help";
@@ -204,24 +222,91 @@ export class ExtensionHarness {
     );
   }
 
-  /** Whether the extension's storage keeps a server sign-in that no page finished (evidence only). */
-  async hasPendingServerSignIn(): Promise<boolean> {
+  /** What the extension's storage keeps of its servers: evidence only, never a token. */
+  async storedServers(): Promise<StoredServers> {
     const worker = await this.serviceWorker();
-    const { result } = await cdpSend<{ result: { value?: boolean } }>(
+    const { result } = await cdpSend<{ result: { value?: StoredServers } }>(
       worker.webSocketDebuggerUrl,
       "Runtime.evaluate",
       {
-        expression: `chrome.storage.local
-          .get("memex-self-hosting:pending-pairing:v1")
-          .then((items) => Object.keys(items).length > 0)`,
+        expression: `chrome.storage.local.get(null).then((items) => {
+          const store = items["memex-self-hosting:backend-profiles:v1"];
+          const origin = ({ discovery }) => discovery.publicOrigin;
+          const profiles = store?.profiles ?? [];
+          const active = profiles.find(({ id }) => id === store.activeProfileId);
+          const sessions = Object.entries(items).filter(([key]) =>
+            key.startsWith("memex-auth:"));
+          return {
+            active: active ? origin(active) : null,
+            versions: Object.fromEntries(profiles.map((profile) =>
+              [origin(profile), profile.discovery.serverVersion])),
+            accounts: Object.fromEntries(sessions.map(([key, session]) =>
+              [key.split(":").slice(2).join(":"),
+                JSON.parse(session).user.email])),
+            hasPendingSignIn: "memex-self-hosting:pending-pairing:v1" in items,
+            hasRunningUpdate: "memex-self-hosting:server-update:v1" in items,
+            hasFinishedUpdate:
+              "memex-self-hosting:server-update-completed:v1" in items,
+            hasBlockedUpdate: "memex-self-hosting:blocked-update:v1" in items,
+          };
+        })`,
         awaitPromise: true,
         returnByValue: true,
       },
     );
-    if (result.value === undefined) {
+    if (!result.value) {
       throw new Error("The extension storage did not answer");
     }
     return result.value;
+  }
+
+  /**
+   * Waits until the extension's own reload unloaded it, then keeps the profile
+   * for the next test. Chrome for Testing loads the extension again only at a
+   * browser start.
+   */
+  async waitForUnloadBeforeRestart(): Promise<void> {
+    const port = await this.devToolsPort();
+    await waitFor(
+      "the extension to unload",
+      async () =>
+        (await listTargets(port)).some((target) =>
+          target.url.startsWith(this.origin),
+        )
+          ? null
+          : true,
+      30_000,
+    );
+    await this.keepProfileForRestart();
+  }
+
+  /**
+   * Lets the next test start the browser on this profile (fresh mode wipes it
+   * otherwise). Call it last, so a failed test never hands its profile on.
+   */
+  async keepProfileForRestart(): Promise<void> {
+    await writeFile(keptProfileMarker(this.namespace), "");
+  }
+
+  /**
+   * Tells the extension that Chrome has an update of it (prerequisite: an
+   * unpacked extension never gets one).
+   */
+  async announceExtensionUpdate(): Promise<void> {
+    const worker = await this.serviceWorker();
+    await cdpSend(worker.webSocketDebuggerUrl, "Runtime.evaluate", {
+      expression:
+        "chrome.runtime.onUpdateAvailable.dispatch({ version: '9999.1.1' })",
+    });
+  }
+
+  /** Clears the cookies and storage of a website, as a person can in Chrome's settings. */
+  async clearSiteData(browser: Browser, origin: string): Promise<void> {
+    const tab = await this.blankTab(browser);
+    await cdpSend(tab.webSocketDebuggerUrl, "Storage.clearDataForOrigin", {
+      origin,
+      storageTypes: "all",
+    });
   }
 
   async clickToolbarButton(browser: Browser): Promise<void> {
