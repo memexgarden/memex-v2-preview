@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { AuthCurrentUserCacheStorage } from "@/features/auth/storage/auth-current-user-cache-storage";
 import {
   buildSavedPage,
   seedOwnNote,
@@ -101,4 +102,64 @@ it("ends a refresh of content without an error when the Logic closes", async () 
   await app.globalLogic.cleanup();
 
   await expect(refresh).resolves.toBeUndefined();
+});
+
+it("reports a failed load after a changed session one time", async () => {
+  const app = await setup();
+  // The server does not answer, and this device has a profile of the second
+  // user without settings.
+  const profile = app.holdNext("memex_get_current_user_boot_bundle");
+  void profile.reached.then(() => profile.fail(new Error("Unavailable")));
+  app.cloud.setMockResponse("get-current-user-settings", async () => {
+    throw new Error("Unavailable");
+  });
+  const user = { ...app.secondUser, settings: undefined };
+  await new AuthCurrentUserCacheStorage({
+    storage: app.webExtAPIs.storage.local,
+  } as never).set({ user });
+  await app.switchTo(app.second);
+  app.modules.auth.events.emitDetached({
+    type: "authStateChanged",
+    user,
+    hasAuthSession: true,
+  });
+
+  const reports = () =>
+    app.capturedErrors.flatMap((event) =>
+      event.type === "captureError" ? [event.options?.context] : [],
+    );
+  await expect.poll(reports).toContain("global-ui-state:auth-change");
+  expect(app.globalLogic.state.loadState).toBe("error");
+  expect(reports()).toEqual([
+    "global-ui-state:boot-bundle",
+    "refresh-user-settings-ai-provider-connections",
+    "global-ui-state:auth-change",
+  ]);
+});
+
+it("keeps a theme that the person chooses during a read of the stored one", async () => {
+  const app = await setup();
+  const { globalLogic } = app;
+  await globalLogic.setColorThemePreference("dark");
+  globalLogic.receiveInputs({ skipStoredThemePreferenceRead: false } as never);
+  // The browser storage answers with the earlier theme, but late.
+  const { local } = app.webExtAPIs.storage;
+  const read = local.get.bind(local);
+  const answer = Promise.withResolvers<void>();
+  const reads = vi
+    .spyOn(local, "get")
+    .mockImplementation(async (keys: never) => {
+      const stored = await read(keys);
+      await answer.promise;
+      return stored;
+    });
+  const load = globalLogic.refreshGlobalState({ force: true });
+  await vi.waitFor(() => expect(reads).toHaveBeenCalled());
+
+  const choice = globalLogic.setColorThemePreference("light");
+  answer.resolve();
+  await Promise.all([load, choice]);
+
+  expect(globalLogic.state.colorTheme).toBe("light");
+  expect(globalLogic.state.colorThemePreference).toBe("light");
 });

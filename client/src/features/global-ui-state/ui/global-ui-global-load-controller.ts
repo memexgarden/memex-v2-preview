@@ -94,18 +94,6 @@ export class GlobalUIGlobalLoadController {
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { signal } = this;
-      const currentUserBootstrap = this.deps.bootstrapCurrentUserState({
-        hasAuthSession: true,
-        deferBootBundle: shouldDeferBootBundle,
-      });
-      // The theme listeners act on the stored theme preference, so
-      // they start once it is read.
-      const persistedUIStateLoad = this.deps.loadPersistedUIState().then(() => {
-        if (signal.aborted) return;
-        this.deps.setupSystemThemeListener();
-        this.deps.setupMobileShellThemeListener();
-      });
-
       this.deps.restartRpcServer();
       // The dashboard shows while this load runs, so its events,
       // Escape and resize are handled from the start.
@@ -115,12 +103,32 @@ export class GlobalUIGlobalLoadController {
       this.deps.setupVisibilityListener();
       this.deps.setupMobileDashboardBackListener();
 
-      yield* cacheRead(() =>
-        Promise.all([currentUserBootstrap, persistedUIStateLoad]),
+      const [userLoad] = yield* Effect.all(
+        [
+          // A failed user read does not stop the read of the theme.
+          Effect.result(
+            cacheRead(() =>
+              this.deps.bootstrapCurrentUserState({
+                hasAuthSession: true,
+                deferBootBundle: shouldDeferBootBundle,
+              }),
+            ),
+          ),
+          // The theme listeners act on the stored theme preference, so
+          // they start once it is read.
+          cacheRead(() => this.deps.loadPersistedUIState()).pipe(
+            Effect.map(() => {
+              if (signal.aborted) return;
+              this.deps.setupSystemThemeListener();
+              this.deps.setupMobileShellThemeListener();
+            }),
+          ),
+        ],
+        { concurrency: "unbounded" },
       );
+      yield* Effect.fromResult(userLoad);
       if (signal.aborted) return;
 
-      const settingsInitialization = this.deps.plugins.settings.loadSettings();
       void this.deps.plugins.onboarding
         .refreshForCurrentPage()
         .catch((error) => {
@@ -165,7 +173,7 @@ export class GlobalUIGlobalLoadController {
         });
       }
 
-      yield* cacheRead(() => settingsInitialization);
+      yield* cacheRead(() => this.deps.plugins.settings.loadSettings());
       if (signal.aborted) return;
 
       this.deps.syncMobileThemeToNative(
