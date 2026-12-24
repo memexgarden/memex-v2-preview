@@ -7,7 +7,10 @@ import type { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/o
 import { isObsidianHostedDashboard } from "@/features/obsidian/utils/hosted-dashboard";
 import type { setupBackgroundModules } from "@/features/core/live/background-worker/modules";
 import type { setupBackgroundServices } from "@/features/core/live/services/background";
-import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
+import {
+  timeDashboardLoad,
+  timeDashboardLoadEffect,
+} from "@/features/core/utils/dashboard-load-benchmark";
 import { initializeModules } from "./initialize-web-modules";
 import { isMobileDashboardWebView } from "./mobile-dashboard-offline-cache";
 
@@ -116,10 +119,9 @@ export function initializeWebPlatformAuthAndModules(params: {
     });
   };
   const startModules = (phase: string, uid: string | null) =>
-    attempt(() =>
-      timeDashboardLoad(
+    initializeModules(modules, uid, reportError).pipe(
+      timeDashboardLoadEffect(
         `background-modules:${phase}:${uid ?? "anonymous"}`,
-        () => initializeModules(modules, uid, reportError),
       ),
     );
   const reportFailedStart = Effect.catch((error: unknown) =>

@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { AuthUser } from "@app/common/features/auth/services/types";
-import { Logic } from "@app/common/features/core/logic/logic";
 import {
   authUser,
   createAuthBackground,
 } from "@/features/auth/utils/test-auth-background";
+import { makePageInteractionsRpc } from "@/features/page-interactions/logic/test-page-interactions-rpc";
 import {
   exchangeOAuthCodeFromUrl,
   initializeWebPlatformAuthAndModules,
@@ -22,15 +22,10 @@ beforeEach(() => {
   onTestFinished(() => logged.mockRestore());
 });
 
-class PageInteractions extends Logic<object, object> {
-  refreshForCurrentUser = vi.fn(async () => {});
-
-  constructor() {
-    super({ deps: {}, initialState: {} });
-  }
-}
-
-/** The real auth Logic of the page. The auth service behind it is a fake. */
+/**
+ * The real modules for the account and for saves. Only their outside services
+ * are fakes. `replayedFor` has each account whose waiting saves were read.
+ */
 function createPage() {
   const background = createAuthBackground({ signedInAs: authUser("reader-a") });
   const captured: [string, string | undefined][] = [];
@@ -41,13 +36,16 @@ function createPage() {
         void captured.push([error.message, options?.context]),
     },
   } as unknown as BgServices;
-  const pageInteractions = new PageInteractions();
+  const saves = makePageInteractionsRpc();
+  saves.getCurrentUser.mockImplementation(
+    async () => background.server.authUser,
+  );
   const start = (isPageShown: boolean) =>
     initializeWebPlatformAuthAndModules({
       bgServices,
       modules: {
         auth: background.logic,
-        pageInteractions,
+        pageInteractions: saves.logic,
       } as unknown as Modules,
       globalLogic: { whenDeferredBootReleased: async () => {} },
       restoreInitialAuthSession: async () => {},
@@ -61,7 +59,9 @@ function createPage() {
     background.server.authUser = user;
     background.authListeners.send(user);
   };
-  return { background, bgServices, captured, pageInteractions, start, signIn };
+  onTestFinished(() => saves.logic.cleanup());
+  const replayedFor = saves.outbox.reads;
+  return { background, bgServices, captured, replayedFor, start, signIn };
 }
 
 /** The auth client of the browser refuses its first listener. */
@@ -81,12 +81,10 @@ it("starts the modules for the next account when the first start failed on a sho
   expect(page.captured).toEqual([
     ["storage blocked", "web-platform-setup:start-modules"],
   ]);
-  expect(page.pageInteractions.refreshForCurrentUser).not.toHaveBeenCalled();
+  expect(page.replayedFor).toEqual([]);
 
   page.signIn(authUser("reader-b"));
-  await vi.waitFor(() =>
-    expect(page.pageInteractions.refreshForCurrentUser).toHaveBeenCalledOnce(),
-  );
+  await vi.waitFor(() => expect(page.replayedFor).toContain("reader-b"));
 });
 
 it("fails the setup of a page that does not show yet", async () => {

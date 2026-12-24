@@ -1,8 +1,7 @@
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { BackgroundModules } from "@/features/core/live/background-worker/types";
-import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
+import { timeDashboardLoadEffect } from "@/features/core/utils/dashboard-load-benchmark";
 
 type ReportModuleError = (error: unknown, context: string) => void;
 
@@ -11,12 +10,9 @@ const startModule = (
   module: Pick<BackgroundModules[string], "initialize">,
 ) =>
   Effect.tryPromise({
-    try: () =>
-      timeDashboardLoad(`background-module:${moduleKey}.initialize`, () =>
-        module.initialize(),
-      ),
+    try: () => module.initialize(),
     catch: (error) => error,
-  });
+  }).pipe(timeDashboardLoadEffect(`background-module:${moduleKey}.initialize`));
 
 function initializeForCurrentUser(
   modules: BackgroundModules,
@@ -46,16 +42,15 @@ function initializeForCurrentUser(
   });
 }
 
-interface Initialization {
-  uid: string | null;
-  finished: Promise<void>;
+interface ModuleStart {
+  turn: Semaphore.Semaphore;
+  /** The user of the newest request, and the user that the modules are for. */
+  requestedUid?: string | null;
+  readyUid?: string | null;
 }
 
 /** One entry for each set of modules: a repeated setup of the page makes new ones. */
-const initializations = new WeakMap<
-  BackgroundModules,
-  { lastUid?: string | null; newest?: Initialization }
->();
+const moduleStarts = new WeakMap<BackgroundModules, ModuleStart>();
 
 /**
  * Starts the modules for the signed-in user, one user after the other. A
@@ -66,38 +61,21 @@ export function initializeModules(
   modules: BackgroundModules,
   uid: string | null,
   reportError: ReportModuleError,
-): Promise<void> {
-  const state = initializations.get(modules) ?? {};
-  initializations.set(modules, state);
-  const previous = state.newest;
-  if (previous?.uid === uid) {
-    return previous.finished;
-  }
-  if (previous == null && state.lastUid === uid) {
-    return Promise.resolve();
-  }
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const start = moduleStarts.get(modules) ?? {
+      turn: Semaphore.makeUnsafe(1),
+    };
+    moduleStarts.set(modules, start);
+    start.requestedUid = uid;
 
-  const initialization: Initialization = { uid, finished: Promise.resolve() };
-  state.newest = initialization;
-  const isNewest = () => state.newest === initialization;
-  initialization.finished = runBoundaryEffect(
-    Effect.gen(function* () {
-      if (previous) {
-        // The caller for the previous user gets its failure.
-        yield* Effect.promise(() => previous.finished.catch(() => undefined));
-      }
-      if (!isNewest() || state.lastUid === uid) {
-        return;
-      }
-      yield* initializeForCurrentUser(modules, reportError);
-      state.lastUid = uid;
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (isNewest()) state.newest = undefined;
-        }),
-      ),
-    ),
-  );
-  return initialization.finished;
+    return start.turn.withPermit(
+      Effect.gen(function* () {
+        if (start.requestedUid !== uid || start.readyUid === uid) return;
+        start.readyUid = undefined;
+        yield* initializeForCurrentUser(modules, reportError);
+        start.readyUid = uid;
+      }),
+    );
+  });
 }

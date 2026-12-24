@@ -109,6 +109,7 @@ export function makePageInteractionsRpc(
   };
   return {
     logic: new PageInteractionsBackgroundLogic(deps as never),
+    browser: deps.browser,
     annotationBackups,
     localArea,
     callFunction,
