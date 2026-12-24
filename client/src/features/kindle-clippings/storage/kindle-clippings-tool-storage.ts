@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
@@ -85,56 +86,48 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
     );
   }
 
-  async saveLastImportState(
-    state: Omit<StoredKindleClippingsImportState, "id">,
-  ): Promise<void> {
-    try {
-      const db = await this.db.open();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        store.put({ ...state, id: LAST_IMPORT_STATE_ID });
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () =>
-          reject(
-            transaction.error ??
-              new Error("Kindle import state save was aborted"),
-          );
-      });
-    } catch (error) {
-      if (!this.db.isUnavailableError(error)) {
-        this.deps.logger.error("Failed to save Kindle clipping import state", {
-          error,
-        });
-      }
-      throw error;
-    }
+  /** A failed write logs the error and fails. */
+  private write(
+    logFailure: (error: unknown) => void,
+    write: () => Promise<unknown>,
+  ): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({ try: write, catch: (error) => error }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (!this.db.isUnavailableError(error)) logFailure(error);
+        }),
+      ),
+      Effect.asVoid,
+    );
   }
 
-  async deleteLastImportState(): Promise<void> {
-    try {
-      const db = await this.db.open();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        transaction.objectStore(this.storeName).delete(LAST_IMPORT_STATE_ID);
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () =>
-          reject(
-            transaction.error ??
-              new Error("Kindle import state deletion was aborted"),
-          );
-      });
-    } catch (error) {
-      if (!this.db.isUnavailableError(error)) {
-        this.deps.logger.error(
-          "Failed to delete Kindle clipping import state",
-          {
-            error,
-          },
-        );
-      }
-      throw error;
-    }
+  saveLastImportState(
+    state: Omit<StoredKindleClippingsImportState, "id">,
+  ): Promise<void> {
+    return runBoundaryEffect(
+      this.write(
+        (error) =>
+          this.deps.logger.error(
+            "Failed to save Kindle clipping import state",
+            { error },
+          ),
+        () =>
+          this.db.put(this.storeName, { ...state, id: LAST_IMPORT_STATE_ID }),
+      ),
+    );
+  }
+
+  deleteLastImportState(): Promise<void> {
+    return runBoundaryEffect(
+      this.write(
+        (error) =>
+          this.deps.logger.error(
+            "Failed to delete Kindle clipping import state",
+            { error },
+          ),
+        () => this.db.delete(this.storeName, LAST_IMPORT_STATE_ID),
+      ),
+    );
   }
 
   getLastManualImportStartedAt(): Effect.Effect<number | null> {
@@ -147,32 +140,21 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
     );
   }
 
-  async saveLastManualImportStartedAt(startedAt: number): Promise<void> {
-    try {
-      const db = await this.db.open();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        store.put({
-          id: LAST_MANUAL_IMPORT_STARTED_AT_ID,
-          startedAt,
-        });
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        transaction.onerror = () => {
-          reject(transaction.error);
-        };
-      });
-    } catch (error) {
-      if (!this.db.isUnavailableError(error)) {
-        this.deps.logger.error(
-          "Failed to save Kindle clipping manual import watermark",
-          { error },
-        );
-      }
-    }
+  /** The import itself is saved at this point, so a failure is only logged. */
+  saveLastManualImportStartedAt(startedAt: number): Promise<void> {
+    return runBoundaryEffect(
+      this.write(
+        (error) =>
+          this.deps.logger.error(
+            "Failed to save Kindle clipping manual import watermark",
+            { error },
+          ),
+        () =>
+          this.db.put(this.storeName, {
+            id: LAST_MANUAL_IMPORT_STARTED_AT_ID,
+            startedAt,
+          }),
+      ).pipe(Effect.ignore),
+    );
   }
 }
