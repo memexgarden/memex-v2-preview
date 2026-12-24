@@ -98,14 +98,16 @@ export class ProviderModelCatalog {
         );
       }
       if (params.connection.provider === "muse") {
-        return await listMuseModels({
-          processes: this.processes,
-          command: this.commands.muse,
-          connection: params.connection,
-          credential: params.credential,
-          nativeHome,
-          signal: params.signal,
-        });
+        return await run(
+          listMuseModels({
+            processes: this.processes,
+            command: this.commands.muse,
+            connection: params.connection,
+            credential: params.credential,
+            nativeHome,
+            signal: params.signal,
+          }),
+        );
       }
       if (params.connection.provider === "kimi") {
         if (params.connection.authMode === "api_key") {
