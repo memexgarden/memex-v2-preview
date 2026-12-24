@@ -519,7 +519,32 @@ describe("the workflow and the action of the test build", () => {
       restore,
       /restore-keys: \|\n +\$\{\{ steps\.prefixes\.outputs\.runtime \}\}\n +\$\{\{ steps\.prefixes\.outputs\.platform \}\}\n/,
     );
-    assert.equal(action.match(/restore-keys/g)?.length, 1);
+    assert.equal(action.match(/restore-keys/g)?.length, 2);
+  });
+
+  test("only main saves the React Compiler results, without older ones", () => {
+    const folder = readFileSync(
+      path.join(repoRoot, "client/build-config/plugins/react-babel-cache.ts"),
+      "utf8",
+    ).match(/cacheRoot = resolve\(repoRoot, "(.*)"\)/)![1]!;
+    const restore = stepOf("Restore the React Compiler results of main");
+    assert.match(
+      restore,
+      /if: \$\{\{ github\.event_name != 'push' && github\.run_attempt == 1 \}\}\n/,
+    );
+    const look = stepOf("Look for new React Compiler results");
+    assert.match(look, /if: \$\{\{ github\.event_name == 'push' \}\}\n/);
+    assert.ok(look.includes(`[ -d ${folder} ]`));
+    const save = stepOf("Save the React Compiler results on main");
+    assert.match(
+      save,
+      /if: \$\{\{ steps\.react-compiler\.outputs\.new == 'true' \}\}\n/,
+    );
+    const keyOf = (step: string) => step.match(/^ +key: (.*)$/m)![1];
+    assert.equal(keyOf(restore), keyOf(save));
+    for (const step of [restore, save]) {
+      assert.ok(step.includes(`path: ${folder}\n`));
+    }
   });
 
   test("the prefixes cut the key after the platform and after the runtime hash", () => {
@@ -548,7 +573,7 @@ describe("the workflow and the action of the test build", () => {
       .join("\n");
     assert.equal(
       bash(script),
-      "runtime=e2e-build-Linux-X64-runtimehash-\nplatform=e2e-build-Linux-X64-\n",
+      "runtime=e2e-build-Linux-X64-runtimehash-\nplatform=e2e-build-Linux-X64-\nweb=webhash\n",
     );
   });
 
@@ -576,7 +601,7 @@ describe("the workflow and the action of the test build", () => {
   test("the save uses the exact key only", () => {
     const save = stepOf("Save the test build");
     assert.match(save, /uses: actions\/cache\/save@/);
-    assert.match(save, /key: \$\{\{ inputs\.key \}\}\n?$/);
+    assert.match(save, /^ +key: \$\{\{ inputs\.key \}\}$/m);
     assert.doesNotMatch(save, /restore-keys/);
   });
 

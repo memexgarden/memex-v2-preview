@@ -75,7 +75,9 @@ extension locations.
   restored cache does not grow. A push to `main` saves its build also when the
   tests do not run again, because a pull request can restore only its own
   caches and those of `main`. The same job saves the native programs of the
-  backend when `main` has no cache of them. When the build job failed, its re-run builds from clean. Before the save, the
+  backend when `main` has no cache of them, and the React Compiler results of
+  the web build. A pull request restores those results, so its web build
+  compiles only the changed files. When the build job failed, its re-run builds from clean. Before the save, the
   job fails when the hashes in the build are not the ones in the key. The steps
   are in the local action `.github/actions/test-build`, and a change to it runs
   the test jobs again.
