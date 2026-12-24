@@ -4,22 +4,22 @@
  * that save before the delete: a receipt answers before the server writes.
  */
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
 
-// The notes quote a real post. The capture file records its source.
-const capture = JSON.parse(
-  await readFile(
+// The notes quote a real paper. The recording names its source file.
+const { expected } = JSON.parse(
+  readFileSync(
     new URL(
-      "../../twitter/testing/captures/x-api-post-1254848053070135297.json",
+      "../testing/pdf-fixtures/2406.00693v2/recording.json",
       import.meta.url,
     ),
     "utf8",
   ),
 );
-const post: string = JSON.parse(capture.outcome.body).data.text;
-const [firstText, lateText] = post.split(/(?<=[.!]) /);
+const abstract: string = expected.contentEntities[0].metadata.abstract;
+const [firstText, lateText] = abstract.split(/(?<=\.) /);
 
 async function createNote() {
   const backend = await createTestBackend();
