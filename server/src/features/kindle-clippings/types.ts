@@ -1,3 +1,6 @@
+import type { Effect } from "effect";
+
 export interface KindleClippingsServiceInterface {
-  isReachableImageUrl(url: string): Promise<boolean>;
+  /** A request that fails or takes too long counts as unreachable. */
+  isReachableImageUrl(url: string): Effect.Effect<boolean>;
 }

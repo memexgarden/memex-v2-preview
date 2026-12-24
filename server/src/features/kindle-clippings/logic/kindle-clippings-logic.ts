@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   EnrichKindleClippingsBooksInput,
@@ -26,7 +27,7 @@ import type { BookMetadataPatch } from "../../books/types";
 import type { EdgeBackgroundTaskServiceInterface } from "../services/types";
 
 const MAX_BOOKS_PER_REQUEST = 1000;
-const BOOK_ENRICHMENT_BATCH_SIZE = 10;
+const BOOK_ENRICHMENT_CONCURRENCY = 10;
 type SaveableBookContentEntity = Partial<BookContentEntity> &
   Pick<BookContentEntity, "type">;
 
@@ -183,41 +184,55 @@ function getCandidateAmazonCoverUrl(
   );
 }
 
-async function resolveBookCoverUrl(params: {
+function resolveBookCoverUrl(params: {
   candidate: KindleClippingBookCandidate;
   patch: Partial<BookContentEntity>;
   service: KindleClippingsServiceInterface;
-}): Promise<string | undefined> {
+}): Effect.Effect<string | undefined> {
   const amazonCoverUrl = getCandidateAmazonCoverUrl(params.candidate);
-  if (
-    amazonCoverUrl &&
-    isAmazonKindleCoverUrl(amazonCoverUrl) &&
-    (await params.service.isReachableImageUrl(amazonCoverUrl))
-  ) {
-    return amazonCoverUrl;
+  const otherCoverUrl =
+    params.patch.cover_url?.trim() || params.candidate.cover_url?.trim();
+  if (!amazonCoverUrl || !isAmazonKindleCoverUrl(amazonCoverUrl)) {
+    return Effect.succeed(otherCoverUrl);
   }
-
-  return params.patch.cover_url?.trim() || params.candidate.cover_url?.trim();
+  return params.service
+    .isReachableImageUrl(amazonCoverUrl)
+    .pipe(
+      Effect.map((isReachable) =>
+        isReachable ? amazonCoverUrl : otherCoverUrl,
+      ),
+    );
 }
 
-async function toBookMetadata(params: {
+function toBookMetadata(params: {
   candidate: KindleClippingBookCandidate;
   patch?: Partial<BookContentEntity>;
   service: KindleClippingsServiceInterface;
-}): Promise<KindleClippingBookMetadata> {
+}): Effect.Effect<KindleClippingBookMetadata> {
   const patch = params.patch ?? {};
-  const coverUrl = await resolveBookCoverUrl({
+  return resolveBookCoverUrl({
     candidate: params.candidate,
     patch,
     service: params.service,
-  });
+  }).pipe(
+    Effect.map((coverUrl) =>
+      mergeBookMetadata(params.candidate, patch, coverUrl),
+    ),
+  );
+}
+
+function mergeBookMetadata(
+  candidate: KindleClippingBookCandidate,
+  patch: Partial<BookContentEntity>,
+  coverUrl: string | undefined,
+): KindleClippingBookMetadata {
   const kindle = {
-    ...(params.candidate.kindle ?? {}),
+    ...(candidate.kindle ?? {}),
     ...(patch.kindle ?? {}),
   };
   const patchPublishedDate = formatPublishedAtDate(patch.published_at);
   return {
-    ...params.candidate,
+    ...candidate,
     ...(patch.title ? { title: patch.title } : {}),
     ...(patch.subtitle ? { subtitle: patch.subtitle } : {}),
     ...(patch.authors?.length ? { authors: patch.authors } : {}),
@@ -347,77 +362,42 @@ async function saveFetchedBookMetadata(params: {
   }
 }
 
-async function enrichBookCandidate(params: {
-  candidate: KindleClippingBookCandidate;
-  logger: LoggerServiceInterface;
-  enrichBook: (
-    entity: Partial<BookContentEntity>,
-  ) => Promise<BookMetadataPatch>;
-}): Promise<{
-  lookupKey: string;
-  patch?: Partial<BookContentEntity>;
-}> {
-  const lookupKey = getBookLookupKey(params.candidate);
+type EnrichBook = (
+  entity: Partial<BookContentEntity>,
+) => Effect.Effect<BookMetadataPatch, unknown>;
 
-  try {
-    return {
-      lookupKey,
-      patch: await params.enrichBook(toBookEntity(params.candidate)),
-    };
-  } catch (error) {
-    params.logger.warn("Failed to enrich Kindle clipping book metadata", {
-      clientBookKey: params.candidate.clientBookKey,
-      title: params.candidate.title,
-      error,
-    });
-    return { lookupKey };
-  }
-}
-
-async function enrichUniqueBookCandidates(params: {
+/** Gives the found metadata by lookup key. A failed book has none. */
+function enrichUniqueBookCandidates(params: {
   candidates: KindleClippingBookCandidate[];
   logger: LoggerServiceInterface;
-  enrichBook: (
-    entity: Partial<BookContentEntity>,
-  ) => Promise<BookMetadataPatch>;
-}): Promise<Map<string, Partial<BookContentEntity> | undefined>> {
-  const patchesByLookupKey = new Map<
-    string,
-    Partial<BookContentEntity> | undefined
-  >();
-
-  for (
-    let index = 0;
-    index < params.candidates.length;
-    index += BOOK_ENRICHMENT_BATCH_SIZE
-  ) {
-    const batch = params.candidates.slice(
-      index,
-      index + BOOK_ENRICHMENT_BATCH_SIZE,
-    );
-    const batchResults = await Promise.all(
-      batch.map((candidate) =>
-        enrichBookCandidate({
-          candidate,
-          enrichBook: params.enrichBook,
-          logger: params.logger,
-        }),
+  enrichBook: EnrichBook;
+}): Effect.Effect<Map<string, Partial<BookContentEntity>>> {
+  return Effect.forEach(
+    params.candidates,
+    (candidate) =>
+      params.enrichBook(toBookEntity(candidate)).pipe(
+        Effect.map((patch) => [[getBookLookupKey(candidate), patch] as const]),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            params.logger.warn(
+              "Failed to enrich Kindle clipping book metadata",
+              {
+                clientBookKey: candidate.clientBookKey,
+                title: candidate.title,
+                error,
+              },
+            );
+            return [];
+          }),
+        ),
       ),
-    );
-
-    batchResults.forEach((result) => {
-      patchesByLookupKey.set(result.lookupKey, result.patch);
-    });
-  }
-
-  return patchesByLookupKey;
+    { concurrency: BOOK_ENRICHMENT_CONCURRENCY },
+  ).pipe(Effect.map((results) => new Map(results.flat())));
 }
 
 type KindleClippingsLogicDeps = {
   services: { kindleClippings: KindleClippingsServiceInterface };
-  enrichBook: (
-    entity: Partial<BookContentEntity>,
-  ) => Promise<BookMetadataPatch>;
+  enrichBook: EnrichBook;
   edgeBackgroundTask: EdgeBackgroundTaskServiceInterface;
 };
 
@@ -429,7 +409,7 @@ export class KindleClippingsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async enrichBooks(params: {
+  enrichBooks(params: {
     payload: EnrichKindleClippingsBooksInput;
     userId: string | null;
     saveBatch: (
@@ -437,53 +417,63 @@ export class KindleClippingsLogic extends Logic<
     ) => Promise<SaveContentBatchOutput>;
     logger: LoggerServiceInterface;
     backgroundTaskTracker?: BackgroundFunctionTaskTracker;
-  }): Promise<EnrichKindleClippingsBooksOutput> {
+  }): Effect.Effect<EnrichKindleClippingsBooksOutput> {
     const { payload } = params;
-    const deps = this.deps;
-    const candidates = (payload.books ?? [])
-      .slice(0, MAX_BOOKS_PER_REQUEST)
-      .map(normalizeBookCandidate)
-      .filter(
-        (candidate): candidate is KindleClippingBookCandidate =>
-          candidate != null,
-      );
+    const service = this.deps.services.kindleClippings;
+    return Effect.gen({ self: this }, function* () {
+      const candidates = (payload.books ?? [])
+        .slice(0, MAX_BOOKS_PER_REQUEST)
+        .map(normalizeBookCandidate)
+        .filter(
+          (candidate): candidate is KindleClippingBookCandidate =>
+            candidate != null,
+        );
 
-    if (payload.enrich === false) {
-      return {
-        books: await Promise.all(
-          candidates.map((candidate) =>
-            toBookMetadata({
-              candidate,
-              service: deps.services.kindleClippings,
-            }),
+      if (payload.enrich === false) {
+        return {
+          books: yield* Effect.forEach(
+            candidates,
+            (candidate) => toBookMetadata({ candidate, service }),
+            { concurrency: "unbounded" },
+          ),
+        };
+      }
+
+      const patchesByLookupKey = yield* enrichUniqueBookCandidates({
+        candidates: getUniqueBookCandidates(
+          candidates.filter(
+            (candidate) => !hasSaveableFetchedBookMetadata(candidate),
           ),
         ),
-      };
-    }
+        enrichBook: this.deps.enrichBook,
+        logger: params.logger,
+      });
+      const books = yield* Effect.forEach(
+        candidates,
+        (candidate) =>
+          toBookMetadata({
+            candidate,
+            patch: hasSaveableFetchedBookMetadata(candidate)
+              ? undefined
+              : patchesByLookupKey.get(getBookLookupKey(candidate)),
+            service,
+          }),
+        { concurrency: "unbounded" },
+      );
 
-    const patchesByLookupKey = await enrichUniqueBookCandidates({
-      candidates: getUniqueBookCandidates(
-        candidates.filter(
-          (candidate) => !hasSaveableFetchedBookMetadata(candidate),
-        ),
-      ),
-      enrichBook: deps.enrichBook,
-      logger: params.logger,
+      this.saveInBackground(params, toSaveableBookContentEntities(books));
+      return { books };
     });
+  }
 
-    const books = await Promise.all(
-      candidates.map((candidate) =>
-        toBookMetadata({
-          candidate,
-          patch: hasSaveableFetchedBookMetadata(candidate)
-            ? undefined
-            : patchesByLookupKey.get(getBookLookupKey(candidate)),
-          service: deps.services.kindleClippings,
-        }),
-      ),
-    );
-    const bookEntities = toSaveableBookContentEntities(books);
-
+  /** The caller does not wait for the save. The runtime keeps it alive. */
+  private saveInBackground(
+    params: Omit<
+      Parameters<typeof saveFetchedBookMetadata>[0],
+      "bookEntities"
+    > & { backgroundTaskTracker?: BackgroundFunctionTaskTracker },
+    bookEntities: SaveableBookContentEntity[],
+  ): void {
     const savePromise = saveFetchedBookMetadata({
       bookEntities,
       userId: params.userId,
@@ -494,12 +484,8 @@ export class KindleClippingsLogic extends Logic<
       functionName: "save-content-entity",
       promise: savePromise,
       contextLabel: "enrich-kindle-clippings-books:save-fetched-books",
-      payload: {
-        bookCount: bookEntities.length,
-      },
+      payload: { bookCount: bookEntities.length },
     });
-    deps.edgeBackgroundTask.waitUntil(savePromise);
-
-    return { books };
+    this.deps.edgeBackgroundTask.waitUntil(savePromise);
   }
 }
