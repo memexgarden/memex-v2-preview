@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import type { ExtGlobalUIState } from "../types";
@@ -52,42 +53,57 @@ export class GlobalUIGlobalLoadController {
   private globalUIReady = false;
   private globalRefreshQueued = false;
 
-  refreshGlobalState = async (
-    options: { force?: boolean } = {},
-  ): Promise<void> => {
-    if (this.signal.aborted) return;
-    this.deps.closedViewUpdates.applyWaiting();
-    if (this.state.loadState === "running") {
-      if (options.force) this.globalRefreshQueued = true;
-      return;
-    }
-    // A running load returned above.
-    if (!options.force && this.state.loadState === "success") {
-      return;
-    }
+  /** A close drops the queued refresh: the next open loads all state. */
+  cleanUp(): void {
+    this.globalRefreshQueued = false;
+  }
 
-    const shouldDeferBootBundle =
-      !options.force && this.deps.shouldDeferInitialBootBundle();
-    let initializationError: unknown;
-    await this.deps.executeTask("load" as TaskName<ExtGlobalUIState>, () =>
-      failOnThrow(this.loadGlobalState(shouldDeferBootBundle)).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            initializationError = error;
-            // A failure before the library load started leaves the tags
-            // and views without a load; end them in `error`.
-            this.deps.replaceLibraryResourceLoadState(["pristine"], "error");
-          }),
+  refreshGlobalState = (options: { force?: boolean } = {}): Promise<void> =>
+    runBoundaryEffect(this.refreshEffect(options));
+
+  private refreshEffect(options: {
+    force?: boolean;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
+      if (signal.aborted) return;
+      this.deps.closedViewUpdates.applyWaiting();
+      if (this.state.loadState === "running") {
+        if (options.force) this.globalRefreshQueued = true;
+        return;
+      }
+      // A running load returned above.
+      if (!options.force && this.state.loadState === "success") {
+        return;
+      }
+
+      const shouldDeferBootBundle =
+        !options.force && this.deps.shouldDeferInitialBootBundle();
+      let initializationError: unknown;
+      yield* cacheRead(() =>
+        this.deps.executeTask("load" as TaskName<ExtGlobalUIState>, () =>
+          failOnThrow(this.loadGlobalState(shouldDeferBootBundle)).pipe(
+            Effect.tapError((error) =>
+              Effect.sync(() => {
+                initializationError = error;
+                // A failure before the library load started leaves the tags
+                // and views without a load; end them in `error`.
+                this.deps.replaceLibraryResourceLoadState(
+                  ["pristine"],
+                  "error",
+                );
+              }),
+            ),
+          ),
         ),
-      ),
-    );
-    if (this.globalRefreshQueued && !this.signal.aborted) {
-      this.globalRefreshQueued = false;
-      await this.refreshGlobalState({ force: true });
-      return;
-    }
-    if (initializationError) throw initializationError;
-  };
+      );
+      if (this.globalRefreshQueued && !signal.aborted) {
+        this.globalRefreshQueued = false;
+        return yield* this.refreshEffect({ force: true });
+      }
+      if (initializationError) return yield* Effect.fail(initializationError);
+    });
+  }
 
   private loadGlobalState(
     shouldDeferBootBundle: boolean,
@@ -185,14 +201,20 @@ export class GlobalUIGlobalLoadController {
   }
 
   /** Runs the first global state load when the Logic initializes. */
-  initializeGlobalState = async (): Promise<void> => {
-    await this.refreshGlobalState().catch((error) => {
-      if (!this.signal.aborted) {
-        this.deps.reportContentProcessingError(
-          error,
-          "global-ui-state:initialize",
-        );
-      }
-    });
+  initializeGlobalState = (): Promise<void> => {
+    const { signal } = this;
+    return runBoundaryEffect(
+      failOnThrow(this.refreshEffect({})).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.deps.reportContentProcessingError(
+              error,
+              "global-ui-state:initialize",
+            );
+          }),
+        ),
+      ),
+    );
   };
 }
