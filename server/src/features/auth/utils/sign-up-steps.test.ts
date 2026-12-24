@@ -1,21 +1,14 @@
 /**
  * A sign-up whose outside services fail or do not answer, on the isolated
- * backend. The image server, Memex Auth and Featurebase are test doubles. The
- * image is a recorded TikTok avatar.
+ * backend. The image server, Memex Auth, Featurebase and Sentry are test
+ * doubles. The image is a recorded TikTok avatar.
  */
 import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import type { User } from "@supabase/supabase-js";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SPECIAL_TAG_TYPES } from "@app/common/features/content-tags/types";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { createBackendStorage } from "../../core/live/backend-storage";
 import { openObjectStorage } from "../../core/live/object-storage";
@@ -49,10 +42,6 @@ beforeAll(async () => {
 });
 
 afterAll(() => backend.close());
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 /** Memex Auth: the provider of the account gave it an avatar. */
 class ProviderAuth extends AuthAdminService {
@@ -139,7 +128,7 @@ describe("the avatar of a sign-up", () => {
 
     const path = `images/avatars/memex/${account.id}/avatar`;
     expect(stored).toEqual({
-      picture: expect.stringContaining(encodeURIComponent(path)),
+      picture: expect.stringMatching(new RegExp(`/${path}$`)),
       tags: SPECIAL_TAG_TYPES.length,
       folders: 1,
     });
@@ -150,39 +139,41 @@ describe("the avatar of a sign-up", () => {
     expect(Buffer.from(await data!.arrayBuffer()).equals(AVATAR)).toBe(true);
   });
 
-  it.each<{ part: string; imageServer: typeof fetch }>([
-    {
-      part: "no answer",
-      imageServer: (_input, init) => noAnswer(init?.signal),
-    },
-    {
-      part: "an answer that stops before the image",
-      imageServer: async (_input, init) =>
-        new Response(
-          new ReadableStream({
-            start: (controller) =>
-              void noAnswer(init?.signal).catch((error) =>
-                controller.error(error),
-              ),
-          }),
-          { headers: { "content-type": "image/jpeg" } },
-        ),
-    },
-  ])(
-    "does not hold the account when the image server gives $part",
-    async ({ imageServer }) => {
-      const account = await backend.createUser({ initialize: false });
-      const timeout = AbortSignal.timeout.bind(AbortSignal);
-      vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeout(50));
+  it("does not hold an account when the image server stops", async () => {
+    const silentServer: typeof fetch = (_input, init) => noAnswer(init?.signal);
+    const serverThatStopsInTheImage: typeof fetch = async (_input, init) =>
+      new Response(
+        new ReadableStream({
+          start: (controller) =>
+            void noAnswer(init?.signal).catch((error) =>
+              controller.error(error),
+            ),
+        }),
+        { headers: { "content-type": "image/jpeg" } },
+      );
 
-      expect(await signUp(account, imageServer)).toEqual({
-        picture: AVATAR_URL,
-        tags: SPECIAL_TAG_TYPES.length,
-        folders: 1,
-      });
-    },
-    20_000,
-  );
+    const accounts = await withExpectedConsoleCalls({
+      expectations: [
+        { method: "error", messageIncludes: "Failed to store signup avatar" },
+      ],
+      run: () =>
+        Promise.all(
+          [silentServer, serverThatStopsInTheImage].map(async (imageServer) =>
+            signUp(
+              await backend.createUser({ initialize: false }),
+              imageServer,
+            ),
+          ),
+        ),
+    });
+
+    const complete = {
+      picture: AVATAR_URL,
+      tags: SPECIAL_TAG_TYPES.length,
+      folders: 1,
+    };
+    expect(accounts).toEqual([complete, complete]);
+  }, 30_000);
 });
 
 describe("the Featurebase contact of a new account", () => {
@@ -190,14 +181,15 @@ describe("the Featurebase contact of a new account", () => {
     const account = await backend.createUser();
     const { db, storage } = openStorage();
     const services = createTestBackendServices({ db });
-    const reports = vi
-      .spyOn(services.backendSentry, "captureException")
-      .mockImplementation(() => undefined);
+    const reported: unknown[] = [];
     await Effect.runPromise(
       registerFeaturebaseContact({
         services: {
           ...services,
           featurebase: new TestFeaturebaseService({ upsertContact }),
+          backendSentry: Object.assign(services.backendSentry, {
+            captureException: (error: unknown) => void reported.push(error),
+          }),
         },
         storage,
         userId: account.id,
@@ -212,7 +204,7 @@ describe("the Featurebase contact of a new account", () => {
     );
     return {
       isSignedUp: rows[0]!.featurebase_signed_up,
-      reported: reports.mock.calls.map(([error]) => error),
+      reported,
     };
   }
 
