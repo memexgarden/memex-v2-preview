@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { PageInteractionsEvent } from "./types";
 import type { PageInteractionsBackgroundDeps } from "../utils/operation-context";
@@ -20,9 +20,9 @@ export class SaveOutboxRetryPlugin extends LogicPlugin<
   PageInteractionsBackgroundDeps,
   Record<string, never>
 > {
-  private saveOutboxReplayPromise: Promise<void> | null = null;
-  /** The run of the newest request that came during the replay. */
-  private waitingRequest: AbortSignal | null = null;
+  private replayTurn = Semaphore.makeUnsafe(1);
+  private openReplayRequests = 0;
+  private replayed: ReplayedAccount = {};
   private saveOutboxIntervalId: ReturnType<typeof setInterval> | null = null;
   private stopSaveOutboxAlarm: (() => void) | undefined;
 
@@ -70,32 +70,35 @@ export class SaveOutboxRetryPlugin extends LogicPlugin<
   }
 
   /**
-   * A request during a replay for the same account joins that replay. After a
-   * change of the account, the replay for the new one follows the running one.
+   * One request runs at a time. A request during a replay ends with it when the
+   * account is the same. After a change of the account it starts its own replay.
    */
-  replayQueuedSaveRequests = (events: EmitEvents): Promise<void> => {
-    this.waitingRequest = this.signal;
-    this.saveOutboxReplayPromise ??= this.runReplays(events);
-    return this.saveOutboxReplayPromise;
+  replayQueuedSaveRequests = async (events: EmitEvents): Promise<void> => {
+    const { signal } = this;
+    await Effect.runPromiseExit(this.replayInTurn(events, signal), { signal });
   };
 
-  private async runReplays(events: EmitEvents): Promise<void> {
-    const replayed: ReplayedAccount = {};
-    try {
-      while (this.waitingRequest) {
-        const signal = this.waitingRequest;
-        this.waitingRequest = null;
-        await Effect.runPromiseExit(
-          replayQueuedSaveRequestsAndReport(
-            { deps: this.deps, events },
-            signal,
-            replayed,
+  private replayInTurn(events: EmitEvents, signal: AbortSignal) {
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        this.openReplayRequests += 1;
+      }),
+      () =>
+        this.replayTurn.withPermit(
+          Effect.suspend(() =>
+            replayQueuedSaveRequestsAndReport(
+              { deps: this.deps, events },
+              signal,
+              this.replayed,
+            ),
           ),
-          { signal },
-        );
-      }
-    } finally {
-      this.saveOutboxReplayPromise = null;
-    }
+        ),
+      () =>
+        Effect.sync(() => {
+          this.openReplayRequests -= 1;
+          // A request after the last open one reads the waiting saves again.
+          if (this.openReplayRequests === 0) this.replayed = {};
+        }),
+    );
   }
 }
