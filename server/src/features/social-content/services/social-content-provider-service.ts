@@ -88,7 +88,10 @@ export class SocialContentProviderService implements SocialContentPlatformServic
   constructor(
     private readonly deps: {
       config: SocialContentProviderConfig;
-      responseTape: Pick<ProviderResponseTape, "acquireThroughTape">;
+      responseTape: Pick<
+        ProviderResponseTape,
+        "acquireThroughTape" | "recordingSignal"
+      >;
     },
   ) {}
 
@@ -230,7 +233,9 @@ export class SocialContentProviderService implements SocialContentPlatformServic
     input: Record<string, string>,
     options?: SocialContentProviderAcquireOptions,
   ): Promise<unknown> {
-    return runBoundaryEffect(this.acquireEffect(operation, input, options));
+    return runBoundaryEffect(this.acquireEffect(operation, input, options), {
+      signal: this.deps.responseTape.recordingSignal(),
+    });
   }
 
   private acquireLiveEffect(

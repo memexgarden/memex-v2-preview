@@ -80,9 +80,12 @@ export interface ProviderResponseTape {
     configuredMode: MemexSocialProviderMode,
   ) => MemexSocialProviderMode;
   isReplayingProviderResponses: () => boolean;
+  /** Stops the provider requests of the current recording. */
+  recordingSignal: () => AbortSignal | undefined;
   recordProviderResponses: <T>(
     providerMode: MemexSocialProviderMode,
     run: () => Promise<T>,
+    signal?: AbortSignal,
   ) => Promise<{ result: T; recording: ProviderResponseRecording }>;
   replayProviderResponses: <T>(
     recording: ProviderResponseRecording,
