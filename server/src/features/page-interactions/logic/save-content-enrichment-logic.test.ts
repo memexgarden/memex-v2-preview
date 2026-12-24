@@ -2,10 +2,10 @@
  * The enrichment of an accepted save when a write to its processing request
  * or the indexing after it fails. Logic, Storage and the database are real. The
  * only double is the call to the enrich-content function, which does the paid
- * work. The last test makes the real call and only counts it.
+ * work. The tests of the indexing make the real calls.
  */
 import { loadFacebookPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
@@ -123,7 +123,8 @@ async function setup(
     async readRequest() {
       const { rows } = await backend.db.query(
         `select current_stage, overall_status, enrichment_status,
-                last_error_stage, last_error_message
+                last_error_stage, last_error_message,
+                auto_tagging_status, auto_tagging_error
          from public.content_processing_requests where id = $1`,
         [processingRequestId],
       );
@@ -212,45 +213,125 @@ it("still tries a failed enrichment three times", async () => {
   });
 }, 60_000);
 
-it("does not repeat a finished enrichment when the indexing after it failed", async () => {
+/**
+ * An enriched post whose index cannot be stored, and whose auto-tagging call
+ * is lost. The two run at the same time, so a test sets their order.
+ */
+async function setupFailedIndexing() {
   const post = loadFacebookPostFixture();
-  const content = {
-    type: "facebook",
-    metadata: {
-      text: post.expected.text,
-      post_id: post.expected.postId,
-      media: post.expected.imageUrls.map((url) => ({
-        type: "image",
-        original_url: url,
-        description: post.derived.imageDescriptionsByUrl[url],
-      })),
-    },
-  };
   const save = await setup(
     () => false,
-    content,
+    {
+      type: "facebook",
+      metadata: {
+        text: post.expected.text,
+        post_id: post.expected.postId,
+        media: post.expected.imageUrls.map((url) => ({
+          type: "image",
+          original_url: url,
+          description: post.derived.imageDescriptionsByUrl[url],
+        })),
+      },
+    },
     "/persist_content_index_chunk_batch",
   );
   const { deps } = save;
-  deps.invokeFunction = ((_name: string, payload: never) =>
-    indexContent(payload, deps)) as never;
   save.provider.answers = [
     (payload) => runBoundaryEffect(enrichContent(payload, deps)),
   ];
+  return {
+    ...save,
+    enrichAndIndex(calls: {
+      index: (runIndex: () => Promise<unknown>) => Promise<unknown>;
+      autoTag?: Promise<void>;
+    }) {
+      deps.invokeRegisteredFunction = (async (name: string, payload: never) => {
+        if (name === "index-content") {
+          return calls.index(() => indexContent(payload, deps));
+        }
+        await calls.autoTag;
+        throw new Error("tagging call lost");
+      }) as never;
+      return save.enrich({
+        bestEffort: false,
+        waitForIndexing: true,
+        skipBilling: true,
+      });
+    },
+    waitForFailedAutoTagging: () =>
+      vi.waitFor(
+        async () =>
+          expect(await save.readRequest()).toMatchObject({
+            auto_tagging_status: "failed",
+          }),
+        { timeout: 20_000 },
+      ),
+  };
+}
+
+const failedIndexing = {
+  current_stage: "indexing",
+  overall_status: "failed",
+  last_error_stage: "indexing",
+  last_error_message: "connection lost",
+  auto_tagging_status: "failed",
+  auto_tagging_error: "tagging call lost",
+};
+
+it("does not repeat a finished enrichment when the indexing after it failed", async () => {
+  const save = await setupFailedIndexing();
 
   await expect(
-    save.enrich({
-      bestEffort: false,
-      waitForIndexing: true,
-      skipBilling: true,
+    save.enrichAndIndex({
+      index: async (runIndex) => {
+        await save.waitForFailedAutoTagging();
+        return runIndex();
+      },
     }),
   ).rejects.toMatchObject({ message: "connection lost" });
 
   expect(save.provider.calls).toBe(1);
+  expect(await save.readRequest()).toMatchObject(failedIndexing);
+}, 60_000);
+
+it("names the failed indexing when the auto-tagging fails after it", async () => {
+  const save = await setupFailedIndexing();
+  const indexed = Promise.withResolvers<void>();
+
+  await expect(
+    save.enrichAndIndex({
+      index: async (runIndex) => {
+        try {
+          return await runIndex();
+        } finally {
+          indexed.resolve();
+          await save.waitForFailedAutoTagging();
+        }
+      },
+      autoTag: indexed.promise,
+    }),
+  ).rejects.toMatchObject({ message: "connection lost" });
+
+  expect(await save.readRequest()).toMatchObject(failedIndexing);
+}, 60_000);
+
+it("does not blame the failed auto-tagging for another failure", async () => {
+  const save = await setupFailedIndexing();
+
+  await expect(
+    save.enrichAndIndex({
+      index: async () => {
+        await save.waitForFailedAutoTagging();
+        throw new Error("index call lost");
+      },
+    }),
+  ).rejects.toMatchObject({ message: "index call lost" });
+
   expect(await save.readRequest()).toMatchObject({
-    current_stage: "indexing",
+    current_stage: "enrichment",
     overall_status: "failed",
-    last_error_stage: "indexing",
-    last_error_message: "connection lost",
+    last_error_stage: "enrichment",
+    last_error_message: "index call lost",
+    auto_tagging_error: "tagging call lost",
   });
 }, 60_000);

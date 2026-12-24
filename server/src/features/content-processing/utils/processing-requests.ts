@@ -394,6 +394,9 @@ export async function markContentProcessingStageFailed(params: {
     resultPatch: toCommonJson(
       withFailureErrorCode(params.resultPatch, params.error),
     ),
+    // Auto-tagging runs beside the other stages. Its failure must not replace
+    // the one that already ended the save.
+    keepFailedStatus: params.stage === "auto_tagging",
   });
 }
 
@@ -428,6 +431,27 @@ export async function markContentProcessingStageFailedAndContinue(params: {
   });
 }
 
+/**
+ * Auto-tagging records its own failures and becomes the current stage with
+ * them. Another error then belongs to the stage that still runs.
+ */
+function findStageOfError(
+  request: ContentProcessingRequestRow | null,
+  message: string,
+): ContentProcessingStage {
+  if (!isProcessingStage(request?.current_stage)) return "fetch";
+  if (
+    request.current_stage !== "auto_tagging" ||
+    request.auto_tagging_error === message
+  ) {
+    return request.current_stage;
+  }
+  const running = (["fetch", "enrichment", "indexing"] as const).find(
+    (stage) => request[STAGE_COLUMNS[stage].status] === "running",
+  );
+  return running ?? request.current_stage;
+}
+
 export async function failCurrentContentProcessingStage(params: {
   deps: ContentProcessingStorageDeps;
   requestId?: string;
@@ -441,9 +465,7 @@ export async function failCurrentContentProcessingStage(params: {
     deps: params.deps,
     requestId: params.requestId,
   });
-  const stage = isProcessingStage(request?.current_stage)
-    ? request.current_stage
-    : "fetch";
+  const stage = findStageOfError(request, await getErrorMessage(params.error));
 
   await markContentProcessingStageFailed({
     deps: params.deps,
