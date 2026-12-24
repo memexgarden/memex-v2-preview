@@ -21,7 +21,6 @@ interface ProcessingRequest {
   original_payload: { data?: { url?: string } };
 }
 
-/** The links that the server queued for the account. */
 async function queuedLinks(backend: BackendProbe, account: TestAccount) {
   const requests = await backend.rows<ProcessingRequest>(
     account,
