@@ -44,11 +44,16 @@ describe("a note edit made after a failed save", () => {
     await browser.unroute(SAVE_FUNCTION);
     await notes.openNote(FAILED_TEXT);
     await notes.replaceEditedText(FAILED_TEXT, SAVED_TEXT);
+    const saveFinished = browser.waitForResponse(SAVE_FUNCTION);
     await notes.saveEditedNote();
     await expect
       .poll(savedTexts)
       .toEqual([expect.stringContaining(SAVED_TEXT)]);
 
+    // Until the app has the backend's answer, leaving the page asks first.
+    await saveFinished;
+    await notes.noteCard(SAVED_TEXT).hover();
+    await expect(notes.noteSavedAge(SAVED_TEXT)).toBeVisible();
     await browser.reload();
     await expect(appShell.accountMenuButton).toBeEnabled();
     await library.openCardNotes(page.title);
