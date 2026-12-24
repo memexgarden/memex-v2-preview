@@ -1,6 +1,6 @@
 {
   "template": "https://github.com/memexgarden/vibecoding-boilerplate",
-  "commit": "6574346081c26534b1dcdede0991e963ab55af1d",
+  "commit": "3eb63ae1666d7124eddfc28cffe94cc98fe5107b",
   "skipped": [
     {
       "commit": "c86ca7ee37ae72f0befa1bdfedc906cc0dddabfe",
@@ -1184,15 +1184,6 @@
     {
       "path": ".agents/core/development/sync-source.md",
       "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
-    }
-  ],
-  "conflicts": [
-    {
-      "commit": "87261eaeb95ed65d08851a1e56f001f239ed9bae",
-      "files": [
-        "scripts/check-preinstall-imports.test.ts",
-        "scripts/check-preinstall-imports.ts"
-      ]
     }
   ]
 }
