@@ -115,7 +115,6 @@ async function setup(options: { isNewAccount?: boolean } = {}) {
       ...input,
     );
   }) as Deps["services"]["cloudFunctions"]["call"];
-  /** The browser storage below the storage classes. */
   const pageStorage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = {
     getItem: (key) => localStorage.getItem(key),
     setItem: (key, value) => localStorage.setItem(key, value),
