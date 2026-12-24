@@ -454,7 +454,7 @@ export function sendNextQueuedFollowUpMessage(
     sendMessageEffect(ctx, Number(draftMessage.id), {
       queuedContent: nextMessage.content,
     }).pipe(
-      Effect.tapError(() =>
+      Effect.tapCause(() =>
         Effect.sync(() =>
           ctx.setState({
             queuedFollowUpMessages: [
