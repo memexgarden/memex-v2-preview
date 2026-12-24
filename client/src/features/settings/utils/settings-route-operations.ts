@@ -49,7 +49,6 @@ export function runAtomicSettingsMutation(
 
 export type SettingConfig = Partial<Record<string, unknown>>;
 
-/** New values, or how to make them from the settings of the account. */
 export type SettingConfigChange =
   SettingConfig | ((settings: UserSettings) => SettingConfig);
 

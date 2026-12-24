@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   getErrorMessage,
   request,
@@ -13,6 +14,7 @@ import {
 import type { FeatureFlagId } from "@app/common/features/feature-flags/types";
 import {
   mutateSettingConfig,
+  mutateSettingConfigEffect,
   type SettingConfigContext,
 } from "./settings-config-mutation";
 import {
@@ -232,32 +234,32 @@ export function setShortcutActionEnabled(
   ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   enabled: boolean,
-) {
-  return changeShortcutAction(ctx, actionId, { enabled });
+): Promise<void> {
+  return runBoundaryEffect(changeShortcutAction(ctx, actionId, { enabled }));
 }
 
 export function setShortcutActionShortcut(
   ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   shortcut: [string, string],
-) {
-  return changeShortcutAction(ctx, actionId, { shortcut });
+): Promise<void> {
+  return runBoundaryEffect(changeShortcutAction(ctx, actionId, { shortcut }));
 }
 
-async function changeShortcutAction(
+function changeShortcutAction(
   ctx: SettingConfigContext,
   actionId: ShortcutActionId,
   change: { enabled: boolean } | { shortcut: [string, string] },
-) {
-  const findAction = ({ shortcuts }: UserSettings) =>
-    shortcuts.actions.find(({ id }) => id === actionId);
-  const action = findAction(getCurrentRouteSettings(ctx));
-  if (!action) {
-    return;
-  }
-  await mutateSettingConfig(ctx, action.id, (settings) => {
-    const { enabled, shortcut } = (findAction(settings) ?? action).config;
-    return { enabled, shortcut, ...change };
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const findAction = ({ shortcuts }: UserSettings) =>
+      shortcuts.actions.find(({ id }) => id === actionId);
+    const action = findAction(getCurrentRouteSettings(ctx));
+    if (!action) return Effect.void;
+    return mutateSettingConfigEffect(ctx, action.id, (settings) => {
+      const { enabled, shortcut } = (findAction(settings) ?? action).config;
+      return { enabled, shortcut, ...change };
+    }).pipe(Effect.asVoid);
   });
 }
 
