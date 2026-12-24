@@ -155,6 +155,18 @@ export class SettingsPageObject {
     return this.#screen.getByRole("option", { name, exact: true });
   }
 
+  // Integrations
+
+  /** The message of the X sync row after a connection that failed. */
+  get xSyncFailure(): Locator {
+    return this.section("X Integration").getByText("Failed to fetch");
+  }
+
+  /** The row below the X sync row. */
+  get xFullSyncTitle(): Locator {
+    return this.section("X Integration").getByText("Full sync + 50% cheaper");
+  }
+
   // Account
 
   get accountSection(): Locator {
