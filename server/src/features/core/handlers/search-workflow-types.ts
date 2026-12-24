@@ -7,6 +7,7 @@ import type { FunctionHandlerDeps } from "./types";
 import type {
   JevNamedEntityAmbiguityLogicInterface,
   JevSearchQueryClassificationLogicInterface,
+  JevSearchMatchLogicInterface,
   JevSearchRerankLogicInterface,
   QdrantChunkIndexingLogicPluginInterface,
   SearchRerankLogicInterface,
@@ -65,6 +66,7 @@ export type SearchWorkflow = {
   classifyJev: JevSearchQueryClassificationLogicInterface["classify"];
   resolveNamedEntityAmbiguityJev: JevNamedEntityAmbiguityLogicInterface["resolve"];
   rerankJev: JevSearchRerankLogicInterface["rerank"];
+  findGoodMatchesJev: JevSearchMatchLogicInterface["findGoodMatches"];
   rerankCandidates: SearchRerankLogicInterface["rerankCandidates"];
   resolveSearchFilterViewKeywords: <T extends SearchEntitiesFilters>(input: {
     userId: string;

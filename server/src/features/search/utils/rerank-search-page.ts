@@ -246,6 +246,8 @@ export async function rerankSearchResultPage(params: {
   qualityDegraded: boolean;
   chunkMatchContextsByResultId: SearchChunkMatchContextsByResultId;
   rerankModelSelection?: SearchPageRerankModelSelection;
+  /** The reranked results that are about what the query asks for. */
+  judgedGoodMatchIds?: string[];
 }> {
   const query = params.query?.trim();
   if (!params.shouldRerank || !query || params.results.length <= 1) {
@@ -293,13 +295,25 @@ export async function rerankSearchResultPage(params: {
             ),
           ),
         );
+    const billingContext =
+      params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
+        request: params.deps.request,
+        userId: params.deps.userId,
+      });
+    const judged = params.deps.searchWorkflow
+      .findGoodMatchesJev({
+        billingContext,
+        query,
+        candidates: candidateSummaries,
+        signal: params.deps.request.signal,
+      })
+      .then(
+        (goodMatchIds) => ({ goodMatchIds }),
+        (error: unknown) => ({ error }),
+      );
     const outcome = await params.deps.searchWorkflow
       .rerankJev({
-        billingContext:
-          params.deps.aiBillingWorkflow.getRequestUserActionBillingContext({
-            request: params.deps.request,
-            userId: params.deps.userId,
-          }),
+        billingContext,
         query,
         candidates: candidateSummaries,
         model:
@@ -318,6 +332,14 @@ export async function rerankSearchResultPage(params: {
         throw error;
       });
     const { rankedIds } = outcome;
+    const judgement = await judged;
+    if ("error" in judgement && !params.deps.request.signal.aborted) {
+      // The words of the query still separate the good matches.
+      params.deps.services.backendSentry.captureException(judgement.error, {
+        context: "search:judge-matches-failed",
+        extras: { candidateCount: candidates.length },
+      });
+    }
     const retrievalQuery = params.retrievalQuery;
     if (
       retrievalQuery?.strictIntentApplied &&
@@ -351,6 +373,13 @@ export async function rerankSearchResultPage(params: {
       qualityDegraded: false,
       chunkMatchContextsByResultId,
       rerankModelSelection: outcome.rerankModelSelection,
+      ...("goodMatchIds" in judgement
+        ? {
+            judgedGoodMatchIds: [
+              ...new Set([...judgement.goodMatchIds, ...outcome.confidentIds]),
+            ],
+          }
+        : {}),
     };
   }
 

@@ -187,6 +187,7 @@ export async function rebuildSearchSessionPayload({
     signature,
     firstPage: {
       executedSearch: first.executedSearch,
+      goodMatchResultIds: initial.goodMatchResultIds,
       results: firstPageIds
         ? initial.results.filter((result) => firstPageIds.has(result.id))
         : initial.results.slice(0, requestedLimit),

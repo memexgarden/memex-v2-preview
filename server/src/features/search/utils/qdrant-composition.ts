@@ -10,7 +10,6 @@ export function buildCompositionPayload(params: {
   payload: Record<string, unknown>;
   ranking: Record<string, unknown>;
   candidates: Omit<QdrantCandidates, "groupResults">;
-  coverageTerms: string[];
   strictNamedEntityChunkRequirements?: StrictNamedEntityChunkRequirement[];
   candidatesInScope: boolean;
   pageMembershipCheck: boolean;
@@ -21,12 +20,11 @@ export function buildCompositionPayload(params: {
   const {
     payload,
     ranking,
-    coverageTerms,
     strictNamedEntityChunkRequirements,
     candidatesInScope,
     pageMembershipCheck,
   } = params;
-  const { lexical, coverageTermHits, dense, anchorScores, anchorIds } =
+  const { lexical, matchEvidence, dense, anchorScores, anchorIds } =
     params.candidates;
   return {
     ...payload,
@@ -43,14 +41,7 @@ export function buildCompositionPayload(params: {
         hit.payload.chunk_type ?? "default",
         clampCosine(hit.score),
       ]),
-      ...(coverageTerms.length > 0
-        ? {
-            internalCoverageTermChunkIds: coverageTerms.map((term, index) => ({
-              term,
-              search_chunk_ids: coverageTermHits[index].map((hit) => hit.id),
-            })),
-          }
-        : {}),
+      ...(matchEvidence ? { internalCoverageTermChunkIds: matchEvidence } : {}),
       internalSemanticAnchorChunkIds: anchorIds,
       internalSemanticAnchorChunkScores: anchorScores,
       ...(strictNamedEntityChunkRequirements !== undefined

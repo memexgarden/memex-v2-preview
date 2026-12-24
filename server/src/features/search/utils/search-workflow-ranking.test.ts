@@ -310,8 +310,8 @@ test("a result with more of the query words moves up", async () => {
 
 test("an exact phrase match in both channels keeps the first place", async () => {
   const results = entities([
-    { id: "a", type: "web", rankingCoveredTerms: [] },
-    { id: "b", type: "web", rankingCoveredTerms: allTerms },
+    { id: "a", type: "web", title: "" },
+    { id: "b", type: "web", title: longQuery },
   ]);
   const boosted = async (searchableUnitCount: number) => {
     const boost = await applyLexicalTermCoverageBoostWithDiagnostic({

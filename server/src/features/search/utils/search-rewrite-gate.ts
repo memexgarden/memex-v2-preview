@@ -32,6 +32,7 @@ type PreparedSearchExecutionOptions = {
    * pool sized by the result limit that widens until the limit is met.
    */
   rankingCandidateLimit?: number;
+  rankingPoolLimit?: number;
   onRetrievalTiming?: (timing: SearchRetrievalTiming) => void;
   onExecutionTimings?: SearchExecutionTimingsCallback;
 };

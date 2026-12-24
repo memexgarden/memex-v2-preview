@@ -18,6 +18,7 @@ import type {
 import { SEARCH_RESULT_LOADING_GRID_CARD_SPECS } from "./search-results-loading-specs";
 import type { SearchResultsPaneProps } from "./search-results-pane-props";
 import { isSearchResultsPromoItem } from "./search-results-promos";
+import { isSearchResultsSectionTitle } from "./search-results-sections";
 import type { useSearchResultsPaneState } from "./use-search-results-pane-state";
 import { useDomHost } from "@/features/core/logic/dom-host";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
@@ -203,7 +204,8 @@ export const useSearchResultsPaneVirtualLayout = ({
     };
   };
   const hasExactGridItemHeight = (item: SearchResultsListItem): boolean =>
-    hasExactGridResultItemHeight(
+    isSearchResultsSectionTitle(item) ||
+    hasExactGridResultItemHeight<SearchResultsListItem>(
       item,
       isSearchResultsPromoItem,
       getEffectiveSearchResultEntityForMeasurement,

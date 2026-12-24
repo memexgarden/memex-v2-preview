@@ -12,7 +12,7 @@ const DEFAULT_KEYWORD_GROUP_LIMIT = 10_000;
  * intersection prevents stopwords like "of" or "the" inside multi-word
  * keywords (e.g. "state of the art") from yielding empty sparse queries.
  */
-const QDRANT_BM25_ENGLISH_STOPWORDS = new Set([
+export const QDRANT_BM25_ENGLISH_STOPWORDS: ReadonlySet<string> = new Set([
   "a",
   "about",
   "above",

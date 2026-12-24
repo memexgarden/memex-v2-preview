@@ -93,6 +93,8 @@ export interface SearchLogicState {
   selectedIndex?: number;
   loadState: TaskState;
   errorMessage: string | null;
+  /** The shown results that match the query itself, not only its topic. */
+  goodMatchResultIds?: SearchContentMeta["goodMatchResultIds"];
   searchQualityWarning?: SearchContentMeta["searchQualityWarning"];
   searchPaginationWarning?: SearchContentMeta["searchPaginationWarning"];
   initLoadState: TaskState;

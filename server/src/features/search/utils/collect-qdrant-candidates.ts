@@ -3,6 +3,11 @@ import type {
   QdrantCandidateQueries,
   QdrantSemanticAnchor,
 } from "./qdrant-candidate-queries";
+import {
+  collectMatchEvidence,
+  type SearchMatchChunks,
+} from "./collect-match-evidence";
+import type { SearchMatchPlan } from "./search-match-plan";
 import { queryDenseGroups } from "./qdrant-dense-groups";
 import { clampCosine } from "./search-retrieval-helpers";
 import type {
@@ -22,8 +27,8 @@ interface QdrantSemanticAnchorScore {
 export interface QdrantCandidates {
   /** The keyword chunks, best first. */
   lexical: QdrantChunkScore[];
-  /** For each coverage word, the keyword chunks that contain it. */
-  coverageTermHits: QdrantChunkScore[][];
+  /** For each part of the match plan, the keyword chunks that contain it. */
+  matchEvidence?: SearchMatchChunks[];
   /** The result of each dense query. */
   groupResults: QdrantSearchGroup[][];
   /** The chunks with a score for the full query. */
@@ -41,42 +46,35 @@ export async function collectQdrantCandidates(params: {
   queries: QdrantCandidateQueries;
   embedding?: number[];
   anchors: QdrantSemanticAnchor[];
-  coverageTerms: string[];
+  matchPlan?: SearchMatchPlan;
+  getSearchChunkTexts: Parameters<
+    typeof collectMatchEvidence
+  >[0]["getSearchChunkTexts"];
   signal?: AbortSignal;
 }): Promise<QdrantCandidates> {
-  const { qdrant, embedding, anchors, coverageTerms, signal } = params;
+  const { qdrant, embedding, anchors, matchPlan, signal } = params;
   const { lexicalQuery, denseQueries, anchorStart } = params.queries;
   const lexicalHits = lexicalQuery
     ? qdrant.queryChunkScores(lexicalQuery, {
         signal,
       })
     : Promise.resolve([]);
-  // Per coverage word, the keyword chunks that contain it, as ids
-  // only. Postgres maps them to their documents.
-  const coverageHits = lexicalHits.then((hits) => {
-    const hitIds = hits.map((hit) => hit.id);
-    return Promise.all(
-      coverageTerms.map((term) =>
-        hitIds.length > 0
-          ? qdrant.queryChunkScores(
-              {
-                kind: "lexical",
-                text: term,
-                // hitIds came from the scoped
-                // keyword query, so they are in scope.
-                filter: { must: [{ has_id: hitIds }] },
-                limit: hitIds.length,
-              },
-              { signal },
-            )
-          : [],
-      ),
-    );
-  });
-  const [lexical, groupResults, coverageTermHits] = await Promise.all([
+  // As ids only. Postgres maps them to their documents.
+  const matchEvidenceRead = matchPlan
+    ? lexicalHits.then((hits) =>
+        collectMatchEvidence({
+          plan: matchPlan,
+          lexical: hits,
+          qdrant,
+          getSearchChunkTexts: params.getSearchChunkTexts,
+          signal,
+        }),
+      )
+    : undefined;
+  const [lexical, groupResults, matchEvidence] = await Promise.all([
     lexicalHits,
     queryDenseGroups(qdrant, denseQueries, signal),
-    coverageHits,
+    matchEvidenceRead,
   ]);
   const denseById = new Map(
     groupResults
@@ -131,7 +129,7 @@ export async function collectQdrantCandidates(params: {
   const dense = [...denseById.values()];
   return {
     lexical,
-    coverageTermHits,
+    matchEvidence,
     groupResults,
     dense,
     anchorScores,

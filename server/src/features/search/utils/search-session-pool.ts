@@ -12,6 +12,7 @@ import {
   shouldApplyLexicalTermCoverageBoost,
   applyLexicalTermCoverageBoostWithDiagnostic,
 } from "./lexical-coverage-boost";
+import { rankByMatchEvidence } from "./rank-by-match-evidence";
 import { executePreparedSearch } from "./execute-prepared-search";
 import { MAX_STREAM_RESULT_CHUNK_MATCHES } from "./search-session-pages";
 import type { SearchRetrievalTiming, SearchFlowInput } from "../logic/types";
@@ -39,6 +40,7 @@ export function buildSessionPayload(params: {
   signature: string;
   firstPage?: {
     executedSearch: ExecutedSearch;
+    goodMatchResultIds?: ReadonlySet<string>;
     results: SearchResultEntity[];
   };
 }): SearchSessionSnapshotPayloadV2 {
@@ -94,6 +96,16 @@ export function buildSessionPayload(params: {
   return {
     version: SEARCH_SESSION_PAYLOAD_V2,
     baseResultIds: ranked.results.map((result) => result.id),
+    ...(ranked.goodMatchResultIds
+      ? {
+          goodMatchResultIds: [
+            ...new Set([
+              ...ranked.goodMatchResultIds,
+              ...(params.firstPage?.goodMatchResultIds ?? []),
+            ]),
+          ],
+        }
+      : {}),
     resultContentIdsByResultId,
     resultTypesByResultId,
     resultScores: [],
@@ -176,6 +188,23 @@ export async function applyPostRetrievalRanking(params: {
   const postRetrievalRankingStartedAt = Date.now();
   const prePaginationCoverageConfig =
     executedSearch.prePaginationCoverageConfig;
+  const canRankByWords =
+    !prePaginationCoverageConfig &&
+    shouldApplyLexicalTermCoverageBoost({
+      matchMode: executedSearch.retrievalDebug.executedQuery.matchMode,
+      sortBy: params.sortBy,
+      rewriteClassification:
+        executedSearch.retrievalDebug.searchRewrite?.decision?.classification,
+    });
+  const matchRanking = canRankByWords
+    ? rankByMatchEvidence({
+        query: executedSearch.retrievalDebug.executedQuery.text,
+        results: executedSearch.results,
+        resultScores: executedSearch.retrievalDebug.resultScores,
+        isOrderedByEvidence:
+          executedSearch.retrievalDebug.executedQuery.strictIntentApplied,
+      })
+    : undefined;
   const coverageBoost = prePaginationCoverageConfig
     ? {
         results: executedSearch.results,
@@ -186,28 +215,24 @@ export async function applyPostRetrievalRanking(params: {
           results: [],
         },
       }
-    : shouldApplyLexicalTermCoverageBoost({
-          matchMode: executedSearch.retrievalDebug.executedQuery.matchMode,
-          sortBy: params.sortBy,
-          rewriteClassification:
-            executedSearch.retrievalDebug.searchRewrite?.decision
-              ?.classification,
-        })
-      ? await applyLexicalTermCoverageBoostWithDiagnostic({
-          query: executedSearch.retrievalDebug.executedQuery.text,
-          results: executedSearch.results,
-          coverageEvidenceByResultId:
-            executedSearch.lexicalCoverageEvidenceByResultId,
-          resultScores: executedSearch.retrievalDebug.resultScores,
-        })
-      : {
-          results: executedSearch.results,
-          diagnostic: {
-            queryTerms: [],
-            applied: false,
-            results: [],
-          },
-        };
+    : matchRanking
+      ? matchRanking
+      : canRankByWords
+        ? await applyLexicalTermCoverageBoostWithDiagnostic({
+            query: executedSearch.retrievalDebug.executedQuery.text,
+            results: executedSearch.results,
+            coverageEvidenceByResultId:
+              executedSearch.lexicalCoverageEvidenceByResultId,
+            resultScores: executedSearch.retrievalDebug.resultScores,
+          })
+        : {
+            results: executedSearch.results,
+            diagnostic: {
+              queryTerms: [],
+              applied: false,
+              results: [],
+            },
+          };
   executedSearch.retrievalDebug.lexicalTermCoverageBoost =
     coverageBoost.diagnostic;
   if (executedSearch.retrievalDebug.timings) {
@@ -217,6 +242,6 @@ export async function applyPostRetrievalRanking(params: {
 
   return {
     results: coverageBoost.results,
-    resultScores: executedSearch.retrievalDebug.resultScores,
+    goodMatchResultIds: matchRanking?.goodMatchResultIds,
   };
 }

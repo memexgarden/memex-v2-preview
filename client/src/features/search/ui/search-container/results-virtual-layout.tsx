@@ -17,6 +17,12 @@ import {
   type SearchResultsVirtualLayoutParams,
 } from "./results-virtual-layout-types";
 import {
+  estimateSectionTitleHeight,
+  getSectionLayoutKey,
+  getSectionTitleResizes,
+  isSearchResultsSectionTitle,
+} from "./search-results-sections";
+import {
   buildGridNavigationItems,
   buildGridPaginationSkeletonItems,
   getVirtualItemSizeKey,
@@ -167,11 +173,22 @@ export function useSearchResultsVirtualLayout(
     getResultsListItemKey,
     getGridItemHeightMeasurementKey,
   ]);
+  const listItems = virtualListItems.map((virtualListItem) =>
+    virtualListItem.kind === "result" ? virtualListItem.item : undefined,
+  );
   const estimateVirtualItemSize = (index: number): number =>
-    params.estimateItemSize(virtualListItems[index], {
-      heightsByKey: measuredGridItemHeightsByKeyRef.current,
-      appendedOffsetByKey,
-    });
+    isSearchResultsSectionTitle(listItems[index])
+      ? estimateSectionTitleHeight({
+          items: listItems,
+          index,
+          laneCount: params.lanes,
+          gapPx: params.gapPx,
+          estimateSize: estimateVirtualItemSize,
+        })
+      : params.estimateItemSize(virtualListItems[index], {
+          heightsByKey: measuredGridItemHeightsByKeyRef.current,
+          appendedOffsetByKey,
+        });
   // oxlint-disable-next-line react/incompatible-library -- TanStack useVirtualizer is isolated in this hook so React Compiler skips only this hook and receives plain values in the results pane
   const resultVirtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: virtualListItems.length,
@@ -255,7 +272,11 @@ export function useSearchResultsVirtualLayout(
       pendingVirtualResultItemMeasureFrameIdsRef.current = {};
     };
   }, []);
-  // Effect: refreshes the virtualizer's computed sizes and observes mounted estimates when the grid layout changes.
+  const sectionLayoutKey = getSectionLayoutKey(
+    listItems,
+    getResultsListItemKey,
+  );
+  // Effect: refreshes the virtualizer's computed sizes and lanes and observes mounted estimates when the grid layout or the sections change.
   useLayoutEffect(() => {
     resultVirtualizer.measure();
     resultVirtualizer.getVirtualItems();
@@ -269,12 +290,22 @@ export function useSearchResultsVirtualLayout(
     });
   }, [
     layoutKey,
+    sectionLayoutKey,
     isHeightModelReady,
     paneLogic,
     resultVirtualizer,
     handleResultCardHeightMayChange,
   ]);
   const virtualItems = resultVirtualizer.getVirtualItems();
+  // Effect: keeps the lanes above a section title on one line after a card above it got another height, before the browser paints.
+  useLayoutEffect(() => {
+    if (resultsViewMode !== "grid") return;
+    getSectionTitleResizes({
+      items: listItems,
+      measurements: resultVirtualizer.measurementsCache,
+      gapPx: params.gapPx,
+    }).forEach(({ index, size }) => resultVirtualizer.resizeItem(index, size));
+  });
   const mountedVirtualItems = selectMountedVirtualItems({
     virtualItems,
     virtualListItems,

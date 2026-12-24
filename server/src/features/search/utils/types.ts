@@ -190,6 +190,8 @@ export type SearchSessionSnapshotPayloadV2 = {
   nextBlockStart?: number;
   retrievalBackend?: string;
   baseResultIds: string[];
+  /** The results that match the query itself, and not only its topic. */
+  goodMatchResultIds?: string[];
   resultContentIdsByResultId: Record<string, string>;
   resultTypesByResultId: Record<string, PersistedContentEntityType>;
   resultScores: SearchRetrievalDebugResultScore[];

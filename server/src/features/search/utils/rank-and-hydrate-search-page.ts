@@ -16,6 +16,7 @@ import {
   preloadChunkMatchContextsForResultIds,
 } from "./search-chunk-context-preload";
 import type { selectSearchPageCandidates } from "./select-search-page-candidates";
+import { putGoodMatchesFirst } from "./rank-by-match-evidence";
 import type { SearchExecutionResult } from "./types";
 
 /**
@@ -31,6 +32,7 @@ export async function rankAndHydrateSearchPage({
   projection,
   executedSearch,
   candidates,
+  goodMatchResultIds,
   pageOffsetInBlock,
 }: {
   context: Pick<
@@ -51,6 +53,7 @@ export async function rankAndHydrateSearchPage({
   projection: PreparedSearchRequest["projection"];
   executedSearch: ExecutedPreparedSearchOutput;
   candidates: Awaited<ReturnType<typeof selectSearchPageCandidates>>;
+  goodMatchResultIds?: ReadonlySet<string>;
   pageOffsetInBlock: number;
 }) {
   const {
@@ -152,7 +155,7 @@ export async function rankAndHydrateSearchPage({
           executedSearch.rankingMatchedChunksByResultId ?? {},
       })
     : undefined;
-  const rerankedPage = await rerankSearchResultPage({
+  const reranked = await rerankSearchResultPage({
     deps,
     query: input.query,
     shouldRerank,
@@ -169,6 +172,15 @@ export async function rankAndHydrateSearchPage({
     resultScores: executedSearch.retrievalDebug.resultScores,
     retrievalQuery: executedSearch.executedSearchParams,
   });
+  // The judge knows the subject of a result, so it decides over the words of
+  // the query, unless it finds nothing.
+  const pageGoodMatchIds = reranked.judgedGoodMatchIds?.length
+    ? new Set(reranked.judgedGoodMatchIds)
+    : goodMatchResultIds;
+  const rerankedPage = {
+    ...reranked,
+    results: putGoodMatchesFirst(reranked.results, pageGoodMatchIds),
+  };
   const rerankDurationMs = Date.now() - rerankStartedAt;
   const rerankMs =
     rerankedPage.rerankApplied || rerankedPage.qualityDegraded
@@ -234,6 +246,7 @@ export async function rankAndHydrateSearchPage({
   return {
     hydratedPageSearch,
     rerankedPage,
+    goodMatchResultIds: pageGoodMatchIds,
     pagedResults,
     pageHydrationMs,
     rerankMs,

@@ -94,7 +94,15 @@ function createSearch({
       : documents.map((id) => ({ content_entity_id: id }));
   };
   const logic = new SearchRetrievalLogic({
-    storage: { searchQdrant: http.storage },
+    storage: {
+      searchQdrant: http.storage,
+      search: {
+        getSearchChunkTexts: async (ids) =>
+          points.flatMap(({ id, text }) =>
+            ids.includes(String(id)) ? [{ id: String(id), text }] : [],
+          ),
+      },
+    },
     services: { search: { executeSearchRpc } },
     directQueries: {
       callQdrantRerankCandidatesDirect: () => {
@@ -316,7 +324,7 @@ describe("what the database receives to rank", () => {
     );
   });
 
-  test("the chunks that contain each coverage word", async () => {
+  test("the chunks that contain each word and the phrase of the query", async () => {
     const { search, calls } = createSearch();
 
     const { ranking } = await search({
@@ -327,22 +335,28 @@ describe("what the database receives to rank", () => {
       },
       p_ranking_config: {
         internalOutputMode: "ranking",
-        internalCoverageTerms: ["rye", "bicycles"],
+        internalMatchQuery: "rye bread",
         internalPageMembershipCheck: true,
       },
     });
 
     expect(calls.at(-1)?.rpcName).toBe("qdrant_rerank_candidates_v1");
     expect(ranking).toMatchObject({
-      internalCoverageTerms: [],
       internalCoverageTermChunkIds: [
         { term: "rye", search_chunk_ids: [uuid(1)] },
-        { term: "bicycles", search_chunk_ids: [] },
+        {
+          term: "bread",
+          search_chunk_ids: expect.arrayContaining([uuid(1), uuid(2), uuid(3)]),
+        },
+        { term: '"rye bread"', search_chunk_ids: [uuid(1)] },
+        { term: "same passage", search_chunk_ids: [uuid(1)] },
       ],
       // The database must apply the excluded type and the page check.
       internalCandidatesInScope: false,
       internalPageMembershipCheck: true,
     });
+    // The database does not know the query itself.
+    expect(ranking).not.toHaveProperty("internalMatchQuery");
   });
 
   test("the chunks near a part of the query, with their score for the full query", async () => {

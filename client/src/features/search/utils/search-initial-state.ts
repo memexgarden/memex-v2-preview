@@ -137,6 +137,7 @@ export function createInitialSearchState(
       ? "running"
       : (initialScopedState?.loadState ?? "pristine"),
     errorMessage: null,
+    goodMatchResultIds: undefined,
     searchQualityWarning: undefined,
     searchPaginationWarning: undefined,
     initLoadState: "pristine",

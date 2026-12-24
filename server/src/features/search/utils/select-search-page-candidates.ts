@@ -19,7 +19,7 @@ export async function selectSearchPageCandidates({
   compactCards,
   projection,
   executedSearch,
-  rankedResults,
+  rankedSearch,
   listBuiltInRequest,
   extendingSession,
 }: {
@@ -37,7 +37,10 @@ export async function selectSearchPageCandidates({
   compactCards: boolean;
   projection: PreparedSearchRequest["projection"];
   executedSearch: ExecutedPreparedSearchOutput;
-  rankedResults: ContentEntity[];
+  rankedSearch: {
+    results: ContentEntity[];
+    goodMatchResultIds?: ReadonlySet<string>;
+  };
   listBuiltInRequest: boolean;
   extendingSession: SearchSessionRankedList | undefined;
 }) {
@@ -53,15 +56,20 @@ export async function selectSearchPageCandidates({
   const deepCandidateOrder = new Map(
     executedSearch.results.map((result, index) => [result.id, index]),
   );
-  // Preserve candidate-pool admission order until the Deep reranker. Sorting
-  // mixed retrieval scores here would crowd out semantic candidates again
-  // and move already-seen results into later blocks as the pool grows.
+  // Good matches enter the first blocks, so that every one comes before the
+  // rest. Below them, preserve candidate-pool admission order until the Deep
+  // reranker. Sorting mixed retrieval scores here would crowd out semantic
+  // candidates again and move already-seen results into later blocks as the
+  // pool grows.
+  const { results: rankedResults, goodMatchResultIds } = rankedSearch;
+  const isGoodMatch = (id: string) => goodMatchResultIds?.has(id) ?? false;
   const baseResults = (
     broadRerank
       ? [...rankedResults].sort(
           (left, right) =>
+            Number(isGoodMatch(right.id)) - Number(isGoodMatch(left.id)) ||
             (deepCandidateOrder.get(left.id) ?? Infinity) -
-            (deepCandidateOrder.get(right.id) ?? Infinity),
+              (deepCandidateOrder.get(right.id) ?? Infinity),
         )
       : rankedResults
   ) as SearchResultEntity[];

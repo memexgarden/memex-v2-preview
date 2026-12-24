@@ -13,10 +13,7 @@ import type {
 import { normalizeWebContentEntities } from "@app/common/features/core/utils/content/normalize-web-content-entity";
 import { extractContentText } from "../extractors/registry";
 import type { SearchRewriteClassification } from "./search-rewrite-decision";
-import {
-  getStringEntityValue,
-  getContentEntityValue,
-} from "./search-result-entities";
+import { getStringEntityValue } from "./search-result-entities";
 
 const LEXICAL_COVERAGE_RRF_K = 60;
 
@@ -27,15 +24,6 @@ const LEXICAL_COVERAGE_MIN_QUERY_TERMS = 5;
 const LEXICAL_COVERAGE_DIAGNOSTIC_RANK_LIMIT = 30;
 
 const LEXICAL_COVERAGE_PRESERVE_MAX_SEARCHABLE_UNITS = 32;
-
-// Retrieval reports which of these words each ranked result's chunks contain,
-// only for queries long enough for the coverage boost.
-export const getRankingCoverageTerms = (
-  queryText: string | undefined,
-): string[] => {
-  const terms = getLexicalCoverageTerms(queryText);
-  return terms.length >= LEXICAL_COVERAGE_MIN_QUERY_TERMS ? terms : [];
-};
 
 function getTitleLightText(entity: ContentEntity): string {
   const title = getStringEntityValue(entity, [
@@ -124,62 +112,36 @@ export async function applyLexicalTermCoverageBoostWithDiagnostic(params: {
 
   const scoredResults = await Promise.all(
     params.results.map(async (entity, index) => {
-      const rankingCoveredTerms = getContentEntityValue(
-        entity,
-        "rankingCoveredTerms",
-      );
       const coverageEvidence = params.coverageEvidenceByResultId?.[entity.id];
       const titleTerms = getLexicalCoverageEntityTerms(
         getTitleLightText(entity),
       );
-      let coveredTerms: string[];
-      let coverage: number;
-      let documentCoverage: number | undefined;
+      const normalizedEntity =
+        normalizeWebContentEntities([entity])[0] ?? entity;
+      const searchableText = await extractContentText(
+        normalizedEntity.type,
+        normalizedEntity as unknown as Record<string, unknown>,
+        "embed",
+      );
+      const documentTerms = new Set([
+        ...getLexicalCoverageEntityTerms(searchableText),
+        ...titleTerms,
+      ]);
+      const coveredTerms = getCoveredLexicalTerms(queryTerms, documentTerms);
+      const documentCoverage = coveredTerms.length / queryTerms.length;
+      let coverage = documentCoverage;
       let matchedEvidenceCoverage: number | undefined;
-
-      // A ranking-only result carries the query words that any of its
-      // keyword-matched chunks contains, per Qdrant's search per word.
-      if (Array.isArray(rankingCoveredTerms)) {
-        const entityTerms = new Set([
-          ...rankingCoveredTerms.filter(
-            (term): term is string => typeof term === "string",
-          ),
+      if (coverageEvidence !== undefined) {
+        const matchedEvidenceTerms = new Set([
+          ...coverageEvidence.flatMap((evidence) => [
+            ...getLexicalCoverageEntityTerms(evidence),
+          ]),
           ...titleTerms,
         ]);
-        coveredTerms = getCoveredLexicalTerms(queryTerms, entityTerms);
-        coverage = coveredTerms.length / queryTerms.length;
-      } else {
-        const normalizedEntity =
-          normalizeWebContentEntities([entity])[0] ?? entity;
-        const searchableText = await extractContentText(
-          normalizedEntity.type,
-          normalizedEntity as unknown as Record<string, unknown>,
-          "embed",
-        );
-        const documentTerms = new Set([
-          ...getLexicalCoverageEntityTerms(searchableText),
-          ...titleTerms,
-        ]);
-        coveredTerms = getCoveredLexicalTerms(queryTerms, documentTerms);
-        documentCoverage = coveredTerms.length / queryTerms.length;
-
-        if (coverageEvidence !== undefined) {
-          const matchedEvidenceTerms = new Set([
-            ...coverageEvidence.flatMap((evidence) => [
-              ...getLexicalCoverageEntityTerms(evidence),
-            ]),
-            ...titleTerms,
-          ]);
-          const matchedEvidenceCoveredTerms = getCoveredLexicalTerms(
-            queryTerms,
-            matchedEvidenceTerms,
-          );
-          matchedEvidenceCoverage =
-            matchedEvidenceCoveredTerms.length / queryTerms.length;
-          coverage = (documentCoverage + matchedEvidenceCoverage) / 2;
-        } else {
-          coverage = documentCoverage;
-        }
+        matchedEvidenceCoverage =
+          getCoveredLexicalTerms(queryTerms, matchedEvidenceTerms).length /
+          queryTerms.length;
+        coverage = (documentCoverage + matchedEvidenceCoverage) / 2;
       }
       const originalRankScore = 1 / (LEXICAL_COVERAGE_RRF_K + index + 1);
 
@@ -256,7 +218,7 @@ export async function applyLexicalTermCoverageBoostWithDiagnostic(params: {
             afterRank: afterRankByResultId.get(entity.id) ?? index + 1,
             coveredTerms,
             coverage,
-            ...(documentCoverage !== undefined ? { documentCoverage } : {}),
+            documentCoverage,
             ...(matchedEvidenceCoverage !== undefined
               ? { matchedEvidenceCoverage }
               : {}),

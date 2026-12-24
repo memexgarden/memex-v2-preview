@@ -30,7 +30,7 @@ const RERANK_TIMEOUT_MS = 10_000;
 export type SearchRerankDeps = SearchRerankRequest & {
   searchWorkflow: Pick<
     FunctionHandlerDeps["searchWorkflow"],
-    "rerankCandidates" | "rerankJev"
+    "rerankCandidates" | "rerankJev" | "findGoodMatchesJev"
   >;
   services: Pick<
     FunctionHandlerDeps["services"],

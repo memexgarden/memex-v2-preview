@@ -33,6 +33,7 @@ import {
 } from "./search-page-chunk-contexts";
 import { publishFreshSearchSession } from "./publish-fresh-search-session";
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
+import { keepGoodMatches } from "./rank-by-match-evidence";
 import type { MemorySearchSession } from "./types";
 
 /** Searches again for a page that no stored session answers. */
@@ -94,7 +95,7 @@ export async function executeFreshSearch(
     compactCards,
     projection: prepared.projection,
     executedSearch,
-    rankedResults: search.rankedSearch.results,
+    rankedSearch: search.rankedSearch,
     listBuiltInRequest: searchSessionList.builtInRequest,
     extendingSession,
   });
@@ -109,6 +110,7 @@ export async function executeFreshSearch(
     projection: prepared.projection,
     executedSearch,
     candidates,
+    goodMatchResultIds: search.rankedSearch.goodMatchResultIds,
     pageOffsetInBlock,
   });
   const { hydratedPageSearch, rerankedPage } = page;
@@ -140,6 +142,7 @@ export async function executeFreshSearch(
           executedSearch,
           pageCandidates: candidates,
           rerankedPage,
+          goodMatchResultIds: page.goodMatchResultIds,
           searchQualityWarning,
         })
       : undefined;
@@ -225,6 +228,10 @@ export async function executeFreshSearch(
       baseResultIds: basePagedResults
         .slice(pageOffsetInBlock, pageOffsetInBlock + requestedLimit)
         .map((result) => result.id),
+      goodMatchResultIds: keepGoodMatches(
+        page.goodMatchResultIds,
+        pagedResults.map((result) => result.id),
+      ),
       searchRewriteStatus: executedSearch.searchRewriteStatus,
       searchRewriteWarning: executedSearch.searchRewriteWarning,
       searchQualityWarning,

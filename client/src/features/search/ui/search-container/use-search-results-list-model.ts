@@ -15,6 +15,7 @@ import {
   TWITTER_INSTALL_PROMO_RENDER_KEY,
   insertInlinePromoIntoSearchResults,
 } from "./search-results-promos";
+import { insertSearchResultsSectionTitles } from "./search-results-sections";
 import type { getUnifiedSurfaceAndPromoFlags } from "./search-unified-surface-flags";
 import { useSearchResultsListSelection } from "./selection-controller";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
@@ -113,20 +114,6 @@ export const useSearchResultsListModel = ({
           },
         )
       : [...baseResults];
-  // The same array while the results are the same: `getAllResults` and the
-  // promos build a new one on each change of the search state.
-  const allResults =
-    resultsPaneInputsLogic.keepResultsList<SearchResultsListItem>(
-      shouldShowClaimTwitterAccountCard && previewTwitterProfile
-        ? [
-            {
-              listItemType: "claim-twitter-account",
-              renderKey: CLAIM_TWITTER_ACCOUNT_RENDER_KEY,
-            },
-            ...searchResultsWithInlineInstallPromo,
-          ]
-        : searchResultsWithInlineInstallPromo,
-    );
   const gridLayout = calculateSearchResultsGridLayout({
     containerWidth: state.containerWidth,
     isFullWidthGrid: props.isUnifiedSurface === true,
@@ -148,6 +135,26 @@ export const useSearchResultsListModel = ({
     props.forceSingleColumnCards === true || resultsViewMode !== "grid"
       ? 1
       : gridLayout.columnCount;
+  // The same array while the results are the same: `getAllResults` and the
+  // promos build a new one on each change of the search state.
+  const allResults =
+    resultsPaneInputsLogic.keepResultsList<SearchResultsListItem>(
+      insertSearchResultsSectionTitles(
+        shouldShowClaimTwitterAccountCard && previewTwitterProfile
+          ? [
+              {
+                listItemType: "claim-twitter-account",
+                renderKey: CLAIM_TWITTER_ACCOUNT_RENDER_KEY,
+              },
+              ...searchResultsWithInlineInstallPromo,
+            ]
+          : searchResultsWithInlineInstallPromo,
+        resultsListSelection.isSelectionViewActive
+          ? undefined
+          : state.goodMatchResultIds,
+        actualNumColumns,
+      ),
+    );
   const currentPageEntity = isOverlaySelect
     ? resolveCurrentContentEntity(resultsGlobalState)
     : undefined;

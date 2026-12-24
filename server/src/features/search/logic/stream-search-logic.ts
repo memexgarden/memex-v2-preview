@@ -481,6 +481,7 @@ function enqueueRawSearchResults(
         searchRewriteStatus: output.meta.searchRewriteStatus,
         searchRewriteWarning: output.meta.searchRewriteWarning,
         searchQualityWarning: output.meta.searchQualityWarning,
+        goodMatchResultIds: output.meta.goodMatchResultIds,
         searchPaginationWarning: output.meta.searchPaginationWarning,
       },
     }),

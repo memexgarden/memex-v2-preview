@@ -168,6 +168,7 @@ function startSearchSessionListBuild({
           signature,
           firstPage: {
             executedSearch,
+            goodMatchResultIds: search.rankedSearch.goodMatchResultIds,
             results: pagedResults,
           },
         });
@@ -356,7 +357,13 @@ export async function publishFreshSearchSession(
         // Skipped candidates stay in the list: later pages continue
         // after the shown page.
         ...(hasSavedLibraryPage
-          ? { firstPage: { executedSearch, results: pagedResults } }
+          ? {
+              firstPage: {
+                executedSearch,
+                goodMatchResultIds: rankedSearch.goodMatchResultIds,
+                results: pagedResults,
+              },
+            }
           : {}),
       });
       listSession = searchSessionStore.put(userId, key, {
