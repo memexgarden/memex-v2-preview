@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { FaviconDiscoveryServiceInterface } from "@app/common/features/favicons/services/types";
 import { FaviconFetcherLogic } from "./favicon-fetcher-logic";
 
@@ -63,5 +63,65 @@ describe("FaviconFetcherLogic", () => {
     expect(result).toEqual({ status: "not-found", domain: "example.com" });
     expect(requestedUrls).toEqual([]);
     expect(saveFavicon).not.toHaveBeenCalled();
+  });
+
+  it("gives the icon of the page while a slower lookup still runs", async () => {
+    let guessStopped = false;
+    const { logic } = setup({
+      fetchPageHtml: async () => '<link rel="icon" href="/logo.png">',
+      verifyFaviconUrl: (_url, signal) =>
+        new Promise((resolve) => {
+          signal?.addEventListener("abort", () => {
+            guessStopped = true;
+            resolve(false);
+          });
+        }),
+    });
+
+    const result = await Effect.runPromise(
+      logic.fetch({ domain: "example.com" }).pipe(Effect.timeout(2_000)),
+    );
+
+    expect(result).toMatchObject({
+      status: "success",
+      favicon_url: "https://example.com/logo.png",
+    });
+    expect(guessStopped).toBe(true);
+  });
+
+  it("gives the best icon that it has after ten seconds", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { logic } = setup({
+      fetchPageHtml: (_url, signal) =>
+        new Promise((resolve) => {
+          signal?.addEventListener("abort", () => resolve(null));
+        }),
+      fetchManifest: async () => ({ icons: [{ src: "/manifest-icon.png" }] }),
+    });
+
+    const result = Effect.runPromise(logic.fetch({ domain: "example.com" }));
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await result).toMatchObject({
+      status: "success",
+      favicon_url: "https://example.com/manifest-icon.png",
+    });
+  });
+
+  it("ignores a manifest that is not valid", async () => {
+    const { logic } = setup({
+      fetchManifest: async () => ({ icons: [null, { src: 1 }] }) as never,
+      fetchDuckDuckGoIconUrl: async () => "https://icons.example.com/icon.png",
+    });
+
+    expect(
+      await Effect.runPromise(logic.fetch({ domain: "example.com" })),
+    ).toMatchObject({
+      status: "success",
+      favicon_url: "https://icons.example.com/icon.png",
+    });
   });
 });

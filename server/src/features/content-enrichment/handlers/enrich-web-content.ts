@@ -13,7 +13,10 @@ import { base64ToBytes } from "@app/common/features/core/utils/blob-utils";
 import { decodeHTML } from "@app/common/features/core/utils/html-utils";
 import { getGlobalImageAssetPath } from "~/features/core/utils/image-url";
 import { parseDocument, DomUtils } from "htmlparser2";
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
@@ -155,47 +158,54 @@ async function uploadSocialPreviewImage(params: {
   });
 }
 
-async function uploadPageFavicon(params: {
+function uploadPageFavicon(params: {
   deps: FunctionHandlerDeps;
   pageUrl: string;
   sourceUrl?: string;
-}): Promise<{ sourceUrl: string; assetPath: string } | null> {
-  const assetPath = getFaviconAssetPathForUrl(params.pageUrl);
-  if (!assetPath) {
-    return null;
-  }
+}): Effect.Effect<{ sourceUrl: string; assetPath: string } | null, unknown> {
+  return Effect.gen(function* () {
+    const assetPath = getFaviconAssetPathForUrl(params.pageUrl);
+    if (!assetPath) {
+      return null;
+    }
 
-  const discovery = params.deps.services.faviconDiscovery;
-  let faviconUrl: string | null = params.sourceUrl ?? null;
-  let faviconData: string | null = null;
+    const discovery = params.deps.services.faviconDiscovery;
+    let faviconUrl: string | null = params.sourceUrl ?? null;
+    let faviconData: string | null = null;
 
-  if (faviconUrl) {
-    faviconData = await fetchFaviconData({
-      discovery,
-      url: faviconUrl,
-      logFailures: false,
-    });
-  } else {
-    const hostname = new URL(params.pageUrl).hostname;
-    const result = await fetchFaviconExhaustive({
-      discovery,
-      domain: hostname,
-    });
-    faviconUrl = result.favicon_url;
-    faviconData = result.faviconData;
-  }
+    if (faviconUrl) {
+      faviconData = yield* fetchFaviconData({
+        discovery,
+        url: faviconUrl,
+        logFailures: false,
+      });
+    } else {
+      const { hostname } = yield* attemptSync(() => new URL(params.pageUrl));
+      const result = yield* fetchFaviconExhaustive({
+        discovery,
+        domain: hostname,
+      });
+      faviconUrl = result.favicon_url;
+      faviconData = result.faviconData;
+    }
 
-  if (!faviconUrl || !faviconData) {
-    return null;
-  }
+    if (!faviconUrl || !faviconData) {
+      return null;
+    }
 
-  await params.deps.storage.contentEnrichment.uploadImageAsset({
-    storagePath: assetPath,
-    bytes: base64ToBytes(faviconData),
-    contentType: inferMimeTypeFromUrl(faviconUrl) ?? "image/png",
+    const icon = {
+      storagePath: assetPath,
+      bytes: base64ToBytes(faviconData),
+      contentType: inferMimeTypeFromUrl(faviconUrl) ?? "image/png",
+    };
+    yield* Effect.uninterruptible(
+      attempt(() =>
+        params.deps.storage.contentEnrichment.uploadImageAsset(icon),
+      ),
+    );
+
+    return { sourceUrl: faviconUrl, assetPath };
   });
-
-  return { sourceUrl: faviconUrl, assetPath };
 }
 
 async function extractWebSummarySourceText(
@@ -360,11 +370,13 @@ export async function enrichWebContent(
     : Promise.resolve(undefined);
   const faviconPromise =
     pageUrl && (!storedFaviconUrl || faviconSourceUrl)
-      ? uploadPageFavicon({
-          deps,
-          pageUrl,
-          sourceUrl: faviconSourceUrl,
-        })
+      ? runBoundaryEffect(
+          uploadPageFavicon({
+            deps,
+            pageUrl,
+            sourceUrl: faviconSourceUrl,
+          }),
+        )
           .then((favicon) => ({ favicon, failed: false }))
           .catch((error) => {
             reportAsyncEnrichmentIssue({
