@@ -255,7 +255,8 @@ it.each([
     });
     await page.background.logic.storeTwitterClaimDashboardNotice(NOTICE);
     await logic.initialize();
-    await vi.waitFor(() => expect(reads).toBe(2));
+    // The same account waits for the first read. Another account starts its own.
+    await vi.waitFor(() => expect(reads).toBe(isSameAccount ? 1 : 2));
     await settle();
 
     expect(page.globalLogic.state.twitterClaimDashboardNotice ?? null).toEqual(

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { notifyHostedOAuthOpener } from "@/features/auth/ui/hosted-oauth-popup";
 import {
   buildXLinkAuthRelayUrl,
@@ -6,7 +7,6 @@ import {
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { getTotalUsageBalanceMicros } from "@app/common/features/core/utils/billing/usage-balance";
 import { isDashboardRootTarget } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
 import { applyOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
@@ -77,9 +77,9 @@ export class WebAppInnerLogic extends Logic<
     openPricingState: TaskState;
     openPricingError: string | null;
     twitterClaimNoticeError: boolean;
-  },
-  never,
-  { claimNotices: KeyedSavesPlugin }
+    takeClaimNoticeState: TaskState;
+    takeClaimNoticeError: string | null;
+  }
 > {
   private hasOpenedPricing = false;
   private hasStartedXLink = false;
@@ -93,6 +93,7 @@ export class WebAppInnerLogic extends Logic<
         signal: AbortSignal;
       })
     | null = null;
+  private claimNoticeUserId: string | null = null;
   private shouldClearPendingDashboardAuthRedirect = false;
 
   constructor(deps: { initialInputs: WebAppInnerLogicInputs }) {
@@ -103,8 +104,9 @@ export class WebAppInnerLogic extends Logic<
         openPricingState: "pristine",
         openPricingError: null,
         twitterClaimNoticeError: false,
+        takeClaimNoticeState: "pristine",
+        takeClaimNoticeError: null,
       },
-      plugins: { claimNotices: () => new KeyedSavesPlugin() },
     });
   }
 
@@ -536,22 +538,31 @@ export class WebAppInnerLogic extends Logic<
     // The read deletes the stored notice, so only another account drops it.
     const isCurrent = () =>
       !signal.aborted && this.currentInputs.user?.id === user.id;
-    void this.plugins.claimNotices
-      .save(user.id, () =>
-        takeTwitterClaimNoticeEffect({
-          auth,
-          errorHandling: bgModules.errorHandling,
-          onNotice: (notice) => {
-            if (!isCurrent() || notice == null) return;
-            globalLogic.setTwitterClaimDashboardNotice(notice);
-          },
-        }),
-      )
-      .then((didTake) => {
-        if (didTake || !isCurrent()) return;
-        if (!isDashboardRootTarget(this.currentInputs.pathname)) return;
-        this.setState({ twitterClaimNoticeError: true });
-      });
+    // Another account starts its own read. The same account waits for its own.
+    if (this.claimNoticeUserId !== user.id) {
+      this.claimNoticeUserId = user.id;
+      this.setState({ takeClaimNoticeState: "pristine" });
+    }
+    void this.executeTask("takeClaimNotice", () =>
+      takeTwitterClaimNoticeEffect({
+        auth,
+        errorHandling: bgModules.errorHandling,
+        onNotice: (notice) => {
+          if (!isCurrent() || notice == null) return;
+          this.currentInputs.globalLogic?.setTwitterClaimDashboardNotice(
+            notice,
+          );
+        },
+      }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (!isCurrent()) return;
+            if (!isDashboardRootTarget(this.currentInputs.pathname)) return;
+            this.setState({ twitterClaimNoticeError: true });
+          }),
+        ),
+      ),
+    );
   }
 
   /** Clears the stored redirect when the boot state starts asking for it. */
