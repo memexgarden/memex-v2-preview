@@ -178,7 +178,8 @@ function resume(
   );
   return Effect.uninterruptibleMask((restore) =>
     xSync.setPausedAt({ userId, pausedAt: null }).pipe(
-      // Only a paused connection gets this step, so a stop pauses it again.
+      // Only a paused connection gets this step, so a stop before its likes
+      // listener exists pauses it again.
       Effect.andThen(
         onStop(restore(sync), () => undoAtStop(deps, userId, pauseAgain)),
       ),
