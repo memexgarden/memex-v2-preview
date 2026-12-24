@@ -16,6 +16,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { installServiceDependencies } from "../../testing/e2e/scripts/service-dependencies.mjs";
 import { browserScenarios } from "./browser-scenarios.mjs";
 import { leftOutTests } from "./left-out-tests.mjs";
 import { namespaceTool, repoRoot, run, withStack } from "./stack.mjs";
@@ -75,21 +76,6 @@ async function runHookTests() {
     ...titles.map((title) => `--test-skip-pattern=/^${escapePattern(title)}$/`),
     ...files,
   ]);
-}
-
-// These two services have their own lockfile outside the workspace. Their
-// production image installs them the same way.
-async function installServiceDependencies() {
-  for (const service of ["auth", "storage-gateway"]) {
-    await run("pnpm", [
-      "--dir",
-      `server/services/railway/${service}`,
-      "install",
-      "--frozen-lockfile",
-      "--prod",
-      "--ignore-workspace",
-    ]);
-  }
 }
 
 const backendTestFiles = () => trackedFiles("server/src/**/*.test.ts");

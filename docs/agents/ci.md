@@ -6,7 +6,7 @@ starts from the one of the template, and its comments say what each step does.
 ## When it runs
 
 Ready pull requests, groups of the [merge queue](#merge-queue) and pushes to
-`main` and `develop` run `ci.yml`.
+`main` run `ci.yml`.
 A draft runs it only with the `remote-babysit` label. Adding the label starts
 "Draft CI" on the current commit. Later pushes run it again. Other labels
 cannot cancel the active run or replace the "CI passed" result.
@@ -132,10 +132,22 @@ fetch, and each check gets it in `MEMEX_PUBLISH_BASE`. It selects jobs with
 the input rules of `scripts/ci-inputs.ts`, as `pr:ship` does, but it ignores
 `hostedOnly`: the app tests, the browser tests and the live start run when
 their inputs changed. It also runs Gitleaks with the version, checksum and
-options of `secret-scan.yml`, and `ci:local:project`. It stops at the first
-failure and prints each job that did not apply. `pr:ship` and `pr:push` stay
-the maintainer commands. "Build staging component artifacts" is not a
-required check and does not run.
+options of `secret-scan.yml`. It stops at the first failure and prints each
+job that did not apply.
+
+The command runs on macOS and Linux, also for a change of the mobile app. The
+fast checks have the types and lint of the app, and `test:app` has its unit
+tests. From `ci:local:project` it runs the rendering benchmark, the
+customization checks of an instance and the import check of the share receptor.
+It does not run the [local mobile review](release-pipeline-mobile.md#local-mobile-review),
+which needs a Mac with Xcode, a simulator and provider keys. When the branch
+changes an input of that review, the output says that a maintainer still runs
+it. The output also names the agent review. A new part of `ci:local:project`
+fails `scripts/pr-check.test.ts` until `pr:check` runs it or names it.
+
+`pr:ship` and `pr:push` stay the maintainer commands and run all of
+`ci:local:project`. "Build staging component artifacts" is not a required check
+and does not run.
 
 ## Pull requests from forks
 
@@ -143,10 +155,24 @@ All public pull request checks run on GitHub's runners (`CI_RUNNER` and
 `BLACK_BOX_RUNNER` are `ubuntu-latest`). A fork gets a token that can only
 read and no secret. The repository setting asks a maintainer to approve the
 workflows of a first-time contributor. Later pull requests of that person run
-at once. Drafts run Gitleaks and `effect-check.yml`. Ready pull requests and drafts with
+at once. This approval only starts the checks and does not accept the change.
+Drafts run Gitleaks and `effect-check.yml`. Ready pull requests and drafts with
 `remote-babysit` run `ci.yml`, which includes `check:effect`. Hosted agent review is off
-(`AGENT_REVIEW` is `off`). A maintainer can review an external pull request
-with own models.
+(`AGENT_REVIEW` is `off`).
+
+[Contributing](../../CONTRIBUTING.md#what-happens-after-you-open-it) describes the
+review for the contributor. A maintainer:
+
+1. Accepts the intent of the change, or explains why not.
+2. Runs the agent review locally with their own models after the required checks
+   pass, and the [local mobile review](release-pipeline-mobile.md#local-mobile-review)
+   when `pr:check` names it.
+3. Posts one consolidated review that separates required fixes from
+   suggestions, and checks the fixes again. The single round waives no check.
+4. Can offer to finish leftover mechanical fixes with the consent of the author.
+   The commits keep their author, and a new pull request links to the original.
+   Questions of design or scope go back to the author.
+5. Approves the last commit and adds the pull request to the merge queue.
 
 ## Merge rules
 
@@ -164,7 +190,8 @@ required approval, also when a maintainer can bypass that rule. Only the
 organization owners, the maintainers, can write to the repository, so only they
 can add a pull request to the queue. GitHub does not ask for a review of a pull
 request of another person. A maintainer reviews its last commit before adding
-it to the queue.
+it to the queue. Maintainers can merge their own reviewed changes without a
+second maintainer.
 
 The checks do not prove that an external pull request is safe. The workflows
 of a returning contributor run with no approval, and a pull request can change

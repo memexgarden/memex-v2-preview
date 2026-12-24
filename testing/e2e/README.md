@@ -101,8 +101,8 @@ pnpm run e2e:ns destroy <ns>                # stop and delete the home
 pnpm run e2e:ns list                        # namespaces and their offsets
 ```
 
-- The first `up` builds the shared bundles into `.cache/e2e/_build` (3–4 min)
-  and prepares Postgres (migrations and seed).
+- `up` installs the auth and storage packages. The first also builds
+  `.cache/e2e/_build` (3–4 min) and prepares Postgres.
 - After a product code change: `pnpm run e2e:ns build`, then
   `pnpm run e2e:ns refresh <ns>` (no `down` needed). A schema change needs
   `destroy` + `up`; a change in `server/launcher/` needs `down` + `up` (the

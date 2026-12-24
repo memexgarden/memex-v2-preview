@@ -15,7 +15,8 @@ import {
   MOBILE_APP_BUNDLE_PATHSPECS,
   MOBILE_SHARE_RECEPTOR_PATHSPECS,
 } from "../deploy/release/mobile-inputs.mjs";
-import { mobileRoot } from "../deploy/release/mobile-closure.mjs";
+import { mobileRoot, readShell } from "../deploy/release/mobile-closure.mjs";
+import { NATIVE_FINGERPRINT_CANDIDATE_PATHSPECS } from "../deploy/release/mobile-fingerprint.mjs";
 
 export const SHARE_SCENARIO_PATH =
   "testing/e2e/mobile/mobile-saved-page/share-url-from-browser.e2e.ts";
@@ -361,6 +362,29 @@ export function mobileBundlePathspecs(closure) {
     ),
     ...closure,
   ];
+}
+
+/**
+ * The changed files that can make the mobile review build an app and start a
+ * simulator. It computes no fingerprint, so a native input counts even when the
+ * review later finds the same fingerprint.
+ */
+export function mobileReviewInputs(repoRoot, baseCommit) {
+  if (!existsSync(path.join(repoRoot, mobileRoot))) {
+    return [];
+  }
+  const changed = (pathspecs) =>
+    listChangedFiles(repoRoot, baseCommit, pathspecs);
+  return [
+    ...new Set([
+      ...filesInMobileApp(
+        changed(MOBILE_APP_BUNDLE_PATHSPECS),
+        readShell(repoRoot),
+      ),
+      ...changed(MOBILE_SHARE_RECEPTOR_PATHSPECS),
+      ...changed(NATIVE_FINGERPRINT_CANDIDATE_PATHSPECS),
+    ]),
+  ].sort();
 }
 
 function extractEnvValue(text, key) {
