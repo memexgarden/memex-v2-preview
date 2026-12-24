@@ -40,7 +40,6 @@ async function setup() {
   };
 }
 
-/** Holds the session check of a background read. */
 function holdAccountLookup({ services }: Awaited<ReturnType<typeof setup>>) {
   const started = Promise.withResolvers<void>();
   const lookup = Promise.withResolvers<void>();
