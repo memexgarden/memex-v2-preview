@@ -81,6 +81,20 @@ describe("sign-in through the native app", () => {
     });
   });
 
+  it("sends no request of a page that closed and opened again", async () => {
+    const page = await openMobilePage();
+    const user = deferred<null>();
+    page.auth.getCurrentAuthUser.mockReturnValueOnce(user.promise);
+    const cancelled = expect(page.requestOAuth("google")).rejects.toThrow(
+      "Mobile sign-in was cancelled",
+    );
+    await page.logic.cleanup();
+    await page.logic.initialize();
+    user.resolve(null);
+    await cancelled;
+    expect(page.postMessage).not.toHaveBeenCalled();
+  });
+
   it("refuses a provider that the native app does not support", async () => {
     const page = await openMobilePage();
 

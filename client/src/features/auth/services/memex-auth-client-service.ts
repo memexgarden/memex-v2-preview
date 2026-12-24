@@ -9,6 +9,12 @@ import type {
   MemexAuthUser,
 } from "../types";
 import { accessTokenExpiry } from "../utils/access-token-claims";
+import {
+  isMissingSession,
+  readSession,
+  readUser,
+  signedInSession,
+} from "../utils/memex-auth-response";
 import type { MemexAuthClientServiceInterface } from "./types";
 import {
   createInstanceAuthRequest,
@@ -29,6 +35,12 @@ const BROWSER_SIGN_IN_PARAM = "memex_sign_in";
 // As long as the auth server keeps the sign-in's state.
 const BROWSER_SIGN_IN_TTL_MS = 600_000;
 
+/** The stores of a page answer at once, those of the extension later. */
+const call = <A>(work: () => A | Promise<A>) =>
+  Effect.tryPromise({ try: async () => work(), catch: (error) => error });
+const attempt = <A>(work: () => A) =>
+  Effect.try({ try: work, catch: (error) => error });
+
 type Listener = Parameters<MemexAuthClientServiceInterface["subscribe"]>[0];
 type Deps = {
   request: ReturnType<typeof createInstanceAuthRequest>;
@@ -40,52 +52,6 @@ type Deps = {
   reportError: (error: unknown, context: string) => void;
 };
 
-function isAuthUser(value: unknown): value is MemexAuthUser {
-  return isResponseObject(value) && typeof value.id === "string" && !!value.id;
-}
-
-function readUser(value: unknown): MemexAuthUser {
-  const user = isResponseObject(value) && "user" in value ? value.user : value;
-  if (!isAuthUser(user)) {
-    throw new Error("The auth server returned an invalid user.");
-  }
-  return user;
-}
-
-function readSession(value: unknown): MemexAuthSession {
-  if (
-    !isResponseObject(value) ||
-    typeof value.access_token !== "string" ||
-    !value.access_token ||
-    typeof value.refresh_token !== "string" ||
-    !value.refresh_token ||
-    typeof value.expires_at !== "number" ||
-    !Number.isFinite(value.expires_at) ||
-    typeof value.expires_in !== "number" ||
-    !Number.isFinite(value.expires_in) ||
-    typeof value.token_type !== "string" ||
-    !isAuthUser(value.user)
-  ) {
-    throw new Error("Invalid Memex auth session.");
-  }
-  return {
-    ...value,
-    access_token: value.access_token,
-    refresh_token: value.refresh_token,
-    expires_at: value.expires_at,
-    expires_in: value.expires_in,
-    token_type: value.token_type,
-    user: value.user,
-  };
-}
-
-function isMissingSession(error: unknown): boolean {
-  return (
-    error instanceof InstanceAuthRequestError &&
-    error.code === "session_not_found"
-  );
-}
-
 export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   private readonly listeners = new Set<Listener>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -93,25 +59,27 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   private stopObservingStorage?: () => void;
   private handledCallback = false;
   private lastRead?: string | null;
+  /** Counts the sessions and sign-outs that this client stored. */
+  private storedChanges = 0;
 
   constructor(private readonly deps: Deps) {}
 
-  private run<T>(operation: () => Promise<T>): Promise<T> {
-    const runWhileSelected = () => {
-      this.deps.request.ensureSelected();
-      return operation();
-    };
-    const result = this.queue.then(async () => {
-      if (this.deps.lock) {
-        const result = await this.deps.lock.request(
-          `lock:${this.deps.storageKey}`,
-          { signal: AbortSignal.timeout(LOCK_ACQUIRE_TIMEOUT_MS) },
-          runWhileSelected,
-        );
-        return result;
-      }
-      return runWhileSelected();
-    });
+  /** Runs one session operation at a time, also between the browser's tabs. */
+  private run<T>(operation: Effect.Effect<T, unknown>): Promise<T> {
+    const { lock, request, storageKey } = this.deps;
+    const runWhileSelected = () =>
+      runBoundaryEffect(
+        attempt(() => request.ensureSelected()).pipe(Effect.andThen(operation)),
+      );
+    const result = this.queue.then(() =>
+      lock
+        ? lock.request(
+            `lock:${storageKey}`,
+            { signal: AbortSignal.timeout(LOCK_ACQUIRE_TIMEOUT_MS) },
+            runWhileSelected,
+          )
+        : runWhileSelected(),
+    );
     // A rejected operation reaches its caller and does not hold the queue.
     this.queue = result.then(
       () => undefined,
@@ -159,45 +127,62 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     }, delayMs);
   }
 
-  private async publish(session: MemexAuthSession | null): Promise<void> {
-    this.deps.request.ensureSelected();
-    const { storage, storageKey } = this.deps;
-    const serialized = session ? JSON.stringify(session) : null;
-    await storage.removeItem(`${storageKey}-code-verifier`);
-    if (serialized === null) await storage.removeItem(storageKey);
-    else await storage.setItem(storageKey, serialized);
-    this.lastRead = serialized;
-    this.scheduleRefresh(session);
-    this.notify(session);
-  }
-
-  private async readStoredSession(): Promise<MemexAuthSession | null> {
-    const value = await this.deps.storage.getItem(this.deps.storageKey);
-    const session = value === null ? null : readSession(JSON.parse(value));
-    if (this.lastRead !== undefined && value !== this.lastRead) {
-      this.notify(session);
-    }
-    this.lastRead = value;
-    return session;
-  }
-
-  private async loadSession(): Promise<MemexAuthSession | null> {
-    const stored = await this.readStoredSession();
-    if (!this.handledCallback) {
-      this.handledCallback = true;
-      const callback = await this.readBrowserCallback(stored);
-      if (callback) return callback;
-    }
-    if (stored && stored.expires_at * 1000 - Date.now() <= REFRESH_MARGIN_MS) {
-      try {
-        return await this.refresh(stored.refresh_token);
-      } catch (error) {
-        if (!isMissingSession(error)) throw error;
-        return null;
+  private publish(
+    session: MemexAuthSession | null,
+  ): Effect.Effect<void, unknown> {
+    const { request, storage, storageKey } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      yield* attempt(() => request.ensureSelected());
+      const serialized = session ? JSON.stringify(session) : null;
+      yield* call(() => storage.removeItem(`${storageKey}-code-verifier`));
+      if (serialized === null) {
+        yield* call(() => storage.removeItem(storageKey));
+      } else {
+        yield* call(() => storage.setItem(storageKey, serialized));
       }
-    }
-    this.scheduleRefresh(stored);
-    return stored;
+      this.storedChanges += 1;
+      this.lastRead = serialized;
+      this.scheduleRefresh(session);
+      this.notify(session);
+    });
+  }
+
+  private readStoredSession(): Effect.Effect<MemexAuthSession | null, unknown> {
+    const { storage, storageKey } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      const value = yield* call(() => storage.getItem(storageKey));
+      const session = yield* attempt(() =>
+        value === null ? null : readSession(JSON.parse(value)),
+      );
+      if (this.lastRead !== undefined && value !== this.lastRead) {
+        this.notify(session);
+      }
+      this.lastRead = value;
+      return session;
+    });
+  }
+
+  private loadSession(): Effect.Effect<MemexAuthSession | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const stored = yield* this.readStoredSession();
+      if (!this.handledCallback) {
+        this.handledCallback = true;
+        const callback = yield* this.readBrowserCallback(stored);
+        if (callback) return callback;
+      }
+      if (
+        stored &&
+        stored.expires_at * 1000 - Date.now() <= REFRESH_MARGIN_MS
+      ) {
+        return yield* this.refresh(stored.refresh_token).pipe(
+          Effect.catch((error) =>
+            isMissingSession(error) ? Effect.succeed(null) : Effect.fail(error),
+          ),
+        );
+      }
+      this.scheduleRefresh(stored);
+      return stored;
+    });
   }
 
   private get browserSignInKey(): string {
@@ -225,66 +210,81 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   }
 
   /** Whether a callback names the pending sign-in; each is used once. */
-  private async takeBrowserSignIn(id: string | null): Promise<boolean> {
-    const value = await this.deps.storage.getItem(this.browserSignInKey);
-    const pending: unknown = value === null ? null : JSON.parse(value);
-    if (
-      !isResponseObject(pending) ||
-      typeof pending.id !== "string" ||
-      typeof pending.expiresAt !== "number"
-    ) {
-      return false;
-    }
-    const expired = pending.expiresAt <= Date.now();
-    if (!expired && pending.id !== id) return false;
-    await this.deps.storage.removeItem(this.browserSignInKey);
-    return !expired;
+  private takeBrowserSignIn(
+    id: string | null,
+  ): Effect.Effect<boolean, unknown> {
+    const { storage } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      const value = yield* call(() => storage.getItem(this.browserSignInKey));
+      const pending: unknown = yield* attempt(() =>
+        value === null ? null : JSON.parse(value),
+      );
+      if (
+        !isResponseObject(pending) ||
+        typeof pending.id !== "string" ||
+        typeof pending.expiresAt !== "number"
+      ) {
+        return false;
+      }
+      const expired = pending.expiresAt <= Date.now();
+      if (!expired && pending.id !== id) return false;
+      yield* call(() => storage.removeItem(this.browserSignInKey));
+      return !expired;
+    });
   }
 
-  private async readBrowserCallback(stored: MemexAuthSession | null) {
-    if (!this.deps.detectSessionInUrl || typeof window === "undefined") {
-      return null;
-    }
-    const callbackUrl = new URL(window.location.href);
-    const callback = parseOAuthCallbackUrl(callbackUrl.href);
-    const fragment = new URLSearchParams(callbackUrl.hash.slice(1));
-    if (
-      !callback.accessToken ||
-      !callback.refreshToken ||
-      !fragment.get("expires_in") ||
-      !fragment.get("token_type")
-    ) {
-      return null;
-    }
-    const requestId = callbackUrl.searchParams.get(BROWSER_SIGN_IN_PARAM);
-    // The tokens leave the URL whether or not they are accepted.
-    callbackUrl.hash = "";
-    callbackUrl.searchParams.delete(BROWSER_SIGN_IN_PARAM);
-    window.history.replaceState(window.history.state, "", callbackUrl);
-    // Any site can link or frame this page with the tokens of an account
-    // it controls. Only a top-level page that started the sign-in takes them.
-    if (
-      window.top !== window.self ||
-      !(await this.takeBrowserSignIn(requestId))
-    ) {
-      this.deps.reportError(
-        new Error("Ignored a sign-in callback this browser did not start."),
-        "auth callback",
+  private readBrowserCallback(
+    stored: MemexAuthSession | null,
+  ): Effect.Effect<MemexAuthSession | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.deps.detectSessionInUrl || typeof window === "undefined") {
+        return null;
+      }
+      const { callbackUrl, callback } = yield* attempt(() => {
+        const url = new URL(window.location.href);
+        return { callbackUrl: url, callback: parseOAuthCallbackUrl(url.href) };
+      });
+      const { accessToken, refreshToken } = callback;
+      const fragment = new URLSearchParams(callbackUrl.hash.slice(1));
+      if (
+        !accessToken ||
+        !refreshToken ||
+        !fragment.get("expires_in") ||
+        !fragment.get("token_type")
+      ) {
+        return null;
+      }
+      const requestId = callbackUrl.searchParams.get(BROWSER_SIGN_IN_PARAM);
+      // The tokens leave the URL whether or not they are accepted.
+      callbackUrl.hash = "";
+      callbackUrl.searchParams.delete(BROWSER_SIGN_IN_PARAM);
+      yield* attempt(() =>
+        window.history.replaceState(window.history.state, "", callbackUrl),
       );
-      return null;
-    }
-    return stored?.access_token === callback.accessToken
-      ? stored
-      : this.restore({
-          access_token: callback.accessToken,
-          refresh_token: callback.refreshToken,
-          provider_token: fragment.get("provider_token"),
-          provider_refresh_token: fragment.get("provider_refresh_token"),
-        });
+      // Any site can link or frame this page with the tokens of an account
+      // it controls. Only a top-level page that started the sign-in takes them.
+      if (
+        window.top !== window.self ||
+        !(yield* this.takeBrowserSignIn(requestId))
+      ) {
+        this.deps.reportError(
+          new Error("Ignored a sign-in callback this browser did not start."),
+          "auth callback",
+        );
+        return null;
+      }
+      if (stored?.access_token === accessToken) return stored;
+      return yield* this.restore({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        provider_token: fragment.get("provider_token"),
+        provider_refresh_token: fragment.get("provider_refresh_token"),
+      });
+    });
   }
 
   getSession(): Promise<MemexAuthSession | null> {
-    return this.run(() => this.loadSession());
+    return this.run(this.loadSession());
   }
 
   subscribe(listener: Listener): () => void {
@@ -332,30 +332,43 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     };
   }
 
-  private async refresh(refreshToken: string) {
-    try {
-      const result = await this.deps.request("token?grant_type=refresh_token", {
-        body: { refresh_token: refreshToken },
-        legacyClientHeaders: true,
-      });
-      const session = readSession(result);
-      await this.publish(session);
+  private refresh(
+    refreshToken: string,
+  ): Effect.Effect<MemexAuthSession, unknown> {
+    const { request } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      const result = yield* call(() =>
+        request("token?grant_type=refresh_token", {
+          body: { refresh_token: refreshToken },
+          legacyClientHeaders: true,
+        }),
+      );
+      const session = yield* attempt(() => readSession(result));
+      yield* this.publish(session);
       return session;
-    } catch (error) {
-      if (isMissingSession(error)) {
-        const stored = await this.readStoredSession();
-        if (stored?.refresh_token === refreshToken) await this.publish(null);
-      }
-      throw error;
-    }
+    }).pipe(
+      Effect.tapError((error) =>
+        isMissingSession(error)
+          ? this.readStoredSession().pipe(
+              Effect.flatMap((stored) =>
+                stored?.refresh_token === refreshToken
+                  ? this.publish(null)
+                  : Effect.void,
+              ),
+            )
+          : Effect.void,
+      ),
+    );
   }
 
   refreshSession(): Promise<MemexAuthSession> {
-    return this.run(async () => {
-      const session = await this.readStoredSession();
-      if (!session) throw new Error("No user logged in");
-      return this.refresh(session.refresh_token);
-    });
+    return this.run(
+      Effect.gen({ self: this }, function* () {
+        const stored = yield* this.readStoredSession();
+        const session = yield* attempt(() => signedInSession(stored));
+        return yield* this.refresh(session.refresh_token);
+      }),
+    );
   }
 
   async getUser(accessToken: string): Promise<MemexAuthUser> {
@@ -367,153 +380,214 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     );
   }
 
-  private async restore(tokens: MemexAuthTokens): Promise<MemexAuthSession> {
-    if (!tokens.access_token || !tokens.refresh_token)
-      throw new Error("Missing auth session tokens.");
-    const expiresAt = accessTokenExpiry(tokens.access_token);
-    const expiresIn = expiresAt - Date.now() / 1000;
-    if (expiresIn <= 0) return this.refresh(tokens.refresh_token);
-    const session = {
-      ...tokens,
-      token_type: "bearer",
-      expires_at: expiresAt,
-      expires_in: expiresIn,
-      user: await this.getUser(tokens.access_token),
-    };
-    await this.publish(session);
-    return session;
+  private restore(
+    tokens: MemexAuthTokens,
+  ): Effect.Effect<MemexAuthSession, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!tokens.access_token || !tokens.refresh_token) {
+        return yield* Effect.fail(new Error("Missing auth session tokens."));
+      }
+      const expiresAt = yield* attempt(() =>
+        accessTokenExpiry(tokens.access_token),
+      );
+      const expiresIn = expiresAt - Date.now() / 1000;
+      if (expiresIn <= 0) return yield* this.refresh(tokens.refresh_token);
+      const session = {
+        ...tokens,
+        token_type: "bearer",
+        expires_at: expiresAt,
+        expires_in: expiresIn,
+        user: yield* call(() => this.getUser(tokens.access_token)),
+      };
+      yield* this.publish(session);
+      return session;
+    });
+  }
+
+  /** Takes the tokens of a sign-in, which end the wait for a callback. */
+  private install(
+    tokens: MemexAuthTokens,
+  ): Effect.Effect<MemexAuthSession, unknown> {
+    return this.restore(tokens).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          this.handledCallback = true;
+        }),
+      ),
+    );
   }
 
   restoreSession(tokens: MemexAuthTokens): Promise<MemexAuthSession> {
-    return this.run(async () => {
-      const session = await this.restore(tokens);
-      this.handledCallback = true;
-      return session;
-    });
+    return this.run(this.install(tokens));
+  }
+
+  signInWith(
+    request: Parameters<MemexAuthClientServiceInterface["signInWith"]>[0],
+  ): Promise<MemexAuthSession | null> {
+    return this.run(
+      Effect.gen({ self: this }, function* () {
+        const tokens = yield* request(this.loadSession());
+        return tokens ? yield* this.install(tokens) : null;
+      }),
+    );
+  }
+
+  signInWhenSignedOut(
+    request: Effect.Effect<MemexAuthTokens | null, unknown>,
+  ): Promise<MemexAuthSession | null> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const changes = this.storedChanges;
+        const tokens = yield* request;
+        if (!tokens) return null;
+        const install = Effect.gen({ self: this }, function* () {
+          const stored = yield* this.readStoredSession();
+          if (stored || this.storedChanges !== changes) return null;
+          return yield* this.install(tokens);
+        });
+        return yield* call(() => this.run(install));
+      }),
+    );
   }
 
   signIn(path: string, body: object, requireSession: boolean) {
-    return this.run(async () => {
-      const result = await this.deps.request(path, {
-        body,
-        legacyClientHeaders: true,
-      });
-      if (
-        !requireSession &&
-        isResponseObject(result) &&
-        !("access_token" in result)
-      ) {
-        return { user: readUser(result), session: null };
-      }
-      const session = readSession(result);
-      await this.publish(session);
-      return { user: session.user, session };
-    });
+    return this.run(
+      Effect.gen({ self: this }, function* () {
+        const result = yield* call(() =>
+          this.deps.request(path, { body, legacyClientHeaders: true }),
+        );
+        if (
+          !requireSession &&
+          isResponseObject(result) &&
+          !("access_token" in result)
+        ) {
+          const user = yield* attempt(() => readUser(result));
+          return { user, session: null };
+        }
+        const session = yield* attempt(() => readSession(result));
+        yield* this.publish(session);
+        return { user: session.user, session };
+      }),
+    );
   }
 
   exchangeCodeForSession(code: string): Promise<MemexAuthSession> {
-    return this.run(async () => {
-      const { storage, storageKey } = this.deps;
-      const verifierKey = `${storageKey}-code-verifier`;
-      const stored = await storage.getItem(verifierKey);
-      // A code redeems only with the verifier of a sign-in started here.
-      if (stored === null)
-        throw new Error("This browser did not start the sign-in.");
-      const verifier: unknown = JSON.parse(stored);
-      if (typeof verifier !== "string")
-        throw new Error("Invalid OAuth code verifier.");
-      const [codeVerifier] = verifier.split("/");
-      const result = await this.deps
-        .request("token?grant_type=pkce", {
-          body: { auth_code: code, code_verifier: codeVerifier },
-          legacyClientHeaders: true,
-          allowSecondFactor: true,
-        })
-        .finally(() => storage.removeItem(verifierKey));
-      const challenge = readSecondFactorChallenge(result);
-      if (challenge) throw new OAuthTwoFactorRequired(challenge.challenge);
-      const session = readSession(result);
-      await this.publish(session);
-      this.handledCallback = true;
-      return session;
-    });
+    const { request, storage, storageKey } = this.deps;
+    const verifierKey = `${storageKey}-code-verifier`;
+    return this.run(
+      Effect.gen({ self: this }, function* () {
+        const stored = yield* call(() => storage.getItem(verifierKey));
+        // A code redeems only with the verifier of a sign-in started here.
+        if (stored === null) {
+          return yield* Effect.fail(
+            new Error("This browser did not start the sign-in."),
+          );
+        }
+        const verifier: unknown = yield* attempt(() => JSON.parse(stored));
+        if (typeof verifier !== "string") {
+          return yield* Effect.fail(new Error("Invalid OAuth code verifier."));
+        }
+        const [codeVerifier] = verifier.split("/");
+        const redeemed = yield* Effect.exit(
+          call(() =>
+            request("token?grant_type=pkce", {
+              body: { auth_code: code, code_verifier: codeVerifier },
+              legacyClientHeaders: true,
+              allowSecondFactor: true,
+            }),
+          ),
+        );
+        yield* call(() => storage.removeItem(verifierKey));
+        const result = yield* redeemed;
+        const challenge = readSecondFactorChallenge(result);
+        if (challenge) {
+          return yield* Effect.fail(
+            new OAuthTwoFactorRequired(challenge.challenge),
+          );
+        }
+        const session = yield* attempt(() => readSession(result));
+        yield* this.publish(session);
+        this.handledCallback = true;
+        return session;
+      }),
+    );
   }
 
   updateUser(
     attributes: object,
     params?: { userId: string },
   ): Promise<MemexAuthUser> {
-    return this.run(() =>
-      runBoundaryEffect(this.updateUserEffect(attributes, params?.userId)),
+    // Runs in the session queue, so no sign-in can come after the account check.
+    return this.run(
+      Effect.gen({ self: this }, function* () {
+        const stored = yield* this.loadSession();
+        const session = yield* attempt(() => signedInSession(stored));
+        if (params && session.user.id !== params.userId) {
+          return yield* Effect.fail(new AccountChangedError());
+        }
+        const result = yield* call(() =>
+          this.deps.request("user", {
+            method: "PUT",
+            accessToken: session.access_token,
+            body: {
+              ...attributes,
+              code_challenge: null,
+              code_challenge_method: null,
+            },
+            legacyClientHeaders: true,
+          }),
+        );
+        const user = yield* attempt(() => readUser(result));
+        yield* this.publish({ ...session, user });
+        return user;
+      }),
     );
   }
 
-  /** Runs in the session queue, so no sign-in can come after the account check. */
-  private updateUserEffect(
-    attributes: object,
-    userId: string | undefined,
-  ): Effect.Effect<MemexAuthUser, unknown> {
-    const call = <A>(work: () => Promise<A>) =>
-      Effect.tryPromise({ try: work, catch: (error) => error });
-    return Effect.gen({ self: this }, function* () {
-      const session = yield* call(() => this.loadSession());
-      if (!session) return yield* Effect.fail(new Error("No user logged in"));
-      if (userId !== undefined && session.user.id !== userId) {
-        return yield* Effect.fail(new AccountChangedError());
-      }
-      const response = yield* call(() =>
-        this.deps.request("user", {
-          method: "PUT",
-          accessToken: session.access_token,
-          body: {
-            ...attributes,
-            code_challenge: null,
-            code_challenge_method: null,
-          },
-          legacyClientHeaders: true,
-        }),
-      );
-      const user = yield* Effect.try({
-        try: () => readUser(response),
-        catch: (error) => error,
-      });
-      yield* call(() => this.publish({ ...session, user }));
-      return user;
-    });
-  }
-
-  private async endSession(session: MemexAuthSession | null): Promise<void> {
-    if (session) {
-      try {
-        await this.deps.request("logout?scope=local", {
-          method: "POST",
-          accessToken: session.access_token,
-          legacyClientHeaders: true,
-        });
-      } catch (error) {
-        // A missing or already-revoked server session can be removed locally.
-        if (
-          !(error instanceof InstanceAuthRequestError) ||
-          ![401, 403, 404].includes(error.status)
+  private endSession(
+    session: MemexAuthSession | null,
+  ): Effect.Effect<void, unknown> {
+    const logOut = session
+      ? call(() =>
+          this.deps.request("logout?scope=local", {
+            method: "POST",
+            accessToken: session.access_token,
+            legacyClientHeaders: true,
+          }),
+        ).pipe(
+          // A missing or already-revoked server session can be removed locally.
+          Effect.catch((error) =>
+            error instanceof InstanceAuthRequestError &&
+            [401, 403, 404].includes(error.status)
+              ? Effect.void
+              : Effect.fail(error),
+          ),
         )
-          throw error;
-      }
-    }
-    await this.publish(null);
+      : Effect.void;
+    return logOut.pipe(Effect.andThen(this.publish(null)));
   }
 
   signOut(): Promise<void> {
-    return this.run(async () => this.endSession(await this.loadSession()));
+    return this.run(
+      this.loadSession().pipe(
+        Effect.flatMap((session) => this.endSession(session)),
+      ),
+    );
   }
 
   handleRejectedSession(accessToken: string): Promise<void> {
-    return this.run(async () => {
-      const current = await this.readStoredSession();
-      if (current?.access_token !== accessToken) return;
-      // An eligible pre-cutover guest token is an exchange credential.
-      if (current.user.is_anonymous) await this.refresh(current.refresh_token);
-      else await this.endSession(current);
-    });
+    return this.run(
+      Effect.gen({ self: this }, function* () {
+        const current = yield* this.readStoredSession();
+        if (current?.access_token !== accessToken) return;
+        // An eligible pre-cutover guest token is an exchange credential.
+        if (current.user.is_anonymous) {
+          yield* this.refresh(current.refresh_token);
+        } else {
+          yield* this.endSession(current);
+        }
+      }),
+    );
   }
 }
 
