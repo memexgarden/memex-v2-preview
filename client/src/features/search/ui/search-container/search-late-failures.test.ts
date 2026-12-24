@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import { uploadDashboardDroppedFiles } from "@/features/dashboard/ui/dashboard-dropped-files-upload";
 import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
@@ -99,16 +100,18 @@ async function openMobileShare(options?: Parameters<typeof setupSearchApp>[0]) {
     { entitlements: buildTestEntitlements(), ...options },
     {
       onImportSharedImages: (files, userId) =>
-        uploadDashboardDroppedFiles(
-          {
-            bgModules: app.bgModules,
-            globalLogic: app.globalLogic,
-            getEvents: () => app.globalLogic.events,
-            addActiveImageUploads: () => {},
-            removeActiveImageUploads: () => {},
-          },
-          files,
-          userId,
+        runBoundaryEffect(
+          uploadDashboardDroppedFiles(
+            {
+              bgModules: app.bgModules,
+              globalLogic: app.globalLogic,
+              getEvents: () => app.globalLogic.events,
+              addActiveImageUploads: () => {},
+              removeActiveImageUploads: () => {},
+            },
+            files,
+            userId,
+          ),
         ),
     },
   );
