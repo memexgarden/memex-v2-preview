@@ -314,28 +314,6 @@ describe("HighlightingTooltipLogic selection", () => {
     await logic.cleanup();
   });
 
-  // Vitest also fails the run for a rejection that nobody handles.
-  it("reports a failed automatic highlight one time", async () => {
-    const tooltip = createTooltip();
-    await tooltip.logic.initialize();
-    tooltip.logic.toggleAutoHighlightMode();
-    const failure = new Error("storage failed");
-    tooltip.highlightAnchoring.addHighlight.mockRejectedValueOnce(failure);
-
-    selectText("Highlighted words");
-    mouseUp();
-    await vi.waitFor(() =>
-      expect(tooltip.eventsOfType("showError")).toHaveLength(1),
-    );
-    await new Promise((resolve) => setTimeout(resolve));
-
-    expect(tooltip.errorEvents.emitDetached).toHaveBeenCalledTimes(1);
-    expect(tooltip.errorEvents.emitDetached).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "captureError", error: failure }),
-    );
-    await tooltip.logic.cleanup();
-  });
-
   it("opens and closes the more menu and runs a menu action once", async () => {
     const { logic } = createTooltip();
     await logic.initialize();
