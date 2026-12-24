@@ -4,6 +4,7 @@ import {
   seedOwnNote,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import videoFixture from "@/features/testing/fixtures/content-types/youtube-video-mzhIr7BfpI0.json";
+import capturedPages from "../../../../../../testing/e2e/captures/web-pages-two-domains.json";
 import { NamedEntityAssociationsPanelLogic } from "@/features/notes-list/ui/named-entity-associations-panel-logic";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupSearchApp } from "./test-search-app";
@@ -172,9 +173,24 @@ it("reports a delete that fails after the search closes one time", async () => {
 
 it("does not give a result saved to the library to the next account", async () => {
   const app = await startWithResults();
-  const { logic, globalLogic } = app;
-  const { page } = await seedOwnNote(app);
-  app.cloud.setMockResponse("save-user-library-entry", { libraryId: page });
+  const { logic, globalLogic, sql, storage, firstUser } = app;
+  const [{ url, title }] = capturedPages.pages;
+  const { rows } = await sql.query<{ id: string }>(
+    "insert into public.content_entities (type, external_id, metadata) values ('web', $1, jsonb_build_object('url', $1::text, 'title', $2::text)) returning id",
+    [url, title],
+  );
+  const page = rows[0].id;
+  await sql.query(
+    "update public.user_profiles set entitlements = jsonb_build_object($2::text, 1000000) where id = $1",
+    [firstUser.id, "usageBalancePaygMicros"],
+  );
+  // The server function saves through the same shared storage code.
+  app.cloud.setMockResponse("save-user-library-entry", () =>
+    storage.pageInteractions.saveUserLibraryEntry({
+      userId: firstUser.id,
+      contentEntityId: page,
+    }),
+  );
   const lastRead = app.holdNext("get_accessible_content_entity_tags");
 
   const finished = logic.saveAnnotationToLibrary(page);
@@ -184,6 +200,11 @@ it("does not give a result saved to the library to the next account", async () =
   lastRead.release();
 
   await expect(finished).resolves.toMatchObject({ id: page });
+  const saved = await sql.query<{ user_id: string }>(
+    "select user_id from public.user_content_entities where content_id = $1",
+    [page],
+  );
+  expect(saved.rows).toEqual([{ user_id: firstUser.id }]);
   expect(globalLogic.state.contentEntities).not.toHaveProperty(page);
 }, 30_000);
 
