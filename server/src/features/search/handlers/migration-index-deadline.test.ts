@@ -161,6 +161,9 @@ async function createLibrary() {
     objectStorage: {} as Parameters<
       typeof createBackendStorage
     >[0]["objectStorage"],
+    openObjectReads: () => {
+      throw new Error("The test reads no stored object");
+    },
     xSync: {} as Parameters<typeof createBackendStorage>[0]["xSync"],
     searchQdrant: {
       syncPoints: async () => pass("search index"),

@@ -226,28 +226,61 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
       isFailedUrlInboxPopoverOpen,
     });
 
-  const removeFailedUrlInboxEntry = async (id: string): Promise<void> => {
-    if (ctx.getState().deletingFailedUrlInboxEntryIds.includes(id)) {
-      return;
-    }
+  const getEntryNormalizedUrl = (id: string): string | undefined => {
+    // A failure that never reached the server is listed by its normalized URL.
+    if (!isUuidString(id)) return id;
+    const { failedUrlInboxEntries, filteredResults } = ctx.getState();
+    const entry = failedUrlInboxEntries.find((item) => item.id === id);
+    if (entry != null) return entry.normalized_url;
+    const url = filteredResults.find(
+      (result) => result.pendingSearchEntryFailedUrlInboxEntryId === id,
+    )?.url;
+    return url == null ? undefined : normalizeUrl(url);
+  };
 
-    ctx.setState({
-      deletingFailedUrlInboxEntryIds: [
-        ...ctx.getState().deletingFailedUrlInboxEntryIds,
-        id,
-      ],
+  // Runs without the signal of the Logic: the delete that the user asked for
+  // finishes, or shows why it failed, also when the page has closed.
+  const removeFailedUrlInboxEntry = (id: string): Promise<void> =>
+    Effect.runPromise(removeFailedUrlInboxEntryEffect(id));
+
+  const removeFailedUrlInboxEntryEffect = (id: string): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      if (ctx.getState().deletingFailedUrlInboxEntryIds.includes(id)) {
+        return;
+      }
+      ctx.setState({
+        deletingFailedUrlInboxEntryIds: [
+          ...ctx.getState().deletingFailedUrlInboxEntryIds,
+          id,
+        ],
+      });
+      yield* deleteEntry(id).pipe(
+        Effect.catch((error) => Effect.sync(() => reportDeleteFailure(error))),
+      );
+      ctx.setState({
+        deletingFailedUrlInboxEntryIds: ctx
+          .getState()
+          .deletingFailedUrlInboxEntryIds.filter((entryId) => entryId !== id),
+      });
     });
 
-    try {
-      if (isUuidString(id)) {
-        await ctx.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntry({
-          id,
-        });
-      } else {
-        await ctx.deps.bgModules.pageInteractions.deleteFailedUrlInboxEntryByNormalizedUrl(
-          { normalizedUrl: id },
+  const deleteEntry = (id: string): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const { pageInteractions } = ctx.deps.bgModules;
+      // First, so a failure here keeps the entry and the user can try again.
+      const normalizedUrl = getEntryNormalizedUrl(id);
+      if (normalizedUrl != null) {
+        yield* request(() =>
+          pageInteractions.discardQueuedPageSaves({ normalizedUrl }),
         );
       }
+      yield* request(() =>
+        isUuidString(id)
+          ? pageInteractions.deleteFailedUrlInboxEntry({ id })
+          : pageInteractions.deleteFailedUrlInboxEntryByNormalizedUrl({
+              normalizedUrl: id,
+            }),
+      );
       // oxlint-disable-next-line architecture/logic-signal -- Rule W: the shared pending imports must match the deleted entry also when the page has closed.
       ctx.deps.globalLogic.removePendingUrlImportByFailedInboxId(id);
       ctx.setState({
@@ -260,31 +293,24 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
             (result) => result.pendingSearchEntryFailedUrlInboxEntryId !== id,
           ),
       });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's delete finishes also when the page has closed, so its failure is still reported.
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "failed-url-inbox-entry-deletion-failed",
-          errorClass: "yellow",
-        },
-      });
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that the delete failed, also when the page has closed.
-      ctx.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: isFetchTransportError(error)
-          ? "Connection failed. Try again."
-          : normalizeErrorMessage(error, "Failed to remove saved URL"),
-      });
-    } finally {
-      ctx.setState({
-        deletingFailedUrlInboxEntryIds: ctx
-          .getState()
-          .deletingFailedUrlInboxEntryIds.filter((entryId) => entryId !== id),
-      });
-    }
+    });
+
+  const reportDeleteFailure = (error: unknown): void => {
+    ctx.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "failed-url-inbox-entry-deletion-failed",
+        errorClass: "yellow",
+      },
+    });
+    ctx.getInputs().events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message: isFetchTransportError(error)
+        ? "Connection failed. Try again."
+        : normalizeErrorMessage(error, "Failed to remove saved URL"),
+    });
   };
 
   const failedUrlInboxAnchor = new DomHost<HTMLButtonElement>();
@@ -302,3 +328,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
 export type SearchFailedUrlInbox = ReturnType<
   typeof createSearchFailedUrlInbox
 >;
+
+function request(run: () => Promise<void>): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({ try: run, catch: (error) => error });
+}

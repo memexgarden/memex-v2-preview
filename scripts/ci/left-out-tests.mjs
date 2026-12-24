@@ -8,11 +8,8 @@
 const NO_AGENT_HOOK_CONFIG =
   "reads the template's .claude/settings.json and .codex/hooks.json, which Memex leaves out (ownPaths in template-version.json)";
 
-const OPENROUTER =
-  "needs OPENROUTER_API_KEY: saving a page by its URL validates the content with a model, and indexing needs embeddings. Pull request jobs get no secrets";
-
-const ACCOUNTING_REMOVED =
-  "tests the per-invocation AI accounting that migration 20261213120000 removed";
+const SAVES_LIVE_PAGE =
+  "saves a live public page by its URL, and that save checks the content with a model (OPENROUTER_API_KEY or TYPESAFE_API_KEY). Pull request jobs get no secrets, and no recording of the page and the model's answer exists";
 
 export const leftOutTests = {
   hooks: [
@@ -62,20 +59,20 @@ export const leftOutTests = {
       "src/features/search/handlers/social-backlinks.test.ts",
       "src/features/users/handlers/delete-account-search-index.test.ts",
       "src/features/views/handlers/add-content-to-view-refusal.test.ts",
-    ].map((file) => ({ file: `server/${file}`, reason: OPENROUTER })),
+    ].map((file) => ({ file: `server/${file}`, reason: SAVES_LIVE_PAGE })),
     {
       file: "server/src/features/search/handlers/sdk-save-and-search.test.ts",
       tests: [
         "saves a page, adds a note and finds it; another account does not find it",
       ],
-      reason: OPENROUTER,
+      reason: SAVES_LIVE_PAGE,
     },
     {
       file: "server/src/features/self-hosting/runtime/function-runtime-authorization.test.ts",
       tests: [
         "refuses worker-only pipeline functions to anonymous callers, users and wrong worker tokens",
       ],
-      reason: OPENROUTER,
+      reason: SAVES_LIVE_PAGE,
     },
     {
       file: "server/src/features/twitter/handlers/x-broadcast-replay.test.ts",
@@ -92,20 +89,9 @@ export const leftOutTests = {
         "needs a Stripe test-mode key and webhook secret. Pull request jobs get no secrets",
     })),
     {
-      file: "server/src/features/ai-billing/handlers/gateway-billing.test.ts",
-      reason: `${ACCOUNTING_REMOVED}, and needs OPENROUTER_API_KEY`,
-    },
-    {
-      file: "server/src/features/ai-billing/handlers/billing-rpc-access.test.ts",
-      tests: [
-        "two parallel reservations that together exceed the balance cannot both succeed",
-      ],
-      reason: ACCOUNTING_REMOVED,
-    },
-    {
       file: "server/src/features/storage-quota/handlers/upload-api.test.ts",
       reason:
-        "needs the real upload files in .cache/e2e-round/files, which are not in the repository",
+        "missing fixture: it reads real upload files from .cache/e2e-round/files, which are not in the repository",
     },
     {
       file: "server/src/features/self-hosting/runtime/launcher-idle-sleep.test.ts",
@@ -118,7 +104,7 @@ export const leftOutTests = {
         "the provider callback and the code exchange refuse requests without a started sign-in",
       ],
       reason:
-        "counts every session of the shared test backend while other files sign users in, so it fails by chance; passes alone (bead memex-fnk)",
+        "flaky: it counts every session of the shared test backend while other files sign users in. It passes alone",
     },
   ],
 };

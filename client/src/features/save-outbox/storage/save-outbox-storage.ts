@@ -246,4 +246,33 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
       this.logFailure("Failed to delete queued save request:", throwOnError),
     );
   }
+
+  rewriteContentSaves(
+    params: Parameters<SaveOutboxStorageInterface["rewriteContentSaves"]>[0],
+  ): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
+      if (!this.deps.getIndexedDB()) return Effect.void;
+      return this.transact("readwrite", (store) => {
+        const read = store.index("userId").getAll(params.userId);
+        read.onsuccess = () => {
+          for (const entry of read.result as QueuedSaveRequest[]) {
+            if (
+              entry.functionName !== "save-content-entity" ||
+              (entry.publicOrigin != null &&
+                entry.publicOrigin !== params.publicOrigin)
+            ) {
+              continue;
+            }
+            const payload = params.rewrite(entry.payload);
+            if (payload == null) {
+              store.delete(entry.id);
+            } else if (payload !== entry.payload) {
+              store.put({ ...entry, payload });
+            }
+          }
+        };
+        return () => undefined;
+      });
+    });
+  }
 }

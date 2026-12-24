@@ -95,7 +95,10 @@ merge base of `origin/main`:
   changes have their own tests.
 - **Neither changed**: prints one line and passes.
 
-It also checks the store release notes when the fingerprint changed, and runs
+`pr:check` does not run this review, so a contributor needs no Mac. It names the
+review in its output when the branch changes one of these inputs.
+
+The review also checks the store release notes when the fingerprint changed, and runs
 `scripts/checks/check-share-receptor-paths.mjs`. That check fails when the
 share receptor imports a feature outside its pathspecs, so the list cannot
 silently miss a dependency.

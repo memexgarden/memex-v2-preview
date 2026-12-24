@@ -67,4 +67,16 @@ export interface SaveOutboxStorageInterface {
     id: string,
     throwOnError?: boolean,
   ): Effect.Effect<void, unknown>;
+  /**
+   * Passes each queued content save of the user to `rewrite` and stores the
+   * result, all in one transaction. Null deletes the save, and the same payload
+   * leaves it as it is.
+   */
+  rewriteContentSaves(params: {
+    userId: string;
+    publicOrigin: string;
+    rewrite: (
+      payload: SaveContentFunctionInput,
+    ) => SaveContentFunctionInput | null;
+  }): Effect.Effect<void, unknown>;
 }

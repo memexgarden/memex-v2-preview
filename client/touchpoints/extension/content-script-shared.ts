@@ -459,7 +459,7 @@ function* runContentScriptMain(
     hostElementId: "memex-in-page-ui-host",
     containerElementId: "memex-in-page-ui-container",
   });
-  cleanups.push(() => inPageUiMount.host.remove());
+  cleanups.push(inPageUiMount.remove);
   applyUIThemeToDocument(initialTheme, {
     target: inPageUiMount.shadow,
   });

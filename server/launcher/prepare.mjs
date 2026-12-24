@@ -8,6 +8,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { buildPostgresPerformanceArgs } from "./performance.mjs";
+import { waitForPostgresExit } from "./postgres-exit.mjs";
 import { smallWal } from "./postgres-performance.mjs";
 import { resolveInstalledBinariesEffect } from "./services.mjs";
 import { makeSocketDirEffect } from "./state-dirs.mjs";
@@ -131,6 +132,7 @@ const withTempPostgres = Effect.fnUntraced(function* (
   if (ownedPostgres && (yield* isPostgresReady(pgIsReadyBin, config))) {
     return yield* fn();
   }
+  yield* waitForPostgresExit({ pgDataDir: config.pgDataDir });
   yield* assertPortAvailable(config.ports.postgres, "postgres", config);
   yield* makeSocketDirEffect(config.pgSocketDir);
   const postgresArgs = yield* buildPostgresPerformanceArgs(

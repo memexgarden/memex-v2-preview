@@ -1,5 +1,3 @@
-import { useOverlay } from "@/features/core/ui/components/overlay";
-import { Popover, PopoverPopup } from "@/features/core/ui/coss/popover";
 import { Button } from "@/features/core/ui/coss/button";
 import { Label } from "@/features/core/ui/coss/label";
 import {
@@ -18,8 +16,10 @@ import {
 } from "./search-date-field-logic";
 import { CalendarIcon } from "@/features/icons/ui";
 
-const Calendar = lazySurface(
-  async () => (await import("../search-filter-sidebar/calendar")).Calendar,
+// The popup sizes itself to its content when it opens, so it loads together with the calendar.
+const SearchDateCalendarPopover = lazySurface(
+  async () =>
+    (await import("./search-date-calendar-popover")).SearchDateCalendarPopover,
 );
 
 export interface SearchDateFieldProps {
@@ -49,15 +49,6 @@ export const SearchDateField = (props: SearchDateFieldProps) => {
   const inputValue = searchTimestampToInputValue(props.value, state.showTime);
   const calendarValue = props.value != null ? new Date(props.value) : undefined;
 
-  const searchOverlay1 = useOverlay({
-    kind: "popover",
-    isOpen: !!(state.isCalendarOpen && anchorElement != null),
-    onClose: logic.closeCalendar,
-    targetRef: anchorElement,
-    placement: "bottom-start",
-    offset: 8,
-    portalContainer: undefined,
-  });
   return (
     <div className={cn("flex", "flex-col", "gap-1.5", undefined)}>
       <div
@@ -134,44 +125,13 @@ export const SearchDateField = (props: SearchDateFieldProps) => {
         </InputGroup>
       </div>
       {state.isCalendarOpen && anchorElement != null ? (
-        <Popover {...searchOverlay1.rootProps} modal={false}>
-          <PopoverPopup
-            {...searchOverlay1.popupProps}
-            {...searchOverlay1.focusProps}
-            portalProps={searchOverlay1.portalProps}
-            anchor={anchorElement}
-            {...searchOverlay1.positionProps}
-          >
-            <div className={cn("flex", "flex-col", "gap-2")}>
-              <Calendar
-                mode="single"
-                selected={calendarValue}
-                defaultMonth={calendarValue}
-                onSelect={logic.selectCalendarDate}
-              />
-              <div
-                className={cn(
-                  "flex",
-                  "items-center",
-                  "gap-1",
-                  "pt-1",
-                  undefined,
-                )}
-              >
-                <Button
-                  variant={"ghost"}
-                  size={"sm"}
-                  onClick={() => logic.selectCalendarDate(new Date())}
-                >
-                  {"Today"}
-                </Button>
-                <Button variant={"ghost"} size={"sm"} onClick={logic.clear}>
-                  {"Clear"}
-                </Button>
-              </div>
-            </div>
-          </PopoverPopup>
-        </Popover>
+        <SearchDateCalendarPopover
+          anchorElement={anchorElement}
+          value={calendarValue}
+          onSelect={logic.selectCalendarDate}
+          onClear={logic.clear}
+          onClose={logic.closeCalendar}
+        />
       ) : null}
     </div>
   );

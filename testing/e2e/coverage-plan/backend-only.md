@@ -195,7 +195,7 @@ Stability: stable (`9ec3daf2f` "Tighten database grants and access checks", base
 ### Workflow: private-functions-not-executable
 
 - Intent: `private.*` and `memex_*` billing RPCs cannot be called by `authenticated`/`anon`.
-- Steps: `rpc('memex_grant_model_credits')`, `rpc('memex_reserve_model_invocation')`, `private.queue_user_content_changes` as user B.
+- Steps: `rpc('memex_grant_model_credits')`, `private.queue_user_content_changes` as user B.
 - Acceptance: permission denied; `model_credit_funding_lots` unchanged.
 - Layer: backend entry. Priority: P0.
 

@@ -26,6 +26,8 @@ import { localCiCommands } from "./pr-ready-checks.ts";
 // their arguments to a log.
 // Only the fast checks read a scenario of the full browser suite.
 const SCENARIO = "testing/e2e/scenarios/a.e2e.ts";
+const RECEPTOR_CHECK =
+  "pnpm exec node scripts/checks/check-share-receptor-paths.mjs";
 const SCRIPT = fileURLToPath(new URL("./pr-check.ts", import.meta.url));
 const read = (file: string) =>
   readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
@@ -140,7 +142,7 @@ test("a fork compares with the newer main of upstream, not its own main", (conte
   assert.deepEqual(result.log, [
     `pnpm run ci:checks:fast base=${setup.upstreamMain}`,
     `gitleaks git --redact --verbose --no-banner --log-opts=${setup.upstreamMain}..HEAD .`,
-    `pnpm run ci:local:project base=${setup.upstreamMain}`,
+    `${RECEPTOR_CHECK} base=${setup.upstreamMain}`,
   ]);
   assert.match(result.output, /against upstream\/main \(merge base /);
   assert.match(result.output, /All applicable checks passed at /);
@@ -157,6 +159,7 @@ test("each job that does not run says why", (context) => {
     "- Browser tests: not needed, no browser test input changed",
     "- Live start: not needed, no live start input changed",
     "- Rendering benchmark: not needed, no rendering input changed",
+    "- Native mobile review: not needed, no mobile app input changed",
   ]) {
     assert.ok(output.includes(line), `${line}\n${output}`);
   }
@@ -245,36 +248,119 @@ test("a change of the toolchain runs each job, also the hosted-only ones", (cont
   assert.deepEqual(result.log, [
     `pnpm run ci:checks ${base}`,
     `gitleaks git --redact --verbose --no-banner --log-opts=${setup.upstreamMain}..HEAD .`,
+    `pnpm exec playwright install --only-shell chromium ${base}`,
     `pnpm run test:app ${base}`,
     `pnpm run test:browser:install ${base}`,
     `pnpm run test:browser --forbid-only ${base}`,
     `pnpm run test:live-start ${base}`,
-    `pnpm exec playwright install --only-shell chromium ${base}`,
-    `pnpm run ci:local:project ${base}`,
+    `pnpm exec node scripts/dev/publication-performance.mjs ${base}`,
+    `${RECEPTOR_CHECK} ${base}`,
   ]);
 });
 
-test("the selection is the one of local shipping without hosted-only jobs", (context) => {
+test("the selection is the one of local shipping, without the maintainer's project checks", (context) => {
   for (const files of [
     { "docs/change.md": "Change\n" },
     { "scripts/tool.ts": "export {};\n" },
     { "client/src/app.ts": "export {};\n" },
     { "testing/e2e/scenarios/a.e2e.ts": "export {};\n" },
-    { "package.json": "{}\n" },
+    { "package.json": '{"scripts":{"ci:local:project":"echo"}}\n' },
   ]) {
     const setup = fixture(context);
     commit(setup.work, files, "change");
     const result = check(setup);
     assert.equal(result.status, 0, result.output);
-    const expected = localCiCommands({
+    const shipping = localCiCommands({
       root: setup.work,
       changedFiles: Object.keys(files),
     }).map((args) => `pnpm ${args.join(" ")}`);
+    // It ends in the native mobile review, which only a maintainer runs.
+    assert.equal(shipping.pop(), "pnpm run ci:local:project");
     const ran = result.log
       .filter((line) => line.startsWith("pnpm ") && !line.includes("install"))
       .map((line) => line.replace(/ base=\w+$/, ""));
-    assert.deepEqual(ran, expected, Object.keys(files).join());
+    assert.deepEqual(ran, [...shipping, RECEPTOR_CHECK], Object.keys(files)[0]);
   }
+});
+
+// One changed file for each reason that makes the maintainer's review build an
+// app. The app imports `shared.ts` and does not import `unused.ts`.
+const MOBILE_FILES = {
+  "client/touchpoints/mobile/app/index.ts": "export {};\n",
+  "client/touchpoints/mobile/index.js": "export {};\n",
+  "client/touchpoints/mobile/src/app.ts":
+    'import "@app/common/features/core/shared";\n',
+  "client/touchpoints/mobile/src/app.test.ts": "export {};\n",
+  "common/src/features/core/shared.ts": "export {};\n",
+  "common/src/features/core/unused.ts": "export {};\n",
+  "client/src/features/mobile-saved-page/ui/index.tsx": "export {};\n",
+  "pnpm-lock.yaml": "lockfileVersion: 9\n",
+};
+const mobileChange = (context: TestContext, file: string) => {
+  const setup = fixture(context, { files: MOBILE_FILES });
+  commit(setup.work, { [file]: "export const changed = true;\n" }, "change");
+  return setup;
+};
+
+test("a mobile change runs its portable checks and names the native review for a maintainer", (context) => {
+  for (const file of [
+    "client/touchpoints/mobile/src/app.ts",
+    "common/src/features/core/shared.ts",
+    "client/src/features/mobile-saved-page/ui/index.tsx",
+    "pnpm-lock.yaml",
+  ]) {
+    const result = check(mobileChange(context, file));
+    assert.equal(result.status, 0, result.output);
+    const [before, after] = result.output.split("All applicable checks passed");
+    for (const part of [before!, after!]) {
+      assert.ok(
+        part.includes(
+          `- Native mobile review: not run here, it needs a Mac with Xcode, an iPhone simulator and provider keys. 1 changed file(s) can affect the mobile app, such as ${file}. A maintainer runs \`pnpm run ci:local:project\``,
+        ),
+        `${file}\n${result.output}`,
+      );
+      assert.match(part, /- Agent review: not run here, it needs AI accounts/);
+    }
+    const ran = result.log.map((line) => line.replace(/ base=\w+$/, ""));
+    assert.match(ran[0]!, /^pnpm run ci:checks/);
+    assert.ok(ran.includes(RECEPTOR_CHECK), ran.join("\n"));
+    assert.ok(!ran.some((line) => /ci:local:project|mobile-review/.test(line)));
+    // `test:app` has the unit tests of the mobile app. A `.tsx` file of the web
+    // client is no input of it.
+    assert.equal(ran.includes("pnpm run test:app"), !file.endsWith(".tsx"));
+  }
+});
+
+test("a file outside the mobile app needs no native review", (context) => {
+  for (const file of [
+    "common/src/features/core/unused.ts",
+    "client/touchpoints/mobile/src/app.test.ts",
+  ]) {
+    const { output } = check(mobileChange(context, file));
+    assert.match(output, /- Native mobile review: not needed, /, file);
+  }
+});
+
+test("a failed share receptor check fails the command", (context) => {
+  const setup = mobileChange(context, "client/touchpoints/mobile/src/app.ts");
+  const result = check(setup, {
+    PNPM_FAIL: RECEPTOR_CHECK.replace("pnpm ", ""),
+  });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /Share receptor imports failed: /);
+  assert.doesNotMatch(result.output, /All applicable checks passed/);
+});
+
+test("an instance also runs its customization checks", (context) => {
+  const setup = fixture(context, { files: { "memex-version.json": "{}\n" } });
+  commit(setup.work, { "docs/change.md": "Change\n" }, "change");
+  const result = check(setup);
+  assert.equal(result.status, 0, result.output);
+  assert.ok(
+    result.log.includes(
+      `pnpm run memex:sync check-publish base=${setup.upstreamMain}`,
+    ),
+  );
 });
 
 test("a failed check fails the command and stops the later checks", (context) => {
@@ -312,7 +398,7 @@ test("missing prerequisites stop the command before any check", async (context) 
       "no install",
       (setup) =>
         rmSync(path.join(setup.work, "node_modules"), { recursive: true }),
-      /Run pnpm install first/,
+      /Run pnpm install --frozen-lockfile first/,
     ],
     [
       "no remote",
@@ -344,6 +430,20 @@ test("missing prerequisites stop the command before any check", async (context) 
       (setup) =>
         rmSync(path.join(setup.work, ".cache/tools"), { recursive: true }),
       /has the checksum [0-9a-f]{64}, not /,
+    ],
+    [
+      "a shallow clone",
+      (setup) => {
+        git(setup.work, "push", "--quiet", "origin", "HEAD:refs/heads/feature");
+        rmSync(setup.work, { recursive: true });
+        const fork = `file://${path.join(setup.dir, "fork.git")}`;
+        const options = "--quiet --depth=1 --branch=feature --no-single-branch";
+        git(setup.dir, "clone", ...options.split(" "), fork, "work");
+        const upstream = path.join(setup.dir, "upstream.git");
+        git(setup.work, "remote", "add", "upstream", upstream);
+        mkdirSync(path.join(setup.work, "node_modules"));
+      },
+      /shallow clone\. Get the full history: git fetch --unshallow/,
     ],
     [
       "another Gitleaks version",
@@ -423,14 +523,16 @@ test("each command of the hosted CI jobs runs in the contributor check", (contex
   for (const command of hosted) {
     assert.ok(ran.includes(command), `${command}\n${ran.join("\n")}`);
   }
-  // Locally the benchmark runs through `ci:local:project`, which compares
-  // with the same baseline as `check.mjs --hosted`.
+  // `check.mjs --hosted` compares with the same baseline as the local command.
   assert.match(
     benchmark,
     /run: node testing\/performance\/check\.mjs --hosted\n/,
   );
-  assert.match(
-    scripts["ci:local:project"]!,
-    /scripts\/dev\/publication-performance\.mjs/,
-  );
+  // The contributor check runs or names each part of the maintainer's project
+  // checks. Handle a new part in `planChecks` before you add it here.
+  assert.deepEqual(scripts["ci:local:project"]!.split(" && "), [
+    "node scripts/dev/publication-performance.mjs",
+    "if [ -f memex-version.json ]; then pnpm run memex:sync check-publish; fi",
+    "node scripts/dev/local-mobile-review.mjs",
+  ]);
 });

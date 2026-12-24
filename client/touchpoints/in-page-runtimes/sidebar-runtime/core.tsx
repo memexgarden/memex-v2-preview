@@ -8,7 +8,9 @@
 // and Sentry: everything it imports ships in the stage every page loads.
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect-only Trusted Types policy prelude that must run before React loads
 import "./trusted-types-prelude";
+import { Effect } from "effect";
 import * as ReactDOMClient from "react-dom/client";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { createMount } from "@/features/in-page-ui/ui/shadow-dom-mount";
 import { createPublicFrontendApp } from "@/features/core/live/create-public-frontend-app";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
@@ -39,7 +41,10 @@ import {
   resolveUIThemePreference,
   subscribeToSystemUIThemeChange,
 } from "@/features/ui-theme/utils/ui-theme-bootstrap";
-import { configureSidebarChunkLoader } from "./chunk-loader";
+import {
+  configureSidebarChunkLoader,
+  releaseSidebarChunkRegistry,
+} from "./chunk-loader";
 import { SidebarRuntimeCoreShell } from "./core-shell";
 import { loadPageTools } from "./load-page-tools";
 import type { MobileCoreChromeStateSource } from "./mobile-in-page-ui-logic";
@@ -64,27 +69,35 @@ async function bootSidebarRuntimeCoreOnce(
 ): Promise<void> {
   const cleanups: (() => void | Promise<void>)[] = [];
   let cleanupPromise: Promise<void> | undefined;
+  const closeEffect = Effect.gen(function* () {
+    // A step can ask for the cleanup again, so none runs before it is stored.
+    yield* Effect.promise(() => Promise.resolve());
+    delete global.__memexSidebarRuntimeStage1;
+    const errors: unknown[] = [];
+    for (const dispose of cleanups.toReversed()) {
+      yield* Effect.tryPromise({
+        try: async () => dispose(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) => Effect.sync(() => void errors.push(error))),
+      );
+    }
+    global.__memexSidebarRuntimeMounted = false;
+    delete global.__memexSidebarRuntimeMountedVersion;
+    delete global.__memexSidebarRuntimeClosing;
+    delete global["__memex_cleanup"];
+    if (errors.length > 0) {
+      yield* Effect.fail(
+        new AggregateError(errors, "Failed to clean up the mobile page helper"),
+      );
+    }
+  });
   const cleanup = () => {
-    cleanupPromise ??= Promise.resolve().then(async () => {
-      delete global.__memexSidebarRuntimeStage1;
-      const errors: unknown[] = [];
-      for (const dispose of cleanups.toReversed()) {
-        try {
-          await dispose();
-        } catch (error) {
-          errors.push(error);
-        }
-      }
-      global.__memexSidebarRuntimeMounted = false;
-      delete global.__memexSidebarRuntimeMountedVersion;
-      delete global["__memex_cleanup"];
-      if (errors.length > 0) {
-        throw new AggregateError(
-          errors,
-          "Failed to clean up the mobile page helper",
-        );
-      }
-    });
+    if (cleanupPromise) return cleanupPromise;
+    // A core script that starts during the cleanup brings its own registry.
+    releaseSidebarChunkRegistry();
+    cleanupPromise = runBoundaryEffect(closeEffect);
+    global.__memexSidebarRuntimeClosing = cleanupPromise;
     return cleanupPromise;
   };
 
@@ -185,7 +198,7 @@ async function mountSidebarRuntimeCore(params: {
     hostElementCss: mobileMountCss,
     containerElementCss: mobileMountCss,
   });
-  cleanups.push(() => mount.host.remove());
+  cleanups.push(mount.remove);
   const applyTheme = () =>
     applyUIThemeToDocument(resolveUIThemePreference(getStoredUIThemeSync()), {
       target: mount.shadow,
@@ -275,7 +288,9 @@ async function mountSidebarRuntimeCore(params: {
  * module once, so a second injection reaches the running page helper here.
  */
 export function main(): void {
-  void runSidebarRuntimeEntry(bootSidebarRuntimeCoreOnce).catch((error) => {
+  void runBoundaryEffect(
+    runSidebarRuntimeEntry(bootSidebarRuntimeCoreOnce),
+  ).catch((error) => {
     postMobileBridgeMessage({
       type: MOBILE_CONTENT_SCRIPT_BRIDGE_ERROR_MESSAGE_TYPE,
       error: getErrorMessage(error),

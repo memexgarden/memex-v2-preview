@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node", "vitest/globals"],
     "paths": {
       "@app/common/*": ["../../common/src/*"]
@@ -14,6 +14,8 @@
     "fixtures.ts",
     "page-objects/**/*.ts",
     "scenarios/**/*.ts",
-    "extension/**/*.ts"
+    "extension/**/*.ts",
+    "mobile/**/*.ts",
+    "scripts/**/*.ts"
   ]
 }

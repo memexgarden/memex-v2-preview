@@ -182,6 +182,52 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     ]);
   });
 
+  it("discards the queued saves of one page, not its annotations, retries or other pages", async () => {
+    const { logic, callFunction, outbox, user } = make();
+    callFunction.mockRejectedValue(new Error("offline"));
+    const page = { data: { url: "https://www.example.com/a" } };
+    const other = { data: { url: "https://example.com/b" } };
+    const annotation = {
+      data: { type: "annotation" as const, url: "https://example.com/a" },
+    };
+    await expect(logic.saveContentEntity(page)).rejects.toThrow("offline");
+    await expect(logic.saveContentEntity(annotation)).rejects.toThrow(
+      "offline",
+    );
+    await expect(
+      logic.saveContentEntityBatch({ items: [page, other] }),
+    ).rejects.toThrow("offline");
+    const retry = {
+      action: "retryFailedSaveContentProcessingRequest" as const,
+      processingRequestId: "request-1",
+    };
+    await Effect.runPromise(
+      outbox.storage.enqueueSaveRequest({
+        userId: user.uid,
+        functionName: "save-content-entity",
+        publicOrigin: "o",
+        payload: retry,
+        now: 0,
+        attemptCount: 0,
+        nextRetryAt: 0,
+      }),
+    );
+    expect(await outbox.rows()).toHaveLength(4);
+
+    await logic.discardQueuedPageSaves({ normalizedUrl: "example.com/a" });
+
+    const payloads = (await outbox.rows()).map((row) => row.payload);
+    expect(payloads).toHaveLength(3);
+    expect(payloads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining(annotation),
+        expect.objectContaining({ items: [other] }),
+        retry,
+      ]),
+    );
+    await logic.cleanup();
+  });
+
   it("settles a claimed batch once without publishing into a restarted run", async () => {
     const { logic, callFunction, outbox, user, captureError } = make();
     const item = { data: { url: "https://example.com/a" } };

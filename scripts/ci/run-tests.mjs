@@ -11,23 +11,15 @@
 // the other tests without a backend. Only shard 4 starts the backend.
 // Local runs without --shard and the original two-way split still work.
 //
+// browser-scenarios.mjs lists the browser scenarios that run here, and why.
 // left-out-tests.mjs lists the tests that do not run here, and why.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { installServiceDependencies } from "../../testing/e2e/scripts/service-dependencies.mjs";
+import { browserScenarios } from "./browser-scenarios.mjs";
 import { leftOutTests } from "./left-out-tests.mjs";
 import { namespaceTool, repoRoot, run, withStack } from "./stack.mjs";
-
-// The browser checks prove that the built web app loads and works in a real
-// browser. They need no provider key. The full suite is `pnpm run test:e2e:full`.
-const BROWSER_SCENARIOS = [
-  "auth/reject-unrequested-sign-in-callback",
-  "auth/sign-up",
-  "auth/signed-out-gate",
-  "help/account-menu",
-  "settings/appearance",
-  "ui-theme/theme-switch",
-].map((name) => `testing/e2e/scenarios/${name}.e2e.ts`);
 
 // How a backend test file says that it needs a running test backend.
 const USES_STACK = /\b(createTestBackend|resolveTestStack)\b/;
@@ -86,21 +78,6 @@ async function runHookTests() {
   ]);
 }
 
-// These two services have their own lockfile outside the workspace. Their
-// production image installs them the same way.
-async function installServiceDependencies() {
-  for (const service of ["auth", "storage-gateway"]) {
-    await run("pnpm", [
-      "--dir",
-      `server/services/railway/${service}`,
-      "install",
-      "--frozen-lockfile",
-      "--prod",
-      "--ignore-workspace",
-    ]);
-  }
-}
-
 const backendTestFiles = () => trackedFiles("server/src/**/*.test.ts");
 const inServer = (files) => files.map((file) => path.relative("server", file));
 
@@ -157,7 +134,8 @@ async function runAppTests(shard) {
 }
 
 async function runBrowserTests({ forbidOnly }) {
-  for (const file of BROWSER_SCENARIOS) {
+  for (const { file, reason } of browserScenarios) {
+    console.log(`Runs: ${file}\n  ${reason}`);
     // The runner reports a missing file only as "no tests".
     const source = readSource(file);
     if (forbidOnly && /\.only\s*\(/.test(source)) {
@@ -166,7 +144,11 @@ async function runBrowserTests({ forbidOnly }) {
   }
   await installServiceDependencies();
   await withStack(({ namespace }) =>
-    namespaceTool("run", namespace, ...BROWSER_SCENARIOS),
+    namespaceTool(
+      "run",
+      namespace,
+      ...browserScenarios.map(({ file }) => file),
+    ),
   );
 }
 

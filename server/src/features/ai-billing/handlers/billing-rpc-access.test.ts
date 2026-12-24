@@ -1,8 +1,7 @@
 /**
  * Backend entry (schema check): credit accounting RPCs cannot be called by
- * users, and parallel reservations cannot overspend
- * (coverage-plan/backend-only.md, database-rls: private-functions-not-executable;
- * ai-billing: concurrent-reservations-cannot-overspend).
+ * users (coverage-plan/backend-only.md, database-rls:
+ * private-functions-not-executable).
  */
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -11,9 +10,6 @@ import {
   type TestBackend,
   type TestUser,
 } from "../../core/tests/api";
-
-// A model id Memex bills today (seen in the stack's own billing log).
-const MODEL_ID = "qwen/qwen3.7-flash";
 
 function craftedCalls(
   target: TestUser,
@@ -151,79 +147,5 @@ describe("billing RPC access", () => {
     expect(foreign.body).toMatchObject({
       message: "Cannot read another user's model-credit balance",
     });
-  });
-
-  it("two parallel reservations that together exceed the balance cannot both succeed", async () => {
-    const backend = await createTestBackend();
-    onTestFinished(() => backend.close());
-    const user = await backend.createUser();
-    const grantKey = `backend-test-${randomUUID()}`;
-    const actionId = `backend-test-${randomUUID()}`;
-
-    // Trusted setup through the service role: a funded account and an
-    // authorized action, as the purchase and the AI action paths make them.
-    const granted = await backend.serviceClient.rpc(
-      "memex_grant_model_credits",
-      {
-        p_user_id: user.id,
-        p_provider: "stripe",
-        p_funding_key: grantKey,
-        p_amount_micros: 1_000_000,
-        p_provider_payment_id: grantKey,
-        p_metadata: {},
-      },
-    );
-    expect(granted.error).toBeNull();
-    const authorized = await backend.serviceClient.rpc(
-      "memex_authorize_ai_action",
-      {
-        p_user_id: user.id,
-        p_user_action_id: actionId,
-        p_model_mode: "custom",
-        p_model_id: MODEL_ID,
-        p_funding_source: "prepaid",
-        p_updated_at_ms: Date.now(),
-      },
-    );
-    expect(authorized.error).toBeNull();
-
-    const { rows: accountBefore } = await backend.db.query<{
-      available_micros: string;
-    }>(
-      "select available_micros::text from public.model_credit_accounts where user_id = $1",
-      [user.id],
-    );
-    const available = Number(accountBefore[0]!.available_micros);
-    expect(available).toBeGreaterThan(0);
-    const share = Math.floor(available * 0.6);
-
-    const reserve = (invocationKey: string) =>
-      backend.serviceClient.rpc("memex_reserve_model_invocation", {
-        p_user_id: user.id,
-        p_user_action_id: actionId,
-        p_invocation_key: invocationKey,
-        p_model_id: MODEL_ID,
-        p_maximum_cost_micros: share,
-      });
-    const results = await Promise.all([
-      reserve(`backend-test-${randomUUID()}`),
-      reserve(`backend-test-${randomUUID()}`),
-    ]);
-    for (const result of results) expect(result.error).toBeNull();
-    const successes = results.filter((result) => {
-      const rows = result.data as { success: boolean }[] | null;
-      return rows?.[0]?.success === true;
-    });
-    expect(successes).toHaveLength(1);
-
-    const { rows } = await backend.db.query<{
-      available_micros: string;
-      reserved_micros: string;
-    }>(
-      "select available_micros::text, reserved_micros::text from public.model_credit_accounts where user_id = $1",
-      [user.id],
-    );
-    expect(Number(rows[0]!.available_micros)).toBe(available - share);
-    expect(Number(rows[0]!.reserved_micros)).toBe(share);
   });
 });

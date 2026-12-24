@@ -126,6 +126,7 @@ export function IntegrationsPage({
   settings,
   isKindleImportEnabled,
   isXSyncEnabled,
+  isPhoneApp,
 }: SettingsPageProps & {
   isKindleImportEnabled: boolean;
   isXSyncEnabled: boolean;
@@ -186,31 +187,33 @@ export function IntegrationsPage({
         {settings.xIntegration.config.enabled ? (
           <Card>
             <div className="flex flex-col">
-              <div className="px-6 pt-4">
-                <Alert variant="info">
-                  <InfoIcon aria-hidden="true" />
-                  <AlertDescription>
-                    {X_EXTENSION_REQUIRED_NOTICE}
-                  </AlertDescription>
-                  <AlertAction>
-                    <Button
-                      render={
-                        <a
-                          href={CHROME_WEBSTORE_DOWNLOAD_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="Install extension"
-                        />
-                      }
-                      variant="outline"
-                      size="sm"
-                    >
-                      <Icon icon="chromeMonochrome" />
-                      {"Install extension"}
-                    </Button>
-                  </AlertAction>
-                </Alert>
-              </div>
+              {!isPhoneApp && (
+                <div className="px-6 pt-4">
+                  <Alert variant="info">
+                    <InfoIcon aria-hidden="true" />
+                    <AlertDescription>
+                      {X_EXTENSION_REQUIRED_NOTICE}
+                    </AlertDescription>
+                    <AlertAction>
+                      <Button
+                        render={
+                          <a
+                            href={CHROME_WEBSTORE_DOWNLOAD_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Install extension"
+                          />
+                        }
+                        variant="outline"
+                        size="sm"
+                      >
+                        <Icon icon="chromeMonochrome" />
+                        {"Install extension"}
+                      </Button>
+                    </AlertAction>
+                  </Alert>
+                </div>
+              )}
               {X_IN_FEED_SAVE_TYPES.map((saveType, index) => {
                 const enabled =
                   settings.xIntegration.config.enabledSaveTypes.includes(

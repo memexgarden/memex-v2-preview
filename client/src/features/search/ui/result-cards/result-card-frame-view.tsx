@@ -30,6 +30,7 @@ export const ResultCardFrameView = ({
   hasMedia,
   shouldOverlayMetadataFooter,
   isTouchDevice,
+  hasCollapseButton,
   state,
   maxExpandedHeight,
   isEditingAnnotation,
@@ -79,7 +80,6 @@ export const ResultCardFrameView = ({
   shouldRenderInlineMetadataFooter,
   metadataFooter,
   stickyMetadataFooter,
-  useOverlayCollapseControl,
   forceExpanded,
   shouldRenderExpandedMetadataFooter,
   expandedMetadataFooter,
@@ -105,7 +105,6 @@ export const ResultCardFrameView = ({
   resultTemplateSettings,
   services,
   saveResultTemplate,
-  hasFullscreenTagPicker,
   tagPickerContentId,
   shouldRenderTagPickerAsBottomSheet,
   mobileActionSheetPortalContainer,
@@ -317,7 +316,7 @@ export const ResultCardFrameView = ({
           shouldRenderInlineMetadataFooter={shouldRenderInlineMetadataFooter}
           metadataFooter={metadataFooter}
           stickyMetadataFooter={stickyMetadataFooter}
-          useOverlayCollapseControl={useOverlayCollapseControl}
+          hasCollapseButton={hasCollapseButton}
           forceExpanded={forceExpanded}
           isShrinkable={isShrinkable}
           shouldRenderExpandedMetadataFooter={
@@ -349,7 +348,6 @@ export const ResultCardFrameView = ({
           services={services}
           isObsidianHostedSurface={isObsidianHostedSurface}
           saveResultTemplate={saveResultTemplate}
-          hasFullscreenTagPicker={hasFullscreenTagPicker}
           tagPickerContentId={tagPickerContentId}
           shouldRenderTagPickerAsBottomSheet={
             shouldRenderTagPickerAsBottomSheet

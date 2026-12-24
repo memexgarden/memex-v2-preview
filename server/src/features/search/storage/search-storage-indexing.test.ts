@@ -4,6 +4,7 @@ import { describe, expect, onTestFinished, test } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
 import { SearchStorage } from "./search-storage";
 import type { SearchStorageInterface } from "./types";
+import { createDirectSearchQueries } from "../utils/pg-direct";
 import { testSearchDatabase } from "../utils/test-search-database";
 
 const { createTestSearchDatabase, runSearchStorage } = testSearchDatabase(
@@ -141,7 +142,10 @@ describe("content indexing work", () => {
     await addRequest(pdf, "running", "selector");
     await addRequest(otherPdf, "running");
 
-    const storage = new SearchStorage({ db: backend.serviceClient });
+    const storage = new SearchStorage({
+      db: backend.serviceClient,
+      directQueries: createDirectSearchQueries(() => undefined),
+    });
     const result = await Effect.runPromise(
       storage.listPdfProcessingRequestIds(pdf),
     );

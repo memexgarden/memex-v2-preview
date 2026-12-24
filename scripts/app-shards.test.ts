@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -16,17 +17,27 @@ test("the hosted shards cover the local app suite once and start one backend", (
   // of installing services, starting a backend or running the suites again.
   const dir = mkdtempSync(join(tmpdir(), "app-shards-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const file of ["run-tests.mjs", "left-out-tests.mjs"]) {
-    copyFileSync(new URL(`./ci/${file}`, import.meta.url), join(dir, file));
+  const ci = join(dir, "scripts/ci");
+  const e2eScripts = join(dir, "testing/e2e/scripts");
+  mkdirSync(ci, { recursive: true });
+  mkdirSync(e2eScripts, { recursive: true });
+  for (const file of [
+    "run-tests.mjs",
+    "browser-scenarios.mjs",
+    "left-out-tests.mjs",
+  ]) {
+    copyFileSync(new URL(`./ci/${file}`, import.meta.url), join(ci, file));
   }
   writeFileSync(
-    join(dir, "stack.mjs"),
+    join(e2eScripts, "service-dependencies.mjs"),
+    "export const installServiceDependencies = async () => {};",
+  );
+  writeFileSync(
+    join(ci, "stack.mjs"),
     `
     export const repoRoot = process.cwd();
     export const namespaceTool = () => { throw new Error("unexpected namespace command") };
-    export const run = (_, args) => {
-      if (!args.includes("install")) console.log(JSON.stringify(args));
-    };
+    export const run = (_, args) => console.log(JSON.stringify(args));
     export const withStack = use => {
       console.log('["backend"]');
       return use({ namespace: "test" });
@@ -36,7 +47,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
   const commands = (...args: string[]) =>
     execFileSync(
       process.execPath,
-      [join(dir, "run-tests.mjs"), "app", ...args],
+      [join(ci, "run-tests.mjs"), "app", ...args],
       { encoding: "utf8" },
     )
       .split("\n")

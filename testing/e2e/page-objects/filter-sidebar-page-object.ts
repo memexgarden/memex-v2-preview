@@ -110,6 +110,12 @@ export class FilterSidebarPageObject {
       name: `Expand folder "${folder}"`,
       exact: true,
     });
+    const collapse = this.#screen.getByRole("button", {
+      name: `Collapse folder "${folder}"`,
+      exact: true,
+    });
+    // The folders can render after the results do.
+    await expand.or(collapse).waitFor({ state: "visible" });
     if (await expand.isVisible()) await expand.click();
   }
 
@@ -185,6 +191,35 @@ export class FilterSidebarPageObject {
     // The menu can stay open after a choice.
     if (!(await menu.isVisible())) await this.timeRangeButton.click();
     await menu.getByRole("menuitem", { name: range, exact: true }).click();
+  }
+
+  /** The month grid of the open "From" or "Until" calendar. */
+  get calendarGrid(): Locator {
+    return this.#screen.getByRole("grid");
+  }
+
+  get openFromCalendarButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Open From calendar",
+      exact: true,
+    });
+  }
+
+  async pickToday(): Promise<void> {
+    await this.#screen
+      .getByRole("button", { name: "Today", exact: true })
+      .click();
+  }
+
+  /** Whether the open calendar's popup is wide enough for every weekday. */
+  async calendarFitsItsPopup(): Promise<boolean> {
+    const popup = await this.#screen
+      .getByRole("dialog")
+      .filter({ has: this.calendarGrid })
+      .boundingBox();
+    const grid = await this.calendarGrid.boundingBox();
+    if (!popup || !grid) return false;
+    return grid.x >= popup.x && grid.x + grid.width <= popup.x + popup.width;
   }
 
   /** The custom range's start date field in the expanded Time Range folder. */
