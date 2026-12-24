@@ -6,6 +6,7 @@ import {
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import imageFixture from "@/features/testing/fixtures/content-types/image.json";
 import xPostFixture from "@/features/testing/fixtures/content-types/x-post-image.json";
+import { BrowserNavigationService } from "@/features/search/services/browser-navigation-service";
 import type { ResultCardCopyActionContext } from "./logic-state";
 import { annotation, mountResultCard, video } from "./test-result-card-shell";
 import { UniversalResultCardViewLogic } from "./universal-result-card-view-logic";
@@ -51,7 +52,12 @@ async function openCard(inputs: Parameters<typeof mountResultCard>[0] = {}) {
     ...inputs,
   });
   const view = new UniversalResultCardViewLogic({
-    services: uiServices,
+    storage: {},
+    api: {},
+    services: {
+      ...uiServices,
+      browserNavigation: new BrowserNavigationService(),
+    },
     initialInputs: {
       resolvedEntityKey: "key",
       rawContentEntitiesById: {},
