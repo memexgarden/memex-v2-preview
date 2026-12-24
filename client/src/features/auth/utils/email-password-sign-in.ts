@@ -145,6 +145,7 @@ export function convertAnonymousUserWithEmailAndPassword(
     const clientTimeZone = getClientTimeZone();
     const convertedAuthUser = yield* call(() =>
       auth.convertAnonymousUserWithEmailAndPassword(email, password, {
+        guestUserId: authUser.uid,
         clientTimeZone,
       }),
     );
