@@ -1,10 +1,12 @@
+import { Effect } from "effect";
 import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import type { OnboardingRuntimeContext } from "@app/common/features/onboarding/types";
 import type { GetStartedPageLogicDependencies } from "./get-started-types";
 import type { CurrentUser } from "./get-started-view";
+import { tryStep } from "./get-started-helpers";
 
 /** Loads or creates the onboarding path of a signed-in user whose profile has none. */
-export async function recoverOnboardingPath({
+export function recoverOnboardingPath({
   currentUser,
   context,
   getRuntime,
@@ -14,20 +16,23 @@ export async function recoverOnboardingPath({
   context: GetStartedPageLogicDependencies["context"];
   getRuntime: () => OnboardingRuntimeContext;
   isCurrentUser: () => boolean;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   const { bgModules, globalLogic } = context;
-  const applyUser = (user: CurrentUser | null): void => {
-    if (!user || !isCurrentUser()) return;
-    globalLogic.acceptAuthenticatedUser(user);
+  const applyUser = (user: CurrentUser): void => {
+    if (isCurrentUser()) globalLogic.acceptAuthenticatedUser(user);
   };
-  try {
-    const refreshedUser = await bgModules.auth.refreshCurrentUser();
+  return Effect.gen(function* () {
+    const refreshedUser = yield* tryStep(() =>
+      bgModules.auth.refreshCurrentUser(),
+    );
     if (refreshedUser?.onboardingPath != null) {
       applyUser(refreshedUser);
       return;
     }
-    await bgModules.auth.initializeUserFn();
-    const initializedUser = await bgModules.auth.refreshCurrentUser();
+    yield* tryStep(() => bgModules.auth.initializeUserFn());
+    const initializedUser = yield* tryStep(() =>
+      bgModules.auth.refreshCurrentUser(),
+    );
     if (initializedUser?.onboardingPath != null) {
       applyUser(initializedUser);
       return;
@@ -39,13 +44,18 @@ export async function recoverOnboardingPath({
       userId: currentUser.id,
       extensionInstalled,
     });
-    await bgModules.onboarding.saveCurrentOnboardingPath(recoveredPath);
-    applyUser({ ...currentUser, onboardingPath: recoveredPath });
-  } catch (error) {
-    console.error(
-      "Failed to recover onboarding path while loading get-started",
-      error,
+    yield* tryStep(() =>
+      bgModules.onboarding.saveCurrentOnboardingPath(recoveredPath),
     );
-    throw error;
-  }
+    applyUser({ ...currentUser, onboardingPath: recoveredPath });
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        console.error(
+          "Failed to recover onboarding path while loading get-started",
+          error,
+        ),
+      ),
+    ),
+  );
 }
