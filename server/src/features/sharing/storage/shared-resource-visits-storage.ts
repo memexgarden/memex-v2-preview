@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import type { SharedResourceVisitRow } from "../types";
-import { writePostgrestEffect } from "../utils/postgrest-write";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 
 type VisitKey = { userId: string; sharedResourceId: string };
 
