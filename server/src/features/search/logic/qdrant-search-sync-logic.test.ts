@@ -107,7 +107,10 @@ test("a stop finishes the claimed items and claims no other", async () => {
     { signal: controller.signal },
   );
   const stopped = expect(drain).rejects.toThrow("Request cancelled");
-  await cleanup.reached;
+  await Promise.race([
+    cleanup.reached,
+    drain.then(() => expect.unreachable("The drain ended without a write")),
+  ]);
   controller.abort();
   cleanup.release();
   await stopped;
@@ -123,7 +126,12 @@ test("a stop finishes the claimed items and claims no other", async () => {
   ]);
   expect(await readPointContents()).toEqual(contentIds.slice(0, 2).toSorted());
 
-  await runBoundaryEffect(nextLogic.drainEffect());
+  // One round for the two waiting items. A full drain would also index all that
+  // earlier tests left in the queue, which takes a minute on a slow machine.
+  let rounds = 0;
+  await runBoundaryEffect(
+    nextLogic.drainEffect({ concurrency: 2, shouldStop: () => rounds++ > 0 }),
+  );
   expect([...(await readQueue()).values()]).toEqual(
     contentIds.map(() => finished),
   );
