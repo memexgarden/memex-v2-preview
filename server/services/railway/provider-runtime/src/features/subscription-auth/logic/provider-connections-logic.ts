@@ -4,7 +4,6 @@ import type {
   AiRuntimeModel,
 } from "@app/common/features/ai-runtime/types";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import type { SubscriptionCredentialLease } from "../types";
 import { Logic } from "@app/common/features/core/logic/logic";
@@ -112,14 +111,6 @@ export class ProviderConnectionsLogic extends Logic<
   }
 
   discoverModels(params: {
-    userId: string;
-    connectionId: string;
-    signal: AbortSignal;
-  }): Promise<AiRuntimeModel[]> {
-    return runRuntimeEffect(this.discoverModelsEffect(params));
-  }
-
-  private discoverModelsEffect(params: {
     userId: string;
     connectionId: string;
     signal: AbortSignal;

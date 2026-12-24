@@ -33,7 +33,7 @@ interface ModelCatalogRefreshDeps extends ProviderRuntimeLogicProps<
   discover: (
     account: Account,
     signal: AbortSignal,
-  ) => Promise<AiRuntimeModel[]>;
+  ) => Effect.Effect<AiRuntimeModel[], unknown>;
 }
 
 /**
@@ -243,10 +243,7 @@ export class ModelCatalogRefreshLogic extends Logic<
       if (!force && cachedModels(connection)) return;
       const previous = cachedModelCatalog(connection);
       const attemptedAt = new Date().toISOString();
-      const models = yield* Effect.tryPromise({
-        try: () => this.deps.discover(account, signal),
-        catch: (error) => error,
-      }).pipe(
+      const models = yield* this.deps.discover(account, signal).pipe(
         Effect.tapError((error) =>
           // A shutdown says nothing about the account. A saved failure would
           // stop the next start from trying again.

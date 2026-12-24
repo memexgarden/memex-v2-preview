@@ -1,43 +1,68 @@
 import { existsSync } from "node:fs";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { RuntimeEncryption } from "../../core/utils/encryption";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import {
-  connectionRow,
-  createRecordedDatabase,
-  testEncryption,
-} from "../../provider-state/utils/test-recorded-database";
+import type { CreateConnectionParams } from "../../provider-state/types";
+import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { ProviderConnectionsLogic } from "../../subscription-auth/logic/provider-connections-logic";
-import type { SubscriptionCredentialLease } from "../../subscription-auth/types";
+import { SubscriptionCredentialLogic } from "../../subscription-auth/logic/subscription-credential-logic";
 import { ProviderModelCatalog } from "../utils/provider-model-catalog";
 import { ScriptedProcessExecutor } from "../utils/test-scripted-process";
 import { ModelCatalogRefreshLogic } from "./model-catalog-refresh-logic";
 
 const SHUTDOWN = "Provider runtime is shutting down";
+const encryption = new RuntimeEncryption("model-catalog-shutdown-test");
 
-beforeEach(() => {
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
+let authRoot: string;
+
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
+
+beforeEach(async () => {
+  authRoot = await mkdtemp(join(tmpdir(), "memex-discovery-test-"));
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.stubGlobal("fetch", () => {
     throw new Error("This test must not use the network");
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await rm(authRoot, { recursive: true, force: true });
+});
 
-/** The real discovery of an account whose provider process never answers. */
-function setup({
-  provider,
-  authMode,
-}: Pick<AiRuntimeConnection, "provider" | "authMode">) {
-  const row = connectionRow({ provider, auth_mode: authMode });
-  const database = createRecordedDatabase(
-    Array.from({ length: 8 }, () => ({ data: row })),
-  );
-  const storage = new AiRuntimeStorage({
-    db: database.db,
-    encryption: testEncryption,
+const codexBundle = (content: string) =>
+  JSON.stringify({
+    version: 1,
+    files: [
+      { path: "auth.json", content: Buffer.from(content).toString("base64") },
+    ],
   });
-  const leaseLog: string[] = [];
-  const record = (step: string) => async () => void leaseLog.push(step);
+const codexFile = (refreshToken: string) =>
+  JSON.stringify({
+    tokens: { access_token: "access", refresh_token: refreshToken },
+  });
+
+/** Discovery on a real database. Only the provider process is scripted, and it never answers. */
+async function setup() {
+  const userId = await database.createUser();
+  const storage = new AiRuntimeStorage({ db: database.db, encryption });
   const processes = new ScriptedProcessExecutor({});
   const catalog = new ProviderModelCatalog(processes, {
     codex: "codex-bin",
@@ -47,21 +72,15 @@ function setup({
     kimi: "kimi-bin",
     qwen: "qwen-bin",
   });
+  const credentials = new SubscriptionCredentialLogic({
+    storage,
+    files: new SubscriptionCredentialFiles(authRoot, encryption),
+    refresher: { refresh: vi.fn() },
+  });
   const connections = new ProviderConnectionsLogic({
     storage,
     listModels: (params) => catalog.list(params),
-    acquireCredentials: async ({
-      userId,
-      connectionId,
-    }): Promise<SubscriptionCredentialLease> => ({
-      ...(await storage.getConnectionCredential(userId, connectionId)),
-      path: "/native/home",
-      signal: new AbortController().signal,
-      flush: record("flush"),
-      confirmValidation: record("confirmValidation"),
-      requireReauthentication: record("requireReauthentication"),
-      close: record("close"),
-    }),
+    acquireCredentials: (params) => credentials.acquire(params),
   } as Partial<
     ConstructorParameters<typeof ProviderConnectionsLogic>[0]
   > as ConstructorParameters<typeof ProviderConnectionsLogic>[0]);
@@ -72,29 +91,62 @@ function setup({
     discover: (account, signal) =>
       connections.discoverModels({ ...account, signal }),
   });
-  const account = { userId: "user-1", connectionId: "connection-1" };
-  const savedRows = () =>
-    database.bodies.filter((_body, index) =>
-      database.requests[index].startsWith("PATCH ai_runtime_connections"),
-    );
+  const connect = async (
+    account: Pick<
+      CreateConnectionParams,
+      "provider" | "authMode" | "credential"
+    >,
+  ) => {
+    const created = await storage.createConnection({
+      userId,
+      displayName: "Test account",
+      capabilities: {} as CreateConnectionParams["capabilities"],
+      ...account,
+    });
+    return { userId, connectionId: created.id };
+  };
   const shutDown = () => {
     logic.stop();
     return runRuntimeEffect(logic.awaitDiscoveries());
   };
-  return { account, leaseLog, logic, processes, savedRows, shutDown };
+  return { connect, logic, processes, shutDown };
 }
 
+async function storedConnection(connectionId: string) {
+  const [row] = await database.query<{
+    status: string;
+    runtime_metadata: { modelCatalog?: unknown };
+    credential_ciphertext: string;
+    credential_iv: string;
+  }>(
+    "select status, runtime_metadata, credential_ciphertext, credential_iv from public.ai_runtime_connections where id = $1",
+    [connectionId],
+  );
+  return {
+    status: row.status,
+    modelCatalog: row.runtime_metadata.modelCatalog,
+    credential: encryption.decryptText({
+      ciphertext: row.credential_ciphertext,
+      iv: row.credential_iv,
+    }),
+  };
+}
+
+const GROK = {
+  provider: "grok",
+  authMode: "api_key",
+  credential: "key",
+} as const;
+
 it("ends a running and a queued discovery at shutdown without a saved failure", async () => {
-  const { account, logic, processes, savedRows, shutDown } = setup({
-    provider: "grok",
-    authMode: "api_key",
-  });
-  const running = expect(logic.initializeConnection(account)).rejects.toThrow(
+  const { connect, logic, processes, shutDown } = await setup();
+  const [first, second] = [await connect(GROK), await connect(GROK)];
+  const running = expect(logic.initializeConnection(first)).rejects.toThrow(
     SHUTDOWN,
   );
-  const queued = expect(
-    logic.initializeConnection({ ...account, connectionId: "connection-2" }),
-  ).rejects.toThrow(SHUTDOWN);
+  const queued = expect(logic.initializeConnection(second)).rejects.toThrow(
+    SHUTDOWN,
+  );
   await vi.waitFor(() => expect(processes.running).toBe(1));
   const home = processes.launches[0].env.GROK_HOME;
   expect(existsSync(home)).toBe(true);
@@ -104,41 +156,49 @@ it("ends a running and a queued discovery at shutdown without a saved failure", 
   expect(processes.launches).toHaveLength(1);
   expect(existsSync(home)).toBe(false);
   expect(logic.hasActiveWork()).toBe(false);
-  expect(savedRows()).toEqual([]);
+  for (const { connectionId } of [first, second]) {
+    expect(await storedConnection(connectionId)).toEqual({
+      status: "connected",
+      modelCatalog: undefined,
+      credential: "key",
+    });
+  }
   await Promise.all([running, queued]);
 });
 
-it("returns the credential of a subscription before shutdown continues", async () => {
-  const { account, leaseLog, logic, processes, savedRows, shutDown } = setup({
+it("saves a rotated credential and removes its home before shutdown continues", async () => {
+  const { connect, logic, processes, shutDown } = await setup();
+  const account = await connect({
     provider: "codex",
     authMode: "subscription",
+    credential: codexBundle(codexFile("first")),
   });
   const running = expect(logic.initializeConnection(account)).rejects.toThrow(
     SHUTDOWN,
   );
   await vi.waitFor(() => expect(processes.running).toBe(1));
+  const home = processes.launches[0].env.CODEX_HOME;
+  await writeFile(join(home, "auth.json"), codexFile("rotated"));
 
   await shutDown();
   expect(processes.running).toBe(0);
-  expect(leaseLog).toEqual(["flush", "close"]);
-  expect(savedRows()).toEqual([]);
+  expect(existsSync(home)).toBe(false);
+  expect(await storedConnection(account.connectionId)).toEqual({
+    status: "connected",
+    modelCatalog: undefined,
+    credential: codexBundle(codexFile("rotated")),
+  });
   await running;
 });
 
 it("saves the failure of a discovery that ends by itself", async () => {
-  const { account, logic, processes, savedRows } = setup({
-    provider: "grok",
-    authMode: "api_key",
-  });
+  const { connect, logic, processes } = await setup();
+  const account = await connect(GROK);
   vi.spyOn(processes, "start").mockRejectedValue(new Error("spawn ENOENT"));
   await expect(logic.initializeConnection(account)).rejects.toThrow(
     "spawn ENOENT",
   );
-  expect(savedRows()).toMatchObject([
-    {
-      runtime_metadata: {
-        modelCatalog: { refreshState: "failed", lastError: "spawn ENOENT" },
-      },
-    },
-  ]);
+  expect(await storedConnection(account.connectionId)).toMatchObject({
+    modelCatalog: { refreshState: "failed", lastError: "spawn ENOENT" },
+  });
 });
