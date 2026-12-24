@@ -41,6 +41,11 @@
       "commit": "2c8661c455c0dd6780076a8e8a080f545d5df960",
       "subject": "Name Literary Machines, PBC as the copyright holder",
       "reason": "It names the copyright holder in the template's MIT licence, which Memex does not take yet."
+    },
+    {
+      "commit": "87261eaeb95ed65d08851a1e56f001f239ed9bae",
+      "subject": "Fail when a CI step before the install imports a package",
+      "reason": "Memex already has the later version of this check (template commit da9c7c5, commit 365e33f of this project). Its files equal the template's."
     }
   ],
   "ownPaths": [
@@ -1179,6 +1184,15 @@
     {
       "path": ".agents/core/development/sync-source.md",
       "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
+    }
+  ],
+  "conflicts": [
+    {
+      "commit": "87261eaeb95ed65d08851a1e56f001f239ed9bae",
+      "files": [
+        "scripts/check-preinstall-imports.test.ts",
+        "scripts/check-preinstall-imports.ts"
+      ]
     }
   ]
 }
