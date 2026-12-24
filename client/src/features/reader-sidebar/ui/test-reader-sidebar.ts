@@ -61,6 +61,8 @@ export function createReaderSidebar(
     >;
     contentEntities?: ContentEntity[];
     currentContentEntityId?: string;
+    /** Puts a real wrapper, such as the demo module, around the fake module. */
+    wrapPageInteractions?: (module: unknown) => unknown;
   } = {},
 ) {
   const events = new EventEmitter<ExtUIEvent>();
@@ -139,7 +141,8 @@ export function createReaderSidebar(
       async (_params: { subscriptionId: string }) => undefined,
     ),
     getContentProcessingJobStatus: vi.fn(
-      async (_params: { jobId: string }) => job.status,
+      async (_params: { jobId: string }, _options?: { signal?: AbortSignal }) =>
+        job.status,
     ),
     getContentProcessingTranscriptionProgress: vi.fn(
       async (_params: { jobId: string }) => job.progress,
@@ -172,7 +175,8 @@ export function createReaderSidebar(
     api: {
       background: {
         youtubeTranscripts: options.youtubeTranscripts ?? youtubeTranscripts,
-        pageInteractions,
+        pageInteractions:
+          options.wrapPageInteractions?.(pageInteractions) ?? pageInteractions,
         errorHandling,
       },
     },
