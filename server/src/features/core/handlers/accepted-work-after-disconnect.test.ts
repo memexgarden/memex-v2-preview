@@ -9,6 +9,7 @@ import type {
   AiExecutionEvent,
   AiExecutionStartRequest,
 } from "@app/common/features/ai-runtime/types";
+import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/core/utils/billing/transcription-billing";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
@@ -234,16 +235,12 @@ it("saves a fetched X post one time after its caller leaves", async () => {
   const { backend, call } = await startBackend({
     overrides: { twitter: { fetchTweet: provider.run } },
   });
-  const readPost = async () =>
-    (
-      await backend.db.query(
-        `select updated_at::text from public.content_entities
-           where type = 'twitter' and external_id = $1`,
-        [recorded.tweetId],
-      )
-    ).rows;
-  // The post is public and shared, so an earlier test can have stored it.
-  const before = await readPost();
+  // Accounts share a public post, and a second save of it writes nothing. An
+  // earlier run on this stack must not hide a save that did not happen.
+  await backend.db.query(
+    "delete from public.content_entities where type = 'twitter' and external_id = $1",
+    [recorded.tweetId],
+  );
   const { result, leave } = call(fetchTweet, fetchTweetOptions, {
     tweetId: recorded.tweetId,
   });
@@ -251,11 +248,13 @@ it("saves a fetched X post one time after its caller leaves", async () => {
   leave();
   provider.answer(recorded.tweetPayload);
 
-  await expect(result).resolves.toMatchObject({
-    external_id: recorded.tweetId,
-  });
+  const post = (await result) as TweetContentEntity;
   expect(provider.calls()).toBe(1);
-  const after = await readPost();
-  expect(after).toHaveLength(1);
-  expect(after).not.toEqual(before);
+  const stored = await backend.db.query(
+    `select metadata->>'author_handle' as author from public.content_entities
+       where type = 'twitter' and external_id = $1`,
+    [recorded.tweetId],
+  );
+  expect(post.author_handle).toBeTruthy();
+  expect(stored.rows).toEqual([{ author: post.author_handle }]);
 });
