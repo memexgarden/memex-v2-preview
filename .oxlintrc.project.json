@@ -118,7 +118,6 @@
           "client/src/features/auth/utils/user-hydration-timeout.ts",
           "client/src/features/auth/utils/with-auth-timeout.ts",
           "client/src/features/notes-list/ui/notes-list-export.ts",
-          "client/src/features/search/ui/search-container/search-share-links.ts",
           "client/src/features/settings/utils/settings-config-mutation.ts",
           "client/src/features/settings/utils/settings-route-operations.ts",
           // Process entry points and the servers and workers that they start.

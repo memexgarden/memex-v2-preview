@@ -27,7 +27,6 @@ import type {
 import type { AgentPluginId } from "@/features/external-agent-handoff/types";
 import type {
   SharedSearchLinkListItem,
-  VisitedSharedLinkListItem,
   SharedSearchScopeDefinition,
   GetSharedSearchScopeOutput,
 } from "@app/common/features/sharing/types";
@@ -161,14 +160,6 @@ export interface SearchLogicState {
   deletingSharedResourceId: string | null;
   shareTitle: string;
   shareDescription: string;
-  visitedSharedLinks: VisitedSharedLinkListItem[];
-  visitedSharedLinksLoadState: TaskState;
-  visitedSharedLinksLoadError: string | null;
-  pendingVisitedSharedResourceId: string | null;
-  deletingVisitedSharedResourceId: string | null;
-  editingVisitedSharedResourceId: string | null;
-  visitedLinkAliasDraft: string;
-  savingVisitedSharedResourceId: string | null;
   claimTwitterAccountState: TaskState;
   claimTwitterAccountError: string | null;
   isSharedContentTypesLocked: boolean;
@@ -187,17 +178,11 @@ export interface SearchLogicState {
   selectSummaryError: string | null;
   selectSummaryErrorEntityId: string | null;
   selectSummaryErrorCount: number;
-  copySelectedResultsState: TaskState;
-  copySelectedResultsError: string | null;
   composerConnectionState: TaskState;
   composerConnectionError: string | null;
   failedUrlInboxLoadState: TaskState;
   failedUrlInboxLoadError: string | null;
   urlImportAnnouncement: string;
-  readMobileShareState: TaskState;
-  readMobileShareError: string | null;
-  removeMobileShareState: TaskState;
-  removeMobileShareError: string | null;
   annotateResultState: TaskState;
   annotateResultError: string | null;
   resultPreviewMode: "chunks" | "original-content";
@@ -271,7 +256,7 @@ export type DashboardFilterSidebarMode = "locked" | "overlay";
 
 export type SearchLogicGlobalStateDependencies = Pick<
   ExtUIContextType["globalState"],
-  "hasAuthSession" | "visitedSharedLinks"
+  "hasAuthSession"
 >;
 
 export interface SearchNotesViewState {
