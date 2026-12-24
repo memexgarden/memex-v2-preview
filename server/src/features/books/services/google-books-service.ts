@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 
 import type {
   BookCover,
@@ -138,24 +140,23 @@ export class GoogleBooksService implements BookMetadataProviderServiceInterface 
     });
   }
 
-  private async fetchJson<T>(url: URL, requestName: string): Promise<T> {
-    const controller = new AbortController();
-    const timeoutMs = this.deps.requestTimeoutMs ?? 10_000;
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const response = await this.deps.fetch(url, {
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        throw new Error(
-          `${requestName} request failed with status ${response.status}`,
-        );
-      }
-
-      return (await response.json()) as T;
-    } finally {
-      clearTimeout(timeout);
-    }
+  private fetchJson<T>(url: URL, requestName: string): Promise<T> {
+    return runBoundaryEffect(
+      // One step, so that the time limit covers the headers and the body.
+      readEffect(async (signal) => {
+        const response = await this.deps.fetch(url, { signal });
+        if (!response.ok) {
+          throw new Error(
+            `${requestName} request failed with status ${response.status}`,
+          );
+        }
+        return (await response.json()) as T;
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: this.deps.requestTimeoutMs ?? 10_000,
+          orElse: () => Effect.fail(new Error("This operation was aborted")),
+        }),
+      ),
+    );
   }
 }
