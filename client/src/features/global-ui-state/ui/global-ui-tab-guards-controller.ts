@@ -137,6 +137,16 @@ export class GlobalUITabGuardsController {
     }
   };
 
+  /** Blocks the tab unload while an Effect runs. */
+  withTabBlockingEffect = <A, E>(
+    work: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E> =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => this.beginTabBlocking()),
+      () => work,
+      () => Effect.sync(() => this.endTabBlocking()),
+    );
+
   runWithTabBlocking = async <T>(process: () => Promise<T>): Promise<T> => {
     return this.withTabBlocking(process);
   };
