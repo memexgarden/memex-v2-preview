@@ -172,6 +172,114 @@ describe("AuthBackgroundLogic provider requests in the extension", () => {
   });
 });
 
+describe("AuthBackgroundLogic provider requests that end late", () => {
+  /** Tab 42 has a result, and its sign-in waits for the stored user. */
+  async function signInWithHeldUser() {
+    const t = await requestFromTab42({ users: [userDoc("a"), userDoc("b")] });
+    t.server.signInAs = authUser("a");
+    const release = t.hold("user.get");
+    t.runtimeMessages.send(result);
+    await settle();
+    expect(t.trace.at(-1)).toBe("user.get a");
+    t.takeTrace();
+    return { ...t, release };
+  }
+  const pagesTold = (t: { trace: string[] }) =>
+    t.trace.filter((line) => /^(options|tabs)\./.test(line));
+
+  it("does not answer a newer request with an older sign-in", async () => {
+    const t = await signInWithHeldUser();
+    const second = t.request("requestOAuth", ["github"]);
+    expect(await t.reply).toMatchObject({
+      error: { message: "OAuth request cancelled" },
+    });
+    t.release();
+    await settle();
+    expect(pagesTold(t)).toEqual([]);
+    expect(t.logic.state.pendingOAuthProvider).toBe("github");
+
+    t.server.signInAs = authUser("b");
+    t.runtimeMessages.send({ ...result, provider: "github" });
+    expect(await second).toMatchObject({ result: { isNewUser: false } });
+    expect(pagesTold(t)).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      change: "another account signs in",
+      apply: (t: Awaited<ReturnType<typeof signInWithHeldUser>>) =>
+        t.authListeners.send(authUser("b")),
+    },
+    {
+      change: "the user signs out",
+      apply: (t: Awaited<ReturnType<typeof signInWithHeldUser>>) =>
+        t.logic.signOut(),
+    },
+  ])("tells no page of a sign-in when $change first", async ({ apply }) => {
+    const t = await signInWithHeldUser();
+    await apply(t);
+    t.release();
+    expect(await t.reply).toMatchObject({
+      error: { message: "Your account changed." },
+    });
+    expect(pagesTold(t)).toEqual([]);
+  });
+
+  it("keeps an answer that comes before the offscreen page confirms its start", async () => {
+    const t = createAuthBackground({ users: [userDoc("a")] });
+    await t.logic.initialize();
+    const release = t.hold("runtime.send");
+    const reply = requestFromTab(t.logic, 42)("requestOAuth", ["google"]);
+    await settle();
+    t.server.signInAs = authUser("a");
+    t.runtimeMessages.send(result);
+    await settle();
+    release();
+    expect(await reply).toMatchObject({ result: { isNewUser: false } });
+  });
+
+  it("keeps the newer request when the start of the older one fails", async () => {
+    const t = createAuthBackground({ users: [userDoc("a")] });
+    await t.logic.initialize();
+    const request = requestFromTab(t.logic, 42);
+    const failOlder = t.hold("offscreen.ensure");
+    const older = request("requestOAuth", ["google"]);
+    await settle();
+    const startNewer = t.hold("offscreen.ensure");
+    const newer = request("requestOAuth", ["github"]);
+    await settle();
+    t.failures.set("offscreen.ensure", new Error("no page"));
+    failOlder();
+    expect(await older).toHaveProperty("error");
+    await settle();
+    t.failures.clear();
+    startNewer();
+    await settle();
+    expect(t.logic.state).toMatchObject({
+      pendingOAuthTabId: 42,
+      pendingOAuthProvider: "github",
+    });
+    t.server.signInAs = authUser("a");
+    t.runtimeMessages.send({ ...result, provider: "github" });
+    expect(await newer).toMatchObject({ result: { isNewUser: false } });
+  });
+
+  it("reports an error that its tab cannot take", async () => {
+    const t = await requestFromTab42();
+    t.failures.set("options.oauthError", new Error("no tab"));
+    t.runtimeMessages.send({
+      type: "MEMEX_OFFSCREEN_AUTH_ERROR",
+      provider: "google",
+      error: { message: "closed" },
+    });
+    expect(await t.reply).toHaveProperty("error");
+    await settle();
+    expect(t.trace.at(-1)).toBe(
+      "log.error Failed to send an OAuth error to its tab",
+    );
+  });
+});
+
 describe("AuthBackgroundLogic provider requests elsewhere", () => {
   it.each([{ isWebApp: true }, { isObsidian: true }])(
     "redirects the page to the provider (%o)",

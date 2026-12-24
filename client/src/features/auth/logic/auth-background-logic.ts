@@ -509,7 +509,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       // Auth completion and user initialization happen on the callback round-trip
       // through the auth listener of startAuthSession().
     }
-    return requestExtensionOAuth(this.operationContext(), provider, options);
+    return Effect.runPromise(
+      requestExtensionOAuth(this.operationContext(), provider, options),
+    );
   }
   async linkOAuthIdentity(
     provider: OAuthProviderId,
