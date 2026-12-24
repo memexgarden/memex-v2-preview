@@ -35,7 +35,7 @@ type Send = () => Promise<Response>;
 let connection: Awaited<ReturnType<typeof openTestDatabase>>;
 let storage: AiRuntimeStorage;
 let root: string;
-let tokens: string[];
+let tokens: string[] = [];
 let output: ReturnType<typeof vi.spyOn>;
 /** The network between the runtime and the database, for each save. */
 let onSave: (send: Send, attempt: number) => Promise<Response>;
@@ -96,6 +96,8 @@ beforeAll(async () => {
     },
   });
   storage = new AiRuntimeStorage({ db, encryption });
+  // The first inserts of a new database can take seconds on a busy computer.
+  await connectClaude();
 }, 60_000);
 afterAll(() => connection?.close());
 
@@ -205,14 +207,15 @@ async function settle<T>(work: Promise<T>): Promise<T> {
     done = true;
   };
   work.then(finish, finish);
-  for (let idle = 0; !done; idle += 1) {
+  let idle = 0;
+  while (true) {
+    if (done) return work;
     await new Promise((resolve) => setImmediate(resolve));
-    if (realWork > 0) idle = 0;
+    idle = realWork > 0 ? 0 : idle + 1;
     if (idle < 10) continue;
     await vi.advanceTimersByTimeAsync(50);
     idle = 0;
   }
-  return work;
 }
 
 async function recoveryFiles(): Promise<string[]> {
