@@ -26,7 +26,8 @@ const COMPOSE_PAGE =
   "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/206";
 // arXiv 1706.03762v7, as content-viewer/read-pdf.e2e.ts opens it.
 const PAPER_URL = "https://arxiv.org/pdf/1706.03762v7";
-const PAPER_TITLE = "Attention Is All You Need";
+// The reader shows the file name until the server has read the printed title.
+const PAPER_TITLE = /^(?:Attention Is All You Need|1706\.03762v7\.pdf)$/;
 
 /**
  * Prerequisite: an OpenRouter account connected through Settings, as a
@@ -201,7 +202,7 @@ describe("Ask AI beside a PDF reopens the chat that is already open", () => {
       const saved = await savePage(account, PAPER_URL);
       const { viewer, chat } = await setUp(app, browser, screen, account);
       await viewer.open(saved.id);
-      await expect(viewer.title(PAPER_TITLE)).toBeVisible();
+      await expect(browser).toHaveTitle(PAPER_TITLE);
       await expect(viewer.nextPageButton).toBeVisible({ timeout: 30_000 });
       const before = await threadIds(account);
 

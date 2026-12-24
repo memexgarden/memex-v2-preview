@@ -22,7 +22,7 @@ describe("watch a saved YouTube video in the Memex reader", () => {
 
       await viewer.open(saved.id);
 
-      await expect(viewer.title(saved.title!)).toBeVisible({
+      await expect(browser).toHaveTitle(saved.title!, {
         timeout: 30_000,
       });
       await expect(viewer.openOriginalLink).toBeVisible();
