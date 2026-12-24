@@ -91,7 +91,7 @@ import {
   requestExtensionOAuth,
 } from "../utils/extension-oauth";
 import { ExtensionSessionLinkPlugin } from "./extension-session-link-plugin";
-import { unlinkExtensionSessionForSignOut } from "../utils/extension-session-link";
+import { signOut } from "../utils/end-session";
 import { UserInitializationPlugin } from "./user-initialization-plugin";
 type AuthBackgroundPlugins = {
   authSession: AuthSessionPlugin;
@@ -391,7 +391,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return refreshCurrentUser(this.operationContext(), openIfNotLoggedIn);
   }
   async ensureAnonymousUser(): Promise<UserDoc | null> {
-    return ensureAnonymousUser(this.operationContext());
+    return Effect.runPromise(ensureAnonymousUser(this.operationContext()));
   }
   async ensureLandingDemoUser(): Promise<UserDoc> {
     return ensureLandingDemoUser(this.operationContext());
@@ -405,18 +405,21 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async ensureAnonymousUserForSharedInvite(params: { key: string }) {
-    return ensureAnonymousUserForSharedInvite(this.operationContext(), params);
+    return Effect.runPromise(
+      ensureAnonymousUserForSharedInvite(this.operationContext(), params),
+    );
   }
   async authWithEmailAndPassword(
     email: string,
     password: string,
     method: "login" | "signup",
   ) {
-    return authWithEmailAndPassword(
-      this.operationContext(),
-      email,
-      password,
-      method,
+    return Effect.runPromise(
+      authWithEmailAndPassword(this.operationContext(), {
+        email,
+        password,
+        method,
+      }),
     );
   }
   signInWithPasswordOrChallenge(email: string, password: string) {
@@ -460,10 +463,12 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     email: string,
     password: string,
   ) {
-    return convertAnonymousUserWithEmailAndPassword(
-      this.operationContext(),
-      email,
-      password,
+    return Effect.runPromise(
+      convertAnonymousUserWithEmailAndPassword(
+        this.operationContext(),
+        email,
+        password,
+      ),
     );
   }
   async setCurrentUserEntitlements(
@@ -483,9 +488,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async signOut() {
-    await unlinkExtensionSessionForSignOut(this.operationContext());
-    await this.plugins.currentUser.clear();
-    await this.deps.services.auth.signOut();
+    await Effect.runPromise(signOut(this.operationContext()));
   }
   async deleteAccount() {
     await this.deps.services.cloudFunctions.call("delete-user-account", {});
