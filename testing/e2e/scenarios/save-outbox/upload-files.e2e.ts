@@ -15,7 +15,7 @@ import { AddContentPageObject } from "../../page-objects/add-content-page-object
 
 // Real files with provenance in testing/e2e/files/README.md.
 const PAPER = "attention-is-all-you-need-1706.03762v7.pdf";
-// SHA-256 of the downloaded arXiv PDF (README.md); Memex keys PDFs by it.
+// SHA-256 of the downloaded arXiv PDF (upload-files.mjs); Memex keys PDFs by it.
 const PAPER_SHA256 =
   "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697";
 // The title printed on the paper's first page (arXiv 1706.03762).

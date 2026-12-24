@@ -10,7 +10,7 @@ import {
 } from "../../fixtures.ts";
 import { AddContentPageObject } from "../../page-objects/add-content-page-object.ts";
 
-// Real public-domain files from Wikimedia Commons, with source and SHA-256 in
+// Real public-domain files from Wikimedia Commons, with sources in
 // testing/e2e/files/README.md. The JPEG case is in upload-files.e2e.ts.
 const IMAGES = [
   { file: "sun-in-x-ray.png", mime: "image/png" },

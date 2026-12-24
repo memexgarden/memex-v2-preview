@@ -4,7 +4,7 @@ name: Black box schedule
 # It replaces `black-box-suite.yml` of the template, which has no Memex
 # backend. Never add a pull_request or merge_group trigger: this suite calls
 # live providers with keys that cost money. See
-# docs/agents/black-box-suite.md.
+# docs/agents/e2e-testing.md.
 on:
   schedule:
     - cron: "17 0 * * *"
@@ -58,7 +58,8 @@ jobs:
     name: Black box (${{ matrix.group }})
     needs: spend-before
     if: ${{ !cancelled() && (needs.spend-before.result == 'success' || needs.spend-before.result == 'skipped') }}
-    runs-on: ${{ vars.BLACK_BOX_RUNNER || vars.CI_RUNNER || 'ubuntu-latest' }}
+    # Not a runner variable: a job with keys stays on GitHub's own runners.
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false

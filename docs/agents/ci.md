@@ -278,7 +278,7 @@ which sends a recorded copy of the page and needs no key. Saving a page by its
 URL, AI search, summaries and chat stay in the full suite.
 
 The full suite runs each day on `main`: [the daily black box
-suite](black-box-suite.md).
+suite](e2e-testing.md#the-daily-black-box-suite).
 
 Three template workflows post to Slack through incoming webhooks. Each one
 logs a line and sends nothing when its secret is not set:

@@ -70,6 +70,11 @@ provider.
 - A call without a recording fails the test. Never fall back to a live call.
 - Some older tests still call live services. Do not add new ones. When you
   change such a test, convert it to a recording in the same change.
+- One suite is an exception: [the daily black box suite](e2e-testing.md#the-daily-black-box-suite)
+  on `main` gives live OpenRouter and Stripe test keys to its backends, because
+  many scenarios have no recording yet. A maintainer decided this on 24 December
+  2026, with a spending limit on the OpenRouter key. No check of a pull request
+  gets these keys, and the rules above stay for each new or changed test.
 
 ## Coverage policy and manifest
 

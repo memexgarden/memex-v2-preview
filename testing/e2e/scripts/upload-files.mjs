@@ -18,7 +18,7 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export async function prepareUploadFiles() {
   cpSync(path.join(repoRoot, "testing/e2e/files"), target, { recursive: true });
-  // A JPEG with the name of a PDF.
+  // For the test that Memex reads the type from the bytes, not from the name.
   cpSync(
     path.join(target, "earth-apollo17-500px.jpg"),
     path.join(target, "earth-apollo17-500px-jpeg-bytes-named.pdf"),

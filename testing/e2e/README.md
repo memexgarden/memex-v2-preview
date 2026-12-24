@@ -31,9 +31,8 @@ pnpm run test:e2e:full --mobile-check  # only print the mobile decision
 pnpm run test:e2e:full --max-browsers 8 --keep-up
 ```
 
-GitHub runs all but mobile
-[each day on `main`](../../docs/agents/black-box-suite.md).
-`scripts/run-full.mjs`:
+[On `main`](../../docs/agents/e2e-testing.md#the-daily-black-box-suite) most run daily.
+`run-full.mjs`:
 
 1. Setup: `e2e:ns build`, then at once the client, mobile and `scripts/`
    unit tests and every namespace: `harness` 1000, `library` 1100, `backend`

@@ -1,12 +1,25 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import {
   backendFiles,
   blackBoxGroups,
   exclusions,
 } from "./ci/black-box-groups.mjs";
-import { formatSummary, joinGroups } from "./ci/black-box-results.mjs";
+import {
+  formatSummary,
+  joinGroups,
+  readGroup,
+} from "./ci/black-box-results.mjs";
 import { keyProblem, spendReport } from "./ci/openrouter-spend.mjs";
 import { foldersWithoutGroup } from "../testing/e2e/scripts/web-groups.mjs";
 
@@ -27,7 +40,14 @@ const counts = (values: Record<string, number>) => ({
 });
 const passedGroup = {
   name: "content",
-  computer: undefined,
+  computer: {
+    passed: true,
+    runner: "linux",
+    seconds: 60,
+    peakMemoryGb: 8,
+    peakDiskGb: 70,
+    addedDiskGb: 1,
+  },
   runs: [
     {
       summary: counts({ selected: 1, executed: 1, passed: 1 }),
@@ -82,6 +102,12 @@ test("the joined report passes only when everything ran and passed", () => {
   assert.equal(missingGroup.passed, false);
   assert.match(formatSummary(missingGroup), /The group ai has no report/);
 
+  const crashed = join([
+    { ...passedGroup, computer: { ...passedGroup.computer, passed: false } },
+  ]);
+  assert.equal(crashed.passed, false);
+  assert.match(formatSummary(crashed), /content ended with an error/);
+
   const failed = join([
     passedGroup,
     {
@@ -99,6 +125,29 @@ test("the joined report passes only when everything ran and passed", () => {
   assert.equal(failed.passed, false);
   assert.equal(failed.summary.selected, 2);
   assert.match(formatSummary(failed), /`c\.e2e\.ts`: answers/);
+});
+
+test("extension reports name their files from the repository root", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "black-box-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, "extension-fresh"));
+  const result = { titlePath: ["works"], status: "passed" };
+  writeFileSync(
+    path.join(dir, "extension-fresh/report.json"),
+    JSON.stringify({
+      run: {
+        summary: counts({ selected: 1, passed: 1 }),
+        results: [
+          { ...result, file: "scenarios/extension/a.e2e.ts", selected: true },
+          { ...result, file: "scenarios/extension/b.e2e.ts", selected: false },
+        ],
+      },
+    }),
+  );
+  assert.deepEqual(
+    readGroup(dir).runs[0]?.results.map(({ file }) => file),
+    ["testing/e2e/scenarios/extension/a.e2e.ts"],
+  );
 });
 
 test("a key without a limit or without money stops the suite", () => {

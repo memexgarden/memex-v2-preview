@@ -63,7 +63,8 @@ function vitestRun(report) {
   return { summary, results };
 }
 
-/** Each report of one group, with only the tests that it ran. */
+// A browser report also lists the scenarios of the other groups, as skipped.
+// The extension runner names files from testing/e2e, the other from the root.
 export function readGroup(directory) {
   const runs = [];
   if (!existsSync(directory)) return { runs };
@@ -72,7 +73,12 @@ export function readGroup(directory) {
     if (!run) continue;
     runs.push({
       summary: run.summary,
-      results: run.results.filter(({ selected }) => selected !== false),
+      results: run.results
+        .filter(({ selected }) => selected !== false)
+        .map((result) => ({
+          ...result,
+          file: result.file.replace(/^scenarios\//, "testing/e2e/scenarios/"),
+        })),
     });
   }
   const vitest = readJson(path.join(directory, "vitest.json"));
@@ -93,6 +99,10 @@ export function joinGroups({ groups, scenarioFiles }) {
     }
     for (const key of COUNTS) summary[key] += counts[key];
     if (runs.length === 0) problems.push(`The group ${name} has no report.`);
+    // The backend or the cleanup can also fail after each test passed.
+    else if (!computer?.passed && counts.failed + counts.interrupted === 0) {
+      problems.push(`The group ${name} ended with an error. See its job.`);
+    }
     rows.push({ name, counts, computer });
   }
   // Each browser run discovers the scenarios of all groups.

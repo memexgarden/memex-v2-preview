@@ -162,14 +162,16 @@ if (group === "harness") {
 rmSync(path.join(repoRoot, outDir), { recursive: true, force: true });
 mkdirSync(path.join(repoRoot, outDir), { recursive: true });
 const computer = watchComputer();
+let passed = false;
 try {
   await installServiceDependencies();
   await prepareUploadFiles();
   await withStack(runGroup, { providerKeys: providerKeys(keys) });
+  passed = true;
 } finally {
   writeFileSync(
     path.join(repoRoot, outDir, "computer.json"),
-    `${JSON.stringify(computer(), null, 2)}\n`,
+    `${JSON.stringify({ passed, ...computer() }, null, 2)}\n`,
   );
   if (deleteFilesWithKeys(keys) > 0) process.exitCode = 1;
 }
