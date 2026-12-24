@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -6,8 +7,10 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 import { FaviconDiscoveryService } from "@app/common/features/favicons/services/favicon-discovery-service";
 import { FaviconStorage } from "@app/common/features/favicons/storage/favicon-storage";
+import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import { runFunctionHandler } from "../../core/handlers/handler-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { createTestBackend } from "../../core/tests/api";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { FaviconFetcherLogic } from "../logic/favicon-fetcher-logic";
 import { fetchFavicon, fetchFaviconOptions } from "./index";
@@ -19,10 +22,12 @@ const icon = readFileSync(
   ),
 );
 
-/** The real discovery in front of a local server that answers for the site. */
+/** A local server answers for the site, and the test stack stores the icon. */
 async function startSite(options: {
-  hold: boolean;
-  uploadObject: (upload: { path: string }) => Promise<void>;
+  hold?: boolean;
+  /** Runs before each upload to the object storage. */
+  beforeUpload?: () => Promise<void>;
+  port?: string;
 }) {
   const requested = Promise.withResolvers<void>();
   let open = 0;
@@ -47,14 +52,30 @@ async function startSite(options: {
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  onTestFinished(() => {
+  const backend = await createTestBackend();
+  const objects = new ObjectStorageService({
+    publicOrigin: backend.stack.baseUrl,
+    serviceKey: backend.stack.serviceRoleKey,
+    fetch,
+  });
+  // The test stack keeps its objects, so each site has its own name.
+  const host = `news-${randomUUID()}.example.com`;
+  const asset = { bucket: "images", path: getFaviconAssetPathForHost(host)! };
+  onTestFinished(async () => {
     server.close();
     server.closeAllConnections();
+    await objects.remove({ bucket: asset.bucket, paths: [asset.path] });
+    await backend.close();
   });
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const warn = vi.fn();
   const logic = new FaviconFetcherLogic({
-    storage: new FaviconStorage({ uploadObject: options.uploadObject }),
+    storage: new FaviconStorage({
+      uploadObject: async (upload) => {
+        await options.beforeUpload?.();
+        return objects.upload(upload);
+      },
+    }),
     logger: { warn } as never,
     discovery: new FaviconDiscoveryService({
       fetchFn: (url, init) => fetch(origin + new URL(url).pathname, init),
@@ -63,7 +84,7 @@ async function startSite(options: {
   const controller = new AbortController();
   const result = runFunctionHandler({
     handler: fetchFavicon,
-    input: { domain: "news.example.com" },
+    input: { domain: host + (options.port ?? "") },
     deps: {
       request: new Request("https://memex.test/fetch-favicon", {
         method: "POST",
@@ -73,48 +94,49 @@ async function startSite(options: {
     } as unknown as FunctionHandlerDeps,
     options: fetchFaviconOptions,
   });
-  return { result, controller, requested, allClosed, warn };
+  return {
+    result,
+    controller,
+    requested,
+    allClosed,
+    warn,
+    storedIcon: () => objects.download(asset),
+  };
 }
 
 it("closes the discovery requests when the caller leaves", async () => {
-  const uploadObject = vi.fn(async () => undefined);
-  const site = await startSite({ hold: true, uploadObject });
+  const site = await startSite({ hold: true });
   await site.requested.promise;
   site.controller.abort();
 
   await expect(site.result).rejects.toBeInstanceOf(RequestCancelledError);
   await site.allClosed.promise;
-  expect(uploadObject).not.toHaveBeenCalled();
+  expect((await site.storedIcon()).error).toMatchObject({ status: 404 });
   expect(site.warn).not.toHaveBeenCalled();
 });
 
 it("finishes a started save when the caller leaves", async () => {
   const started = Promise.withResolvers<void>();
-  const stored = Promise.withResolvers<void>();
-  const saved: string[] = [];
+  const left = Promise.withResolvers<void>();
   const site = await startSite({
-    hold: false,
-    uploadObject: async ({ path }) => {
+    beforeUpload: () => {
       started.resolve();
-      await stored.promise;
-      saved.push(path);
+      return left.promise;
     },
   });
   await started.promise;
   site.controller.abort();
-  stored.resolve();
+  left.resolve();
 
   await expect(site.result).rejects.toBeInstanceOf(RequestCancelledError);
-  expect(saved).toEqual([getFaviconAssetPathForHost("news.example.com")]);
+  const { data, error } = await site.storedIcon();
+  expect(error).toBeNull();
+  expect(Buffer.from(await data!.arrayBuffer()).equals(icon)).toBe(true);
 });
 
-it("reports a failed save as an error status and not as a crash", async () => {
-  const site = await startSite({
-    hold: false,
-    uploadObject: () => {
-      throw new Error("Storage is full");
-    },
-  });
+it("reports a refused save as an error status and not as a crash", async () => {
+  // Storage refuses a host with an impossible port.
+  const site = await startSite({ port: ":99999" });
   await expect(site.result).resolves.toEqual({
     domain: "example.com",
     status: "error",

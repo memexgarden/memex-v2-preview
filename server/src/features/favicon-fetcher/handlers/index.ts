@@ -2,6 +2,7 @@ import type {
   FetchFaviconInput,
   FetchFaviconOutput,
 } from "@app/common/features/favicons/types";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -12,7 +13,7 @@ export async function fetchFavicon(
   deps: FunctionHandlerDeps,
 ): Promise<FetchFaviconOutput> {
   const favicons = await deps.faviconWorkflow.createLogic(deps);
-  return favicons.fetch(params, { signal: deps.request?.signal });
+  return runHandlerEffect(favicons.fetch(params), deps.request);
 }
 
 export const fetchFaviconOptions: FunctionHandlerOptions = {

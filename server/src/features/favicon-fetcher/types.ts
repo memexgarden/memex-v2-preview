@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   FetchFaviconInput,
   FetchFaviconOutput,
@@ -5,8 +6,5 @@ import type {
 
 export interface FaviconFetcherLogicInterface {
   /** A caller that leaves stops the discovery. A started save finishes. */
-  fetch(
-    params: FetchFaviconInput,
-    options?: { signal?: AbortSignal },
-  ): Promise<FetchFaviconOutput>;
+  fetch(params: FetchFaviconInput): Effect.Effect<FetchFaviconOutput>;
 }

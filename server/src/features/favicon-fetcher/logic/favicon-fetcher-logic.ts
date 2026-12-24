@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import {
   fetchFaviconExhaustive,
   inferMimeTypeFromUrl,
@@ -31,16 +30,7 @@ export class FaviconFetcherLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async fetch(
-    params: FetchFaviconInput,
-    options?: { signal?: AbortSignal },
-  ): Promise<FetchFaviconOutput> {
-    return runBoundaryEffect(this.fetchEffect(params), options);
-  }
-
-  private fetchEffect(
-    params: FetchFaviconInput,
-  ): Effect.Effect<FetchFaviconOutput> {
+  fetch(params: FetchFaviconInput): Effect.Effect<FetchFaviconOutput> {
     const parsed = parse(params.domain);
     const rootDomain = parsed.domain || params.domain;
     return Effect.gen({ self: this }, function* () {

@@ -54,7 +54,6 @@ async function startImageSource() {
   });
   return {
     requestCount: () => requests,
-    /** The next held answer of the source. */
     async nextRequest(): Promise<ServerResponse> {
       if (pending.length === 0) {
         await new Promise<void>((resolve) => waiting.push(resolve));
