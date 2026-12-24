@@ -13,7 +13,6 @@ const fixtureChannel = videoFixture.videoInfo.channel_title;
 
 const failure = () => new Error("Server unavailable");
 
-/** Starts a search that shows the fixture results. */
 async function startWithResults() {
   const app = await setupSearchApp();
   const meta = { returnedCount: fixtureResults.length, hasMore: false };
@@ -38,7 +37,6 @@ async function startWithResults() {
 
 type App = Awaited<ReturnType<typeof startWithResults>>;
 
-/** Lets each browser storage write of these keys fail. */
 function failStorageWrites({ webExtAPIs }: App, ...keys: string[]) {
   const { local } = webExtAPIs.storage;
   const set = local.set.bind(local);

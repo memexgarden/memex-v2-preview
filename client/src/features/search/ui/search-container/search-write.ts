@@ -14,7 +14,6 @@ export function searchWrite<Value>({
   write,
 }: {
   deps: Pick<SearchLogicDeps, "bgModules" | "globalLogic">;
-  /** Names the failed action in the error report. */
   context: string;
   message: string;
   /** True while the caller shows the failure itself. */

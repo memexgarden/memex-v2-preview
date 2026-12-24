@@ -6,7 +6,6 @@ type FeedbackInput = Parameters<
   SearchBackgroundRemoteInterface["submitNamedEntityFeedback"]
 >[0];
 
-/** Saves the feedback of the signed-in account and reports a failure. */
 export const submitNamedEntityFeedback = (
   params: FeedbackInput,
   { services, storage }: Pick<Dependencies, "services" | "storage">,

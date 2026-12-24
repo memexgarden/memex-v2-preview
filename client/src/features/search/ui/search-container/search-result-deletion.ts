@@ -7,7 +7,6 @@ import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchResultSelection } from "./search-result-selection";
 
-/** What the result deletion reads and changes in the SearchLogic. */
 export interface SearchResultDeletionContext extends Pick<
   SearchLogicCore,
   "deps" | "getInputs" | "getSignal" | "getState" | "plugins" | "setState"
