@@ -1,6 +1,6 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
-
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import type {
   MediaTranscriptionOptions,
   MediaTranscriptionResponse,
@@ -83,6 +83,14 @@ function extractErrorDetails(responseText: string): {
   };
 }
 
+/** An answer that says to ask again later. */
+class BusyResponse {
+  constructor(
+    readonly error: Error,
+    readonly status: number,
+  ) {}
+}
+
 function isRetryableFetchFailure(error: unknown): boolean {
   if (
     error instanceof Error &&
@@ -106,214 +114,210 @@ function encodeBytesBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+function buildRequestBody(
+  url: string,
+  options: MediaTranscriptionOptions | undefined,
+): string {
+  return JSON.stringify({
+    ...(options?.mediaBytesPayload
+      ? {
+          mediaBase64: options.mediaBytesPayload.mediaBase64,
+          mimeType: options.mediaBytesPayload.mimeType,
+          fileName: options.mediaBytesPayload.fileName,
+        }
+      : { url }),
+    ...(options?.testMode
+      ? {
+          testMode: options.testMode,
+        }
+      : {}),
+    ...(options?.speakerId === true ? { speakerId: true } : {}),
+    ...(options?.transcriptionProvider
+      ? {
+          transcriptionProvider: options.transcriptionProvider,
+        }
+      : {}),
+    ...(options?.elevenLabsApiKey?.trim()
+      ? {
+          elevenLabsApiKey: options.elevenLabsApiKey.trim(),
+        }
+      : {}),
+    ...(options?.mediaMimeType?.trim()
+      ? { mediaMimeType: options.mediaMimeType.trim() }
+      : {}),
+    ...(options?.language?.trim() ? { language: options.language.trim() } : {}),
+    ...(typeof options?.chunkDurationSeconds === "number"
+      ? {
+          chunkDurationSeconds: options.chunkDurationSeconds,
+        }
+      : {}),
+    ...(typeof options?.chunkConcurrency === "number"
+      ? { chunkConcurrency: options.chunkConcurrency }
+      : {}),
+    ...(typeof options?.sampleSeconds === "number"
+      ? { sampleSeconds: options.sampleSeconds }
+      : {}),
+    ...(typeof options?.minSpeakerSeconds === "number"
+      ? { minSpeakerSeconds: options.minSpeakerSeconds }
+      : {}),
+    ...(typeof options?.minSpeakerRatio === "number"
+      ? { minSpeakerRatio: options.minSpeakerRatio }
+      : {}),
+    ...(typeof options?.reconciliationThreshold === "number"
+      ? {
+          reconciliationThreshold: options.reconciliationThreshold,
+        }
+      : {}),
+    ...(options?.progress ? { progress: options.progress } : {}),
+  });
+}
+
+function createResponseError(response: Response, responseText: string): Error {
+  const header = (name: string) => response.headers.get(name)?.trim();
+  const diagnostics = [
+    ["requestId", header("x-request-id")],
+    ["upstreamRequestId", header("x-upstream-request-id")],
+    ["upstreamRegion", header("x-upstream-region")],
+    ["upstreamCfRay", header("x-upstream-cf-ray")],
+  ].flatMap(([name, value]) => (value ? [`${name}=${value}`] : []));
+  return new Error(
+    (responseText.trim() ||
+      `Upstream transcription failed with status ${response.status}`) +
+      (diagnostics.length ? ` [${diagnostics.join(", ")}]` : ""),
+  );
+}
+
 export class MediaTranscriptionService implements MediaTranscriptionServiceInterface {
   constructor(private readonly deps: MediaTranscriptionServiceConfig) {}
 
-  async transcribeMediaUrl(
+  transcribeMediaUrl(
     url: string,
     options?: MediaTranscriptionOptions,
-  ): Promise<MediaTranscriptionResponse> {
-    if (!this.deps.serviceUrl) {
-      throw new Error("Missing MEDIA_TRANSCRIPTION_SERVICE_URL");
-    }
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return Effect.suspend(() => {
+      if (!this.deps.serviceUrl) {
+        return Effect.fail(
+          new Error("Missing MEDIA_TRANSCRIPTION_SERVICE_URL"),
+        );
+      }
+      if (!this.deps.authToken) {
+        return Effect.fail(
+          new Error("Missing MEDIA_TRANSCRIPTION_SERVICE_TOKEN"),
+        );
+      }
+      return this.request({ url, options, attemptNumber: 1 });
+    });
+  }
 
-    if (!this.deps.authToken) {
-      throw new Error("Missing MEDIA_TRANSCRIPTION_SERVICE_TOKEN");
-    }
+  private request(params: {
+    url: string;
+    options: MediaTranscriptionOptions | undefined;
+    attemptNumber: number;
+  }): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    const { url, options, attemptNumber } = params;
+    const maxAttempts =
+      this.deps.maxAttempts ?? MEDIA_TRANSCRIPTION_REQUEST_MAX_ATTEMPTS;
+    const retryAfter = (
+      error: unknown,
+      details: Record<string, unknown>,
+    ): Effect.Effect<MediaTranscriptionResponse, unknown> => {
+      if (attemptNumber >= maxAttempts) return Effect.fail(error);
+      this.deps.logger.warn(
+        "[media-transcription] retrying upstream transcription request",
+        { attempt: attemptNumber, maxAttempts, error, url, ...details },
+      );
+      return this.request({ ...params, attemptNumber: attemptNumber + 1 }).pipe(
+        Effect.delay(300 * attemptNumber),
+      );
+    };
 
-    let lastError: unknown = null;
-    const signal = options?.signal;
+    return Effect.gen({ self: this }, function* () {
+      const { response, responseText } = yield* this.post(url, options);
+      if (response.ok) {
+        return yield* attemptSync(
+          () => JSON.parse(responseText) as MediaTranscriptionResponse,
+        );
+      }
+
+      const { message, code } = extractErrorDetails(responseText);
+      if (
+        code === "MISSING_AUDIO_STREAM" ||
+        isMissingAudioStreamError(message)
+      ) {
+        return {
+          provider_error: {
+            message,
+            code: code ?? "MISSING_AUDIO_STREAM",
+            status: response.status,
+          },
+        };
+      }
+      const error = createResponseError(response, responseText);
+      return yield* Effect.fail(
+        MEDIA_TRANSCRIPTION_RETRYABLE_STATUSES.has(response.status)
+          ? new BusyResponse(error, response.status)
+          : error,
+      );
+    }).pipe(
+      Effect.catch((error) => {
+        if (error instanceof BusyResponse) {
+          return retryAfter(error.error, { status: error.status });
+        }
+        return isRetryableFetchFailure(error)
+          ? retryAfter(error, {})
+          : Effect.fail(error);
+      }),
+    );
+  }
+
+  /** The time limit covers the body too, because the headers arrive first. */
+  private post(url: string, options: MediaTranscriptionOptions | undefined) {
     const requestTimeoutMs =
       options?.requestTimeoutMs ??
       this.deps.requestTimeoutMs ??
       MEDIA_TRANSCRIPTION_REQUEST_TIMEOUT_MS;
-    const maxAttempts =
-      this.deps.maxAttempts ?? MEDIA_TRANSCRIPTION_REQUEST_MAX_ATTEMPTS;
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const controller = new AbortController();
-      const timeoutHandle = setTimeout(() => {
-        controller.abort();
-      }, requestTimeoutMs);
-
-      try {
+    return Effect.suspend(() => {
+      const timeout = AbortSignal.timeout(requestTimeoutMs);
+      return attempt(async (signal) => {
         const response = await fetch(this.deps.serviceUrl, {
           method: "POST",
           headers: {
             "content-type": "application/json",
             authorization: `Bearer ${this.deps.authToken}`,
           },
-          signal: signal
-            ? AbortSignal.any([signal, controller.signal])
-            : controller.signal,
-          body: JSON.stringify({
-            ...(options?.mediaBytesPayload
-              ? {
-                  mediaBase64: options.mediaBytesPayload.mediaBase64,
-                  mimeType: options.mediaBytesPayload.mimeType,
-                  fileName: options.mediaBytesPayload.fileName,
-                }
-              : { url }),
-            ...(options?.testMode
-              ? {
-                  testMode: options.testMode,
-                }
-              : {}),
-            ...(options?.speakerId === true ? { speakerId: true } : {}),
-            ...(options?.transcriptionProvider
-              ? {
-                  transcriptionProvider: options.transcriptionProvider,
-                }
-              : {}),
-            ...(options?.elevenLabsApiKey?.trim()
-              ? {
-                  elevenLabsApiKey: options.elevenLabsApiKey.trim(),
-                }
-              : {}),
-            ...(options?.mediaMimeType?.trim()
-              ? { mediaMimeType: options.mediaMimeType.trim() }
-              : {}),
-            ...(options?.language?.trim()
-              ? { language: options.language.trim() }
-              : {}),
-            ...(typeof options?.chunkDurationSeconds === "number"
-              ? {
-                  chunkDurationSeconds: options.chunkDurationSeconds,
-                }
-              : {}),
-            ...(typeof options?.chunkConcurrency === "number"
-              ? { chunkConcurrency: options.chunkConcurrency }
-              : {}),
-            ...(typeof options?.sampleSeconds === "number"
-              ? { sampleSeconds: options.sampleSeconds }
-              : {}),
-            ...(typeof options?.minSpeakerSeconds === "number"
-              ? { minSpeakerSeconds: options.minSpeakerSeconds }
-              : {}),
-            ...(typeof options?.minSpeakerRatio === "number"
-              ? { minSpeakerRatio: options.minSpeakerRatio }
-              : {}),
-            ...(typeof options?.reconciliationThreshold === "number"
-              ? {
-                  reconciliationThreshold: options.reconciliationThreshold,
-                }
-              : {}),
-            ...(options?.progress ? { progress: options.progress } : {}),
-          }),
+          signal: AbortSignal.any([signal, timeout]),
+          body: buildRequestBody(url, options),
         });
-
-        const responseText = await response.text();
-
-        if (!response.ok) {
-          const { message: errorMessage, code: errorCode } =
-            extractErrorDetails(responseText);
-          const rawResponseBody = responseText.trim();
-          const requestId = response.headers.get("x-request-id")?.trim();
-          const upstreamRequestId = response.headers
-            .get("x-upstream-request-id")
-            ?.trim();
-          const upstreamRegion = response.headers
-            .get("x-upstream-region")
-            ?.trim();
-          const upstreamCfRay = response.headers
-            .get("x-upstream-cf-ray")
-            ?.trim();
-
-          if (
-            errorCode === "MISSING_AUDIO_STREAM" ||
-            isMissingAudioStreamError(errorMessage)
-          ) {
-            return {
-              provider_error: {
-                message: errorMessage,
-                code: errorCode ?? "MISSING_AUDIO_STREAM",
-                status: response.status,
-              },
-            };
-          }
-
-          const diagnosticParts = [
-            requestId ? `requestId=${requestId}` : null,
-            upstreamRequestId ? `upstreamRequestId=${upstreamRequestId}` : null,
-            upstreamRegion ? `upstreamRegion=${upstreamRegion}` : null,
-            upstreamCfRay ? `upstreamCfRay=${upstreamCfRay}` : null,
-          ].filter((part): part is string => !!part);
-          const diagnosticSuffix = diagnosticParts.length
-            ? ` [${diagnosticParts.join(", ")}]`
-            : "";
-          const error = new Error(
-            (rawResponseBody ||
-              `Upstream transcription failed with status ${response.status}`) +
-              diagnosticSuffix,
-          );
-
-          if (
-            MEDIA_TRANSCRIPTION_RETRYABLE_STATUSES.has(response.status) &&
-            attempt < maxAttempts
-          ) {
-            this.deps.logger.warn(
-              "[media-transcription] retrying upstream transcription request after retryable response",
-              {
-                attempt,
-                maxAttempts,
-                status: response.status,
-                url,
-              },
-            );
-            lastError = error;
-            await delay(300 * attempt, undefined, { signal });
-            continue;
-          }
-
-          throw error;
-        }
-
-        return JSON.parse(responseText) as MediaTranscriptionResponse;
-      } catch (error) {
-        signal?.throwIfAborted();
-        lastError = error;
-        if (isRetryableFetchFailure(error) && attempt < maxAttempts) {
-          this.deps.logger.warn(
-            "[media-transcription] retrying upstream transcription request after transport failure",
-            { attempt, maxAttempts, error, url },
-          );
-          await delay(300 * attempt, undefined, { signal });
-          continue;
-        }
-
-        if (error instanceof Error && error.name === "AbortError") {
-          throw new Error(
-            `Media transcription request timed out after ${requestTimeoutMs}ms for ${url}`,
-          );
-        }
-
-        throw error;
-      } finally {
-        clearTimeout(timeoutHandle);
-      }
-    }
-
-    throw lastError instanceof Error
-      ? lastError
-      : new Error("Unknown media transcription request failure");
+        return { response, responseText: await response.text() };
+      }).pipe(
+        Effect.mapError((error) =>
+          timeout.aborted
+            ? new Error(
+                `Media transcription request timed out after ${requestTimeoutMs}ms for ${url}`,
+              )
+            : error,
+        ),
+      );
+    });
   }
 
-  async transcribeMediaBytes(
+  transcribeMediaBytes(
     media: {
       bytes: Uint8Array;
       mimeType: string;
       fileName?: string;
     },
     options?: MediaTranscriptionOptions,
-  ): Promise<MediaTranscriptionResponse> {
-    const mediaBase64 = encodeBytesBase64(media.bytes);
-    return this.transcribeMediaUrl("__memex_media_bytes__", {
-      ...options,
-      mediaBytesPayload: {
-        mediaBase64,
-        mimeType: media.mimeType,
-        fileName: media.fileName,
-      },
-    });
+  ): Effect.Effect<MediaTranscriptionResponse, unknown> {
+    return Effect.suspend(() =>
+      this.transcribeMediaUrl("__memex_media_bytes__", {
+        ...options,
+        mediaBytesPayload: {
+          mediaBase64: encodeBytesBase64(media.bytes),
+          mimeType: media.mimeType,
+          fileName: media.fileName,
+        },
+      }),
+    );
   }
 }

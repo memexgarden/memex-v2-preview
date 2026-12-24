@@ -72,8 +72,6 @@ export type MediaTranscriptionOptions = {
   minSpeakerRatio?: number;
   reconciliationThreshold?: number;
   requestTimeoutMs?: number;
-  /** Ends the request and its retries. */
-  signal?: AbortSignal;
   mediaBytesPayload?: {
     mediaBase64: string;
     mimeType: string;
@@ -89,7 +87,7 @@ export interface MediaTranscriptionServiceInterface {
   transcribeMediaUrl(
     url: string,
     options?: MediaTranscriptionOptions,
-  ): Promise<MediaTranscriptionResponse>;
+  ): Effect.Effect<MediaTranscriptionResponse, unknown>;
   transcribeMediaBytes(
     media: {
       bytes: Uint8Array;
@@ -97,7 +95,7 @@ export interface MediaTranscriptionServiceInterface {
       fileName?: string;
     },
     options?: MediaTranscriptionOptions,
-  ): Promise<MediaTranscriptionResponse>;
+  ): Effect.Effect<MediaTranscriptionResponse, unknown>;
 }
 
 export type MediaTranscriptionOperations = {

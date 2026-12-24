@@ -94,15 +94,6 @@ function getTranscriptionDurationSeconds(transcription: {
   return Math.max(...segmentEnds);
 }
 
-/** The one step of a transcription that a stop ends at once. */
-function providerCall<A>(
-  run: (signal: AbortSignal) => Promise<A>,
-): Effect.Effect<A, unknown> {
-  return Effect.interruptible(
-    Effect.tryPromise({ try: run, catch: (error) => error }),
-  );
-}
-
 /**
  * A stop ends the provider call. From the provider's answer on, the charge
  * is completed first, so a transcript that is paid for is never unbilled.
@@ -129,16 +120,12 @@ function transcribeAndCharge(
   params: Parameters<typeof transcribeMediaUrlWithBilling>[0],
 ): Effect.Effect<MediaTranscriptionResponse, unknown> {
   const { mediaTranscription, xaiSpeechToText } = params.deps.services;
-  const callMediaService = (
-    options: Omit<MediaTranscriptionOptions, "signal">,
-  ) =>
-    providerCall((signal) =>
-      mediaTranscription.transcribeMediaUrl(params.url, { ...options, signal }),
+  const callMediaService = (options: MediaTranscriptionOptions) =>
+    Effect.interruptible(
+      mediaTranscription.transcribeMediaUrl(params.url, options),
     );
   const callXai = () =>
-    providerCall((signal) =>
-      xaiSpeechToText.transcribeMediaUrl(params.url, { signal }),
-    );
+    Effect.interruptible(xaiSpeechToText.transcribeMediaUrl(params.url));
   const { billing } = params;
   const { backendSentry, logger } = params.deps.services;
   const traceUrl = params.redactMediaUrlFromTrace ? undefined : params.url;

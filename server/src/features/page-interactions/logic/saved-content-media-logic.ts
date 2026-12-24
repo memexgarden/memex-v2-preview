@@ -5,16 +5,13 @@ import { isDurationPricedVideo } from "@app/common/features/core/utils/billing/c
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { TranscribeSavedContentMedia } from "../../core/handlers/page-interactions-workflow-types";
 import { attempt, DATABASE_RETRY } from "../../core/utils/attempt";
-import { TranscriptStoreError } from "../../media-transcription/types";
+import {
+  TranscriptStoreError,
+  type MediaTranscriptionResponse,
+} from "../../media-transcription/types";
 import type { SavedContentMediaTranscription } from "./types";
 import { mediaEntryHasStoredTranscript } from "../utils/has-stored-transcript";
 import { getMediaDurationMs } from "../utils/media-transcription-processing-queue";
-
-type MediaTranscriptionResponse = Awaited<
-  ReturnType<
-    FunctionHandlerDeps["services"]["mediaTranscription"]["transcribeMediaUrl"]
-  >
->;
 
 const TRANSCRIPT_LANGUAGE_ALIAS_TO_ISO: Record<string, string> = {
   en: "en",

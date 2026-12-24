@@ -1,5 +1,6 @@
 import type { TiktokContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type { MediaTranscriptionResponse } from "../media-transcription/types";
 import type { EnrichContentResult } from "../core/utils/deferred-enrichment";
 
 export interface TiktokServiceInterface {
@@ -42,9 +43,7 @@ export type TiktokVideoFetchDeps = Pick<
   transcribeMediaUrl: (input: {
     url: string;
     billing: { userId: string; action: string } | null;
-  }) => ReturnType<
-    FunctionHandlerDeps["services"]["mediaTranscription"]["transcribeMediaUrl"]
-  >;
+  }) => Promise<MediaTranscriptionResponse>;
 };
 
 export interface GetTiktokVideoCoreDataOptions {
