@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { User } from "@supabase/supabase-js";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { UserInitializationWorkflow } from "../../core/handlers/types";
 import type { TwitterBotBackendDeps, TwitterBotUserInput } from "../types";
+import { call, callWrite } from "../utils/bot-effects";
 import { isTwitterBotPlaceholderEmail } from "../utils/placeholder-email";
 
 const PLACEHOLDER_EMAIL_DOMAIN = "twitter-bot.memex.garden";
@@ -57,103 +59,114 @@ function isEmailAlreadyRegisteredError(error: unknown): boolean {
   );
 }
 
-async function findAuthUserByEmail(
+function findAuthUserByEmail(
   deps: TwitterBotUserDeps,
   email: string,
-): Promise<User | null> {
-  let page = 1;
+): Effect.Effect<User | null, unknown> {
+  return Effect.gen(function* () {
+    let page = 1;
 
-  while (true) {
-    const { users, error } = await deps.services.authAdmin.listUsers({
-      page,
-      perPage: AUTH_LIST_USERS_PAGE_SIZE,
-    });
-    if (error) {
-      throw error;
+    while (true) {
+      const { users, error } = yield* call(() =>
+        deps.services.authAdmin.listUsers({
+          page,
+          perPage: AUTH_LIST_USERS_PAGE_SIZE,
+        }),
+      );
+      if (error) {
+        return yield* Effect.fail(error);
+      }
+
+      const matchedUser = users.find((user) => user.email === email) ?? null;
+      if (matchedUser) {
+        return matchedUser;
+      }
+
+      if (users.length < AUTH_LIST_USERS_PAGE_SIZE) {
+        return null;
+      }
+
+      page += 1;
     }
-
-    const matchedUser = users.find((user) => user.email === email) ?? null;
-    if (matchedUser) {
-      return matchedUser;
-    }
-
-    if (users.length < AUTH_LIST_USERS_PAGE_SIZE) {
-      return null;
-    }
-
-    page += 1;
-  }
+  });
 }
 
-async function waitForCreatedUserProfile(
+function waitForCreatedUserProfile(
   deps: TwitterBotUserDeps,
   userId: string,
-): Promise<UserDoc | null> {
-  for (let attempt = 0; attempt < USER_PROFILE_RETRY_ATTEMPTS; attempt += 1) {
-    const createdUser =
-      await deps.storage.user.getUserWithPublicProfile(userId);
-    if (createdUser) {
-      return createdUser;
-    }
-
-    if (attempt < USER_PROFILE_RETRY_ATTEMPTS - 1) {
-      await new Promise((resolve) =>
-        setTimeout(resolve, USER_PROFILE_RETRY_DELAY_MS),
+): Effect.Effect<UserDoc | null, unknown> {
+  return Effect.gen(function* () {
+    for (let attempt = 0; attempt < USER_PROFILE_RETRY_ATTEMPTS; attempt += 1) {
+      const createdUser = yield* call(() =>
+        deps.storage.user.getUserWithPublicProfile(userId),
       );
-    }
-  }
+      if (createdUser) {
+        return createdUser;
+      }
 
-  return null;
+      if (attempt < USER_PROFILE_RETRY_ATTEMPTS - 1) {
+        yield* Effect.sleep(USER_PROFILE_RETRY_DELAY_MS);
+      }
+    }
+
+    return null;
+  });
 }
 
-async function ensurePlaceholderAuthUser(
+function ensurePlaceholderAuthUser(
   deps: TwitterBotUserDeps,
   params: {
     twitterUserId: string;
     twitterHandle: string;
     twitterName?: string | null;
   },
-): Promise<User> {
-  const email = getPlaceholderEmail(
-    params.twitterUserId,
-    deps.functionsTestMode,
-  );
-  const displayName =
-    params.twitterName?.trim() ||
-    (params.twitterHandle.trim()
-      ? `@${params.twitterHandle.trim()}`
-      : `X user ${params.twitterUserId}`);
+): Effect.Effect<User, unknown> {
+  return Effect.gen(function* () {
+    const email = getPlaceholderEmail(
+      params.twitterUserId,
+      deps.functionsTestMode,
+    );
+    const displayName =
+      params.twitterName?.trim() ||
+      (params.twitterHandle.trim()
+        ? `@${params.twitterHandle.trim()}`
+        : `X user ${params.twitterUserId}`);
 
-  const existingUser = await findAuthUserByEmail(deps, email);
-  if (existingUser) {
-    return existingUser;
-  }
-
-  const { user, error } = await deps.services.authAdmin.createUser({
-    email,
-    emailConfirm: true,
-    userMetadata: {
-      full_name: displayName,
-      ...(deps.functionsTestMode
-        ? { [TEST_USER_METADATA_MARKER_KEY]: true }
-        : {}),
-    },
-  });
-
-  if (error) {
-    if (isEmailAlreadyRegisteredError(error)) {
-      const existingAfterConflict = await findAuthUserByEmail(deps, email);
-      if (existingAfterConflict) {
-        return existingAfterConflict;
-      }
+    const existingUser = yield* findAuthUserByEmail(deps, email);
+    if (existingUser) {
+      return existingUser;
     }
-    throw error;
-  }
-  if (!user) {
-    throw new Error("Failed to create Twitter bot placeholder auth user");
-  }
 
-  return user;
+    const { user, error } = yield* call(() =>
+      deps.services.authAdmin.createUser({
+        email,
+        emailConfirm: true,
+        userMetadata: {
+          full_name: displayName,
+          ...(deps.functionsTestMode
+            ? { [TEST_USER_METADATA_MARKER_KEY]: true }
+            : {}),
+        },
+      }),
+    );
+
+    if (error) {
+      if (isEmailAlreadyRegisteredError(error)) {
+        const existingAfterConflict = yield* findAuthUserByEmail(deps, email);
+        if (existingAfterConflict) {
+          return existingAfterConflict;
+        }
+      }
+      return yield* Effect.fail(error);
+    }
+    if (!user) {
+      return yield* Effect.fail(
+        new Error("Failed to create Twitter bot placeholder auth user"),
+      );
+    }
+
+    return user;
+  });
 }
 
 function getTwitterBotUserUpdate(params: {
@@ -180,83 +193,111 @@ function getTwitterBotUserUpdate(params: {
   };
 }
 
-async function getOrCreateTwitterBotUser(
+/** The steps belong together: a stop between them leaves an account without its X identity. */
+function createPlaceholderUser(
   deps: TwitterBotUserDeps,
   params: TwitterBotUserInput,
-): Promise<UserDoc> {
-  const normalizedTwitterUserId = params.twitterUserId.trim();
-  const normalizedTwitterHandle = params.twitterHandle.trim();
+): Effect.Effect<string, unknown> {
+  return Effect.gen(function* () {
+    const { twitterUserId, twitterHandle, twitterName } = params;
+    const authUser = yield* ensurePlaceholderAuthUser(deps, params);
 
-  if (!normalizedTwitterUserId) {
-    throw new Error("Twitter user ID is required");
-  }
-  if (!normalizedTwitterHandle) {
-    throw new Error("Twitter handle is required");
-  }
-
-  const existingUser = await resolveExistingTwitterBotUser(deps, {
-    twitterUserId: normalizedTwitterUserId,
-    twitterHandle: normalizedTwitterHandle,
-  });
-  if (existingUser) {
-    return existingUser;
-  }
-
-  const authUser = await ensurePlaceholderAuthUser(deps, {
-    twitterUserId: normalizedTwitterUserId,
-    twitterHandle: normalizedTwitterHandle,
-    twitterName: params.twitterName,
-  });
-
-  await deps.initializeUser({
-    storage: deps.storage,
-    services: deps.services,
-    email:
-      authUser.email ??
-      getPlaceholderEmail(normalizedTwitterUserId, deps.functionsTestMode),
-    userId: authUser.id,
-    now: Date.now(),
-    name: params.twitterName?.trim() || `@${normalizedTwitterHandle}`,
-  });
-
-  await deps.storage.user.updateUser(
-    authUser.id,
-    getTwitterBotUserUpdate({
-      twitterUserId: normalizedTwitterUserId,
-      twitterHandle: normalizedTwitterHandle,
-      twitterName: params.twitterName,
-      isTwitterBotPlaceholder: true,
-    }),
-  );
-
-  const createdUser = await waitForCreatedUserProfile(deps, authUser.id);
-  if (!createdUser) {
-    throw new Error(
-      "Twitter bot user initialization did not create a user profile",
+    yield* call(() =>
+      deps.initializeUser({
+        storage: deps.storage,
+        services: deps.services,
+        email:
+          authUser.email ??
+          getPlaceholderEmail(twitterUserId, deps.functionsTestMode),
+        userId: authUser.id,
+        now: Date.now(),
+        name: twitterName?.trim() || `@${twitterHandle}`,
+      }),
     );
-  }
 
-  return createdUser;
+    yield* call(() =>
+      deps.storage.user.updateUser(
+        authUser.id,
+        getTwitterBotUserUpdate({
+          twitterUserId,
+          twitterHandle,
+          twitterName,
+          isTwitterBotPlaceholder: true,
+        }),
+      ),
+    );
+
+    return authUser.id;
+  }).pipe(Effect.uninterruptible);
 }
 
-async function resolveExistingTwitterBotUser(
+function getOrCreateTwitterBotUser(
+  deps: TwitterBotUserDeps,
+  params: TwitterBotUserInput,
+): Effect.Effect<UserDoc, unknown> {
+  return Effect.gen(function* () {
+    const twitterUserId = params.twitterUserId.trim();
+    const twitterHandle = params.twitterHandle.trim();
+
+    if (!twitterUserId) {
+      return yield* Effect.fail(new Error("Twitter user ID is required"));
+    }
+    if (!twitterHandle) {
+      return yield* Effect.fail(new Error("Twitter handle is required"));
+    }
+
+    const existingUser = yield* resolveExistingTwitterBotUser(deps, {
+      twitterUserId,
+      twitterHandle,
+    });
+    if (existingUser) {
+      return existingUser;
+    }
+
+    const userId = yield* createPlaceholderUser(deps, {
+      twitterUserId,
+      twitterHandle,
+      twitterName: params.twitterName,
+    });
+    const createdUser = yield* waitForCreatedUserProfile(deps, userId);
+    if (!createdUser) {
+      return yield* Effect.fail(
+        new Error(
+          "Twitter bot user initialization did not create a user profile",
+        ),
+      );
+    }
+
+    return createdUser;
+  });
+}
+
+function resolveExistingTwitterBotUser(
   deps: TwitterBotUserDeps,
   params: {
     twitterUserId: string;
     twitterHandle: string;
   },
-): Promise<UserDoc | null> {
-  const normalizedTwitterUserId = params.twitterUserId.trim();
-  const normalizedTwitterHandle = params.twitterHandle.trim();
+): Effect.Effect<UserDoc | null, unknown> {
+  return Effect.gen(function* () {
+    const normalizedTwitterUserId = params.twitterUserId.trim();
+    const normalizedTwitterHandle = params.twitterHandle.trim();
 
-  if (!normalizedTwitterUserId || !normalizedTwitterHandle) {
-    return null;
-  }
+    if (!normalizedTwitterUserId || !normalizedTwitterHandle) {
+      return null;
+    }
 
-  const existingUser = await deps.storage.user.getUserByTwitterUserId(
-    normalizedTwitterUserId,
-  );
-  if (existingUser) {
+    const existingUser = yield* call(() =>
+      deps.storage.user.getUserByTwitterUserId(normalizedTwitterUserId),
+    );
+    if (!existingUser) {
+      // Only the immutable X user id links a mention to an account. A handle
+      // can be recycled or stale, so an account that only matches by handle is
+      // never adopted here; its owner claims the X identity from their own
+      // signed-in account instead.
+      return null;
+    }
+
     const inferredPlaceholderState =
       existingUser.isTwitterBotPlaceholder === true ||
       isTwitterBotPlaceholderEmail(existingUser.email);
@@ -264,31 +305,29 @@ async function resolveExistingTwitterBotUser(
       existingUser.twitterHandle !== normalizedTwitterHandle ||
       existingUser.isTwitterBotPlaceholder !== inferredPlaceholderState
     ) {
-      await deps.storage.user.updateUser(
-        existingUser.id,
-        getTwitterBotUserUpdate({
-          twitterUserId: normalizedTwitterUserId,
-          twitterHandle: normalizedTwitterHandle,
-          twitterProfile: existingUser.twitterProfile,
-          isTwitterBotPlaceholder: inferredPlaceholderState,
-        }),
+      yield* callWrite(() =>
+        deps.storage.user.updateUser(
+          existingUser.id,
+          getTwitterBotUserUpdate({
+            twitterUserId: normalizedTwitterUserId,
+            twitterHandle: normalizedTwitterHandle,
+            twitterProfile: existingUser.twitterProfile,
+            isTwitterBotPlaceholder: inferredPlaceholderState,
+          }),
+        ),
       );
     }
 
-    const refreshedUser = await deps.storage.user.getUserWithPublicProfile(
-      existingUser.id,
+    const refreshedUser = yield* call(() =>
+      deps.storage.user.getUserWithPublicProfile(existingUser.id),
     );
     if (!refreshedUser) {
-      throw new Error("Twitter bot user exists but could not be reloaded");
+      return yield* Effect.fail(
+        new Error("Twitter bot user exists but could not be reloaded"),
+      );
     }
     return refreshedUser;
-  }
-
-  // Only the immutable X user id links a mention to an account. A handle
-  // can be recycled or stale, so an account that only matches by handle is
-  // never adopted here; its owner claims the X identity from their own
-  // signed-in account instead.
-  return null;
+  });
 }
 
 export class TwitterBotUserLogic extends Logic<
@@ -299,13 +338,13 @@ export class TwitterBotUserLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  getOrCreate(params: TwitterBotUserInput): Promise<UserDoc> {
+  getOrCreate(params: TwitterBotUserInput): Effect.Effect<UserDoc, unknown> {
     return getOrCreateTwitterBotUser(this.deps, params);
   }
 
   resolveExisting(
     params: Pick<TwitterBotUserInput, "twitterUserId" | "twitterHandle">,
-  ): Promise<UserDoc | null> {
+  ): Effect.Effect<UserDoc | null, unknown> {
     return resolveExistingTwitterBotUser(this.deps, params);
   }
 }

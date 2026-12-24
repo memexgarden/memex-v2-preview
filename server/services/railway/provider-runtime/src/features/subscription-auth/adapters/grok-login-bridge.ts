@@ -1,18 +1,22 @@
+import { Cause, Effect } from "effect";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { SubscriptionAuthCeremony } from "../utils/subscription-auth-coordinator";
 import type { GrokIdentity, GrokIdentityServiceInterface } from "../types";
 import type { EncryptedValue } from "../../core/utils/encryption";
 import { getBearerToken, writeJson } from "../../core/utils/http";
-import {
-  assertLoginCanStart,
-  makeRoomForUnstartedLogin,
-} from "../utils/login-capacity";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import { makeRoomForUnstartedLogin } from "../utils/login-capacity";
 import {
   PendingLoginBridge,
   type ClaimDependencies,
 } from "./pending-login-bridge";
 import { resolveLoginUiUrl } from "../utils/login-ui-url";
+import { readLoginForm } from "../utils/read-login-form";
+import {
+  startLogin,
+  type LoginCeremonyDependencies,
+} from "../utils/start-login";
 
 export const GROK_IDENTITY_PROVIDER = "custom:memex-grok";
 const TTL = 15 * 60_000;
@@ -37,7 +41,8 @@ interface Login {
   accessHash?: string;
 }
 
-interface Dependencies extends ClaimDependencies<GrokIdentity> {
+interface Dependencies
+  extends ClaimDependencies<GrokIdentity>, LoginCeremonyDependencies<"grok"> {
   origin: string;
   uiUrl: string;
   allowedUiUrls: string[];
@@ -45,16 +50,8 @@ interface Dependencies extends ClaimDependencies<GrokIdentity> {
   additionalCallbackUrls?: readonly string[];
   clientId: string;
   clientSecret: string;
-  start: (params: {
-    userId: string;
-    provider: "grok";
-    displayName: string;
-    onCredentials: (credential: string) => Promise<void>;
-  }) => Promise<SubscriptionAuthCeremony>;
   get: (userId: string, ceremonyId: string) => SubscriptionAuthCeremony;
-  cancel: (userId: string, ceremonyId: string) => void;
-  verify: GrokIdentityServiceInterface["verifyFreshLogin"];
-  encrypt: (credential: string) => EncryptedValue;
+  verify: GrokIdentityServiceInterface["verifyLogin"];
 }
 
 /** A confidential OAuth client for Memex Auth. It starts a server-side Grok
@@ -83,7 +80,7 @@ export class GrokLoginBridge {
 
   async claimForUser(userId: string): Promise<void> {
     this.prune();
-    await this.pending.claimForUser(userId, this.deps);
+    await runRuntimeEffect(this.pending.claimForUser(userId, this.deps));
   }
 
   async handle(
@@ -116,7 +113,22 @@ export class GrokLoginBridge {
       response.end();
       return true;
     }
-    try {
+    await runRuntimeEffect(this.answer({ request, response, url, uiOrigin }));
+    return true;
+  }
+
+  private answer({
+    request,
+    response,
+    url,
+    uiOrigin,
+  }: {
+    request: IncomingMessage;
+    response: ServerResponse;
+    url: URL;
+    uiOrigin: string;
+  }): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
       if (request.method === "GET" && url.pathname.endsWith("/authorize")) {
         const p = url.searchParams;
         const callbackUrl = p.get("redirect_uri");
@@ -131,7 +143,7 @@ export class GrokLoginBridge {
           p.get("code_challenge_method") !== "S256" ||
           !/^[A-Za-z0-9_-]{43}$/.test(p.get("code_challenge") ?? "")
         ) {
-          throw new Error("Invalid authorization request");
+          return yield* Effect.fail(new Error("Invalid authorization request"));
         }
         makeRoomForUnstartedLogin(this.logins);
         const login: Login = {
@@ -169,47 +181,30 @@ export class GrokLoginBridge {
           (request.headers.origin !== undefined &&
             request.headers.origin !== uiOrigin)
         ) {
-          throw new Error(
-            "Login expired or belongs to another browser. Start again from Memex.",
+          return yield* Effect.fail(
+            new Error(
+              "Login expired or belongs to another browser. Start again from Memex.",
+            ),
           );
         }
         if (request.method === "POST") {
-          const form = await this.readForm(request);
+          const form = yield* readLoginForm(request);
           if (form.get("action") === "cancel") {
             if (login.ceremony?.id)
               this.deps.cancel(login.id, login.ceremony.id);
             this.pending.remove(login);
             this.logins.delete(login.id);
             writeJson(response, 200, { cancelled: true });
-            return true;
+            return;
           }
           if (form.get("action") === "start" && !login.ceremony) {
-            assertLoginCanStart(this.logins);
-            // Mark as starting before awaiting, to prevent duplicate CLI processes.
-            login.ceremony = {
-              id: "",
-              userId: login.id,
-              provider: "grok",
-              status: "pending",
-              createdAt: "",
-              updatedAt: "",
-              expiresAt: "",
-            };
-            const start = this.deps.start({
-              userId: login.id,
+            yield* startLogin({
+              deps: this.deps,
+              logins: this.logins,
+              login,
               provider: "grok",
               displayName: "Grok",
-              onCredentials: async (credential) => {
-                const identity = await this.deps.verify(credential);
-                if (login.expiresAt <= Date.now() || !this.logins.has(login.id))
-                  throw new Error("Login expired");
-                login.identity = identity;
-                login.credential = this.deps.encrypt(credential);
-              },
-            });
-            login.ceremony = await start.catch((error: unknown) => {
-              login.ceremony = undefined;
-              throw error;
+              verify: (credential) => this.deps.verify(credential),
             });
           } else if (form.get("action") === "start" && login.ceremony) {
             // Resuming the UI must not launch a second CLI process.
@@ -227,8 +222,8 @@ export class GrokLoginBridge {
             writeJson(response, 200, {
               redirect: callback.toString(),
             });
-            return true;
-          } else throw new Error("Invalid login action");
+            return;
+          } else return yield* Effect.fail(new Error("Invalid login action"));
         }
         const ceremony = login.ceremony?.id
           ? this.deps.get(login.id, login.ceremony.id)
@@ -247,7 +242,9 @@ export class GrokLoginBridge {
               "www.x.ai",
             ].includes(destination.hostname)
           )
-            throw new Error("Unexpected Grok login destination");
+            return yield* Effect.fail(
+              new Error("Unexpected Grok login destination"),
+            );
         }
         writeJson(response, 200, {
           status: ceremony?.status ?? "pending",
@@ -256,7 +253,7 @@ export class GrokLoginBridge {
           error: ceremony?.error,
         });
       } else if (request.method === "POST" && url.pathname.endsWith("/token")) {
-        const form = await this.readForm(request);
+        const form = yield* readLoginForm(request);
         const basic = request.headers.authorization?.startsWith("Basic ")
           ? Buffer.from(request.headers.authorization.slice(6), "base64")
               .toString()
@@ -281,7 +278,7 @@ export class GrokLoginBridge {
           !/^[A-Za-z0-9._~-]{43,128}$/.test(form.get("code_verifier") ?? "") ||
           !equal(hash(form.get("code_verifier")!), login.challenge)
         )
-          throw new Error("Invalid token exchange");
+          return yield* Effect.fail(new Error("Invalid token exchange"));
         login.codeHash = undefined;
         const token = randomSecret();
         login.accessHash = hash(token);
@@ -298,7 +295,8 @@ export class GrokLoginBridge {
         const login = [...this.logins.values()].find(
           (entry) => entry.accessHash === hash(getBearerToken(request)),
         );
-        if (!login?.identity) throw new Error("Invalid identity access token");
+        if (!login?.identity)
+          return yield* Effect.fail(new Error("Invalid identity access token"));
         const verifiedEmail = login.identity.emailVerified
           ? login.identity.email
           : null;
@@ -315,14 +313,19 @@ export class GrokLoginBridge {
         response.writeHead(404);
         response.end();
       }
-    } catch (error) {
-      writeJson(response, 400, {
-        error: "invalid_request",
-        error_description:
-          error instanceof Error ? error.message : "Login failed",
-      });
-    }
-    return true;
+    }).pipe(
+      // Includes the errors that a called function throws.
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          writeJson(response, 400, {
+            error: "invalid_request",
+            error_description:
+              error instanceof Error ? error.message : "Login failed",
+          });
+        }),
+      ),
+    );
   }
 
   private prune(): void {
@@ -332,20 +335,5 @@ export class GrokLoginBridge {
       this.pending.remove(login);
       this.logins.delete(id);
     }
-  }
-
-  private async readForm(request: IncomingMessage): Promise<URLSearchParams> {
-    if (
-      !request.headers["content-type"]?.startsWith(
-        "application/x-www-form-urlencoded",
-      )
-    )
-      throw new Error("Expected form data");
-    let body = "";
-    for await (const chunk of request) {
-      body += chunk.toString();
-      if (body.length > 8192) throw new Error("Request too large");
-    }
-    return new URLSearchParams(body);
   }
 }

@@ -1,6 +1,7 @@
 import type {
   SearchResultsListItem,
   SearchResultsPromoItem,
+  SearchResultsSectionTitleItem,
 } from "./search-result-types";
 import type { TwitterClaimDashboardNotice } from "@/features/auth/types";
 import { Button } from "@/features/core/ui/coss/button";
@@ -31,9 +32,11 @@ export function insertInlinePromoIntoSearchResults<T>(
   }
   return [...results.slice(0, 1), promo, ...results.slice(1)];
 }
+/** An item of the list that is not a result: a promo or a section title. */
 export const isSearchResultsPromoItem = (
   item: SearchResultsListItem,
-): item is SearchResultsPromoItem => "listItemType" in item;
+): item is SearchResultsPromoItem | SearchResultsSectionTitleItem =>
+  "listItemType" in item;
 export const getTwitterClaimDashboardNoticeTitle = (
   notice: TwitterClaimDashboardNotice,
 ): string =>

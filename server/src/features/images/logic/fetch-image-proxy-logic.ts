@@ -17,7 +17,7 @@ const IMAGE_PROXY_CACHE_MAX_ENCODED_BYTES = 32 * 1024 * 1024;
 const IMAGE_PROXY_MAX_IN_FLIGHT_REQUESTS = 32;
 
 interface FetchImageProxyLogicProps {
-  images: ImagesServiceInterface;
+  images: Pick<ImagesServiceInterface, "fetchImageProxyAsset">;
   functionsUrl: string;
 }
 
@@ -152,11 +152,7 @@ export class FetchImageProxyLogic extends Logic<
         const timeoutId = setTimeout(() => controller.abort(), 15_000);
         return { signal: controller.signal, timeoutId };
       }),
-      ({ signal }) =>
-        Effect.tryPromise({
-          try: () => this.deps.images.fetchImageProxyAsset(sourceUrl, signal),
-          catch: (error) => error,
-        }),
+      ({ signal }) => this.deps.images.fetchImageProxyAsset(sourceUrl, signal),
       ({ timeoutId }) => Effect.sync(() => clearTimeout(timeoutId)),
     ).pipe(
       Effect.tap((output) =>

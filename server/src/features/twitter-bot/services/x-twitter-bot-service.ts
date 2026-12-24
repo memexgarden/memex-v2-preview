@@ -1,4 +1,5 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import { Effect } from "effect";
 import crypto from "node:crypto";
 import { buildOAuth1AuthorizationHeader } from "../../core/utils/oauth1-authorization-header";
 
@@ -34,28 +35,6 @@ export class XTwitterBotService implements TwitterBotServiceInterface {
       requestTimeoutMs?: number;
     },
   ) {}
-
-  private createRequestAbortController(): {
-    signal: AbortSignal;
-    cleanup: () => void;
-    timeoutMs: number;
-  } {
-    const controller = new AbortController();
-    const timeoutMs = this.deps.requestTimeoutMs ?? 15_000;
-    const timeoutHandle = setTimeout(() => {
-      controller.abort(
-        new Error(
-          `Twitter bot createPost request timed out after ${timeoutMs}ms`,
-        ),
-      );
-    }, timeoutMs);
-
-    return {
-      signal: controller.signal,
-      cleanup: () => clearTimeout(timeoutHandle),
-      timeoutMs,
-    };
-  }
 
   private getWebhookSigningSecret(): string {
     const apiKeySecret = this.deps.apiKeySecret?.trim();
@@ -120,7 +99,67 @@ export class XTwitterBotService implements TwitterBotServiceInterface {
     return crypto.timingSafeEqual(expectedBuffer, providedBuffer);
   }
 
-  async createPost(params: CreatePostParams): Promise<{ id: string }> {
+  /** X keeps a post that it accepted, so the request is never interrupted or repeated. */
+  createPost(params: CreatePostParams): Effect.Effect<{ id: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const request = yield* Effect.try({
+        try: () => this.buildCreatePostRequest(params),
+        catch: (error) => error,
+      });
+
+      if (this.deps.dryRun) {
+        this.deps.logger.info("Twitter bot dry run skipped createPost", {
+          inReplyToTweetId: params.inReplyToTweetId,
+        });
+
+        return {
+          id: `dry-run-${crypto.randomUUID()}`,
+        };
+      }
+
+      const timeoutMs = this.deps.requestTimeoutMs ?? 15_000;
+      const signal = AbortSignal.timeout(timeoutMs);
+      const send = <A>(work: () => Promise<A>) =>
+        Effect.tryPromise({
+          try: work,
+          catch: (error) =>
+            signal.aborted
+              ? new Error(
+                  `Twitter bot createPost request timed out after ${timeoutMs}ms`,
+                )
+              : error,
+        });
+
+      const response = yield* send(() =>
+        fetch(request.url, { ...request.init, signal }),
+      );
+      if (!response.ok) {
+        const errorText = yield* send(() => response.text());
+        return yield* Effect.fail(
+          new Error(
+            `Failed to create X post (status ${response.status}): ${errorText}`,
+          ),
+        );
+      }
+
+      const payload = (yield* send(() => response.json())) as {
+        data?: { id?: unknown };
+      } | null;
+      const postId = payload?.data?.id;
+      if (typeof postId !== "string" || postId.trim().length === 0) {
+        return yield* Effect.fail(
+          new Error("X create post response did not include a tweet ID"),
+        );
+      }
+
+      return { id: postId.trim() };
+    }).pipe(Effect.uninterruptible);
+  }
+
+  private buildCreatePostRequest(params: CreatePostParams): {
+    url: string;
+    init: RequestInit;
+  } {
     const apiBaseUrl = this.deps.apiBaseUrl?.trim() || "https://api.x.com";
     const requestUrl = `${apiBaseUrl.replace(/\/$/, "")}/2/tweets`;
     const apiKey = this.requireConfigValue(
@@ -166,54 +205,16 @@ export class XTwitterBotService implements TwitterBotServiceInterface {
         : {}),
     };
 
-    if (this.deps.dryRun) {
-      this.deps.logger.info("Twitter bot dry run skipped createPost", {
-        inReplyToTweetId: params.inReplyToTweetId,
-      });
-
-      return {
-        id: `dry-run-${crypto.randomUUID()}`,
-      };
-    }
-
-    const requestAbortController = this.createRequestAbortController();
-
-    try {
-      const response = await fetch(requestUrl, {
+    return {
+      url: requestUrl,
+      init: {
         method: "POST",
         headers: {
           Authorization: authorization,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
-        signal: requestAbortController.signal,
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(
-          `Failed to create X post (status ${response.status}): ${errorText}`,
-        );
-      }
-
-      const payload = (await response.json()) as {
-        data?: { id?: unknown };
-      };
-      const postId = payload.data?.id;
-      if (typeof postId !== "string" || postId.trim().length === 0) {
-        throw new Error("X create post response did not include a tweet ID");
-      }
-
-      return { id: postId.trim() };
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error(
-          `Twitter bot createPost request timed out after ${requestAbortController.timeoutMs}ms`,
-        );
-      }
-      throw error;
-    } finally {
-      requestAbortController.cleanup();
-    }
+      },
+    };
   }
 }

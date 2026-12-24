@@ -79,8 +79,12 @@ export type YoutubeShortsIntegrationConfig = {
 };
 export type AIChatModelSource =
   { type: "openrouter" } | { type: "provider_runtime"; connectionId: string };
+/**
+ * Where Ask and Add to AI go. OpenRouter has no app of its own: it means
+ * Memex's own AI chat, and the destination has no effect.
+ */
 export type ExternalAgentLaunchPreference = {
-  provider: "codex" | "claude" | "grok";
+  provider: "codex" | "claude" | "grok" | "openrouter";
   destination: "web" | "desktop";
 };
 export type AIChatConfig = {

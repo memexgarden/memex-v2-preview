@@ -4,7 +4,9 @@
 import transcription from "../../twitter/testing/tweet-2033205282717741395.groq-transcription.json";
 import type { TwitterVideoTranscriptGroup } from "@app/common/features/core/utils/social-media/twitter-video-transcripts";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { TwitterBotChapterReplyLogic } from "./twitter-bot-chapter-reply-logic";
 import { TwitterBotSummaryReplyLogic } from "./twitter-bot-summary-reply-logic";
 
@@ -62,13 +64,14 @@ function createSummaryLogic(answer: (request: ChatRequest) => string) {
   const logic = new TwitterBotSummaryReplyLogic({
     openRouter,
     logTiming: false,
-    translateReplies: async (input) => {
-      translations.push({
-        outputLanguage: input.outputLanguage,
-        sourceLanguage: input.sourceLanguage,
-      });
-      return input.replies;
-    },
+    translateReplies: (input) =>
+      Effect.sync(() => {
+        translations.push({
+          outputLanguage: input.outputLanguage,
+          sourceLanguage: input.sourceLanguage,
+        });
+        return input.replies;
+      }),
   });
   return { logic, requests, translations };
 }
@@ -118,14 +121,16 @@ it("builds a summary from candidate windows and one consolidation", async () => 
         }),
   );
 
-  const result = await logic.execute({
-    groups,
-    billingContext,
-    footer: "footer",
-    outputLanguage: " German ",
-    sourceTweetAuthorName: "An  author",
-    sourceTweetText: "Some\n text",
-  });
+  const result = await runBoundaryEffect(
+    logic.execute({
+      groups,
+      billingContext,
+      footer: "footer",
+      outputLanguage: " German ",
+      sourceTweetAuthorName: "An  author",
+      sourceTweetText: "Some\n text",
+    }),
+  );
 
   expect(result.generatedSummaryData).toBe(true);
   expect(result.replies).toMatchInlineSnapshot(`
@@ -213,13 +218,15 @@ it("uses the chapter markers of the post as the transcript windows", async () =>
         }),
   );
 
-  await logic.execute({
-    groups,
-    billingContext,
-    footer: "",
-    sourceTweetText:
-      "Chapters\n- 02:00 The  middle\n0:00 Start\n1:75 broken\n00:05:00 The end\n5:00 Same time",
-  });
+  await runBoundaryEffect(
+    logic.execute({
+      groups,
+      billingContext,
+      footer: "",
+      sourceTweetText:
+        "Chapters\n- 02:00 The  middle\n0:00 Start\n1:75 broken\n00:05:00 The end\n5:00 Same time",
+    }),
+  );
 
   expect(
     requests.filter(isExtraction).map((request) => {
@@ -280,12 +287,16 @@ it("falls back to a ranked summary when two consolidations cannot be parsed", as
   const result = await withExpectedConsoleCalls({
     expectations: consolidationWarnings(2),
     run: () =>
-      logic.execute({
-        groups: [{ ...groups[0]!, segments: groups[0]!.segments.slice(0, 5) }],
-        billingContext,
-        footer: "footer",
-        summaryHeader: " Header ",
-      }),
+      runBoundaryEffect(
+        logic.execute({
+          groups: [
+            { ...groups[0]!, segments: groups[0]!.segments.slice(0, 5) },
+          ],
+          billingContext,
+          footer: "footer",
+          summaryHeader: " Header ",
+        }),
+      ),
   });
 
   expect(requests.filter(isConsolidation)).toHaveLength(2);
@@ -325,7 +336,8 @@ it("does not repeat a consolidation that timed out", async () => {
 
   const result = await withExpectedConsoleCalls({
     expectations: consolidationWarnings(1),
-    run: () => logic.execute({ groups, billingContext, footer: "" }),
+    run: () =>
+      runBoundaryEffect(logic.execute({ groups, billingContext, footer: "" })),
   });
 
   expect(requests.filter(isConsolidation)).toHaveLength(1);
@@ -359,7 +371,15 @@ it.each([
       isExtraction(request) ? "nothing" : answer,
     );
 
-    const result = await logic.execute({ groups, billingContext, footer: "f" });
+    const result = await withExpectedConsoleCalls({
+      expectations: [
+        { method: "warn", messageIncludes: "summary failed", minCalls: 1 },
+      ],
+      run: () =>
+        runBoundaryEffect(
+          logic.execute({ groups, billingContext, footer: "f" }),
+        ),
+    });
 
     expect(result.generatedSummaryData).toBe(false);
     expect(result.summaryData).toBeUndefined();
@@ -376,22 +396,28 @@ it.each([
 
 it("splits a stored summary that is over the length of one reply", async () => {
   const { logic, requests } = createSummaryLogic(() => "");
-  const result = await logic.execute({
-    groups,
-    billingContext,
-    footer: "footer",
-    existingSummaryData: {
-      version: 1,
-      generated_at: 1,
-      source_language: "en",
-      overview: "O",
-      interesting_points: Array.from({ length: 30 }, (_, index) =>
-        candidate(`${index} ${"word ".repeat(250)}`, ["novel"], [index * 130]),
-      ),
-      practical_takeaways: [],
-      supporting_context: [],
-    } as never,
-  });
+  const result = await runBoundaryEffect(
+    logic.execute({
+      groups,
+      billingContext,
+      footer: "footer",
+      existingSummaryData: {
+        version: 1,
+        generated_at: 1,
+        source_language: "en",
+        overview: "O",
+        interesting_points: Array.from({ length: 30 }, (_, index) =>
+          candidate(
+            `${index} ${"word ".repeat(250)}`,
+            ["novel"],
+            [index * 130],
+          ),
+        ),
+        practical_takeaways: [],
+        supporting_context: [],
+      } as never,
+    }),
+  );
 
   expect(requests).toEqual([]);
   expect(result.generatedSummaryData).toBe(false);
@@ -434,14 +460,16 @@ it("builds chapters from overlapping windows and one consolidation", async () =>
   );
   const logic = createChapterLogic(openRouter);
 
-  const result = await logic.execute({
-    groups: [longGroup],
-    billingContext,
-    footer: "footer",
-    outputLanguage: "German",
-    chapterHeader: "Chapters:",
-    sourceTweetText: "Post",
-  });
+  const result = await runBoundaryEffect(
+    logic.execute({
+      groups: [longGroup],
+      billingContext,
+      footer: "footer",
+      outputLanguage: "German",
+      chapterHeader: "Chapters:",
+      sourceTweetText: "Post",
+    }),
+  );
 
   expect(result).toMatchInlineSnapshot(`
     {
@@ -557,12 +585,14 @@ it("consolidates each hour first when the chapter candidates are too large", asy
     });
   });
 
-  const result = await createChapterLogic(openRouter).execute({
-    groups: [{ ...groups[0]!, segments: groups[0]!.segments.slice(0, 3) }],
-    billingContext,
-    footer: "",
-    chapterHeader: "Chapters:",
-  });
+  const result = await runBoundaryEffect(
+    createChapterLogic(openRouter).execute({
+      groups: [{ ...groups[0]!, segments: groups[0]!.segments.slice(0, 3) }],
+      billingContext,
+      footer: "",
+      chapterHeader: "Chapters:",
+    }),
+  );
 
   const consolidations = requests.filter(isConsolidation);
   expect(consolidations.map((request) => userText(request).split("\n\n")[1]))
@@ -585,12 +615,14 @@ it("tries the chapters two times and then reports the last failure", async () =>
   const { openRouter, requests } = createOpenRouter(() => "nothing");
 
   await expect(
-    createChapterLogic(openRouter).execute({
-      groups: [{ ...groups[0]!, segments: groups[0]!.segments.slice(0, 3) }],
-      billingContext,
-      footer: "",
-      chapterHeader: "Chapters:",
-    }),
+    runBoundaryEffect(
+      createChapterLogic(openRouter).execute({
+        groups: [{ ...groups[0]!, segments: groups[0]!.segments.slice(0, 3) }],
+        billingContext,
+        footer: "",
+        chapterHeader: "Chapters:",
+      }),
+    ),
   ).rejects.toThrow("Failed to parse chapter candidates");
   expect(requests).toHaveLength(2);
 });

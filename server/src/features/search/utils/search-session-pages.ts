@@ -18,6 +18,7 @@ import {
   compactCachedSessionEntity,
   stripTranscriptPayloadFromEntity,
 } from "./search-result-entities";
+import { keepGoodMatches } from "./rank-by-match-evidence";
 import { EMPTY_SEARCH_REMAINING_USAGE_BALANCE } from "./search-usage-balance";
 import {
   selectSavedLibraryPage,
@@ -318,6 +319,7 @@ export const outputFromSession = Effect.fnUntraced(function* (params: {
       searchSessionReused: true,
       searchQueryEventId: entry.userQueryEventId,
       baseResultIds: ids,
+      goodMatchResultIds: keepGoodMatches(payload.goodMatchResultIds, ids),
       searchRewriteStatus: payload.searchRewriteStatus,
       searchRewriteWarning: payload.searchRewriteWarning,
       searchQualityWarning: payload.searchQualityWarning,

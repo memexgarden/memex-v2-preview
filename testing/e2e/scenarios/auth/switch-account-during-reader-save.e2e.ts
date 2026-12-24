@@ -10,6 +10,7 @@ import {
   type TestAccount,
   test,
 } from "../../fixtures.ts";
+import { AddContentPageObject } from "../../page-objects/add-content-page-object.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { SignInPageObject } from "../../page-objects/sign-in-page-object.ts";
 import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
@@ -228,5 +229,49 @@ describe("another account signs in while the reader saves a local PDF", () => {
       })
       .toBe(1);
     await expect(viewer.savedButton).toBeVisible();
+  });
+});
+
+describe("another account signs in while the dashboard uploads a PDF", () => {
+  test("does not save the PDF for the next account", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    backend,
+  }) => {
+    const first = await accounts.create();
+    const second = await accounts.create();
+    await signIn(app, browser, first);
+    const addContent = new AddContentPageObject(app, screen);
+    const [dashboardTab] = browser.tabs();
+    const uploads = await holdPdfUploads(browser);
+    const saves = await holdContentSaves(browser);
+    saves.release();
+    await addContent.goto();
+    await expect(addContent.emptyLibraryMessage).toBeVisible();
+    await addContent.uploadFiles([PAPER_FILE]);
+    await expect.poll(uploads.handled, { timeout: 30_000 }).toBe(1);
+
+    await switchAccountInNewTab({ app, browser, screen }, second);
+    await dashboardTab!.activate();
+    uploads.release();
+    // The card of the first upload ends without a save.
+    await expect(addContent.indexingFailedLabel).toBeVisible({
+      timeout: 30_000,
+    });
+    expect(saves.sent()).toBe(0);
+
+    // The next account uploads the PDF itself. This is the only save.
+    await browser.reload();
+    await expect(addContent.emptyLibraryMessage).toBeVisible();
+    await addContent.uploadFiles([PAPER_FILE]);
+    await expect
+      .poll(async () => (await savedPdfIds(backend, second)).length, {
+        timeout: 30_000,
+      })
+      .toBe(1);
+    expect(saves.sent()).toBe(1);
+    expect(await savedPdfIds(backend, first)).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import { Effect, Semaphore } from "effect";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import {
   DASHBOARD_BOOT_SEARCH_STORAGE_KEY,
@@ -10,9 +11,9 @@ import {
 } from "../utils/state-cache";
 
 export class DashboardStorage {
-  private static readonly stateCacheWriteQueues = new WeakMap<
+  private static readonly stateCacheWrites = new WeakMap<
     BrowserStorageArea,
-    Promise<void>
+    Semaphore.Semaphore
   >();
 
   constructor(private readonly deps: { storageArea: BrowserStorageArea }) {}
@@ -44,28 +45,36 @@ export class DashboardStorage {
       : this.setItem(DASHBOARD_BOOT_SEARCH_STORAGE_KEY, record);
   }
 
-  async writeStateCachePatch(patch: DashboardStateCachePatch): Promise<void> {
-    const previousWrite =
-      DashboardStorage.stateCacheWriteQueues.get(this.deps.storageArea) ??
-      Promise.resolve();
-    const nextWrite = previousWrite
-      .catch(() => undefined)
-      .then(async () => {
-        const current = parseDashboardStateCache(
-          await this.getItem<unknown>(DASHBOARD_STATE_CACHE_STORAGE_KEY),
-        );
-        await this.setItem(
-          DASHBOARD_STATE_CACHE_STORAGE_KEY,
-          parseDashboardStateCache(
-            mergeDashboardStateCachePatch(current, patch),
-          ),
-        );
-      });
-
-    DashboardStorage.stateCacheWriteQueues.set(
-      this.deps.storageArea,
-      nextWrite.catch(() => undefined),
+  /** Merges the patch into the stored cache. The patches run in the order of the calls. */
+  writeStateCachePatch(
+    patch: DashboardStateCachePatch,
+  ): Effect.Effect<void, unknown> {
+    const { storageArea } = this.deps;
+    let writes = DashboardStorage.stateCacheWrites.get(storageArea);
+    if (!writes) {
+      writes = Semaphore.makeUnsafe(1);
+      DashboardStorage.stateCacheWrites.set(storageArea, writes);
+    }
+    const write = Effect.tryPromise({
+      try: () => this.getItem<unknown>(DASHBOARD_STATE_CACHE_STORAGE_KEY),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatMap((stored) =>
+        Effect.tryPromise({
+          try: () =>
+            this.setItem(
+              DASHBOARD_STATE_CACHE_STORAGE_KEY,
+              parseDashboardStateCache(
+                mergeDashboardStateCachePatch(
+                  parseDashboardStateCache(stored),
+                  patch,
+                ),
+              ),
+            ),
+          catch: (error) => error,
+        }),
+      ),
     );
-    await nextWrite;
+    return writes.withPermit(write);
   }
 }

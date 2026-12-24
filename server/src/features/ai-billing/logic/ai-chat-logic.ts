@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { AIProviderConnectionRequiredError } from "@app/common/features/core/utils/ai-connection-errors";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
@@ -17,6 +18,7 @@ import {
   resolveAIChatTargetModel,
 } from "../utils/ai-chat-models";
 import { CUSTOM_MODEL_KEY_REQUIRED_MESSAGE } from "../utils/provider-gateway-contract";
+import { readEffect } from "../../core/utils/read-effect";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 
 type AiChatLogicDeps = {
@@ -33,13 +35,14 @@ export class AiChatLogic extends Logic<AiChatLogicDeps, Record<string, never>> {
     super({ deps, initialState: {} });
   }
 
-  async fetchOpenRouterModels(
-    signal: AbortSignal,
-  ): Promise<OpenRouterModelSummary[]> {
-    if (!this.deps.services.openRouter.hasApiKey()) {
-      throw new Error("OpenRouter API key is required");
-    }
-    return this.deps.services.openRouter.listModels({ signal });
+  fetchOpenRouterModels(): Effect.Effect<OpenRouterModelSummary[], unknown> {
+    const { openRouter } = this.deps.services;
+    return readEffect((signal) => {
+      if (!openRouter.hasApiKey()) {
+        throw new Error("OpenRouter API key is required");
+      }
+      return openRouter.listModels({ signal });
+    });
   }
 
   async requestNonStreaming(params: {

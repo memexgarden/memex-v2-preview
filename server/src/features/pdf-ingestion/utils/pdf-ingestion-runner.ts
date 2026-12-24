@@ -1,4 +1,6 @@
 import { Effect, Semaphore } from "effect";
+import { databaseStep } from "../../core/utils/attempt";
+import { stopWithin } from "../../core/utils/stop-within";
 import type {
   PdfIngestionCall,
   PdfIngestionJobRow,
@@ -6,7 +8,6 @@ import type {
   PdfIngestionRunnerConfig,
   PdfIngestionRunResult,
 } from "../types";
-import { attempt, DATABASE_RETRY } from "./pdf-effect";
 import {
   completePdfIngestionJob,
   failPdfIngestion,
@@ -21,6 +22,8 @@ import { PDF_PAGE_CONCURRENCY } from "./pdf-page-scheduling";
 
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PAGE_RETRY_BASE_DELAY_MS = 2_000;
+/** The launcher kills the process 15 seconds after it asked for the stop. */
+const STOP_LIMIT = "10 seconds";
 
 export function createPdfIngestionRunner(
   deps: PdfIngestionOperationContext,
@@ -33,9 +36,7 @@ export function createPdfIngestionRunner(
   const { pageJobMaxAttempts, pageClaimBatchSize } = config;
 
   const loadJob = (jobId: string) =>
-    attempt(() => deps.storage.getIngestionJob(jobId)).pipe(
-      Effect.retry(DATABASE_RETRY),
-    );
+    databaseStep(() => deps.storage.getIngestionJob(jobId));
 
   const readPages = (
     jobId: string,
@@ -50,9 +51,9 @@ export function createPdfIngestionRunner(
             pageSlots,
           }),
         );
-        const { status, message } = yield* attempt(() =>
-          recordPdfIngestionProgress(deps, { jobId, usageDelta: batch.usage }),
-        ).pipe(Effect.retry(DATABASE_RETRY));
+        const { status, message } = yield* recordPdfIngestionProgress(deps, {
+          jobId,
+        });
         if (status !== "running") return { status, message };
         if (batch.claimedCount === 0) {
           return yield* Effect.fail(
@@ -72,9 +73,7 @@ export function createPdfIngestionRunner(
   ): Effect.Effect<{ status: string; message?: string }, unknown> =>
     Effect.gen(function* () {
       const initialization = yield* documentSlots.withPermit(
-        attempt(() =>
-          initializePdfIngestionJob(deps, { jobId, pageJobMaxAttempts }),
-        ),
+        initializePdfIngestionJob(deps, { jobId, pageJobMaxAttempts }),
       );
       if (initialization.status === "failed") return initialization;
       const pages = yield* readPages(jobId);
@@ -130,13 +129,10 @@ export function createPdfIngestionRunner(
         const updatedSince = new Date(
           Date.now() - RECOVERY_WINDOW_MS,
         ).toISOString();
-        return attempt(() =>
+        return databaseStep(() =>
           deps.storage.listUnfinishedIngestionJobs(updatedSince),
         );
-      }).pipe(
-        Effect.retry(DATABASE_RETRY),
-        Effect.map((jobs) => jobs.map(({ id }) => id)),
-      ),
+      }).pipe(Effect.map((jobs) => jobs.map(({ id }) => id))),
 
     run({
       jobId,
@@ -160,7 +156,16 @@ export function createPdfIngestionRunner(
               runJob(jobId),
             )
           : runJob(jobId);
-      });
+      }).pipe((job) =>
+        stopWithin(job, {
+          limit: STOP_LIMIT,
+          onLimit: () =>
+            deps.logger.warn(
+              "[pdf-ingestion-runner] stopped before the job was stored",
+              { jobId },
+            ),
+        }),
+      );
       const key = `pdf-ingestion:${jobId}`;
       return Effect.gen(function* () {
         if (!recovery) return yield* deps.workOwnership.hold(key, work);

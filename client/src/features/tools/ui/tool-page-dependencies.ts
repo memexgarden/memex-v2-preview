@@ -11,6 +11,7 @@ export interface ToolPageDependencies {
   importPdfUrl: (params: {
     url: string;
     pageInteractions: ToolWebPlatform["bgModules"]["pageInteractions"];
+    expectedUserId?: string;
   }) => Promise<{ libraryEntryId: string }>;
   youtubeFeedResolver: YoutubeFeedResolverServiceInterface;
   KindleClippingsTool: ComponentType;

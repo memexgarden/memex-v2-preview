@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AutoTaggingConditionExpression } from "@app/common/features/auto-tagging/types";
 import { describe, expect, it } from "vitest";
 import {
@@ -51,7 +52,7 @@ describe("AutoTaggingLogic conditions", () => {
       contentTagIds: ["present"],
     });
 
-    const result = await kit.apply();
+    const result = await Effect.runPromise(kit.apply());
 
     expect(result.appliedTagIds).toEqual(applies ? ["tag-a"] : []);
     expect(kit.classifyInputs).toEqual([]);
@@ -77,7 +78,7 @@ describe("AutoTaggingLogic conditions", () => {
       },
     });
 
-    const result = await kit.apply();
+    const result = await Effect.runPromise(kit.apply());
 
     expect(kit.classifyInputs).toEqual([
       {
@@ -139,7 +140,7 @@ describe("AutoTaggingLogic conditions", () => {
       answers: { systems: { shouldApply: true, confidence: 3, reason: "r" } },
     });
 
-    const result = await kit.apply();
+    const result = await Effect.runPromise(kit.apply());
 
     expect(result.appliedTagIds).toEqual([
       "tag-any",
@@ -199,7 +200,7 @@ describe("AutoTaggingLogic writes", () => {
       },
     });
 
-    const result = await kit.apply();
+    const result = await Effect.runPromise(kit.apply());
 
     expect(result.appliedTagIds).toEqual([
       "shared",
@@ -268,7 +269,7 @@ describe("AutoTaggingLogic writes", () => {
       },
     });
 
-    await kit.apply();
+    await Effect.runPromise(kit.apply());
 
     const context = kit.classifyInputs[0].tags[0].contentContext!;
     expect(context).toHaveLength(50_000);
@@ -308,7 +309,7 @@ describe("AutoTaggingLogic failures", () => {
   ])("fails for %s and writes nothing", async (_name, options, message) => {
     const kit = createAutoTaggingLogicKit(options);
 
-    await expect(kit.apply()).rejects.toThrow(message);
+    await expect(Effect.runPromise(kit.apply())).rejects.toThrow(message);
     expect(kit.calls).toEqual([]);
   });
 
@@ -321,10 +322,17 @@ describe("AutoTaggingLogic failures", () => {
     });
 
     await expect(
-      kit.logic.applyAutoTagging({ userId: " ", contentEntityId: CONTENT_ID }),
+      Effect.runPromise(
+        kit.logic.applyAutoTagging({
+          userId: " ",
+          contentEntityId: CONTENT_ID,
+        }),
+      ),
     ).resolves.toEqual(nothing);
-    await expect(kit.apply(["unknown"])).resolves.toEqual(nothing);
-    await expect(selector.apply()).resolves.toEqual(nothing);
+    await expect(Effect.runPromise(kit.apply(["unknown"]))).resolves.toEqual(
+      nothing,
+    );
+    await expect(Effect.runPromise(selector.apply())).resolves.toEqual(nothing);
     expect([...kit.calls, ...selector.calls]).toEqual([]);
   });
 });
@@ -341,10 +349,12 @@ describe("AutoTaggingLogic for many users", () => {
       answers: { systems: { shouldApply: true, confidence: 3, reason: "r" } },
     });
 
-    const result = await kit.logic.applyAutoTaggingForUsers({
-      userIds: ["user-1", " user-2 ", "user-1", "", "user-3"],
-      contentEntityId: CONTENT_ID,
-    });
+    const result = await Effect.runPromise(
+      kit.logic.applyAutoTaggingForUsers({
+        userIds: ["user-1", " user-2 ", "user-1", "", "user-3"],
+        contentEntityId: CONTENT_ID,
+      }),
+    );
 
     expect(result).toEqual({
       appliedTagIdsByUserId: {

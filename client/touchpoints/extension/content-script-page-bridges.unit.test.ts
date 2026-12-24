@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { reportableFailure } from "@app/common/features/error-handling/utils/failure-report";
@@ -7,6 +7,12 @@ import { MEMEX_EXTENSION_COMMAND_ORIGIN_CHECK_MESSAGE } from "@app/common/featur
 import { installFakeChromeRuntime } from "@/features/web-extension-rpc/utils/test-fixtures/chrome-ports";
 import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
 import { createRpcServer } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import {
+  MEMEX_EXTENSION_PAIRING_MESSAGE,
+  MEMEX_EXTENSION_PAIRING_REQUEST_ELEMENT_PREFIX,
+  MEMEX_EXTENSION_PAIRING_REQUEST_EVENT,
+  MEMEX_EXTENSION_PAIRING_RESPONSE_ELEMENT_PREFIX,
+} from "@app/common/features/self-hosting/utils/pairing-protocol";
 import { mountMemexPageBridges } from "./content-script-page-bridges";
 
 afterEach(() => {
@@ -80,6 +86,51 @@ function setup(options?: {
     logger,
   };
 }
+
+it("gives the sign-in of the pairing page to the extension until the page disconnects", async () => {
+  vi.stubGlobal("location", {
+    ...window.location,
+    pathname: "/auth/extension-pairing",
+  });
+  const message = {
+    type: MEMEX_EXTENSION_PAIRING_MESSAGE,
+    instanceId: "11111111-1111-4111-8111-111111111111",
+    nonce: "a".repeat(64),
+    code: "c".repeat(40),
+  };
+  const { sendMessage, cleanup } = setup({
+    sendMessage: async (request) =>
+      typeof request === "object" &&
+      request !== null &&
+      "type" in request &&
+      request.type === MEMEX_EXTENSION_PAIRING_MESSAGE
+        ? { status: "success" }
+        : { isConfiguredInstance: false },
+  });
+  onTestFinished(cleanup);
+  const requestId = crypto.randomUUID();
+  const connect = () => {
+    const request = document.createElement("meta");
+    request.id = MEMEX_EXTENSION_PAIRING_REQUEST_ELEMENT_PREFIX + requestId;
+    request.textContent = JSON.stringify(message);
+    document.documentElement.append(request);
+    window.dispatchEvent(new Event(MEMEX_EXTENSION_PAIRING_REQUEST_EVENT));
+    return request;
+  };
+  connect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sendMessage).toHaveBeenCalledWith(message);
+  expect(
+    document.getElementById(
+      MEMEX_EXTENSION_PAIRING_RESPONSE_ELEMENT_PREFIX + requestId,
+    )?.textContent,
+  ).toBe('{"status":"success"}');
+
+  cleanup();
+  sendMessage.mockClear();
+  connect().remove();
+  expect(sendMessage).not.toHaveBeenCalled();
+});
 
 it("reports an uninstall failure once through the background event channel", async () => {
   const { connections, serverReport, capture, pending, cleanup, consoleError } =

@@ -16,6 +16,7 @@ import { SearchContentApiLogic } from "../logic/search-content-api-logic";
 import { StreamSearchLogic } from "../logic/stream-search-logic";
 import type { SearchFlowInput } from "../logic/types";
 import type { OpenRouterServiceInterface } from "../../open-router/types";
+import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
 import { runSearchFlow } from "./search-workflow";
 
 export const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
@@ -53,6 +54,7 @@ const recordedItems = [
 export async function createRecordedSearch(
   backend: Awaited<ReturnType<typeof createTestBackend>>,
   rerankModel?: OpenRouterServiceInterface["chat"],
+  jev?: TypeSafeServiceInterface,
 ) {
   let openRequests = 0;
   onTestFinished(async () => {
@@ -99,6 +101,10 @@ export async function createRecordedSearch(
     // Without a connected AI account, OpenRouter reranks the results.
     services.openRouter.chat = rerankModel;
     services.providerRuntime = undefined;
+  }
+  if (jev) {
+    services.typeSafe = jev;
+    services.openRouter.evaluateDecisions = undefined;
   }
   services.backendSentry.captureException = (error) => reported.push(error);
   const depsOf = (signal?: AbortSignal): FunctionHandlerDeps => ({

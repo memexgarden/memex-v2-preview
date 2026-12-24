@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { UserSettings } from "@app/common/features/users/types";
-import { cacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { SettingsGlobalLogicPluginState } from "../types";
 import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
 
@@ -69,6 +69,37 @@ export async function loadXSyncStatus({
     options: { context: "load-x-sync-status-on-x-page", errorClass: "yellow" },
   });
   setState({ xSyncStatus: { state: "error" } });
+}
+
+/** The background stores the new connections also after the plugin closes. */
+export function refreshAfterConnectionChange(
+  deps: Pick<
+    SettingsGlobalLogicPluginDependencies,
+    "settings" | "errorHandling"
+  >,
+): Promise<void> {
+  return runCacheRead(
+    cacheRead(() => deps.settings.refreshSettings({ afterPending: true })).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => reportFailedConnectionRefresh(deps, error)),
+      ),
+    ),
+  );
+}
+
+export function reportFailedConnectionRefresh(
+  deps: Pick<SettingsGlobalLogicPluginDependencies, "errorHandling">,
+  error: unknown,
+): void {
+  deps.errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: {
+      context: "refresh-user-settings-ai-provider-connections",
+      errorClass: "yellow",
+    },
+  });
 }
 
 /**

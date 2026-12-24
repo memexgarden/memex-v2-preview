@@ -58,8 +58,13 @@ export class MobileSidebarPageBridge
   private lastPushedState: string | null = null;
   /** The account of the last push, with null for signed out. */
   private pushedUserId: string | null | undefined;
-  /** The same account once the page confirmed that it has it. */
-  private confirmedUserId: string | null | undefined;
+  /** False until this document got its first state, so it has no account. */
+  private hasPageAccount = false;
+  /**
+   * The account that this document has. It is undefined after an account
+   * change, until the page confirms that it has the new account.
+   */
+  private pageUserId: string | null | undefined;
   private accountPushes = 0;
   private isStatePushScheduled = false;
   /** Page messages run one after another, in the order they came. */
@@ -83,7 +88,10 @@ export class MobileSidebarPageBridge
       bgModules: context.bgModules,
       globalLogic: context.globalLogic,
       scopeAccess: scope,
-      getPageUserId: () => this.confirmedUserId,
+      getPageUserId: () =>
+        this.hasPageAccount
+          ? this.pageUserId
+          : (context.globalLogic.state.user?.id ?? null),
       reportError: this.deps.reportError,
     });
     for (const moduleName of Object.keys(
@@ -133,6 +141,9 @@ export class MobileSidebarPageBridge
 
   /** The page helper of the previous document will not answer. */
   cancelPageHelperCalls(): void {
+    this.accountPushes++;
+    this.hasPageAccount = false;
+    this.pushedUserId = undefined;
     this.deps.transport.rejectPendingCalls(new Error("The page changed"));
   }
 
@@ -164,7 +175,10 @@ export class MobileSidebarPageBridge
       const userId = update.user?.id ?? null;
       this.lastPushedState = serialized;
       this.pushedUserId = userId;
-      this.confirmedUserId = undefined;
+      // The first state, or the same account again: no other one is there.
+      if (!this.hasPageAccount) this.pageUserId = userId;
+      else if (this.pageUserId !== userId) this.pageUserId = undefined;
+      this.hasPageAccount = true;
       yield* cacheRead(() =>
         this.deps.transport.call(
           VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
@@ -182,7 +196,7 @@ export class MobileSidebarPageBridge
           }),
         ),
       );
-      if (accountPush === this.accountPushes) this.confirmedUserId = userId;
+      if (accountPush === this.accountPushes) this.pageUserId = userId;
     });
   }
 

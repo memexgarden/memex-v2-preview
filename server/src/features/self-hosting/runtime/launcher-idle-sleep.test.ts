@@ -237,20 +237,20 @@ describe("launcher idle sleep", () => {
     await waitForStates(backend, info, ["workers"], "running", 30_000);
   }, 300_000);
 
-  it("continues a save and a PDF that a crash of core interrupted", async () => {
+  it("continues a save, a chat and a PDF that a crash of core interrupted", async () => {
     const backend = await createTestBackend();
     onTestFinished(() => backend.close());
     await assertIdleSleepArmed(backend);
     const info = await namespaceInfo(backend);
     const user = await backend.createUser();
-    const [pageId, pdfId, requestId, ingestionId] = Array.from(
-      { length: 4 },
+    const [pageId, chatId, pdfId, requestId, ingestionId] = Array.from(
+      { length: 5 },
       () => randomUUID(),
     );
     onTestFinished(async () => {
       await backend.db.query(
         "delete from public.content_entities where id = any($1::uuid[])",
-        [[pageId, pdfId]],
+        [[pageId, chatId, pdfId]],
       );
     });
     await waitForStates(backend, info, ["workers"], "sleeping", 240_000);
@@ -269,6 +269,11 @@ describe("launcher idle sleep", () => {
           markdown: "This page was saved just before the server stopped.",
         }),
       ],
+    );
+    await backend.db.query(
+      `insert into public.content_entities (id, type, user_id, metadata)
+       values ($1, 'chatThread', $2, $3::jsonb)`,
+      [chatId, user.id, JSON.stringify({ title: "Interrupted chat" })],
     );
     await backend.db.query(
       `insert into public.content_processing_requests
@@ -295,6 +300,11 @@ describe("launcher idle sleep", () => {
       sql: "select overall_status, indexing_status, last_error_message from public.content_processing_requests where id = $1",
       id: requestId,
       expected: { overall_status: "completed", indexing_status: "completed" },
+    });
+    await waitForRow(backend, {
+      sql: "select lifecycle_status from public.content_entities where id = $1",
+      id: chatId,
+      expected: { lifecycle_status: "indexing-done" },
     });
     // The file is missing, so the woken worker ends this PDF with an error.
     await waitForRow(backend, {

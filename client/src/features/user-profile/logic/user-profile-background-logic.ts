@@ -191,15 +191,13 @@ export class UserProfileBackgroundLogic extends LogicWithRPC<
         }
 
         const result = yield* cacheRead(() => upload(user));
-        yield* cacheRead(() =>
-          this.deps.storage.imageSupport.cacheImage({
-            url: getUrl(user.uid, this.deps.services.runtimeConfig),
-            bytesBase64,
-            mimeType: result.mimeType,
-            fetchedAt: Date.now(),
-            lastAccessed: Date.now(),
-          }),
-        );
+        yield* this.deps.storage.imageSupport.cacheImage({
+          url: getUrl(user.uid, this.deps.services.runtimeConfig),
+          bytesBase64,
+          mimeType: result.mimeType,
+          fetchedAt: Date.now(),
+          lastAccessed: Date.now(),
+        });
         return result;
       }),
     );

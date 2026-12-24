@@ -7,9 +7,10 @@ import type {
   GrokIdentityServiceInterface,
 } from "../types";
 import {
-  attachChatgptLogin,
-  attachSubscriptionLogin,
+  connectChatgptLogin,
+  connectSubscriptionLogin,
   getLoginSubjects,
+  saveLoginContact,
 } from "../utils/login-accounts";
 import type { SubscriptionAuthCoordinator } from "../utils/subscription-auth-coordinator";
 import {
@@ -52,9 +53,10 @@ export function createLoginBridges(params: {
     claude: ClaudeIdentityServiceInterface;
     grok: GrokIdentityServiceInterface;
   };
-  accounts: Parameters<typeof attachChatgptLogin>[0] &
-    Parameters<typeof attachSubscriptionLogin>[0] & {
-      authAdmin: Parameters<typeof getLoginSubjects>[0];
+  accounts: Parameters<typeof connectChatgptLogin>[0] &
+    Parameters<typeof connectSubscriptionLogin>[0] & {
+      authAdmin: Parameters<typeof getLoginSubjects>[0] &
+        Parameters<typeof saveLoginContact>[0];
     };
 }): LoginBridge[] {
   const { env, subscriptionAuth, encryption, identities, accounts } = params;
@@ -68,6 +70,10 @@ export function createLoginBridges(params: {
     cancel: (userId: string, id: string) => subscriptionAuth.cancel(userId, id),
     encrypt: (credential: string) => encryption.encryptText(credential),
     decrypt: (credential: EncryptedValue) => encryption.decryptText(credential),
+    saveContact: (
+      userId: string,
+      identity: Parameters<typeof saveLoginContact>[2],
+    ) => saveLoginContact(authAdmin, userId, identity),
   };
   const bridges: LoginBridge[] = [];
   if (env.chatgptLogin) {
@@ -76,11 +82,11 @@ export function createLoginBridges(params: {
         ...env.chatgptLogin,
         ...shared,
         verify: (credential, startedAt) =>
-          identities.chatgpt.verifyFreshLogin(credential, startedAt),
+          identities.chatgpt.verifyLogin(credential, startedAt),
         getSubjects: (userId) =>
           getLoginSubjects(authAdmin, userId, CHATGPT_IDENTITY_PROVIDER),
-        attach: (userId, identity, credential) =>
-          attachChatgptLogin(accounts, { userId, identity, credential }),
+        connect: (userId, credential) =>
+          connectChatgptLogin(accounts, { userId, credential }),
       }),
     );
   }
@@ -91,13 +97,12 @@ export function createLoginBridges(params: {
         ...shared,
         submitCode: (userId, id, code) =>
           subscriptionAuth.submitCode(userId, id, code),
-        verify: (credential) => identities.claude.verifyFreshLogin(credential),
+        verify: (credential) => identities.claude.verifyLogin(credential),
         getSubjects: (userId) =>
           getLoginSubjects(authAdmin, userId, CLAUDE_IDENTITY_PROVIDER),
-        attach: (userId, identity, credential) =>
-          attachSubscriptionLogin(accounts, {
+        connect: (userId, credential) =>
+          connectSubscriptionLogin(accounts, {
             userId,
-            identity,
             credential,
             provider: "claude",
             displayName: "Claude",
@@ -110,13 +115,12 @@ export function createLoginBridges(params: {
       new GrokLoginBridge({
         ...env.grokLogin,
         ...shared,
-        verify: (credential) => identities.grok.verifyFreshLogin(credential),
+        verify: (credential) => identities.grok.verifyLogin(credential),
         getSubjects: (userId) =>
           getLoginSubjects(authAdmin, userId, GROK_IDENTITY_PROVIDER),
-        attach: (userId, identity, credential) =>
-          attachSubscriptionLogin(accounts, {
+        connect: (userId, credential) =>
+          connectSubscriptionLogin(accounts, {
             userId,
-            identity,
             credential,
             provider: "grok",
             displayName: "Grok",

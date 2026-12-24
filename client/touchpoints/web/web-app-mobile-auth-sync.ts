@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { MOBILE_AUTH_STATE_SYNC_MESSAGE_TYPE } from "@/features/auth/ui/mobile-auth-state-bridge";
 import { MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE } from "@/features/auth/ui/mobile-auth-session-bridge";
@@ -59,7 +60,7 @@ export function postMobileAuthStateSync(params: {
   bridge.postMessage(payload);
 }
 
-export function postMobileAuthSessionSync(params: {
+function postMobileAuthSessionSync(params: {
   windowObject: Window;
   session: AuthSessionPayload;
 }) {
@@ -77,4 +78,24 @@ export function postMobileAuthSessionSync(params: {
   });
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- ReactNativeWebView.postMessage is the React Native WebView bridge and takes a single string argument with no targetOrigin.
   bridge.postMessage(payload);
+}
+
+export function syncMobileAuthSessionEffect({
+  auth,
+  windowObject,
+}: {
+  auth: { refreshIdToken(): Promise<AuthSessionPayload> };
+  windowObject: Window;
+}): Effect.Effect<void, unknown> {
+  return Effect.tryPromise({
+    try: () => auth.refreshIdToken(),
+    catch: (error) => error,
+  }).pipe(
+    Effect.flatMap((session) =>
+      Effect.try({
+        try: () => postMobileAuthSessionSync({ windowObject, session }),
+        catch: (error) => error,
+      }),
+    ),
+  );
 }

@@ -317,8 +317,10 @@ export function createSearchWorld({
         candidates: Array<{ id: string }>;
       }) => ({
         rankedIds: candidates.map(({ id }) => id).toReversed(),
+        confidentIds: [],
         rerankModelSelection: modelSelection,
       }),
+      findGoodMatchesJev: async () => [],
       rerankCandidates: async ({
         candidates,
       }: {

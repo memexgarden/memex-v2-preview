@@ -551,11 +551,7 @@ export class QdrantSearchStorage {
     return collections.deleteSnapshot(this.collection, ...args);
   }
 
-  warmLibraryIndex(filter: QdrantFilter, signal: AbortSignal): Promise<void> {
-    return runBoundaryEffect(this.warmLibraryIndexEffect(filter), { signal });
-  }
-
-  private readonly warmLibraryIndexEffect = Effect.fnUntraced(function* (
+  readonly warmLibraryIndex = Effect.fnUntraced(function* (
     this: QdrantSearchStorage,
     filter: QdrantFilter,
   ): Effect.fn.Return<void, unknown> {

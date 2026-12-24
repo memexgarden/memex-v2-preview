@@ -42,7 +42,7 @@ type OpenRouterSelection = Extract<
 export type SearchRerankDeps = SearchRerankRequest & {
   searchWorkflow: Pick<
     FunctionHandlerDeps["searchWorkflow"],
-    "rerankCandidates" | "rerankJev"
+    "rerankCandidates" | "rerankJev" | "findGoodMatchesJev"
   >;
   services: Pick<
     FunctionHandlerDeps["services"],

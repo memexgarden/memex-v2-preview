@@ -34,7 +34,10 @@ import {
   type TestBackendServiceOverrides,
 } from "../tests/test-services";
 import type { BackendServicesModules } from "../types";
-import { runFunctionHandler } from "./handler-effect";
+import {
+  runFunctionHandler,
+  type FunctionHandlerReturn,
+} from "./handler-effect";
 import type { FunctionHandlerOptions } from "./function-handler-options";
 import type { FunctionHandlerDeps } from "./types";
 
@@ -58,7 +61,10 @@ async function startBackend(params: {
 
   /** Runs a handler as the function server does and lets its caller leave. */
   const call = <Input, Output>(
-    handler: (input: Input, deps: FunctionHandlerDeps) => Promise<Output>,
+    handler: (
+      input: Input,
+      deps: FunctionHandlerDeps,
+    ) => FunctionHandlerReturn<Output>,
     options: FunctionHandlerOptions,
     input: Input,
   ) => {

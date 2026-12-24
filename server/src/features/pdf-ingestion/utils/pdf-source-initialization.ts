@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   findPdfContentEntityByFingerprint,
   loadPdfContentEntityForInitialize,
@@ -124,12 +125,13 @@ export async function initializePdfSource(
             },
           });
         }
-        const initialization = await initializePdfIngestionJob(deps, {
-          jobId,
-          pageJobMaxAttempts,
-          openJobDocument: async () => openedDocument,
-          ownsJobDocument: false,
-        });
+        const initialization = await runBoundaryEffect(
+          initializePdfIngestionJob(deps, {
+            jobId,
+            pageJobMaxAttempts,
+            openedDocument,
+          }),
+        );
         if (!initialization.success) {
           throw new Error(initialization.message);
         }
@@ -244,12 +246,13 @@ export async function initializePdfSource(
           ? payload.processingRequestId
           : undefined,
     });
-    const initialization = await initializePdfIngestionJob(deps, {
-      jobId,
-      pageJobMaxAttempts,
-      openJobDocument: async () => openedDocument,
-      ownsJobDocument: false,
-    });
+    const initialization = await runBoundaryEffect(
+      initializePdfIngestionJob(deps, {
+        jobId,
+        pageJobMaxAttempts,
+        openedDocument,
+      }),
+    );
     if (!initialization.success) {
       throw new Error(initialization.message);
     }

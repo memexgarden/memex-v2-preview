@@ -34,7 +34,11 @@ export class FaviconFetcherLogic extends Logic<
     const parsed = parse(params.domain);
     const rootDomain = parsed.domain || params.domain;
     return Effect.gen({ self: this }, function* () {
-      const { favicon_url, faviconData } = yield* this.discover(rootDomain);
+      const { favicon_url, faviconData } = yield* fetchFaviconExhaustive({
+        discovery: this.deps.discovery,
+        domain: rootDomain,
+        timeoutMs: DISCOVERY_TIMEOUT_MS,
+      });
       if (!faviconData || !favicon_url) {
         return { status: "not-found" as const, domain: rootDomain };
       }
@@ -56,48 +60,13 @@ export class FaviconFetcherLogic extends Logic<
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
-          if (error instanceof Error && error.name === "AbortError") {
-            this.deps.logger.warn("Favicon fetch timed out", {
-              rootDomain,
-              timeoutMs: DISCOVERY_TIMEOUT_MS,
-            });
-          } else {
-            this.deps.logger.warn("Error fetching favicon", {
-              rootDomain,
-              error,
-            });
-          }
+          this.deps.logger.warn("Error fetching favicon", {
+            rootDomain,
+            error,
+          });
           return { domain: rootDomain, status: "error" as const };
         }),
       ),
-    );
-  }
-
-  private discover(domain: string): Effect.Effect<FaviconFetchResult, unknown> {
-    return Effect.acquireUseRelease(
-      Effect.sync(() => {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(
-          () => controller.abort(),
-          DISCOVERY_TIMEOUT_MS,
-        );
-        return { controller, timeoutId };
-      }),
-      ({ controller }) =>
-        Effect.tryPromise({
-          try: () =>
-            fetchFaviconExhaustive({
-              discovery: this.deps.discovery,
-              domain,
-              signal: controller.signal,
-            }),
-          catch: (error) => error,
-        }),
-      ({ controller, timeoutId }) =>
-        Effect.sync(() => {
-          clearTimeout(timeoutId);
-          controller.abort();
-        }),
     );
   }
 }

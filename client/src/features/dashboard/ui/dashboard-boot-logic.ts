@@ -1,4 +1,6 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { sleep } from "@/features/core/utils/sleep";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
 import {
@@ -25,6 +27,11 @@ import {
 type KindleImportCapability = ReturnType<
   typeof useUICapabilities
 >["kindleImport"];
+
+const nextFrame = Effect.callback<void>((resume) => {
+  const frame = window.requestAnimationFrame(() => resume(Effect.void));
+  return Effect.sync(() => window.cancelAnimationFrame(frame));
+});
 
 function getImportErrorMessage(error: unknown): string {
   return error instanceof Error
@@ -123,77 +130,55 @@ export class DashboardBootLogic extends Logic<
   }
 
   private markFirstFrame(): void {
+    const { signal } = this;
     const benchmark = this.currentInputs.benchmark;
     benchmark?.mark("dashboard:component-mounted");
     const initialColumns = this.currentInputs.initialColumns;
-    const surfacePreloads: Promise<unknown>[] = [];
-    if (initialColumns.includes("search")) {
-      surfacePreloads.push(preloadSearchComponent().catch(() => {}));
-    }
-    if (initialColumns.includes("agent-chat")) {
-      surfacePreloads.push(
-        import(".")
-          .then((m) => m.preloadDashboardAIChatRouteSurface())
-          .catch(() => {}),
-        preloadAgentChatView().catch(() => {}),
-      );
-    }
-    let isCancelled = false;
-    let frameId: number | null = null;
-    let readyTimer: ReturnType<typeof setTimeout> | null = null;
-    let readyFrameId: number | null = null;
-    let didMarkFirstFrame = false;
-    const scheduleReadyPost = () => {
-      if (isCancelled) return;
-      readyFrameId = window.requestAnimationFrame(() => {
-        readyFrameId = null;
-        readyTimer = setTimeout(() => {
-          readyTimer = null;
-          if (!isCancelled) {
-            this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
-          }
-        }, 0);
-      });
-    };
-    frameId = window.requestAnimationFrame(() => {
-      frameId = null;
-      didMarkFirstFrame = true;
-      benchmark?.mark("dashboard:first-frame");
-      benchmark?.flush("dashboard-first-frame");
-      this.setState({ hasCompletedFirstFrame: true });
-      this.scheduleSettingsPreloadIfReady();
-      this.scheduleResultCardPreloadIfNoSearch();
-    });
-    void Promise.all(surfacePreloads).then(() => {
-      if (isCancelled) return;
-      if (didMarkFirstFrame) {
-        scheduleReadyPost();
-      } else {
-        readyFrameId = window.requestAnimationFrame(() => {
-          readyFrameId = null;
-          readyTimer = setTimeout(() => {
-            readyTimer = null;
-            if (!isCancelled) {
-              this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
-            }
-          }, 0);
-        });
-      }
-    });
-    this.registerCleanup(() => {
-      isCancelled = true;
-      if (frameId != null) {
-        window.cancelAnimationFrame(frameId);
-        frameId = null;
-      }
-      if (readyFrameId != null) {
-        window.cancelAnimationFrame(readyFrameId);
-        readyFrameId = null;
-      }
-      if (readyTimer != null) {
-        clearTimeout(readyTimer);
-        readyTimer = null;
-      }
+    // A surface that cannot load shows its own error, so the page is still ready.
+    const preload = (load: () => Promise<unknown>) =>
+      Effect.tryPromise(load).pipe(Effect.ignore);
+    const surfacePreloads = [
+      ...(initialColumns.includes("search")
+        ? [preload(preloadSearchComponent)]
+        : []),
+      ...(initialColumns.includes("agent-chat")
+        ? [
+            preload(() =>
+              import(".").then((m) => m.preloadDashboardAIChatRouteSurface()),
+            ),
+            preload(preloadAgentChatView),
+          ]
+        : []),
+    ];
+    const firstFrame = nextFrame.pipe(
+      Effect.map(() => {
+        if (signal.aborted) return;
+        benchmark?.mark("dashboard:first-frame");
+        benchmark?.flush("dashboard-first-frame");
+        this.setState({ hasCompletedFirstFrame: true });
+        this.scheduleSettingsPreloadIfReady();
+        this.scheduleResultCardPreloadIfNoSearch();
+      }),
+    );
+    const postReady = Effect.all(surfacePreloads, {
+      concurrency: "unbounded",
+      discard: true,
+    }).pipe(
+      Effect.andThen(nextFrame),
+      Effect.andThen(Effect.promise((signal) => sleep(0, signal))),
+      Effect.map(() => {
+        if (signal.aborted) return;
+        this.currentInputs.props.uiCapabilities.dashboard.postWebViewReady();
+      }),
+    );
+    void runBoundaryEffect(
+      Effect.all([firstFrame, postReady], {
+        concurrency: "unbounded",
+        discard: true,
+      }),
+      { signal },
+    ).catch((error) => {
+      if (!signal.aborted) throw error;
     });
   }
 

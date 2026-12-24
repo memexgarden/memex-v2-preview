@@ -160,11 +160,13 @@ export class PdfToolLandingLogic extends Logic<
   ): Effect.Effect<void, Error> {
     const { signal } = this;
     return Effect.gen({ self: this }, function* () {
-      const { pageInteractions } = yield* openToolSession(loadWebPlatform);
+      const { bgModules, userId } = yield* openToolSession(loadWebPlatform);
+      const { pageInteractions } = bgModules;
       const { url } = params;
       if (url) {
         const { libraryEntryId } = yield* Effect.tryPromise({
-          try: () => importPdfUrl({ url, pageInteractions }),
+          try: () =>
+            importPdfUrl({ url, pageInteractions, expectedUserId: userId }),
           catch: (error) => error,
         });
         yield* this.openImportedPdfEffect(() => libraryEntryId, signal);
@@ -175,9 +177,10 @@ export class PdfToolLandingLogic extends Logic<
         try: () => import("@/features/core/utils/import-pdf-to-library"),
         catch: (error) => error,
       });
-      const importedEntity = yield* Effect.tryPromise({
-        try: () => importPdfToLibrary({ ...params, pageInteractions }),
-        catch: (error) => error,
+      const importedEntity = yield* importPdfToLibrary({
+        ...params,
+        pageInteractions,
+        expectedUserId: userId,
       });
       yield* this.openImportedPdfEffect(
         () => getEntityId(importedEntity),

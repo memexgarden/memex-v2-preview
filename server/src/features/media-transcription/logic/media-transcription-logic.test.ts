@@ -39,6 +39,7 @@ function row(id: string, mediaIndex: number, patch: Partial<Row> = {}): Row {
     },
     overall_status: "queued",
     enrichment_status: "pending",
+    indexing_status: "pending",
     fetch_attempts: 0,
     created_at: "2026-12-23T00:00:00Z",
     ...patch,
@@ -90,12 +91,16 @@ function setUp(
       return { success: true };
     },
     pageInteractionsRuntimeWorkflow: {
-      transcribeAndPersistContentMedia: async (input: {
+      transcribeAndPersistContentMedia: (input: {
         processingRequestId: string;
-      }) => {
-        transcribed.push(input.processingRequestId);
-        return transcribe(input.processingRequestId);
-      },
+      }) =>
+        Effect.tryPromise({
+          try: () => {
+            transcribed.push(input.processingRequestId);
+            return transcribe(input.processingRequestId);
+          },
+          catch: (error) => error,
+        }),
       contentProcessing: {
         markContentProcessingStageRunning: setStage("running"),
         markContentProcessingStageCompleted: setStage("completed"),

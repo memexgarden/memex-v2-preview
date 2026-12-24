@@ -204,24 +204,18 @@ export function saveXDeveloperCredentials(
   >,
   credentials: XDeveloperCredentialInput,
 ): Promise<void> {
-  const { settings, errorHandling } = ctx.deps.bgModules;
+  const { bgModules, globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
   return ctx
     .runSettingsWrite("updateXDeveloperCredentials", () =>
       storeXDeveloperCredentials(ctx, () =>
-        settings.saveXDeveloperCredentials(credentials),
+        bgModules.settings.saveXDeveloperCredentials(credentials),
       ).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() =>
-            errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "x-developer-credentials-save-failed",
-                errorClass: "yellow",
-              },
-            }),
-          ),
-        ),
+        reportActionFailure(ctx, {
+          context: "x-developer-credentials-save-failed",
+          userId,
+        }),
+        Effect.asVoid,
       ),
     )
     .catch(() => {

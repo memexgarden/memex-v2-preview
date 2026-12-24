@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import {
   normalizeStringIds,
   chunkArray,
@@ -42,44 +44,45 @@ export async function getTagIdsByUserLibraryIds(
   return result;
 }
 
-export async function getTagIdsByContentEntityIds(
+export function getTagIdsByContentEntityIds(
   db: BackendDatabaseClient,
   params: {
     userId: string;
     contentEntityIds: string[];
   },
-): Promise<Map<string, Set<string>>> {
-  const normalizedIds = normalizeStringIds(params.contentEntityIds);
-  const result = new Map<string, Set<string>>();
-  if (normalizedIds.length === 0) {
-    return result;
-  }
-
-  for (const chunk of chunkArray(
-    normalizedIds,
-    BACKFILL_IN_FILTER_CHUNK_SIZE,
-  )) {
-    const { data, error } = await db
-      .from("user_content_entity_tags")
-      .select("content_entity_id, tag_id")
-      .eq("user_id", params.userId)
-      .in("content_entity_id", chunk);
-
-    if (error) {
-      throw error;
+): Effect.Effect<Map<string, Set<string>>, unknown> {
+  return Effect.gen(function* () {
+    const normalizedIds = normalizeStringIds(params.contentEntityIds);
+    const result = new Map<string, Set<string>>();
+    if (normalizedIds.length === 0) {
+      return result;
     }
 
-    for (const row of data ?? []) {
-      if (!row.content_entity_id || !row.tag_id) {
-        continue;
+    for (const chunk of chunkArray(
+      normalizedIds,
+      BACKFILL_IN_FILTER_CHUNK_SIZE,
+    )) {
+      const data = yield* readPostgrestEffect((signal) =>
+        db
+          .from("user_content_entity_tags")
+          .select("content_entity_id, tag_id")
+          .eq("user_id", params.userId)
+          .in("content_entity_id", chunk)
+          .abortSignal(signal),
+      );
+
+      for (const row of data ?? []) {
+        if (!row.content_entity_id || !row.tag_id) {
+          continue;
+        }
+        const tags = result.get(row.content_entity_id) ?? new Set<string>();
+        tags.add(row.tag_id);
+        result.set(row.content_entity_id, tags);
       }
-      const tags = result.get(row.content_entity_id) ?? new Set<string>();
-      tags.add(row.tag_id);
-      result.set(row.content_entity_id, tags);
     }
-  }
 
-  return result;
+    return result;
+  });
 }
 
 export async function getTagClassificationRevisionsByContentEntityIds(
@@ -117,41 +120,48 @@ export async function getTagClassificationRevisionsByContentEntityIds(
   return result;
 }
 
-export async function getRelevanceClassificationsByContentEntityIds(
+export function getRelevanceClassificationsByContentEntityIds(
   db: BackendDatabaseClient,
   params: {
     ruleId: string;
     contentEntityIds: string[];
   },
-): Promise<Map<string, { revision: number; relevanceScore: number | null }>> {
-  const contentEntityIds = normalizeStringIds(params.contentEntityIds);
-  const result = new Map<
-    string,
-    { revision: number; relevanceScore: number | null }
-  >();
-  if (contentEntityIds.length === 0) return result;
+): Effect.Effect<
+  Map<string, { revision: number; relevanceScore: number | null }>,
+  unknown
+> {
+  return Effect.gen(function* () {
+    const contentEntityIds = normalizeStringIds(params.contentEntityIds);
+    const result = new Map<
+      string,
+      { revision: number; relevanceScore: number | null }
+    >();
+    if (contentEntityIds.length === 0) return result;
 
-  for (const chunk of chunkArray(
-    contentEntityIds,
-    BACKFILL_IN_FILTER_CHUNK_SIZE,
-  )) {
-    const { data, error } = await db
-      .from("view_ai_filter_classifications")
-      .select("content_entity_id, classification_revision, relevance_score")
-      .eq("auto_tagging_rule_id", params.ruleId)
-      .in("content_entity_id", chunk);
-    if (error) throw error;
-    for (const row of data ?? []) {
-      const current = result.get(row.content_entity_id);
-      if (!current || row.classification_revision > current.revision) {
-        result.set(row.content_entity_id, {
-          revision: row.classification_revision,
-          relevanceScore: row.relevance_score,
-        });
+    for (const chunk of chunkArray(
+      contentEntityIds,
+      BACKFILL_IN_FILTER_CHUNK_SIZE,
+    )) {
+      const data = yield* readPostgrestEffect((signal) =>
+        db
+          .from("view_ai_filter_classifications")
+          .select("content_entity_id, classification_revision, relevance_score")
+          .eq("auto_tagging_rule_id", params.ruleId)
+          .in("content_entity_id", chunk)
+          .abortSignal(signal),
+      );
+      for (const row of data ?? []) {
+        const current = result.get(row.content_entity_id);
+        if (!current || row.classification_revision > current.revision) {
+          result.set(row.content_entity_id, {
+            revision: row.classification_revision,
+            relevanceScore: row.relevance_score,
+          });
+        }
       }
     }
-  }
-  return result;
+    return result;
+  });
 }
 
 export async function upsertRelevanceClassifications(
@@ -209,44 +219,45 @@ export async function removeTagsFromContentEntity(
   if (error) throw error;
 }
 
-export async function listTagTargetContentEntityIds(
+export function listTagTargetContentEntityIds(
   db: BackendDatabaseClient,
   params: {
     userId: string;
     tagIds: string[];
   },
-): Promise<string[]> {
-  const tagIds = normalizeStringIds(params.tagIds);
-  if (tagIds.length === 0) {
-    return [];
-  }
-
-  const contentEntityIds: string[] = [];
-  for (const chunk of chunkArray(tagIds, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
-    let offset = 0;
-    while (true) {
-      const { data, error } = await db
-        .from("user_content_entity_tags")
-        .select("content_entity_id")
-        .eq("user_id", params.userId)
-        .in("tag_id", chunk)
-        .order("id")
-        .range(offset, offset + BACKFILL_PAGE_SIZE - 1);
-
-      if (error) {
-        throw error;
-      }
-
-      const rows = data ?? [];
-      contentEntityIds.push(...rows.map((row) => row.content_entity_id));
-      if (rows.length < BACKFILL_PAGE_SIZE) {
-        break;
-      }
-      offset += BACKFILL_PAGE_SIZE;
+): Effect.Effect<string[], unknown> {
+  return Effect.gen(function* () {
+    const tagIds = normalizeStringIds(params.tagIds);
+    if (tagIds.length === 0) {
+      return [];
     }
-  }
 
-  return normalizeStringIds(contentEntityIds);
+    const contentEntityIds: string[] = [];
+    for (const chunk of chunkArray(tagIds, BACKFILL_IN_FILTER_CHUNK_SIZE)) {
+      let offset = 0;
+      while (true) {
+        const data = yield* readPostgrestEffect((signal) =>
+          db
+            .from("user_content_entity_tags")
+            .select("content_entity_id")
+            .eq("user_id", params.userId)
+            .in("tag_id", chunk)
+            .order("id")
+            .range(offset, offset + BACKFILL_PAGE_SIZE - 1)
+            .abortSignal(signal),
+        );
+
+        const rows = data ?? [];
+        contentEntityIds.push(...rows.map((row) => row.content_entity_id));
+        if (rows.length < BACKFILL_PAGE_SIZE) {
+          break;
+        }
+        offset += BACKFILL_PAGE_SIZE;
+      }
+    }
+
+    return normalizeStringIds(contentEntityIds);
+  });
 }
 
 export async function getContentTagIds(

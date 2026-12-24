@@ -105,33 +105,3 @@ export function verifyProviderCredentialsEffect({
     );
   });
 }
-
-/** Promise facade for callers that have not moved to Effect yet. */
-export function verifyProviderCredentials({
-  service,
-  getCredentials,
-  input,
-  signal,
-}: {
-  service: Pick<
-    AdminUpdateServiceInterface,
-    "startSetupProviderVerification" | "setupProviderVerificationStatus"
-  >;
-  getCredentials: () => Promise<AdminUpdateCredentials>;
-  input: { provider: SignUpProvider; clientId: string; clientSecret: string };
-  signal: AbortSignal;
-}): Promise<void> {
-  return Effect.runPromise(
-    verifyProviderCredentialsEffect({
-      service,
-      getCredentials: () =>
-        Effect.tryPromise({
-          try: () => getCredentials(),
-          catch: (error) => error,
-        }),
-      input,
-      signal,
-    }),
-    { signal },
-  );
-}

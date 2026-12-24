@@ -26,6 +26,8 @@ export interface SearchLogicRuntime {
     actionLabel: string;
     userId: string | undefined;
     window: Window | null;
+    /** Does the same request in Memex's own AI chat, where there is one. */
+    openInMemexChat: (() => void) | null;
   } | null;
   /** The run signal that `summaryRequest` belongs to. */
   summaryRequestOwner: AbortSignal;

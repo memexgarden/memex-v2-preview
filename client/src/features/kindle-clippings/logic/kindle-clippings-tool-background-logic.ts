@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
@@ -59,11 +60,15 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
       KindleClippingsToolStorageInterface["saveLastImportState"]
     >[0],
   ) {
-    return this.deps.kindleClippingsStorage.saveLastImportState(state);
+    return runBoundaryEffect(
+      this.deps.kindleClippingsStorage.saveLastImportState(state),
+    );
   }
 
   deleteLastImportState() {
-    return this.deps.kindleClippingsStorage.deleteLastImportState();
+    return runBoundaryEffect(
+      this.deps.kindleClippingsStorage.deleteLastImportState(),
+    );
   }
 
   getLastManualImportStartedAt() {
@@ -76,8 +81,8 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
   }
 
   saveLastManualImportStartedAt(startedAt: number) {
-    return this.deps.kindleClippingsStorage.saveLastManualImportStartedAt(
-      startedAt,
+    return runBoundaryEffect(
+      this.deps.kindleClippingsStorage.saveLastManualImportStartedAt(startedAt),
     );
   }
 }

@@ -74,13 +74,17 @@ function setUp(
   const logic = new AutoTaggingBackfillLogic({
     functionDeps,
     concurrency: 2,
-    runAutoTagging: async ({ processingRequestId, ruleIds }) => {
-      tagged.push([processingRequestId, ruleIds]);
-      return {
-        appliedTagIds: [],
-        ...(await options.tag?.(processingRequestId!)),
-      };
-    },
+    runAutoTagging: ({ processingRequestId, ruleIds }) =>
+      Effect.tryPromise({
+        try: async () => {
+          tagged.push([processingRequestId, ruleIds]);
+          return {
+            appliedTagIds: [],
+            ...(await options.tag?.(processingRequestId!)),
+          };
+        },
+        catch: (error) => error,
+      }),
   });
   const run = (recovery: boolean) =>
     Effect.runPromise(logic.processBackfill({ batchId: "batch", recovery }));

@@ -76,151 +76,146 @@ function readInBatches<Row>(
   ).pipe(Effect.map((batches) => batches.flat()));
 }
 
-function write(
-  request: () => PromiseLike<{ error: unknown }>,
-): Effect.Effect<void, unknown> {
+/** A submitted write finishes, also when its caller stops. */
+function writeAndRead<Data>(
+  request: () => PromiseLike<{ data: Data; error: unknown }>,
+): Effect.Effect<Data, unknown> {
   return Effect.gen(function* () {
-    const { error } = yield* Effect.tryPromise({
+    const { data, error } = yield* Effect.tryPromise({
       try: request,
       catch: (cause) => cause,
     });
     if (error) return yield* Effect.fail(error);
-  });
+    return data;
+  }).pipe(Effect.uninterruptible);
+}
+
+function write(
+  request: () => PromiseLike<{ data: unknown; error: unknown }>,
+): Effect.Effect<void, unknown> {
+  return writeAndRead(request).pipe(Effect.asVoid);
 }
 
 export class TwitterBotStorage implements TwitterBotStorageInterface {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
-  async loadMentionReceipt(
+  loadMentionReceipt(
     tweetId: string,
-  ): Promise<TwitterBotMentionReceiptRow | null> {
-    const { data, error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .select(
-        "id, mention_text, in_reply_to_tweet_id, twitter_user_id, twitter_handle",
-      )
-      .eq("tweet_id", tweetId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  ): Effect.Effect<TwitterBotMentionReceiptRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .select(
+          "id, mention_text, in_reply_to_tweet_id, twitter_user_id, twitter_handle",
+        )
+        .eq("tweet_id", tweetId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
-  async upsertMentionReceipt(
+  upsertMentionReceipt(
     input: MentionInsert,
     options: { ignoreDuplicates: boolean },
-  ): Promise<void> {
-    const { error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .upsert(input, {
+  ): Effect.Effect<void, unknown> {
+    return write(() =>
+      this.deps.db.from("twitter_bot_mentions").upsert(input, {
         onConflict: "tweet_id",
         ignoreDuplicates: options.ignoreDuplicates,
-      });
-    if (error) {
-      throw error;
-    }
+      }),
+    );
   }
 
-  async updateMentionReceipt(
+  updateMentionReceipt(
     mentionId: string,
     updates: MentionUpdate,
-  ): Promise<void> {
-    const { error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .update(updates)
-      .eq("id", mentionId);
-    if (error) {
-      throw error;
-    }
+  ): Effect.Effect<void, unknown> {
+    return write(() =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .update(updates)
+        .eq("id", mentionId),
+    );
   }
 
-  async loadMention(tweetId: string): Promise<TwitterBotMentionRow | null> {
-    const { data, error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .select(MENTION_SELECT)
-      .eq("tweet_id", tweetId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data ? mapMentionRow(data) : null;
+  loadMention(
+    tweetId: string,
+  ): Effect.Effect<TwitterBotMentionRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .select(MENTION_SELECT)
+        .eq("tweet_id", tweetId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.map((row) => (row ? mapMentionRow(row) : null)));
   }
 
-  async updateMention(
+  updateMention(
     mentionId: string,
     updates: MentionUpdate,
-  ): Promise<void> {
-    const { error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .update(updates)
-      .eq("id", mentionId);
-    if (error) {
-      throw error;
-    }
+  ): Effect.Effect<void, unknown> {
+    return write(() =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .update(updates)
+        .eq("id", mentionId),
+    );
   }
 
-  async upsertMention(
+  upsertMention(
     input: MentionInsert,
     options?: { ignoreDuplicates?: boolean },
-  ): Promise<void> {
-    const { error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .upsert(input, {
+  ): Effect.Effect<void, unknown> {
+    return write(() =>
+      this.deps.db.from("twitter_bot_mentions").upsert(input, {
         onConflict: "tweet_id",
         ...(options?.ignoreDuplicates ? { ignoreDuplicates: true } : {}),
-      });
-    if (error) {
-      throw error;
-    }
+      }),
+    );
   }
 
-  async claimMentionForProcessing(
+  claimMentionForProcessing(
     tweetId: string,
-  ): Promise<TwitterBotMentionRow | null> {
-    const { data, error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .update({ status: "processing", failure_reason: null })
-      .eq("tweet_id", tweetId)
-      .eq("status", "received")
-      .select(MENTION_SELECT)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data ? mapMentionRow(data) : null;
+  ): Effect.Effect<TwitterBotMentionRow | null, unknown> {
+    return writeAndRead(() =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .update({ status: "processing", failure_reason: null })
+        .eq("tweet_id", tweetId)
+        .eq("status", "received")
+        .select(MENTION_SELECT)
+        .maybeSingle(),
+    ).pipe(Effect.map((row) => (row ? mapMentionRow(row) : null)));
   }
 
-  async resetMentionForProcessing(params: {
+  resetMentionForProcessing(params: {
     mentionId: string;
     updatedAt: string;
-  }): Promise<TwitterBotMentionRow | null> {
-    const { data, error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .update({ status: "received", failure_reason: null })
-      .eq("id", params.mentionId)
-      .eq("status", "processing")
-      .eq("updated_at", params.updatedAt)
-      .select(MENTION_SELECT)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data ? mapMentionRow(data) : null;
+  }): Effect.Effect<TwitterBotMentionRow | null, unknown> {
+    return writeAndRead(() =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .update({ status: "received", failure_reason: null })
+        .eq("id", params.mentionId)
+        .eq("status", "processing")
+        .eq("updated_at", params.updatedAt)
+        .select(MENTION_SELECT)
+        .maybeSingle(),
+    ).pipe(Effect.map((row) => (row ? mapMentionRow(row) : null)));
   }
 
-  async markMentionDispatchFailed(
+  markMentionDispatchFailed(
     tweetId: string,
     reason: string,
-  ): Promise<void> {
-    const { error } = await this.deps.db
-      .from("twitter_bot_mentions")
-      .update({ status: "failed", failure_reason: reason })
-      .eq("tweet_id", tweetId)
-      .eq("status", "received");
-    if (error) {
-      throw error;
-    }
+  ): Effect.Effect<void, unknown> {
+    return write(() =>
+      this.deps.db
+        .from("twitter_bot_mentions")
+        .update({ status: "failed", failure_reason: reason })
+        .eq("tweet_id", tweetId)
+        .eq("status", "received"),
+    );
   }
 
   listPlaceholderLibraryEntries(
@@ -254,26 +249,24 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     ).pipe(Effect.map((rows) => rows.map((row) => row.content_id)));
   }
 
-  async findUserLibraryEntry(params: {
+  findUserLibraryEntry(params: {
     userId: string;
     contentEntityId?: string;
     libraryId?: string;
-  }): Promise<{ id: string } | null> {
-    let query = this.deps.db
-      .from("user_content_entities")
-      .select("id")
-      .eq("user_id", params.userId);
-    if (params.contentEntityId) {
-      query = query.eq("content_id", params.contentEntityId);
-    }
-    if (params.libraryId) {
-      query = query.eq("id", params.libraryId);
-    }
-    const { data, error } = await query.maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  }): Effect.Effect<{ id: string } | null, unknown> {
+    return readPostgrestEffect((signal) => {
+      let query = this.deps.db
+        .from("user_content_entities")
+        .select("id")
+        .eq("user_id", params.userId);
+      if (params.contentEntityId) {
+        query = query.eq("content_id", params.contentEntityId);
+      }
+      if (params.libraryId) {
+        query = query.eq("id", params.libraryId);
+      }
+      return query.abortSignal(signal).maybeSingle();
+    });
   }
 
   listContentTags(params: {
@@ -384,77 +377,77 @@ export class TwitterBotStorage implements TwitterBotStorageInterface {
     );
   }
 
-  async loadTweetContentEntity(
+  loadTweetContentEntity(
     contentEntityId: string,
-  ): Promise<Pick<
-    TwitterBotContentEntityRow,
-    "id" | "metadata" | "lifecycle_status"
-  > | null> {
-    const { data, error } = await this.deps.db
-      .from("content_entities")
-      .select("id, metadata, lifecycle_status")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  ): Effect.Effect<
+    Pick<
+      TwitterBotContentEntityRow,
+      "id" | "metadata" | "lifecycle_status"
+    > | null,
+    unknown
+  > {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities")
+        .select("id, metadata, lifecycle_status")
+        .eq("id", contentEntityId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
-  async findTweetContentEntityId(tweetId: string): Promise<string | null> {
-    const { data, error } = await this.deps.db
-      .from("content_entities")
-      .select("id")
-      .eq("type", "twitter")
-      .eq("external_id", tweetId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data?.id ?? null;
+  findTweetContentEntityId(
+    tweetId: string,
+  ): Effect.Effect<string | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities")
+        .select("id")
+        .eq("type", "twitter")
+        .eq("external_id", tweetId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.map((row) => row?.id ?? null));
   }
 
-  async loadYoutubeContentEntity(
+  loadYoutubeContentEntity(
     contentEntityId: string,
-  ): Promise<TwitterBotYoutubeContentEntityRow | null> {
-    const { data, error } = await this.deps.db
-      .from("content_entities")
-      .select("id, external_id, metadata, type")
-      .eq("id", contentEntityId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  ): Effect.Effect<TwitterBotYoutubeContentEntityRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities")
+        .select("id, external_id, metadata, type")
+        .eq("id", contentEntityId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
-  async findYoutubeContentEntity(
+  findYoutubeContentEntity(
     youtubeVideoId: string,
-  ): Promise<TwitterBotYoutubeContentEntityRow | null> {
-    const { data, error } = await this.deps.db
-      .from("content_entities")
-      .select("id, external_id, metadata, type")
-      .eq("type", "youtube")
-      .eq("external_id", youtubeVideoId)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  ): Effect.Effect<TwitterBotYoutubeContentEntityRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities")
+        .select("id, external_id, metadata, type")
+        .eq("type", "youtube")
+        .eq("external_id", youtubeVideoId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
-  async findTwitterProfileContentEntity(
+  findTwitterProfileContentEntity(
     twitterHandle: string,
-  ): Promise<TwitterBotProfileContentEntityRow | null> {
-    const { data, error } = await this.deps.db
-      .from("content_entities")
-      .select("id, external_id, created_at, updated_at, metadata")
-      .eq("type", "twitterProfile")
-      .eq("external_id", twitterHandle)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    return data;
+  ): Effect.Effect<TwitterBotProfileContentEntityRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities")
+        .select("id, external_id, created_at, updated_at, metadata")
+        .eq("type", "twitterProfile")
+        .eq("external_id", twitterHandle)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 }

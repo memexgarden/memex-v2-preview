@@ -257,6 +257,7 @@
         "./features/search/utils/prepare-search-request": "./src/features/search/utils/prepare-search-request.ts",
         "./features/search/utils/search-constants": "./src/features/search/utils/search-constants.ts",
         "./features/search/utils/search-intent-heuristics": "./src/features/search/utils/search-intent-heuristics.ts",
+        "./features/search/utils/search-intent-normalization": "./src/features/search/utils/search-intent-normalization.ts",
         "./features/search/utils/stream-prepared-search-events": "./src/features/search/utils/stream-prepared-search-events.ts",
         "./features/search/utils/stream-search": "./src/features/search/utils/stream-search.ts",
         "./features/search/utils/strict-search-query": "./src/features/search/utils/strict-search-query.ts",

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { DashboardRoute } from "@/features/core/live/ui/types";
 import type { LocalStorageServiceInterface } from "@/features/local-storage/services/types";
 import {
@@ -55,34 +56,32 @@ interface PersistedDashboardBootstrapValues {
   persistedDashboardSearchViewMode: unknown;
 }
 
-export async function loadDashboardBootstrap(
+export function loadDashboardBootstrap(
   params: DashboardBootstrapParams & {
     localStorage: LocalStorageServiceInterface;
   },
-): Promise<DashboardBootstrap> {
+): Effect.Effect<DashboardBootstrap> {
   if (!params.shouldUsePersistedDashboardState) {
-    return params.initialBootstrap;
+    return Effect.succeed(params.initialBootstrap);
   }
-  const [
-    rawDashboardStateCache,
-    legacyDashboardInitialState,
-    persistedDashboardSearchViewMode,
-  ] = await Promise.all([
-    getOptionalLocalStorageItem(
-      params.localStorage,
-      DASHBOARD_STATE_CACHE_STORAGE_KEY,
-    ),
-    readLegacyDashboardInitialState(params.localStorage),
-    getOptionalLocalStorageItem(
-      params.localStorage,
-      params.dashboardSearchViewModeStorageKey,
-    ),
-  ]);
-  return resolvePersistedDashboardBootstrap(params, {
-    rawDashboardStateCache,
-    legacyDashboardInitialState,
-    persistedDashboardSearchViewMode,
-  });
+  return Effect.all(
+    {
+      rawDashboardStateCache: getOptionalLocalStorageItem(
+        params.localStorage,
+        DASHBOARD_STATE_CACHE_STORAGE_KEY,
+      ),
+      legacyDashboardInitialState: readLegacyDashboardInitialState(
+        params.localStorage,
+      ),
+      persistedDashboardSearchViewMode: getOptionalLocalStorageItem(
+        params.localStorage,
+        params.dashboardSearchViewModeStorageKey,
+      ),
+    },
+    { concurrency: "unbounded" },
+  ).pipe(
+    Effect.map((values) => resolvePersistedDashboardBootstrap(params, values)),
+  );
 }
 
 /**

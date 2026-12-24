@@ -14,7 +14,7 @@ import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expect
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 import { autoTagContent } from "./auto-tag-content";
-import { enqueueAutoTaggingBackfill } from "../utils/backfill";
+import { enqueueAutoTaggingBackfill } from "./enqueue-auto-tagging-backfill";
 import { AutoTaggingBackfillLogic } from "../logic/auto-tagging-backfill-logic";
 import { retryConnectionFailedAutoTagging } from "../utils/connection-retry";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
@@ -389,9 +389,8 @@ describe("AI prompt auto-tagging rules", () => {
         throw new Error("No AI call is expected without a connection");
       });
       const { deps } = kit.inProcessDeps({ user, providerRuntime });
-      const retry = await retryConnectionFailedAutoTagging(
-        { userId: user.id },
-        deps,
+      const retry = await Effect.runPromise(
+        retryConnectionFailedAutoTagging({ userId: user.id }, deps),
       );
 
       expect(retry).toEqual({

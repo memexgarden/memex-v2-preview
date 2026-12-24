@@ -164,17 +164,15 @@ export class AutoTaggingBackfillLogic extends Logic<
 
       const runAutoTagging =
         this.deps.runAutoTagging ?? runAutoTaggingForContentEntity;
-      const result = yield* attempt(() =>
-        runAutoTagging({
-          deps,
-          userId: row.user_id,
-          contentEntityId,
-          contentType: row.content_type,
-          processingRequestId: requestId,
-          ruleIds: [ruleId],
-          stageAlreadyRunning: true,
-        }),
-      );
+      const result = yield* runAutoTagging({
+        deps,
+        userId: row.user_id,
+        contentEntityId,
+        contentType: row.content_type,
+        processingRequestId: requestId,
+        ruleIds: [ruleId],
+        stageAlreadyRunning: true,
+      });
       return result.errorMessage ? "failed" : "completed";
     });
   }

@@ -1,7 +1,9 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { AssemblyAIService } from "../../assembly-ai/services/assembly-ai-service";
 import type { MediaTranscriptionServiceInterface } from "../../media-transcription/types";
 import type { AssemblyAIServiceInterface } from "../services/types";
+import { attempt } from "../utils/attempt";
 import { getEnv } from "../utils/env";
 import { memoizeAsyncFactory, memoizeSyncFactory } from "../utils/lazy";
 import {
@@ -48,10 +50,14 @@ export function createMediaTranscriptionService(
     });
   });
   return {
-    transcribeMediaUrl: async (url, options) =>
-      (await getMediaTranscription()).transcribeMediaUrl(url, options),
-    transcribeMediaBytes: async (media, options) =>
-      (await getMediaTranscription()).transcribeMediaBytes(media, options),
+    transcribeMediaUrl: (url, options) =>
+      Effect.flatMap(attempt(getMediaTranscription), (service) =>
+        service.transcribeMediaUrl(url, options),
+      ),
+    transcribeMediaBytes: (media, options) =>
+      Effect.flatMap(attempt(getMediaTranscription), (service) =>
+        service.transcribeMediaBytes(media, options),
+      ),
   };
 }
 
@@ -68,7 +74,9 @@ export function createXaiSpeechToTextService(): XaiSpeechToTextServiceInterface 
     });
   });
   return {
-    transcribeMediaUrl: async (url, options) =>
-      (await getXaiSpeechToText()).transcribeMediaUrl(url, options),
+    transcribeMediaUrl: (url, options) =>
+      Effect.flatMap(attempt(getXaiSpeechToText), (service) =>
+        service.transcribeMediaUrl(url, options),
+      ),
   };
 }

@@ -7,9 +7,11 @@ import type { BackendDatabaseClient } from "../database/database";
 import type { OpenRouterServiceInterface } from "../../open-router/types";
 import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SocialServiceInterface } from "../../social/types";
-import { ImagesService } from "../../images/services/images-service";
+import { createImagesService } from "../live/create-images-service";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
 import { LinkedInService } from "../../linkedIn/services/linkedin-service";
+import type { LinkedInServiceInterface } from "../../linkedIn/types";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { extractLinkedInPostSaveDataFromHtml } from "../../linkedIn/handlers/get-linkedin-post-data";
 import {
   TestStripeService,
@@ -188,7 +190,18 @@ export class TestSocialService implements SocialServiceInterface {
   }
 }
 
-export class TestLinkedInService extends LinkedInService {
+export class TestLinkedInService
+  extends LinkedInService
+  implements LinkedInServiceInterface
+{
+  fetchPublicPostHtml(url: string) {
+    return runBoundaryEffect(this.fetchPublicPostHtmlEffect(url));
+  }
+
+  async fetchPublicCompany(): Promise<never> {
+    throw new Error("LinkedIn companies require the Memex Social API");
+  }
+
   async fetchPublicPost(url: string) {
     return extractLinkedInPostSaveDataFromHtml({
       url,
@@ -374,7 +387,7 @@ export function createTestBackendServices(options?: {
         globalThis.fetch(input, init),
       ),
     }),
-    images: new ImagesService({
+    images: createImagesService({
       fetch: (input, init) => globalThis.fetch(input, init),
       outbound: new SafeOutboundRequestService((input, init) =>
         globalThis.fetch(input, init),

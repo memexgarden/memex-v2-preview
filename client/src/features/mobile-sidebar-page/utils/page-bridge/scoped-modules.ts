@@ -1,10 +1,11 @@
-import { Effect } from "effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import {
   PAGE_HELPER_ALLOWED_CALLS,
   type PageHelperAllowedModule,
   MOBILE_PAGE_CONTENT_MAX_LENGTH,
 } from "@/features/mobile-browser/types";
+import { runCacheRead } from "@/features/core/utils/cache-read";
+import { isYoutubeShortsSaveType } from "@app/common/features/content-tags/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
@@ -29,9 +30,9 @@ import {
   reserveCreationId,
   canCreateWithId,
 } from "./page-scope";
-import { saveScopedAnnotation } from "./scoped-annotation-save";
+import { saveScopedAnnotationEffect } from "./scoped-annotation-save";
 import { createScopedSettingsModule } from "./scoped-settings-module";
-import { saveYoutubeShortFromFeedEffect } from "./scoped-youtube-shorts-save";
+import { createPageWrites, readPageAccount } from "./scoped-page-write";
 import {
   boundedHtml,
   hasAliasFields,
@@ -87,7 +88,7 @@ export function createPageHelperScopedModules(deps: {
   bgModules: BackgroundModuleRemoteInterfaces;
   globalLogic: GlobalLogic;
   scopeAccess: PageHelperScopeAccess;
-  /** The account that the page confirmed; null is signed out. */
+  /** The account that the page has; undefined is unknown, null is signed out. */
   getPageUserId(): string | null | undefined;
   reportError(error: unknown, context: string): void;
 }): Record<PageHelperAllowedModule, RegisteredModule> {
@@ -109,98 +110,147 @@ export function createPageHelperScopedModules(deps: {
     }
   };
 
+  const pageAccountDeps = {
+    globalLogic,
+    getPageUserId: () => deps.getPageUserId(),
+  };
+  const pageWrite = createPageWrites({ ...pageAccountDeps, scopeAccess });
+
+  /** Reads the save of a post of the page's own site from its feed. */
+  const readFeedSave = <SaveType = never>(
+    scope: ResolvedMobileSidebarPageScope,
+    params: unknown,
+    readSaveType: (saveType: string) => SaveType = (saveType) =>
+      saveType as never,
+  ) => {
+    const request = requireObject(params, "params");
+    if (!isSameSiteUrl(request.url, scope.pageUrl)) {
+      reject("the URL is not of this site");
+    }
+    const saveType = readSaveType(requireString(request.saveType, "saveType"));
+    requireCredits();
+    return { url: request.url, saveType };
+  };
+  const answerFeedReceipt = (
+    scope: ResolvedMobileSidebarPageScope,
+    receipt: { processingRequestId: string },
+  ) =>
+    answer(scope, {
+      ok: true,
+      processingRequestId: receipt.processingRequestId,
+    });
+
   const pageInteractionsModule = {
     saveAnnotationWithRelationships: (params: unknown) =>
-      saveScopedAnnotation(
-        {
-          globalLogic,
-          pageInteractions,
-          onboarding: bgModules.onboarding,
-          scopeAccess,
-          requireCredits,
-          answer,
-          reportError,
-        },
-        params,
-      ),
-    updateSelector: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const selector = requireObject(
-        requireObject(params, "params").selector,
-        "selector",
-      );
-      const state = globalLogic.state;
-      const existing =
-        typeof selector.id === "string"
-          ? state.contentEntities[selector.id]
-          : undefined;
-      if (
-        typeof selector.id !== "string" ||
-        !getAuthorizedSelectorIds(scope).has(selector.id) ||
-        typeof selector.target_id !== "string" ||
-        !getPageEntityIds(state, scope).has(selector.target_id) ||
-        hasAliasFields(selector) ||
-        existing == null ||
-        (existing as { target_id?: string }).target_id !== selector.target_id
-      ) {
-        reject("this highlight");
-      }
-      // The image a highlight shows is set when it is made, never by an
-      // update from the page.
-      if (
-        !isSameImageLink(selector, existing) ||
-        (!scope.loadedSelectorIds.has(selector.id) &&
-          !isAuthorizedNewImageLink(scope, selector.image_id))
-      ) {
-        reject("a change of the image of this highlight");
-      }
-      await pageInteractions.updateSelector({
-        selector: withoutFields(selector, ["user_id", "tag_ids"]) as never,
-      });
-      return answer(scope, undefined);
-    },
-    deleteSelector: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const selectorContentId = requireString(
-        requireObject(params, "params").selectorContentId,
-        "selectorContentId",
-      );
-      if (!getAuthorizedSelectorIds(scope).has(selectorContentId)) {
-        reject("this highlight");
-      }
-      await pageInteractions.deleteSelector({ selectorContentId });
-      globalLogic.removeViewerSelectorFromCache(selectorContentId);
-      return answer(scope, undefined);
-    },
-    deleteAnnotation: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const annotationContentId = requireString(
-        requireObject(params, "params").annotationContentId,
-        "annotationContentId",
-      );
-      const state = globalLogic.state;
-      if (!getOwnAnnotationIds(scope).has(annotationContentId)) {
-        reject("this note");
-      }
-      const pageIds = getPageEntityIds(state, scope);
-      const selectorIds = getAuthorizedSelectorIds(scope);
-      const annotation = state.contentEntities[annotationContentId] as
-        (AnnotationEntity & { reference_content_ids?: string[] }) | undefined;
-      const referenceIds = [
-        ...getContentEntityReferenceIds(
-          state.referencesByContentEntityId[annotationContentId]
-            ?.contentEntityIds,
+      runCacheRead(
+        saveScopedAnnotationEffect(
+          {
+            globalLogic,
+            pageInteractions,
+            onboarding: bgModules.onboarding,
+            scopeAccess,
+            account: readPageAccount(pageAccountDeps),
+            requireCredits,
+            answer,
+            reportError,
+          },
+          params,
         ),
-        ...(annotation?.reference_content_ids ?? []),
-      ];
-      if (!referenceIds.every((id) => pageIds.has(id) || selectorIds.has(id))) {
-        reject("a note that refers to other items");
-      }
-      await pageInteractions.deleteAnnotation({ annotationContentId });
-      // Drops the note and its references from the cache only.
-      globalLogic.removeViewerSelectorFromCache(annotationContentId);
-      return answer(scope, undefined);
-    },
+      ),
+    updateSelector: pageWrite({
+      check: (scope, params) => {
+        const selector = requireObject(
+          requireObject(params, "params").selector,
+          "selector",
+        );
+        const state = globalLogic.state;
+        const existing =
+          typeof selector.id === "string"
+            ? state.contentEntities[selector.id]
+            : undefined;
+        if (
+          typeof selector.id !== "string" ||
+          !getAuthorizedSelectorIds(scope).has(selector.id) ||
+          typeof selector.target_id !== "string" ||
+          !getPageEntityIds(state, scope).has(selector.target_id) ||
+          hasAliasFields(selector) ||
+          existing == null ||
+          (existing as { target_id?: string }).target_id !== selector.target_id
+        ) {
+          reject("this highlight");
+        }
+        // The image a highlight shows is set when it is made, never by an
+        // update from the page.
+        if (
+          !isSameImageLink(selector, existing) ||
+          (!scope.loadedSelectorIds.has(selector.id) &&
+            !isAuthorizedNewImageLink(scope, selector.image_id))
+        ) {
+          reject("a change of the image of this highlight");
+        }
+        return () =>
+          pageInteractions.updateSelector({
+            selector: withoutFields(selector, ["user_id", "tag_ids"]) as never,
+          });
+      },
+      finish: (scope) => answer(scope, undefined),
+    }),
+    deleteSelector: pageWrite({
+      check: (scope, params) => {
+        const selectorContentId = requireString(
+          requireObject(params, "params").selectorContentId,
+          "selectorContentId",
+        );
+        if (!getAuthorizedSelectorIds(scope).has(selectorContentId)) {
+          reject("this highlight");
+        }
+        return async () => {
+          await pageInteractions.deleteSelector({ selectorContentId });
+          return selectorContentId;
+        };
+      },
+      finish: (scope, selectorContentId) => {
+        globalLogic.removeViewerSelectorFromCache(selectorContentId);
+        return answer(scope, undefined);
+      },
+    }),
+    deleteAnnotation: pageWrite({
+      check: (scope, params) => {
+        const annotationContentId = requireString(
+          requireObject(params, "params").annotationContentId,
+          "annotationContentId",
+        );
+        const state = globalLogic.state;
+        if (!getOwnAnnotationIds(scope).has(annotationContentId)) {
+          reject("this note");
+        }
+        const pageIds = getPageEntityIds(state, scope);
+        const selectorIds = getAuthorizedSelectorIds(scope);
+        const annotation = state.contentEntities[annotationContentId] as
+          (AnnotationEntity & { reference_content_ids?: string[] }) | undefined;
+        const referenceIds = [
+          ...getContentEntityReferenceIds(
+            state.referencesByContentEntityId[annotationContentId]
+              ?.contentEntityIds,
+          ),
+          ...(annotation?.reference_content_ids ?? []),
+        ];
+        if (
+          !referenceIds.every((id) => pageIds.has(id) || selectorIds.has(id))
+        ) {
+          reject("a note that refers to other items");
+        }
+        return async () => {
+          await pageInteractions.deleteAnnotation({ annotationContentId });
+          return annotationContentId;
+        };
+      },
+      finish: (scope, annotationContentId) => {
+        // Drops the note and its references from the cache only.
+        globalLogic.removeViewerSelectorFromCache(annotationContentId);
+        return answer(scope, undefined);
+      },
+    }),
     generateContentId: async () => {
       const scope = await scopeAccess.requireScope();
       const id = await pageInteractions.generateContentId();
@@ -230,82 +280,80 @@ export function createPageHelperScopedModules(deps: {
         await pageInteractions.getUserProfilesByIds({ userIds }),
       );
     },
-    saveContentEntity: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const request = requireObject(params, "params");
-      const data = sanitizeSaveData(request.data, scope.pageUrl, "url-save");
-      requireCredits();
-      const result = await pageInteractions.saveContentEntity({
-        data: data as Partial<ContentEntity>,
-        ...(request.responseMode === "receipt" ||
-        request.responseMode === "content"
-          ? { responseMode: request.responseMode }
-          : {}),
-        ...(request.waitForFetch === true ? { waitForFetch: true } : {}),
-        ...(typeof request.waitForEnrichment === "boolean"
-          ? { waitForEnrichment: request.waitForEnrichment }
-          : {}),
-        ...(data.html ? { skipFetchHydration: true } : {}),
-      } as SaveContentItemInput);
-      scopeAccess.onPageSaveSettled(scope);
-      return answer(scope, limitSaveContentResult(result, data.url));
-    },
-    createPageFromData: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const request = requireObject(params, "params");
-      const data = sanitizeSaveData(request.data, scope.pageUrl, "page-data");
-      const html = boundedHtml(request.html);
-      requireCredits();
-      const entity = await pageInteractions.createPageFromData({
-        data: data as Partial<ContentEntity> & { url: string },
-        ...(html ? { html } : {}),
-      });
-      scopeAccess.onPageSaveSettled(scope);
-      return answer(scope, limitSavedEntity(entity, data.url));
-    },
-    saveTikTokFromFeed: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const request = requireObject(params, "params");
-      if (!isSameSiteUrl(request.url, scope.pageUrl)) {
-        reject("the URL is not of this site");
-      }
-      const saveType = requireString(request.saveType, "saveType");
-      requireCredits();
-      const receipt = await pageInteractions.saveTikTokFromFeed({
-        url: request.url,
-        saveType: saveType as never,
-      });
-      return answer(scope, {
-        ok: true,
-        processingRequestId: receipt.processingRequestId,
-      });
-    },
-    saveYoutubeShortFromFeed: (params: unknown) =>
-      Effect.runPromise(
-        saveYoutubeShortFromFeedEffect(
-          {
-            pageInteractions,
-            requireScope: () => scopeAccess.requireScope(),
-            requireCredits,
-            answer,
-          },
-          params,
-        ),
-      ),
-    saveFacebookReelFromFeed: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const request = requireObject(params, "params");
-      if (!isSameSiteUrl(request.url, scope.pageUrl)) {
-        reject("the URL is not of this site");
-      }
-      const saveType = requireString(request.saveType, "saveType");
-      requireCredits();
-      const entity = await pageInteractions.saveFacebookReelFromFeed({
-        url: request.url,
-        saveType: saveType as never,
-      });
-      return answer(scope, limitSavedEntity(entity, request.url));
-    },
+    saveContentEntity: pageWrite({
+      check: (scope, params) => {
+        const request = requireObject(params, "params");
+        const data = sanitizeSaveData(request.data, scope.pageUrl, "url-save");
+        requireCredits();
+        return async () => ({
+          url: data.url,
+          result: await pageInteractions.saveContentEntity({
+            data: data as Partial<ContentEntity>,
+            ...(request.responseMode === "receipt" ||
+            request.responseMode === "content"
+              ? { responseMode: request.responseMode }
+              : {}),
+            ...(request.waitForFetch === true ? { waitForFetch: true } : {}),
+            ...(typeof request.waitForEnrichment === "boolean"
+              ? { waitForEnrichment: request.waitForEnrichment }
+              : {}),
+            ...(data.html ? { skipFetchHydration: true } : {}),
+          } as SaveContentItemInput),
+        });
+      },
+      finish: (scope, { url, result }) => {
+        scopeAccess.onPageSaveSettled(scope);
+        return answer(scope, limitSaveContentResult(result, url));
+      },
+    }),
+    createPageFromData: pageWrite({
+      check: (scope, params) => {
+        const request = requireObject(params, "params");
+        const data = sanitizeSaveData(request.data, scope.pageUrl, "page-data");
+        const html = boundedHtml(request.html);
+        requireCredits();
+        return async () => ({
+          url: data.url,
+          entity: await pageInteractions.createPageFromData({
+            data: data as Partial<ContentEntity> & { url: string },
+            ...(html ? { html } : {}),
+          }),
+        });
+      },
+      finish: (scope, { url, entity }) => {
+        scopeAccess.onPageSaveSettled(scope);
+        return answer(scope, limitSavedEntity(entity, url));
+      },
+    }),
+    saveTikTokFromFeed: pageWrite({
+      check: (scope, params) => {
+        const input = readFeedSave(scope, params);
+        return () => pageInteractions.saveTikTokFromFeed(input);
+      },
+      finish: answerFeedReceipt,
+    }),
+    saveYoutubeShortFromFeed: pageWrite({
+      check: (scope, params) => {
+        const { url, saveType } = readFeedSave(scope, params, (value) => {
+          if (!isYoutubeShortsSaveType(value)) reject("this saveType");
+          return value;
+        });
+        return () =>
+          pageInteractions.saveYoutubeShortFromFeed({ url, saveType });
+      },
+      finish: answerFeedReceipt,
+    }),
+    saveFacebookReelFromFeed: pageWrite({
+      check: (scope, params) => {
+        const input = readFeedSave(scope, params);
+        return async () => ({
+          url: input.url,
+          entity: await pageInteractions.saveFacebookReelFromFeed(input),
+        });
+      },
+      finish: (scope, { url, entity }) =>
+        answer(scope, limitSavedEntity(entity, url)),
+    }),
     getContentInfoByExternalId: async (params: unknown) => {
       const scope = await scopeAccess.requireScope();
       const request = requireObject(params, "params");
@@ -347,58 +395,65 @@ export function createPageHelperScopedModules(deps: {
   return {
     pageInteractions: toModule(pageInteractionsModule),
     imageSupport: toModule({
-      uploadImage: async (params: unknown) => {
-        const scope = await scopeAccess.requireScope();
-        const request = requireObject(params, "params");
-        const id = requireString(request.id, "id");
-        if (
-          request.isReference !== true ||
-          typeof request.bytes !== "string" ||
-          request.bytes.length > MAX_IMAGE_BASE64_LENGTH ||
-          typeof request.mimeType !== "string" ||
-          !request.mimeType.startsWith("image/")
-        ) {
-          reject("this image");
-        }
-        // Only a new image with an id this view handed out for this
-        // page; an existing image is never written from a page.
-        if (
-          globalLogic.state.contentEntities[id] != null ||
-          !canCreateWithId(scope, id, "image")
-        ) {
-          reject("an image id this page was not given");
-        }
-        if (!scopeAccess.isCurrentScope(scope)) {
-          reject("the page changed");
-        }
-        reserveCreationId(scope, id, "image");
-        const result = await bgModules.imageSupport.uploadImage({
-          id,
-          bytes: request.bytes,
-          mimeType: request.mimeType,
-          isReference: true,
-          ...(request.skipContentEntitySave === true
-            ? { skipContentEntitySave: true }
-            : {}),
-          ...(typeof request.fileName === "string"
-            ? { fileName: request.fileName.slice(0, 256) }
-            : {}),
-          ...(typeof request.description === "string"
-            ? { description: request.description.slice(0, 4096) }
-            : {}),
-          ...(typeof request.originalUrl === "string"
-            ? { originalUrl: request.originalUrl.slice(0, 2048) }
-            : {}),
-          sourceUrl: scope.pageUrl,
-          sourceTitle: scope.title,
-        });
-        scope.pendingCreationIds.delete(id);
-        scope.uploadedImageIds.add(id);
-        return answer(scope, {
-          success: result.success,
-          entity: { id: result.entity?.id, type: "image" },
-        });
-      },
+      uploadImage: pageWrite({
+        check: (scope, params) => {
+          const request = requireObject(params, "params");
+          const id = requireString(request.id, "id");
+          const { bytes, mimeType } = request;
+          if (
+            request.isReference !== true ||
+            typeof bytes !== "string" ||
+            bytes.length > MAX_IMAGE_BASE64_LENGTH ||
+            typeof mimeType !== "string" ||
+            !mimeType.startsWith("image/")
+          ) {
+            reject("this image");
+          }
+          // Only a new image with an id this view handed out for this
+          // page; an existing image is never written from a page.
+          if (
+            globalLogic.state.contentEntities[id] != null ||
+            !canCreateWithId(scope, id, "image")
+          ) {
+            reject("an image id this page was not given");
+          }
+          if (!scopeAccess.isCurrentScope(scope)) {
+            reject("the page changed");
+          }
+          reserveCreationId(scope, id, "image");
+          return async () => ({
+            id,
+            result: await bgModules.imageSupport.uploadImage({
+              id,
+              bytes,
+              mimeType,
+              isReference: true,
+              ...(request.skipContentEntitySave === true
+                ? { skipContentEntitySave: true }
+                : {}),
+              ...(typeof request.fileName === "string"
+                ? { fileName: request.fileName.slice(0, 256) }
+                : {}),
+              ...(typeof request.description === "string"
+                ? { description: request.description.slice(0, 4096) }
+                : {}),
+              ...(typeof request.originalUrl === "string"
+                ? { originalUrl: request.originalUrl.slice(0, 2048) }
+                : {}),
+              sourceUrl: scope.pageUrl,
+              sourceTitle: scope.title,
+            }),
+          });
+        },
+        finish: (scope, { id, result }) => {
+          scope.pendingCreationIds.delete(id);
+          scope.uploadedImageIds.add(id);
+          return answer(scope, {
+            success: result.success,
+            entity: { id: result.entity?.id, type: "image" },
+          });
+        },
+      }),
     }),
     // Onboarding progress is account state: the sidebar view records
     // what it saw happen (highlights saved through the bridge) and

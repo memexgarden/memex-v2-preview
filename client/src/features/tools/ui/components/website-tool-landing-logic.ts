@@ -74,9 +74,10 @@ export class WebsiteToolLandingLogic extends Logic<
     autoOpenUrl: string | null,
   ): Effect.Effect<void, Error> {
     return Effect.gen({ self: this }, function* () {
-      const { pageInteractions } = yield* openToolSession(
+      const { bgModules } = yield* openToolSession(
         this.currentInputs.loadWebPlatform,
       );
+      const { pageInteractions } = bgModules;
       if (!autoOpenUrl) {
         return;
       }

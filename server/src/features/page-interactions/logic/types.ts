@@ -491,6 +491,17 @@ export interface SaveUserLibraryEntryLogicInterface {
   }): Promise<SaveUserLibraryEntryOutput>;
 }
 
+export type SavedContentMediaTranscription =
+  | {
+      status: "completed" | "already-completed" | "empty";
+      transcriptTextLength: number;
+      segmentCount: number;
+      usedUrl?: string;
+      language?: string | null;
+      duration?: number | null;
+    }
+  | { status: "superseded"; reason: string };
+
 export interface SavedContentMediaLogicInterface {
   transcribeAndPersistContentMedia(params: {
     userId: string | null;
@@ -501,17 +512,7 @@ export interface SavedContentMediaLogicInterface {
     urls: string[];
     skipBilling?: boolean;
     processingRequestId?: string;
-  }): Promise<
-    | {
-        status: "completed" | "already-completed" | "empty";
-        transcriptTextLength: number;
-        segmentCount: number;
-        usedUrl?: string;
-        language?: string | null;
-        duration?: number | null;
-      }
-    | { status: "superseded"; reason: string }
-  >;
+  }): Effect.Effect<SavedContentMediaTranscription, unknown>;
 }
 
 export interface SetAnnotationPrivateLogicInterface {

@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type {
   SharedLibraryEntryLinkListItem,
@@ -263,35 +264,40 @@ export class NotesSharePlugin extends LogicPlugin<
   }
 
   openShareDropdown = (): void => {
-    const { view } = this.deps;
-    const signal = this.deps.getSignal();
-    view.setShareDropdownOpen(true);
+    this.deps.view.setShareDropdownOpen(true);
+    void runBoundaryEffect(this.createNamedShareLink());
+  };
 
-    void (async () => {
-      if (
-        this.deps.globalLogic.state.user != null &&
-        !this.getCurrentUserSharingDisplayName()
-      ) {
-        view.setState({ shareState: "running" });
-        view.setState({ shareError: null });
+  /** Makes the link, or asks a user without a name for one first. */
+  private createNamedShareLink(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { globalLogic, view } = this.deps;
+      const signal = this.deps.getSignal();
+      const userId = globalLogic.state.user?.id;
+      if (userId != null && !this.getCurrentUserSharingDisplayName()) {
+        view.setState({ shareState: "running", shareError: null });
 
-        const currentPublicProfile =
-          await view.hydrateCurrentUserPublicProfile();
-        if (signal.aborted) return;
+        const profile = yield* cacheRead(() =>
+          view.hydrateCurrentUserPublicProfile(),
+        );
+        // The link must not belong to the next account.
+        if (signal.aborted || globalLogic.state.user?.id !== userId) return;
 
         if (
           !this.getCurrentUserSharingDisplayName() &&
-          !currentPublicProfile?.name?.trim()
+          !profile?.name?.trim()
         ) {
-          view.setState({ shareState: "idle" });
-          view.setState({ isShareDisplayNameGateOpen: true });
+          view.setState({
+            shareState: "idle",
+            isShareDisplayNameGateOpen: true,
+          });
           return;
         }
       }
 
-      await this.ensureViewerShareLink();
-    })();
-  };
+      yield* cacheRead(() => this.ensureViewerShareLink());
+    });
+  }
 
   createShareLinkAfterDisplayNameGate = async (): Promise<void> => {
     this.deps.view.setState({ isShareDisplayNameGateOpen: false });

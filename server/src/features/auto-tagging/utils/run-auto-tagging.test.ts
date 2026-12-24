@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { runAutoTaggingForContentEntity } from "./run-auto-tagging";
@@ -14,29 +15,31 @@ const reel = {
 function tagReel(enrichmentStatus: string) {
   const markSkipped = vi.fn(async () => undefined);
   const markFailed = vi.fn(async () => undefined);
-  const result = runAutoTaggingForContentEntity({
-    userId: "user",
-    contentEntityId: reel.id,
-    contentType: reel.type,
-    processingRequestId: "request",
-    deps: {
-      storage: {
-        autoTagging: {
-          listReadableContentEntityIds: async () => [reel.id],
-          getContentEntityRow: async () => reel,
+  const result = Effect.runPromise(
+    runAutoTaggingForContentEntity({
+      userId: "user",
+      contentEntityId: reel.id,
+      contentType: reel.type,
+      processingRequestId: "request",
+      deps: {
+        storage: {
+          autoTagging: {
+            listReadableContentEntityIds: () => Effect.succeed([reel.id]),
+            getContentEntityRow: () => Effect.succeed(reel),
+          },
+          contentProcessing: {
+            loadRequest: async () => ({ enrichment_status: enrichmentStatus }),
+          },
         },
-        contentProcessing: {
-          loadRequest: async () => ({ enrichment_status: enrichmentStatus }),
+        services: { backendSentry: { captureException: vi.fn() } },
+        contentProcessingWorkflow: {
+          markContentProcessingStageSkipped: markSkipped,
+          markContentProcessingStageFailed: markFailed,
+          recordAiConnectionUnavailable: async () => undefined,
         },
-      },
-      services: { backendSentry: { captureException: vi.fn() } },
-      contentProcessingWorkflow: {
-        markContentProcessingStageSkipped: markSkipped,
-        markContentProcessingStageFailed: markFailed,
-        recordAiConnectionUnavailable: async () => undefined,
-      },
-    } as never,
-  });
+      } as never,
+    }),
+  );
   return { result, markSkipped, markFailed };
 }
 

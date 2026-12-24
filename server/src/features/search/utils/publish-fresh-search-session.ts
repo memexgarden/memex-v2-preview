@@ -173,7 +173,11 @@ function startSearchSessionListBuild({
       retrievalTiming: deep.timing,
       libraryChangeMarker: publication.baseline,
       signature,
-      firstPage: { executedSearch, results: pagedResults },
+      firstPage: {
+        executedSearch,
+        goodMatchResultIds: search.rankedSearch.goodMatchResultIds,
+        results: pagedResults,
+      },
     });
     list.complete(payload);
     const view = yield* sessionView({
@@ -355,7 +359,13 @@ export const publishFreshSearchSession = Effect.fnUntraced(function* (
         // Skipped candidates stay in the list: later pages continue
         // after the shown page.
         ...(hasSavedLibraryPage
-          ? { firstPage: { executedSearch, results: pagedResults } }
+          ? {
+              firstPage: {
+                executedSearch,
+                goodMatchResultIds: rankedSearch.goodMatchResultIds,
+                results: pagedResults,
+              },
+            }
           : {}),
       });
       listSession = searchSessionStore.put(userId, key, {

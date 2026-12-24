@@ -3,7 +3,7 @@ import { attachUiStylesToShadowRoot } from "@/features/ui-theme/utils/shadow-roo
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { KindleImportStatus } from "@app/common/features/books/types";
-import { forceKindleImportSync } from "../start-login-flow";
+import { forceKindleImportSyncEffect } from "../start-login-flow";
 import type { KindleNotebookSyncButtonProps } from "./notebook-sync-button";
 
 const KINDLE_NOTEBOOK_LOGO_SELECTOR = 'img[alt="Kindle"]';
@@ -147,28 +147,29 @@ export class NotebookSyncButtonLogic extends Logic<
     if (this.state.requestSyncState === "running") return;
     const signal = this.signal;
     const { bridgeService, marketplaceDomain } = this.currentInputs;
+    const { bgModules } = this.deps;
     this.setState({ syncStatus: "running" });
     void this.executeTask("requestSync", () =>
-      Effect.tryPromise({
-        try: () =>
-          forceKindleImportSync({
-            bgModules: this.deps.bgModules,
-            bridgeService,
-            marketplaceDomain,
+      forceKindleImportSyncEffect({
+        bgModules,
+        bridgeService,
+        marketplaceDomain,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "kindle-import:notebook-sync",
+                errorClass: "yellow",
+              },
+            });
+            if (!signal.aborted) this.setState({ syncStatus: "error" });
           }),
-        catch: (error) => {
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "kindle-import:notebook-sync",
-              errorClass: "yellow",
-            },
-          });
-          if (!signal.aborted) this.setState({ syncStatus: "error" });
-          return error;
-        },
-      }).pipe(Effect.uninterruptible),
+        ),
+        Effect.uninterruptible,
+      ),
     );
   };
 

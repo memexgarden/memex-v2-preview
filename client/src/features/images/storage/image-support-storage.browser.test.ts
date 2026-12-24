@@ -91,7 +91,7 @@ async function check<T>(operation: () => Promise<T>) {
 
 test("each cancelled image read aborts its transaction and leaves the cache intact", async () => {
   const result = await check(async () => {
-    await storage.cacheImage(image);
+    await run(storage.cacheImage(image));
     const db = connections[0];
     const transaction = db.transaction.bind(db);
     const aborted: string[] = [];
@@ -147,7 +147,7 @@ test("a cancelled wait for open cannot start a transaction after open succeeds",
     owner.abort();
     const released = await read.catch((error) => error === owner.signal.reason);
     const pending = connections.length === 0;
-    await storage.cacheImage(image);
+    await run(storage.cacheImage(image));
     const submitted = modes.slice();
     const cached = await rows();
     return {
@@ -241,4 +241,24 @@ test("invalidation waits for the submitted put to commit before deleting the ima
     events: ["commit", "delete"],
     cached: [],
   });
+});
+
+test("a write that the browser does not store ends and keeps the other images", async () => {
+  const result = await check(async () => {
+    await run(storage.cacheImage(image));
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      request.addEventListener("success", () => this.transaction.abort());
+      return request;
+    };
+    const ended = await Promise.race([
+      run(
+        storage.cacheImage({ ...image, url: "https://localhost/other" }),
+      ).then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 1_000)),
+    ]);
+    return { ended, urls: (await rows()).map(({ url }) => url === image.url) };
+  });
+  expect(result).toEqual({ ended: true, urls: [true] });
 });
