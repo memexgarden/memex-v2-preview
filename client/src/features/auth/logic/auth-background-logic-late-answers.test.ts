@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import {
   ORIGIN,
   PASSWORD,
@@ -53,6 +54,39 @@ const otherSignIns = [
       t.logic.signInWithPasswordOrChallenge(t.first.user.email!, PASSWORD),
   },
 ];
+
+describe("AuthBackgroundLogic with a sign-in that ends late", TIMEOUT, () => {
+  it.each(otherSignIns)(
+    "keeps the newest account when a $name ends late",
+    async ({ start }) => {
+      const t = await setupAuthAccounts({ provider: "google" });
+      const gate = t.holdNext("initialize");
+      const older = settled(start(t));
+      await gate.reached;
+      await t.signIn(t.second);
+      gate.release();
+      const result = await older;
+      await t.expectAccount(t.second.user.id);
+      expect(result).toBeInstanceOf(AccountChangedError);
+    },
+  );
+
+  it.each(otherSignIns)(
+    "stays signed out when a $name ends after the sign-out",
+    async ({ start }) => {
+      const t = await setupAuthAccounts({ provider: "google" });
+      const gate = t.holdNext("initialize");
+      const signIn = settled(start(t));
+      await gate.reached;
+      await t.logic.signOut();
+      gate.release();
+      const result = await signIn;
+      await settle();
+      expect(await t.usedAccounts()).toMatchObject(signedOut);
+      expect(result).toBeInstanceOf(AccountChangedError);
+    },
+  );
+});
 
 describe("AuthBackgroundLogic with a late session answer", TIMEOUT, () => {
   const lateSessions = [

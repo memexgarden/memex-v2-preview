@@ -129,10 +129,14 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     session: AuthSessionPayload,
     options?: { skipUserInitialization?: boolean },
   ) {
-    return loginWithToken(this.operationContext(), session, options);
+    return Effect.runPromise(
+      loginWithToken(this.operationContext(), session, options),
+    );
   }
   async completeOAuthFromCallbackUrl(callbackUrl: string) {
-    return completeOAuthFromCallbackUrl(this.operationContext(), callbackUrl);
+    return Effect.runPromise(
+      completeOAuthFromCallbackUrl(this.operationContext(), callbackUrl),
+    );
   }
   async claimTwitterBotAccount(
     params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
