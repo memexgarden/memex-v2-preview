@@ -4,10 +4,7 @@ import {
   reportableFailure,
   runDetachedReport,
 } from "@app/common/features/error-handling/utils/failure-report";
-import {
-  RequestCancelledError,
-  runBoundaryEffect,
-} from "../../core/utils/boundary-effect";
+import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
 import { backendSentryEvent } from "../utils/backend-sentry-event";
 import type {
@@ -40,10 +37,8 @@ export class BackendSentryService implements BackendSentryServiceInterface {
   captureExceptionAndFlush(
     error: unknown,
     options: BackendSentryCaptureOptions,
-  ): Promise<boolean> {
-    return runBoundaryEffect(
-      this.captureEffect({ error, options, flush: true }),
-    );
+  ): Effect.Effect<boolean, unknown> {
+    return this.captureEffect({ error, options, flush: true });
   }
 
   private captureEffect({
@@ -54,7 +49,7 @@ export class BackendSentryService implements BackendSentryServiceInterface {
     error: unknown;
     options: BackendSentryCaptureOptions;
     flush: boolean;
-  }) {
+  }): Effect.Effect<boolean, unknown> {
     return Effect.gen({ self: this }, function* () {
       const failure = reportableFailure(error);
       if (!failure || failure.error instanceof RequestCancelledError)

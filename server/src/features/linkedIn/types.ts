@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   LinkedInCompanyContentEntity,
   LinkedInContentEntity,
@@ -74,6 +75,11 @@ export interface LinkedInServiceInterface {
   fetchPublicPost(url: string): Promise<LinkedInPostAcquisition>;
   fetchPublicCompany(url: string): Promise<LinkedInCompanyAcquisition>;
   fetchPublicPostHtml(url: string): Promise<string>;
+}
+
+/** Requests that go to LinkedIn without the social content provider. */
+export interface DirectLinkedInServiceInterface {
+  fetchPublicPostHtmlEffect(url: string): Effect.Effect<string, unknown>;
 }
 
 export type EnrichLinkedInContentInput = {

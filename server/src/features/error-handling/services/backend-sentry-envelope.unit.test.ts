@@ -1,4 +1,5 @@
 import type { BrowserClient } from "@sentry/browser";
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LOCAL_LANDING_DEMO_OWNER_USER_ID } from "@app/common/features/demo-mode/types";
 import {
@@ -10,6 +11,7 @@ import {
   resolveQueryRewriteModel,
 } from "../../open-router/types";
 import { RailwayDeploymentWebhookLogic } from "../../railway-monitoring/logic/railway-deployment-webhook-logic";
+import type { BackendSentryCaptureOptions } from "../types";
 import { BackendSentryService } from "./backend-sentry-service";
 
 type Transport = ReturnType<
@@ -45,6 +47,14 @@ afterEach(() => {
   envelopes.length = 0;
 });
 
+const report = (options: BackendSentryCaptureOptions) =>
+  Effect.runPromise(
+    createService().captureExceptionAndFlush(
+      new Error(import.meta.url),
+      options,
+    ),
+  );
+
 function sentEvent() {
   expect(envelopes).toHaveLength(1);
   const payload = JSON.stringify(envelopes);
@@ -63,20 +73,22 @@ it("keeps the failed service in the Railway alert without the commit text or aut
   // The public template revision from template-version.json.
   const commitHash = "40000f57881a1184cfba5be9d9ef14154a51bb8a";
   const branch = "main";
-  await logic.handle({
-    type,
-    resource: {
-      service: { name: service },
-      environment: { name: "production" },
-      workspace: { name: import.meta.url },
-    },
-    details: {
-      branch,
-      commitHash,
-      commitMessage: import.meta.url,
-      commitAuthor: import.meta.url,
-    },
-  });
+  await Effect.runPromise(
+    logic.handle({
+      type,
+      resource: {
+        service: { name: service },
+        environment: { name: "production" },
+        workspace: { name: import.meta.url },
+      },
+      details: {
+        branch,
+        commitHash,
+        commitMessage: import.meta.url,
+        commitAuthor: import.meta.url,
+      },
+    }),
+  );
   expect(sentEvent()).toMatchObject({
     tags: {
       railway_service: service,
@@ -100,7 +112,7 @@ it("keeps the rewrite model pair without failure text or user identifiers", asyn
   const primaryModel = resolveQueryRewriteModel();
   const fallbackModel = QUERY_REWRITE_FALLBACK_MODEL;
   const tags = { degraded: "true", primaryModel, fallbackModel };
-  await createService().captureExceptionAndFlush(new Error(import.meta.url), {
+  await report({
     context: "search:rewrite-model-fallback",
     tags: { ...tags, userId: LOCAL_LANDING_DEMO_OWNER_USER_ID },
     extras: {
@@ -118,7 +130,7 @@ it("keeps the rewrite model pair without failure text or user identifiers", asyn
 
 it("drops invalid operational fields even from a Railway fingerprint", async () => {
   const service = "a".repeat(256);
-  await createService().captureExceptionAndFlush(new Error(import.meta.url), {
+  await report({
     context: "railway-deployment-webhook",
     tags: {
       railway_service: service,
@@ -136,7 +148,7 @@ it("keeps rerank model identifiers supplied only in extras", async () => {
     primaryModel: OPENROUTER_RERANK_MODEL,
     fallbackModel: OPENROUTER_RERANK_FALLBACK_MODEL,
   };
-  await createService().captureExceptionAndFlush(new Error(import.meta.url), {
+  await report({
     context: "search:rerank-openrouter-model-fallback",
     extras,
   });
@@ -144,7 +156,7 @@ it("keeps rerank model identifiers supplied only in extras", async () => {
 });
 
 it("rejects private values even under allowed model keys", async () => {
-  await createService().captureExceptionAndFlush(new Error(import.meta.url), {
+  await report({
     context: "search:rewrite-model-fallback",
     tags: {
       primaryModel: `openai/${LOCAL_LANDING_DEMO_OWNER_USER_ID}`,
@@ -158,7 +170,7 @@ it("rejects private values even under allowed model keys", async () => {
 
 it("keeps a valid crash alert when optional deployment metadata contains private data", async () => {
   const service = "memex-provider-runtime";
-  await createService().captureExceptionAndFlush(new Error(import.meta.url), {
+  await report({
     context: "railway-deployment-webhook",
     tags: {
       railway_service: service,

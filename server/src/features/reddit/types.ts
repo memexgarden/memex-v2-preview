@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   RedditContentEntity,
   SubredditContentEntity,
@@ -133,6 +134,19 @@ export interface RedditServiceInterface {
     videoUrl: string | undefined,
   ): Promise<string | undefined>;
   resolveShareUrl(url: string): Promise<string>;
+}
+
+/** Requests that go to Reddit without the social content provider. */
+export interface DirectRedditServiceInterface extends Pick<
+  RedditServiceInterface,
+  "resolveShareUrl"
+> {
+  fetchRemoteAssetEffect(
+    sourceUrl: string,
+  ): Effect.Effect<RedditRemoteAsset, unknown>;
+  resolveVideoAudioFileUrlEffect(
+    videoUrl: string | undefined,
+  ): Effect.Effect<string | undefined>;
 }
 
 export type UnsavedRedditContentEntity = Omit<

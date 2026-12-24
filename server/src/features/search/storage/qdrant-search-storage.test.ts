@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { QdrantPoint, QdrantSearchQuery } from "../types";
 import { QdrantSearchStorage } from "./qdrant-search-storage";
@@ -347,7 +348,7 @@ describe("Qdrant queries", () => {
       return { points: [{ id: uuid(1) }] };
     });
     await expect(storage.countPoints(filter)).resolves.toBe(7);
-    await storage.warmLibraryIndex(filter, new AbortController().signal);
+    await Effect.runPromise(storage.warmLibraryIndex(filter));
     expect(requests).toEqual([
       {
         method: "POST",
@@ -383,7 +384,7 @@ describe("Qdrant queries", () => {
   test("does not warm the index in another memory mode", async () => {
     vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", "ram");
     const { storage, requests } = createTestQdrantHttp();
-    await storage.warmLibraryIndex(filter, new AbortController().signal);
+    await Effect.runPromise(storage.warmLibraryIndex(filter));
     expect(requests).toEqual([]);
   });
 });

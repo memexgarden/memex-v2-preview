@@ -55,12 +55,13 @@ import { LinkedInService } from "../../linkedIn/services/linkedin-service";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
 import { FaviconDiscoveryService } from "@app/common/features/favicons/services/favicon-discovery-service";
 import {
-  fetchRemoteRasterImage,
+  fetchRemoteRasterImageEffect,
   RemoteImageService,
 } from "../../images/services/remote-image-service";
 import { backendLogger } from "./backend-logger";
 import { SocialService } from "../../social/services/social-service";
-import { ImagesService } from "../../images/services/images-service";
+import { createImagesService } from "./create-images-service";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { parseContentEmbeddingConcurrency } from "../../search/utils/content-embedding-concurrency";
 import { PostgrestSearchService } from "../../search/services/postgrest-search-service";
 import { AuthService } from "../../auth/services/auth-service";
@@ -134,7 +135,7 @@ export function createBackendServices(options?: {
     logger,
     firecrawl: readFirecrawlConfig(),
     fetchOutboundResponse: (url, options) =>
-      safeOutboundRequests.fetchResponse(url, options),
+      runBoundaryEffect(safeOutboundRequests.fetchResponseEffect(url, options)),
   });
   const firebaseServiceAccountJson = getEnv("V1_FIREBASE_SERVICE_ACCOUNT_JSON");
   const firebaseApiKey = getEnv("V1_FIREBASE_API_KEY");
@@ -296,9 +297,15 @@ export function createBackendServices(options?: {
     }),
     social: new SocialService({
       fetchRasterImage: (sourceUrl, options) =>
-        fetchRemoteRasterImage(safeOutboundRequests, sourceUrl, options),
+        runBoundaryEffect(
+          fetchRemoteRasterImageEffect(
+            safeOutboundRequests,
+            sourceUrl,
+            options,
+          ),
+        ),
     }),
-    images: new ImagesService({
+    images: createImagesService({
       fetch: globalThis.fetch.bind(globalThis),
       outbound: safeOutboundRequests,
     }),
@@ -316,7 +323,13 @@ export function createBackendServices(options?: {
     contentEnrichment: new ContentEnrichmentService({
       fetch: contentEnrichmentFetch,
       fetchRasterImage: (sourceUrl, options) =>
-        fetchRemoteRasterImage(contentEnrichmentOutbound, sourceUrl, options),
+        runBoundaryEffect(
+          fetchRemoteRasterImageEffect(
+            contentEnrichmentOutbound,
+            sourceUrl,
+            options,
+          ),
+        ),
       imageOptimization: {
         publicOrigin: configuredPublicOrigin || HOSTED_MEMEX_PUBLIC_ORIGIN,
         baseUrl:
@@ -343,7 +356,7 @@ export function createBackendServices(options?: {
       acquire: acquireSocialContent,
       config: socialContentProviderConfig,
       currentProviderMode: providerResponseTape.currentProviderMode,
-      legacy: new LinkedInService({ outbound: safeOutboundRequests }),
+      direct: new LinkedInService({ outbound: safeOutboundRequests }),
     }),
     safeOutboundRequests,
     remoteImages: new RemoteImageService({
@@ -362,13 +375,15 @@ export function createBackendServices(options?: {
     }),
     faviconDiscovery: new FaviconDiscoveryService({
       fetchFn: (url, init) =>
-        safeOutboundRequests.fetchResponse(url, {
-          allowedProtocols: ["https:"],
-          method: init.method === "HEAD" ? "HEAD" : "GET",
-          headers: init.headers,
-          signal: init.signal ?? undefined,
-          maxResponseBytes: FAVICON_MAX_RESPONSE_BYTES,
-        }),
+        runBoundaryEffect(
+          safeOutboundRequests.fetchResponseEffect(url, {
+            allowedProtocols: ["https:"],
+            method: init.method === "HEAD" ? "HEAD" : "GET",
+            headers: init.headers,
+            signal: init.signal ?? undefined,
+            maxResponseBytes: FAVICON_MAX_RESPONSE_BYTES,
+          }),
+        ),
     }),
     typeSafe: new TypeSafeService({
       apiKey: getEnv("TYPESAFE_API_KEY"),
@@ -449,7 +464,7 @@ export function createBackendServices(options?: {
       searchOpenLibraryAuthors: async (params) =>
         (await getBooks()).searchOpenLibraryAuthors(params),
       fetchBookCover: async (sourceUrl) =>
-        (await getBooks()).fetchBookCover(sourceUrl),
+        runBoundaryEffect((await getBooks()).fetchBookCoverEffect(sourceUrl)),
     } satisfies BooksServiceInterface,
   };
 }

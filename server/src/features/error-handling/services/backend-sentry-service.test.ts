@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackendSentryService } from "./backend-sentry-service";
 
@@ -46,9 +47,10 @@ describe("BackendSentryService and MEMEX_DISABLE_SENTRY", () => {
     vi.stubEnv("MEMEX_DISABLE_SENTRY", "1");
     const service = createService();
 
-    const sent = await service.captureExceptionAndFlush(
-      new Error("deliberate test failure"),
-      { context: "sentry-opt-out-test" },
+    const sent = await Effect.runPromise(
+      service.captureExceptionAndFlush(new Error("deliberate test failure"), {
+        context: "sentry-opt-out-test",
+      }),
     );
     service.captureException(new Error("deliberate test failure"), {
       context: "sentry-opt-out-test",
@@ -65,9 +67,11 @@ describe("BackendSentryService and MEMEX_DISABLE_SENTRY", () => {
     const service = createService();
     const error = new Error("reported failure");
 
-    const sent = await service.captureExceptionAndFlush(error, {
-      context: "sentry-opt-out-test",
-    });
+    const sent = await Effect.runPromise(
+      service.captureExceptionAndFlush(error, {
+        context: "sentry-opt-out-test",
+      }),
+    );
 
     expect(sent).toBe(true);
     expect(sdk.clients).toHaveLength(1);
@@ -89,7 +93,9 @@ it("shares a lazy initialization failure and lets later reports create one clien
     getEnvironment,
   });
   const report = (error: Error) =>
-    service.captureExceptionAndFlush(error, { context: "test" });
+    Effect.runPromise(
+      service.captureExceptionAndFlush(error, { context: "test" }),
+    );
   expect(getEnvironment).not.toHaveBeenCalled();
   const errors = [new Error("first"), new Error("second")];
   const failed = await Promise.allSettled(errors.map(report));

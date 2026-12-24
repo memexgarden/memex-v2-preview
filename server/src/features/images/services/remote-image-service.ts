@@ -3,7 +3,6 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import { Effect } from "effect";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   FetchRasterImage,
   ImagesFetchedAsset,
@@ -44,16 +43,6 @@ export function fetchRemoteRasterImageEffect(
     }
     return { bytes, contentType };
   });
-}
-
-export function fetchRemoteRasterImage(
-  outbound: Pick<SafeOutboundRequestServiceInterface, "fetchBytesEffect">,
-  sourceUrl: string,
-  params: Parameters<FetchRasterImage>[1],
-): Promise<ImagesFetchedAsset> {
-  return runBoundaryEffect(
-    fetchRemoteRasterImageEffect(outbound, sourceUrl, params),
-  );
 }
 
 export class RemoteImageService implements RemoteImageServiceInterface {
