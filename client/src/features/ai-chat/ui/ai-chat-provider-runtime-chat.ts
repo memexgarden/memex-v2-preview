@@ -90,10 +90,7 @@ export function runAgentChatEffect(
     });
     const connectionId = yield* viewerTaskEffect(
       session.viewSignal,
-      Effect.tryPromise({
-        try: () => resolveProviderRuntimeConnectionId(ctx),
-        catch: (error) => error,
-      }),
+      resolveProviderRuntimeConnectionId(ctx),
     );
     if (Option.isNone(connectionId)) {
       if (readStreamTermination(session) === "explicit-stop") {

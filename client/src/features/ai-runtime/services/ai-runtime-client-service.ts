@@ -151,13 +151,6 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     );
   }
 
-  private jsonRequest<T>(path: string, init: RequestInit): Promise<T> {
-    return runAiRuntimeEffect(
-      this.jsonRequestEffect<T>(path, init),
-      init.signal ?? undefined,
-    );
-  }
-
   /** For a command whose answer has no body that the client needs. */
   private commandEffect(
     path: string,
@@ -432,21 +425,19 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
     );
   }
 
-  async resolveTaskSelection(
+  resolveTaskSelectionEffect(
     taskKind: AiRuntimeTaskKind,
     selection: { connectionId?: string; modelId?: string } = {},
-  ): Promise<AiRuntimeTaskSelection> {
+    options: AiRuntimeClientOptions = {},
+  ): Effect.Effect<AiRuntimeTaskSelection, unknown> {
     const query = new URLSearchParams();
     if (selection.connectionId)
       query.set("connectionId", selection.connectionId);
     if (selection.modelId) query.set("modelId", selection.modelId);
-    const body = await this.jsonRequest<{
-      selection: AiRuntimeTaskSelection;
-    }>(
+    return this.jsonRequestEffect<{ selection: AiRuntimeTaskSelection }>(
       `/preferences/${encodeURIComponent(taskKind)}/selection?${query.toString()}`,
-      { method: "GET" },
-    );
-    return body.selection;
+      { method: "GET", signal: options.signal },
+    ).pipe(Effect.map((body) => body.selection));
   }
 
   getTaskPreferenceEffect(

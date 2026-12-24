@@ -4,14 +4,11 @@ import type { MemexV1MigrationRecoveryLogic } from "../../../memex-v1-migration/
 import type { MemexV1MigrationWorkerService } from "../../../memex-v1-migration/utils/memex-v1-migration-worker-service";
 import { MAX_CONCURRENT_MIGRATION_RUNS } from "../../../memex-v1-migration/types";
 import type { WorkOwnershipServiceInterface } from "../../../core/services/types";
-import {
-  RequestCancelledError,
-  runBoundaryEffect,
-} from "../../../core/utils/boundary-effect";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { getWorkerPayload, parsePositiveInteger } from "../../types";
 import {
   createDirectWork,
-  WorkerStoppingError,
+  isWorkerStop,
 } from "../../../core/utils/direct-work";
 
 const RUNNER_NAME = "user-data-migration";
@@ -119,11 +116,7 @@ export function createUserDataMigrationRunner({
   function submit(call: MigrationCall): void {
     void imports.submit(call).catch((error: unknown) => {
       // The next service start resumes an interrupted run.
-      if (
-        error instanceof WorkerStoppingError ||
-        error instanceof RequestCancelledError
-      )
-        return;
+      if (isWorkerStop(error)) return;
       logger.error("[user-data-migration-runner] run failed", {
         runId: call.runId,
         error,

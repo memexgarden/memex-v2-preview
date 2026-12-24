@@ -53,6 +53,7 @@
         "scripts/instructions.mjs",
         // Other scripts start these by path.
         "scripts/build-tools/sign-self-hosted-document.mjs",
+        "scripts/checks/lint-changed.ts",
         "scripts/checks/tsc-watch-reporter.mjs",
         "scripts/dev/lint-on-save.mjs",
         "scripts/dev/local-functions-env.mjs",

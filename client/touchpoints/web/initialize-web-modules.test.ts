@@ -120,6 +120,26 @@ it("reads the waiting saves again only for another user", async () => {
   expect(replayedFor).toEqual(["reader-a", "reader-b"]);
 });
 
+it("reads the waiting saves of a user who signs in during the replay for another one", async () => {
+  const { open, replayedFor, saves } = createModules();
+  const { storage } = saves.outbox;
+  const { listDueSaveRequests } = storage;
+  const read = Promise.withResolvers<void>();
+  storage.listDueSaveRequests = async (params) => {
+    const rows = await listDueSaveRequests(params);
+    if (params.userId === "reader-a") await read.promise;
+    return rows;
+  };
+  await open("reader-a");
+  await vi.waitFor(() => expect(replayedFor).toEqual(["reader-a"]));
+
+  await open("reader-b");
+  read.resolve();
+
+  await vi.waitFor(() => expect(replayedFor).toContain("reader-b"));
+  expect(replayedFor).toEqual(["reader-a", "reader-b"]);
+});
+
 it("reports a module that fails to start, and starts the others", async () => {
   const captureChunk = vi.fn();
   // The real wrapper of an on-demand module reports its own failure.

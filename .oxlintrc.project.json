@@ -64,12 +64,10 @@
           "client/src/features/keyboard-shortcuts/ui/web-app-route-keyboard-shortcuts-logic.ts",
           "client/src/features/landing-page/utils/card-preview.ts",
           "client/src/features/linkedin/ui/post-tag-picker-bridge-logic.ts",
-          "client/src/features/mobile-sidebar-page/utils/page-bridge/scoped-modules.ts",
           "client/src/features/mobile-sidebar-page/utils/page-bridge/scoped-settings-module.ts",
           "client/src/features/notes-list/ui/notes-list-logic.ts",
           "client/src/features/onboarding/logic/onboarding-background-logic.ts",
           "client/src/features/onboarding/ui/get-started/logic.ts",
-          "client/src/features/options-page/ui/options-page-logic.ts",
           "client/src/features/page-interactions/logic/save-outbox-retry-plugin.ts",
           "client/src/features/page-interactions/utils/attach-tag-to-content.ts",
           "client/src/features/page-interactions/utils/content-mutations.ts",
@@ -112,7 +110,6 @@
           "client/touchpoints/in-page-runtimes/sidebar-runtime/load-page-tools.ts",
           // To convert: a Promise operation runs one Effect in its middle. Make the
           // full operation an Effect, then remove the entry.
-          "client/src/features/ai-chat/ui/ai-chat-provider-models.ts",
           "client/src/features/notes-list/ui/notes-list-export.ts",
           "client/src/features/settings/utils/settings-config-mutation.ts",
           "client/src/features/settings/utils/settings-route-operations.ts",
@@ -136,7 +133,6 @@
           "server/launcher/state-dirs.mjs",
           "server/launcher/supervisor.mjs",
           "server/launcher/watchdog.mjs",
-          "server/src/features/background-workers/workers/runners/user-data-migration.ts",
           "server/src/features/media-transcription/workers/groq-chunk-retry.mjs",
           "server/src/features/media-transcription/workers/hls-segment-download.mjs",
           "server/src/features/media-transcription/workers/hls-streaming-groq.mjs",

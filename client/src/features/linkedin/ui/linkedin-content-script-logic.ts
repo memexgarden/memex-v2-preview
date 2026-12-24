@@ -1,7 +1,9 @@
+import { Effect } from "effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { isLinkedInHost } from "../utils/content-script-host";
@@ -346,7 +348,7 @@ export class LinkedInContentScriptLogic extends Logic<
     savePostMenuItem.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      void this.handleSaveMenuItemClick(savePostMenuItem);
+      this.handleSaveMenuItemClick(savePostMenuItem);
     });
     savePostMenuItem.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") {
@@ -355,7 +357,7 @@ export class LinkedInContentScriptLogic extends Logic<
 
       event.preventDefault();
       event.stopPropagation();
-      void this.handleSaveMenuItemClick(savePostMenuItem);
+      this.handleSaveMenuItemClick(savePostMenuItem);
     });
 
     const openPostMenuItem = ensureOpenPostMenuItem(
@@ -444,7 +446,7 @@ export class LinkedInContentScriptLogic extends Logic<
     savePostMenuItem.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      void this.handleSaveMenuItemClick(savePostMenuItem);
+      this.handleSaveMenuItemClick(savePostMenuItem);
     });
     savePostMenuItem.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" && event.key !== " ") {
@@ -453,7 +455,7 @@ export class LinkedInContentScriptLogic extends Logic<
 
       event.preventDefault();
       event.stopPropagation();
-      void this.handleSaveMenuItemClick(savePostMenuItem);
+      this.handleSaveMenuItemClick(savePostMenuItem);
     });
 
     placeInjectedMenuItems(
@@ -486,7 +488,7 @@ export class LinkedInContentScriptLogic extends Logic<
     });
   };
 
-  private async handleSaveMenuItemClick(menuItem: HTMLElement): Promise<void> {
+  private handleSaveMenuItemClick(menuItem: HTMLElement): void {
     if (
       menuItem.dataset.loadState === "running" ||
       menuItem.dataset.loadState === "success"
@@ -504,71 +506,89 @@ export class LinkedInContentScriptLogic extends Logic<
     }
 
     setMenuItemState(this.deps, menuItem, "running");
+    void runBoundaryEffect(this.savePostEffect(menuItem, postUrl));
+  }
+
+  /** The save and its result finish also after the script stops. */
+  private savePostEffect(
+    menuItem: HTMLElement,
+    postUrl: string,
+  ): Effect.Effect<void> {
+    const { bgModules, services } = this.deps;
     const saveRequest = { id: generateUUID(), url: postUrl };
-    this.pendingSaves.set(menuItem, saveRequest.id);
     const isCurrentSave = () =>
       menuItem.dataset.linkedinPostUrl === postUrl &&
       this.pendingSaves.get(menuItem) === saveRequest.id;
-    this.uiEvents?.emitDetached({
-      type: "showSaveNotification",
-      notificationType: "linkedin",
-      status: "saving",
-      saveRequest,
-    });
-    try {
-      const quotedPostUrl = menuItem.dataset.linkedinQuotedPostUrl;
-      const saveData = {
-        type: "linkedin" as const,
-        url: postUrl,
-        ...(quotedPostUrl ? { quoted_post_url: quotedPostUrl } : {}),
-      };
-      const entity =
-        await this.deps.bgModules.pageInteractions.saveContentEntity({
-          data: saveData,
-          responseMode: "content",
-          waitForFetch: true,
-          waitForEnrichment: false,
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        this.pendingSaves.set(menuItem, saveRequest.id);
+        this.uiEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "linkedin",
+          status: "saving",
+          saveRequest,
         });
-      if (isCurrentSave()) {
-        setMenuItemState(this.deps, menuItem, "success");
-      }
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "linkedin",
-        status: "success",
-        saveRequest: { ...saveRequest, entity },
-      });
-      this.uiEvents?.emitDetached({
-        type: "onboarding_completeSubsteps",
-        substepIds: ["save-content-linkedin"],
-      });
-    } catch (error) {
-      if (isCurrentSave()) {
-        setMenuItemState(this.deps, menuItem, "error");
-      }
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "linkedin:save-post",
-          errorClass: "red",
-        },
-      });
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "linkedin",
-        status: "error",
-        saveRequest,
-      });
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still logged.
-      this.deps.services.logger.error("Memex: Failed to save LinkedIn post", {
-        error,
-      });
-    } finally {
-      if (this.pendingSaves.get(menuItem) === saveRequest.id) {
-        this.pendingSaves.delete(menuItem);
-      }
-    }
+        const quotedPostUrl = menuItem.dataset.linkedinQuotedPostUrl;
+        const entity = yield* Effect.tryPromise({
+          try: () =>
+            bgModules.pageInteractions.saveContentEntity({
+              data: {
+                type: "linkedin",
+                url: postUrl,
+                ...(quotedPostUrl ? { quoted_post_url: quotedPostUrl } : {}),
+              },
+              responseMode: "content",
+              waitForFetch: true,
+              waitForEnrichment: false,
+            }),
+          catch: (error) => error,
+        });
+        if (isCurrentSave()) {
+          setMenuItemState(this.deps, menuItem, "success");
+        }
+        this.uiEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "linkedin",
+          status: "success",
+          saveRequest: { ...saveRequest, entity },
+        });
+        this.uiEvents?.emitDetached({
+          type: "onboarding_completeSubsteps",
+          substepIds: ["save-content-linkedin"],
+        });
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (isCurrentSave()) {
+              setMenuItemState(this.deps, menuItem, "error");
+            }
+            bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "linkedin:save-post",
+                errorClass: "red",
+              },
+            });
+            this.uiEvents?.emitDetached({
+              type: "showSaveNotification",
+              notificationType: "linkedin",
+              status: "error",
+              saveRequest,
+            });
+            services.logger.error("Memex: Failed to save LinkedIn post", {
+              error,
+            });
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.pendingSaves.get(menuItem) === saveRequest.id) {
+              this.pendingSaves.delete(menuItem);
+            }
+          }),
+        ),
+      ),
+    );
   }
 }

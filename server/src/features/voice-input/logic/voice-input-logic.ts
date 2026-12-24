@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ProcessVoiceInputRequest,
@@ -5,6 +6,7 @@ import type {
 } from "@app/common/features/voice-input/types";
 import { DEFAULT_VOICE_CLEANUP_PROMPT } from "@app/common/features/voice-input/utils/constants";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import type { VoiceInputWorkflow } from "../types";
 
 function extractTranscript(response: {
@@ -44,61 +46,71 @@ export class VoiceInputLogic
     super({ deps, initialState: {} });
   }
 
-  async processVoiceInput(
+  processVoiceInput(
     input: ProcessVoiceInputRequest,
     userId: string | null,
-  ): Promise<ProcessVoiceInputResult> {
-    if (!input.audioBase64.trim()) {
-      throw new Error("Voice recording is empty.");
-    }
-    if (!input.mimeType.startsWith("audio/")) {
-      throw new Error("Voice recording must be an audio file.");
-    }
+  ): Effect.Effect<ProcessVoiceInputResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!input.audioBase64.trim()) {
+        return yield* Effect.fail(new Error("Voice recording is empty."));
+      }
+      if (!input.mimeType.startsWith("audio/")) {
+        return yield* Effect.fail(
+          new Error("Voice recording must be an audio file."),
+        );
+      }
 
-    const bytes = new Uint8Array(Buffer.from(input.audioBase64, "base64"));
-    if (bytes.byteLength === 0) {
-      throw new Error("Voice recording is empty.");
-    }
+      const bytes = new Uint8Array(Buffer.from(input.audioBase64, "base64"));
+      if (bytes.byteLength === 0) {
+        return yield* Effect.fail(new Error("Voice recording is empty."));
+      }
 
-    const transcription =
-      await this.deps.services.mediaTranscription.transcribeMediaBytes({
-        bytes,
-        mimeType: input.mimeType,
-        fileName: "voice-input.webm",
-      });
-    const transcript = extractTranscript(transcription);
+      const transcription =
+        yield* this.deps.services.mediaTranscription.transcribeMediaBytes({
+          bytes,
+          mimeType: input.mimeType,
+          fileName: "voice-input.webm",
+        });
+      const transcript = yield* attemptSync(() =>
+        extractTranscript(transcription),
+      );
 
-    if (!input.cleanup) {
-      return { transcript, text: transcript };
-    }
+      if (!input.cleanup) {
+        return { transcript, text: transcript };
+      }
 
-    const selectedText = input.selectedText?.trim();
-    const cleanupInput = selectedText
-      ? `## Spoken refinement instruction\n${transcript}\n\n## Selected text to refine\n${selectedText}`
-      : transcript;
+      const selectedText = input.selectedText?.trim();
+      const cleanupInput = selectedText
+        ? `## Spoken refinement instruction\n${transcript}\n\n## Selected text to refine\n${selectedText}`
+        : transcript;
 
-    if (!userId) {
-      throw new Error("Sign in before using AI voice cleanup");
-    }
-    const providerResult = await this.deps.executeProviderRuntimeTask({
-      userId,
-      taskKind: "voice_rewrite",
-      input: cleanupInput,
-      instructionProfile: {
-        id: "voice_cleanup",
-        version: "1",
-        instructions: DEFAULT_VOICE_CLEANUP_PROMPT,
-      },
-      metadata: {
-        userActionId: input.userActionId,
-        hasSelectedText: Boolean(selectedText),
-      },
+      if (!userId) {
+        return yield* Effect.fail(
+          new Error("Sign in before using AI voice cleanup"),
+        );
+      }
+      const providerResult = yield* attempt(() =>
+        this.deps.executeProviderRuntimeTask({
+          userId,
+          taskKind: "voice_rewrite",
+          input: cleanupInput,
+          instructionProfile: {
+            id: "voice_cleanup",
+            version: "1",
+            instructions: DEFAULT_VOICE_CLEANUP_PROMPT,
+          },
+          metadata: {
+            userActionId: input.userActionId,
+            hasSelectedText: Boolean(selectedText),
+          },
+        }),
+      );
+      const cleanedText = providerResult.outputText!;
+
+      return {
+        transcript,
+        text: cleanedText.trim() || transcript,
+      };
     });
-    const cleanedText = providerResult.outputText!;
-
-    return {
-      transcript,
-      text: cleanedText.trim() || transcript,
-    };
   }
 }

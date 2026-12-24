@@ -1,5 +1,5 @@
 import { Effect, Semaphore } from "effect";
-import { runBoundaryEffect } from "./boundary-effect";
+import { RequestCancelledError, runBoundaryEffect } from "./boundary-effect";
 import type { BackgroundWorkerActivityReporter } from "../../background-workers/types";
 
 export class WorkerStoppingError extends Error {
@@ -7,6 +7,14 @@ export class WorkerStoppingError extends Error {
     super("Background workers are stopping");
     this.name = "WorkerStoppingError";
   }
+}
+
+/** True for work that a stop refused or cut short. The next start resumes it. */
+export function isWorkerStop(error: unknown): boolean {
+  return (
+    error instanceof WorkerStoppingError ||
+    error instanceof RequestCancelledError
+  );
 }
 
 interface DirectWorkCall<Input, Result> {

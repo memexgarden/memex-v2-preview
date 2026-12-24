@@ -1,4 +1,5 @@
-import { Effect, Semaphore } from "effect";
+import { Effect, Schedule, Semaphore } from "effect";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import type { OwnedWorkResult, WorkOwnershipServiceInterface } from "./types";
 
 export type WorkOwnershipClient = {
@@ -25,6 +26,8 @@ const UNLOCK_SQL = {
   exclusive: "select pg_advisory_unlock(hashtextextended($1, 0))",
 };
 const DEFAULT_IDLE_CLOSE_MS = 30_000;
+// A database that restarts is back within about 15 seconds.
+const RELOCK_RETRY = { times: 6, schedule: Schedule.exponential("250 millis") };
 
 function driverCall<A>(call: () => Promise<A>): Effect.Effect<A, unknown> {
   return Effect.tryPromise({ try: call, catch: (error) => error });
@@ -100,6 +103,9 @@ export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterfa
             client.on("error", this.deps.onError);
             yield* driverCall(() => client.connect());
             yield* driverCall(() => client.query(WAIT_SQL, [key]));
+            // The end of a session is not immediate. Without this unlock the
+            // caller could find the key held by this session.
+            yield* driverCall(() => client.query(UNLOCK_SQL.exclusive, [key]));
           }),
         // Ending the session releases the lock and cancels a wait.
         (client) =>
@@ -179,8 +185,12 @@ export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterfa
       if (this.client) return this.client;
       const client = yield* driverCall(() => this.deps.createClient());
       client.on("error", (error) => {
-        if (this.client === client) this.dropClient(error);
-        else this.deps.onError(error);
+        if (this.client !== client) {
+          this.deps.onError(error);
+          return;
+        }
+        this.dropClient(error);
+        this.relockHeldKeys();
       });
       yield* driverCall(() => client.connect());
       this.client = client;
@@ -192,6 +202,21 @@ export class PostgresWorkOwnershipService implements WorkOwnershipServiceInterfa
       }
       return client;
     });
+  }
+
+  /**
+   * Takes the lost locks back at once. Work that still runs would otherwise
+   * look free to the recovery of another process until the next lock call.
+   */
+  private relockHeldKeys(): void {
+    const relock = Effect.suspend(() =>
+      this.held.size > 0
+        ? Effect.asVoid(this.mutex.withPermit(this.getClient()))
+        : Effect.void,
+    );
+    void runBoundaryEffect(Effect.retry(relock, RELOCK_RETRY)).catch(
+      this.deps.onError,
+    );
   }
 
   private dropClient(error: unknown): void {
