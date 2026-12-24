@@ -78,6 +78,28 @@ it("starts the modules for the next user when the start for the first one failed
   await vi.waitFor(() => expect(replayedFor).toContain("reader-b"));
 });
 
+it("skips a user that a newer one replaced during the wait", async () => {
+  const { auth, open } = createModules();
+  // Each start asks the auth client again, because it refuses every listener.
+  const listen = vi.fn(() => {
+    throw new Error("storage blocked");
+  });
+  auth.deps.services.auth.onAuthStateChanged = listen;
+
+  const starts = await Promise.allSettled([
+    open("reader-a"),
+    open("reader-b"),
+    open("reader-c"),
+  ]);
+
+  expect(starts.map(({ status }) => status)).toEqual([
+    "rejected",
+    "fulfilled",
+    "rejected",
+  ]);
+  expect(listen).toHaveBeenCalledTimes(2);
+});
+
 it("tries a user again whose first start failed", async () => {
   const { auth, open, replayedFor } = createModules();
   failFirstAuthStart(auth);
