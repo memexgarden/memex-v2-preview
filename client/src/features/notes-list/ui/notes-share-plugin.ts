@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type {
@@ -167,7 +167,6 @@ interface NotesSharePluginDeps {
     "share" | "shouldShowNamedEntitiesOption"
   >;
   globalLogic: { readonly state: ExtUIContextType["globalLogic"]["state"] };
-  errorHandling: ExtUIContextType["bgModules"]["errorHandling"];
   search: ExtUIContextType["bgModules"]["search"];
   clipboard: ExtUIContextType["services"]["clipboard"];
 }
@@ -272,7 +271,7 @@ export class NotesSharePlugin extends LogicPlugin<
   /** Makes the link, or asks a user without a name for one first. */
   private createNamedShareLink(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const { errorHandling, globalLogic, view } = this.deps;
+      const { globalLogic, view } = this.deps;
       const signal = this.deps.getSignal();
       const userId = globalLogic.state.user?.id;
       if (userId != null && !this.getCurrentUserSharingDisplayName()) {
@@ -280,32 +279,13 @@ export class NotesSharePlugin extends LogicPlugin<
 
         const profile = yield* cacheRead(() =>
           view.hydrateCurrentUserPublicProfile(),
-        ).pipe(Effect.result);
+        );
         // The link must not belong to the next account.
         if (signal.aborted || globalLogic.state.user?.id !== userId) return;
-        if (Result.isFailure(profile)) {
-          const error = profile.failure;
-          errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "notes-list:load-share-name-failed",
-              errorClass: "yellow",
-            },
-          });
-          view.setState({
-            shareState: "error",
-            shareError:
-              error instanceof Error
-                ? error.message
-                : "Failed to load your profile",
-          });
-          return;
-        }
 
         if (
           !this.getCurrentUserSharingDisplayName() &&
-          !profile.success?.name?.trim()
+          !profile?.name?.trim()
         ) {
           view.setState({
             shareState: "idle",

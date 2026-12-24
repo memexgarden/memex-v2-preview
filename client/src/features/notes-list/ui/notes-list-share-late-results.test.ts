@@ -428,19 +428,18 @@ it("makes no link for an account that signs in during the name read", async () =
   expect(app.view.state.isShareDisplayNameGateOpen).toBe(false);
 }, 30_000);
 
-it("shows and reports a failed name read one time", async () => {
+it("asks for a name after a failed name read, and reports the read one time", async () => {
   const app = await openShareDropdown();
   removeName(app);
-  vi.spyOn(
-    app.globalLogic,
-    "hydrateCurrentUserPublicProfile",
-  ).mockRejectedValue(new Error("Connection closed"));
-
+  const links = holdCloudCalls(app.cloud, "ensure-shared-library-entry-link");
+  const names = app.holdNext("user_public_profiles");
   app.share.openShareDropdown();
+  await names.reached;
 
-  await expect.poll(app.reports).toEqual(["notes-list:load-share-name-failed"]);
-  expect(app.view.state).toMatchObject({
-    shareState: "error",
-    shareError: "Connection closed",
-  });
+  names.fail(new Error("Connection closed"));
+
+  await expect.poll(() => app.view.state.isShareDisplayNameGateOpen).toBe(true);
+  expect(app.reports()).toEqual(["global-ui-state:current-user-profile"]);
+  expect(app.view.state.shareState).toBe("idle");
+  expect(links.calls).toEqual([]);
 }, 30_000);
