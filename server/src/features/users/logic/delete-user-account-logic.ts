@@ -74,16 +74,10 @@ export class DeleteUserAccountLogic extends Logic<
         const subscriptionId = getStoredStripeSubscriptionId(
           user?.entitlements,
         );
-        yield* Effect.tryPromise({
-          try: () =>
-            services.stripe.cancelUserSubscriptions({
-              userId,
-              subscriptionId:
-                user?.entitlements?.status === "cancelled"
-                  ? null
-                  : subscriptionId,
-            }),
-          catch: (error) => error,
+        yield* services.stripe.cancelUserSubscriptions({
+          userId,
+          subscriptionId:
+            user?.entitlements?.status === "cancelled" ? null : subscriptionId,
         });
       }
 

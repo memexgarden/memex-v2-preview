@@ -156,20 +156,19 @@ export class EntitlementsStripeWebhookLogic extends Logic<
   }
 
   private readCreditPackPayment(chargeId: string) {
-    return Effect.tryPromise({
-      try: async () => {
-        const getCharge = this.deps.services.stripe.getCreditPackCharge;
-        if (!getCharge) {
-          throw new Error(
-            "Stripe credit-pack payment lookup is not configured",
-          );
-        }
-        return resolveCreditPackPaymentContext(
-          await getCharge(chargeId),
-          this.deps.stripePriceIds,
+    return Effect.gen({ self: this }, function* () {
+      const { stripe } = this.deps.services;
+      if (!stripe.getCreditPackCharge) {
+        return yield* Effect.fail(
+          new Error("Stripe credit-pack payment lookup is not configured"),
         );
-      },
-      catch: (error) => error,
+      }
+      const charge = yield* stripe.getCreditPackCharge(chargeId);
+      return yield* Effect.try({
+        try: () =>
+          resolveCreditPackPaymentContext(charge, this.deps.stripePriceIds),
+        catch: (error) => error,
+      });
     });
   }
 
@@ -218,16 +217,13 @@ export class EntitlementsStripeWebhookLogic extends Logic<
         return yield* this.claimReversalEvent({ ...params, payment });
       }
 
-      const getDisputeContext = this.deps.services.stripe.getDisputeContext;
-      if (!getDisputeContext) {
+      const { stripe } = this.deps.services;
+      if (!stripe.getDisputeContext) {
         return yield* Effect.fail(
           new Error("Stripe dispute lookup is not configured"),
         );
       }
-      const dispute = yield* Effect.tryPromise({
-        try: () => getDisputeContext(resourceId),
-        catch: (error) => error,
-      });
+      const dispute = yield* stripe.getDisputeContext(resourceId);
       const payment = yield* this.readCreditPackPayment(dispute.chargeId);
       if (!payment) {
         return "Ignored";
@@ -427,11 +423,8 @@ export class EntitlementsStripeWebhookLogic extends Logic<
         return "Ignored";
       }
 
-      const priceIds = yield* Effect.tryPromise({
-        try: () =>
-          this.deps.services.stripe.getCheckoutSessionPriceIds(resourceId),
-        catch: (error) => error,
-      });
+      const priceIds =
+        yield* this.deps.services.stripe.getCheckoutSessionPriceIds(resourceId);
       const legacyPlan = priceIds
         .map((id) => resolveBillingPlanByPriceId(id, this.deps.stripePriceIds))
         .find(

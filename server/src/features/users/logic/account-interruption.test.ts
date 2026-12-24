@@ -109,7 +109,7 @@ class AccountAuth extends AuthAdminService {
 /** Stripe: each email belongs to a Memex v1 customer. */
 class V1CustomerStripe extends TestStripeService {
   hasCustomerWithEmail() {
-    return send(async () => true);
+    return Effect.promise(() => send(async () => true));
   }
 }
 

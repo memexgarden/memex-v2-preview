@@ -7,46 +7,48 @@ export function createLazyStripeService(params: {
   getStripe: () => Promise<StripeService>;
 }): StripeServiceInterface {
   const { secretKey, getStripe } = params;
-  const loadStripe = Effect.tryPromise({
-    try: () => getStripe(),
-    catch: (error) => error,
-  });
+  const withStripe = <A>(
+    use: (stripe: StripeService) => Effect.Effect<A, unknown>,
+  ): Effect.Effect<A, unknown> =>
+    Effect.tryPromise({
+      try: () => getStripe(),
+      catch: (error) => error,
+    }).pipe(Effect.flatMap(use));
   return {
     isConfigured: () => secretKey.length > 0,
-    cancelUserSubscriptions: async (options) =>
-      (await getStripe()).cancelUserSubscriptions(options),
-    hasCustomerWithEmail: async (email) =>
-      (await getStripe()).hasCustomerWithEmail(email),
-    listCustomerEmails: async () => (await getStripe()).listCustomerEmails(),
-    createCheckout: async (options) =>
-      (await getStripe()).createCheckout(options),
-    createBillingPortalSession: async (options) =>
-      (await getStripe()).createBillingPortalSession(options),
-    createModelCreditCheckout: async (options) =>
-      (await getStripe()).createModelCreditCheckout(options),
-    getModelCreditPaymentContextForCharge: async (chargeId) =>
-      (await getStripe()).getModelCreditPaymentContextForCharge(chargeId),
-    getCreditPackCharge: async (chargeId) =>
-      (await getStripe()).getCreditPackCharge(chargeId),
+    cancelUserSubscriptions: (options) =>
+      withStripe((stripe) => stripe.cancelUserSubscriptions(options)),
+    hasCustomerWithEmail: (email) =>
+      withStripe((stripe) => stripe.hasCustomerWithEmail(email)),
+    listCustomerEmails: () =>
+      withStripe((stripe) => stripe.listCustomerEmails()),
+    createCheckout: (options) =>
+      withStripe((stripe) => stripe.createCheckout(options)),
+    createBillingPortalSession: (options) =>
+      withStripe((stripe) => stripe.createBillingPortalSession(options)),
+    createModelCreditCheckout: (options) =>
+      withStripe((stripe) => stripe.createModelCreditCheckout(options)),
+    getModelCreditPaymentContextForCharge: (chargeId) =>
+      withStripe((stripe) =>
+        stripe.getModelCreditPaymentContextForCharge(chargeId),
+      ),
+    getCreditPackCharge: (chargeId) =>
+      withStripe((stripe) => stripe.getCreditPackCharge(chargeId)),
     createAgenticPayment: (options) =>
-      Effect.flatMap(loadStripe, (stripe) =>
-        stripe.createAgenticPayment(options),
-      ),
-    getCheckoutSessionPriceIds: async (sessionId) =>
-      (await getStripe()).getCheckoutSessionPriceIds(sessionId),
+      withStripe((stripe) => stripe.createAgenticPayment(options)),
+    getCheckoutSessionPriceIds: (sessionId) =>
+      withStripe((stripe) => stripe.getCheckoutSessionPriceIds(sessionId)),
     getSubscriptionPriceIds: (subscriptionId) =>
-      Effect.flatMap(loadStripe, (stripe) =>
-        stripe.getSubscriptionPriceIds(subscriptionId),
-      ),
-    getSubscriptionUserId: async (subscriptionId) =>
-      (await getStripe()).getSubscriptionUserId(subscriptionId),
-    getDisputeContext: async (disputeId) =>
-      (await getStripe()).getDisputeContext(disputeId),
-    createCustomer: async (options) =>
-      (await getStripe()).createCustomer(options),
+      withStripe((stripe) => stripe.getSubscriptionPriceIds(subscriptionId)),
+    getSubscriptionUserId: (subscriptionId) =>
+      withStripe((stripe) => stripe.getSubscriptionUserId(subscriptionId)),
+    getDisputeContext: (disputeId) =>
+      withStripe((stripe) => stripe.getDisputeContext(disputeId)),
+    createCustomer: (options) =>
+      withStripe((stripe) => stripe.createCustomer(options)),
     getSavedCard: (customerId) =>
-      Effect.flatMap(loadStripe, (stripe) => stripe.getSavedCard(customerId)),
-    chargeSavedCard: async (options) =>
-      (await getStripe()).chargeSavedCard(options),
+      withStripe((stripe) => stripe.getSavedCard(customerId)),
+    chargeSavedCard: (options) =>
+      withStripe((stripe) => stripe.chargeSavedCard(options)),
   };
 }
