@@ -14,7 +14,6 @@ async function setup() {
   const externalId = `https://example.com/${crypto.randomUUID()}`;
   app.paths.length = 0;
 
-  /** Holds the answer of the page read with this number. */
   const holdPageRead = async (number: number) => {
     let gate = app.holdNext(PAGES);
     for (let passed = 1; passed < number; passed += 1) {
