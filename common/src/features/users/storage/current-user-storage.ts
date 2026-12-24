@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { readDatabaseRow } from "../../core/storage/database-row-read";
+import { readDatabase } from "../../core/storage/storage-read";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { requireUserId } from "@app/common/features/core/database/database-helpers";
 import { isMissingMemexHandleAvailabilityRpcError } from "../utils/users-storage-errors";
@@ -13,6 +16,11 @@ type UserMemexHandleRpcRow = {
   memex_handle: string | null;
 };
 
+/** A database query that has not started and that a signal can stop. */
+export interface DatabaseQuery<Result> {
+  abortSignal(signal: AbortSignal): PromiseLike<Result>;
+}
+
 /** What the current user reads need from the users storage. */
 export interface CurrentUserReadDeps {
   storage: CommonDataClient;
@@ -21,150 +29,166 @@ export interface CurrentUserReadDeps {
     | (<Data>(
         fn: string,
         args: Record<string, unknown>,
-      ) => Promise<{ data: Data | null; error: unknown }>)
+      ) => DatabaseQuery<{ data: Data | null; error: unknown }>)
     | null;
 }
 
-export async function readCurrentUserProfileVersion(
+export function readCurrentUserProfileVersion(
   deps: CurrentUserReadDeps,
   userId: string,
-): Promise<{
+): Effect.Effect<{
   userId: string;
   updated_at: number;
   betaChannel: boolean;
 } | null> {
-  requireUserId(userId);
-  if (deps.callRpc) {
-    const { data, error } = await deps.callRpc<UserProfileVersionRpcRow[]>(
-      "memex_get_current_user_profile_version",
-      {},
-    );
+  return Effect.gen(function* () {
+    requireUserId(userId);
+    const { callRpc } = deps;
+    if (callRpc) {
+      const data = yield* readDatabase(() =>
+        callRpc<UserProfileVersionRpcRow[]>(
+          "memex_get_current_user_profile_version",
+          {},
+        ),
+      );
 
-    if (error) {
-      throw error;
+      const row = data?.[0];
+      if (!row || typeof row.user_id !== "string") {
+        return null;
+      }
+
+      const updatedAt =
+        typeof row.updated_at === "string"
+          ? Date.parse(row.updated_at)
+          : Number.NaN;
+
+      return {
+        userId: row.user_id,
+        updated_at: Number.isFinite(updatedAt) ? updatedAt : 0,
+        betaChannel: row.beta_channel === true,
+      };
     }
 
-    const row = data?.[0];
-    if (!row || typeof row.user_id !== "string") {
+    const data = yield* readDatabaseRow((signal) =>
+      deps.storage
+        .from("user_profiles")
+        .select("id, updated_at, beta_channel")
+        .eq("id", userId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.catchDefect(() => Effect.succeed(null)));
+
+    if (!data) {
       return null;
     }
 
     const updatedAt =
-      typeof row.updated_at === "string"
-        ? Date.parse(row.updated_at)
+      typeof data.updated_at === "string"
+        ? Date.parse(data.updated_at)
         : Number.NaN;
 
     return {
-      userId: row.user_id,
+      userId: data.id,
       updated_at: Number.isFinite(updatedAt) ? updatedAt : 0,
-      betaChannel: row.beta_channel === true,
+      betaChannel: data.beta_channel === true,
     };
-  }
-
-  const { data, error } = await deps.storage
-    .from("user_profiles")
-    .select("id, updated_at, beta_channel")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error || !data) {
-    return null;
-  }
-
-  const updatedAt =
-    typeof data.updated_at === "string"
-      ? Date.parse(data.updated_at)
-      : Number.NaN;
-
-  return {
-    userId: data.id,
-    updated_at: Number.isFinite(updatedAt) ? updatedAt : 0,
-    betaChannel: data.beta_channel === true,
-  };
+  });
 }
 
-export async function readCurrentUserMemexHandle(
+export function readCurrentUserMemexHandle(
   deps: CurrentUserReadDeps,
   userId: string,
-): Promise<{
+): Effect.Effect<{
   userId: string;
   memexHandle: string | null;
 } | null> {
-  requireUserId(userId);
-  if (deps.callRpc) {
-    const { data, error } = await deps.callRpc<UserMemexHandleRpcRow[]>(
-      "memex_get_current_user_memex_handle",
-      {},
-    );
+  return Effect.gen(function* () {
+    requireUserId(userId);
+    const { callRpc } = deps;
+    if (callRpc) {
+      const data = yield* readDatabase(() =>
+        callRpc<UserMemexHandleRpcRow[]>(
+          "memex_get_current_user_memex_handle",
+          {},
+        ),
+      );
 
-    if (error) {
-      throw error;
+      const row = data?.[0];
+      if (!row || typeof row.user_id !== "string") {
+        return null;
+      }
+
+      return {
+        userId: row.user_id,
+        memexHandle:
+          typeof row.memex_handle === "string" ? row.memex_handle : null,
+      };
     }
 
-    const row = data?.[0];
-    if (!row || typeof row.user_id !== "string") {
+    const data = yield* readDatabaseRow((signal) =>
+      deps.storage
+        .from("user_public_profiles")
+        .select("user_id, memex_handle")
+        .eq("user_id", userId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.catchDefect(() => Effect.succeed(null)));
+
+    if (!data) {
       return null;
     }
 
     return {
-      userId: row.user_id,
+      userId: data.user_id,
       memexHandle:
-        typeof row.memex_handle === "string" ? row.memex_handle : null,
+        typeof data.memex_handle === "string" ? data.memex_handle : null,
     };
-  }
-
-  const { data, error } = await deps.storage
-    .from("user_public_profiles")
-    .select("user_id, memex_handle")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (error || !data) {
-    return null;
-  }
-
-  return {
-    userId: data.user_id,
-    memexHandle:
-      typeof data.memex_handle === "string" ? data.memex_handle : null,
-  };
+  });
 }
 
-export async function readMemexHandleAvailability(
+export function readMemexHandleAvailability(
   deps: Pick<CurrentUserReadDeps, "callRpc">,
   params: {
     handle: string;
     currentUserId?: string | null;
   },
-): Promise<boolean> {
-  const normalizedHandle = params.handle.trim();
-  if (!normalizedHandle || !deps.callRpc) {
-    return false;
-  }
-
-  const { data, error } = await deps.callRpc<boolean>(
-    "is_memex_handle_available",
-    {
-      p_handle: normalizedHandle,
-      p_current_user_id: params.currentUserId ?? null,
-    },
-  );
-
-  if (error) {
-    if (isMissingMemexHandleAvailabilityRpcError(error)) {
-      throw new Error(
-        "Memex handle availability RPC is unavailable. Apply the database migration and reload the PostgREST schema cache.",
-      );
+): Effect.Effect<boolean> {
+  return Effect.gen(function* () {
+    const normalizedHandle = params.handle.trim();
+    const { callRpc } = deps;
+    if (!normalizedHandle || !callRpc) {
+      return false;
     }
 
-    console.error(
-      "Failed to check Memex handle availability:",
-      JSON.stringify(error, null, 2),
+    const data = yield* readDatabase(() =>
+      callRpc<boolean>("is_memex_handle_available", {
+        p_handle: normalizedHandle,
+        p_current_user_id: params.currentUserId ?? null,
+      }),
+    ).pipe(
+      Effect.catchDefect((error) =>
+        Effect.sync(() => {
+          throw toAvailabilityError(error);
+        }),
+      ),
     );
-    throw new Error(
-      `Failed to check Memex handle availability: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+
+    return data === true;
+  });
+}
+
+function toAvailabilityError(error: unknown): Error {
+  if (isMissingMemexHandleAvailabilityRpcError(error)) {
+    return new Error(
+      "Memex handle availability RPC is unavailable. Apply the database migration and reload the PostgREST schema cache.",
     );
   }
 
-  return data === true;
+  console.error(
+    "Failed to check Memex handle availability:",
+    JSON.stringify(error, null, 2),
+  );
+  return new Error(
+    `Failed to check Memex handle availability: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+  );
 }

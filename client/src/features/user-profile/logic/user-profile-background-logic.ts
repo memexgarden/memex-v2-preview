@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import {
   getMemexUserAvatarUrl,
   getMemexUserBannerUrl,
@@ -40,22 +43,33 @@ export class UserProfileBackgroundLogic extends LogicWithRPC<
     super({ deps, initialState: {} });
   }
 
-  async checkMemexHandleAvailability(
+  checkMemexHandleAvailability(
     input: Parameters<
       UserProfileBackgroundRemoteInterface["checkMemexHandleAvailability"]
     >[0],
   ): ReturnType<
     UserProfileBackgroundRemoteInterface["checkMemexHandleAvailability"]
   > {
-    try {
-      return await this.deps.storage.user.isMemexHandleAvailable(input);
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "user-profile:check-memex-handle-availability",
-        errorClass: "yellow",
-      });
-      throw error;
-    }
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        cacheRead((readSignal) =>
+          this.deps.storage.user.isMemexHandleAvailable(input, {
+            signal: readSignal,
+          }),
+        ).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              this.deps.services.errorHandling.captureError(error, {
+                context: "user-profile:check-memex-handle-availability",
+                errorClass: "yellow",
+              });
+            }),
+          ),
+        ),
+        signal,
+      ),
+    );
   }
 
   async updateUserProfile(
@@ -79,15 +93,25 @@ export class UserProfileBackgroundLogic extends LogicWithRPC<
     };
   }
 
-  async fetchCurrentPublicProfile(): ReturnType<
+  fetchCurrentPublicProfile(): ReturnType<
     UserProfileBackgroundRemoteInterface["fetchCurrentPublicProfile"]
   > {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      return null;
-    }
-
-    return this.deps.storage.user.fetchProfile(user.uid);
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const user = yield* cacheRead(() =>
+            this.deps.services.auth.getCurrentUser(),
+          );
+          if (!user) return null;
+          return yield* cacheRead((readSignal) =>
+            this.deps.storage.user.fetchProfile(user.uid, {
+              signal: readSignal,
+            }),
+          );
+        }),
+        signal,
+      ),
+    );
   }
 
   async syncXProfile(

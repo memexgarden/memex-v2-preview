@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AIChatComposerEvent } from "../types";
 import type { JSONContent } from "@tiptap/core";
 import type { AIChatSelectedModel } from "@app/common/features/ai-chat/types";
@@ -94,7 +95,7 @@ export interface AIChatOperationContext {
   getSignal: () => AbortSignal;
   executeTask: (
     name: TaskName<AIChatState>,
-    task: () => Promise<void>,
+    task: () => Promise<void> | Effect.Effect<void, unknown>,
   ) => Promise<void>;
   subscribe: (listener: () => void) => () => void;
   registerCleanup: (cleanup: () => void) => () => void;

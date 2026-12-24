@@ -267,4 +267,37 @@ describe("AuthBackgroundLogic load of a deleted account", () => {
     );
     expect(t.outside.trace).not.toContain("auth.signOut");
   });
+
+  it.each(["hydrateCurrentUserProfile", "refreshCurrentUser"] as const)(
+    "%s stops the profile request of the account that signs out",
+    async (method) => {
+      const t = await setup();
+      await t.signIn(t.first);
+      await t.logic.initialize();
+      const gate = t.holdNext(PROFILE);
+      const read = t.logic[method]();
+      const request = await gate.reached;
+      await t.signIn(t.second);
+      t.outside.authListeners.send(t.second);
+      await vi.waitFor(() => expect(request.signal.aborted).toBe(true));
+      await read;
+      await vi.waitFor(async () =>
+        expect(await t.storedUserId()).toBe(t.second.uid),
+      );
+      expect(t.outside.trace.join()).not.toContain("log.warn");
+    },
+  );
+
+  it("stops the handle request when the module closes", async () => {
+    const t = await setup();
+    await t.signIn(t.first);
+    const gate = t.holdNext("memex_get_current_user_memex_handle");
+    const handle = expect(
+      t.logic.getCurrentUserMemexHandle(),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const request = await gate.reached;
+    await t.logic.cleanup();
+    await handle;
+    expect(request.signal.aborted).toBe(true);
+  });
 });
