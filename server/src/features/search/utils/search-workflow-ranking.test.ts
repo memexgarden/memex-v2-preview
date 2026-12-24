@@ -74,18 +74,34 @@ test.each([[[4, 6]], [[6, 4]]])(
       documents: testDocuments(9),
       services: withJev,
     });
-    const { searchSessionStore } = world.searchWorkflow;
-    const builds = vi.spyOn(searchSessionStore, "put");
+    const { searchSessionStore, rerankJev } = world.searchWorkflow;
+    const lookups = vi.spyOn(searchSessionStore, "get");
+    const reranking = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    world.searchWorkflow.rerankJev = async (...args) => {
+      reranking.resolve();
+      await release.promise;
+      return rerankJev(...args);
+    };
     const page = (offset: number) =>
       runSearchFlow(
         { ...reranked, offset, searchSessionId: "lost" },
         world.deps(),
       );
 
-    // The first page starts the build before the other page asks for it.
+    // The other page asks for the block while the first page builds it.
     const rebuilding = page(order[0]);
-    await vi.waitFor(() => expect(builds).toHaveBeenCalledOnce());
+    await reranking.promise;
     const waiting = page(order[1]);
+    await vi.waitFor(() =>
+      expect(lookups).toHaveLastReturnedWith(
+        expect.objectContaining({
+          id: "lost",
+          state: expect.objectContaining({ status: "building" }),
+        }),
+      ),
+    );
+    release.resolve();
     const outputs = await Promise.all([rebuilding, waiting]);
 
     const [third, fourth] = outputs.toSorted(
