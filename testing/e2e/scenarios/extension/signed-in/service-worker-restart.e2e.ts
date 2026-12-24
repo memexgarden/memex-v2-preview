@@ -1,6 +1,7 @@
 import { expect } from "e2e";
 import { test } from "../../../extension/fixtures.ts";
 import { ExtensionRibbonPageObject } from "../../../page-objects/extension-ribbon-page-object.ts";
+import { ExtensionSidebarPageObject } from "../../../page-objects/extension-sidebar-page-object.ts";
 
 const SAVED_PAGES_SQL = `
     select ce.id, ce.metadata->>'title' as title
@@ -41,4 +42,22 @@ test("Memex still saves the page, signed in, after Chrome stopped the extension 
       ),
     )
     .toEqual([liveTitle]);
+});
+
+test("the toolbar button opens the sidebar after Chrome stopped the extension service worker", async ({
+  browser,
+  extension,
+  signedInExtension,
+}) => {
+  expect(signedInExtension.id).toBeTruthy();
+  await extension.openWebsite(
+    browser,
+    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/208",
+  );
+  await extension.stopServiceWorker();
+
+  await extension.clickToolbarButton(browser);
+
+  const sidebar = new ExtensionSidebarPageObject(extension.inPage(browser));
+  await expect(sidebar.actions).toBeVisible();
 });
