@@ -16,7 +16,7 @@ import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import {
   getCurrentRouteSettings,
   updateSettingConfigEffect,
-  loadSettingsForSettingsRoute,
+  readRouteSettings,
   showSavedMessage,
 } from "./settings-route-operations";
 
@@ -32,27 +32,31 @@ export function refreshAiRuntimeSettings(
     "deps" | "setState" | "runSettingsEffect"
   >,
 ): Promise<void> {
-  return ctx.runSettingsEffect("aiRuntime", () =>
-    showToSameAccount(
-      ctx,
-      Effect.forEach(
-        TASK_KINDS,
-        (taskKind) =>
-          request(() =>
-            ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
-          ),
-        { concurrency: "unbounded" },
-      ),
-      (preferences) =>
-        ctx.setState({
-          aiRuntimePreferences: Object.fromEntries(
-            TASK_KINDS.map((taskKind, index) => [
-              taskKind,
-              preferences[index] ?? null,
-            ]),
-          ),
-        }),
+  return ctx.runSettingsEffect("aiRuntime", () => showTaskPreferences(ctx));
+}
+
+function showTaskPreferences(
+  ctx: Pick<SettingsOperationContext, "deps" | "setState">,
+): Effect.Effect<void, unknown> {
+  return showToSameAccount(
+    ctx,
+    Effect.forEach(
+      TASK_KINDS,
+      (taskKind) =>
+        request(() =>
+          ctx.deps.bgModules.aiExecutions.getTaskPreference(taskKind),
+        ),
+      { concurrency: "unbounded" },
     ),
+    (preferences) =>
+      ctx.setState({
+        aiRuntimePreferences: Object.fromEntries(
+          TASK_KINDS.map((taskKind, index) => [
+            taskKind,
+            preferences[index] ?? null,
+          ]),
+        ),
+      }),
   );
 }
 
@@ -294,8 +298,14 @@ export function onAiProviderConnected(
       yield* request(() =>
         ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
       );
-      yield* request(() => loadSettingsForSettingsRoute(ctx));
-      yield* request(() => refreshAiRuntimeSettings(ctx));
+      yield* showToSameAccount(
+        ctx,
+        readRouteSettings(ctx),
+        (settingsForSettingsRoute) =>
+          ctx.setState({ settingsForSettingsRoute }),
+      );
+      yield* showTaskPreferences(ctx);
+      // The model refresh saves the lists, so it keeps its place in the queue.
       yield* Effect.ignore(
         request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
       );
@@ -307,14 +317,21 @@ export function onAiProviderConnected(
 export function removeAiRuntimeConnection(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "setState" | "runSettingsEffect" | "runSettingsWrite"
+    "deps" | "getSignal" | "setState" | "runSettingsWrite"
   >,
   connectionId: string,
 ): Promise<void> {
+  const signal = ctx.getSignal();
   return ctx.runSettingsWrite("removeAiRuntimeConnection", () =>
     request(() =>
       ctx.deps.bgModules.aiExecutions.deleteConnection(connectionId),
-    ).pipe(Effect.andThen(request(() => refreshAiRuntimeSettings(ctx)))),
+    ).pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          signal.aborted ? Effect.void : showTaskPreferences(ctx),
+        ),
+      ),
+    ),
   );
 }
 
