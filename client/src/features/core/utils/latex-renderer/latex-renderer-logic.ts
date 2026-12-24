@@ -108,13 +108,17 @@ export class LatexRendererLogic
           },
           cacheKey,
           signal,
-        }),
-    }).then(() => {
-      // Removes the abort listener of this request from the Logic signal.
-      request.cancel();
-      if (this.pendingRequests.get(cacheKey) === signal) {
-        this.pendingRequests.delete(cacheKey);
-      }
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              // Removes the abort listener of this request from the Logic signal.
+              request.cancel();
+              if (this.pendingRequests.get(cacheKey) === signal) {
+                this.pendingRequests.delete(cacheKey);
+              }
+            }),
+          ),
+        ),
     });
   }
 
