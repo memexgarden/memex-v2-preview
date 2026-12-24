@@ -183,3 +183,46 @@ test("the benchmark REVIEW lines of the checks reach the output", (t) => {
     result.output,
   );
 });
+
+test("ship-all and push-all keep the HEAD, its review and its checks when main moves without a conflict", (t) => {
+  for (const step of ["ship-all", "push-all"]) {
+    const x = setup(t);
+    const head = git(x.root, "rev-parse", "HEAD");
+    const base = git(x.root, "rev-parse", "origin/main");
+    const result = x.run(step, {
+      ...withPull,
+      MOVE_FILE: "main.txt",
+      PULLS: pullRequest(false, head),
+    });
+    assert.equal(result.status, 0, result.output);
+    assert.notEqual(git(x.root, "rev-parse", "origin/main"), base);
+    assert.equal(git(x.root, "rev-parse", "HEAD"), head);
+    assert.equal(git(x.origin, "rev-parse", "feature/trial"), head);
+    assert.equal(count(x.calls(), "run review:local"), 1, x.calls());
+    assert.equal(x.calls().match(/^run ci:checks/gm)?.length, 1, x.calls());
+    // CI accepts the sign-off only for the merge base of the pull request.
+    assert.match(x.calls(), new RegExp(`head=${head} base=${base} `));
+
+    const later = x.run(step, { PULLS: pullRequest(false, head) });
+    assert.equal(later.status, 0, later.output);
+    assert.match(later.output, /no conflict with origin\/main/);
+    assert.equal(count(x.calls(), "run review:local"), 1, x.calls());
+  }
+});
+
+test("ship-all pushes nothing when main moves to a conflict, and the next run merges it", (t) => {
+  const x = setup(t);
+  writeFileSync(path.join(x.root, "file.txt"), "branch\n");
+  git(x.root, "commit", "-am", "Change the file");
+  const refused = x.run("ship-all", { ...withPull, MOVE_FILE: "file.txt" });
+  assert.equal(refused.status, 1);
+  assert.match(refused.output, /conflicts with origin\/main:\nfile\.txt\n/);
+  assert.equal(git(x.origin, "branch", "--list", "feature/trial"), "");
+  assert.doesNotMatch(x.calls(), /--method POST|gh pr ready/);
+
+  const merged = x.run("ship-all", withPull);
+  assert.equal(merged.status, 1);
+  assert.match(merged.output, /file\.txt\nResolve the files/);
+  assert.ok(git(x.root, "rev-parse", "MERGE_HEAD"));
+  assert.equal(count(x.calls(), "run review:local"), 1, x.calls());
+});

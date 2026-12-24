@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type {
   NamedEntityAssociation,
@@ -128,26 +129,37 @@ export class NamedEntityAssociationsPanelLogic extends Logic<
     }
 
     const signal = this.signal;
-    await this.executeTask("submitReport", async () => {
-      try {
-        await onSubmitFeedback({
-          contentEntityId: this.currentInputs.contentEntityId,
-          namedEntityId: reportingAssociation.namedEntity.id,
-          feedbackType,
-          ...(trimmedDetails.length > 0 ? { details: trimmedDetails } : {}),
-        });
+    await this.executeTask("submitReport", () =>
+      Effect.gen({ self: this }, function* () {
+        const submitted = yield* Effect.result(
+          Effect.tryPromise({
+            try: () =>
+              onSubmitFeedback({
+                contentEntityId: this.currentInputs.contentEntityId,
+                namedEntityId: reportingAssociation.namedEntity.id,
+                feedbackType,
+                ...(trimmedDetails.length > 0
+                  ? { details: trimmedDetails }
+                  : {}),
+              }),
+            catch: (error) => error,
+          }),
+        );
         if (signal.aborted) return;
+        if (Result.isFailure(submitted)) {
+          return yield* Effect.fail(
+            new Error(
+              this.currentInputs.getErrorMessage(
+                submitted.failure,
+                "Could not report entity association",
+              ),
+            ),
+          );
+        }
         this.showSuccessMessage();
         this.setState({ reportingAssociation: null });
-      } catch (error) {
-        throw new Error(
-          this.currentInputs.getErrorMessage(
-            error,
-            "Could not report entity association",
-          ),
-        );
-      }
-    });
+      }),
+    );
   };
 
   private showSuccessMessage(): void {

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
@@ -26,34 +27,43 @@ export class NoteCardRouteLogic extends Logic<
   }
 
   protected async onInitialize(): Promise<void> {
-    await this.executeTask("load", async () => {
-      try {
-        const entities = await this.deps.pageInteractions.getContentEntities({
-          contentIds: [this.deps.noteId],
-          publicNoteId: this.deps.noteId,
-          publicToken: this.deps.publicToken,
+    const { signal } = this;
+    await this.executeTask("load", () =>
+      Effect.gen({ self: this }, function* () {
+        const entities = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.pageInteractions.getContentEntities({
+              contentIds: [this.deps.noteId],
+              publicNoteId: this.deps.noteId,
+              publicToken: this.deps.publicToken,
+            }),
+          catch: (error) => error,
         });
-        if (this.signal.aborted) {
-          return;
-        }
-        const isUnavailable = !entities.some(
-          (entity) => entity.type === "annotation",
-        );
-        if (!isUnavailable) {
-          this.currentInputs.cacheEntities(entities);
-        }
-        this.setState({ isUnavailable });
-      } catch (error) {
-        this.deps.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "web-app:note-load",
-            errorClass: "red",
-          },
+        if (signal.aborted) return;
+        yield* Effect.try({
+          try: () => this.showEntities(entities),
+          catch: (error) => error,
         });
-        throw error;
-      }
-    });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            this.deps.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: { context: "web-app:note-load", errorClass: "red" },
+            });
+          }),
+        ),
+      ),
+    );
+  }
+
+  private showEntities(entities: ContentEntity[]): void {
+    const isUnavailable = !entities.some(
+      (entity) => entity.type === "annotation",
+    );
+    if (!isUnavailable) this.currentInputs.cacheEntities(entities);
+    this.setState({ isUnavailable });
   }
 }
