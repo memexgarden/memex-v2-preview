@@ -90,3 +90,32 @@ it("streams a file that arrives after its headers", async () => {
   expect(response.headers.get("etag")).toBe(etag);
   expect(Buffer.from(await response.arrayBuffer()).equals(file)).toBe(true);
 });
+
+it("answers with an error when the CDN sends no headers within the limit", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  onTestFinished(() => logged.mockRestore());
+  const asked = Promise.withResolvers<void>();
+  const onClose = vi.fn();
+  const read = await setup((_request, response) => {
+    response.once("close", () => onClose(response.writableFinished));
+    asked.resolve();
+  });
+
+  const pending = read(new AbortController().signal);
+  await asked.promise;
+  await vi.advanceTimersByTimeAsync(15_000);
+
+  const response = await pending;
+  expect(response.status).toBe(500);
+  expect(logged).toHaveBeenCalledWith(
+    "Function error:",
+    "This operation was aborted",
+    expect.objectContaining({ name: "AbortError" }),
+  );
+  vi.useRealTimers();
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledWith(false), 5_000);
+});

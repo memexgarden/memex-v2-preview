@@ -14,25 +14,9 @@ type EmojiDataRequest = Parameters<
 export class EmojiDataService implements EmojiDataServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
-  /** A reader that leaves ends the CDN request. */
+  /** A reader that leaves ends the CDN request. The limit ends at the headers. */
   fetchEmojiData(params: EmojiDataRequest): Effect.Effect<Response, unknown> {
-    return Effect.tryPromise({
-      try: (signal) => this.request(params, signal),
-      catch: (error) => error,
-    });
-  }
-
-  private async request(
-    params: EmojiDataRequest,
-    signal: AbortSignal,
-  ): Promise<Response> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(
-      () => controller.abort(),
-      EMOJI_DATA_FETCH_TIMEOUT_MS,
-    );
-
-    try {
+    return Effect.gen({ self: this }, function* () {
       const headers = new Headers();
       if (params.ifNoneMatch) {
         headers.set("if-none-match", params.ifNoneMatch);
@@ -41,13 +25,21 @@ export class EmojiDataService implements EmojiDataServiceInterface {
         headers.set("if-modified-since", params.ifModifiedSince);
       }
 
-      const upstreamResponse = await this.deps.fetch(
-        `${EMOJIBASE_CDN_BASE_URL}/${params.locale}/${params.fileName}`,
-        {
-          method: params.method,
-          headers,
-          signal: AbortSignal.any([signal, controller.signal]),
-        },
+      const upstreamResponse = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.deps.fetch(
+            `${EMOJIBASE_CDN_BASE_URL}/${params.locale}/${params.fileName}`,
+            { method: params.method, headers, signal },
+          ),
+        catch: (error) => error,
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: EMOJI_DATA_FETCH_TIMEOUT_MS,
+          orElse: () =>
+            Effect.fail(
+              new DOMException("This operation was aborted", "AbortError"),
+            ),
+        }),
       );
       const responseHeaders = this.buildResponseHeaders(upstreamResponse);
 
@@ -72,9 +64,7 @@ export class EmojiDataService implements EmojiDataServiceInterface {
         status: upstreamResponse.status,
         headers: responseHeaders,
       });
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    });
   }
 
   private buildResponseHeaders(upstreamResponse: Response): Headers {
