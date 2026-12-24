@@ -1,11 +1,26 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import type { KindleClippingsParseResult } from "@app/common/features/kindle-clippings/types";
 import {
   buildCompiledResultState,
   getPlainBookMetadata,
 } from "./kindle-clippings-book-view";
-import type { KindleClippingsLandingOperationContext } from "./kindle-clippings-landing-state";
+import {
+  ENRICHMENT_UNAVAILABLE_NOTICE,
+  logEnrichmentFailure,
+  type KindleClippingsLandingOperationContext,
+  type StoreLastImportStateOverrides,
+} from "./kindle-clippings-landing-state";
 
-const ENRICHMENT_UNAVAILABLE_NOTICE =
-  "Parsed locally. Google Books enrichment is unavailable right now.";
+/** The save shows and reports its own failure. */
+function saveImportEffect(
+  ctx: KindleClippingsLandingOperationContext,
+  overrides: StoreLastImportStateOverrides,
+): Effect.Effect<void> {
+  return Effect.ignore(
+    Effect.tryPromise(() => ctx.deps.storeLastImportState(overrides)),
+  );
+}
 
 /**
  * Turns the book enrichment of the parsed import on or off and saves the
@@ -16,81 +31,96 @@ export function changeKindleClippingsEnrichment(
   nextValue: boolean,
 ): void {
   const { inputs } = ctx;
+  const { parsed, selectedBookKey, query } = ctx.getState();
   ctx.setState({
     shouldEnrich: nextValue,
-    enrichState: nextValue && ctx.getState().parsed ? "running" : "pristine",
+    enrichState: nextValue && parsed ? "running" : "pristine",
     enrichError: null,
   });
-  const parsed = ctx.getState().parsed;
-  if (parsed && nextValue) {
+  if (!parsed) return;
+  if (nextValue) {
     ctx.setState({ status: "enriching" });
-    void inputs
-      .enrichBooks(parsed)
-      .then((nextBooks) => {
-        const state = ctx.getState();
-        if (!state.parsed) {
-          return;
-        }
-        const compiledState = buildCompiledResultState({
-          parsed: state.parsed,
-          books: nextBooks,
-          selectedBookKey: state.selectedBookKey,
-          query: state.query,
+    void runBoundaryEffect(enrichParsedImportEffect(ctx, parsed));
+    return;
+  }
+  const compiledState = buildCompiledResultState({
+    parsed,
+    books: getPlainBookMetadata(parsed),
+    selectedBookKey,
+    query,
+    imageSupport: inputs.imageSupport ?? null,
+    uiCapabilities: inputs.uiCapabilities,
+  });
+  ctx.setState({
+    ...compiledState,
+    bookMetadataEnrichmentStatus: "not-requested",
+    ...(ctx.getState().status === "enriching" ? { status: "success" } : {}),
+  });
+  void runBoundaryEffect(
+    saveImportEffect(ctx, {
+      ...compiledState,
+      bookMetadataEnrichmentStatus: "not-requested",
+    }),
+  );
+}
+
+/**
+ * Finishes also after the page closes, because this is the first save of the
+ * choice of the user. A newer import or choice replaces it.
+ */
+function enrichParsedImportEffect(
+  ctx: KindleClippingsLandingOperationContext,
+  parsed: KindleClippingsParseResult,
+): Effect.Effect<void> {
+  const { inputs } = ctx;
+  const isCurrent = () =>
+    ctx.getState().parsed === parsed && ctx.getState().shouldEnrich;
+  return Effect.gen(function* () {
+    const books = yield* Effect.tryPromise({
+      try: () => inputs.enrichBooks(parsed),
+      catch: (error) => error,
+    });
+    if (!isCurrent()) return;
+    const compiledState = yield* Effect.try({
+      try: () =>
+        buildCompiledResultState({
+          parsed,
+          books,
+          selectedBookKey: ctx.getState().selectedBookKey,
+          query: ctx.getState().query,
           imageSupport: inputs.imageSupport ?? null,
           uiCapabilities: inputs.uiCapabilities,
-        });
-        ctx.setState({
-          ...compiledState,
-          bookMetadataEnrichmentStatus: "complete",
-          enrichState: "success",
-          status: "success",
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the first save of the enrichment choice of the user, so it runs after the page closes.
-        void ctx.deps.storeLastImportState({
-          ...compiledState,
-          bookMetadataEnrichmentStatus: "complete",
-          status: "success",
-        });
-      })
-      .catch((enrichmentError) => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save below is the first save of the enrichment choice of the user (shouldEnrich is not saved before it), so a signal check would lose the choice
-        ctx.deps.logger.warn("Failed to enrich Kindle clipping books", {
-          error: enrichmentError,
-        });
-        ctx.setState({
-          enrichState: "error",
-          enrichError:
-            enrichmentError instanceof Error
-              ? enrichmentError.message
-              : String(enrichmentError),
-          notice: ENRICHMENT_UNAVAILABLE_NOTICE,
-          status: "success",
-        });
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: this is the first save of the enrichment choice of the user, so it runs after the page closes.
-        void ctx.deps.storeLastImportState({
-          notice: ENRICHMENT_UNAVAILABLE_NOTICE,
-          status: "success",
-        });
-      });
-  }
-  const currentParsed = ctx.getState().parsed;
-  if (currentParsed && !nextValue) {
-    const state = ctx.getState();
-    const compiledState = buildCompiledResultState({
-      parsed: currentParsed,
-      books: getPlainBookMetadata(currentParsed),
-      selectedBookKey: state.selectedBookKey,
-      query: state.query,
-      imageSupport: inputs.imageSupport ?? null,
-      uiCapabilities: inputs.uiCapabilities,
+        }),
+      catch: (error) => error,
     });
     ctx.setState({
       ...compiledState,
-      bookMetadataEnrichmentStatus: "not-requested",
+      bookMetadataEnrichmentStatus: "complete",
+      enrichState: "success",
+      status: "success",
     });
-    void ctx.deps.storeLastImportState({
+    yield* saveImportEffect(ctx, {
       ...compiledState,
-      bookMetadataEnrichmentStatus: "not-requested",
+      bookMetadataEnrichmentStatus: "complete",
+      status: "success",
     });
-  }
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.suspend(() => {
+        logEnrichmentFailure(ctx, error);
+        if (!isCurrent()) return Effect.void;
+        ctx.setState({
+          enrichState: "error",
+          enrichError: error instanceof Error ? error.message : String(error),
+          notice: ENRICHMENT_UNAVAILABLE_NOTICE,
+          status: "success",
+        });
+        return saveImportEffect(ctx, {
+          notice: ENRICHMENT_UNAVAILABLE_NOTICE,
+          status: "success",
+        });
+      }),
+    ),
+    Effect.uninterruptible,
+  );
 }

@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   FileDragOverEvent,
   FileDropEvent,
@@ -46,7 +48,7 @@ import {
   type KindleClippingsLandingOperationContext,
   type StoreLastImportStateOverrides,
 } from "../utils/kindle-clippings-landing-state";
-import { processKindleClippingsText } from "../utils/kindle-clippings-process-text";
+import { processKindleClippingsTextEffect } from "../utils/kindle-clippings-process-text";
 import {
   canRestoreImportState,
   shouldRefreshRestoredImportState,
@@ -133,6 +135,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
 > {
   private inputs: KindleClippingsToolLandingLogicDependencies;
   private lastImportStateSave: Promise<void> = Promise.resolve();
+  private chosenFile: File | null = null;
 
   constructor(deps: KindleClippingsToolLandingLogicDeps) {
     const props = deps.initialInputs;
@@ -456,7 +459,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
   processText = async (text: string) => {
     const inputs = this.getInputsWithDefaults();
     const context = this.getOperationContext();
-    await processKindleClippingsText(
+    const effect = processKindleClippingsTextEffect(
       {
         ...context,
         now: () => inputs.now(),
@@ -477,6 +480,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       },
       text,
     );
+    await runBoundaryEffect(effect);
   };
 
   onInputChange = (event: FileInputChangeEvent) => {
@@ -512,20 +516,33 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   private readClippingsFile(file: File): void {
-    this.setState({ filename: file.name });
-    this.setState({ readFileState: "running", readFileError: null });
-    void file
-      .text()
-      .then((text) => {
-        this.setState({ sourceText: text, readFileState: "success" });
-        void this.processText(text);
-      })
-      .catch((error) => {
-        this.setState({
-          readFileState: "error",
-          readFileError: error instanceof Error ? error.message : String(error),
-        });
-      });
+    this.chosenFile = file;
+    this.setState({
+      filename: file.name,
+      readFileState: "running",
+      readFileError: null,
+    });
+    void runBoundaryEffect(this.readClippingsFileEffect(file));
+  }
+
+  private readClippingsFileEffect(file: File): Effect.Effect<void> {
+    return Effect.tryPromise({
+      try: () => file.text(),
+      catch: (error) =>
+        error instanceof Error ? error.message : String(error),
+    }).pipe(
+      Effect.match({
+        onSuccess: (text) => {
+          if (this.chosenFile !== file) return;
+          this.setState({ sourceText: text, readFileState: "success" });
+          void this.processText(text);
+        },
+        onFailure: (readFileError) => {
+          if (this.chosenFile !== file) return;
+          this.setState({ readFileState: "error", readFileError });
+        },
+      }),
+    );
   }
 
   onDragOver = (event: FileDragOverEvent) => {
@@ -596,8 +613,15 @@ export class KindleClippingsToolLandingLogic extends Logic<
 
   onNewClick = () => {
     if (this.state.saveAndSearchState === "running") return;
+    this.chosenFile = null;
     this.setState({
       saveAndSearchError: null,
+      parseState: "pristine",
+      parseError: null,
+      readFileState: "pristine",
+      readFileError: null,
+      enrichState: "pristine",
+      enrichError: null,
       sourceText: "",
       filename: null,
       status: "pristine",
