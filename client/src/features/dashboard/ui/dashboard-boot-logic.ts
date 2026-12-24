@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { nextFrame } from "@/features/core/utils/next-frame";
 import { sleep } from "@/features/core/utils/sleep";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { hasMemexExtensionInjection } from "@/features/core/utils/has-extension-injection";
@@ -27,11 +28,6 @@ import {
 type KindleImportCapability = ReturnType<
   typeof useUICapabilities
 >["kindleImport"];
-
-const nextFrame = Effect.callback<void>((resume) => {
-  const frame = window.requestAnimationFrame(() => resume(Effect.void));
-  return Effect.sync(() => window.cancelAnimationFrame(frame));
-});
 
 function getImportErrorMessage(error: unknown): string {
   return error instanceof Error
@@ -150,7 +146,7 @@ export class DashboardBootLogic extends Logic<
           ]
         : []),
     ];
-    const firstFrame = nextFrame.pipe(
+    const firstFrame = nextFrame().pipe(
       Effect.map(() => {
         if (signal.aborted) return;
         benchmark?.mark("dashboard:first-frame");
@@ -164,7 +160,7 @@ export class DashboardBootLogic extends Logic<
       concurrency: "unbounded",
       discard: true,
     }).pipe(
-      Effect.andThen(nextFrame),
+      Effect.andThen(nextFrame()),
       Effect.andThen(Effect.promise((signal) => sleep(0, signal))),
       Effect.map(() => {
         if (signal.aborted) return;
