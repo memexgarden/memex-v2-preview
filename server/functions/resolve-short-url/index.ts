@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import {
   createFunctionHandler,
   type WrapperDeps,
@@ -11,12 +12,13 @@ import {
 
 const resolveShortUrlOptions: WrapperOptions = {
   requiresAuth: true,
+  cancelOnDisconnect: true,
 };
 
-async function resolveShortUrl(
+function resolveShortUrl(
   input: ResolveShortUrlInput,
   deps: WrapperDeps,
-): Promise<ResolveShortUrlOutput> {
+): Effect.Effect<ResolveShortUrlOutput, unknown> {
   return new ShortUrlResolverLogic(deps.services.safeOutboundRequests).execute(
     input,
   );
