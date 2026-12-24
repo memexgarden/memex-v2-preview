@@ -23,7 +23,6 @@ import type { SearchShareModalProps } from "../types";
 import {
   type LinkField,
   SearchShareModalLogic,
-  splitUnsavedFields,
 } from "./search-share-modal-logic";
 import { SearchShareLinkRow } from "./search-share-link-row";
 import { buildSearchShareSummary } from "./search-share-summary";
@@ -213,12 +212,12 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                   <ScrollArea className={"flex flex-col"}>
                     <div className={"flex flex-col"}>
                       {existingLinks.map((link) => {
-                        const { failed, saving } = splitUnsavedFields(
-                          unsavedFields[link.sharedResourceId],
-                          pendingByKey[link.sharedResourceId],
-                        );
+                        const unsaved =
+                          unsavedFields[link.sharedResourceId] ?? [];
                         const isSaving = (field: LinkField) =>
-                          saving.some((unsaved) => unsaved.field === field);
+                          unsaved.some(
+                            (one) => !one.failed && one.field === field,
+                          );
                         return (
                           <SearchShareLinkRow
                             key={link.sharedResourceId}
@@ -227,7 +226,9 @@ export const SearchShareModal: FC<SearchShareModalProps> = ({
                             isDeleting={
                               deletingSharedResourceId === link.sharedResourceId
                             }
-                            failedFields={failed.map(({ field }) => field)}
+                            failedFields={unsaved
+                              .filter((one) => one.failed)
+                              .map((one) => one.field)}
                             isLocked={link.sharedResourceId in pendingByKey}
                             titleField={{
                               isEditing:

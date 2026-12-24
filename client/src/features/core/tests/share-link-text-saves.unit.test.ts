@@ -243,7 +243,7 @@ it("shows the result of each save that ended while the window was closed", async
   await modal.initialize();
 
   expect(modal.state.unsavedFields[link.sharedResourceId]).toEqual([
-    { field: "description" },
+    { field: "description", failed: true },
   ]);
   expect(modal.plugins.saves.state.pendingByKey).toEqual({});
 }, 30_000);

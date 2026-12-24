@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { Effect } from "effect";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, onTestFinished, test } from "vitest";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay/context";
 import { renderInApp } from "../../core/logic/use-logic-test-app";
@@ -240,7 +240,7 @@ test("names each field that failed until that field is saved", async () => {
   expect(alert.textContent).toBe(saveFailure("description"));
   expect(field("description").getAttribute("aria-invalid")).toBe("true");
   expect(field("description").getAttribute("aria-describedby")).toBe(alert.id);
-  expect(field("title").getAttribute("aria-invalid")).toBe("false");
+  expect(field("title").hasAttribute("aria-invalid")).toBe(false);
   expect(field("title").getAttribute("aria-describedby")).toBeNull();
 
   fireEvent.click(button("Save title"));
@@ -281,4 +281,49 @@ test("names both fields when a save that waited did not run", async () => {
     ),
   );
   expect(calls).toHaveLength(1);
+});
+
+test("keeps the message of a failed title while the description is saved", async () => {
+  let finish = () => {};
+  let isOffline = true;
+  await renderModal({
+    onUpdate: () =>
+      isOffline
+        ? Promise.reject(new Error("Failed to fetch"))
+        : new Promise((resolve) => (finish = resolve)),
+  });
+  fireEvent.click(button("Edit title"));
+  fireEvent.click(button("Edit description"));
+  fireEvent.click(button("Save title"));
+  const alert = await screen.findByRole("alert");
+  const title = screen.getByLabelText("Shared link title");
+  // A screen reader repeats a message that leaves the page for a moment.
+  const changes: string[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const { type, target, removedNodes } of records) {
+      if ([...removedNodes].includes(alert)) changes.push("message removed");
+      if (type === "attributes" && target === title) changes.push("title mark");
+    }
+    if (document.querySelector('[aria-label="Save title"] [role="status"]')) {
+      changes.push("title spinner");
+    }
+  });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["aria-invalid", "aria-describedby"],
+  });
+  onTestFinished(() => observer.disconnect());
+
+  isOffline = false;
+  fireEvent.click(button("Save description"));
+  await waitFor(() => expect(isSpinning("Save description")).toBe(true));
+  expect(screen.getByRole("alert")).toBe(alert);
+  finish();
+  await waitFor(() => expect(button("Save title").disabled).toBe(false));
+
+  expect(screen.queryByLabelText("Shared link description")).toBeNull();
+  expect(screen.getByRole("alert")).toBe(alert);
+  expect(alert.textContent).toBe(saveFailure("title"));
+  expect(changes).toEqual([]);
 });

@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import type { SearchShareModalProps } from "../types";
@@ -16,20 +17,10 @@ export interface SearchShareModalLogicState {
 export type LinkField = "title" | "description";
 interface UnsavedField {
   field: LinkField;
+  /** The save failed, or did not run after a failed one. */
+  failed: boolean;
 }
 type LinkText = { title?: string; description?: string };
-
-/** The last `pending` saves run or wait. The ones before them failed. */
-export function splitUnsavedFields(
-  unsaved: readonly UnsavedField[] = [],
-  pending = 0,
-) {
-  const firstPending = Math.max(0, unsaved.length - pending);
-  return {
-    failed: unsaved.slice(0, firstPending),
-    saving: unsaved.slice(firstPending),
-  };
-}
 
 export type SearchShareModalLogicDeps = Record<never, never>;
 export type SearchShareModalLogicProps = Pick<
@@ -112,18 +103,19 @@ export class SearchShareModalLogic extends Logic<
   /** A failure has no meaning after the user discards or saves the text again. */
   private dropFailedField(linkId: string | null, field: LinkField): void {
     if (!linkId) return;
-    const { failed, saving } = splitUnsavedFields(
-      this.unsavedFields[linkId],
-      this.plugins.saves.state.pendingByKey[linkId],
+    this.changeUnsavedFields(linkId, (unsaved) =>
+      unsaved.filter((one) => !(one.failed && one.field === field)),
     );
-    this.setUnsavedFields(linkId, [
-      ...failed.filter((unsaved) => unsaved.field !== field),
-      ...saving,
-    ]);
   }
 
-  private setUnsavedFields(linkId: string, unsaved: UnsavedField[]): void {
-    this.unsavedFields = { ...this.unsavedFields, [linkId]: unsaved };
+  private changeUnsavedFields(
+    linkId: string,
+    change: (unsaved: readonly UnsavedField[]) => UnsavedField[],
+  ): void {
+    this.unsavedFields = {
+      ...this.unsavedFields,
+      [linkId]: change(this.unsavedFields[linkId] ?? []),
+    };
     this.setState({ unsavedFields: this.unsavedFields });
   }
 
@@ -183,30 +175,43 @@ export class SearchShareModalLogic extends Logic<
     const id = link.sharedResourceId;
     const signal = this.signal;
     if (!saves.state.pendingByKey[id]) this.savedTexts.delete(id);
-    const unsaved: UnsavedField = { field };
+    const running: UnsavedField = { field, failed: false };
     this.dropFailedField(id, field);
-    this.setUnsavedFields(id, [...(this.unsavedFields[id] ?? []), unsaved]);
-    return saves.save(id, () => {
-      const text = {
-        title: link.title,
-        description: link.description,
-        ...this.savedTexts.get(id),
-        ...change,
-      };
-      const isShownInline = () => !signal.aborted;
-      return this.currentInputs
-        .onUpdateExistingLink({ link, ...text, isShownInline })
-        .pipe(
-          Effect.map(() => {
-            this.savedTexts.set(id, text);
-            this.setUnsavedFields(
-              id,
-              (this.unsavedFields[id] ?? []).filter((one) => one !== unsaved),
+    this.changeUnsavedFields(id, (unsaved) => [...unsaved, running]);
+    // A save that waits for a failed one does not run, so only its result
+    // tells that it failed.
+    return runBoundaryEffect(
+      Effect.promise(() =>
+        saves.save(id, () => {
+          const text = {
+            title: link.title,
+            description: link.description,
+            ...this.savedTexts.get(id),
+            ...change,
+          };
+          const isShownInline = () => !signal.aborted;
+          return this.currentInputs
+            .onUpdateExistingLink({ link, ...text, isShownInline })
+            .pipe(
+              Effect.map(() => {
+                this.savedTexts.set(id, text);
+                onSaved();
+              }),
             );
-            onSaved();
-          }),
-        );
-    });
+        }),
+      ).pipe(
+        Effect.tap((isSaved) =>
+          Effect.sync(() =>
+            this.changeUnsavedFields(id, (unsaved) =>
+              unsaved.flatMap((one) => {
+                if (one !== running) return [one];
+                return isSaved ? [] : [{ ...one, failed: true }];
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   handleTitleKeyDown = (

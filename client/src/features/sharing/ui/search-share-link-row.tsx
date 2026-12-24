@@ -151,7 +151,7 @@ const SharedLinkField: FC<
       <Input
         ref={focusOnMount}
         aria-label={`Shared link ${name}`}
-        aria-invalid={errorId !== undefined}
+        aria-invalid={errorId !== undefined || undefined}
         aria-describedby={errorId}
         value={draft}
         onKeyDown={onKeyDown}
