@@ -3,6 +3,7 @@ import { expect } from "e2e";
 import {
   providerApiKey,
   readUserSettings,
+  serviceRows,
   signIn,
   test,
   type TestAccount,
@@ -421,7 +422,7 @@ describe("choose Standard or Fast", () => {
 const OPENROUTER_CATALOG_READ = "**/rpc/list_available_openrouter_models";
 
 describe("refresh the model lists", () => {
-  test("Refresh on the OpenRouter tab reloads its catalog, then shows the list again", async ({
+  test("Refresh on the OpenRouter tab refreshes the shared catalog, then shows the list again", async ({
     app,
     browser,
     screen,
@@ -433,7 +434,15 @@ describe("refresh the model lists", () => {
       screen,
       accounts,
     });
-    const before = (await ask.visibleModelRows()).map((row) => row.name);
+    const latestCatalog = async () =>
+      (
+        await serviceRows<{ refreshed_at: string }>("openrouter_models", {
+          select: "refreshed_at",
+          order: "refreshed_at.desc",
+          limit: "1",
+        })
+      )[0]!.refreshed_at;
+    const refreshedBefore = Date.parse(await latestCatalog());
     // Holds the reload until the pending state was seen, then lets the
     // real request through unchanged.
     let releaseRead: () => void = () => {};
@@ -451,13 +460,13 @@ describe("refresh the model lists", () => {
     await ask.refreshModelsButton.click();
 
     await expect(ask.refreshingModelsButton).toBeDisabled();
-    await expect.poll(() => heldReads).toBe(1);
+    // The server asks OpenRouter first, so the read starts later.
+    await expect.poll(() => heldReads, { timeout: 60_000 }).toBe(1);
+    expect(Date.parse(await latestCatalog())).toBeGreaterThan(refreshedBefore);
     releaseRead();
     expect((await readFinished).status).toBe(200);
     await expect(ask.refreshModelsButton).toBeEnabled();
-    await expect
-      .poll(async () => (await ask.visibleModelRows()).map((row) => row.name))
-      .toEqual(before);
+    await expect(ask.modelRows.first()).toBeVisible();
     await browser.unroute(OPENROUTER_CATALOG_READ);
   });
 });

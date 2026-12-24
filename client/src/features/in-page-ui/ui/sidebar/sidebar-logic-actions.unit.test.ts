@@ -66,9 +66,8 @@ describe("SidebarLogic user actions", () => {
       new Error("Permission denied"),
     );
 
-    await expect(sidebar.logic.grantAutoUpdatePermission()).rejects.toThrow(
-      "Permission denied",
-    );
+    await sidebar.logic.grantAutoUpdatePermission();
+
     expect(
       sidebar.globalLogic.setPermissionRequestVisible,
     ).not.toHaveBeenCalled();

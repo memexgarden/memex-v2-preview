@@ -12,6 +12,7 @@ import {
   eventRow,
   testEncryption,
 } from "../utils/test-recorded-database";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "./ai-runtime-storage";
 
 const { request } = JSON.parse(
@@ -41,7 +42,7 @@ it("reads the next page of events after the last sequence, also with gaps", asyn
     { data: [eventRow({ sequence: 6 }), eventRow({ sequence: 9 })] },
     { data: [] },
   );
-  await storage.listEvents("user-1", "execution-1", 4);
+  await runRuntimeEffect(storage.listEvents("user-1", "execution-1", 4));
   expect(requests.map((entry) => /sequence=([^&]*)/.exec(entry)?.[1])).toEqual([
     "gt.4",
     "gt.9",

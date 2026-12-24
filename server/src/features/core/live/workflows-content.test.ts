@@ -199,7 +199,6 @@ describe("workflows that save through the request", () => {
       },
       createSignedImageUploadUrl: async () => ({ signedUrl: "", token: "" }),
       getTransformedImageUrl: () => "http://storage.test/image",
-      downloadImageAsset: async () => null,
       downloadImageAssetEffect: () => Effect.succeed(null),
       getContentEntity: async () => null,
       upsertContentEntity: async ({ id, userId }) => {
@@ -331,7 +330,8 @@ describe("view workflows", () => {
     const backend = createFakeBackend({
       storage: {
         views: {
-          getViewById: async () => ({ id: "view-1", user_id: "user-1" }),
+          getViewById: () =>
+            Effect.succeed({ id: "view-1", user_id: "user-1" }),
         },
         sharing: {
           createSharedResource: async () => ({

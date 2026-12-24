@@ -1,3 +1,4 @@
+import { fillMissingModelCatalogs } from "../../core/handlers/fill-missing-model-catalogs";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -15,7 +16,7 @@ export const authenticatedModelBillingOptions: FunctionHandlerOptions = {
   requireServerVerifiedAuth: true,
 };
 
-export async function getModelCreditBalanceFunction(
+export function getModelCreditBalanceFunction(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
 ) {
@@ -24,7 +25,7 @@ export async function getModelCreditBalanceFunction(
   );
 }
 
-export async function getModelCreditActivity(
+export function getModelCreditActivity(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
 ) {
@@ -37,10 +38,13 @@ export async function setOpenRouterCredential(
   input: { apiKey?: string },
   deps: FunctionHandlerDeps,
 ) {
-  return deps.modelBillingWorkflow.setOpenRouterCredential({
-    userId: requireUserId(deps.userId),
+  const userId = requireUserId(deps.userId);
+  const result = await deps.modelBillingWorkflow.setOpenRouterCredential({
+    userId,
     apiKey: input.apiKey,
   });
+  fillMissingModelCatalogs(deps, userId);
+  return result;
 }
 
 export async function deleteOpenRouterCredential(

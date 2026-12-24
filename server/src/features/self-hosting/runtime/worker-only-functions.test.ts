@@ -12,7 +12,7 @@ import { createTestBackend } from "../../core/tests/api";
 const WORKER_ONLY_FUNCTIONS = [
   "process-pdf-embeddings",
   "process-twitter-mention",
-  "sweep-auto-tagging-backfill",
+  "resume-content-processing",
   "tiktok-enrich-content",
 ];
 

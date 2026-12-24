@@ -33,9 +33,9 @@
     "options": "listAutoTaggingRulesOptions",
     "lazy": true
   },
-  "sweep-auto-tagging-backfill": {
-    "source": "handlers/sweep-auto-tagging-backfill.ts",
-    "handler": "sweepAutoTaggingBackfill",
-    "options": "sweepAutoTaggingBackfillOptions"
+  "retry-connection-failed-auto-tagging": {
+    "source": "handlers/retry-connection-failed-auto-tagging.ts",
+    "handler": "retryConnectionFailedAutoTaggingForUser",
+    "options": "retryConnectionFailedAutoTaggingOptions"
   }
 }

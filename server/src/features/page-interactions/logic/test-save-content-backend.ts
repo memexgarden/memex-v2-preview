@@ -59,6 +59,7 @@ const defaultResponses: Record<string, Responder> = {
   "workflow.contentProcessing.failCurrentContentProcessingStage": nothing,
   "workflow.contentProcessing.findActiveContentProcessingRequestForContentEntity":
     async () => null,
+  "workflow.contentProcessing.loadContentProcessingRequest": async () => null,
   "workflow.contentProcessing.markContentProcessingStageCompleted": nothing,
   "workflow.contentProcessing.markContentProcessingStageRunning": nothing,
   "workflow.contentProcessing.markContentProcessingStageSkipped": nothing,
@@ -159,7 +160,17 @@ export function createTestSaveContentBackend({
 
   const deps = {
     storage: node("storage"),
-    services: node("services"),
+    services: new Proxy(
+      {},
+      {
+        get: (_target, key) =>
+          key === "workOwnership"
+            ? { hold: (_key: string, work: unknown) => work }
+            : typeof key === "symbol"
+              ? undefined
+              : Reflect.get(node("services"), key),
+      },
+    ),
     pageInteractionsRuntimeWorkflow: node("workflow"),
     socialSaveWorkflow: node("social"),
     tiktokSaveWorkflow: node("tiktok"),

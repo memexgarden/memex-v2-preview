@@ -11,16 +11,20 @@ import {
   type SaveContentItemInput,
   type SaveContentReceiptOutput,
 } from "../utils/save-content-entity-shared";
-import { assertQueuedSaveContentPayload } from "~/features/core/utils/assert-queued-save-content-payload";
 import { assertReceiptModeCanRun } from "../utils/assert-receipt-mode-can-run";
-import { claimQueuedSaveContentBulkImportItem } from "../utils/claim-queued-save-content-bulk-import-item";
+import {
+  runSaveContentBulkImportItem,
+  type SaveContentBulkImportItemResult,
+  type SaveContentBulkImportItemRun,
+} from "../utils/run-save-content-bulk-import-item";
 import { getBatchSaveErrorMessage } from "../utils/get-batch-save-error-message";
 import { getSaveContentProcessingRequestSource } from "../utils/get-save-content-processing-request-source";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
 import { scheduleReceiptModeSaveTask } from "../utils/schedule-receipt-mode-save-task";
 import { shouldQueueSaveContentBatch } from "../utils/should-queue-save-content-batch";
 import { summarizeSaveContentBulkImportChildren } from "../utils/summarize-save-content-bulk-import-children";
-import { triggerSaveContentBulkImportRunnerBestEffort } from "../utils/trigger-save-content-bulk-import-runner-best-effort";
+import { triggerSaveContentBulkImportRunner } from "../utils/trigger-save-content-bulk-import-runner";
 import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type {
   SaveContentEntityWithProcessingRequestOperation,
@@ -28,7 +32,6 @@ import type {
   SaveBatchProcessingOperations,
   SaveBatchQueueRuntime,
   SaveBatchItem,
-  SaveQueuedItem,
 } from "./types";
 
 function getErrorCode(error: unknown): string | undefined {
@@ -41,10 +44,16 @@ function getErrorCode(error: unknown): string | undefined {
 }
 
 type SaveContentBatchLogicDeps = {
-  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+  storage: Pick<
+    FunctionHandlerDeps["storage"],
+    "contentProcessing" | "pageInteractions"
+  >;
   services: Pick<
     FunctionHandlerDeps["services"],
-    "saveContentBulkImportRunner" | "logger" | "edgeRuntime"
+    | "backendSentry"
+    | "edgeRuntime"
+    | "saveContentBulkImportRunner"
+    | "workOwnership"
   >;
 };
 
@@ -129,11 +138,13 @@ export class SaveContentBatchLogic extends Logic<
         queuedItems: queuedItems.length,
       },
     });
-    await triggerSaveContentBulkImportRunnerBestEffort({
-      deps: this.deps,
-      parentRequestId: parentRequest.id,
-      requestedCount: queuedItems.length,
-    });
+    await runBoundaryEffect(
+      triggerSaveContentBulkImportRunner({
+        deps: this.deps,
+        parentRequestId: parentRequest.id,
+        failStage: runtime.failStage,
+      }),
+    );
 
     const processingRequestIds = queuedItems.map((item) => item.id);
 
@@ -151,50 +162,10 @@ export class SaveContentBatchLogic extends Logic<
     };
   }
 
-  async processQueuedSaveContentBulkImportItem(params: {
-    failStage: SaveBatchProcessingOperations["failStage"];
-    itemRequestId: string;
-    claimUserId?: string;
-    staleAfterMs: number;
-    saveContentEntityWithProcessingRequest: SaveQueuedItem;
-  }): Promise<{
-    claimed: boolean;
-    failed: boolean;
-    parentRequestId?: string;
-  }> {
-    const claimedItem = await claimQueuedSaveContentBulkImportItem({
-      deps: this.deps,
-      itemRequestId: params.itemRequestId,
-      claimUserId: params.claimUserId,
-      staleAfterMs: params.staleAfterMs,
-    });
-    if (!claimedItem) {
-      return { claimed: false, failed: false };
-    }
-
-    try {
-      assertQueuedSaveContentPayload(claimedItem.original_payload);
-      await params.saveContentEntityWithProcessingRequest({
-        payload: withForcedRetryProcessing(claimedItem.original_payload),
-        userId: claimedItem.user_id,
-        processingRequestId: claimedItem.id,
-      });
-      return {
-        claimed: true,
-        failed: false,
-        parentRequestId: claimedItem.parent_request_id ?? undefined,
-      };
-    } catch (error) {
-      await params.failStage({
-        requestId: claimedItem.id,
-        error,
-      });
-      return {
-        claimed: true,
-        failed: true,
-        parentRequestId: claimedItem.parent_request_id ?? undefined,
-      };
-    }
+  processQueuedSaveContentBulkImportItem(
+    params: SaveContentBulkImportItemRun,
+  ): Promise<SaveContentBulkImportItemResult> {
+    return runBoundaryEffect(runSaveContentBulkImportItem(this.deps, params));
   }
 
   async refreshSaveContentBulkImportParent(params: {

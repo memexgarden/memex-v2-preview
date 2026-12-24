@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   UploadUserBannerInput,
   UploadUserBannerOutput,
@@ -27,24 +28,24 @@ export class UploadUserBannerLogic extends Logic<
     });
   }
 
-  async execute({
+  execute({
     input,
     userId,
   }: {
     input: UploadUserBannerInput;
     userId: string | null;
-  }): Promise<UploadUserBannerOutput> {
+  }): Effect.Effect<UploadUserBannerOutput, unknown> {
     if (!userId) {
-      throw new Error("User must be authenticated");
+      return Effect.fail(new Error("User must be authenticated"));
     }
 
     if (!input.bytesBase64 || input.bytesBase64.length === 0) {
-      throw new Error("Banner image bytes are empty");
+      return Effect.fail(new Error("Banner image bytes are empty"));
     }
 
     const buffer = Buffer.from(input.bytesBase64, "base64");
     if (buffer.length === 0) {
-      throw new Error("Banner image bytes are empty");
+      return Effect.fail(new Error("Banner image bytes are empty"));
     }
 
     return this.plugins.banner.upload({

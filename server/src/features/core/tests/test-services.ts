@@ -37,6 +37,7 @@ import {
 import { TestPdfIngestionRunnerService } from "../../pdf-ingestion/services/test-pdf-ingestion-runner-service";
 import { TestAutoTaggingBackfillRunnerService } from "../../auto-tagging/services/test-auto-tagging-backfill-runner-service";
 import { TestMediaTranscriptionRunnerService } from "../../page-interactions/services/test-media-transcription-runner-service";
+import { TestNamedEntityIndexingRunnerService } from "../../named-entities/services/test-named-entity-indexing-runner-service";
 import { TestSaveContentBulkImportRunnerService } from "../../page-interactions/services/test-save-content-bulk-import-runner-service";
 import {
   TestOpenRouterService,
@@ -110,6 +111,7 @@ export type TestBackendServiceOverrides = {
   autoTaggingBackfillRunner?: TestAutoTaggingBackfillRunnerService;
   saveContentBulkImportRunner?: TestSaveContentBulkImportRunnerService;
   mediaTranscriptionRunner?: TestMediaTranscriptionRunnerService;
+  namedEntityIndexingRunner?: TestNamedEntityIndexingRunnerService;
   books?: TestBooksServiceOptions;
 };
 
@@ -341,6 +343,9 @@ export function createRemainingTestServices(
     saveContentBulkImportRunner:
       overrides.saveContentBulkImportRunner ??
       new TestSaveContentBulkImportRunnerService(),
+    namedEntityIndexingRunner:
+      overrides.namedEntityIndexingRunner ??
+      new TestNamedEntityIndexingRunnerService(),
     mediaTranscriptionRunner:
       overrides.mediaTranscriptionRunner ??
       new TestMediaTranscriptionRunnerService(),
@@ -413,6 +418,7 @@ export function createTestBackendServices(options?: {
     autoTaggingBackfillRunner: remainingServices.autoTaggingBackfillRunner,
     saveContentBulkImportRunner: remainingServices.saveContentBulkImportRunner,
     mediaTranscriptionRunner: remainingServices.mediaTranscriptionRunner,
+    namedEntityIndexingRunner: remainingServices.namedEntityIndexingRunner,
     books: remainingServices.books,
     mediaTranscription: highPriorityServices.mediaTranscription,
     xaiSpeechToText: highPriorityServices.xaiSpeechToText,

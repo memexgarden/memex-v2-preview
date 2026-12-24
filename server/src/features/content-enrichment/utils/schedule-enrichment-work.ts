@@ -4,6 +4,7 @@ import {
   triggerIndexContentBestEffort,
 } from "../../core/utils/internal-function-invocation";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { holdContentProcessingUntil } from "../../core/utils/content-processing-ownership";
 import type { EnrichableContentType } from "./enrichable-content-types";
 
 function getEdgeRuntimeWaitUntil():
@@ -99,7 +100,7 @@ export async function invokeIndexContentFunction(params: {
 }
 
 export function scheduleEnrichmentPromise(params: {
-  deps: Pick<FunctionHandlerDeps, "backgroundTaskTracker">;
+  deps: Pick<FunctionHandlerDeps, "backgroundTaskTracker" | "services">;
   promise: Promise<unknown>;
   contentType: EnrichableContentType;
   phase: "background";
@@ -115,21 +116,26 @@ export function scheduleEnrichmentPromise(params: {
     takeId?: string;
   };
 }): void {
+  const promise = holdContentProcessingUntil({
+    deps: params.deps,
+    requestId: params.payload.processingRequestId,
+    promise: params.promise,
+  });
   const waitUntil = getEdgeRuntimeWaitUntil();
   if (waitUntil) {
-    waitUntil(params.promise);
+    waitUntil(promise);
     return;
   }
 
   if (params.deps.backgroundTaskTracker) {
     params.deps.backgroundTaskTracker.track({
       functionName: "enrich-content",
-      promise: params.promise,
+      promise,
       contextLabel: `enrich-content:${params.contentType}:${params.phase}`,
       payload: params.payload,
     });
     return;
   }
 
-  void params.promise;
+  void promise;
 }

@@ -46,9 +46,10 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
       deps.loadLibraryResourcesIntoGlobalCache,
     ).toHaveBeenCalledExactlyOnceWith({ force: true, requireFullTags: true });
     expect(plugin.state.tagEntities.a.name).toBe("Alpha");
-    expect(deps.logger.error).toHaveBeenCalledWith(
-      "Failed to rename tag/folder",
-      { error: expect.any(Error) },
+    expect(deps.captureError).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Error),
+      "tags-plugin:rename-tag",
+      "red",
     );
     expect(deps.events.emitDetached.mock.calls).toEqual([
       [shownError("Error renaming tag/folder: offline")],
@@ -228,7 +229,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     expect(folders.deleteFolder).toHaveBeenCalledExactlyOnceWith("f1");
   });
 
-  it("captures a failed delete or member removal and rejects without a message", async () => {
+  it("rejects a failed delete or member removal without a message, and reports only the tag", async () => {
     const { plugin, deps, folders, pageInteractions } = await setupLoaded();
     pageInteractions.deleteTag.mockRejectedValue(new Error("offline"));
     folders.removeFolderMember.mockRejectedValue(new Error("offline"));
@@ -247,10 +248,8 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
         context,
         errorClass,
       ]),
-    ).toEqual([
-      ["tags-plugin:delete-tag-or-folder", "red"],
-      ["tags-plugin:remove-folder-member", "red"],
-    ]);
+    ).toEqual([["tags-plugin:delete-tag-or-folder", "red"]]);
+    expect(deps.logger.error).not.toHaveBeenCalled();
     expect(deps.events.emitDetached).not.toHaveBeenCalled();
   });
 
@@ -265,7 +264,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     });
   });
 
-  it("reports a failed write of the user also when the plugin closed during it", async () => {
+  it("shows a failed write of the user also when the plugin closed during it", async () => {
     const { plugin, deps, folders } = await setupLoaded();
     const write = deferred<undefined>();
     folders.reorderFolderChild.mockReturnValue(write.promise);
@@ -277,10 +276,6 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     await plugin.cleanup();
     write.reject(new Error("offline"));
     await moving;
-    expect(deps.logger.error).toHaveBeenCalledWith(
-      "Failed to persist reorder",
-      { error: expect.any(Error) },
-    );
     expect(deps.events.emitDetached.mock.calls).toEqual([
       [shownError("Error moving tag/folder: offline")],
     ]);

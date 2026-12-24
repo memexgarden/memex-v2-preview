@@ -10,6 +10,7 @@ import type {
   AccountMenuVariant,
   useUICapabilities,
 } from "@/features/core/live/ui/ui-capabilities";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { getDashboardLoadBenchmark } from "@/features/core/utils/dashboard-load-benchmark";
 import { preloadResultCardModulesInBackground } from "@/features/core/live/ui/lazy-ui-modules";
 import { scheduleAfterIdle } from "@/features/core/utils/schedule-after-idle";
@@ -295,7 +296,9 @@ export class DashboardBootLogic extends Logic<
       Effect.tapError((error: unknown) =>
         Effect.sync(() => {
           capture(error, context);
-          if (isSameAccount()) emitMessage("red", getImportErrorMessage(error));
+          // The import stopped between its steps, and the person must know it.
+          if (isSameAccount() || isAccountChangedError(error))
+            emitMessage("red", getImportErrorMessage(error));
         }),
       );
 
@@ -349,7 +352,10 @@ export class DashboardBootLogic extends Logic<
               importData: preparedImport,
               cloudFunctions: {
                 callFunction: (_name, input) =>
-                  bgModules.pageInteractions.saveContentEntityBatch(input),
+                  bgModules.pageInteractions.saveContentEntityBatch({
+                    ...input,
+                    expectedUserId: userId,
+                  }),
               },
               contentLookup: {
                 getContentEntities: ({ contentIds }) =>

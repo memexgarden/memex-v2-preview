@@ -46,7 +46,7 @@ export async function retryFailedContentItems(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   runId: string,
   options: MemexV1FailedContentRetryOptions = {},
@@ -54,7 +54,7 @@ export async function retryFailedContentItems(
   const { data: runData, error: runError } = await context.db
     .from("user_data_migration_runs")
     .select(
-      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, lease_owner, lease_expires_at, failure_metadata",
+      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, failure_metadata",
     )
     .eq("id", runId)
     .single();
@@ -63,13 +63,6 @@ export async function retryFailedContentItems(
     throw new Error(
       `Failed-content retry requires a paused migration; ${runId} is at ${runData.stage}`,
     );
-  }
-  if (
-    runData.lease_owner &&
-    runData.lease_expires_at &&
-    Date.parse(runData.lease_expires_at) > Date.now()
-  ) {
-    throw new Error("Failed-content retry requires an unleased migration run");
   }
 
   const run = runData as MigrationRun;
@@ -147,7 +140,6 @@ export async function retryFailedContentItems(
         annotations: [],
         annotationTagRelationships: [],
       },
-      workerId: null,
       options: {
         continueOnError: true,
         concurrency: 2,
@@ -158,7 +150,6 @@ export async function retryFailedContentItems(
   const resolvedTagIds = await persistTags(context, {
     run,
     projection,
-    workerId: null,
   });
   await persistContentTagRelationships(context, {
     run,
@@ -171,7 +162,6 @@ export async function retryFailedContentItems(
     },
     resolvedTagIds,
     resolvedContentIds: context.progress.completedContent,
-    workerId: null,
   });
 
   const succeededIds = new Set(

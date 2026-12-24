@@ -1,12 +1,8 @@
 import { isResponseObject } from "@app/common/features/core/utils/response-object";
-import { parseSessionTokens } from "./instance-response-parser";
 import {
   MEMEX_API_KEY_HEADER,
   resolveMemexPublicEndpoints,
 } from "@app/common/features/core/utils/public-endpoints";
-import type { MemexAuthSessionClient } from "../types";
-import type { AuthenticatedInstanceSession } from "../services/types";
-import { toAuthSessionPayload, toAuthUser } from "./memex-auth-payload";
 
 export interface InstanceAuthDeps {
   legacyClientInfo?: string;
@@ -134,18 +130,4 @@ export function createInstanceAuthRequest(deps: InstanceAuthDeps) {
     return `${endpoint}/${path}`;
   };
   return Object.assign(request, { url, ensureSelected });
-}
-
-export async function installInstanceSession(
-  auth: Pick<MemexAuthSessionClient, "restoreSession">,
-  payload: unknown,
-): Promise<AuthenticatedInstanceSession> {
-  const tokens = await parseSessionTokens(payload);
-  const installed = await auth.restoreSession(tokens);
-  const user = toAuthUser(installed.user)!;
-  const session = toAuthSessionPayload(installed);
-  return {
-    user: { ...user, accessToken: session.accessToken },
-    session: { ...session, providerId: user.providerId ?? null },
-  };
 }

@@ -22,6 +22,12 @@ export interface SettingsGlobalLogicPluginDependencies {
   getUser(): ExtGlobalUIState["user"];
   updateUserSettings(settings: UserSettings): void;
   auth: Pick<BackgroundModuleRemoteInterfaces["auth"], "getCurrentAuthUser">;
+  /**
+   * The page helper has no session and cannot read the stored settings. The
+   * sidebar view repeats each of its saves in its own plugin, which checks
+   * the account.
+   */
+  pageHelperMode?: boolean;
   errorHandling: Pick<
     BackgroundModuleRemoteInterfaces["errorHandling"],
     "events"

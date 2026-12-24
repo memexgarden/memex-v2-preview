@@ -182,7 +182,6 @@ describe("a retry of one failed request", () => {
       deps: storage.deps,
       request: request as never,
       userId: "user",
-      shouldSkipAutoTagging: false,
     });
 
   test("keeps the stored payload", async () => {

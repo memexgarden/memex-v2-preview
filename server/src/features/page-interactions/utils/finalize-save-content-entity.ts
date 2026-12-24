@@ -11,10 +11,18 @@ import type {
   FunctionHandlerDeps,
   SavedContentEntity,
 } from "./save-content-entity-shared";
+import { scheduleBackgroundSaveTask } from "./schedule-background-save-task";
 import { scheduleAutoTagContentInvocation } from "./schedule-auto-tag-content-invocation";
 import type { SaveContentAutoTagging } from "./start-save-content-auto-tagging";
 import { autoTagSavedContent } from "./start-save-content-auto-tagging";
 import type { SaveContentInputInternal } from "../logic/types";
+
+// Several long videos of one post are transcribed one after the other. No
+// caller waits here, so the wait lasts as long as the transcription can.
+export const BACKGROUND_TRANSCRIPTION_WAIT = {
+  timeoutMs: 6 * 60 * 60 * 1000,
+  pollIntervalMs: 5_000,
+};
 
 export type FinalizeSaveContentParams = {
   payload: SaveContentInputInternal;
@@ -204,8 +212,17 @@ async function enrichSavedContentAndWait(
   return responseEntity;
 }
 
-function scheduleSavedContentEnrichment(
-  params: FinalizeSaveContentParams,
+export function scheduleSavedContentEnrichment(
+  params: Pick<
+    FinalizeSaveContentParams,
+    | "payload"
+    | "contentType"
+    | "contentEntityId"
+    | "processingRequestId"
+    | "enrichReason"
+    | "mediaTranscription"
+    | "deps"
+  >,
 ): void {
   const {
     payload,
@@ -228,7 +245,10 @@ function scheduleSavedContentEnrichment(
     provider: payload.provider,
     processingRequestId,
     afterEnrichment: ownsTranscription
-      ? mediaTranscription.completeParentEnrichment
+      ? () =>
+          mediaTranscription.completeParentEnrichment(
+            BACKGROUND_TRANSCRIPTION_WAIT,
+          )
       : undefined,
   });
 }
@@ -310,14 +330,47 @@ async function finalizeSaveWithoutEnrichment(
       stage: "indexing",
     });
   }
-  if (
-    !autoTagging.handledAfterFetch &&
-    !autoTagging.mustWaitForMedia &&
-    autoTagging.persistedEntity
-  ) {
+  if (activeProcessingRequest && autoTagging.mustWaitForMedia) {
+    autoTagAfterActiveRequest(params, activeProcessingRequest.id);
+  } else if (!autoTagging.handledAfterFetch) {
     await autoTagSavedContent(params);
   }
   await mediaTranscription.trigger();
+}
+
+/** Another save of the same content adds the media that the tagging needs. */
+function autoTagAfterActiveRequest(
+  params: FinalizeSaveContentParams,
+  activeRequestId: string,
+): void {
+  const { contentEntityId, contentType, processingRequestId, deps } = params;
+  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+  const tagAfterEnrichment = async () => {
+    try {
+      await contentProcessing.waitForContentProcessingStage({
+        ...BACKGROUND_TRANSCRIPTION_WAIT,
+        deps,
+        requestId: activeRequestId,
+        stage: "enrichment",
+      });
+    } catch (error) {
+      // The other save reports its own failure. Without its media, tagging
+      // closes the stage of this save.
+      deps.services.logger.warn("The save that adds the media did not finish", {
+        activeRequestId,
+        processingRequestId,
+        error,
+      });
+    }
+    await autoTagSavedContent(params);
+  };
+  scheduleBackgroundSaveTask({
+    deps,
+    promise: tagAfterEnrichment(),
+    processingRequestId,
+    contentEntityId,
+    contentType,
+  });
 }
 
 // A save that does not index (already-indexed shared content, an

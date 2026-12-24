@@ -426,6 +426,13 @@ describe("SettingsBackgroundLogic OpenRouter models", () => {
     }
   });
 
+  it("shows an empty list when no OpenRouter key exists", async () => {
+    const { logic } = setupSettingsBackgroundLogic();
+    expect(
+      await logic.fetchOpenRouterModels(undefined, { requireTools: true }),
+    ).toEqual([]);
+  });
+
   it("reads again after a failed read", async () => {
     const { logic, listModels } = setupSettingsBackgroundLogic({ models });
     listModels

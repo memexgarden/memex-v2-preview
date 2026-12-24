@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type { FetchedPublicUrlContent, WebFetchFailedError } from "../types";
+import type { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 
 export interface PageInteractionsServiceInterface {
   fetchPdfSource(params: {
@@ -7,7 +8,7 @@ export interface PageInteractionsServiceInterface {
     rangeHeader: string | null;
     timeoutMs: number;
     maxResponseBytes: number;
-  }): Promise<Response>;
+  }): Effect.Effect<Response, PdfSourceFetchError>;
   fetchPublicUrlResponse(params: {
     url: string;
     headers: Record<string, string>;
@@ -36,26 +37,18 @@ export interface FetchPageInteractionsServiceInterface extends Omit<
 }
 
 export type SaveContentBulkImportRunnerTriggerInput = {
-  parentRequestId?: string;
-  claimBatchSize?: number;
-  refillBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
+  parentRequestId: string;
 };
 
 export type MediaTranscriptionRunnerTriggerInput = {
-  requestIds?: string[];
-  contentEntityId?: string;
-  mediaIndex?: number;
-  claimBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
+  contentEntityId: string;
+  requestIds: string[];
 };
 
 export interface SaveContentBulkImportRunnerServiceInterface {
-  trigger(input?: SaveContentBulkImportRunnerTriggerInput): Promise<void>;
+  trigger(input: SaveContentBulkImportRunnerTriggerInput): Promise<void>;
 }
 
 export interface MediaTranscriptionRunnerServiceInterface {
-  trigger(input?: MediaTranscriptionRunnerTriggerInput): Promise<void>;
+  trigger(input: MediaTranscriptionRunnerTriggerInput): Promise<void>;
 }

@@ -1,3 +1,6 @@
+import { Effect, Exit } from "effect";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { TaskQueue } from "@/features/core/utils/tasks";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ShortcutActionId } from "@app/common/features/users/types";
 import type { KeyboardShortcut } from "@app/common/features/users/types";
@@ -33,11 +36,15 @@ import {
   mergeStoredSettingConfig,
   patchStoredHighlightColorsConfig,
   replaceStoredFeatureFlagConfig,
-  withHighlightColorValue,
 } from "../utils/settings-stored-config-patches";
 import {
-  loadMissingProviderRuntimeModels,
+  saveSettingsChangeEffect,
+  type SettingsChange,
+} from "../utils/settings-account-save";
+import {
+  loadMissingProviderRuntimeModelsEffect,
   loadXSyncStatus,
+  showLoadedSettingsEffect,
 } from "../utils/settings-plugin-load-operations";
 import type { SettingsGlobalLogicPluginState, SettingsReader } from "../types";
 import type { SettingsGlobalLogicPluginDependencies } from "../ui/settings-global-plugin-types";
@@ -55,12 +62,20 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   readonly reader: SettingsReader = createReader(this);
 
   private shortcutsAllowedForPage = false;
-  private mutationQueue: Promise<void> = Promise.resolve();
+  private readonly mutationQueue = new TaskQueue();
+  /** The account that owns `state.settings`, also while another one signs in. */
+  private settingsUserId: string | undefined;
+  /** The result of a save that ended after the plugin closed. */
+  private savedAfterClose: UserSettings | undefined;
   private settingsRefreshAttempt = 0;
   private aiProviderConnectionsRevision = 0;
   applyViewerBridgeSnapshot(
     update: Partial<SettingsGlobalLogicPluginState>,
   ): void {
+    if (update.settings) {
+      this.settingsUserId = this.deps.getUser()?.id;
+      this.savedAfterClose = undefined;
+    }
     this.setState(update);
   }
   constructor(deps: SettingsGlobalLogicPluginDependencies) {
@@ -91,7 +106,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   }
 
   async loadSettings(): Promise<void> {
-    const run = this.runLoadSettings();
+    const run = runCacheRead(this.loadSettingsEffect());
     this.activeLoadSettingsPromise = run;
     try {
       await run;
@@ -101,90 +116,86 @@ export class SettingsGlobalPlugin extends LogicPlugin<
       }
     }
   }
-  private async runLoadSettings(): Promise<void> {
-    const signal = this.signal;
-    if (signal.aborted) return;
-    const shouldRefreshImmediately = this.deferredSettingsRefreshRequested;
-    this.deferredSettingsRefreshRequested = false;
-    this.releaseSettingsBindings();
-    const user = this.deps.getUser() ?? null;
-    this.setState({
-      settingsLoadState: "running",
-      settingsLoadError: null,
-      aiProviderConnectionsLoadState: !user
-        ? "success"
-        : user.settings && !shouldRefreshImmediately
-          ? "pristine"
-          : "running",
-      aiProviderConnectionsLoadError: null,
-    });
-    if (user) {
-      this.unsubscribeSettingsListener = listenToUserSettingsChanges({
-        deps: this.deps,
-        onSettingsChanged: (eventSettings) => {
-          const { backfilledSettings, settings } = getSettingsFromChangedEvent(
-            eventSettings,
-            this.state.settings,
-          );
-          this.rebindShortcutsForNextState(backfilledSettings);
-          this.syncParentUserSettings(settings);
-          this.setState({ settings });
-        },
-      });
-      this.unsubscribeAiExecutionsListener =
-        listenToAiProviderConnectionChanges({
-          deps: this.deps,
-          onConnectionChanged: (connection) => {
-            this.aiProviderConnectionsRevision++;
-            this.upsertAiProviderConnection(connection);
-            void this.refreshSettingsAfterConnectionChange();
-          },
-          onConnectionDeleted: (connectionId) => {
-            this.aiProviderConnectionsRevision++;
-            this.removeAiProviderConnection(connectionId);
-            void this.refreshSettingsAfterConnectionChange();
-          },
-        });
-    }
-    const settingsRefreshAttempt = ++this.settingsRefreshAttempt;
-    this.deferredSettingsRefresh = null;
-    // Settings in the profile (boot bundle or cache) are enough to render.
-    // The refresh, which adds the live AI provider connections, waits
-    // until an AI surface asks for it in refreshDeferredSettings.
-    if (user?.settings) {
-      this.deferredSettingsRefresh = shouldRefreshImmediately
-        ? {
-            attempt: settingsRefreshAttempt,
-            promise: this.runSettingsRefresh(settingsRefreshAttempt),
-          }
-        : { attempt: settingsRefreshAttempt };
-    }
-    // Without profile settings the read below needs the refresh anyway;
-    // starting it first lets getSettings share the same request.
-    if (user && !user.settings) {
-      this.deferredSettingsRefresh = {
-        attempt: settingsRefreshAttempt,
-        promise: this.runSettingsRefresh(settingsRefreshAttempt),
-      };
-    }
-    try {
-      const settings =
-        user && !user.settings ? await this.deps.settings.getSettings() : null;
+  private loadSettingsEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const signal = this.signal;
       if (signal.aborted) return;
-      await this.syncFromUserProfile(
-        user,
-        user?.settings ? undefined : settings,
-      );
-    } catch (error) {
-      if (!signal.aborted) {
-        this.setState({
-          settingsLoadState: "error",
-          settingsLoadError:
-            error instanceof Error ? error.message : String(error),
+      const shouldRefreshImmediately = this.deferredSettingsRefreshRequested;
+      this.deferredSettingsRefreshRequested = false;
+      this.releaseSettingsBindings();
+      const user = this.deps.getUser() ?? null;
+      this.setState({
+        settingsLoadState: "running",
+        settingsLoadError: null,
+        aiProviderConnectionsLoadState: !user
+          ? "success"
+          : user.settings && !shouldRefreshImmediately
+            ? "pristine"
+            : "running",
+        aiProviderConnectionsLoadError: null,
+      });
+      if (user) {
+        this.unsubscribeSettingsListener = listenToUserSettingsChanges({
+          deps: this.deps,
+          onSettingsChanged: (eventSettings) => {
+            const { backfilledSettings, settings } =
+              getSettingsFromChangedEvent(
+                eventSettings,
+                this.getSettingsOf(this.deps.getUser()?.id),
+              );
+            this.rebindShortcutsForNextState(backfilledSettings);
+            this.syncParentUserSettings(settings);
+            this.settingsUserId = this.deps.getUser()?.id;
+            this.setState({ settings });
+          },
         });
+        this.unsubscribeAiExecutionsListener =
+          listenToAiProviderConnectionChanges({
+            deps: this.deps,
+            onConnectionChanged: (connection) => {
+              this.aiProviderConnectionsRevision++;
+              this.upsertAiProviderConnection(connection);
+              void this.refreshSettingsAfterConnectionChange();
+            },
+            onConnectionDeleted: (connectionId) => {
+              this.aiProviderConnectionsRevision++;
+              this.removeAiProviderConnection(connectionId);
+              void this.refreshSettingsAfterConnectionChange();
+            },
+          });
       }
-      throw error;
-    }
+      const settingsRefreshAttempt = ++this.settingsRefreshAttempt;
+      this.deferredSettingsRefresh = null;
+      // Settings in the profile (boot bundle or cache) are enough to render.
+      // The refresh, which adds the live AI provider connections, waits
+      // until an AI surface asks for it in refreshDeferredSettings.
+      if (user?.settings) {
+        this.deferredSettingsRefresh = shouldRefreshImmediately
+          ? {
+              attempt: settingsRefreshAttempt,
+              promise: this.runSettingsRefresh(settingsRefreshAttempt),
+            }
+          : { attempt: settingsRefreshAttempt };
+      }
+      // Without profile settings the read below needs the refresh anyway;
+      // starting it first lets getSettings share the same request.
+      if (user && !user.settings) {
+        this.deferredSettingsRefresh = {
+          attempt: settingsRefreshAttempt,
+          promise: this.runSettingsRefresh(settingsRefreshAttempt),
+        };
+      }
+      yield* showLoadedSettingsEffect({
+        deps: this.deps,
+        user,
+        signal,
+        // For example after an account change.
+        isReplaced: () =>
+          settingsRefreshAttempt !== this.settingsRefreshAttempt,
+        showSettings: (settings) => this.syncFromUserProfile(user, settings),
+        setState: (update) => this.setState(update),
+      });
+    });
   }
   /**
    * Runs the settings refresh that loadSettings deferred, once per load.
@@ -213,17 +224,50 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     await deferred.promise;
   }
   private runSettingsRefresh(settingsRefreshAttempt: number): Promise<void> {
-    return this.startSettingsRefresh(settingsRefreshAttempt).catch(
-      (error: unknown) => {
-        if (
-          this.signal.aborted ||
-          settingsRefreshAttempt !== this.settingsRefreshAttempt
-        ) {
-          return;
-        }
-        this.failSettingsRefresh(settingsRefreshAttempt, error);
-      },
-    );
+    return runCacheRead(this.refreshSettingsEffect(settingsRefreshAttempt));
+  }
+  private refreshSettingsEffect(
+    settingsRefreshAttempt: number,
+  ): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const signal = this.signal;
+      const userId = this.deps.getUser()?.id;
+      const connectionsRevision = this.aiProviderConnectionsRevision;
+      const isReplaced = () =>
+        signal.aborted ||
+        settingsRefreshAttempt !== this.settingsRefreshAttempt ||
+        this.deps.getUser()?.id !== userId;
+      return cacheRead(() => this.deps.settings.refreshSettings()).pipe(
+        Effect.flatMap((refreshed) =>
+          cacheRead(async () => {
+            if (isReplaced()) return;
+            const settings =
+              connectionsRevision === this.aiProviderConnectionsRevision
+                ? refreshed
+                : applyAiProviderConnectionSummaries(
+                    refreshed,
+                    getAiRuntimeConnectionSummaries(this.state.settings),
+                  );
+            await this.syncFromUserProfile(
+              this.deps.getUser() ?? null,
+              settings,
+            );
+            if (isReplaced()) return;
+            this.setState({
+              aiProviderConnectionsLoadState: "success",
+              aiProviderConnectionsLoadError: null,
+            });
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (!isReplaced()) {
+              this.failSettingsRefresh(settingsRefreshAttempt, error);
+            }
+          }),
+        ),
+      );
+    });
   }
   private failSettingsRefresh(
     settingsRefreshAttempt: number,
@@ -252,45 +296,6 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     attempt: number;
     promise?: Promise<void>;
   } | null = null;
-  private async startSettingsRefresh(
-    settingsRefreshAttempt: number,
-  ): Promise<void> {
-    const aiProviderConnectionsRevision = this.aiProviderConnectionsRevision;
-    const result = await this.deps.settings.refreshSettings().then(
-      (settings) => ({
-        status: "success" as const,
-        settings,
-      }),
-      (error: unknown) => ({
-        status: "error" as const,
-        error,
-      }),
-    );
-    if (
-      this.signal.aborted ||
-      settingsRefreshAttempt !== this.settingsRefreshAttempt
-    ) {
-      return;
-    }
-    if (result.status === "error") {
-      this.failSettingsRefresh(settingsRefreshAttempt, result.error);
-      return;
-    }
-    const settings =
-      aiProviderConnectionsRevision === this.aiProviderConnectionsRevision
-        ? result.settings
-        : applyAiProviderConnectionSummaries(
-            result.settings,
-            getAiRuntimeConnectionSummaries(this.state.settings),
-          );
-    await this.syncFromUserProfile(this.deps.getUser() ?? null, settings);
-    if (settingsRefreshAttempt === this.settingsRefreshAttempt) {
-      this.setState({
-        aiProviderConnectionsLoadState: "success",
-        aiProviderConnectionsLoadError: null,
-      });
-    }
-  }
   protected async onCleanup(): Promise<void> {
     this.deferredSettingsRefreshRequested = false;
     this.activeLoadSettingsPromise = null;
@@ -312,7 +317,11 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   ): Promise<void> {
     if (this.signal.aborted) return;
     const settingsWithCurrentAiProviderConnections = getSettingsFromUserProfile(
-      { user, fetchedSettings, currentSettings: this.state.settings },
+      {
+        user,
+        fetchedSettings,
+        currentSettings: this.getSettingsOf(user?.id),
+      },
     );
     try {
       this.rebindShortcutsForNextState(
@@ -323,12 +332,13 @@ export class SettingsGlobalPlugin extends LogicPlugin<
         error,
       });
     }
+    this.settingsUserId = user?.id;
     this.setState({
       settings: settingsWithCurrentAiProviderConnections,
       settingsLoadState: "success",
       settingsLoadError: null,
     });
-    if (user) {
+    if (user && this.deps.getUser()?.id === user.id) {
       this.deps.updateUserSettings(settingsWithCurrentAiProviderConnections);
     }
   }
@@ -367,7 +377,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   private setAiRuntimeConnectionSummaries(
     connections: AiProviderConnectionSummary[],
   ): void {
-    const settings = this.state.settings;
+    const settings = this.getSettingsOf(this.deps.getUser()?.id);
     const nextSettings =
       settings && withAiProviderConnectionSummaries(settings, connections);
     if (!nextSettings) {
@@ -387,90 +397,103 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     }
     this.deps.updateUserSettings(settings);
   }
-  private enqueueMutation<T>(mutation: () => Promise<T>): Promise<T> {
-    const trackedMutation = async (): Promise<T> => {
-      // Rule W: a queued write must finish after cleanup.
-      if (this.signal.aborted) return mutation();
-      let result!: T;
-      let failure:
-        | {
-            error: unknown;
-          }
-        | undefined;
-      await this.executeTask("settingsMutation", async () => {
-        try {
-          result = await mutation();
-        } catch (error) {
-          failure = {
-            error,
-          };
-          throw error;
-        }
-      });
-      if (failure) throw failure.error;
-      return result;
-    };
-    const runMutation = this.mutationQueue.then(
-      trackedMutation,
-      trackedMutation,
-    );
-    this.mutationQueue = runMutation.then(
-      () => undefined,
-      () => undefined,
-    );
-    return runMutation;
+  /** The state keeps the settings of the previous account until a new load. */
+  getSettingsOf(userId: string | undefined): UserSettings | undefined {
+    return this.settingsUserId === userId ? this.state.settings : undefined;
   }
-  updateSettings = async (settings: UserSettings) => {
-    // TODO: Only checks reference equality - check values instead
-    const hasHighlightColorsChanged =
-      this.state.settings?.highlightColors?.config.colors !==
-      settings.highlightColors?.config.colors;
-    const persistedSettings = await this.deps.settings.updateSettings(settings);
-    const nextState = backfillSettings(persistedSettings);
+  /**
+   * Saves one change at a time. A started save finishes for the account that
+   * asked for it, also after the plugin closes. The next account gets neither
+   * a queued change nor the result: the error system gets one report.
+   */
+  private enqueueMutation(change: SettingsChange): Promise<void> {
+    const userId = this.deps.getUser()?.id;
+    return this.mutationQueue.run(() =>
+      runCacheRead(this.runMutationEffect(change, userId)),
+    );
+  }
+  private runMutationEffect(
+    change: SettingsChange,
+    userId: string | undefined,
+  ): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
+      const save = saveSettingsChangeEffect({
+        deps: this.deps,
+        userId,
+        change,
+        getShownSettings: () => {
+          const shown = this.getSettingsOf(userId);
+          if (!this.signal.aborted || userId === undefined) return shown;
+          // A closed plugin ignores state changes, so its settings can be
+          // old. The page helper cannot read the stored ones.
+          if (!this.deps.pageHelperMode) return undefined;
+          return shown && (this.savedAfterClose ?? shown);
+        },
+        showSavedSettings: (saved, colorsChanged) =>
+          this.showSavedSettings(saved, colorsChanged),
+      });
+      // Rule W: a queued write must finish after cleanup.
+      if (this.signal.aborted) return save;
+      let result: Exit.Exit<void, unknown> = Exit.void;
+      return Effect.promise(() =>
+        this.executeTask("settingsMutation", () =>
+          save.pipe(
+            Effect.onExit((exit) =>
+              Effect.sync(() => {
+                result = exit;
+              }),
+            ),
+            Effect.uninterruptible,
+          ),
+        ),
+      ).pipe(Effect.flatMap(() => result));
+    });
+  }
+  private showSavedSettings(
+    savedSettings: UserSettings,
+    colorsChanged: boolean,
+  ): void {
+    const nextState = backfillSettings(savedSettings);
     this.rebindShortcutsForNextState(nextState);
+    this.settingsUserId = this.deps.getUser()?.id;
+    if (this.signal.aborted) this.savedAfterClose = nextState;
     this.setState({
       settings: nextState,
     });
-    this.syncParentUserSettings(persistedSettings);
-    if (hasHighlightColorsChanged) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the page highlights must match the saved colors also when the plugin has closed during the save.
-      this.deps.events.emitDetached({
-        type: "highlightColorSettingChange",
-      });
-    }
-  };
+    this.syncParentUserSettings(savedSettings);
+    // The page highlights must match the saved colors also when the plugin
+    // has closed during the save.
+    if (colorsChanged) this.announceHighlightColors();
+  }
+  private announceHighlightColors(): void {
+    this.deps.events.emitDetached({
+      type: "highlightColorSettingChange",
+    });
+  }
   async updateSettingConfig(
     settingId: string,
     config: Partial<Record<string, unknown>>,
   ): Promise<void> {
-    await this.enqueueMutation(async () => {
-      const currentState = this.state;
-      const updated = await mergeStoredSettingConfig(
-        currentState.settings,
-        settingId,
-        config,
-      );
-      await this.updateSettings(updated);
-    });
+    await this.enqueueMutation((settings) =>
+      mergeStoredSettingConfig(settings, settingId, config),
+    );
   }
-  async loadMissingProviderRuntimeModels(): Promise<void> {
-    await loadMissingProviderRuntimeModels({
-      deps: this.deps,
-      signal: this.signal,
-      getSettings: () => this.state.settings,
-      updateSettingConfig: (settingId, config) =>
-        this.updateSettingConfig(settingId, config),
-    });
+  loadMissingProviderRuntimeModels(): Promise<void> {
+    const userId = this.deps.getUser()?.id;
+    return runCacheRead(
+      loadMissingProviderRuntimeModelsEffect({
+        deps: this.deps,
+        signal: this.signal,
+        getSettings: () => this.getSettingsOf(userId),
+        updateSettingConfig: (settingId, config) =>
+          this.updateSettingConfig(settingId, config),
+      }),
+    );
   }
   async updateFeatureFlagConfig(config: FeatureFlagsConfig): Promise<void> {
-    await this.enqueueMutation(async () => {
-      const currentState = this.state;
-      const updated = await replaceStoredFeatureFlagConfig(
-        currentState.settings,
-        config,
-      );
-      await this.updateSettings(updated);
-    });
+    await this.enqueueMutation((settings) =>
+      replaceStoredFeatureFlagConfig(settings, config),
+    );
   }
   async updateShortcutActionConfig(
     actionId: ShortcutActionId,
@@ -502,39 +525,9 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     colorId?: string;
     colorValue?: string;
   }): Promise<void> {
-    await this.enqueueMutation(async () => {
-      const currentState = this.state;
-      if (!currentState) {
-        return;
-      }
-      const updated = await patchStoredHighlightColorsConfig(
-        currentState.settings,
-        config,
-      );
-      await this.updateSettings(updated);
-    });
-  }
-  updateHighlightColorLocally(colorId: string, value: string): void {
-    const { settings } = this.state;
-    if (!settings) {
-      return;
-    }
-    const nextSettings = withHighlightColorValue(settings, colorId, value);
-    if (nextSettings) {
-      this.setState({ settings: nextSettings });
-      this.deps.events.emitDetached({
-        type: "highlightColorSettingChange",
-      });
-    }
-  }
-  async persistCurrentSettings(): Promise<void> {
-    await this.enqueueMutation(async () => {
-      const { settings } = this.state;
-      if (!settings) {
-        return;
-      }
-      await this.updateSettings(settings);
-    });
+    await this.enqueueMutation((settings) =>
+      patchStoredHighlightColorsConfig(settings, config),
+    );
   }
   updateSidebarModeLocalConfig(
     config: Partial<SidebarModeLocalConfig>,
@@ -556,17 +549,9 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     settingId: string,
     config: Partial<Record<string, unknown>>,
   ): Promise<void> {
-    await this.enqueueMutation(async () => {
-      const { settings } = this.state;
-      if (!settings) {
-        return;
-      }
-      const updated = await mergeStoredSettingConfig(
-        settings,
-        settingId,
-        config,
-      );
-      await this.updateSettings(updated);
-    });
+    await this.enqueueMutation(
+      (settings) =>
+        settings && mergeStoredSettingConfig(settings, settingId, config),
+    );
   }
 }

@@ -9,6 +9,7 @@ import { PatchContentEntityMetadataLogic } from "~/features/page-interactions/lo
 import { PreparePdfSourceUploadLogic } from "~/features/page-interactions/logic/prepare-pdf-source-upload-logic";
 import { SaveUserLibraryEntryLogic } from "~/features/page-interactions/logic/save-user-library-entry-logic";
 import { SetAnnotationPrivateLogic } from "~/features/page-interactions/logic/set-annotation-private-logic";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import type { BackendLogicProps } from "../handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
 import type { SharingAccessWorkflow } from "../../sharing/types";
@@ -91,7 +92,8 @@ export function createContentAccessWorkflow({
   });
 
   return {
-    deleteContentEntity: (input) => deleteContentEntityLogic.execute(input),
+    deleteContentEntity: (input) =>
+      runBoundaryEffect(deleteContentEntityLogic.execute(input)),
     fetchPdfProxy: (input) => fetchPdfProxyLogic.execute(input),
     getContentEntities: (input) => getContentEntitiesLogic.execute(input),
     getReferencesForContentId: (input) =>

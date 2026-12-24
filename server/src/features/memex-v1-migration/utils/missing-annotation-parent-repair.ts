@@ -56,7 +56,7 @@ export async function repairMissingAnnotationParents(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   runId: string,
   options: MemexV1MissingAnnotationParentRepairOptions = {},
@@ -70,7 +70,7 @@ export async function repairMissingAnnotationParents(
   const { data, error } = await context.db
     .from("user_data_migration_runs")
     .select(
-      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, lease_owner, lease_expires_at",
+      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage",
     )
     .eq("id", runId)
     .single();
@@ -78,13 +78,6 @@ export async function repairMissingAnnotationParents(
   const run = data as MigrationRun;
   if (run.status !== "completed" || run.stage !== "completed") {
     throw new Error("Missing-parent repair requires a completed migration run");
-  }
-  if (
-    run.lease_owner &&
-    run.lease_expires_at &&
-    Date.parse(run.lease_expires_at) > Date.now()
-  ) {
-    throw new Error("Pause the migration before repairing annotations");
   }
 
   const missingParentErrorPrefix =
@@ -229,7 +222,6 @@ export async function repairMissingAnnotationParents(
         persistContent(context, {
           run,
           projection: parentProjection,
-          workerId: null,
           options: {
             continueOnError: true,
             concurrency: MIGRATION_SAVE_CONCURRENCY,
@@ -305,7 +297,6 @@ export async function repairMissingAnnotationParents(
   const resolvedTagIds = await persistTags(context, {
     run,
     projection: retryProjection,
-    workerId: null,
   });
   const retryItemIds = new Set(readyAnnotationIds);
   let failures: AnnotationPersistenceFailure[] = [];
@@ -315,7 +306,6 @@ export async function repairMissingAnnotationParents(
       projection: retryProjection,
       resolvedTagIds,
       resolvedContentIds: resolvedParentIds,
-      workerId: null,
       options: {
         continueOnError: true,
         persistProgress: true,

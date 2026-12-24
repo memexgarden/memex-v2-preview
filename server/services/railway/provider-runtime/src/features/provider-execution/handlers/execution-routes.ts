@@ -132,14 +132,10 @@ export function handleExecutionRequest(
 
     const executionMatch = url.pathname.match(/^\/executions\/([^/]+)$/);
     if (request.method === "GET" && executionMatch) {
-      const execution = yield* Effect.tryPromise({
-        try: () =>
-          deps.executionRequests.getExecution(
-            auth.userId,
-            decodeURIComponent(executionMatch[1]),
-          ),
-        catch: (error) => error,
-      });
+      const execution = yield* deps.executionRequests.getExecution(
+        auth.userId,
+        decodeURIComponent(executionMatch[1]),
+      );
       writeJson(response, 200, { execution }, corsHeaders());
       return true;
     }

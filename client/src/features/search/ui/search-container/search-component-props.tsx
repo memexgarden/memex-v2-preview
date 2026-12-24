@@ -149,7 +149,6 @@ type SearchComponentRuntimeProps = Pick<
     SearchLogicDependencies["twitterBotDashboardViewer"]
   >;
   hasAuthSession: SearchLogicGlobalStateDependencies["hasAuthSession"];
-  visitedSharedLinks: SearchLogicGlobalStateDependencies["visitedSharedLinks"];
   globalViews: ViewListItem[];
   globalViewsLoadState: TaskState;
   canShareViews: boolean;

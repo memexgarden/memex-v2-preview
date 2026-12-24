@@ -145,6 +145,12 @@ export class LibraryPageObject {
     return this.#screen.getByText("End of results", { exact: true });
   }
 
+  get searchError(): Locator {
+    return this.#screen.getByText("Search stream closed before completion", {
+      exact: true,
+    });
+  }
+
   get clearFiltersButton(): Locator {
     return this.#screen.getByRole("button", {
       name: "Clear filters",
@@ -303,6 +309,12 @@ export class LibraryPageObject {
     await this.selectionActionsMenu
       .getByRole("menuitem", { name: action, exact: true })
       .click();
+  }
+
+  notification(text: string | RegExp): Locator {
+    return this.#screen
+      .getByRole("region", { name: "Notifications" })
+      .getByText(text, { exact: true });
   }
 
   /** The confirmation that a delete asks for, such as "Delete items". */

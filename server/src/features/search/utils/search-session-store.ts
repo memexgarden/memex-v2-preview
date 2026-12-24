@@ -1,4 +1,7 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import type {
   SharedSearchExecution,
   SearchSessionSnapshotPayloadV2,
@@ -51,19 +54,18 @@ function payloadBytes(payload: SearchSessionSnapshotPayloadV2): number {
   return bytes;
 }
 
+type SharedRequest = {
+  promise: Promise<SharedSearchExecution>;
+  controller: AbortController;
+  waiters: number;
+  settled: boolean;
+};
+
 export class SearchSessionStore {
   private readonly byId = new Map<string, MemorySearchSession>();
   private readonly latestByUserKey = new Map<string, string>();
   private readonly byUser = new Map<string, Set<string>>();
-  private readonly requests = new Map<
-    string,
-    {
-      promise: Promise<SharedSearchExecution>;
-      controller: AbortController;
-      waiters: number;
-      settled: boolean;
-    }
-  >();
+  private readonly requests = new Map<string, SharedRequest>();
   private readonly observedMarkers = new Map<string, string>();
 
   // Active searches hold a token so a notification during retrieval fences
@@ -139,42 +141,58 @@ export class SearchSessionStore {
     this.listBuilds.delete(userId);
   }
 
-  async coalesce(
+  /**
+   * Equal searches of one user share one execution. It belongs to none of the
+   * requests, so it stops only when the last of them leaves.
+   */
+  coalesce(
     userId: string,
     hash: string,
-    signal: AbortSignal,
-    execute: (signal: AbortSignal) => Promise<SharedSearchExecution>,
-  ) {
-    signal.throwIfAborted();
+    execute: (
+      signal: AbortSignal,
+    ) => Effect.Effect<SharedSearchExecution, unknown>,
+  ): Effect.Effect<SharedSearchExecution, unknown> {
     const key = userId + ":" + hash;
-    let flight = this.requests.get(key);
-    if (!flight) {
-      const controller = new AbortController();
-      const promise = Promise.resolve().then(() => execute(controller.signal));
-      const created = { controller, promise, waiters: 0, settled: false };
-      const finish = () => {
-        created.settled = true;
-        if (this.requests.get(key) === created) this.requests.delete(key);
-      };
-      void promise.then(finish, finish);
-      this.requests.set(key, created);
-      flight = created;
-    }
-    flight.waiters++;
-    let onAbort: (() => void) | undefined;
-    const aborted = new Promise<never>((_, reject) => {
-      onAbort = () => reject(signal.reason);
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
-    try {
-      return await Promise.race([flight.promise, aborted]);
-    } finally {
-      if (onAbort) signal.removeEventListener("abort", onAbort);
-      if (--flight.waiters === 0 && !flight.settled) {
-        if (this.requests.get(key) === flight) this.requests.delete(key);
-        flight.controller.abort(signal.reason);
-      }
-    }
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const flight =
+          this.requests.get(key) ?? this.startRequest(key, execute);
+        flight.waiters++;
+        return flight;
+      }),
+      (flight) => readEffect(() => flight.promise),
+      (flight) =>
+        Effect.sync(() => {
+          if (--flight.waiters > 0 || flight.settled) return;
+          if (this.requests.get(key) === flight) this.requests.delete(key);
+          flight.controller.abort();
+        }),
+    );
+  }
+
+  private startRequest(
+    key: string,
+    execute: (
+      signal: AbortSignal,
+    ) => Effect.Effect<SharedSearchExecution, unknown>,
+  ): SharedRequest {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const flight: SharedRequest = {
+      controller,
+      promise: Promise.resolve().then(() =>
+        runBoundaryEffect(execute(signal), { signal }),
+      ),
+      waiters: 0,
+      settled: false,
+    };
+    const finish = () => {
+      flight.settled = true;
+      if (this.requests.get(key) === flight) this.requests.delete(key);
+    };
+    void flight.promise.then(finish, finish);
+    this.requests.set(key, flight);
+    return flight;
   }
 
   isCurrent(entry: MemorySearchSession) {

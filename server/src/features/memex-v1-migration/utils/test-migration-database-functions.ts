@@ -5,24 +5,6 @@ type DatabaseFunction = (
   input: TestRow,
 ) => { data: unknown; status?: number };
 
-const LEASE_LOST = {
-  data: {
-    code: "P0001",
-    message: "Migration worker lease is no longer active",
-  },
-  status: 400,
-};
-
-function hasLease(rows: ReadRows, runId: unknown, workerId: unknown): boolean {
-  return rows("user_data_migration_runs").some(
-    (run) =>
-      run.id === runId &&
-      run.lease_owner === workerId &&
-      String(run.lease_expires_at) > new Date().toISOString() &&
-      run.stage !== "paused",
-  );
-}
-
 function saveLibraryEntry(rows: ReadRows, input: TestRow): TestRow {
   const existing = rows("user_content_entities").find(
     (row) =>
@@ -44,32 +26,9 @@ function saveLibraryEntry(rows: ReadRows, input: TestRow): TestRow {
  * key is the camelCase name of the function.
  */
 export const databaseFunctions: Record<string, DatabaseFunction> = {
-  claimUserDataMigrationRuns(rows, input) {
-    const now = new Date().toISOString();
-    const claimed = rows("user_data_migration_runs")
-      .filter(
-        (run) =>
-          ["queued", "running"].includes(String(run.status)) &&
-          String(run.next_attempt_at ?? "") <= now &&
-          String(run.lease_expires_at ?? "") <= now,
-      )
-      .slice(0, Number(input.p_limit));
-    for (const run of claimed)
-      Object.assign(run, {
-        lease_owner: input.p_lease_owner,
-        lease_expires_at: new Date(Date.now() + 600_000).toISOString(),
-      });
-    return { data: claimed };
-  },
-
   seedMigrationProcessingRequests(rows, input) {
     const requests = rows("content_processing_requests");
     for (const seed of input.p_requests as TestRow[]) {
-      if (
-        input.p_worker_id &&
-        !hasLease(rows, seed.migration_run_id, input.p_worker_id)
-      )
-        return LEASE_LOST;
       const existing = requests.find(
         (row) =>
           row.parent_request_id == null &&
@@ -89,8 +48,6 @@ export const databaseFunctions: Record<string, DatabaseFunction> = {
   },
 
   checkpointMigrationProcessingRequests(rows, input) {
-    if (input.p_worker_id && !hasLease(rows, input.p_run_id, input.p_worker_id))
-      return LEASE_LOST;
     for (const checkpoint of input.p_checkpoints as TestRow[]) {
       const row = rows("content_processing_requests").find(
         (request) => request.id === checkpoint.id,

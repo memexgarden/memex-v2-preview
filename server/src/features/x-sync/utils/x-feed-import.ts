@@ -1,7 +1,7 @@
+import { Effect } from "effect";
 import { X_OWN_KEY_SAVE_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import {
-  X_SYNC_IMPORT_FEEDS,
   type XSyncImportFeed,
   type XSyncImportFeedState,
 } from "@app/common/features/x-sync/types";
@@ -15,6 +15,11 @@ import {
   describeError,
   toOwnKeyAuth,
 } from "./x-sync-items";
+import { fromPromise } from "./from-promise";
+import { failImport, findUnfinishedImportFeed } from "./x-import-state";
+import { XSyncApiError } from "./x-sync-api-error";
+import { isCredentialsFailure } from "./x-sync-credentials-error";
+import { recordSyncFailure, type XSyncFailureDeps } from "./x-sync-failure";
 import { XSyncInsufficientCreditsError } from "./x-sync-insufficient-credits-error";
 import {
   getSpecialTag,
@@ -24,9 +29,19 @@ import {
 import { enableFeed, type XFeedSettingsDeps } from "./x-feed-settings";
 
 const IMPORT_PAGE_SIZE = 100;
-const IMPORT_MAX_PAGES_PER_CLAIM = 10;
+const MAX_PAGE_ATTEMPTS = 3;
+// X resets its read limits every 15 minutes, so a large import goes on by
+// itself. After a longer wait the user continues it.
+const MAX_LIMIT_WAIT_MS = 16 * 60_000;
+const MAX_RESUMES_PER_PAGE = 3;
+
+interface ImportedPage {
+  items: SaveContentItemInput[];
+  nextToken?: string;
+}
 
 type XImportDeps = SpecialTagDeps &
+  XSyncFailureDeps &
   XFeedSettingsDeps & {
     services: {
       xSync: Pick<
@@ -52,7 +67,7 @@ async function importPage(
     feed: XSyncImportFeed;
     paginationToken?: string;
   },
-): Promise<{ items: SaveContentItemInput[]; nextToken?: string }> {
+): Promise<ImportedPage> {
   const { connection, auth, feed, paginationToken } = params;
   const page = {
     auth,
@@ -123,81 +138,187 @@ async function assertImportCredits(
   }
 }
 
-export async function runImportForConnection(
+/**
+ * Imports the unfinished feeds of one user, page by page. Each step reads the
+ * connection again, because the user can add feeds or disconnect meanwhile.
+ */
+export function runImport(
   deps: XImportDeps,
-  connection: XSyncConnection,
+  { userId, resumed }: { userId: string; resumed: boolean },
   saveBatch: SaveXSyncBatch,
-): Promise<number> {
-  const importState = { ...connection.importState };
-  const feed = X_SYNC_IMPORT_FEEDS.find((candidate) => {
-    const status = importState[candidate]?.status;
-    return status === "queued" || status === "running";
-  });
-  if (!feed) {
-    await deps.storage.xSync.saveImportState({
-      userId: connection.userId,
-      importState,
-      releaseLease: true,
-    });
-    return 0;
-  }
-
-  let state: XSyncImportFeedState = {
-    ...importState[feed]!,
-    status: "running",
-  };
-  let processed = 0;
-  try {
-    const auth = toOwnKeyAuth(
-      await deps.resolveXApiAccess(connection.userId),
-    ).user;
-    for (let page = 0; page < IMPORT_MAX_PAGES_PER_CLAIM; page += 1) {
-      const { items, nextToken } = await importPage(deps, {
-        connection,
-        auth,
-        feed,
-        paginationToken: state.paginationToken,
-      });
-      await assertImportCredits(deps, connection.userId, items.length);
-      await saveItems({
-        userId: connection.userId,
-        items,
-        saveBatch,
-      });
-      processed += items.length;
-      state = {
-        status: nextToken ? "running" : "completed",
-        paginationToken: nextToken,
-        processedCount: state.processedCount + items.length,
-      };
-      importState[feed] = state;
-      await deps.storage.xSync.saveImportState({
-        userId: connection.userId,
-        importState,
-      });
-      if (!nextToken) {
-        if (feed === "following" || feed === "follower") {
-          await enableFeed(deps, connection.userId, feed);
-        }
-        break;
+): Effect.Effect<number, unknown> {
+  return Effect.gen(function* () {
+    let processedCount = 0;
+    let countResume = resumed;
+    while (true) {
+      const connection = yield* fromPromise(() =>
+        deps.storage.xSync.getConnection(userId),
+      );
+      const feed = findUnfinishedImportFeed(connection?.importState ?? null);
+      if (!connection?.enabled || !feed) {
+        return processedCount;
       }
+      const state = connection.importState[feed]!;
+      const step = countResume
+        ? saveResume(deps, { userId, feed, state })
+        : importNextPage(deps, { connection, feed, state, saveBatch });
+      countResume = false;
+      processedCount += yield* step.pipe(
+        Effect.catch((error) =>
+          recordImportFailure(deps, { userId, feed, state, error }),
+        ),
+      );
     }
-  } catch (error) {
-    importState[feed] = {
-      ...state,
-      status: "failed",
-      errorMessage: describeError(error).slice(0, 500),
-    };
-    await deps.storage.xSync.saveImportState({
-      userId: connection.userId,
-      importState,
-    });
-  }
-
-  await deps.storage.xSync.saveImportState({
-    userId: connection.userId,
-    importState,
-    releaseLease: true,
   });
-  return processed;
+}
+
+/** A page that stops the process each time must not stop it at each start. */
+function saveResume(
+  deps: XImportDeps,
+  params: {
+    userId: string;
+    feed: XSyncImportFeed;
+    state: XSyncImportFeedState;
+  },
+): Effect.Effect<number, unknown> {
+  const resumeCount = (params.state.resumeCount ?? 0) + 1;
+  return resumeCount > MAX_RESUMES_PER_PAGE
+    ? Effect.fail(
+        new Error("The import stopped several times at the same page"),
+      )
+    : saveFeedState(deps, params.userId, params.feed, {
+        ...params.state,
+        resumeCount,
+      }).pipe(Effect.as(0));
+}
+
+function importNextPage(
+  deps: XImportDeps,
+  {
+    connection,
+    feed,
+    state,
+    saveBatch,
+  }: {
+    connection: XSyncConnection;
+    feed: XSyncImportFeed;
+    state: XSyncImportFeedState;
+    saveBatch: SaveXSyncBatch;
+  },
+): Effect.Effect<number, unknown> {
+  const { userId } = connection;
+  return Effect.gen(function* () {
+    const { items, nextToken } = yield* readPage(
+      deps,
+      { connection, feed, paginationToken: state.paginationToken },
+      1,
+    );
+    yield* fromPromise(() => assertImportCredits(deps, userId, items.length));
+    yield* fromPromise(() => saveItems({ userId, items, saveBatch }));
+    if (!nextToken && (feed === "following" || feed === "follower")) {
+      yield* fromPromise(() => enableFeed(deps, userId, feed));
+    }
+    yield* saveFeedState(deps, userId, feed, {
+      status: nextToken ? "running" : "completed",
+      paginationToken: nextToken,
+      processedCount: state.processedCount + items.length,
+    });
+    return items.length;
+  });
+}
+
+function readPage(
+  deps: XImportDeps,
+  params: {
+    connection: XSyncConnection;
+    feed: XSyncImportFeed;
+    paginationToken?: string;
+  },
+  attempt: number,
+): Effect.Effect<ImportedPage, unknown> {
+  return fromPromise(async () => {
+    const access = await deps.resolveXApiAccess(params.connection.userId);
+    if (access.source !== "own_keys") {
+      // The sync itself can go on with Memex's keys, so this is not a
+      // credentials failure of the connection.
+      throw new Error("Importing requires your own X API keys");
+    }
+    return importPage(deps, { ...params, auth: toOwnKeyAuth(access).user });
+  }).pipe(
+    Effect.catch((error) => {
+      const delayMs =
+        attempt < MAX_PAGE_ATTEMPTS ? getRetryDelayMs(error, attempt) : null;
+      return delayMs === null
+        ? Effect.fail(error)
+        : Effect.sleep(delayMs).pipe(
+            Effect.andThen(readPage(deps, params, attempt + 1)),
+          );
+    }),
+  );
+}
+
+function getRetryDelayMs(error: unknown, attempt: number): number | null {
+  const backoffMs = 1000 * 2 ** (attempt - 1);
+  if (!(error instanceof XSyncApiError)) {
+    // fetch rejects with a TypeError when it cannot reach X.
+    return error instanceof TypeError ? backoffMs : null;
+  }
+  if (error.retryAt === undefined) {
+    return error.status >= 500 ? backoffMs : null;
+  }
+  const waitMs = Math.max(error.retryAt - Date.now(), 0) + 1000;
+  return waitMs <= MAX_LIMIT_WAIT_MS ? waitMs : null;
+}
+
+function recordImportFailure(
+  deps: XImportDeps,
+  {
+    userId,
+    feed,
+    state,
+    error,
+  }: {
+    userId: string;
+    feed: XSyncImportFeed;
+    state: XSyncImportFeedState;
+    error: unknown;
+  },
+): Effect.Effect<number, unknown> {
+  if (isCredentialsFailure(error)) {
+    return recordSyncFailure(deps, userId, error).pipe(Effect.as(0));
+  }
+  const { status, retryAt } =
+    error instanceof XSyncApiError ? error : { status: 0, retryAt: undefined };
+  const failed = failImport(
+    state,
+    retryAt === undefined
+      ? describeError(error)
+      : `X allows no more reads until ${new Date(retryAt).toISOString().slice(0, 16).replace("T", " ")} UTC. Continue the import after that`,
+  );
+  return saveFeedState(
+    deps,
+    userId,
+    feed,
+    // X answers 400 for a page token that it no longer accepts, so the import
+    // can only start again.
+    status === 400 ? { ...failed, paginationToken: undefined } : failed,
+  ).pipe(Effect.as(0));
+}
+
+function saveFeedState(
+  deps: XImportDeps,
+  userId: string,
+  feed: XSyncImportFeed,
+  state: XSyncImportFeedState,
+): Effect.Effect<void, unknown> {
+  return fromPromise(async () => {
+    // Read again, so that feeds queued or stopped during the page stay so.
+    const latest = await deps.storage.xSync.getConnection(userId);
+    if (latest?.enabled) {
+      await deps.storage.xSync.saveImportState({
+        userId,
+        importState: { ...latest.importState, [feed]: state },
+      });
+    }
+  });
 }

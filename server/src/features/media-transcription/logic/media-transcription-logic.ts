@@ -1,3 +1,4 @@
+import { Effect, Schedule } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -10,76 +11,63 @@ import {
 import type {
   MediaTranscriptionProcessingRequest,
   MediaTranscriptionStorageInterface,
+  UnfinishedMediaTranscriptionRequest,
 } from "../storage/media-transcription-storage";
 
-const SUPPORTED_MEDIA_TRANSCRIPTION_SOURCES = [MEDIA_TRANSCRIPTION_SOURCE];
-// Attempts inside one run. Failed requests are final afterwards; sweeps never
-// claim them again.
 const MAX_TRANSCRIPTION_ATTEMPTS = 3;
-const TRANSCRIPTION_RETRY_BASE_DELAY_MS = 2_000;
-// Limit on reclaiming stale running requests. An explicit retry of a failed
-// request can start another run after this limit.
-const MAX_MEDIA_TRANSCRIPTION_RUNS = 3;
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export type MediaTranscriptionDrainInput = {
-  requestIds: string[];
-  contentEntityId?: string;
-  mediaIndex?: number;
-  retryFailed?: boolean;
-  claimBatchSize: number;
-  candidateScanBatchSize: number;
-  concurrency: number;
-  staleAfterMinutes: number;
+// A request that takes the process down with it must not run at every start.
+const MAX_RECOVERY_RUNS = 3;
+const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DATABASE_RETRY = {
+  times: 2,
+  schedule: Schedule.exponential("500 millis"),
 };
 
-export type MediaTranscriptionDrainResult = {
-  claimed: number;
+export type MediaTranscriptionCall = {
+  requestId: string;
+  /** Started by the worker, not by a caller: only for work that nobody does. */
+  recovery: boolean;
+  /** Runs a request again that already failed. */
+  retryFailed: boolean;
+};
+
+export type MediaTranscriptionResult = {
   completed: number;
   failed: number;
   skipped: number;
-  skippedRequestIds: string[];
-  deferredRequestIds: string[];
 };
 
-type MediaTranscriptionRequest = {
-  id: string;
-  mediaIndex: number;
-  reason: "insert" | "update";
-  skipBilling?: boolean;
-  source: { type: "url"; urls: string[] };
-};
+type RequestOutcome = keyof MediaTranscriptionResult;
 
-function getRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function assertMediaTranscriptionRowCanRun(
-  row: MediaTranscriptionProcessingRequest,
-): asserts row is MediaTranscriptionProcessingRequest & {
+type RunnableRow = MediaTranscriptionProcessingRequest & {
   content_entity_id: string;
   content_type: string;
-} {
-  if (!SUPPORTED_MEDIA_TRANSCRIPTION_SOURCES.includes(row.source)) {
-    throw new Error(`Unsupported processing request source ${row.source}`);
-  }
+};
+
+type RequestRun = {
+  functionDeps: FunctionHandlerDeps;
+  row: RunnableRow;
+  metadata: MediaTranscriptionPayloadMetadata;
+};
+
+interface MediaTranscriptionLogicProps {
+  storage: MediaTranscriptionStorageInterface;
+  createFunctionDeps(userId: string | null): FunctionHandlerDeps;
+}
+
+function attempt<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: work, catch: (error) => error });
+}
+
+function assertRunnable(
+  row: MediaTranscriptionProcessingRequest,
+): asserts row is RunnableRow {
   if (!row.content_entity_id) {
     throw new Error("Media transcription request is missing content entity id");
   }
   if (!row.content_type) {
     throw new Error("Media transcription request is missing content type");
   }
-}
-
-interface MediaTranscriptionLogicProps {
-  storage: MediaTranscriptionStorageInterface;
-  createFunctionDeps(userId: string | null): FunctionHandlerDeps;
-  getCurrentTimeMs?: () => number;
 }
 
 export class MediaTranscriptionLogic extends Logic<
@@ -90,491 +78,313 @@ export class MediaTranscriptionLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  private getCurrentTimeMs(): number {
-    return this.deps.getCurrentTimeMs?.() ?? Date.now();
+  listUnfinishedRequests(): Effect.Effect<
+    UnfinishedMediaTranscriptionRequest[],
+    unknown
+  > {
+    return Effect.suspend(() =>
+      this.deps.storage.listUnfinishedProcessingRequests({
+        source: MEDIA_TRANSCRIPTION_SOURCE,
+        updatedSince: new Date(Date.now() - RECOVERY_WINDOW_MS).toISOString(),
+      }),
+    ).pipe(Effect.retry(DATABASE_RETRY));
   }
 
-  private rowMatchesInput(
-    row: MediaTranscriptionProcessingRequest,
-    input: MediaTranscriptionDrainInput,
-  ): boolean {
-    if (input.mediaIndex == null) {
-      return true;
-    }
-    const metadata = getMediaTranscriptionPayloadMetadata(row.original_payload);
-    return (
-      metadata?.kind === "mediaTranscription" &&
-      metadata.mediaIndex === input.mediaIndex
-    );
-  }
-
-  private async listCandidateRows(
-    input: MediaTranscriptionDrainInput,
-  ): Promise<MediaTranscriptionProcessingRequest[]> {
-    if (input.requestIds.length > 0) {
-      const requestedRows = await this.deps.storage.listProcessingRequestsByIds(
-        {
-          sources: SUPPORTED_MEDIA_TRANSCRIPTION_SOURCES,
-          requestIds: input.requestIds,
-        },
+  /**
+   * Transcribes the requests of one content entity, one after the other in
+   * media order: the price of a video depends on the stored durations of the
+   * videos before it.
+   */
+  processRequests(
+    calls: MediaTranscriptionCall[],
+  ): Effect.Effect<MediaTranscriptionResult, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const callsById = new Map(calls.map((call) => [call.requestId, call]));
+      const rows = sortMediaTranscriptionRows(
+        yield* this.loadRequests([...callsById.keys()]),
       );
-      return sortMediaTranscriptionRows(
-        requestedRows.filter(
-          (row) =>
-            (input.retryFailed || row.overall_status !== "failed") &&
-            this.rowMatchesInput(row, input),
+      const result = {
+        completed: 0,
+        failed: 0,
+        skipped: callsById.size - rows.length,
+      };
+      for (const row of rows) {
+        const call = callsById.get(row.id);
+        if (call) result[yield* this.processRequest(row, call)] += 1;
+      }
+      return result;
+    });
+  }
+
+  private loadRequests(requestIds: string[]) {
+    return this.deps.storage
+      .listProcessingRequestsByIds({
+        source: MEDIA_TRANSCRIPTION_SOURCE,
+        requestIds,
+      })
+      .pipe(Effect.retry(DATABASE_RETRY));
+  }
+
+  private processRequest(
+    listed: MediaTranscriptionProcessingRequest,
+    call: MediaTranscriptionCall,
+  ): Effect.Effect<RequestOutcome, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const functionDeps = yield* Effect.try({
+        try: () => this.deps.createFunctionDeps(listed.user_id),
+        catch: (error) => error,
+      });
+      // Earlier videos can take an hour, so read the row again under its key.
+      const work = this.loadRequests([listed.id]).pipe(
+        Effect.flatMap(([row]) => {
+          if (
+            !row ||
+            row.overall_status === "completed" ||
+            (row.overall_status === "failed" && !call.retryFailed)
+          ) {
+            return Effect.succeed<RequestOutcome>("skipped");
+          }
+          return this.runRequest({ functionDeps, row, call });
+        }),
+      );
+      const { workOwnership } = functionDeps.services;
+      const key = `content-processing:${listed.id}`;
+      if (!call.recovery) return yield* workOwnership.hold(key, work);
+      const owned = yield* workOwnership.runIfFree(key, work);
+      return owned.acquired ? owned.result : "skipped";
+    });
+  }
+
+  private runRequest(params: {
+    functionDeps: FunctionHandlerDeps;
+    row: MediaTranscriptionProcessingRequest;
+    call: MediaTranscriptionCall;
+  }): Effect.Effect<RequestOutcome, unknown> {
+    const { functionDeps, row, call } = params;
+    return Effect.gen({ self: this }, function* () {
+      const run = yield* Effect.try({
+        try: (): RequestRun => {
+          assertRunnable(row);
+          const metadata = getMediaTranscriptionPayloadMetadata(
+            row.original_payload,
+          );
+          if (!metadata) {
+            throw new Error("Media transcription request payload is invalid");
+          }
+          if (call.recovery && row.fetch_attempts >= MAX_RECOVERY_RUNS) {
+            throw new Error(
+              `Media transcription stopped without finishing in ${row.fetch_attempts} runs`,
+            );
+          }
+          return { functionDeps, row, metadata };
+        },
+        catch: (error) => error,
+      });
+      const enrichmentStatus = yield* this.beginRun(run);
+      yield* this.finishRequest(
+        run,
+        enrichmentStatus ?? (yield* this.transcribe(run)),
+      );
+      return "completed" as const;
+    }).pipe(
+      Effect.catch((error) =>
+        this.recordFailure({ functionDeps, row, error }).pipe(
+          Effect.as("failed" as const),
         ),
+      ),
+    );
+  }
+
+  /** Returns how the transcription ended when an earlier run finished it. */
+  private beginRun({
+    functionDeps,
+    row,
+  }: RequestRun): Effect.Effect<"completed" | "skipped" | null, unknown> {
+    const finished =
+      row.enrichment_status === "completed" ||
+      row.enrichment_status === "skipped"
+        ? row.enrichment_status
+        : null;
+    return Effect.suspend(() => {
+      const now = new Date().toISOString();
+      return attempt(() =>
+        functionDeps.storage.contentProcessing.updateRequest(row.id, {
+          current_stage: "enrichment",
+          overall_status: "running",
+          fetch_status: "completed",
+          fetch_attempts: row.fetch_attempts + 1,
+          fetch_error: null,
+          fetch_started_at: now,
+          fetch_finished_at: now,
+          ...(finished
+            ? {}
+            : {
+                enrichment_status: "pending",
+                enrichment_error: null,
+                enrichment_started_at: null,
+                enrichment_finished_at: null,
+              }),
+          indexing_status: "pending",
+          indexing_error: null,
+          indexing_started_at: null,
+          indexing_finished_at: null,
+          auto_tagging_status: "pending",
+          auto_tagging_error: null,
+          auto_tagging_started_at: null,
+          auto_tagging_finished_at: null,
+          last_error_stage: null,
+          last_error_message: null,
+        }),
       );
-    }
-
-    const candidateLimit = input.contentEntityId
-      ? input.claimBatchSize
-      : input.candidateScanBatchSize;
-    const staleCutoff = new Date(
-      this.getCurrentTimeMs() - input.staleAfterMinutes * 60 * 1000,
-    ).toISOString();
-    const [queuedRows, staleRows] = await Promise.all([
-      this.deps.storage.listProcessingRequestsByStatus({
-        sources: SUPPORTED_MEDIA_TRANSCRIPTION_SOURCES,
-        overallStatus: "queued",
-        limit: candidateLimit,
-        contentEntityId: input.contentEntityId,
-      }),
-      this.deps.storage.listProcessingRequestsByStatus({
-        sources: SUPPORTED_MEDIA_TRANSCRIPTION_SOURCES,
-        overallStatus: "running",
-        limit: candidateLimit,
-        contentEntityId: input.contentEntityId,
-        updatedBefore: staleCutoff,
-      }),
-    ]);
-
-    const rowsById = new Map<string, MediaTranscriptionProcessingRequest>();
-    for (const row of [...queuedRows, ...staleRows]) {
-      if (this.rowMatchesInput(row, input)) {
-        rowsById.set(row.id, row);
-      }
-    }
-
-    return sortMediaTranscriptionRows([...rowsById.values()]).slice(
-      0,
-      candidateLimit,
-    );
+    }).pipe(Effect.as(finished));
   }
 
-  private async claimQueuedRow(params: {
-    functionDeps: FunctionHandlerDeps;
-    row: MediaTranscriptionProcessingRequest;
-    retryFailed?: boolean;
-  }) {
-    assertMediaTranscriptionRowCanRun(params.row);
-    return params.functionDeps.pageInteractionsRuntimeWorkflow.mediaTranscriptionQueue.claimNextQueuedMediaTranscriptionRequest(
-      {
-        userId: params.functionDeps.userId,
-        contentEntityId: params.row.content_entity_id,
-        contentType: params.row.content_type,
-        ...(params.retryFailed
-          ? { claimableOverallStatuses: ["queued", "failed"] }
-          : {}),
-      },
-    );
-  }
-
-  private async reclaimStaleRow(params: {
-    functionDeps: FunctionHandlerDeps;
-    row: MediaTranscriptionProcessingRequest;
-  }) {
-    assertMediaTranscriptionRowCanRun(params.row);
-    return params.functionDeps.pageInteractionsRuntimeWorkflow.mediaTranscriptionQueue.claimNextQueuedMediaTranscriptionRequest(
-      {
-        userId: params.functionDeps.userId,
-        contentEntityId: params.row.content_entity_id,
-        contentType: params.row.content_type,
-        claimableOverallStatuses: ["queued", "running"],
-        staleRunningRequest: {
-          id: params.row.id,
-          updatedAt: params.row.updated_at,
-          fetchAttempts: params.row.fetch_attempts,
-        },
-      },
-    );
-  }
-
-  private isStaleRunningRow(
-    row: MediaTranscriptionProcessingRequest,
-    input: MediaTranscriptionDrainInput,
-  ): boolean {
-    if (row.overall_status !== "running") {
-      return false;
-    }
-
-    const updatedAtMs = Date.parse(row.updated_at ?? "");
-    if (!Number.isFinite(updatedAtMs)) {
-      return true;
-    }
-
-    return (
-      updatedAtMs <
-      this.getCurrentTimeMs() - input.staleAfterMinutes * 60 * 1000
-    );
-  }
-
-  private async completeIndexing(params: {
-    functionDeps: FunctionHandlerDeps;
-    row: MediaTranscriptionProcessingRequest & {
-      content_entity_id: string;
-      content_type: string;
-    };
-    requestId: string;
-  }): Promise<void> {
-    const startedAt = this.getCurrentTimeMs();
-    if (!params.functionDeps.invokeRegisteredFunction) {
-      throw new Error(
-        "Media transcription requires direct function invocation",
-      );
-    }
-    const indexResult = await params.functionDeps.invokeRegisteredFunction(
-      "index-content",
-      {
-        entity_id: params.row.content_entity_id,
-        type: params.row.content_type,
-        force: true,
-        user_id: params.functionDeps.userId ?? undefined,
-        processing_request_id: params.requestId,
-      },
-      { userId: params.functionDeps.userId },
-    );
-    const indexResultRecord = getRecord(indexResult);
-    if (indexResultRecord?.success === false) {
-      throw new Error(
-        typeof indexResultRecord.message === "string"
-          ? indexResultRecord.message
-          : "index-content invocation returned success=false",
-      );
-    }
-    const { contentProcessing } =
-      params.functionDeps.pageInteractionsRuntimeWorkflow;
-    await contentProcessing.markContentProcessingStageSkipped({
-      deps: params.functionDeps,
-      requestId: params.requestId,
-      stage: "auto_tagging",
-      completeOverall: true,
-    });
-    params.functionDeps.services.logger.info(
-      "[media-transcription-processing]",
-      {
-        requestId: params.requestId,
-        entityId: params.row.content_entity_id,
-        phase: "indexing",
-        durationMs: this.getCurrentTimeMs() - startedAt,
-      },
-    );
-  }
-
-  private async transcribeWithAttempts(params: {
-    functionDeps: FunctionHandlerDeps;
-    row: MediaTranscriptionProcessingRequest & {
-      content_entity_id: string;
-      content_type: string;
-    };
-    request: MediaTranscriptionRequest;
-  }): ReturnType<
-    FunctionHandlerDeps["pageInteractionsRuntimeWorkflow"]["transcribeAndPersistContentMedia"]
-  > {
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        return await params.functionDeps.pageInteractionsRuntimeWorkflow.transcribeAndPersistContentMedia(
-          {
-            deps: params.functionDeps,
-            contentEntityId: params.row.content_entity_id,
-            contentType: params.row.content_type,
-            mediaIndex: params.request.mediaIndex,
-            urls: params.request.source.urls,
-            skipBilling: params.request.skipBilling,
-            processingRequestId: params.request.id,
-          },
-        );
-      } catch (error) {
-        if (
-          error instanceof SaveInsufficientCreditsError ||
-          attempt >= MAX_TRANSCRIPTION_ATTEMPTS
-        ) {
-          throw error;
-        }
-        params.functionDeps.services.logger.warn(
-          "[media-transcription-processing] retrying",
-          {
-            requestId: params.request.id,
-            attempt,
-            maxAttempts: MAX_TRANSCRIPTION_ATTEMPTS,
-            error,
-          },
-        );
-        await delay(TRANSCRIPTION_RETRY_BASE_DELAY_MS * attempt);
-      }
-    }
-  }
-
-  private async processUrlMediaSource(params: {
-    functionDeps: FunctionHandlerDeps;
-    row: MediaTranscriptionProcessingRequest & {
-      content_entity_id: string;
-      content_type: string;
-    };
-    request: MediaTranscriptionRequest & {
-      source: { type: "url"; urls: string[] };
-    };
-  }): Promise<void> {
-    const { contentProcessing } =
-      params.functionDeps.pageInteractionsRuntimeWorkflow;
-    await contentProcessing.markContentProcessingStageRunning({
-      deps: params.functionDeps,
-      requestId: params.request.id,
-      stage: "enrichment",
-    });
-    const result = await this.transcribeWithAttempts(params);
-    if (result.status === "superseded") {
-      await contentProcessing.markContentProcessingStageSkipped({
-        deps: params.functionDeps,
-        requestId: params.request.id,
-        stage: "enrichment",
-        resultPatch: {
-          mediaTranscription: { ...params.request, result },
-        },
-      });
-      await contentProcessing.markContentProcessingStageSkipped({
-        deps: params.functionDeps,
-        requestId: params.request.id,
-        stage: "indexing",
-      });
-      await contentProcessing.markContentProcessingStageSkipped({
-        deps: params.functionDeps,
-        requestId: params.request.id,
-        stage: "auto_tagging",
-        completeOverall: true,
-      });
-      return;
-    }
-    await contentProcessing.markContentProcessingStageCompleted({
-      deps: params.functionDeps,
-      requestId: params.request.id,
-      stage: "enrichment",
-      resultPatch: {
-        mediaTranscription: {
-          ...params.request,
-          result,
-        },
-      },
-    });
-    if (params.row.parent_request_id) {
-      await contentProcessing.markContentProcessingStageSkipped({
-        deps: params.functionDeps,
-        requestId: params.request.id,
-        stage: "indexing",
-      });
-      await contentProcessing.markContentProcessingStageSkipped({
-        deps: params.functionDeps,
-        requestId: params.request.id,
-        stage: "auto_tagging",
-        completeOverall: true,
-      });
-    } else {
-      await this.completeIndexing({
-        functionDeps: params.functionDeps,
-        row: params.row,
-        requestId: params.request.id,
-      });
-    }
-  }
-
-  private async processRow(params: {
-    input: MediaTranscriptionDrainInput;
-    row: MediaTranscriptionProcessingRequest;
-  }): Promise<
-    | { status: "completed" | "failed"; requestId: string }
-    | { status: "skipped"; reason: string; requestId: string }
-  > {
-    assertMediaTranscriptionRowCanRun(params.row);
-    const functionDeps = this.deps.createFunctionDeps(
-      params.row.user_id ?? null,
-    );
-    const { contentProcessing } = functionDeps.pageInteractionsRuntimeWorkflow;
-    const initialMetadata = getMediaTranscriptionPayloadMetadata(
-      params.row.original_payload,
-    );
-    if (!initialMetadata) {
-      await contentProcessing.failCurrentContentProcessingStage({
-        deps: functionDeps,
-        requestId: params.row.id,
-        error: new Error("Media transcription request payload is invalid"),
-      });
-      return { status: "failed", requestId: params.row.id };
-    }
-    let claimed:
-      | {
-          id: string;
-          metadata: MediaTranscriptionPayloadMetadata;
-        }
-      | undefined = {
-      id: params.row.id,
-      metadata: initialMetadata,
-    };
-
-    if (
-      params.row.overall_status === "queued" ||
-      (params.input.retryFailed && params.row.overall_status === "failed")
-    ) {
-      claimed =
-        (await this.claimQueuedRow({
-          functionDeps,
-          row: params.row,
-          retryFailed: params.input.retryFailed,
-        })) ?? undefined;
-      if (!claimed) {
-        return {
-          status: "skipped",
-          reason: "not-claimed",
-          requestId: params.row.id,
-        };
-      }
-    } else if (this.isStaleRunningRow(params.row, params.input)) {
-      if (params.row.fetch_attempts >= MAX_MEDIA_TRANSCRIPTION_RUNS) {
-        await contentProcessing.failCurrentContentProcessingStage({
+  private transcribe(
+    run: RequestRun,
+  ): Effect.Effect<"completed" | "skipped", unknown> {
+    const { functionDeps, row, metadata } = run;
+    const workflow = functionDeps.pageInteractionsRuntimeWorkflow;
+    const { contentProcessing } = workflow;
+    return Effect.gen(function* () {
+      yield* attempt(() =>
+        contentProcessing.markContentProcessingStageRunning({
           deps: functionDeps,
-          requestId: params.row.id,
-          error: new Error(
-            `Media transcription stopped without finishing in ${params.row.fetch_attempts} runs`,
-          ),
-        });
-        return { status: "failed", requestId: params.row.id };
-      }
-      claimed =
-        (await this.reclaimStaleRow({
-          functionDeps,
-          row: params.row,
-        })) ?? undefined;
-      if (!claimed) {
-        return {
-          status: "skipped",
-          reason: "not-reclaimed",
-          requestId: params.row.id,
-        };
-      }
-    } else if (params.row.overall_status !== "running") {
-      return {
-        status: "skipped",
-        reason: `unsupported-status:${params.row.overall_status}`,
-        requestId: params.row.id,
-      };
-    } else {
-      return {
-        status: "skipped",
-        reason: "running-not-stale",
-        requestId: params.row.id,
-      };
-    }
-
-    try {
-      await this.processUrlMediaSource({
-        functionDeps,
-        row: params.row,
-        request: {
-          id: claimed.id,
-          ...claimed.metadata,
-          source: claimed.metadata.source,
-        },
-      });
-    } catch (error) {
-      await contentProcessing.failCurrentContentProcessingStage({
+          requestId: row.id,
+          stage: "enrichment",
+        }),
+      );
+      const result = yield* attempt(() =>
+        workflow.transcribeAndPersistContentMedia({
+          deps: functionDeps,
+          contentEntityId: row.content_entity_id,
+          contentType: row.content_type,
+          mediaIndex: metadata.mediaIndex,
+          urls: metadata.source.urls,
+          skipBilling: metadata.skipBilling,
+          processingRequestId: row.id,
+        }),
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            functionDeps.services.logger.warn(
+              "[media-transcription-processing] attempt failed",
+              { requestId: row.id, error },
+            );
+          }),
+        ),
+        Effect.retry({
+          while: (error) => !(error instanceof SaveInsufficientCreditsError),
+          times: MAX_TRANSCRIPTION_ATTEMPTS - 1,
+          schedule: Schedule.exponential("2 seconds"),
+        }),
+      );
+      const stage = {
         deps: functionDeps,
-        requestId: claimed.id,
-        error,
-      });
+        requestId: row.id,
+        stage: "enrichment" as const,
+        resultPatch: {
+          mediaTranscription: { id: row.id, ...metadata, result },
+        },
+      };
+      if (result.status === "superseded") {
+        yield* attempt(() =>
+          contentProcessing.markContentProcessingStageSkipped(stage),
+        );
+        return "skipped" as const;
+      }
+      yield* attempt(() =>
+        contentProcessing.markContentProcessingStageCompleted(stage),
+      );
+      return "completed" as const;
+    });
+  }
+
+  private finishRequest(
+    { functionDeps, row }: RequestRun,
+    enrichmentStatus: "completed" | "skipped",
+  ): Effect.Effect<void, unknown> {
+    const { contentProcessing } = functionDeps.pageInteractionsRuntimeWorkflow;
+    return Effect.gen({ self: this }, function* () {
+      // The save that owns the request indexes and tags after all its videos.
+      if (enrichmentStatus === "completed" && !row.parent_request_id) {
+        yield* this.indexContent({ functionDeps, row });
+      } else {
+        yield* attempt(() =>
+          contentProcessing.markContentProcessingStageSkipped({
+            deps: functionDeps,
+            requestId: row.id,
+            stage: "indexing",
+          }),
+        );
+      }
+      yield* attempt(() =>
+        contentProcessing.markContentProcessingStageSkipped({
+          deps: functionDeps,
+          requestId: row.id,
+          stage: "auto_tagging",
+          completeOverall: true,
+        }),
+      );
+    });
+  }
+
+  private indexContent({
+    functionDeps,
+    row,
+  }: Pick<RequestRun, "functionDeps" | "row">): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      if (!functionDeps.invokeRegisteredFunction) {
+        throw new Error(
+          "Media transcription requires direct function invocation",
+        );
+      }
+      const result = await functionDeps.invokeRegisteredFunction(
+        "index-content",
+        {
+          entity_id: row.content_entity_id,
+          type: row.content_type,
+          force: true,
+          user_id: functionDeps.userId ?? undefined,
+          processing_request_id: row.id,
+        },
+        { userId: functionDeps.userId },
+      );
+      const { success, message } = (result ?? {}) as {
+        success?: unknown;
+        message?: unknown;
+      };
+      if (success === false) {
+        throw new Error(
+          typeof message === "string"
+            ? message
+            : "index-content invocation returned success=false",
+        );
+      }
+    });
+  }
+
+  private recordFailure(params: {
+    functionDeps: FunctionHandlerDeps;
+    row: MediaTranscriptionProcessingRequest;
+    error: unknown;
+  }): Effect.Effect<void, unknown> {
+    const { functionDeps, row, error } = params;
+    return Effect.gen(function* () {
       if (!(error instanceof SaveInsufficientCreditsError)) {
         functionDeps.services.backendSentry.captureException(error, {
           context: "media-transcription-request-failed",
           extras: {
-            requestId: claimed.id,
-            contentEntityId: params.row.content_entity_id,
-            contentType: params.row.content_type,
-            mediaIndex: claimed.metadata.mediaIndex,
+            requestId: row.id,
+            contentEntityId: row.content_entity_id,
+            contentType: row.content_type,
           },
         });
       }
-      throw error;
-    }
-
-    return { status: "completed", requestId: claimed.id };
-  }
-
-  async drain(
-    input: MediaTranscriptionDrainInput,
-  ): Promise<MediaTranscriptionDrainResult> {
-    const candidates = await this.listCandidateRows(input);
-    const pendingRows = [...candidates];
-    const activeRows = new Map<string, Promise<void>>();
-    let claimed = 0;
-    let completed = 0;
-    let failed = 0;
-    let skipped = 0;
-    const skippedRequestIds: string[] = [];
-    const deferredRequestIds: string[] = [];
-
-    const startNextRows = () => {
-      while (
-        activeRows.size < input.concurrency &&
-        pendingRows.length > 0 &&
-        claimed + activeRows.size < input.claimBatchSize
-      ) {
-        const row = pendingRows.shift();
-        if (!row?.id || activeRows.has(row.id)) {
-          continue;
-        }
-
-        const promise = (async () => {
-          const result = await this.processRow({ input, row });
-          if (result.status === "completed") {
-            claimed += 1;
-            completed += 1;
-          } else if (result.status === "failed") {
-            claimed += 1;
-            failed += 1;
-          } else {
-            skipped += 1;
-            skippedRequestIds.push(row.id);
-          }
-        })()
-          .catch((error) => {
-            failed += 1;
-            throw error;
-          })
-          .finally(() => {
-            activeRows.delete(row.id);
-          });
-
-        activeRows.set(row.id, promise);
-      }
-    };
-
-    while (
-      (pendingRows.length > 0 && claimed < input.claimBatchSize) ||
-      activeRows.size > 0
-    ) {
-      startNextRows();
-      if (activeRows.size > 0) {
-        await Promise.race(activeRows.values());
-      } else {
-        break;
-      }
-    }
-
-    return {
-      claimed,
-      completed,
-      failed,
-      skipped,
-      skippedRequestIds,
-      deferredRequestIds,
-    };
+      yield* attempt(() =>
+        functionDeps.pageInteractionsRuntimeWorkflow.contentProcessing.failCurrentContentProcessingStage(
+          { deps: functionDeps, requestId: row.id, error },
+        ),
+      ).pipe(Effect.retry(DATABASE_RETRY));
+    });
   }
 }

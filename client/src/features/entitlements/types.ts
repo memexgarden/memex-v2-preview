@@ -17,6 +17,8 @@ export interface UpgradeFlowRequest {
   requestId?: string;
   windowObject?: Window;
   pricingHeaderTitle?: string;
+  /** Stops the wait for the phone app. The app can still finish the purchase. */
+  signal?: AbortSignal;
 }
 
 export type UpgradeFlowResult =

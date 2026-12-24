@@ -11,6 +11,7 @@ import type { MigrationAdminCredentialsStorageInterface } from "../storage/migra
 import type { MemexV1MigrationWorkerService } from "../utils/memex-v1-migration-worker-service";
 
 interface MigrationAdministrationRunner {
+  startRun(runId: string): void;
   migrateStoredPdfs(
     payload?: unknown,
   ): ReturnType<MemexV1MigrationWorkerService["migrateStoredPdfContent"]>;
@@ -40,6 +41,12 @@ const OPERATION_FAILURE_MESSAGES: Record<MigrationAdminOperation, string> = {
     "missing-parent annotation repair failed:",
   "process-focused-pending-content": "focused content processing failed:",
 };
+
+function readRunId(payload: unknown): unknown {
+  return payload !== null && typeof payload === "object" && "runId" in payload
+    ? payload.runId
+    : undefined;
+}
 
 function tokensMatch(
   expectedToken: string | undefined,
@@ -78,25 +85,24 @@ export class MemexV1MigrationWorkerAdminLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async wakeQueue(
+  /** Accepts one run. The import goes on after the response. */
+  startRun(
     token: string | undefined,
-    start: () => Promise<void>,
-  ): Promise<MigrationAdminResponse> {
+    payload: unknown,
+  ): MigrationAdminResponse {
     if (
       !tokensMatch(this.deps.environment.MIGRATION_WORKER_TOKEN?.trim(), token)
     )
       return { status: 401, body: { error: "unauthorized" } };
-    await start();
+    const runId = readRunId(payload);
+    if (typeof runId !== "string" || !runId.trim())
+      return { status: 400, body: { error: "missing_run_id" } };
+    this.deps.runner.startRun(runId.trim());
     return { status: 202, body: { accepted: true } };
   }
 
   async execute(input: MigrationAdminRequest): Promise<MigrationAdminResponse> {
-    const runId =
-      input.payload !== null &&
-      typeof input.payload === "object" &&
-      "runId" in input.payload
-        ? input.payload.runId
-        : undefined;
+    const runId = readRunId(input.payload);
     const authenticationMode = await this.getAuthenticationMode(
       input.credentials,
       runId,

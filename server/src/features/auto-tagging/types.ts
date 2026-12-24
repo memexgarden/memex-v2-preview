@@ -36,16 +36,10 @@ export interface AutoTaggingAiServiceInterface {
   ): Promise<AutoTagClassificationResult>;
 }
 
-export type AutoTaggingBackfillRunnerTriggerInput = {
-  batchSize?: number;
-  claimBatchSize?: number;
-  refillBatchSize?: number;
-  concurrency?: number;
-  staleAfterMinutes?: number;
-};
+export type AutoTaggingBackfillRunnerTriggerInput = { batchId: string };
 
 export interface AutoTaggingBackfillRunnerServiceInterface {
-  trigger(input?: AutoTaggingBackfillRunnerTriggerInput): Promise<void>;
+  trigger(input: AutoTaggingBackfillRunnerTriggerInput): Promise<void>;
 }
 
 export type AutoTagContentInput = {

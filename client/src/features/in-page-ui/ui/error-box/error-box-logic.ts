@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import type { UserDoc } from "@app/common/features/users/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { BaseGlobalUILogicType } from "@/features/core/live/ui/types";
 import {
@@ -37,7 +39,8 @@ type ErrorBoxLogicInputs = Omit<
   onListening?: (signal: AbortSignal) => void;
   /** Replaces the help desk, which needs the user's account. */
   onOpenHelpDesk?: () => void;
-  readHelpDeskToken: () => string | null | undefined;
+  readUser: () =>
+    Pick<UserDoc, "id" | "featurebaseJwtToken"> | null | undefined;
 };
 
 export class ErrorBoxLogic extends Logic<
@@ -124,28 +127,53 @@ export class ErrorBoxLogic extends Logic<
       this.currentInputs.onOpenHelpDesk();
       return;
     }
-    const signal = this.signal;
-    const openHelpDesk = (async () => {
-      const globalJwtToken = this.currentInputs.readHelpDeskToken();
-      const jwtToken = hasFeaturebaseJwtToken(globalJwtToken)
-        ? globalJwtToken
-        : (await this.deps.bgModules.auth.refreshCurrentUser(false))
-            ?.featurebaseJwtToken;
-
-      if (signal.aborted) {
-        return;
-      }
-      window.open(
-        getFeaturebaseHelpUrl({
-          jwtToken,
-        }),
-      );
-    })();
-    await this.executeTask("openHelpDesk", async () => {
-      await openHelpDesk;
-    });
-    await openHelpDesk;
+    await this.executeTask("openHelpDesk", () => this.openHelpDeskEffect());
   };
+
+  private openHelpDeskEffect(): Effect.Effect<void, unknown> {
+    const { signal } = this;
+    return Effect.gen({ self: this }, function* () {
+      const startUser = this.currentInputs.readUser();
+      let jwtToken = startUser?.featurebaseJwtToken;
+      if (!hasFeaturebaseJwtToken(jwtToken)) {
+        const user = yield* Effect.tryPromise({
+          try: () => this.deps.bgModules.auth.refreshCurrentUser(false),
+          catch: (error) => error,
+        });
+        if (signal.aborted) return;
+        const currentUser = this.currentInputs.readUser();
+        // The token signs its owner in to the help desk, so never use the one
+        // of an account that is no longer current.
+        if (
+          (startUser && currentUser?.id !== startUser.id) ||
+          (user && currentUser && user.id !== currentUser.id)
+        ) {
+          return;
+        }
+        jwtToken = user?.featurebaseJwtToken;
+      }
+      yield* Effect.try({
+        try: () => window.open(getFeaturebaseHelpUrl({ jwtToken })),
+        catch: (error) => error,
+      });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: { context: "error-box:open-help-desk", errorClass: "red" },
+          });
+          this.deps.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Could not open support. Please try again.",
+          });
+        }),
+      ),
+    );
+  }
 
   private handleKeyDown = (event: KeyboardEvent) => {
     if (

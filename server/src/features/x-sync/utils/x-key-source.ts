@@ -7,6 +7,10 @@ import {
   deleteLikeSubscription,
   type LikeListenerDeps,
 } from "./x-like-listener";
+import {
+  isCredentialsFailure,
+  XSyncCredentialsError,
+} from "./x-sync-credentials-error";
 import { getEnabledFeeds, type XFeedSettingsDeps } from "./x-feed-settings";
 
 export type XKeySourceDeps = LikeListenerDeps &
@@ -45,7 +49,7 @@ export async function applyKeySource(
       const ownAuth = toOwnKeyAuth(access);
       const account = await deps.services.xSync.getAccount(ownAuth.user);
       if (account.id !== connection.xUserId) {
-        throw new Error(
+        throw new XSyncCredentialsError(
           `Your X API keys belong to @${account.username}, but X sync is connected to @${
             connection.xUsername ?? connection.xUserId
           }. Disconnect X sync and connect again.`,
@@ -92,15 +96,19 @@ export async function authorize(
   if (connection.authMode !== expectedMode) {
     await applyKeySource(deps, connection.userId);
     connection.authMode = expectedMode;
+    // The step above can use up the refresh token.
+    connection.refreshToken = await readRefreshToken(deps, connection.userId);
   }
   if (access.source === "own_keys") {
     return toOwnKeyAuth(access).user;
   }
   if (!connection.refreshToken) {
-    throw new Error("X connection has no refresh token");
+    throw new XSyncCredentialsError("X connection has no refresh token");
   }
 
-  const refreshed = await deps.services.xSync.refreshAccessToken(
+  const refreshed = await refreshAccessToken(
+    deps,
+    connection.userId,
     connection.refreshToken,
   );
   // X refresh tokens are single use, so the new one is stored first.
@@ -113,6 +121,33 @@ export async function authorize(
   return { kind: "oauth2", accessToken: refreshed.accessToken };
 }
 
+async function readRefreshToken(
+  deps: XKeySourceDeps,
+  userId: string,
+): Promise<string | null> {
+  return (await deps.storage.xSync.getConnection(userId))?.refreshToken ?? null;
+}
+
+async function refreshAccessToken(
+  deps: XKeySourceDeps,
+  userId: string,
+  refreshToken: string,
+) {
+  try {
+    return await deps.services.xSync.refreshAccessToken(refreshToken);
+  } catch (error) {
+    // Two operations of one user can read the same single-use token. The later
+    // one is refused although the user's sign-in is still valid.
+    const latest = isCredentialsFailure(error)
+      ? await readRefreshToken(deps, userId)
+      : null;
+    if (!latest || latest === refreshToken) {
+      throw error;
+    }
+    return deps.services.xSync.refreshAccessToken(latest);
+  }
+}
+
 // The like listener lives on the app whose keys the connection uses:
 // Memex's webhook for Memex keys, a webhook on the user's own app for own
 // keys, so X bills each event to that app.
@@ -121,7 +156,7 @@ export async function reconcileLikeSubscription(
   userId: string,
 ): Promise<void> {
   const connection = await deps.storage.xSync.getConnection(userId);
-  if (!connection) {
+  if (!connection?.enabled) {
     return;
   }
 

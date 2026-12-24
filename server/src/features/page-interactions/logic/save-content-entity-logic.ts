@@ -1,6 +1,7 @@
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import { ContentProcessingPendingError } from "~/features/content-processing/types";
+import { holdContentProcessing } from "~/features/core/utils/content-processing-ownership";
 import { getErrorMessage } from "../../core/utils/error-message";
 import { assertAuthenticatedSaveContentRequest } from "../utils/assert-authenticated-save-content-request";
 import { assertNoNestedUnsavedReferences } from "../utils/assert-no-nested-unsaved-references";
@@ -174,6 +175,18 @@ export async function saveContentEntityWithProcessingRequest(params: {
   deps: FunctionHandlerDeps;
   processingRequestId: string;
 }): Promise<SaveContentOutput | SaveContentUrlOutput> {
+  return holdContentProcessing({
+    deps: params.deps,
+    requestId: params.processingRequestId,
+    work: () => saveOwnedContentEntity(params),
+  });
+}
+
+async function saveOwnedContentEntity(params: {
+  payload: SaveContentItemInput;
+  deps: FunctionHandlerDeps;
+  processingRequestId: string;
+}): Promise<SaveContentOutput | SaveContentUrlOutput> {
   const { payload, deps, processingRequestId } = params;
   const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
 
@@ -277,7 +290,6 @@ async function retryFailedSaveContentProcessingRequest(
     deps,
     request,
     userId: deps.userId,
-    shouldSkipAutoTagging: false,
   });
 
   return hydrateSaveOutputTranscripts(

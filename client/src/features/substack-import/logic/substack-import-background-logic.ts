@@ -336,9 +336,7 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
         (item) => item.reason === "premium_or_inaccessible",
       )) {
         const popup = yield* Effect.result(
-          request(() =>
-            this.deps.browserService.extractHtmlFromPopup(skipped.url),
-          ),
+          this.deps.browserService.extractHtmlFromPopup(skipped.url),
         );
         if (Result.isFailure(popup)) {
           this.deps.services.errorHandling.captureError(popup.failure, {

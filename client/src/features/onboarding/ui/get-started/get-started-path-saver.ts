@@ -19,12 +19,14 @@ export class OnboardingPathSaver {
     return this.deps.getContext().globalState.user ?? null;
   }
 
+  /** Does nothing when `userId` is not the current account: the result belongs to the previous one. */
   updateLocalUser(params: {
+    userId: string;
     onboardingPath: OnboardingPathDoc;
     entitlements?: CurrentUser["entitlements"];
   }): void {
     const currentUser = this.currentUser;
-    if (!currentUser) return;
+    if (currentUser?.id !== params.userId) return;
     this.deps.getContext().globalLogic.setCurrentUser({
       ...currentUser,
       onboardingPath: params.onboardingPath,
@@ -45,9 +47,10 @@ export class OnboardingPathSaver {
         .bgModules.onboarding.saveCurrentOnboardingPath(nextPath, {
           expectedUserId,
         });
-      if (this.currentUser?.id === expectedUserId) {
-        this.updateLocalUser({ onboardingPath: savedPath });
-      }
+      this.updateLocalUser({
+        userId: expectedUserId,
+        onboardingPath: savedPath,
+      });
       return savedPath;
     });
   }
@@ -55,7 +58,10 @@ export class OnboardingPathSaver {
   saveDraftInBackground(nextPath: OnboardingPathDoc): void {
     const expectedUserId = this.currentUser?.id;
     if (expectedUserId == null) return;
-    this.updateLocalUser({ onboardingPath: nextPath });
+    this.updateLocalUser({
+      userId: expectedUserId,
+      onboardingPath: nextPath,
+    });
     this.pendingDraftSave = this.pendingDraftSave
       .catch(() => undefined)
       .then(() =>

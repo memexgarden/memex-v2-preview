@@ -43,3 +43,9 @@ function normalizePdfSourceFileName(sourceFileName: unknown) {
   const sanitized = printable.replaceAll(/[^\w .()+,=@[\]{}~-]/g, "_").trim();
   return sanitized || fallback;
 }
+
+/** The processing request of the save that started the job. */
+export function getPdfIngestionJobRequestId(jobRow: { options?: Json }) {
+  const requestId = getPdfIngestionJobOptions(jobRow).processing_request_id;
+  return typeof requestId === "string" && requestId ? requestId : undefined;
+}

@@ -221,11 +221,12 @@ export interface SaveContentBatchOutput {
 export interface ProcessQueuedSaveContentBulkImportItemInput {
   action: "processQueuedSaveContentBulkImportItem";
   processingRequestId: string;
-  staleAfterMinutes?: number;
+  /** An earlier call may have started the item: go on only if it is not in progress. */
+  resume?: boolean;
 }
 export interface ProcessQueuedSaveContentBulkImportItemOutput {
   ok: true;
-  claimed: boolean;
+  started: boolean;
   failed: boolean;
   parentRequestId?: string;
 }

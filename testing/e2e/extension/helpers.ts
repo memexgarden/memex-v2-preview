@@ -204,6 +204,30 @@ export class ExtensionHarness {
     );
   }
 
+  async clickToolbarButton(browser: Browser): Promise<void> {
+    const url = await browser.url();
+    const endpoint = await readDevToolsEndpoint(this.namespace.profileDir);
+    if (!endpoint) {
+      throw new Error("The extension browser is not running");
+    }
+    const session = await CdpConnection.open(endpoint.browserWebSocketUrl);
+    try {
+      const { targetInfos } = await session.send<{
+        targetInfos: { targetId: string; url: string }[];
+      }>("Target.getTargets", { filter: [{ type: "tab" }] });
+      const tab = targetInfos.find((target) => target.url === url);
+      if (!tab) {
+        throw new Error(`No browser tab shows ${url}`);
+      }
+      const { targetId } = tab;
+      // Chrome gives the click the active tab, which can be another one.
+      await session.send("Target.activateTarget", { targetId });
+      await session.send("Extensions.triggerAction", { id: this.id, targetId });
+    } finally {
+      session.close();
+    }
+  }
+
   /**
    * Cuts the extension background's network, as a lost connection would
    * (prerequisite for the offline cases; the action under test still goes
@@ -235,6 +259,81 @@ export class ExtensionHarness {
         } finally {
           session.close();
         }
+      },
+    };
+  }
+
+  /**
+   * Unloads the extension under the open tabs, as an update does
+   * (prerequisite for the update notice). Chrome for Testing does not load it
+   * again, so nothing of the extension runs until the next browser start.
+   */
+  async unloadFromOpenTabs(): Promise<void> {
+    const { webSocketDebuggerUrl } = await this.serviceWorker();
+    // The delay lets the worker answer before it ends.
+    await cdpSend(webSocketDebuggerUrl, "Runtime.evaluate", {
+      expression: "setTimeout(() => chrome.runtime.reload(), 100)",
+    });
+    const port = await this.devToolsPort();
+    await waitFor(
+      "the extension to unload",
+      async () =>
+        (await listTargets(port)).some(
+          (target) => target.webSocketDebuggerUrl === webSocketDebuggerUrl,
+        )
+          ? null
+          : true,
+      15_000,
+    );
+  }
+
+  /**
+   * Tells the open tabs about an update, as the background does before an
+   * update without access to the site (prerequisite for the update notice).
+   * The extension keeps running.
+   */
+  async announceUpdateToOpenTabs(): Promise<void> {
+    const worker = await this.serviceWorker();
+    const { exceptionDetails } = await cdpSend<{ exceptionDetails?: unknown }>(
+      worker.webSocketDebuggerUrl,
+      "Runtime.evaluate",
+      {
+        expression: `
+          chrome.tabs.query({ url: "https://*/*" }).then((tabs) =>
+            Promise.all(tabs.map((tab) =>
+              contentScriptRpcClient({ tabId: tab.id }).lifecycle.unload({
+                newVersion: "4.0.999",
+                canReinject: false,
+              }))))`,
+        awaitPromise: true,
+        returnByValue: true,
+      },
+    );
+    if (exceptionDetails) {
+      throw new Error("The open tabs did not take the update message");
+    }
+  }
+
+  /**
+   * Makes Chrome refuse each window that the extension opens (prerequisite
+   * for the failure case), until `restore()`.
+   */
+  async refuseNewWindows(): Promise<{ restore(): Promise<void> }> {
+    const worker = await this.serviceWorker();
+    const session = await CdpConnection.open(worker.webSocketDebuggerUrl);
+    await session.send("Runtime.evaluate", {
+      expression: `
+        globalThis.memexE2eCreateWindow = chrome.windows.create;
+        chrome.windows.create = async () => {
+          throw new Error("Chrome refused the window");
+        };`,
+    });
+    return {
+      async restore() {
+        await session.send("Runtime.evaluate", {
+          expression: "chrome.windows.create = globalThis.memexE2eCreateWindow",
+        });
+        session.close();
       },
     };
   }

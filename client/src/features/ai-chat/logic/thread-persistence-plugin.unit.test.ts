@@ -22,8 +22,7 @@ describe("ThreadPersistencePlugin after cleanup", () => {
 
     expect(saved.id).toBe(test.threadToSave.id);
     expect(test.operations).toEqual([
-      "persistThreadState",
-      "persistThreadMessages",
+      "save-chat-thread",
       "clearThreadRelationships",
       "upsertSummarySelector",
       "upsertUserContentEntityLink",
