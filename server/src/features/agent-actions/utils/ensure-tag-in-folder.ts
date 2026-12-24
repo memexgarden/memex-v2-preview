@@ -104,11 +104,6 @@ export function ensureTagInFolder(params: {
           (member) => member.id === tag.id && member.type === "tag",
         ),
     );
-    for (const sourceFolder of sourceFolders) {
-      yield* attempt(() =>
-        tagPicker.deleteFolderMember(userId, sourceFolder.id, tag.id),
-      );
-    }
     if (!alreadyInTargetFolder) {
       yield* attempt(() =>
         tagPicker.addFolderMember(userId, targetFolder.id, {
@@ -119,12 +114,20 @@ export function ensureTagInFolder(params: {
       );
     }
 
-    const [verifiedRootFolder, verifiedTargetFolder, ...verifiedSourceFolders] =
-      yield* Effect.forEach(
-        [rootFolder, targetFolder, ...sourceFolders],
+    const readFolders = (folders: TagFolder[]) =>
+      Effect.forEach(
+        folders,
         (folder) => attempt(() => tagPicker.getFolder(userId, folder.id)),
         { concurrency: "unbounded" },
       );
+    const verificationFailed = () =>
+      new Error(
+        `Failed to verify that tag "${tag.name}" is nested in folder "${targetFolder.name}"`,
+      );
+    const [verifiedRootFolder, verifiedTargetFolder] = yield* readFolders([
+      rootFolder,
+      targetFolder,
+    ]);
     const folderLinkedUnderRoot =
       verifiedRootFolder?.members.some(
         (member) => member.id === targetFolder.id && member.type === "folder",
@@ -133,6 +136,22 @@ export function ensureTagInFolder(params: {
       verifiedTargetFolder?.members.some(
         (member) => member.id === tag.id && member.type === "tag",
       ) === true;
+    if (
+      !verifiedTargetFolder ||
+      verifiedTargetFolder.parent_id !== rootFolder.id ||
+      !folderLinkedUnderRoot ||
+      !tagInTargetFolder
+    ) {
+      return yield* Effect.fail(verificationFailed());
+    }
+
+    // The tag leaves its old folders last, so a stop never leaves it in none.
+    for (const sourceFolder of sourceFolders) {
+      yield* attempt(() =>
+        tagPicker.deleteFolderMember(userId, sourceFolder.id, tag.id),
+      );
+    }
+    const verifiedSourceFolders = yield* readFolders(sourceFolders);
     const removedFromSourceFolders = verifiedSourceFolders.every(
       (folder) =>
         folder != null &&
@@ -140,18 +159,8 @@ export function ensureTagInFolder(params: {
           (member) => member.id === tag.id && member.type === "tag",
         ),
     );
-    if (
-      !verifiedTargetFolder ||
-      verifiedTargetFolder.parent_id !== rootFolder.id ||
-      !folderLinkedUnderRoot ||
-      !tagInTargetFolder ||
-      !removedFromSourceFolders
-    ) {
-      return yield* Effect.fail(
-        new Error(
-          `Failed to verify that tag "${tag.name}" is nested in folder "${targetFolder.name}"`,
-        ),
-      );
+    if (!removedFromSourceFolders) {
+      return yield* Effect.fail(verificationFailed());
     }
 
     const changed =
