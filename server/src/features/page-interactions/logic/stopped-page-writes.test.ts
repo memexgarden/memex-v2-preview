@@ -259,7 +259,11 @@ async function addChatWithSummary() {
   return { page, thread, summary };
 }
 
-/** The stored rows of the content, with names instead of IDs. */
+/**
+ * The stored rows of the content, with names instead of IDs. Background
+ * workers can link their own rows to the content at any time, so a link counts
+ * only when the test knows both ends.
+ */
 async function readRows(content: Record<string, string>) {
   const names = new Map(
     Object.entries(content).map(([name, id]) => [id, name]),
@@ -277,7 +281,7 @@ async function readRows(content: Record<string, string>) {
     backend.db.query<{ source: string; target: string }>(
       `select source_id as source, target_id as target
          from public.content_entities_relationships
-        where source_id = any($1) or target_id = any($1)`,
+        where source_id = any($1) and target_id = any($1)`,
       [ids],
     ),
   ]);
