@@ -81,6 +81,31 @@ coding agents also read. When the reason no longer applies, fix the code and
 remove the row and its comments. Only a person changes the list (`personOnly`).
 The script reports each added row, and a maintainer accepts it.
 
+## What a model can read
+
+The text of a pull request can try to steer a model, so the programs enforce
+these limits in CI and locally.
+
+- `agent-review-guard.ts` answers each tool call of Claude Code. It permits
+  tracked files of the reviewed checkout, `git diff`, `git log`, `git show` and
+  `git grep` with listed options, and nothing else. Without an answer, Claude
+  Code refuses the call.
+- Codex runs its commands in a sandbox that reads only the checkout, its Git
+  history and installed programs. It denies files such as `.env` and has no
+  network.
+- Neither model loads the settings, hooks, `AGENTS.md`, skills or MCP servers of
+  the pull request. Each gets a short list of variables, and no GitHub token.
+
+CI runs the workflow, the scripts and the rules of the default branch, and reads
+the pull request as data. So a change of the review or its rules applies after
+its merge. The pull request that brings this workflow to a project gets no
+"Agent review" check, because GitHub reads the trigger from the default branch.
+An admin merges it.
+
+No model of CI reads a pull request from a fork, because the job would give it
+a login. Its check fails until a maintainer
+[signs off a local review](#sign-off-of-a-local-review).
+
 ## Review scope
 
 Models read the title, description and commit messages. Text edits reach CI

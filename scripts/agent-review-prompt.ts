@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   AGENT_DOCUMENTS,
@@ -8,6 +8,7 @@ import {
   PROJECT_RULES_FILE,
   PROMPT_FILE,
   REVIEW_DIRECTORY,
+  reviewRoot,
   root,
 } from "./agent-review-constants.ts";
 import { policies, projectRules } from "./agent-review-rules.ts";
@@ -32,7 +33,7 @@ function pullRequestText(pull: PullRequest): string {
 }
 
 const status = (...args: string[]) =>
-  spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  spawnSync("git", args, { cwd: reviewRoot(), encoding: "utf8" });
 const names = (...args: string[]) =>
   status(...args)
     .stdout.split("\n")
@@ -348,7 +349,11 @@ function mergedFrom({ from, base }: Scope): string {
       "-m",
       "The earlier review, with the merged base branch",
     ],
-    { cwd: root, encoding: "utf8", env: { ...process.env, ...identity } },
+    {
+      cwd: reviewRoot(),
+      encoding: "utf8",
+      env: { ...process.env, ...identity },
+    },
   ).trim();
 }
 
@@ -460,8 +465,12 @@ function writeEarlierIssues(earlier: EarlierReview | undefined): string {
       ]),
     );
   }
-  mkdirSync(path.dirname(path.join(root, EARLIER_FILE)), { recursive: true });
-  writeFileSync(path.join(root, EARLIER_FILE), lines.join("\n"));
+  const file = path.join(reviewRoot(), EARLIER_FILE);
+  // The pull request can add a symbolic link here, and the write would follow
+  // it out of the checkout.
+  rmSync(path.dirname(file), { recursive: true, force: true });
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, lines.join("\n"));
   const findings = open.filter((issue) => kindOf(issue) === "F").length;
   return `After the review of commit ${earlier.head}, ${count(findings, "finding")} and ${count(open.length - findings, "note")} are open. \`${EARLIER_FILE}\` has each one, with its ID.`;
 }

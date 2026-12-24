@@ -5,7 +5,7 @@ import {
   NOTE_LIMIT,
   SENSITIVE_RULES,
   TOKEN_PATTERN,
-  root,
+  reviewRoot,
 } from "./agent-review-constants.ts";
 import { decode, flatten } from "./agent-review-shared.ts";
 import type {
@@ -79,9 +79,9 @@ export const quoteIsInFile = ({
   file: string;
   quote: string;
 }): boolean => {
-  const filePath = path.resolve(root, file);
+  const filePath = path.resolve(reviewRoot(), file);
   return (
-    filePath.startsWith(root) &&
+    filePath.startsWith(reviewRoot()) &&
     existsSync(filePath) &&
     flatten(quote).length > 0 &&
     flatten(readFileSync(filePath, "utf8")).includes(flatten(quote))
@@ -114,7 +114,7 @@ export function commitWithQuote(
       "--",
       file,
     ],
-    { cwd: root, encoding: "utf8" },
+    { cwd: reviewRoot(), encoding: "utf8" },
   );
   if (!text || log.status !== 0) {
     return undefined;
@@ -126,7 +126,7 @@ export function commitWithQuote(
       if (text === file) {
         return (
           spawnSync("git", ["cat-file", "-e", `${commit}:${file}`], {
-            cwd: root,
+            cwd: reviewRoot(),
           }).status === 0
         );
       }
@@ -143,7 +143,7 @@ export function commitWithQuote(
           "--",
           file,
         ],
-        { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+        { cwd: reviewRoot(), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
       );
       // The lines before the first hunk are the header, such as `+++ b/name`.
       let inHunk = false;
@@ -217,7 +217,9 @@ export function linesOfQuote({
   if (!first) {
     return { start: line, end: line };
   }
-  const lines = readFileSync(path.resolve(root, file), "utf8").split("\n");
+  const lines = readFileSync(path.resolve(reviewRoot(), file), "utf8").split(
+    "\n",
+  );
   // A short quote can be on more lines than one, so the line that the model
   // gave goes first.
   const index = lines[line - 1]?.includes(first)
@@ -246,7 +248,7 @@ export function addedLines(file: string, { base, head }: Range): Set<number> {
       "--",
       file,
     ],
-    { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+    { cwd: reviewRoot(), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
   );
   const hunks = (diff.stdout ?? "").matchAll(
     /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm,

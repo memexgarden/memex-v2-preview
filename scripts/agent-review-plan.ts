@@ -80,6 +80,11 @@ export function plan(): void {
   const signOff = mode === "review" ? localSignOff(event, earlier) : undefined;
   if (signOff) {
     mode = "local";
+  } else if (mode === "review" && isFork(event)) {
+    console.log(
+      "The pull request is from a fork, so no model of CI reads it. A maintainer signs off the review.",
+    );
+    mode = "fork";
   }
   console.log(`Mode: ${mode}`);
   writeOutputs({
@@ -89,8 +94,14 @@ export function plan(): void {
   });
 }
 
+// A deleted fork gives no repository.
+const isFork = ({ pull_request, repository }: ReviewEvent): boolean =>
+  pull_request.head.repo?.full_name !== repository.full_name;
+
 const refuse = (reason: string): undefined => {
-  console.log(`The models review the head, because ${reason}.`);
+  console.log(
+    `The sign-off of the local review does not count, because ${reason}.`,
+  );
   return undefined;
 };
 

@@ -18,13 +18,15 @@ name: Agent review
 # description, the plan skips the models, and the verdict runs only the checks
 # of the scripts. docs/agents/agent-review.md has the conditions.
 #
-# The trigger is `pull_request`, so GitHub runs this file as it is in the pull
-# request. The reviewers must read the files of the pull request, and a
-# `pull_request_target` job must never check out code from it. A pull request
-# that changes this file or the script fails the "Template-owned files" check,
-# which the pull request cannot change.
+# The trigger is `pull_request_target`, so GitHub runs this file as it is on
+# the default branch, and a pull request cannot change the review that it
+# gets. The jobs can read the secrets, so they run only the scripts in
+# `trusted`, from the default branch. The directory `head` has the files of the
+# pull request as data. No step runs a file of it, and the models load no
+# settings, hooks or instructions from it. A pull request from a fork starts no
+# model. It passes with the sign-off of a maintainer.
 on:
-  pull_request:
+  pull_request_target:
     types:
       - opened
       - synchronize
@@ -94,7 +96,7 @@ jobs:
   claude:
     name: Claude
     needs: plan
-    if: needs.plan.outputs.mode == 'review'
+    if: needs.plan.outputs.mode == 'review' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # A new push to the pull request stops the review of the old head commit.
@@ -120,10 +122,17 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: pnpm add --global --allow-build=@anthropic-ai/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
+      - name: Check out the trusted scripts
+        uses: actions/checkout@v7
+        with:
+          path: trusted
+          persist-credentials: false
+
       - name: Check out the head commit
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          path: head
           # The review compares the head with the commit where the branch left
           # its base, so it needs the history of both.
           fetch-depth: 0
@@ -136,19 +145,20 @@ jobs:
       - name: Set up the pinned Node
         uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: trusted/.nvmrc
 
       - name: Review
         id: review
-        run: node scripts/agent-review.ts claude
+        run: node trusted/scripts/agent-review.ts claude
         env:
+          AGENT_REVIEW_CHECKOUT: ${{ github.workspace }}/head
           EARLIER_REVIEW: ${{ needs.plan.outputs.earlier }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   codex:
     name: Codex
     needs: plan
-    if: needs.plan.outputs.mode == 'review'
+    if: needs.plan.outputs.mode == 'review' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Two jobs that refresh the Codex login at the same time leave a login that
@@ -187,10 +197,17 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
 
+      - name: Check out the trusted scripts
+        uses: actions/checkout@v7
+        with:
+          path: trusted
+          persist-credentials: false
+
       - name: Check out the head commit
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          path: head
           fetch-depth: 0
           persist-credentials: false
 
@@ -199,18 +216,19 @@ jobs:
       - name: Set up the pinned Node
         uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: trusted/.nvmrc
 
       - name: Review
         id: review
-        run: node scripts/agent-review.ts codex
+        run: node trusted/scripts/agent-review.ts codex
         env:
+          AGENT_REVIEW_CHECKOUT: ${{ github.workspace }}/head
           EARLIER_REVIEW: ${{ needs.plan.outputs.earlier }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
 
       - name: Save the refreshed Codex login
         if: always()
-        run: node scripts/agent-review.ts save-codex-login
+        run: node trusted/scripts/agent-review.ts save-codex-login
         env:
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           GH_TOKEN: ${{ secrets.CODEX_AUTH_WRITE_TOKEN }}
@@ -218,7 +236,7 @@ jobs:
   verdict:
     name: Agent review
     needs: [plan, claude, codex]
-    if: always() && vars.AGENT_REVIEW != 'off' && !github.event.pull_request.draft && github.event.pull_request.user.login != 'renovate[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (needs.plan.result != 'success' || needs.plan.outputs.mode == 'review' || needs.plan.outputs.mode == 'local' || needs.plan.outputs.mode == 'label')
+    if: always() && vars.AGENT_REVIEW != 'off' && !github.event.pull_request.draft && github.event.pull_request.user.login != 'renovate[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && (needs.plan.result != 'success' || needs.plan.outputs.mode == 'review' || needs.plan.outputs.mode == 'local' || needs.plan.outputs.mode == 'fork' || needs.plan.outputs.mode == 'label')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -237,23 +255,39 @@ jobs:
         if: needs.plan.result != 'success'
         run: exit 1
 
+      - name: Fail when a fork has no sign-off
+        if: needs.plan.outputs.mode == 'fork'
+        run: |
+          echo "::error title=Agent review::No model of CI reads a pull request from a fork. A maintainer reviews it and signs it off. docs/agents/agent-review.md has the commands."
+          exit 1
+
+      - name: Check out the trusted scripts
+        uses: actions/checkout@v7
+        with:
+          path: trusted
+          persist-credentials: false
+
       - name: Check out the head commit
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          path: head
           fetch-depth: 0
           persist-credentials: false
+          # The job only reads the files of a fork, and runs none of them.
+          allow-unsafe-pr-checkout: true
 
       # The scripts are TypeScript, and the pinned Node removes their types.
       # The Node of the runner image can be too old for that.
       - name: Set up the pinned Node
         uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version-file: trusted/.nvmrc
 
       - name: Post the issues, and pass or fail
-        run: node scripts/agent-review.ts verdict
+        run: node trusted/scripts/agent-review.ts verdict
         env:
+          AGENT_REVIEW_CHECKOUT: ${{ github.workspace }}/head
           GH_TOKEN: ${{ github.token }}
           MODE: ${{ needs.plan.outputs.mode }}
           EARLIER_REVIEW: ${{ needs.plan.outputs.earlier }}
