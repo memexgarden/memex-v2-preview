@@ -4,7 +4,6 @@ import { mergeFetchedBooksWithNotebookDomBooks } from "./kindle-book-save-inputs
 import type { ExtractedKindlePayload } from "./kindle-library-parsing";
 import { fetchLegacyDirectPayload } from "./kindle-payload-fetch";
 
-/** Adds the books of the Kindle library to what the open Notebook page shows. */
 export function fetchPayloadForNotebookDom(
   deps: Parameters<typeof fetchLegacyDirectPayload>[0],
   {
