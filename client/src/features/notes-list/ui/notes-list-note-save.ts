@@ -33,6 +33,7 @@ const submit = <A>(write: () => Promise<A>) =>
  * Saves the content of the active editor as a new or edited note: as a
  * reply of an annotation, into the writable shared source, or as the
  * user's own note. Returns the note id, or nothing when no note is saved.
+ * Rule W: the save and its failure report finish also after the list closes.
  */
 export function saveNotesListNote(
   core: Pick<
@@ -168,7 +169,6 @@ export function saveNotesListNote(
     const isAnnotationReply = contentEntity.type === "annotation";
 
     if (isAnnotationReply) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's reply is saved also after the notes list closes.
       yield* submit(() =>
         core.deps.globalLogic.saveNoteToPage(
           content,
@@ -186,7 +186,6 @@ export function saveNotesListNote(
       sharedResourceIdForSave != null ||
       referenceCacheKeyForSave != null
     ) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
       yield* submit(() =>
         core.deps.globalLogic.saveNoteToPage(
           content,
@@ -201,7 +200,6 @@ export function saveNotesListNote(
         ),
       );
     } else {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
       yield* submit(() =>
         core.deps.globalLogic.saveNoteToPage(
           content,
@@ -249,7 +247,7 @@ export function saveNotesListNote(
       editor.focus();
     }
     return noteId;
-  });
+  }).pipe(Effect.uninterruptible);
 }
 
 /**

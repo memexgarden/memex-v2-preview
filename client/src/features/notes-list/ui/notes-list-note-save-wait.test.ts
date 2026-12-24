@@ -111,3 +111,17 @@ it("stores no note in an account that signs in while the save starts", async () 
   ]);
   expect(app.capturedErrors).toHaveLength(1);
 });
+
+it("reports the account change once when the list also closes", async () => {
+  const app = await setup();
+  await app.switchTo(app.second);
+
+  const saving = app.logic.saveNote({});
+  app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+  await app.logic.cleanup();
+
+  await expect(saving).resolves.toBeUndefined();
+  expect(await app.storedNotes()).toEqual([]);
+  expect(app.messages).toHaveLength(1);
+  expect(app.capturedErrors).toHaveLength(1);
+});
