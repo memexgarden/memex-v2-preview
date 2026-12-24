@@ -1,7 +1,24 @@
 // @vitest-environment happy-dom
+import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import type {
+  CommonDatabase,
+  CommonDatabaseClient,
+} from "@app/common/features/core/database/database-client-types";
+import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import type { CoreBackgroundModules } from "@/features/core/live/background-worker/types";
+import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
+import { createPageInteractionsBackground } from "@/features/core/live/create-page-interactions-background";
+import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
+import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
+import { setupStorage } from "@/features/core/live/storage";
+import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
+import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import {
   buildTestUser,
   setupGlobalUILogicTest,
@@ -15,26 +32,87 @@ vi.mock("@/features/ui-theme/utils/shadow-root-styles", () => ({
 
 const POST_URL = "https://www.tiktok.com/@memex/video/7234567890123456789";
 
-/** The real Logic on a post page. Only the answer of the background is a double. */
+/** The late reply passes the Storage, the background and the RPC. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+const API_URL = "http://127.0.0.1:54321";
+let databases = 0;
+
+/** The real page background and Storage. `answer` replies as the database. */
+function setupPageInteractions(answer: (url: URL) => Promise<Response>) {
+  const db: CommonDatabaseClient = createClient<CommonDatabase>(
+    API_URL,
+    "local-anon-key",
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: `video-transcription-${++databases}`,
+      },
+      global: { fetch: (input) => answer(new URL(String(input))) },
+    },
+  );
+  const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: API_URL });
+  const transport = new DirectRpcTransport();
+  const rpc = {
+    contentScriptRpcClient:
+      createRpcClient<ContentScriptRemoteInterface>(transport),
+    optionsScriptRpcClient:
+      createRpcClient<OptionsScriptRemoteInterface>(transport),
+  };
+  const services = setupBackgroundTestServices({
+    webExtAPIs,
+    db,
+    getPublishableKey: () => "local-anon-key",
+    getApiUrl: () => API_URL,
+    getFunctionsUrl: () => API_URL,
+    ...rpc,
+  });
+  vi.spyOn(services.auth, "getCurrentUser").mockResolvedValue({
+    uid: buildTestUser().id,
+    isAnonymous: false,
+    email: null,
+    displayName: null,
+    photoURL: null,
+    created_at: null,
+  });
+  const background = createPageInteractionsBackground({
+    webExtAPIs,
+    services,
+    storage: setupStorage({ database: createDatabaseService(db) }),
+    annotationBackups: new GlobalUIStorage({
+      storage: webExtAPIs.storage.local,
+      locks: navigator.locks,
+    }),
+    ...rpc,
+  });
+  onTestFinished(async () => {
+    await background.cleanup();
+    transport.destroy();
+  });
+  return background;
+}
+
+/** The real Logic on a post page. Only the database reply is a double. */
 async function setup() {
   const shown: ExtUIEvent[] = [];
   const events = new EventEmitter<ExtUIEvent>();
   events.listen((event) => void shown.push(event));
-  const lookups: unknown[] = [];
-  const answers = {
-    post: async (): Promise<unknown> => ({ page: null, unsaved: true }),
-  };
+  const lookups: string[] = [];
+  const noRows = async () => Response.json([]);
+  const answers = { post: noRows };
+  const module = () => ({ events: new EventEmitter(), remoteInterface: {} });
   const { globalLogic, services, bgModules, capturedErrors } =
     await setupGlobalUILogicTest({
       initialUser: buildTestUser(),
-      remote: {
-        pageInteractions: {
-          getContentInfoByExternalId: (params: unknown) => {
-            lookups.push(params);
-            return answers.post();
-          },
-        },
-      },
+      modules: {
+        pageInteractions: setupPageInteractions((url) => {
+          lookups.push(url.pathname);
+          return answers.post();
+        }),
+        errorHandling: module(),
+        onboarding: module(),
+      } as unknown as CoreBackgroundModules,
     });
   const logic = new VideoTranscriptionLogic({
     events,
@@ -60,6 +138,7 @@ async function setup() {
     shown.filter(({ type }) => type !== "videoActionRequested");
   return {
     answers,
+    noRows,
     cached,
     globalLogic,
     logic,
@@ -97,38 +176,51 @@ describe("VideoTranscriptionLogic", () => {
     { action: "note", context: "video-transcription:addTimestampNote" },
   ] as const)("shows and reports a failed $action once", async (testCase) => {
     const { answers, others, reports, request } = await setup();
-    const error = new Error("offline");
-    answers.post = () => Promise.reject(error);
-    request(testCase.action);
+    const message = "The database is offline.";
+    answers.post = async () => Response.json({ message }, { status: 400 });
+    await withExpectedConsoleCalls({
+      expectations: [{ method: "error", messageIncludes: message }],
+      run: async () => {
+        request(testCase.action);
 
-    await vi.waitFor(() =>
-      expect(reports).toEqual([
-        {
-          type: "captureError",
-          error,
-          options: { context: testCase.context, errorClass: "red" },
-        },
-      ]),
-    );
+        await vi.waitFor(() =>
+          expect(reports).toEqual([
+            {
+              type: "captureError",
+              error: expect.objectContaining({ message }),
+              options: { context: testCase.context, errorClass: "red" },
+            },
+          ]),
+        );
+      },
+    });
     expect(others()).toEqual([
       expect.objectContaining({
         type: "showError",
-        message: expect.stringContaining(error.message),
+        message: expect.stringContaining(message),
       }),
     ]);
   });
 
   it("opens no sidebar when the page closes the action first", async () => {
-    const { answers, cached, logic, lookups, others, reports, request } =
-      await setup();
-    const post = Promise.withResolvers<unknown>();
-    answers.post = () => post.promise;
+    const {
+      answers,
+      cached,
+      logic,
+      lookups,
+      noRows,
+      others,
+      reports,
+      request,
+    } = await setup();
+    const post = Promise.withResolvers<void>();
+    answers.post = () => post.promise.then(noRows);
     request("ask");
-    await vi.waitFor(() => expect(lookups).toHaveLength(1));
+    await vi.waitFor(() => expect(lookups).not.toEqual([]));
 
     await logic.cleanup();
-    post.resolve({ page: null, unsaved: true });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    post.resolve();
+    await settle();
 
     expect(cached()).toEqual([]);
     expect(others()).toEqual([]);
@@ -136,21 +228,22 @@ describe("VideoTranscriptionLogic", () => {
   });
 
   it("opens only the last action when two overlap", async () => {
-    const { answers, lookups, others, reports, request } = await setup();
-    const first = Promise.withResolvers<unknown>();
-    answers.post = () => first.promise;
+    const { answers, lookups, noRows, others, reports, request } =
+      await setup();
+    const first = Promise.withResolvers<void>();
+    answers.post = () => first.promise.then(noRows);
     request("ask");
-    await vi.waitFor(() => expect(lookups).toHaveLength(1));
+    await vi.waitFor(() => expect(lookups).not.toEqual([]));
 
-    answers.post = async () => ({ page: null, unsaved: true });
+    answers.post = noRows;
     request("note");
     await vi.waitFor(() =>
       expect(others()).toContainEqual(
         expect.objectContaining({ type: "sidebarOpen", tab: "notes" }),
       ),
     );
-    first.resolve({ page: null, unsaved: true });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    first.resolve();
+    await settle();
 
     expect(others().filter(({ type }) => type === "sidebarOpen")).toHaveLength(
       1,
@@ -159,16 +252,24 @@ describe("VideoTranscriptionLogic", () => {
   });
 
   it("opens nothing for the next account when the first one asked", async () => {
-    const { answers, cached, globalLogic, lookups, others, reports, request } =
-      await setup();
-    const post = Promise.withResolvers<unknown>();
-    answers.post = () => post.promise;
+    const {
+      answers,
+      cached,
+      globalLogic,
+      lookups,
+      noRows,
+      others,
+      reports,
+      request,
+    } = await setup();
+    const post = Promise.withResolvers<void>();
+    answers.post = () => post.promise.then(noRows);
     request("note");
-    await vi.waitFor(() => expect(lookups).toHaveLength(1));
+    await vi.waitFor(() => expect(lookups).not.toEqual([]));
 
     globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" }));
-    post.resolve({ page: null, unsaved: true });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    post.resolve();
+    await settle();
 
     expect(cached()).toEqual([]);
     expect(others()).toEqual([]);

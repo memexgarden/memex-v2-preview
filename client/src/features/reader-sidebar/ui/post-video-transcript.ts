@@ -316,7 +316,7 @@ function loadPostVideoTranscriptEffect(
   });
 }
 
-/** Saves the post and reports a failure while the reader is open. */
+/** Saves the post and reports a failure, also after the reader closes. */
 function savePostEffect(
   {
     pageInteractions,
