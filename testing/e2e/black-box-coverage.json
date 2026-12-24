@@ -1535,10 +1535,14 @@
           "issue": "testing/e2e/coverage-plan/",
           "note": "Needs a connected AI provider; agent-chat area. The no-connection gate is in dashboard/route-switching.e2e.ts."
         },
-        "filter-by-domain-and-entities": {
+        "filter-by-domain": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/search/filter-by-domain.e2e.ts"]
+        },
+        "filter-by-entities": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written (P2)."
+          "note": "search/filter-by-entities.e2e.ts covers a replaced and a failed search. Choosing an entity needs an AI extraction."
         },
         "drop-content-on-folder-or-tag": {
           "status": "unstable",
