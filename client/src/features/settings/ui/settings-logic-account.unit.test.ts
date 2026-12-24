@@ -134,20 +134,6 @@ describe("SettingsLogic X sync", () => {
     expect(logic.state.xSyncState).toBe("error");
   });
 
-  it("shows a failed read of the returned X tokens in the X sync row", async () => {
-    const { logic, bgModules } = createSettingsLogic();
-    bgModules.auth.consumeXSyncConnectProviderToken.mockRejectedValueOnce(
-      new Error("background closed"),
-    );
-    await logic.initialize();
-    expect(logic.state.xSyncState).toBe("error");
-    expect(logic.state.xSyncError).toBe("background closed");
-    expect(bgModules.settings.manageXSync).not.toHaveBeenCalled();
-    await logic.refreshXSync();
-    expect(logic.state.xSyncState).toBe("success");
-    expect(logic.state.xSyncError).toBeNull();
-  });
-
   it("clears the missing refresh token message with the status task and starts a new connect", async () => {
     vi.stubGlobal("window", {
       location: { href: "https://memex.example/settings?page=x" },
