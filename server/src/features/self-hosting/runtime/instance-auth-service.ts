@@ -1,6 +1,9 @@
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
+import { Effect } from "effect";
 import { z } from "zod";
+import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 import type { SelfHostedServerConfig } from "./config";
+import { RequestBodyError } from "./http";
 
 const instanceAuthUserSchema = z.object({
   id: z.string().min(1),
@@ -9,6 +12,19 @@ const instanceAuthUserSchema = z.object({
   is_anonymous: z.boolean().optional(),
 });
 
+type InstanceAuthUser = z.infer<typeof instanceAuthUserSchema>;
+
+// Memex Auth did not say whether the session is valid.
+export class InstanceAuthUnavailableError extends RequestBodyError {
+  constructor(options: ErrorOptions) {
+    super(
+      "Memex could not check your session. Try again in a moment.",
+      503,
+      options,
+    );
+  }
+}
+
 export function createInstanceAuthService(config: SelfHostedServerConfig) {
   const userUrl = new URL(
     `${MEMEX_PUBLIC_ENDPOINT_PATHS.authApi}/user`,
@@ -16,18 +32,51 @@ export function createInstanceAuthService(config: SelfHostedServerConfig) {
   );
 
   return {
-    async readUser(accessToken: string) {
-      const response = await fetch(userUrl, {
-        headers: {
-          "x-memex-key": config.discovery.publishableKey,
-          authorization: `Bearer ${accessToken}`,
-        },
-        redirect: "error",
-        cache: "no-store",
-      });
-      if (!response.ok) return null;
-      const user = instanceAuthUserSchema.safeParse(await response.json());
-      return user.success ? user.data : null;
+    /** The user of the session, or null when Memex Auth refuses the session. */
+    readUser(
+      accessToken: string,
+    ): Effect.Effect<InstanceAuthUser | null, InstanceAuthUnavailableError> {
+      return Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            fetch(userUrl, {
+              headers: {
+                "x-memex-key": config.discovery.publishableKey,
+                authorization: `Bearer ${accessToken}`,
+              },
+              redirect: "error",
+              cache: "no-store",
+              signal,
+            }),
+          catch: (error) => error,
+        });
+        // A rate limit or an Auth outage says nothing about the session.
+        if (response.status === 429 || response.status >= 500) {
+          return yield* Effect.fail(
+            yield* Effect.promise(() => authFailure(response, "Session check")),
+          );
+        }
+        if (!response.ok) return null;
+        const body: unknown = yield* Effect.tryPromise({
+          try: () => response.json(),
+          catch: (error) => error,
+        });
+        return yield* Effect.try({
+          try: () => instanceAuthUserSchema.parse(body),
+          catch: (error) => error,
+        });
+      }).pipe(
+        Effect.scoped,
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            void captureBackendSentryException(error, {
+              context: "self-hosting:session-check",
+            });
+          }),
+        ),
+        Effect.mapError((cause) => new InstanceAuthUnavailableError({ cause })),
+      );
     },
   };
 }
@@ -176,19 +225,45 @@ export function createInstanceAuthAdminService(
       return providerVerificationStartSchema.parse(await response.json());
     },
 
-    async providerVerificationStatus(id: string) {
-      const url = authUrl("/admin/setup-provider-verification");
-      url.searchParams.set("id", id);
-      const response = await fetch(url, {
-        headers: serviceHeaders,
-        redirect: "error",
-        cache: "no-store",
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok) {
-        throw await authFailure(response, "Provider verification");
-      }
-      return providerVerificationStatusSchema.parse(await response.json());
+    providerVerificationStatus(
+      id: string,
+    ): Effect.Effect<
+      z.infer<typeof providerVerificationStatusSchema>,
+      unknown
+    > {
+      return Effect.gen(function* () {
+        const url = authUrl("/admin/setup-provider-verification");
+        url.searchParams.set("id", id);
+        const signal = AbortSignal.any([
+          yield* Effect.abortSignal,
+          AbortSignal.timeout(10_000),
+        ]);
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            fetch(url, {
+              headers: serviceHeaders,
+              redirect: "error",
+              cache: "no-store",
+              signal,
+            }),
+          catch: (error) => error,
+        });
+        if (!response.ok) {
+          return yield* Effect.fail(
+            yield* Effect.promise(() =>
+              authFailure(response, "Provider verification"),
+            ),
+          );
+        }
+        const body: unknown = yield* Effect.tryPromise({
+          try: () => response.json(),
+          catch: (error) => error,
+        });
+        return yield* Effect.try({
+          try: () => providerVerificationStatusSchema.parse(body),
+          catch: (error) => error,
+        });
+      }).pipe(Effect.scoped);
     },
   };
 }
