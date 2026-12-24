@@ -17,6 +17,7 @@ import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
 } from "@app/common/features/core/utils/social-media/tiktok-media";
+import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import { attempt, attemptSync } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
@@ -145,9 +146,7 @@ function normalizeTranscriptLanguage(language?: string): string {
 }
 
 function mapTranscript(
-  transcription: Awaited<
-    ReturnType<TiktokVideoFetchDeps["transcribeMediaUrl"]>
-  >,
+  transcription: MediaTranscriptionResponse,
 ): VideoMediaEntry["transcript"] {
   const language = normalizeTranscriptLanguage(
     transcription.transcription_info?.language,
@@ -233,13 +232,11 @@ function getTiktokMediaEntryKey(entry: SocialPostMediaEntry): string | null {
   );
 }
 
-type TiktokVideoFetchLogicDeps = TiktokVideoFetchDeps & { isEmulator: boolean };
-
 export class TiktokVideoFetchLogic extends Logic<
-  TiktokVideoFetchLogicDeps,
+  TiktokVideoFetchDeps,
   Record<string, never>
 > {
-  constructor(deps: TiktokVideoFetchLogicDeps) {
+  constructor(deps: TiktokVideoFetchDeps) {
     super({ deps, initialState: {} });
   }
 
@@ -283,18 +280,17 @@ export class TiktokVideoFetchLogic extends Logic<
       const failures: unknown[] = [];
       for (const url of candidateUrls) {
         const result = yield* Effect.result(
-          attempt(async () =>
-            mapTranscript(
-              await this.deps.transcribeMediaUrl({
-                url,
-                billing: billingUserId
-                  ? {
-                      userId: billingUserId,
-                      action: "tiktok_video_transcription",
-                    }
-                  : null,
-              }),
-            ),
+          Effect.flatMap(
+            this.deps.transcribeMediaUrl({
+              url,
+              billing: billingUserId
+                ? {
+                    userId: billingUserId,
+                    action: "tiktok_video_transcription",
+                  }
+                : null,
+            }),
+            (answer) => attemptSync(() => mapTranscript(answer)),
           ),
         );
         if (Result.isFailure(result)) {

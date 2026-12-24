@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import type { MediaTranscriptionResponse } from "../../media-transcription/types";
+import { attempt } from "../../core/utils/attempt";
 import { createRecordedDeps } from "../../social-content/utils/test-recorded-deps";
 import {
   failOnce,
@@ -12,6 +14,10 @@ import { TiktokVideoFetchLogic } from "./tiktok-video-fetch-logic";
 
 type LogicDeps = ConstructorParameters<typeof TiktokLogic>[0];
 type FetchDeps = ConstructorParameters<typeof TiktokVideoFetchLogic>[0];
+type RecordedDeps = LogicDeps &
+  Pick<FetchDeps, "services"> & {
+    transcribeMediaUrl(input: unknown): Promise<MediaTranscriptionResponse>;
+  };
 
 const CHECK_ASSET = "socialProfileAssetsWorkflow.hasStoredImageAssetPath";
 const SUMMARIES = "videoSummaryWorkflow.enrichVideoMediaSummaries";
@@ -79,14 +85,11 @@ function createWorld(answers: Record<string, unknown> = {}) {
       ...answers,
     },
   });
-  const recorded = world.deps as LogicDeps & FetchDeps;
+  const recorded = world.deps as RecordedDeps;
   const videoFetch = new TiktokVideoFetchLogic({
     services: recorded.services,
-    storage: recorded.storage,
-    imageAnalysisWorkflow: recorded.imageAnalysisWorkflow,
-    socialProfileAssetsWorkflow: recorded.socialProfileAssetsWorkflow,
-    transcribeMediaUrl: async (input) => recorded.transcribeMediaUrl(input),
-    isEmulator: false,
+    transcribeMediaUrl: (input) =>
+      attempt(async () => recorded.transcribeMediaUrl(input)),
   });
   const logic = new TiktokLogic({
     storage: recorded.storage,
