@@ -504,12 +504,20 @@ export interface CodexSessionStateStorageInterface {
   rebaseRolloutPaths(nativeHome: string): void;
 }
 
+export interface SubscriptionCredentialWork {
+  userId: string;
+  connectionId: string;
+  workId: string;
+}
+
 export interface SubscriptionCredentialFilesInterface {
   directory(userId: string, connectionId: string, workId: string): string;
   prepare(path: string): Promise<void>;
   persist(path: string, credential: string): Promise<void>;
   read(path: string): Promise<string>;
   syncNativeCredential(path: string, fileName: string): Promise<void>;
+  /** Everything on the volume: homes of sessions and recovery files. */
+  list(): Effect.Effect<SubscriptionCredentialWork[], unknown>;
   remove(path: string): Promise<void>;
 }
 
