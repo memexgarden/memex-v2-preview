@@ -236,6 +236,7 @@
     "check:app-test-inputs": "node scripts/check-app-test-inputs.ts",
     "check:hooks": "pnpm run test:hooks",
     "check:lint": "pnpm run lint",
+    "check:project-lint": "node lint/run-oxlint.ts -c .oxlintrc.project.json server client common scripts testing",
     "check:knip": "knip --no-progress --check-suppressions --treat-config-hints-as-errors --suppressions-location scripts/baselines/knip.json",
     "check:lint-rules": "pnpm run test:lint-rules",
     "check:scripts": "pnpm run test:scripts",
