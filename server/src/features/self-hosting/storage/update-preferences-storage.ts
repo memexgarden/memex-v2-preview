@@ -1,3 +1,4 @@
+import { Effect, Semaphore } from "effect";
 import { z } from "zod";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -16,49 +17,63 @@ type UpdatePreferencesDocument = z.infer<
   typeof updatePreferencesDocumentSchema
 >;
 
+function isMissingFile(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === "object" &&
+    "code" in error &&
+    error.code === "ENOENT"
+  );
+}
+
 export class UpdatePreferencesStorage {
-  private writeQueue: Promise<void> = Promise.resolve();
+  private readonly writes = Semaphore.makeUnsafe(1);
 
   constructor(private readonly deps: { filePath: string }) {}
 
-  private async readDocument(): Promise<UpdatePreferencesDocument | null> {
-    try {
-      return updatePreferencesDocumentSchema.parse(
-        JSON.parse(await readFile(this.deps.filePath, "utf8")),
+  private readDocument(): Effect.Effect<
+    UpdatePreferencesDocument | null,
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      const raw = yield* Effect.tryPromise({
+        try: (signal) =>
+          readFile(this.deps.filePath, { encoding: "utf8", signal }),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch((error) =>
+          isMissingFile(error) ? Effect.succeed(null) : Effect.fail(error),
+        ),
       );
-    } catch (error) {
-      if (
-        error &&
-        typeof error === "object" &&
-        "code" in error &&
-        error.code === "ENOENT"
-      ) {
-        return null;
-      }
-      throw error;
-    }
+      if (raw === null) return null;
+      return yield* Effect.try({
+        try: () => updatePreferencesDocumentSchema.parse(JSON.parse(raw)),
+        catch: (error) => error,
+      });
+    });
   }
 
-  async getPreferences(): Promise<MemexUpdatePreferences | null> {
-    const document = await this.readDocument();
-    return document ? { autoUpdates: document.autoUpdates } : null;
+  getPreferences(): Effect.Effect<MemexUpdatePreferences | null, unknown> {
+    return Effect.map(this.readDocument(), (document) =>
+      document ? { autoUpdates: document.autoUpdates } : null,
+    );
   }
 
-  async getDismissedVersion(adminId: string): Promise<string | null> {
-    const document = await this.readDocument();
-    const dismissedVersionsByAdmin = document?.dismissedVersionsByAdmin ?? {};
-    return dismissedVersionsByAdmin[adminId] ?? null;
+  getDismissedVersion(adminId: string): Effect.Effect<string | null, unknown> {
+    return Effect.map(
+      this.readDocument(),
+      (document) => document?.dismissedVersionsByAdmin[adminId] ?? null,
+    );
   }
 
-  async saveAdminChoice(params: {
+  saveAdminChoice(params: {
     adminId: string;
     choice: MemexUpdateChoice;
-  }): Promise<MemexUpdatePreferences> {
-    const task = this.writeQueue
-      .catch(() => undefined)
-      .then(async () => {
+  }): Effect.Effect<MemexUpdatePreferences, unknown> {
+    return this.writes.withPermit(
+      Effect.gen({ self: this }, function* () {
         const document: UpdatePreferencesDocument =
-          (await this.readDocument()) ?? {
+          (yield* this.readDocument()) ?? {
             schemaVersion: 1,
             autoUpdates: params.choice.autoUpdates,
             dismissedVersionsByAdmin: {},
@@ -72,20 +87,25 @@ export class UpdatePreferencesStorage {
               params.choice.dismissedVersion;
           }
         }
-        await mkdir(path.dirname(this.deps.filePath), { recursive: true });
+        yield* Effect.tryPromise({
+          try: () =>
+            mkdir(path.dirname(this.deps.filePath), { recursive: true }),
+          catch: (error) => error,
+        });
         const temporaryPath = `${this.deps.filePath}.tmp`;
-        await writeFile(
-          temporaryPath,
-          `${JSON.stringify(document, null, 2)}\n`,
-          { mode: 0o600 },
-        );
-        await rename(temporaryPath, this.deps.filePath);
+        yield* Effect.tryPromise({
+          try: () =>
+            writeFile(temporaryPath, `${JSON.stringify(document, null, 2)}\n`, {
+              mode: 0o600,
+            }),
+          catch: (error) => error,
+        });
+        yield* Effect.tryPromise({
+          try: () => rename(temporaryPath, this.deps.filePath),
+          catch: (error) => error,
+        });
         return { autoUpdates: document.autoUpdates };
-      });
-    this.writeQueue = task.then(
-      () => undefined,
-      () => undefined,
+      }),
     );
-    return task;
   }
 }
