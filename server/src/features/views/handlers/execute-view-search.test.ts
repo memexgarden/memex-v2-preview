@@ -1,16 +1,17 @@
 import { expect, it, onTestFinished } from "vitest";
 import type { ViewEntity } from "@app/common/features/views/types";
-import { createSearchRuntimeWorkflow } from "../../core/live/create-search-runtime-workflow";
-import { createViewsWorkflow } from "../../core/live/create-views-workflow";
+import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import { runFunctionHandler } from "../../core/handlers/handler-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
-import { createCaller } from "../../core/tests/leaving-caller";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
-import { SharingStorage } from "../../sharing/storage/sharing-storage";
-import { ViewReadAccessLogic } from "../logic/view-read-access-logic";
-import { ViewsStorage } from "../storage/views-storage";
+import { startGatedProxy } from "../../named-entities/utils/test-named-entity-library";
 import { executeViewSearch, executeViewSearchOptions } from "./index";
+
+const scopeRead = "memex_search_view_expression_content_ids";
+const relevanceRead = "view_ai_filter_classifications";
 
 const relevanceRubric = {
   version: 1,
@@ -22,7 +23,10 @@ const relevanceRubric = {
   })),
 };
 
-/** A view that an AI filter orders by relevance, with a low and a high result. */
+/**
+ * A library of three pages. The view takes the two that its AI filter tagged,
+ * and orders them by relevance.
+ */
 async function createRankedView() {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
@@ -44,16 +48,35 @@ async function createRankedView() {
   expect(created.status).toBe(200);
   const { view } = created.body;
   const viewId = view.id;
-  const low = crypto.randomUUID();
-  const high = crypto.randomUUID();
+  const [low, high, untagged] = Array.from({ length: 3 }, () =>
+    crypto.randomUUID(),
+  );
+  for (const [id, title] of [
+    [low, "Attention Is All You Need"],
+    [high, "The Memex"],
+    [untagged, "Anna Karenina"],
+  ]) {
+    await backend.db.query(
+      `insert into public.content_entities (id, type, user_id, metadata)
+       values ($1, 'web', $2, $3::jsonb)`,
+      [id, owner.id, JSON.stringify({ title })],
+    );
+    await backend.db.query(
+      `insert into public.user_content_entities (user_id, content_id)
+       values ($1, $2) on conflict do nothing`,
+      [owner.id, id],
+    );
+  }
   for (const [id, score] of [
     [low, 1],
     [high, 5],
   ] as const) {
     await backend.db.query(
-      `insert into public.content_entities (id, type, metadata)
-       values ($1, 'web', $2::jsonb)`,
-      [id, JSON.stringify({ title: "Attention Is All You Need" })],
+      `insert into public.user_content_entity_tags
+         (user_id, content_entity_id, tag_id)
+       select user_id, $2, tag_id
+         from public.view_ai_filter_artifacts where view_id = $1`,
+      [viewId, id],
     );
     await backend.db.query(
       `insert into public.view_ai_filter_classifications
@@ -66,91 +89,88 @@ async function createRankedView() {
     );
   }
 
-  const searches: (string[] | undefined)[] = [];
-  /** The search index is the outer boundary: it answers with the asked items. */
-  const searchContentApi = async (input: { contentEntityIds?: string[] }) => {
-    searches.push(input.contentEntityIds);
-    return {
-      results: (input.contentEntityIds ?? []).map((id) => ({
-        id,
-        type: "web",
-      })),
-      meta: { hasMore: false },
-    };
-  };
-  const open = () =>
-    createCaller({
-      backend,
-      userId: owner.id,
-      buildDeps: (db) => {
-        const storage = {
-          views: new ViewsStorage({ db }),
-          sharing: new SharingStorage({ db }),
-        } as never;
-        return {
-          searchWorkflow: { searchContentApi },
-          viewsWorkflow: createViewsWorkflow({
-            db,
-            storage,
-            services: createTestBackendServices({ db }),
-            viewReadAccess: new ViewReadAccessLogic({
-              storage,
-              getInvalidationListener: () => ({ isHealthy: () => false }),
-            }),
-            resolveViewExpressionContentEntityIds: async () => [low, high],
-          }),
-        };
+  const proxy = await startGatedProxy(backend);
+  pointBackendCodeAtNamespace(backend);
+  Object.assign(process.env, {
+    MEMEX_API_URL: proxy.origin,
+    MEMEX_PUBLIC_ORIGIN: proxy.origin,
+    MEMEX_PUBLIC_API_URL: proxy.origin,
+    QDRANT_URL: proxy.origin,
+  });
+  const search = ({
+    handler = executeViewSearch,
+    tagIds,
+    signal,
+  }: {
+    handler?: typeof executeViewSearch;
+    tagIds?: string[];
+    signal?: AbortSignal;
+  }) =>
+    runFunctionHandler({
+      handler,
+      input: { viewId, tagIds },
+      deps: {
+        ...setupDatabaseDeps({ services: createTestBackendServices() }),
+        userId: owner.id,
+        request: new Request(proxy.origin, { method: "POST", signal }),
+        getApiUrl: () => proxy.origin,
       },
+      options: executeViewSearchOptions,
     });
-  return { viewId, low, high, searches, open };
+  return { ...proxy, low, high, search };
 }
 
-const streamed = createSearchRuntimeWorkflow({
-  executeProviderRuntimeTask: undefined as never,
-});
-
-it.each([
+const searches = [
   { name: "view search", handler: executeViewSearch },
   {
-    name: "streamed search of a public view",
+    name: "streamed search of a view",
     handler: (
       input: Parameters<typeof executeViewSearch>[0],
       deps: FunctionHandlerDeps,
-    ) => streamed.executeViewSearch(deps, input),
+    ) => deps.searchRuntimeWorkflow.executeViewSearch(deps, input),
   },
-])(
-  "stops the $name when the caller leaves, and orders the results for a caller that stays",
+];
+
+it.each(searches)(
+  "finds the pages of the view in a $name, the most relevant first",
   async ({ handler }) => {
-    const { viewId, low, high, searches, open } = await createRankedView();
-    const run = ({ call }: ReturnType<typeof open>) =>
-      call(handler, { viewId }, executeViewSearchOptions);
-
-    const leaving = open();
-    const left = await leaving.leaveDuringFirstAnswer(() => run(leaving));
-    expect(await left.outcome).toBeInstanceOf(RequestCancelledError);
-    expect(left.querySignal.aborted).toBe(true);
-    left.release();
-
-    // A complete run takes longer than the rest of the released one.
-    expect(await run(open())).toMatchObject({
+    const { low, high, search } = await createRankedView();
+    expect(await search({ handler })).toMatchObject({
       results: [
         { id: high, relevanceScore: 5 },
         { id: low, relevanceScore: 1 },
       ],
     });
-    expect(searches).toEqual([[high, low]]);
-    expect(leaving.queries).toHaveLength(1);
+  },
+);
+
+it.each(
+  searches.flatMap((kind) =>
+    ["views", scopeRead, relevanceRead].map((read) => ({ ...kind, read })),
+  ),
+)(
+  "stops the $name at the open $read read when the caller leaves",
+  async ({ handler, read }) => {
+    const { search, holdRead, readHeld, readClosed, requests } =
+      await createRankedView();
+    holdRead(read);
+    const controller = new AbortController();
+    const outcome = search({ handler, signal: controller.signal }).catch(
+      (error: unknown) => error,
+    );
+    await readHeld;
+    controller.abort();
+    // The proxy never answers, so only the caller can end this read.
+    await readClosed;
+    expect(await outcome).toBeInstanceOf(RequestCancelledError);
+    expect(requests.at(-1)).toBe(read);
   },
 );
 
 it("refuses a tag filter from outside the view", async () => {
-  const { viewId, searches, open } = await createRankedView();
-  await expect(
-    open().call(
-      executeViewSearch,
-      { viewId, tagIds: [crypto.randomUUID()] },
-      executeViewSearchOptions,
-    ),
-  ).rejects.toThrow("View tag filters must stay within the view");
-  expect(searches).toEqual([]);
+  const { search, requests } = await createRankedView();
+  await expect(search({ tagIds: [crypto.randomUUID()] })).rejects.toThrow(
+    "View tag filters must stay within the view",
+  );
+  expect(requests).not.toContain(scopeRead);
 });
