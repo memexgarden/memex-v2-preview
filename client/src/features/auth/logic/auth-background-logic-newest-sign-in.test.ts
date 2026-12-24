@@ -62,6 +62,8 @@ async function setup(options: { isNewAccount?: boolean } = {}) {
     user: { ...first.user, is_anonymous: true },
   };
   let serverSession: Session | null = null;
+  /** Each account update that the auth server got, with the account of its token. */
+  const accountUpdates: { accountId?: string; email?: string }[] = [];
   const openSession = async (account: Session) => {
     await app.switchTo(account);
     serverSession = account;
@@ -78,11 +80,20 @@ async function setup(options: { isNewAccount?: boolean } = {}) {
       return new Response(null, { status: 204 });
     }
     if (path === "user") {
+      const authorization = new Headers(init?.headers).get("Authorization");
+      accountUpdates.push({
+        accountId: [first, second].find(
+          (account) => authorization === `Bearer ${account.access_token}`,
+        )?.user.id,
+        email: body.email,
+      });
       await answer("update");
       return Response.json({ ...serverSession!.user, is_anonymous: false });
     }
     if (url.searchParams.get("grant_type") === "refresh_token") {
-      return openSession(first);
+      return openSession(
+        body.refresh_token === second.refresh_token ? second : first,
+      );
     }
     await answer(path === "signup" ? "sign-up" : "sign-in");
     if (!body.email) return openSession(guest);
@@ -183,6 +194,7 @@ async function setup(options: { isNewAccount?: boolean } = {}) {
   return {
     ...accounts,
     holdProfileRow,
+    accountUpdates,
     outside,
     logic,
     events,
@@ -296,6 +308,38 @@ describe(
       const result = await older;
       await t.expectAccount(t.second.user.id);
       expect(result).toBeInstanceOf(AccountChangedError);
+    });
+
+    it("changes no other account when one signs in before the sign-up of a guest is sent", async () => {
+      const t = await setup();
+      await t.logic.ensureAnonymousUser();
+      const gate = t.holdNext("sign-in");
+      const signUp = settled(
+        t.logic.convertAnonymousUserWithEmailAndPassword(
+          t.first.user.email!,
+          PASSWORD,
+        ),
+      );
+      const newest = settled(t.signIn(t.second));
+      await gate.reached;
+      gate.release();
+      const result = await signUp;
+      expect(t.accountUpdates).toEqual([]);
+      expect(result).toBeInstanceOf(AccountChangedError);
+      expect(await newest).toMatchObject({ id: t.second.user.id });
+      await t.expectAccount(t.second.user.id);
+    });
+
+    it("sends the sign-up of a guest with the session of the guest", async () => {
+      const t = await setup();
+      await t.logic.ensureAnonymousUser();
+      await t.logic.convertAnonymousUserWithEmailAndPassword(
+        t.first.user.email!,
+        PASSWORD,
+      );
+      expect(t.accountUpdates).toEqual([
+        { accountId: t.guest.user.id, email: t.first.user.email },
+      ]);
     });
 
     it("keeps the newest account when the sign-up of a guest ends late", async () => {
