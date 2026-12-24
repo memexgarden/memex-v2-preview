@@ -1,4 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
+import { LatestRequest } from "@/features/core/logic/latest-request";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { PublicUserProfile } from "@app/common/features/users/handlers/types";
@@ -37,7 +40,7 @@ export class UserProfileIdentityLogic extends Logic<
     if (previous.userId !== this.currentInputs.userId) {
       this.clearPendingOpen();
       this.clearPendingClose();
-      this.requestGeneration += 1;
+      this.profileRequest.cancel();
       this.setState({
         isOpen: false,
         loadProfileState: "pristine",
@@ -50,7 +53,7 @@ export class UserProfileIdentityLogic extends Logic<
 
   private openTimeoutId: number | null = null;
   private closeTimeoutId: number | null = null;
-  private requestGeneration = 0;
+  private readonly profileRequest = new LatestRequest(() => this.signal);
 
   constructor(deps: ProfileIdentityDeps) {
     super({
@@ -75,7 +78,6 @@ export class UserProfileIdentityLogic extends Logic<
   protected async onCleanup(): Promise<void> {
     this.clearPendingOpen();
     this.clearPendingClose();
-    this.requestGeneration += 1;
   }
 
   scheduleOpen = () => {
@@ -152,50 +154,46 @@ export class UserProfileIdentityLogic extends Logic<
       return;
     }
 
-    const signal = this.signal;
-    const generation = this.requestGeneration + 1;
-    this.requestGeneration = generation;
+    const { requestProfile } = this.currentInputs;
     this.setState({ loadProfileState: "running", loadProfileError: null });
+    await runTask({
+      name: "loadProfile",
+      signal: this.profileRequest.start(),
+      deps: this.deps,
+      task: () =>
+        Effect.tryPromise({
+          try: () => requestProfile(normalizedUserId),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map((profile) =>
+            this.setState({
+              loadedProfileUserId: normalizedUserId,
+              loadedProfile: profile,
+              loadProfileState: "success",
+            }),
+          ),
+          Effect.tapError((error) =>
+            Effect.sync(() => this.showLoadError(normalizedUserId, error)),
+          ),
+        ),
+    });
+  }
 
-    try {
-      const profile = await this.currentInputs.requestProfile(normalizedUserId);
-      if (signal.aborted || this.requestGeneration !== generation) {
-        return;
-      }
-
-      this.setState({
-        loadedProfileUserId: normalizedUserId,
-        loadedProfile: profile,
-      });
-    } catch (error) {
-      if (signal.aborted || this.requestGeneration !== generation) {
-        return;
-      }
-
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "user-profile-identity:load-profile",
-          errorClass: "yellow",
-        },
-      });
-      this.setState({
-        loadedProfileUserId: normalizedUserId,
-        loadedProfile: null,
-        loadProfileState: "error",
-        loadProfileError:
-          error instanceof Error ? error.message : String(error),
-      });
-    } finally {
-      if (
-        !signal.aborted &&
-        this.requestGeneration === generation &&
-        this.state.loadProfileState === "running"
-      ) {
-        this.setState({ loadProfileState: "success" });
-      }
-    }
+  private showLoadError(userId: string, error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "user-profile-identity:load-profile",
+        errorClass: "yellow",
+      },
+    });
+    this.setState({
+      loadedProfileUserId: userId,
+      loadedProfile: null,
+      loadProfileState: "error",
+      loadProfileError: error instanceof Error ? error.message : String(error),
+    });
   }
 
   private clearPendingOpen(): void {

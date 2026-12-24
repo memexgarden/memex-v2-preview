@@ -193,7 +193,7 @@ function buildAnnotationItems(
     );
     const items = yield* Effect.forEach(
       matches,
-      (match) => tryAsync(() => buildKindleAnnotationSaveInput(match)),
+      buildKindleAnnotationSaveInput,
       { concurrency: "unbounded" },
     );
     const skippedAnnotations = annotations.length - matches.length;

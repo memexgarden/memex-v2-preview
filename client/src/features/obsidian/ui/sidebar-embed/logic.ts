@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type {
   MemexHostAuthSessionMessage,
@@ -117,35 +118,43 @@ export class ObsidianSidebarLogic extends Logic<
     if (this.lastAuthFingerprint === fingerprint) {
       return;
     }
-    const updateAuthSession = async () => {
-      try {
-        if (session == null) {
-          await bgModules.auth.signOut();
-        } else {
-          await bgModules.auth.loginWithToken(session);
-        }
-        this.lastAuthFingerprint = fingerprint;
-      } catch (error) {
-        this.lastAuthFingerprint = null;
-        bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "Apply Obsidian sidebar session",
-            errorClass: "red",
-          },
-        });
-        if (signal.aborted) return;
-        throw new Error("Could not sync the Obsidian sign-in session.", {
-          cause: error,
-        });
-      }
-    };
+    const { auth, errorHandling } = bgModules;
     // Rule W: finish the accepted write even after the sidebar closes.
+    const updateAuthSession = Effect.tryPromise({
+      try: () =>
+        session == null ? auth.signOut() : auth.loginWithToken(session),
+      catch: (error) => error,
+    }).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          this.lastAuthFingerprint = fingerprint;
+        }),
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          this.lastAuthFingerprint = null;
+          errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "Apply Obsidian sidebar session",
+              errorClass: "red",
+            },
+          });
+        }),
+      ),
+      Effect.mapError(
+        (error) =>
+          new Error("Could not sync the Obsidian sign-in session.", {
+            cause: error,
+          }),
+      ),
+      Effect.uninterruptible,
+    );
     if (signal.aborted) {
-      await updateAuthSession();
+      await Effect.runPromise(Effect.ignore(updateAuthSession));
     } else {
-      await this.executeTask("authSession", updateAuthSession);
+      await this.executeTask("authSession", () => updateAuthSession);
     }
   }
 
