@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
@@ -25,7 +26,7 @@ async function createInbox({ failDelete = false } = {}) {
     captureException: (error, { context }) => {
       reports.push({ error, context });
     },
-    captureExceptionAndFlush: async () => true,
+    captureExceptionAndFlush: () => Effect.succeed(true),
   };
   const { failureInbox } = setupDatabaseDeps({
     services: { ...createTestBackendServices(), backendSentry },
