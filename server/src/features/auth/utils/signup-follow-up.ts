@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import jwt from "jsonwebtoken";
 import type { BackgroundFunctionTaskTracker } from "../../core/handlers/types";
 import type { BackendServicesModules } from "../../core/types";
+import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getEnv } from "../../core/utils/env";
 import type { InitializeUserInput } from "../types";
@@ -37,31 +38,39 @@ export function trackSupplementalSignupTask(params: {
  * A failure goes to Sentry and leaves `featurebaseSignedUp` false, which
  * marks the user for a later backfill.
  */
-export async function registerFeaturebaseContact(params: {
+export function registerFeaturebaseContact(params: {
   services: BackendServicesModules;
   storage: InitializeUserInput["storage"];
   userId: string;
   email: string;
   name: string | null;
   picture: string | null;
-}): Promise<void> {
-  try {
-    await params.services.featurebase.upsertContact({
-      userId: params.userId,
-      email: params.email,
-      name: params.name,
-      profilePicture: params.picture,
-      subscribedToChangelog: true,
-    });
-    await params.storage.user.updateUser(params.userId, {
-      featurebaseSignedUp: true,
-    });
-  } catch (error) {
-    params.services.backendSentry.captureException(error, {
-      context: "featurebase-signup-contact",
-      extras: { userId: params.userId },
-    });
-  }
+}): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    yield* attempt(() =>
+      params.services.featurebase.upsertContact({
+        userId: params.userId,
+        email: params.email,
+        name: params.name,
+        profilePicture: params.picture,
+        subscribedToChangelog: true,
+      }),
+    );
+    yield* attempt(() =>
+      params.storage.user.updateUser(params.userId, {
+        featurebaseSignedUp: true,
+      }),
+    );
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        params.services.backendSentry.captureException(error, {
+          context: "featurebase-signup-contact",
+          extras: { userId: params.userId },
+        }),
+      ),
+    ),
+  );
 }
 
 export function runXProfileSetup(params: {

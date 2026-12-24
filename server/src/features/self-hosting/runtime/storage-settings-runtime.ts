@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
 import {
   buildObjectStorageEnvironment,
   parseEnvFile,
-  updateEnvironment,
 } from "../../../../launcher/storage-environment.mjs";
+import { updateEnvFile } from "../storage/instance-setup-storage";
 import { RequestBodyError } from "./http";
 
 const field = z
@@ -97,45 +97,27 @@ export function createStorageSettingsRuntime(env = process.env) {
           );
         }
         const settings = result.data;
-        const source = yield* readEnvFile(envPath);
-        const current = parseEnvFile(source);
         const s3 = settings.mode === "s3" ? settings : null;
-        const revision = randomUUID();
-        const { MEMEX_OBJECT_STORAGE_URL, MEMEX_S3_ENDPOINT, ...storage } =
-          buildObjectStorageEnvironment(
-            {
-              storageMode: settings.mode,
-              s3Endpoint: s3?.endpoint ?? "",
-              s3Bucket: s3?.bucket ?? "",
-              s3Region: s3?.region ?? "",
-              s3AccessKeyId: s3?.accessKeyId ?? "",
-              s3SecretAccessKey: s3?.secretAccessKey ?? "",
-            },
-            current,
-          );
-        const values = {
-          ...storage,
-          MEMEX_STORAGE_MODE: settings.mode,
-          MEMEX_STORAGE_SETTINGS_REVISION: revision,
-        };
-        const temporary = `${envPath}.${revision}.tmp`;
-        yield* Effect.tryPromise({
-          try: () =>
-            writeFile(temporary, updateEnvironment(source, values), {
-              flag: "wx",
-              mode: 0o600,
-            }),
-          catch: (error) => error,
-        }).pipe(
-          Effect.andThen(
-            Effect.tryPromise({
-              try: () => rename(temporary, envPath),
-              catch: (error) => error,
-            }),
-          ),
-          Effect.ensuring(Effect.promise(() => rm(temporary, { force: true }))),
-        );
-        return snapshot({ ...current, ...values });
+        const { environment } = yield* updateEnvFile(envPath, (current) => {
+          const { MEMEX_OBJECT_STORAGE_URL, MEMEX_S3_ENDPOINT, ...storage } =
+            buildObjectStorageEnvironment(
+              {
+                storageMode: settings.mode,
+                s3Endpoint: s3?.endpoint ?? "",
+                s3Bucket: s3?.bucket ?? "",
+                s3Region: s3?.region ?? "",
+                s3AccessKeyId: s3?.accessKeyId ?? "",
+                s3SecretAccessKey: s3?.secretAccessKey ?? "",
+              },
+              current,
+            );
+          return {
+            ...storage,
+            MEMEX_STORAGE_MODE: settings.mode,
+            MEMEX_STORAGE_SETTINGS_REVISION: randomUUID(),
+          };
+        });
+        return snapshot(environment);
       });
     },
   };

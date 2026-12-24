@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiRuntimeConnection } from "../../core/types";
 import { RuntimeEncryption } from "../../core/utils/encryption";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type {
   AiRuntimeStorageInterface,
   AiRuntimeConnectionCredential,
@@ -19,6 +20,13 @@ const USER_ID = randomUUID();
 const CONNECTION_ID = randomUUID();
 const OWNER = { userId: USER_ID, connectionId: CONNECTION_ID };
 const HOUR = 60 * 60_000;
+
+function runRefresh(
+  logic: SubscriptionCredentialLogic,
+  params: Parameters<SubscriptionCredentialLogic["refreshIfNeeded"]>[0],
+) {
+  return runRuntimeEffect(logic.refreshIfNeeded(params));
+}
 
 function claudeCredential(refreshToken: string, expiresAt: number): string {
   return JSON.stringify({
@@ -155,14 +163,14 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe("refreshConnectionIfNeeded", () => {
+describe("refreshIfNeeded", () => {
   it("keeps a credential that expires later than the lead time", async () => {
     const row = new ConnectionRow({
       credential: claudeCredential("first", Date.now() + HOUR),
     });
     const { logic, refresher } = createLogic(row);
 
-    const result = await logic.refreshConnectionIfNeeded(OWNER);
+    const result = await runRefresh(logic, OWNER);
 
     expect(result).toEqual({ credential: row.stored, refreshed: false });
     expect(refresher.refresh).not.toHaveBeenCalled();
@@ -179,8 +187,8 @@ describe("refreshConnectionIfNeeded", () => {
       () => new Promise((resolve) => (finish = resolve)),
     );
 
-    const first = logic.refreshConnectionIfNeeded(OWNER);
-    const second = logic.refreshConnectionIfNeeded(OWNER);
+    const first = runRefresh(logic, OWNER);
+    const second = runRefresh(logic, OWNER);
     await vi.waitFor(() => expect(refresher.refresh).toHaveBeenCalled());
     expect(logic.hasActiveRefreshes()).toBe(true);
     const rotated = claudeCredential("rotated", Date.now() + 10 * HOUR);
@@ -217,7 +225,7 @@ describe("refreshConnectionIfNeeded", () => {
       });
       const { logic, refresher } = createLogic(row);
 
-      await logic.refreshConnectionIfNeeded(OWNER);
+      await runRefresh(logic, OWNER);
 
       expect(refresher.refresh).toHaveBeenCalledTimes(refreshes ? 1 : 0);
     },
@@ -229,7 +237,7 @@ describe("refreshConnectionIfNeeded", () => {
       const row = new ConnectionRow({ credential, credentialPersistedAt });
       const { logic } = createLogic(row);
       return (
-        await logic.refreshConnectionIfNeeded({
+        await runRefresh(logic, {
           ...OWNER,
           keepAliveAfterMs: HOUR,
         })
@@ -250,7 +258,7 @@ describe("refreshConnectionIfNeeded", () => {
     row.heldClaims = 1;
     const { logic, refresher } = createLogic(row);
 
-    const pending = logic.refreshConnectionIfNeeded(OWNER);
+    const pending = runRefresh(logic, OWNER);
     await vi.waitFor(() => expect(row.claimTokens).toHaveLength(1));
     row.replace(claudeCredential("other", Date.now() + 10 * HOUR));
 
@@ -270,7 +278,7 @@ describe("refreshConnectionIfNeeded", () => {
       throw new Error("invalid_grant");
     });
 
-    await expect(logic.refreshConnectionIfNeeded(OWNER)).rejects.toThrow(
+    await expect(runRefresh(logic, OWNER)).rejects.toThrow(
       "The provider connection requires authentication: invalid_grant.",
     );
 
@@ -288,9 +296,7 @@ describe("refreshConnectionIfNeeded", () => {
       throw new Error("socket closed");
     });
 
-    await expect(logic.refreshConnectionIfNeeded(OWNER)).rejects.toThrow(
-      "socket closed",
-    );
+    await expect(runRefresh(logic, OWNER)).rejects.toThrow("socket closed");
     expect(row.writes).toEqual([]);
     expect(row.released).toEqual(row.claimTokens);
   });
@@ -302,7 +308,7 @@ describe("refreshConnectionIfNeeded", () => {
     const { logic } = createLogic(row);
     row.beforeWrite = () => row.replace(claudeCredential("first", 5));
 
-    const result = await logic.refreshConnectionIfNeeded(OWNER);
+    const result = await runRefresh(logic, OWNER);
 
     expect(result.credential.credentialVersion).toBe(3);
     expect(row.writes).toHaveLength(1);
@@ -316,7 +322,7 @@ describe("refreshConnectionIfNeeded", () => {
     const { logic } = createLogic(row);
     row.beforeWrite = () => row.replace(claudeCredential("newer", 5));
 
-    const result = await logic.refreshConnectionIfNeeded(OWNER);
+    const result = await runRefresh(logic, OWNER);
 
     expect(result.credential).toBe(row.stored);
     expect(row.writes).toEqual([]);
@@ -328,9 +334,9 @@ describe("refreshConnectionIfNeeded", () => {
       connection: { userId: "someone-else" },
     });
 
-    await expect(
-      createLogic(row).logic.refreshConnectionIfNeeded(OWNER),
-    ).rejects.toThrow("Subscription credential account mismatch");
+    await expect(runRefresh(createLogic(row).logic, OWNER)).rejects.toThrow(
+      "Subscription credential account mismatch",
+    );
   });
 
   it("stops one caller by its signal and all work at shutdown", async () => {
@@ -345,11 +351,11 @@ describe("refreshConnectionIfNeeded", () => {
         }),
     );
     const caller = new AbortController();
-    const first = logic.refreshConnectionIfNeeded({
+    const first = runRefresh(logic, {
       ...OWNER,
       signal: caller.signal,
     });
-    const second = logic.refreshConnectionIfNeeded(OWNER);
+    const second = runRefresh(logic, OWNER);
     await vi.waitFor(() => expect(refresher.refresh).toHaveBeenCalled());
 
     caller.abort(new Error("caller left"));
@@ -357,7 +363,7 @@ describe("refreshConnectionIfNeeded", () => {
     expect(logic.hasActiveRefreshes()).toBe(true);
     logic.shutdown();
     await expect(second).rejects.toThrow("Provider runtime is shutting down");
-    await expect(logic.refreshConnectionIfNeeded(OWNER)).rejects.toThrow(
+    await expect(runRefresh(logic, OWNER)).rejects.toThrow(
       "Provider runtime is shutting down",
     );
   });

@@ -1,5 +1,6 @@
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { expect, it } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   BOT_HANDLE,
   createTestMentionWorld,
@@ -23,10 +24,12 @@ const NATIVE_VIDEO_TWEET = {
 
 async function processMention(world: TestMentionWorld, tweetId: string) {
   const logic = new ProcessTwitterMentionLogic(world.deps);
-  const result = await logic.execute({
-    payload: { tweetId },
-    context: {} as Parameters<typeof logic.execute>[0]["context"],
-  });
+  const result = await runBoundaryEffect(
+    logic.execute({
+      payload: { tweetId },
+      context: {} as Parameters<typeof logic.execute>[0]["context"],
+    }),
+  );
   await world.settleBackgroundTasks();
   return result;
 }
@@ -91,10 +94,12 @@ it("posts one reply when two runs race for the same mention", async () => {
   world.addMention({ tweet_id: "502", mention_text: `@${BOT_HANDLE}` });
   const logic = new ProcessTwitterMentionLogic(world.deps);
   const run = () =>
-    logic.execute({
-      payload: { tweetId: "502" },
-      context: {} as Parameters<typeof logic.execute>[0]["context"],
-    });
+    runBoundaryEffect(
+      logic.execute({
+        payload: { tweetId: "502" },
+        context: {} as Parameters<typeof logic.execute>[0]["context"],
+      }),
+    );
 
   const results = await Promise.all([run(), run()]);
   await world.settleBackgroundTasks();

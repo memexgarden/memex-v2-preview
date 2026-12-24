@@ -138,27 +138,27 @@ with own models.
 
 ## Merge rules
 
-Two rulesets protect `main`. "main: checks" requires a pull request, and the
-checks "CI passed" and "Gitleaks" from GitHub Actions on its last commit. The
-branch does not have to be up to date with `main`, so pull requests do not wait
-for each other. `pr:ship` and `pr:push` merge `main` only when the branch
-conflicts with it, because each merge voids the review and the checks of the
-head. It blocks force pushes and deletion. Nobody can bypass it.
+The ruleset "main: checks" protects `main`. It requires a pull request, the
+[merge queue](#merge-queue), and the checks "CI passed" and "Gitleaks" from
+GitHub Actions on its last commit. The branch does not have to be up to date
+with `main`, so pull requests do not wait for each other. `pr:ship` and
+`pr:push` merge `main` only when the branch conflicts with it, because each
+merge voids the review and the checks of the head. The ruleset blocks force
+pushes and deletion. Nobody can bypass it.
 
-"main: review" requires the approval of a person who can write to the
-repository. Only the organization owners, the maintainers, can write to it. A
-new push removes earlier approvals, and the approval must come after the last
-push. Only the maintainers can bypass this ruleset, and only when they merge a
-pull request. So a
-maintainer merges an own pull request after the checks pass. A pull request of
-another person needs a maintainer's approval. The bypass works on such a pull
-request too, and GitHub records each bypass. Do not use it there.
+No approval is required. The ruleset "main: review" asked for one, and it is
+off since 24 December 2026. The merge queue refuses a pull request without a
+required approval, also when a maintainer can bypass that rule. Only the
+organization owners, the maintainers, can write to the repository, so only they
+can add a pull request to the queue. GitHub does not ask for a review of a pull
+request of another person. A maintainer reviews its last commit before adding
+it to the queue.
 
 The checks do not prove that an external pull request is safe. The workflows
 of a returning contributor run with no approval, and a pull request can change
 a workflow so that a job with the name of a required check passes. A
 maintainer reads each workflow change of an external pull request before
-approving it.
+adding it to the queue.
 
 ## Merge queue
 
@@ -172,8 +172,15 @@ The queue waits for each required check of `main`. A new required check needs
 `merge_group` in the triggers of its workflow first. `merge-queue.yml` comes
 from the template and reports the checks that judge only the pull request.
 
-The queue works only after a maintainer adds the rule "Require merge queue" to
-the ruleset "main: checks". Until then the push to `main` tests the combination.
+Add a ready pull request after its checks pass:
+
+```sh
+gh pr merge <number> --match-head-commit <reviewed commit>
+```
+
+Do not use `--admin`. It asks for a direct merge, and nobody can bypass the
+queue. The queue always makes a merge commit. The pull request is merged only
+when the queue finishes, so confirm its state before a deployment or a cleanup.
 
 ## File sizes
 

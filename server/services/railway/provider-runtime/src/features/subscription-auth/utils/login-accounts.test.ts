@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import {
-  attachChatgptLogin,
-  attachSubscriptionLogin,
+  connectChatgptLogin,
+  connectSubscriptionLogin,
   getLoginSubjects,
+  saveLoginContact,
 } from "./login-accounts";
 
-type Attach = typeof attachSubscriptionLogin;
-type Deps = Parameters<typeof attachChatgptLogin>[0] & Parameters<Attach>[0];
+type Deps = Parameters<typeof connectChatgptLogin>[0] &
+  Parameters<typeof connectSubscriptionLogin>[0] & {
+    authAdmin: Parameters<typeof saveLoginContact>[0];
+  };
 type Connection = Awaited<
   ReturnType<Deps["storage"]["listConnections"]>
 >[number];
 
-const login = {
-  userId: "user-1",
-  identity: { email: "person@login.test", emailVerified: true },
-  credential: "secret",
-};
+const login = { userId: "user-1", credential: "secret" };
 const claude = { ...login, provider: "claude", displayName: "Claude" } as const;
 
 function setup(
@@ -75,10 +75,12 @@ describe("getLoginSubjects", () => {
       { provider: "custom:one" },
     ];
     expect(
-      await getLoginSubjects(
-        authAdmin({ data: { user: { identities } }, error: null }),
-        "user-1",
-        "custom:one",
+      await runRuntimeEffect(
+        getLoginSubjects(
+          authAdmin({ data: { user: { identities } }, error: null }),
+          "user-1",
+          "custom:one",
+        ),
       ),
     ).toEqual(new Set(["a"]));
   });
@@ -86,15 +88,21 @@ describe("getLoginSubjects", () => {
   it("fails when the account cannot be read", async () => {
     const error = new Error("auth is down");
     await expect(
-      getLoginSubjects(authAdmin({ data: {}, error }), "user-1", "custom:one"),
+      runRuntimeEffect(
+        getLoginSubjects(
+          authAdmin({ data: {}, error }),
+          "user-1",
+          "custom:one",
+        ),
+      ),
     ).rejects.toBe(error);
   });
 });
 
-describe("attachChatgptLogin", () => {
-  it("connects the account, starts its models, then saves the contact", async () => {
+describe("connectChatgptLogin", () => {
+  it("connects the account, then starts its models", async () => {
     const { deps, calls } = setup();
-    await attachChatgptLogin(deps, login);
+    await runRuntimeEffect(connectChatgptLogin(deps, login));
     expect(calls).toEqual([
       [
         "connectCodex",
@@ -106,15 +114,14 @@ describe("attachChatgptLogin", () => {
         },
       ],
       ["connected", "connection-1"],
-      contactUpdate,
     ]);
   });
 });
 
-describe("attachSubscriptionLogin", () => {
-  it("connects the account, starts its models, then saves the contact", async () => {
+describe("connectSubscriptionLogin", () => {
+  it("connects the account, then starts its models", async () => {
     const { deps, calls } = setup();
-    await attachSubscriptionLogin(deps, claude);
+    await runRuntimeEffect(connectSubscriptionLogin(deps, claude));
     expect(calls).toEqual([
       [
         "create",
@@ -128,18 +135,17 @@ describe("attachSubscriptionLogin", () => {
         },
       ],
       ["connected", "connection-1"],
-      contactUpdate,
     ]);
   });
 
-  it("keeps a connected subscription and still saves the contact", async () => {
+  it("keeps a connected subscription", async () => {
     const { deps, calls } = setup({
       existing: [
         { provider: "claude", authMode: "subscription", status: "connected" },
       ],
     });
-    await attachSubscriptionLogin(deps, claude);
-    expect(calls).toEqual([contactUpdate]);
+    await runRuntimeEffect(connectSubscriptionLogin(deps, claude));
+    expect(calls).toEqual([]);
   });
 
   it.each<Partial<Connection>>([
@@ -148,19 +154,27 @@ describe("attachSubscriptionLogin", () => {
     { provider: "claude", authMode: "subscription", status: "revoked" },
   ])("connects next to %o", async (existing) => {
     const { deps, calls } = setup({ existing: [existing] });
-    await attachSubscriptionLogin(deps, claude);
-    expect(calls.map(([name]) => name)).toEqual([
-      "create",
-      "connected",
-      "update",
-    ]);
+    await runRuntimeEffect(connectSubscriptionLogin(deps, claude));
+    expect(calls.map(([name]) => name)).toEqual(["create", "connected"]);
+  });
+});
+
+describe("saveLoginContact", () => {
+  const identity = { email: "person@login.test", emailVerified: true };
+
+  it("saves the email of the login account", async () => {
+    const { deps, calls } = setup();
+    await runRuntimeEffect(
+      saveLoginContact(deps.authAdmin, "user-1", identity),
+    );
+    expect(calls).toEqual([contactUpdate]);
   });
 
   it("fails when the contact cannot be saved", async () => {
     const updateError = new Error("auth is down");
     const { deps } = setup({ updateError });
-    await expect(attachSubscriptionLogin(deps, claude)).rejects.toBe(
-      updateError,
-    );
+    await expect(
+      runRuntimeEffect(saveLoginContact(deps.authAdmin, "user-1", identity)),
+    ).rejects.toBe(updateError);
   });
 });

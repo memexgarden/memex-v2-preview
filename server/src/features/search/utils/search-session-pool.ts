@@ -7,13 +7,13 @@ import {
 } from "@app/common/features/content-entity-types/types";
 import type { SearchResultEntity } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { readEffect } from "../../core/utils/read-effect";
 import { EMBED_MODEL } from "./constants";
 import { getContentEntityValue } from "./search-result-entities";
 import {
   shouldApplyLexicalTermCoverageBoost,
   applyLexicalTermCoverageBoostWithDiagnostic,
 } from "./lexical-coverage-boost";
+import { rankByMatchEvidence } from "./rank-by-match-evidence";
 import {
   executePreparedSearchEffect,
   type ExecutedPreparedSearchOutput,
@@ -42,6 +42,7 @@ type SessionPayloadInput = {
   signature: string;
   firstPage?: {
     executedSearch: ExecutedPreparedSearchOutput;
+    goodMatchResultIds?: ReadonlySet<string>;
     results: SearchResultEntity[];
   };
 };
@@ -107,6 +108,16 @@ function toSessionPayload(
   return {
     version: SEARCH_SESSION_PAYLOAD_V2,
     baseResultIds: ranked.results.map((result) => result.id),
+    ...(ranked.goodMatchResultIds
+      ? {
+          goodMatchResultIds: [
+            ...new Set([
+              ...ranked.goodMatchResultIds,
+              ...(params.firstPage?.goodMatchResultIds ?? []),
+            ]),
+          ],
+        }
+      : {}),
     resultContentIdsByResultId,
     resultTypesByResultId,
     resultScores: [],
@@ -191,6 +202,26 @@ export const applyPostRetrievalRanking = Effect.fnUntraced(function* (params: {
   const postRetrievalRankingStartedAt = Date.now();
   const prePaginationCoverageConfig =
     executedSearch.prePaginationCoverageConfig;
+  const canRankByWords =
+    !prePaginationCoverageConfig &&
+    shouldApplyLexicalTermCoverageBoost({
+      matchMode: executedSearch.retrievalDebug.executedQuery.matchMode,
+      sortBy: params.sortBy,
+      rewriteClassification:
+        executedSearch.retrievalDebug.searchRewrite?.decision?.classification,
+    });
+  // A ranking has the evidence of retrieval and no text. Other results have
+  // their text.
+  const matchRanking =
+    canRankByWords && executedSearch.rankingOnlyApplied
+      ? rankByMatchEvidence({
+          query: executedSearch.retrievalDebug.executedQuery.text,
+          results: executedSearch.results,
+          resultScores: executedSearch.retrievalDebug.resultScores,
+          isOrderedByEvidence:
+            executedSearch.retrievalDebug.executedQuery.strictIntentApplied,
+        })
+      : undefined;
   const coverageBoost = prePaginationCoverageConfig
     ? {
         results: executedSearch.results,
@@ -201,30 +232,24 @@ export const applyPostRetrievalRanking = Effect.fnUntraced(function* (params: {
           results: [],
         },
       }
-    : shouldApplyLexicalTermCoverageBoost({
-          matchMode: executedSearch.retrievalDebug.executedQuery.matchMode,
-          sortBy: params.sortBy,
-          rewriteClassification:
-            executedSearch.retrievalDebug.searchRewrite?.decision
-              ?.classification,
-        })
-      ? yield* readEffect(() =>
-          applyLexicalTermCoverageBoostWithDiagnostic({
+    : matchRanking
+      ? matchRanking
+      : canRankByWords && !executedSearch.rankingOnlyApplied
+        ? yield* applyLexicalTermCoverageBoostWithDiagnostic({
             query: executedSearch.retrievalDebug.executedQuery.text,
             results: executedSearch.results,
             coverageEvidenceByResultId:
               executedSearch.lexicalCoverageEvidenceByResultId,
             resultScores: executedSearch.retrievalDebug.resultScores,
-          }),
-        )
-      : {
-          results: executedSearch.results,
-          diagnostic: {
-            queryTerms: [],
-            applied: false,
-            results: [],
-          },
-        };
+          })
+        : {
+            results: executedSearch.results,
+            diagnostic: {
+              queryTerms: [],
+              applied: false,
+              results: [],
+            },
+          };
   executedSearch.retrievalDebug.lexicalTermCoverageBoost =
     coverageBoost.diagnostic;
   if (executedSearch.retrievalDebug.timings) {
@@ -234,6 +259,6 @@ export const applyPostRetrievalRanking = Effect.fnUntraced(function* (params: {
 
   return {
     results: coverageBoost.results,
-    resultScores: executedSearch.retrievalDebug.resultScores,
+    goodMatchResultIds: matchRanking?.goodMatchResultIds,
   };
 });

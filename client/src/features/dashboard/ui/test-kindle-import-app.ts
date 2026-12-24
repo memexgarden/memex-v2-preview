@@ -59,7 +59,6 @@ export async function setupKindleImportApp() {
   const { globalLogic, capturedErrors } = app;
   const clippings = await openKindleClippingsStorage();
   onTestFinished(() => clippings.close());
-  await clippings.storage.saveLastImportState(STORED_IMPORT);
 
   const transport = new DirectRpcTransport();
   const background = new KindleClippingsToolBackgroundLogic({
@@ -82,6 +81,7 @@ export async function setupKindleImportApp() {
   });
   const { kindleClippingsTool } =
     createRpcClient<BackgroundModuleRemoteInterfaces>(transport);
+  await kindleClippingsTool.saveLastImportState(STORED_IMPORT);
 
   const messages: ExtUIEvent[] = [];
   globalLogic.events.listen((event) => {

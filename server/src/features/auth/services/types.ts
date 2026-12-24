@@ -1,9 +1,12 @@
+import type { Effect } from "effect";
 import type { User, AdminUserAttributes } from "@supabase/supabase-js";
 import type { InstanceAuthError } from "../types";
 import type { JwtPayload } from "jsonwebtoken";
 
 export interface AuthServiceInterface {
-  fetchSignupAvatar(sourceUrl: string): Promise<SignupAvatarAsset>;
+  fetchSignupAvatar(
+    sourceUrl: string,
+  ): Effect.Effect<SignupAvatarAsset, unknown>;
   refreshGoogleProviderToken(
     refreshToken: string,
   ): Promise<GoogleProviderTokenRefresh>;

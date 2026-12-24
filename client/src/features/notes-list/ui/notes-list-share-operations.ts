@@ -7,6 +7,7 @@ import type {
 } from "@app/common/features/sharing/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { submittedWrite } from "@/features/core/logic/submitted-write";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { NotesListViewLogicState } from "../utils/notes-list-view-state";
 
 type SearchModule = ExtUIContextType["bgModules"]["search"];
@@ -45,15 +46,6 @@ const submit = <Value>(write: () => Promise<Value>) =>
 const messageOf = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback;
 
-/**
- * Compares the signed-in account with the account at the time of this call.
- * The first user ID belongs to the session that already loads.
- */
-function trackAccount({ deps }: Pick<NotesListShareCore, "deps">) {
-  const userId = deps.globalLogic.state.user?.id;
-  return () => userId == null || deps.globalLogic.state.user?.id === userId;
-}
-
 /** True while the user can see `shareError`. */
 const isShareErrorVisible = (
   core: Pick<NotesListShareCore, "getSignal" | "getState">,
@@ -79,7 +71,7 @@ export const ensureNotesViewerShareLink = (
 ): Effect.Effect<SharedLibraryEntryLinkListItem | null> =>
   Effect.gen(function* () {
     const signal = core.getSignal();
-    const isSameAccount = trackAccount(core);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     const ensured = yield* submittedWrite({
       deps: core.deps,
       context: "notes-list:create-share-link-failed",
@@ -152,7 +144,7 @@ export const copyNotesShareInviteLink = (
   Effect.gen(function* () {
     const { permission, sharePermission } = params;
     const isInvite = sharePermission === "invite_required";
-    const isSameAccount = trackAccount(core);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     const copied = yield* submittedWrite({
       deps: core.deps,
       context: "notes-list:copy-share-link-failed",
@@ -204,7 +196,7 @@ export const saveNotesShareTitle = (
   params: SaveShareTitleParams,
 ): Effect.Effect<SharedLibraryEntryLinkListItem | null> =>
   Effect.gen(function* () {
-    const isSameAccount = trackAccount(core);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     const currentLink =
       params.shareLink ??
       (yield* Effect.promise(() => params.ensureViewerShareLink()));
@@ -263,7 +255,7 @@ export const updateNotesSharePermission = (
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     const { permission } = params;
-    const isSameAccount = trackAccount(core);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     const currentLink =
       params.shareLink ??
       (yield* Effect.promise(() => params.ensureViewerShareLink()));
@@ -335,7 +327,7 @@ export const removeNotesShareGrant = (
       return;
     }
 
-    const isSameAccount = trackAccount(core);
+    const isSameAccount = trackAccount(() => core.deps.globalLogic.state);
     core.setState({ removingGrantUserId: grant.userId, shareError: null });
     const removed = yield* submittedWrite({
       deps: core.deps,

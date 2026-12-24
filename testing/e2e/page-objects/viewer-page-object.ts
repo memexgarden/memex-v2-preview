@@ -35,7 +35,10 @@ export class ViewerPageObject {
     return this.#screen.getByRole("button", { name: "Back", exact: true });
   }
 
-  /** The reader's header title. */
+  /**
+   * The title under a video in the phone reader. The desktop reader shows the
+   * title only in the browser tab: check that with `toHaveTitle`.
+   */
   title(title: string): Locator {
     return this.#screen.getByText(title, { exact: true }).first();
   }

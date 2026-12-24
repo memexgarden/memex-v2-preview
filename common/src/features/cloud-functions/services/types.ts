@@ -229,6 +229,11 @@ export type SearchContentMeta = {
   searchSessionReused?: boolean;
   searchQueryEventId?: string;
   baseResultIds?: string[];
+  /**
+   * The returned results that match the query itself. The other results share
+   * only its topic. Absent when the results are not ordered by relevance.
+   */
+  goodMatchResultIds?: string[];
   searchRewriteStatus?: SearchRewriteStatus;
   searchRewriteWarning?: SearchRewriteWarning;
   searchQualityWarning?: SearchQualityWarning;
@@ -448,6 +453,7 @@ export type SearchStreamEvent =
         | "searchSessionId"
         | "searchSessionExpiresAt"
         | "searchSessionReused"
+        | "goodMatchResultIds"
         | "searchRewriteStatus"
         | "searchRewriteWarning"
         | "searchQualityWarning"

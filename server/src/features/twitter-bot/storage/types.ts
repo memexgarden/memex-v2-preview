@@ -67,29 +67,37 @@ export type TwitterBotProfileContentEntityRow = Pick<
 export interface TwitterBotStorageInterface {
   loadMentionReceipt(
     tweetId: string,
-  ): Promise<TwitterBotMentionReceiptRow | null>;
+  ): Effect.Effect<TwitterBotMentionReceiptRow | null, unknown>;
   upsertMentionReceipt(
     input: MentionInsert,
     options: { ignoreDuplicates: boolean },
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   updateMentionReceipt(
     mentionId: string,
     updates: MentionUpdate,
-  ): Promise<void>;
-  loadMention(tweetId: string): Promise<TwitterBotMentionRow | null>;
-  updateMention(mentionId: string, updates: MentionUpdate): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  loadMention(
+    tweetId: string,
+  ): Effect.Effect<TwitterBotMentionRow | null, unknown>;
+  updateMention(
+    mentionId: string,
+    updates: MentionUpdate,
+  ): Effect.Effect<void, unknown>;
   upsertMention(
     input: MentionInsert,
     options?: { ignoreDuplicates?: boolean },
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   claimMentionForProcessing(
     tweetId: string,
-  ): Promise<TwitterBotMentionRow | null>;
+  ): Effect.Effect<TwitterBotMentionRow | null, unknown>;
   resetMentionForProcessing(params: {
     mentionId: string;
     updatedAt: string;
-  }): Promise<TwitterBotMentionRow | null>;
-  markMentionDispatchFailed(tweetId: string, reason: string): Promise<void>;
+  }): Effect.Effect<TwitterBotMentionRow | null, unknown>;
+  markMentionDispatchFailed(
+    tweetId: string,
+    reason: string,
+  ): Effect.Effect<void, unknown>;
   listPlaceholderLibraryEntries(
     userId: string,
   ): Effect.Effect<TwitterBotPlaceholderLibraryRow[], unknown>;
@@ -101,7 +109,7 @@ export interface TwitterBotStorageInterface {
     userId: string;
     contentEntityId?: string;
     libraryId?: string;
-  }): Promise<{ id: string } | null>;
+  }): Effect.Effect<{ id: string } | null, unknown>;
   listContentTags(params: {
     userId: string;
     contentEntityIds: string[];
@@ -132,18 +140,23 @@ export interface TwitterBotStorageInterface {
   }): Effect.Effect<void, unknown>;
   loadTweetContentEntity(
     contentEntityId: string,
-  ): Promise<Pick<
-    TwitterBotContentEntityRow,
-    "id" | "metadata" | "lifecycle_status"
-  > | null>;
-  findTweetContentEntityId(tweetId: string): Promise<string | null>;
+  ): Effect.Effect<
+    Pick<
+      TwitterBotContentEntityRow,
+      "id" | "metadata" | "lifecycle_status"
+    > | null,
+    unknown
+  >;
+  findTweetContentEntityId(
+    tweetId: string,
+  ): Effect.Effect<string | null, unknown>;
   loadYoutubeContentEntity(
     contentEntityId: string,
-  ): Promise<TwitterBotYoutubeContentEntityRow | null>;
+  ): Effect.Effect<TwitterBotYoutubeContentEntityRow | null, unknown>;
   findYoutubeContentEntity(
     youtubeVideoId: string,
-  ): Promise<TwitterBotYoutubeContentEntityRow | null>;
+  ): Effect.Effect<TwitterBotYoutubeContentEntityRow | null, unknown>;
   findTwitterProfileContentEntity(
     twitterHandle: string,
-  ): Promise<TwitterBotProfileContentEntityRow | null>;
+  ): Effect.Effect<TwitterBotProfileContentEntityRow | null, unknown>;
 }

@@ -1,21 +1,23 @@
+import { Effect, Fiber } from "effect";
 import type { EncryptedValue } from "../../core/utils/encryption";
 
 interface PendingLogin<Identity> {
   expiresAt: number;
   identity?: Identity;
+  /** Empty after the account got its connection. */
   credential?: EncryptedValue;
   accessHash?: string;
-  claiming?: Promise<void>;
+  claiming?: Fiber.Fiber<void, unknown>;
 }
 
 export interface ClaimDependencies<Identity> {
-  getSubjects: (userId: string) => Promise<Set<string>>;
+  getSubjects: (userId: string) => Effect.Effect<Set<string>, unknown>;
   decrypt: (credential: EncryptedValue) => string;
-  attach: (
+  connect: (userId: string, credential: string) => Effect.Effect<void, unknown>;
+  saveContact: (
     userId: string,
     identity: Identity,
-    credential: string,
-  ) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
 }
 
 /** Each provider indexes only logins that completed the code exchange. */
@@ -39,40 +41,64 @@ export class PendingLoginBridge<Identity extends { subject: string }> {
     if (!pending?.size) this.bySubject.delete(subject);
   }
 
-  async claimForUser(
+  claimForUser(
     userId: string,
     deps: ClaimDependencies<Identity>,
-  ): Promise<void> {
-    if (!this.bySubject.size) return;
-    const subjects = await deps.getSubjects(userId);
-    for (const subject of subjects) {
-      const pending = this.bySubject.get(subject);
-      if (!pending) continue;
-      for (const login of pending) {
-        if (login.claiming) {
-          await login.claiming;
-          continue;
-        }
-        if (
-          login.expiresAt <= Date.now() ||
-          !login.accessHash ||
-          login.identity?.subject !== subject ||
-          !login.credential
-        )
-          continue;
-        login.claiming = deps.attach(
-          userId,
-          login.identity,
-          deps.decrypt(login.credential),
-        );
-        try {
-          await login.claiming;
-          login.credential = undefined;
-          this.remove(login);
-        } finally {
-          login.claiming = undefined;
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.bySubject.size) return;
+      const subjects = yield* deps.getSubjects(userId);
+      for (const subject of subjects) {
+        for (const login of this.bySubject.get(subject) ?? []) {
+          if (!login.claiming) {
+            const { identity } = login;
+            if (
+              login.expiresAt <= Date.now() ||
+              !login.accessHash ||
+              identity?.subject !== subject
+            )
+              continue;
+            // Detached, because other requests can wait for the same claim.
+            login.claiming = yield* Effect.forkDetach(
+              this.claim({ userId, login, identity, deps }).pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    login.claiming = undefined;
+                  }),
+                ),
+              ),
+            );
+          }
+          yield* Fiber.join(login.claiming);
         }
       }
-    }
+    });
+  }
+
+  private claim({
+    userId,
+    login,
+    identity,
+    deps,
+  }: {
+    userId: string;
+    login: PendingLogin<Identity>;
+    identity: Identity;
+    deps: ClaimDependencies<Identity>;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { credential } = login;
+      if (credential) {
+        const decrypted = yield* Effect.try({
+          try: () => deps.decrypt(credential),
+          catch: (error) => error,
+        });
+        yield* deps.connect(userId, decrypted);
+        // A repeated claim must not store this credential over a newer one.
+        login.credential = undefined;
+      }
+      yield* deps.saveContact(userId, identity);
+      this.remove(login);
+    });
   }
 }
