@@ -13,7 +13,6 @@ import {
   expect,
   it,
   onTestFinished,
-  vi,
 } from "vitest";
 import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/types";
 import { OpenRouterCredentialStore } from "@app/common/features/entitlements/utils/open-router-credentials";
@@ -21,23 +20,27 @@ import { ProviderCredentialLogic } from "@app/common/features/provider-credentia
 import { ProviderCredentialCryptoService } from "@app/common/features/provider-credentials/services/provider-credential-crypto-service";
 import { ProviderCredentialStorage } from "@app/common/features/provider-credentials/storage/provider-credential-storage";
 import { maskOpenRouterApiKey } from "@app/common/features/core/utils/settings/open-router-key-status";
+import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { createOpenRouter } from "../../core/live/create-open-router";
 import {
   createTestBackend,
   type TestBackend,
   type TestUser,
 } from "../../core/tests/api";
 import { createCaller } from "../../core/tests/leaving-caller";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { OpenRouterChatLogic } from "../../open-router/logic/open-router-chat-logic";
 import { OpenRouterService } from "../../open-router/services/open-router-service";
 import {
   aiProviderGateway,
   aiProviderGatewayOptions,
 } from "../handlers/ai-provider-gateway";
+import { createDirectOpenRouterBillingGateway } from "../utils/direct-open-router-billing";
 import { AiProviderGatewayLogic } from "./ai-provider-gateway-logic";
 
 const MODEL_ID = "mistralai/mistral-nemo";
+const ENCRYPTION_KEY = randomUUID();
 const REJECTED_KEY_ANSWER =
   '{"error":{"message":"Missing Authentication header","code":401}}';
 
@@ -46,8 +49,8 @@ let user: TestUser;
 
 function createCredentials(db: BackendDatabaseClient) {
   const crypto = new ProviderCredentialCryptoService({
-    encryptionKey: process.env.OPENROUTER_KEY_ENCRYPTION_KEY ?? "",
-    encryptionKeyName: "OPENROUTER_KEY_ENCRYPTION_KEY",
+    encryptionKey: ENCRYPTION_KEY,
+    encryptionKeyName: "ENCRYPTION_KEY",
   });
   return new OpenRouterCredentialStore({
     db,
@@ -61,14 +64,10 @@ function createCredentials(db: BackendDatabaseClient) {
 }
 
 beforeAll(async () => {
-  vi.stubEnv("OPENROUTER_KEY_ENCRYPTION_KEY", randomUUID());
   backend = await createTestBackend();
 });
 
-afterAll(async () => {
-  vi.unstubAllEnvs();
-  await backend.close();
-});
+afterAll(() => backend.close());
 
 beforeEach(async () => {
   user = await backend.createUser();
@@ -130,22 +129,34 @@ async function startOpenRouter() {
   };
 }
 
-function openCaller(openRouterChat: OpenRouterService) {
-  return createCaller({
-    backend,
-    userId: user.id,
-    buildDeps: (db) => ({
-      openRouter: createOpenRouter({ db, openRouterChat }),
+function createChat(
+  db: BackendDatabaseClient,
+  openRouterChat: OpenRouterService,
+) {
+  return new OpenRouterChatLogic({
+    storage: {},
+    services: { openRouterChat },
+    billingGateway: createDirectOpenRouterBillingGateway({
+      users: new UsersStorage({ storage: db }),
+      credentials: createCredentials(db),
     }),
   });
 }
 
+function openCaller(openRouterChat: OpenRouterService) {
+  return createCaller({
+    backend,
+    userId: user.id,
+    buildDeps: (db) => ({ chat: createChat(db, openRouterChat) }),
+  });
+}
+
 function chatWithOwnKey(_input: object, deps: FunctionHandlerDeps) {
-  const { openRouter, request } = deps as unknown as {
-    openRouter: ReturnType<typeof createOpenRouter>;
+  const { chat, request } = deps as unknown as {
+    chat: OpenRouterChatLogic;
     request: Request;
   };
-  return openRouter.chat({
+  const work = chat.chat({
     model: { primary: MODEL_ID, fallback: MODEL_ID },
     disableFallback: true,
     messages: [{ role: "user", content: "Reply with the word: ok" }],
@@ -160,6 +171,7 @@ function chatWithOwnKey(_input: object, deps: FunctionHandlerDeps) {
       },
     },
   });
+  return runBoundaryEffect(work, { signal: request.signal });
 }
 
 it("records a rejected key before the call of a caller that left ends", async () => {
@@ -221,10 +233,7 @@ it.each([
       logic: new AiProviderGatewayLogic({
         storage: { openRouterCredentials: createCredentials(db) },
         services: {
-          openRouter: createOpenRouter({
-            db,
-            openRouterChat: openRouter.service,
-          }),
+          openRouter: createChat(db, openRouter.service) as never,
         },
       }),
     });
