@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -65,23 +66,31 @@ export class RedditInjectionLogic extends Logic<
     if (!this.isRedditPage()) {
       return;
     }
-    const signal = this.signal;
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("connect", async () => {
-      try {
-        this.setupMutationObserver();
-        const hostname = window.location.hostname;
-        if (hostname === "reddit.com" || hostname.endsWith(".reddit.com")) {
-          await this.deps.bgModules.webExtension.notifyWhenCustomElementDefined(
-            {
+    await this.executeTask("connect", () => this.connectEffect());
+  }
+
+  private connectEffect(): Effect.Effect<void, unknown> {
+    const { bgModules } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.try({
+        try: () => this.setupMutationObserver(),
+        catch: (error) => error,
+      });
+      const { hostname } = window.location;
+      if (hostname === "reddit.com" || hostname.endsWith(".reddit.com")) {
+        yield* Effect.tryPromise({
+          try: () =>
+            bgModules.webExtension.notifyWhenCustomElementDefined({
               tagName: "shreddit-post",
               eventName: REDDIT_POST_HYDRATION_EVENT,
-            },
-          );
-        }
-      } catch (error) {
-        if (!signal.aborted) {
-          this.deps.bgModules.errorHandling.events.emitDetached({
+            }),
+          catch: (error) => error,
+        });
+      }
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
             options: {
@@ -93,10 +102,9 @@ export class RedditInjectionLogic extends Logic<
             type: "error",
             title: "Could not connect Memex to Reddit",
           });
-        }
-        throw error;
-      }
-    });
+        }),
+      ),
+    );
   }
 
   private isRedditPage() {
