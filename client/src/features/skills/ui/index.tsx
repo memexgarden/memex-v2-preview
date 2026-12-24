@@ -32,6 +32,8 @@ import {
 import { createSkillFaqSchema } from "./skill-faq-schema";
 import { getSkillPath, SkillCard } from "./skill-card";
 
+const loadSkillLibrary = () => import("../utils/library");
+
 // Reviewed: RX-04
 const SKILLS_PAGE_STYLE = {
   paddingInline: "clamp(20px, 6vw, 64px)",
@@ -176,7 +178,7 @@ export const SkillDetailPage: FC = () => {
   };
   const { logic, state } = useLogic({
     LogicClass: SkillDetailPageLogic,
-    deps: { errorHandling },
+    deps: { loadSkillLibrary, errorHandling },
     inputs: websiteInputs2,
   });
   const detail = state.detail;

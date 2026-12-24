@@ -306,6 +306,13 @@ describe("the handlers of a rendered highlight", () => {
       expect(failed.outcome).toBe(error);
       expect(failed.updated).toEqual([]);
       expect(failed.logger.entries).toHaveLength(1);
+      expect(failed.reports).toEqual([
+        {
+          type: "captureError",
+          error,
+          options: { context: "annotations:move-drawing", errorClass: "red" },
+        },
+      ]);
       expect(failed.events).toEqual([
         {
           type: "showError",
