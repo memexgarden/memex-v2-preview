@@ -2,7 +2,6 @@ import { onTestFinished, describe, expect, it, vi } from "vitest";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { PageInteractionsService } from "../services/page-interactions-service";
 import type { PageInteractionsEvent } from "./types";
@@ -10,10 +9,96 @@ import type { PageInteractionsEvent } from "./types";
 const SAVE = "save-content-entity";
 const TAB_ID = 1;
 
+type SaveInput =
+  | { data: { url?: string }; responseMode?: "receipt" }
+  | { items: { data: { url?: string } }[] }
+  | { action: string; processingRequestId: string };
+
+/**
+ * A double of the save function that records the URLs that it accepts for each
+ * account. The token of a request decides the account. A request without a
+ * token gets the session that is active when it is sent.
+ */
+function recordSaveRequests({
+  cloud,
+  services,
+  sql,
+  first,
+  second,
+}: Awaited<ReturnType<typeof setupSharedReadApp>>) {
+  const accepted: { userId: string; urls: (string | undefined)[] }[] = [];
+  let answerHold: { reached: () => void; released: Promise<void> } | undefined;
+
+  const accept = async (input: SaveInput, userId: string) => {
+    if ("items" in input) {
+      accepted.push({ userId, urls: input.items.map(({ data }) => data.url) });
+      return {
+        results: input.items.map(({ data }) => ({
+          ok: true,
+          isNew: true,
+          entity: { ...data, id: crypto.randomUUID(), type: "web" },
+        })),
+      };
+    }
+    if ("data" in input) {
+      accepted.push({ userId, urls: [input.data.url] });
+      if (input.responseMode === "receipt")
+        return { ok: true, processingRequestId: crypto.randomUUID() };
+      const library = await sql.query<{ id: string }>(
+        "select c.id from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 and c.metadata->>'url' = $2",
+        [userId, input.data.url],
+      );
+      const id = library.rows[0]?.id ?? crypto.randomUUID();
+      const entity = { ...input.data, id, type: "web" };
+      return { entity, entities: [entity], isNew: !library.rows[0] };
+    }
+    const { rows } = await sql.query<{ url: string }>(
+      "select original_payload->'data'->>'url' as url from public.content_processing_requests where id = $1 and user_id = $2",
+      [input.processingRequestId, userId],
+    );
+    if (!rows[0]) throw new Error("Failed save request is no longer retryable");
+    accepted.push({ userId, urls: [rows[0].url] });
+    const entity = { id: crypto.randomUUID(), type: "web", url: rows[0].url };
+    return { entity, entities: [entity], isNew: true };
+  };
+  const answerOther = cloud.callFunction.bind(cloud) as (
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  const callFunction = async (
+    name: string,
+    input: SaveInput,
+    options?: { accessToken?: string },
+  ) => {
+    if (name !== SAVE) return answerOther(name, input, options);
+    const token = options?.accessToken;
+    const userId = token
+      ? [first, second].find((one) => one.access_token === token)?.user.id
+      : (await services.auth.getCurrentUser())?.uid;
+    if (!userId) throw new Error("The save request has no known account");
+    const answer = await accept(input, userId);
+    answerHold?.reached();
+    await answerHold?.released;
+    return answer;
+  };
+  vi.spyOn(cloud, "callFunction").mockImplementation(callFunction as never);
+
+  return {
+    accepted,
+    /** Holds the answer of a request that the server has already accepted. */
+    holdSaveAnswer: () => {
+      const reached = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      onTestFinished(() => release.resolve());
+      answerHold = { reached: reached.resolve, released: release.promise };
+      return { reached: reached.promise, release: release.resolve };
+    },
+  };
+}
+
 /** The first account has two open tabs, with the real background and database. */
 async function setup() {
   const app = await setupSharedReadApp();
-  const server = serveContentSaves(app);
+  const server = recordSaveRequests(app);
   const { pageInteractions } = app.modules;
   const tabs = [TAB_ID, TAB_ID + 1].map((id) => ({
     id,
@@ -49,8 +134,6 @@ async function setup() {
     tabs,
     events,
     browserPages,
-    savedByFirst: () => server.savedTypes(app.first.user.id),
-    savedBySecond: () => server.savedTypes(app.second.user.id),
   };
 }
 
@@ -84,17 +167,30 @@ const saveTabs = ({ modules, tabs }: TestApp) =>
     tabIds: tabs.map((tab) => tab.id),
   });
 
+const TWEET_URL = "https://x.com/a/status/12345";
+const REEL_URL = "https://www.facebook.com/reel/1234567890";
+
 const saveTweet = ({ modules }: TestApp) =>
   modules.pageInteractions.saveTweetFromFeed({
-    url: "https://x.com/a/status/12345",
+    url: TWEET_URL,
     saveType: "like",
   });
 
-const saveReel = ({ modules }: TestApp) =>
-  modules.pageInteractions.saveFacebookReelFromFeed({
-    url: "https://www.facebook.com/reel/1234567890",
+/** The save waits until the reel is in the library, so it is there before. */
+async function saveReel({ modules, sql, first }: TestApp) {
+  const { rows } = await sql.query<{ id: string }>(
+    "insert into public.content_entities(type,external_id,metadata) values ('facebook',$1,jsonb_build_object('url',$2::text)) returning id",
+    [crypto.randomUUID(), REEL_URL],
+  );
+  await sql.query(
+    "insert into public.user_content_entities(user_id,content_id,content_type) values ($1,$2,'facebook')",
+    [first.user.id, rows[0].id],
+  );
+  return modules.pageInteractions.saveFacebookReelFromFeed({
+    url: REEL_URL,
     saveType: "like",
   });
+}
 
 async function retryFailedUrl({ modules, sql, first, tabs }: TestApp) {
   const { rows } = await sql.query<{ id: string }>(
@@ -114,11 +210,15 @@ async function holdTagRead({ holdNext, storage, first }: TestApp) {
 }
 
 const saves = [
-  ["the current page", saveCurrentPage, ["web"]],
-  ["the open tabs", saveTabs, ["web", "web"]],
-  ["a post from the feed", saveTweet, ["twitter"]],
-  ["a reel from the feed", saveReel, ["facebook"]],
-  ["a failed URL again", retryFailedUrl, ["web"]],
+  ["the current page", saveCurrentPage, ({ tabs }: TestApp) => [tabs[0].url]],
+  [
+    "the open tabs",
+    saveTabs,
+    ({ tabs }: TestApp) => tabs.map((tab) => tab.url),
+  ],
+  ["a post from the feed", saveTweet, () => [TWEET_URL]],
+  ["a reel from the feed", saveReel, () => [REEL_URL]],
+  ["a failed URL again", retryFailedUrl, ({ tabs }: TestApp) => [tabs[0].url]],
 ] as const;
 
 const waits = [
@@ -155,14 +255,15 @@ const waits = [
 
 describe("PageInteractionsBackgroundLogic", () => {
   it.each(saves)(
-    "saves %s one time in its account",
-    async (_name, save, types) => {
+    "sends %s one time for its account",
+    async (_name, save, urls) => {
       const app = await setup();
 
       await save(app);
 
-      expect(await app.savedByFirst()).toEqual(types);
-      expect(app.calls.filter((name) => name === SAVE)).toHaveLength(1);
+      expect(app.accepted).toEqual([
+        { userId: app.first.user.id, urls: urls(app) },
+      ]);
     },
   );
 
@@ -177,8 +278,7 @@ describe("PageInteractionsBackgroundLogic", () => {
       step.release();
 
       await Promise.allSettled([saving]);
-      expect(await app.savedBySecond()).toEqual([]);
-      expect(await app.savedByFirst()).toEqual([]);
+      expect(app.accepted).toEqual([]);
       expect(app.events).toEqual([]);
       await expect(saving).rejects.toThrow(/^Your account changed\.$/);
     },
@@ -186,17 +286,18 @@ describe("PageInteractionsBackgroundLogic", () => {
 
   it.each(saves)(
     "keeps the result of %s from an account that signs in during the request",
-    async (_name, save, types) => {
+    async (_name, save, urls) => {
       const app = await setup();
-      const answer = app.holdAnswer(SAVE);
+      const answer = app.holdSaveAnswer();
       const saving = save(app);
       await answer.reached;
       await app.switchTo(app.second);
       answer.release();
 
       await Promise.allSettled([saving]);
-      expect(await app.savedByFirst()).toEqual(types);
-      expect(await app.savedBySecond()).toEqual([]);
+      expect(app.accepted).toEqual([
+        { userId: app.first.user.id, urls: urls(app) },
+      ]);
       expect(app.events).toEqual([]);
       await expect(saving).rejects.toThrow(/^Your account changed\.$/);
     },

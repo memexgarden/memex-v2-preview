@@ -1,6 +1,5 @@
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 
 /** A signed-in account with one saved page and the ID of a tag that is not stored yet. */
@@ -114,7 +113,11 @@ it("does not repeat a stored tag write when tag usage cannot be stored", async (
 
 it("does not save a tagged page in an account that signs in while its tab is read", async () => {
   const app = await setup();
-  const server = serveContentSaves(app);
+  const pageSaves: unknown[] = [];
+  app.cloud.setMockResponse("save-content-entity", async (input) => {
+    pageSaves.push(input);
+    throw new Error("No page save is expected");
+  });
   const url = `https://example.com/${crypto.randomUUID()}`;
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -136,5 +139,5 @@ it("does not save a tagged page in an account that signs in while its tab is rea
 
   // The next attempt stops because the account changed.
   expect(await outcome).toMatchObject({ message: "Your account changed." });
-  expect(await server.savedTypes(app.second.user.id)).toEqual([]);
+  expect(pageSaves).toEqual([]);
 }, 30_000);
