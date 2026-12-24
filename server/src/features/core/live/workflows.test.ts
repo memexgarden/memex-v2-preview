@@ -203,7 +203,6 @@ describe("billing workflows", () => {
     vi.stubEnv("REVENUECAT_WEBHOOK_AUTH_TOKEN", " revenue-token ");
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "stripe-secret");
     vi.stubEnv("AGENT_SERVICE_TOKEN", "agent-token");
-    vi.stubEnv("OUTRANK_WEBHOOK_KEY", "blog-key");
     const { workflows } = createFakeBackend({
       options: { railwayWebhookSecret: "railway-secret" },
     });
@@ -213,7 +212,6 @@ describe("billing workflows", () => {
     );
     expect(workflows.stripeWebhookWorkflow.webhookSecret).toBe("stripe-secret");
     expect(workflows.agentCreateUserWorkflow.serviceToken).toBe("agent-token");
-    expect(workflows.blogWebhookWorkflow.key).toBe("blog-key");
     expect(workflows.railwayDeploymentWebhookWorkflow.secret).toBe(
       "railway-secret",
     );

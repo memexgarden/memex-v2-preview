@@ -92,7 +92,6 @@ import type {
 } from "../../ai-billing/types";
 import type { AIModelCatalogLogicInterface } from "../../ai-model-catalog/types";
 import type { AnnotationEnrichmentLogicInterface } from "../../annotations/types";
-import type { BlogLogicInterface } from "../../blog/types";
 import type { MemexServicesLogicInterface } from "../../memex-services/types";
 import type { SaveContentOperations } from "../../page-interactions/logic/types";
 import type {
@@ -347,10 +346,6 @@ export type FunctionHandlerDeps = {
     AnnotationEnrichmentLogicInterface,
     "enrich"
   >;
-  blogWebhookWorkflow: {
-    logic: Pick<BlogLogicInterface, "publishArticles">;
-    key: string;
-  };
   xSyncWorkflow: ReturnType<
     typeof import("../live/workflows").createXSyncWorkflow
   >;
