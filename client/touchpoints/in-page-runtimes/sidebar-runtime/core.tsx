@@ -41,6 +41,7 @@ import {
 } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { configureSidebarChunkLoader } from "./chunk-loader";
 import { SidebarRuntimeCoreShell } from "./core-shell";
+import { loadPageTools } from "./load-page-tools";
 import type { MobileCoreChromeStateSource } from "./mobile-in-page-ui-logic";
 import {
   getErrorMessage,
@@ -267,30 +268,6 @@ async function mountSidebarRuntimeCore(params: {
     }, 0);
   });
   cleanups.push(() => window.cancelAnimationFrame(readyFrame));
-}
-
-function loadPageTools(
-  global: MobileRuntimeGlobal,
-  handoff: SidebarRuntimeStage1Handoff,
-): void {
-  if (handoff.pageToolsStatus !== "idle") {
-    return;
-  }
-  handoff.pageToolsStatus = "loading";
-  // The registry asks the app for the chunks this script does not hold.
-  import("./drawer")
-    .then((pageTools) => pageTools.bootPageHelperTools())
-    .catch((error: unknown) => {
-      handoff.pageToolsStatus = "idle";
-      // The cleanup ends this load too, when the user leaves the page.
-      if (global.__memexSidebarRuntimeStage1 !== handoff) {
-        return;
-      }
-      handoff.errorHandling.captureError(error, {
-        context: "mobile-page-helper:page-tools-load",
-        errorClass: "red",
-      });
-    });
 }
 
 /**
