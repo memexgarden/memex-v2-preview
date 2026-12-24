@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -76,34 +77,46 @@ export class EditorCopyLogic extends Logic<
     this.clearCopiedResetTimeout();
   }
 
-  private async copy(format: EditorCopyFormat): Promise<void> {
-    await this.executeTask("copy", async () => {
-      this.setState({ isOpen: false, isCopied: false });
-      try {
-        await this.currentInputs.onCopy(format);
-        if (!this.signal.aborted) {
-          this.markCopied();
-        }
-      } catch (error) {
-        this.deps.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "editor-copy:copy",
-            errorClass: "yellow",
-          },
-        });
-        if (!this.signal.aborted) {
-          toastManager.add({
-            type: "error",
-            title: "Could not copy editor content",
-          });
-        }
-        this.deps.services.logger.error("Failed to copy editor content", {
-          error,
-        });
-        throw error;
-      }
+  private copy(format: EditorCopyFormat): Promise<void> {
+    return this.executeTask("copy", () => this.copyEffect(format));
+  }
+
+  // A started copy ends and reports its failure also after the editor closes.
+  private copyEffect(format: EditorCopyFormat): Effect.Effect<void, unknown> {
+    return Effect.uninterruptible(
+      Effect.gen({ self: this }, function* () {
+        const signal = this.signal;
+        this.setState({ isOpen: false, isCopied: false });
+        yield* Effect.tryPromise({
+          try: async () => this.currentInputs.onCopy(format),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => this.reportFailedCopy(error, signal)),
+          ),
+        );
+        if (!signal.aborted) this.markCopied();
+      }),
+    );
+  }
+
+  private reportFailedCopy(error: unknown, signal: AbortSignal): void {
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "editor-copy:copy",
+        errorClass: "yellow",
+      },
+    });
+    if (!signal.aborted) {
+      toastManager.add({
+        type: "error",
+        title: "Could not copy editor content",
+      });
+    }
+    this.deps.services.logger.error("Failed to copy editor content", {
+      error,
     });
   }
 
