@@ -1,6 +1,8 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
 import {
+  addPaidCredits,
+  fillBrowserStorage,
   payStripeTestCheckout,
   serviceRows,
   signIn,
@@ -12,6 +14,9 @@ import { StripeCheckoutPageObject } from "../../page-objects/stripe-checkout-pag
 
 // The packs and prices come from Memex's live pack list (Add Credits view).
 const SMALLEST_PACK = "1,000 credits $10";
+// The app's message when the payment is done and the new balance is not stored.
+const CREDITS_COME_LATER =
+  "Your payment went through, but we could not load your new credits. They will appear shortly.";
 
 describe("add credits with a new card", () => {
   test("opens Stripe Checkout for the chosen pack and waits for the payment", async ({
@@ -63,6 +68,42 @@ describe("add credits with a new card", () => {
 
     await expect(addCredits.pack(SMALLEST_PACK)).toBeVisible();
   });
+
+  for (const isPhone of [false, true]) {
+    test(`tells that the credits come later when the browser cannot store them on a ${isPhone ? "phone" : "desktop"} screen`, async ({
+      app,
+      browser,
+      screen,
+      accounts,
+      evidence,
+    }) => {
+      const account = await accounts.create();
+      await signIn(app, browser, account);
+      const appShell = new AppShellPageObject(app, screen);
+      const addCredits = new AddCreditsPageObject(app, screen);
+      if (isPhone) await browser.setViewport({ width: 390, height: 844 });
+      await appShell.goto();
+      if (isPhone) await addCredits.openFromPhoneAccountSheet("100 credits");
+      else await addCredits.openFromAccountMenu("100 credits");
+      const stripeTab = await browser.waitForPopup(() =>
+        addCredits.pack(SMALLEST_PACK).click(),
+      );
+      await stripeTab.close();
+      await expect(addCredits.waitingForStripe).toBeVisible();
+
+      await fillBrowserStorage(browser);
+      await addPaidCredits(account);
+
+      // The app asks for the balance every two seconds.
+      await expect(addCredits.alert).toHaveText(CREDITS_COME_LATER, {
+        timeout: 15_000,
+      });
+      await expect(addCredits.pack(SMALLEST_PACK)).toBeEnabled();
+      await evidence.capture("paid-credits-not-stored", undefined, {
+        measure: { alert: addCredits.alert },
+      });
+    });
+  }
 
   // Blocked (2026-12-08): in local mode the launcher layers the repo's
   // server/functions/.env over the namespace env, so the namespace core

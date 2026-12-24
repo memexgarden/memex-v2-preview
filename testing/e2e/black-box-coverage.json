@@ -681,6 +681,10 @@
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/entitlements/add-credits.e2e.ts"]
         },
+        "add-credits-paid-but-not-stored": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/entitlements/add-credits.e2e.ts"]
+        },
         "add-credits-purchase-completion": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
