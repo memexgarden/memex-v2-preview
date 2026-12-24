@@ -18,3 +18,22 @@ export function signOut(
     yield* call(() => auth.signOut());
   });
 }
+
+export function deleteAccount({
+  authSession,
+  cloudFunctions,
+  currentUser,
+}: Pick<
+  AuthOperationContext,
+  "authSession" | "cloudFunctions" | "currentUser"
+>): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { authUser } = authSession;
+    const signal = authUser && authSession.profileSignal(authUser.uid);
+    yield* call(() => cloudFunctions.call("delete-user-account", {}));
+    // An account that signed in during the deletion keeps its profile.
+    if (authUser && signal && authSession.hasLeftAccount(authUser.uid, signal))
+      return;
+    yield* call(() => currentUser.clear());
+  });
+}

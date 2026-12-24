@@ -91,7 +91,7 @@ import {
   requestExtensionOAuth,
 } from "../utils/extension-oauth";
 import { ExtensionSessionLinkPlugin } from "./extension-session-link-plugin";
-import { signOut } from "../utils/end-session";
+import { deleteAccount, signOut } from "../utils/end-session";
 import { UserInitializationPlugin } from "./user-initialization-plugin";
 type AuthBackgroundPlugins = {
   authSession: AuthSessionPlugin;
@@ -487,8 +487,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     await Effect.runPromise(signOut(this.operationContext()));
   }
   async deleteAccount() {
-    await this.deps.services.cloudFunctions.call("delete-user-account", {});
-    await this.plugins.currentUser.clear();
+    await Effect.runPromise(deleteAccount(this.operationContext()));
   }
   async requestOAuth(
     provider: OAuthProviderId,

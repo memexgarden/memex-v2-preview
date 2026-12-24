@@ -403,5 +403,19 @@ describe(
         });
       },
     );
+
+    it("keeps the profile of an account that signs in during a deletion", async () => {
+      const t = await setup();
+      await t.signIn(t.first);
+      const release = t.outside.hold("function.delete-user-account");
+      const deletion = t.logic.deleteAccount();
+      await vi.waitFor(() =>
+        expect(t.outside.trace).toContain("function.delete-user-account {}"),
+      );
+      await t.signIn(t.second);
+      release();
+      await deletion;
+      await t.expectAccount(t.second.user.id);
+    });
   },
 );
