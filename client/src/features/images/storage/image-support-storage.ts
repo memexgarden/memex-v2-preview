@@ -1,7 +1,6 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { getUploadLimitError } from "@app/common/features/core/utils/instance/upload-limit-error";
 import { Effect } from "effect";
-import { cacheRead } from "@/features/core/utils/cache-read";
 import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 
 export interface CachedImage {
@@ -65,8 +64,7 @@ export class ImageSupportStorage {
   }
 
   cacheImage(image: CachedImage): Effect.Effect<void> {
-    return cacheRead(() => this.db.put(this.storeName, image)).pipe(
-      Effect.asVoid,
+    return this.db.put(this.storeName, image).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
           if (!this.db.isUnavailableError(error)) {
@@ -74,11 +72,12 @@ export class ImageSupportStorage {
           }
         }),
       ),
+      Effect.uninterruptible,
     );
   }
 
   deleteImage(url: string): Effect.Effect<void> {
-    return cacheRead(() => this.db.delete(this.storeName, url)).pipe(
+    return this.db.delete(this.storeName, url).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
           if (!this.db.isUnavailableError(error)) {
@@ -86,6 +85,7 @@ export class ImageSupportStorage {
           }
         }),
       ),
+      Effect.uninterruptible,
     );
   }
 

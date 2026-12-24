@@ -85,18 +85,18 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
     );
   }
 
-  /** A failed write logs the error and fails. */
+  /** A started write finishes. A failed one logs the error and fails. */
   private write(
     logFailure: (error: unknown) => void,
-    write: () => Promise<unknown>,
+    write: Effect.Effect<void, unknown>,
   ): Effect.Effect<void, unknown> {
-    return Effect.tryPromise({ try: write, catch: (error) => error }).pipe(
+    return write.pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
           if (!this.db.isUnavailableError(error)) logFailure(error);
         }),
       ),
-      Effect.asVoid,
+      Effect.uninterruptible,
     );
   }
 
@@ -108,7 +108,7 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
         this.deps.logger.error("Failed to save Kindle clipping import state", {
           error,
         }),
-      () => this.db.put(this.storeName, { ...state, id: LAST_IMPORT_STATE_ID }),
+      this.db.put(this.storeName, { ...state, id: LAST_IMPORT_STATE_ID }),
     );
   }
 
@@ -119,7 +119,7 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
           "Failed to delete Kindle clipping import state",
           { error },
         ),
-      () => this.db.delete(this.storeName, LAST_IMPORT_STATE_ID),
+      this.db.delete(this.storeName, LAST_IMPORT_STATE_ID),
     );
   }
 
@@ -141,11 +141,10 @@ export class KindleClippingsToolStorage implements KindleClippingsToolStorageInt
           "Failed to save Kindle clipping manual import watermark",
           { error },
         ),
-      () =>
-        this.db.put(this.storeName, {
-          id: LAST_MANUAL_IMPORT_STARTED_AT_ID,
-          startedAt,
-        }),
+      this.db.put(this.storeName, {
+        id: LAST_MANUAL_IMPORT_STARTED_AT_ID,
+        startedAt,
+      }),
     ).pipe(Effect.ignore);
   }
 }

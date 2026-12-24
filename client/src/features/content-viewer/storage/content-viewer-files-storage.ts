@@ -101,18 +101,13 @@ export class ContentViewerFilesStorage implements ContentViewerFilesStorageInter
   }
 
   saveFile(file: CachedContentViewerFile): Effect.Effect<void> {
-    return Effect.tryPromise({
-      try: () =>
-        this.db.put(STORE_NAME, {
-          ...file,
-          bytes: normalizeCachedBytes(file.bytes),
-        }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.asVoid,
-      Effect.catch((error) =>
-        Effect.sync(() => this.logFailure("save", error)),
-      ),
-    );
+    return this.db
+      .put(STORE_NAME, { ...file, bytes: normalizeCachedBytes(file.bytes) })
+      .pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => this.logFailure("save", error)),
+        ),
+        Effect.uninterruptible,
+      );
   }
 }
