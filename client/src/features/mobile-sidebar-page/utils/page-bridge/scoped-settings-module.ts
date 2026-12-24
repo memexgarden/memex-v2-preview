@@ -6,6 +6,7 @@ import { YOUTUBE_STORAGE_KEYS } from "@/features/in-page-ui/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { getSiteButtonSite, isSameSiteUrl } from "./page-scope";
+import { readPageAccount } from "./scoped-page-write";
 import { getPageVisibleSettings } from "./state-sync";
 import {
   isPlainObject,
@@ -22,7 +23,7 @@ export function createScopedSettingsModule(deps: {
   bgModules: BackgroundModuleRemoteInterfaces;
   globalLogic: GlobalLogic;
   requireScope(): Promise<ResolvedMobileSidebarPageScope>;
-  /** The account that the page confirmed; null is signed out. */
+  /** The account that the page has; undefined is unknown, null is signed out. */
   getPageUserId(): string | null | undefined;
   answer<T>(scope: ResolvedMobileSidebarPageScope, value: T): T;
 }): RegisteredModule {
@@ -30,18 +31,13 @@ export function createScopedSettingsModule(deps: {
 
   return toModule({
     updateSettings: (params: unknown) => {
-      // The request does not say which account it is for.
-      const pageUserId = getPageUserId();
+      const account = readPageAccount({ globalLogic, getPageUserId });
       return runCacheRead(
         Effect.gen(function* () {
           const scope = yield* cacheRead(() => requireScope());
           yield* applyPageSettingsChangesEffect({
             globalLogic,
-            requirePageAccount: () => {
-              if ((globalLogic.state.user?.id ?? null) !== pageUserId) {
-                reject("the account changed");
-              }
-            },
+            requirePageAccount: () => account.require(),
             pageUrl: scope.pageUrl,
             params,
           });
