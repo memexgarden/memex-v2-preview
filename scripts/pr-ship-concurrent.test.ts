@@ -124,9 +124,19 @@ test("a commit during the review and the checks gives the new HEAD no pass", (t)
     ...withPull,
     COMMIT_DURING: "run review:local",
   });
-  assert.equal(result.status, 1);
+  assert.equal(result.status, 1, result.output);
   assert.match(result.output, /HEAD or the working tree changed/);
   noPassFor(x);
+});
+
+test("the checks do not lock the index, so a commit during them cannot fail", (t) => {
+  const x = setup(t);
+  const result = x.run("ship-all", {
+    ...withPull,
+    ...meeting(t),
+    STALE_INDEX: "1",
+  });
+  assert.equal(result.status, 0, result.output);
 });
 
 test("a commit or an edit during the checks gives the new HEAD no check pass", (t) => {
@@ -150,7 +160,7 @@ test("a commit during the review alone gives the new HEAD no review pass", (t) =
     ...withPull,
     COMMIT_DURING: "run review:local",
   });
-  assert.equal(result.status, 1);
+  assert.equal(result.status, 1, result.output);
   assert.match(result.output, /HEAD or the working tree changed/);
   noPassFor(x);
 });

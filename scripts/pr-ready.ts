@@ -280,7 +280,13 @@ async function reviewAndCheck({ reuse }: { reuse: boolean }) {
     [fileURLToPath(import.meta.url), "check"],
     {
       stdio: ["ignore", output, output],
-      env: { ...process.env, PR_READY_HEAD: sourceHead },
+      // Without this, a git status of the checks locks the index for a moment,
+      // and a commit of the person at that moment fails.
+      env: {
+        ...process.env,
+        PR_READY_HEAD: sourceHead,
+        GIT_OPTIONAL_LOCKS: "0",
+      },
     },
   );
   closeSync(output);

@@ -107,7 +107,9 @@ meet() {
     sleep 0.1
   done
 }
-[ "$*" = "$COMMIT_DURING" ] && git commit --allow-empty -q -m During
+if [ "$*" = "$COMMIT_DURING" ]; then
+  git commit --allow-empty -q -m During || exit 5
+fi
 [ "$*" = "$EDIT_DURING" ] && : > during.txt
 [ "$*" = "run ci:local:project" ] && [ -n "$BENCHMARK_FLAG" ] && echo "[render-benchmark] REVIEW $BENCHMARK_FLAG"
 # Another worktree fetches a newer main during a step.
@@ -126,6 +128,14 @@ case "$*" in "run ci:checks"|"run ci:checks:fast")
   meet check review
   # A test of pr-ready.ts in the checks would get the HEAD of this project.
   [ -n "$PR_READY_HEAD" ] && echo "PR_READY_HEAD reached a check." && exit 4
+  # A git status that locks the index writes the new file time to it. During
+  # that lock, a commit of the person fails.
+  if [ -n "$STALE_INDEX" ]; then
+    touch -t 200001010000 file.txt
+    before=$(cksum .git/index)
+    git status --porcelain
+    [ "$before" = "$(cksum .git/index)" ] || { echo "A check locked the index."; exit 4; }
+  fi
   [ -n "$FAIL_CHECK" ] && echo "A check failed." && exit 1;;
 esac
 exit 0
