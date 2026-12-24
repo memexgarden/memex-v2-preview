@@ -48,12 +48,15 @@ export const buildParts = {
       ":(exclude)client/touchpoints/mobile",
       "common",
       "scripts/build-tools",
+      "scripts/checks/react-compiler-config.mjs",
       "scripts/checks/run-shared-check.mjs",
+      "scripts/dev/local-web-origin.mjs",
       "config",
       "patches",
       "package.json",
       "pnpm-lock.yaml",
       "pnpm-workspace.yaml",
+      "tsconfig.json",
     ],
     // Vite loads these from client/ (client/build-config/context.ts).
     ignoredFiles: [
