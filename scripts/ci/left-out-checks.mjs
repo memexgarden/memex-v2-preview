@@ -6,7 +6,8 @@ const TESTS_READ_THE_SOURCE =
   "the check with `:tests` has the same source files and options, and the tests";
 const RUNS_TWO_CHECKS = "runs two of the other checks, for a person";
 const WATCHES = "does not end";
-const UPSTREAM = "not reproducible in this project yet; the template fixes it";
+const LIVE_REGISTRY =
+  "compares with a live registry, so a change there would fail each pull request";
 
 export const leftOutChecks = {
   "check:scripts": "the job Script tests and `ci:checks` run `test:scripts`",
@@ -20,9 +21,9 @@ export const leftOutChecks = {
   "check:common:all": RUNS_TWO_CHECKS,
   "check:ext:watch": WATCHES,
   "check:backend:watch": WATCHES,
-  "check:coss": UPSTREAM,
-  "check:registry": UPSTREAM,
-  "check:style-guide": UPSTREAM,
-  "check:vendor": UPSTREAM,
+  "check:coss": LIVE_REGISTRY,
+  "check:style-guide":
+    "the project has not taken over its generated UI style guide yet",
+  "check:vendor": LIVE_REGISTRY,
   "check:template-owned-files": "`template-owned-files.yml` runs it",
 };
