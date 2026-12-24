@@ -150,17 +150,16 @@ export class ThreadPersistencePlugin extends LogicPlugin<
     if (params.referenceContentIds.length !== 1) {
       return Effect.succeed(null);
     }
-    return step(() =>
-      this.deps.storage.getContentEntitiesByAnyIds(
-        params.userId,
-        params.referenceContentIds,
-      ),
-    ).pipe(
-      Effect.map(([referenceEntity]) => {
-        const externalId = referenceEntity?.external_id?.trim();
-        return externalId?.length ? externalId : null;
-      }),
-    );
+    return this.deps.storage
+      .getContentEntitiesByAnyIds(params.userId, params.referenceContentIds)
+      .pipe(
+        // The storage reports a refused read as a defect. The save handles it.
+        Effect.catchDefect(Effect.fail),
+        Effect.map(([referenceEntity]) => {
+          const externalId = referenceEntity?.external_id?.trim();
+          return externalId?.length ? externalId : null;
+        }),
+      );
   }
 
   // Rule W: the save of the chat must finish also after cleanup, so it runs

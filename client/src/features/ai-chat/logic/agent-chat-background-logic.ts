@@ -141,10 +141,10 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
         try: () => this.requireCurrentUserId(),
         catch: (error) => error,
       });
-      const entities = yield* Effect.tryPromise({
-        try: () => this.deps.storage.aiChat.getThread(userId, threadId),
-        catch: (error) => error,
-      });
+      const entities = yield* this.deps.storage.aiChat.getThread(
+        userId,
+        threadId,
+      );
       if (!entities) return entities;
 
       const loadedEntityIds = new Set(entities.map((entity) => entity.id));
@@ -154,14 +154,11 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
       });
       if (citationIds.length === 0) return entities;
 
-      const citations = yield* Effect.tryPromise({
-        try: () =>
-          this.deps.storage.aiChat.getContentEntitiesByAnyIds(
-            userId,
-            citationIds,
-          ),
-        catch: (error) => error,
-      });
+      const citations =
+        yield* this.deps.storage.aiChat.getContentEntitiesByAnyIds(
+          userId,
+          citationIds,
+        );
       return [
         ...entities,
         ...citations.filter((entity) => !loadedEntityIds.has(entity.id)),

@@ -569,6 +569,7 @@ describe("aiChat.getThread cancellation", () => {
 
     reader.abort();
     await expectAbort(reading);
+    expect(threadRead.signal?.aborted).toBe(true);
     const parts = [{ type: "text", text: `{{content:${PDF.entityId}}}` }];
     const messages = [{ role: "assistant", content: { parts } }];
     threadRead.respondJson([

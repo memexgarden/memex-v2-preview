@@ -100,6 +100,36 @@ it("stops the chat read with its caller", async () => {
   expect(request.signal.aborted).toBe(true);
 });
 
+it("stops the read of a cited page with the caller of the chat", async () => {
+  const { aiChat, caller, holdNext, pageId, sql, threadId } = await setup();
+  await sql.query(
+    "delete from public.content_entities_relationships where source_id = $1",
+    [threadId],
+  );
+  await sql.query(
+    "insert into public.chat_thread_messages (thread_id, id, user_id, resource_id, role, type, content, created_at) select id, 'cited', user_id, user_id::text, 'assistant', 'v2', $2, now() from public.content_entities where id = $1",
+    [
+      threadId,
+      JSON.stringify({
+        format: 2,
+        parts: [{ type: "text", text: `{{content:${pageId}}}` }],
+      }),
+    ],
+  );
+  expect((await aiChat.getThread(threadId))?.map(({ id }) => id)).toEqual([
+    threadId,
+    pageId,
+  ]);
+
+  const gate = holdNext("get_content_entities");
+  const result = aiChat.getThread(threadId);
+  const request = await gate.reached;
+  caller.abort();
+
+  await expect(result).rejects.toBe(caller.signal.reason);
+  expect(request.signal.aborted).toBe(true);
+});
+
 it("does not answer 'no references' when the module closes during the read", async () => {
   const { bgModules, holdNext, modules, threadId } = await setup();
   const gate = holdNext(READ);

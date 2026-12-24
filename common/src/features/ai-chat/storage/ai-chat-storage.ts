@@ -158,7 +158,7 @@ export class AIChatStorage implements AIChatStorageInterface {
     userId: string,
     threadId: string,
   ): Promise<ChatThreadEntity | null> {
-    const entities = await this.getThread(userId, threadId);
+    const entities = await runBoundaryEffect(this.getThread(userId, threadId));
     return (
       entities?.find(
         (entity): entity is ChatThreadEntity => entity.type === "chatThread",
@@ -170,7 +170,7 @@ export class AIChatStorage implements AIChatStorageInterface {
     userId: string,
     threadId: string,
   ): Effect.Effect<ContentEntity[] | null> {
-    return this.readAccessibleThread(userId, threadId).pipe(
+    return this.getThread(userId, threadId).pipe(
       Effect.map(
         (entities) =>
           entities?.filter((entity) => entity.type !== "chatThread") ?? null,
@@ -192,10 +192,6 @@ export class AIChatStorage implements AIChatStorageInterface {
     return dedupeEntitiesById(
       references.filter((entity) => entity.id !== params.threadId),
     );
-  }
-
-  getThread(userId: string, threadId: string): Promise<ContentEntity[] | null> {
-    return runBoundaryEffect(this.readAccessibleThread(userId, threadId));
   }
 
   async getReferencingThreadIds(
@@ -511,7 +507,7 @@ export class AIChatStorage implements AIChatStorageInterface {
     return thread;
   }
 
-  private readAccessibleThread(
+  getThread(
     userId: string,
     threadId: string,
   ): Effect.Effect<ContentEntity[] | null> {
@@ -588,9 +584,8 @@ export class AIChatStorage implements AIChatStorageInterface {
       };
     }
 
-    const references = await this.getContentEntitiesByAnyIds(
-      userId,
-      uniqueReferenceLookupIds,
+    const references = await runBoundaryEffect(
+      this.getContentEntitiesByAnyIds(userId, uniqueReferenceLookupIds),
     );
 
     const filteredReferences = flattenYoutubeSelectorTargets(references).filter(
@@ -608,30 +603,26 @@ export class AIChatStorage implements AIChatStorageInterface {
     };
   }
 
-  async getContentEntitiesByAnyIds(
+  getContentEntitiesByAnyIds(
     userId: string,
     ids: string[],
-  ): Promise<ContentEntity[]> {
+  ): Effect.Effect<ContentEntity[]> {
     const uniqueIds = Array.from(new Set(ids));
-    if (uniqueIds.length === 0) {
-      return [];
-    }
+    if (uniqueIds.length === 0) return Effect.succeed([]);
 
-    const { data, error } = await this.deps.storage.rpc(
-      "get_content_entities",
-      {
+    return readDatabase(() =>
+      this.deps.storage.rpc("get_content_entities", {
         p_user_id: userId,
         p_entity_ids: uniqueIds,
         p_include_selectors: true,
-      },
+      }),
+    ).pipe(
+      Effect.map((data) =>
+        ((data as GetContentEntitiesRow[]) ?? [])
+          .map((row) => asContentEntity(row.payload))
+          .filter((entity): entity is ContentEntity => entity != null),
+      ),
     );
-    if (error) {
-      throw error;
-    }
-
-    return ((data as GetContentEntitiesRow[]) ?? [])
-      .map((row) => asContentEntity(row.payload))
-      .filter((entity): entity is ContentEntity => entity != null);
   }
 
   async resolveContentEntityId(id: string): Promise<string | null> {
