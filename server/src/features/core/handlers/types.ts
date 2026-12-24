@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { EntitlementsFunctionWorkflowDeps } from "./entitlements-workflow-types";
 import type {
   ContentBillingWorkflow as ContentBillingMethods,
@@ -274,9 +275,7 @@ export type AiChatWorkflow = {
     userId: string;
     modelSelection: AIModelSelection;
   }) => Promise<string>;
-  fetchOpenRouterModels: (
-    signal: AbortSignal,
-  ) => Promise<OpenRouterModelSummary[]>;
+  fetchOpenRouterModels: () => Effect.Effect<OpenRouterModelSummary[], unknown>;
 };
 
 export type ContentProcessingTriggerWorkflow = {

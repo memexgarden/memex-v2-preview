@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   BackendServicesModules,
   BackendStorageModules,
 } from "../../core/types";
+import { readEffect } from "../../core/utils/read-effect";
 import type { AiIqServiceInterface } from "../types";
 
 interface AIModelCatalogLogicDeps {
@@ -20,35 +22,51 @@ export class AIModelCatalogLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  /** Refreshes the OpenRouter and AI IQ model catalogs. */
-  async refreshOpenRouterModelCatalog(params: {
+  /**
+   * Refreshes the OpenRouter and AI IQ model catalogs. A failed or interrupted
+   * read stops the other read and writes nothing. Both writes then finish.
+   */
+  refreshOpenRouterModelCatalog({
+    refreshedAt,
+  }: {
     refreshedAt: string;
-    signal?: AbortSignal;
-  }): Promise<{ updatedModelCount: number; refreshedAt: string }> {
-    if (!this.deps.services.openRouter.listModelCatalogEntries) {
-      throw new Error("OpenRouter model catalog listing is unavailable");
-    }
-
-    const [models, capabilities] = await Promise.all([
-      this.deps.services.openRouter.listModelCatalogEntries({
-        signal: params.signal,
-        sort: "most-popular",
-      }),
-      this.deps.services.aiIq.listModels(params.signal),
-    ]);
-    await this.deps.storage.aiModelCatalog.replaceAiIqCatalog({
-      catalog: capabilities,
-      refreshedAt: params.refreshedAt,
+  }): Effect.Effect<
+    { updatedModelCount: number; refreshedAt: string },
+    unknown
+  > {
+    const { openRouter, aiIq } = this.deps.services;
+    const { aiModelCatalog } = this.deps.storage;
+    return Effect.gen(function* () {
+      const [models, catalog] = yield* Effect.all(
+        [
+          readEffect((signal) => {
+            if (!openRouter.listModelCatalogEntries) {
+              throw new Error(
+                "OpenRouter model catalog listing is unavailable",
+              );
+            }
+            return openRouter.listModelCatalogEntries({
+              signal,
+              sort: "most-popular",
+            });
+          }),
+          readEffect((signal) => aiIq.listModels(signal)),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const updatedModelCount = yield* Effect.uninterruptible(
+        Effect.tryPromise({
+          try: async () => {
+            await aiModelCatalog.replaceAiIqCatalog({ catalog, refreshedAt });
+            return aiModelCatalog.replaceOpenRouterModels({
+              models,
+              refreshedAt,
+            });
+          },
+          catch: (error) => error,
+        }),
+      );
+      return { updatedModelCount, refreshedAt };
     });
-    const updatedModelCount =
-      await this.deps.storage.aiModelCatalog.replaceOpenRouterModels({
-        models,
-        refreshedAt: params.refreshedAt,
-      });
-
-    return {
-      updatedModelCount,
-      refreshedAt: params.refreshedAt,
-    };
   }
 }

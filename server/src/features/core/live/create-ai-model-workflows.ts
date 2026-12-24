@@ -1,4 +1,5 @@
 import { OpenRouterApiError } from "~/features/open-router/types";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { AiChatLogic } from "~/features/ai-billing/logic/ai-chat-logic";
 import { AIModelCatalogLogic } from "~/features/ai-model-catalog/logic/ai-model-catalog-logic";
 import { AiIqService } from "~/features/ai-model-catalog/services/ai-iq-service";
@@ -30,11 +31,17 @@ export function createAiModelCatalogWorkflow({
   "aiModelCatalog",
   "openRouter"
 >): FunctionHandlerDeps["aiModelCatalogWorkflow"] {
-  return new AIModelCatalogLogic({
+  const logic = new AIModelCatalogLogic({
     storage,
     services: {
       openRouter: services.openRouter,
       aiIq: new AiIqService(),
     },
   });
+  return {
+    refreshOpenRouterModelCatalog: ({ signal, ...params }) =>
+      runBoundaryEffect(logic.refreshOpenRouterModelCatalog(params), {
+        signal,
+      }),
+  };
 }
