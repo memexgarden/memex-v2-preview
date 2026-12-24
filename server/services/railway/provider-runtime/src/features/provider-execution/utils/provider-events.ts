@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionEventPayload,
@@ -99,95 +100,131 @@ function toClientPayload(
 }
 
 /** Applies the events of one provider frame, and publishes them to clients. */
-export async function publishProviderEvents(
+export function publishProviderEvents(
   payloads: AiExecutionEventPayload[],
   context: ProviderEventContext,
-): Promise<void> {
-  const { execution, turn, answer, events, sources } = context;
-  for (const payload of payloads) {
-    if (payload.type === "error") {
-      turn.providerErrorMessage = payload.error.message;
-      // Publish the error after credential capture and failure
-      // classification so clients receive the durable outcome.
-      continue;
-    }
-    if (payload.type === "reasoning_delta") {
-      answer.appendReasoning(payload);
-      continue;
-    }
-    let toolFailure: ProviderToolExecutionError | undefined;
-    if (payload.type === "approval_requested") {
-      await context.storage.updateExecution({
-        userId: execution.userId,
-        executionId: execution.id,
-        status: "waiting_for_approval",
-      });
-      await events.append({ type: "status", status: "waiting_for_approval" });
-    }
-    if (payload.type === "tool_call_started") {
-      turn.unresolvedToolCalls.add(payload.toolCall.id);
-      turn.toolNamesById.set(payload.toolCall.id, payload.toolCall.name);
-      answer.reset();
-    } else if (payload.type === "tool_call_completed") {
-      turn.unresolvedToolCalls.delete(payload.result.toolCallId);
-      toolFailure = getToolTransportFailure(payload, context);
-    }
-    if (
-      payload.type === "message_delta" ||
-      payload.type === "message_completed"
-    ) {
-      if (payload.phase === "commentary") {
-        if (payload.type === "message_completed" && payload.text.trim()) {
-          events.appendLive({
-            type: "activity",
-            title: "Thinking",
-            detail: payload.text,
-          });
-        }
-        continue;
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    for (const payload of payloads) {
+      if (payload.type === "approval_requested") {
+        yield* saveWaitingForApproval(context);
       }
-      answer.startMessage(payload.messageId);
+      const unsaved = yield* Effect.try({
+        try: () => applyProviderEvent(payload, context),
+        catch: (error) => error,
+      });
+      if (unsaved) {
+        yield* Effect.tryPromise({
+          try: () => context.events.append(unsaved),
+          catch: (error) => error,
+        });
+      }
     }
-    if (payload.type === "message_delta") {
-      context.latency.recordFirst("first_native_delta_observed");
-      answer.appendDelta(payload, context);
-      continue;
-    }
-    if (payload.type === "message_completed") {
-      answer.completeMessage(payload.text);
-      continue;
-    }
-    let sourceAwarePayload = payload;
-    if (
-      payload.type === "tool_call_completed" &&
-      payload.result.status === "completed"
-    ) {
-      answer.replaceSources(sources.packets);
-      sourceAwarePayload = {
-        ...payload,
-        result: {
-          ...payload.result,
-          stateChanges: mergeExecutionStateChanges(
-            payload.result.stateChanges,
-            mergeExecutionStateChanges(
-              context.preparedSourceEffects,
-              sources.getCumulativeStateChanges(),
-            ),
-          ),
-        },
-      };
-    }
-    const clientPayload = toClientPayload(sourceAwarePayload, sources.packets);
-    // Approval and artifact records must exist before clients
-    // can act on them. Other events can be saved after delivery.
-    if (
-      clientPayload.type === "approval_requested" ||
-      clientPayload.type === "artifact_created"
-    ) {
-      await events.append(clientPayload);
-    } else {
-      events.appendLive(clientPayload);
-    }
-    if (toolFailure) throw toolFailure;
+  });
+}
+
+function saveWaitingForApproval(
+  context: Pick<ProviderEventContext, "execution" | "events" | "storage">,
+): Effect.Effect<void, unknown> {
+  const { execution, events, storage } = context;
+  return Effect.gen(function* () {
+    yield* Effect.tryPromise({
+      try: () =>
+        storage.updateExecution({
+          userId: execution.userId,
+          executionId: execution.id,
+          status: "waiting_for_approval",
+        }),
+      catch: (error) => error,
+    });
+    yield* Effect.tryPromise({
+      try: () =>
+        events.append({ type: "status", status: "waiting_for_approval" }),
+      catch: (error) => error,
+    });
+  });
+}
+
+/** Returns the event when clients can get it only after its save. */
+function applyProviderEvent(
+  payload: AiExecutionEventPayload,
+  context: ProviderEventContext,
+): AiExecutionEventPayload | undefined {
+  const { turn, answer, events, sources } = context;
+  if (payload.type === "error") {
+    turn.providerErrorMessage = payload.error.message;
+    // Publish the error after credential capture and failure
+    // classification so clients receive the durable outcome.
+    return undefined;
   }
+  if (payload.type === "reasoning_delta") {
+    answer.appendReasoning(payload);
+    return undefined;
+  }
+  let toolFailure: ProviderToolExecutionError | undefined;
+  if (payload.type === "tool_call_started") {
+    turn.unresolvedToolCalls.add(payload.toolCall.id);
+    turn.toolNamesById.set(payload.toolCall.id, payload.toolCall.name);
+    answer.reset();
+  } else if (payload.type === "tool_call_completed") {
+    turn.unresolvedToolCalls.delete(payload.result.toolCallId);
+    toolFailure = getToolTransportFailure(payload, context);
+  }
+  if (
+    payload.type === "message_delta" ||
+    payload.type === "message_completed"
+  ) {
+    if (payload.phase === "commentary") {
+      if (payload.type === "message_completed" && payload.text.trim()) {
+        events.appendLive({
+          type: "activity",
+          title: "Thinking",
+          detail: payload.text,
+        });
+      }
+      return undefined;
+    }
+    answer.startMessage(payload.messageId);
+  }
+  if (payload.type === "message_delta") {
+    context.latency.recordFirst("first_native_delta_observed");
+    answer.appendDelta(payload, context);
+    return undefined;
+  }
+  if (payload.type === "message_completed") {
+    answer.completeMessage(payload.text);
+    return undefined;
+  }
+  let sourceAwarePayload = payload;
+  if (
+    payload.type === "tool_call_completed" &&
+    payload.result.status === "completed"
+  ) {
+    answer.replaceSources(sources.packets);
+    sourceAwarePayload = {
+      ...payload,
+      result: {
+        ...payload.result,
+        stateChanges: mergeExecutionStateChanges(
+          payload.result.stateChanges,
+          mergeExecutionStateChanges(
+            context.preparedSourceEffects,
+            sources.getCumulativeStateChanges(),
+          ),
+        ),
+      },
+    };
+  }
+  const clientPayload = toClientPayload(sourceAwarePayload, sources.packets);
+  // Approval and artifact records must exist before clients
+  // can act on them. Other events can be saved after delivery.
+  if (
+    clientPayload.type === "approval_requested" ||
+    clientPayload.type === "artifact_created"
+  ) {
+    return clientPayload;
+  }
+  events.appendLive(clientPayload);
+  if (toolFailure) throw toolFailure;
+  return undefined;
 }
