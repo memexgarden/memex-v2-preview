@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { LatestRequest } from "@/features/core/logic/latest-request";
 import { trackAccount } from "@/features/core/utils/track-account";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -250,7 +251,10 @@ export class ViewerLivePageBridge {
     return Effect.gen({ self: this }, function* () {
       const { page } = yield* Effect.tryPromise({
         try: (signal) =>
-          bgModules({ signal }).pageInteractions.getContentInfoByExternalId({
+          withRpcSignal(
+            bgModules.pageInteractions,
+            signal,
+          ).getContentInfoByExternalId({
             externalId,
             normalizedUrl: normalizeUrl(scope.pageUrl),
           }),

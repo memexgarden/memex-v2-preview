@@ -6,6 +6,7 @@ import type {
   MobileSidebarPageBridgeDependencies,
   ResolvedMobileSidebarPageScope,
 } from "@/features/mobile-sidebar-page/types";
+import { withDemoOverrides } from "@/features/demo-mode/utils/preview-modules";
 import { MobileSidebarPageBridge } from "@/features/mobile-sidebar-page/utils/page-bridge/mobile-sidebar-page-bridge";
 import * as pageScope from "@/features/mobile-sidebar-page/utils/page-bridge/page-scope";
 import { ViewerLivePageBridge } from "./live-page-bridge";
@@ -13,9 +14,16 @@ import { ViewerLivePageBridge } from "./live-page-bridge";
 const PAGE_URL = "https://en.wikipedia.org/wiki/Memex";
 
 /** The viewer of an unsaved page whose frame has just saved the page. */
-async function openSavedPage() {
+async function openSavedPage({ demo = false } = {}) {
   const app = await setupSharedReadApp();
-  const { globalLogic, bgModules, sql, firstUser } = app;
+  const { globalLogic, sql, firstUser } = app;
+  const { pageInteractions } = app.bgModules;
+  // The landing demo wraps the RPC client, so its modules are not callable.
+  const bgModules = demo
+    ? withDemoOverrides(app.bgModules, {
+        pageInteractions: withDemoOverrides(pageInteractions, {}),
+      })
+    : app.bgModules;
   const { externalId } = pageScope.getPageIdentity(PAGE_URL)!;
   const metadata = { url: PAGE_URL, normalized_url: normalizeUrl(PAGE_URL) };
   const { rows } = await sql.query<{ id: string }>(
@@ -72,16 +80,23 @@ async function openSavedPage() {
   };
 }
 
-it("shows the saved page after the frame saved it", async () => {
-  const { reportPageSaved, cachedPage, scope, savedId, bridge } =
-    await openSavedPage();
+it.each([
+  ["web app", false],
+  ["landing demo", true],
+])(
+  "shows the saved page after the frame saved it in the %s",
+  async (_, demo) => {
+    const { reportPageSaved, cachedPage, scope, savedId, bridge } =
+      await openSavedPage({ demo });
 
-  reportPageSaved();
+    reportPageSaved();
 
-  await vi.waitFor(() => expect(scope.pageId).toBe(savedId));
-  expect(cachedPage()).toMatchObject({ id: savedId, unsaved: false });
-  bridge.destroy();
-}, 30_000);
+    await vi.waitFor(() => expect(scope.pageId).toBe(savedId), 10_000);
+    expect(cachedPage()).toMatchObject({ id: savedId, unsaved: false });
+    bridge.destroy();
+  },
+  30_000,
+);
 
 it("ignores the saved page after the viewer closes", async () => {
   const { app, reportPageSaved, cachedPage, bridge } = await openSavedPage();
