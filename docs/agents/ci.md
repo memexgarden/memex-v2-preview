@@ -116,9 +116,9 @@ extension locations.
   that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
   Playwright of the benchmark cannot install its Chromium on newer images. An
   invalid run, a layout error or an incompatible baseline fails it. Its
-  `REVIEW` flags are notes, because unchanged inputs on Linux give other counts
-  than the Apple Silicon baseline. The job keeps
-  the evidence as an artifact.
+  `REVIEW` flags are notes. The baseline comes from Linux, where unchanged
+  inputs give no flag. A Mac gives two constant flags for style recalculations
+  after the return to the dashboard. The job keeps the evidence as an artifact.
 - **CI passed** fails unless each job passed, or was skipped for files that
   already passed.
 
