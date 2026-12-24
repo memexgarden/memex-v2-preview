@@ -61,10 +61,12 @@ export function startHostedPopupOAuth({
       );
     return Effect.gen(function* () {
       const currentUser = isOffered
-        ? yield* Effect.tryPromise({
-            try: () => auth.getCurrentAuthUser(),
-            catch: toError,
-          })
+        ? yield* Effect.interruptible(
+            Effect.tryPromise({
+              try: () => auth.getCurrentAuthUser(),
+              catch: toError,
+            }),
+          )
         : null;
       // A page that opens again finds the start request in its URL.
       if (signal.aborted) return;
@@ -89,6 +91,8 @@ export function startHostedPopupOAuth({
           window.location.replace(url.href);
         }),
       ),
+      // Rule W: a started sign-in and its failure report finish; only the user read stops.
+      Effect.uninterruptible,
     );
   });
 }

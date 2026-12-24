@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
 // @vitest-environment-options { "url": "https://app.example.com/" }
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
-import { deferred } from "./test-auth-form-logic";
+import { createAuthBackground } from "../utils/test-auth-background";
 import {
   closeAuthPages,
   createAuthPageLogic,
@@ -37,52 +45,75 @@ afterEach(async () => {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** The page on the real auth Logic. Only the outside auth service is a fake. */
+async function openPopupPage({ holdUserRead = false } = {}) {
+  const outside = createAuthBackground({ isWebApp: true });
+  const userRead = Promise.withResolvers<null>();
+  const readUser = vi.spyOn(outside.deps.services.auth, "getCurrentUser");
+  if (holdUserRead) readUser.mockReturnValueOnce(userRead.promise);
+  onTestFinished(() => outside.logic.cleanup());
+  const page = createAuthPageLogic({
+    authModule: outside.logic.remoteInterface,
+  });
+  await page.logic.initialize();
+  await vi.waitFor(() => expect(readUser).toHaveBeenCalled());
+  return {
+    ...page,
+    outside,
+    endUserRead: () => userRead.resolve(null),
+    signInStarts: () =>
+      outside.trace.filter((entry) => entry === "auth.signInWithOAuth google")
+        .length,
+  };
+}
+
 describe("hosted popup page that shows again", () => {
   it("starts the sign-in once when it closed during the user read", async () => {
-    const user = deferred<unknown>();
-    const { logic, auth } = createAuthPageLogic();
-    auth.getCurrentAuthUser.mockReturnValue(user.promise);
-    await logic.initialize();
-    expect(auth.requestOAuth).not.toHaveBeenCalled();
+    const { logic, endUserRead, signInStarts } = await openPopupPage({
+      holdUserRead: true,
+    });
+    expect(signInStarts()).toBe(0);
 
     void logic.cleanup();
     await logic.initialize();
-    user.resolve(null);
-    await vi.waitFor(() => expect(auth.requestOAuth).toHaveBeenCalled());
+    endUserRead();
+    await vi.waitFor(() => expect(signInStarts()).toBeGreaterThan(0));
     await settle();
 
-    expect(auth.requestOAuth).toHaveBeenCalledOnce();
+    expect(signInStarts()).toBe(1);
     expect(window.location.search).toBe("?mode=auth&requestId=r1");
   });
 
   it("starts the sign-in when the user read ended while it was closed", async () => {
-    const user = deferred<unknown>();
-    const { logic, auth } = createAuthPageLogic();
-    auth.getCurrentAuthUser.mockReturnValueOnce(user.promise);
-    await logic.initialize();
+    const { logic, endUserRead, signInStarts } = await openPopupPage({
+      holdUserRead: true,
+    });
 
     await logic.cleanup();
-    user.resolve(null);
+    endUserRead();
     await settle();
-    expect(auth.requestOAuth).not.toHaveBeenCalled();
+    expect(signInStarts()).toBe(0);
     await logic.initialize();
 
-    await vi.waitFor(() => expect(auth.requestOAuth).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(signInStarts()).toBe(1));
   });
 
   it("stays open when the sign-in of the earlier run fails", async () => {
     const replace = stubLocationReplace();
-    const request = deferred<unknown>();
-    const { logic, auth } = createAuthPageLogic();
-    auth.requestOAuth.mockReturnValue(request.promise);
-    await logic.initialize();
-    await vi.waitFor(() => expect(auth.requestOAuth).toHaveBeenCalledOnce());
+    const { logic, outside, endUserRead, captureError, signInStarts } =
+      await openPopupPage({ holdUserRead: true });
+    const endSignIn = outside.hold("auth.signInWithOAuth");
+    outside.failures.set("auth.signInWithOAuth", new Error("Denied"));
+    endUserRead();
+    await vi.waitFor(() => expect(signInStarts()).toBe(1));
 
     void logic.cleanup();
     await logic.initialize();
-    request.reject(new Error("Denied"));
+    endSignIn();
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledOnce());
     await settle();
 
+    expect(signInStarts()).toBe(1);
     expect(replace).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,6 @@ import {
   resolveMobileOAuthCallbackUrl,
 } from "./runtime";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { runTask } from "@app/common/features/core/logic/logic-task";
 import { toastManager } from "@/features/core/ui/coss/toast";
 import type { AuthSuccessPayload } from "@/features/auth/ui/logic-types";
 import { withConnectInstanceApproval } from "./connect-instance-sign-in";
@@ -95,23 +94,22 @@ export class AuthPageLogic extends Logic<
           deps.themePreference.state.colorThemePreference ?? "system",
         supportChatState: "pristine",
         supportChatError: null,
+        startHostedPopupState: "pristine",
+        startHostedPopupError: null,
       },
     });
   }
   protected async onInitialize(): Promise<void> {
     this.setupMobileOAuthResultListener();
-    void runTask({
-      name: "startHostedPopupOAuth",
-      deps: this.deps,
-      task: () =>
-        startHostedPopupOAuth({
-          auth: this.deps.bgModules.auth,
-          getSignal: () => this.signal,
-          getRuntimeConfig: () => this.getRuntimeConfig(),
-          signIn: this.signInWithOAuth,
-          reportError: (error, context) => this.reportError(error, context),
-        }),
-    });
+    void this.executeTask("startHostedPopup", () =>
+      startHostedPopupOAuth({
+        auth: this.deps.bgModules.auth,
+        getSignal: () => this.signal,
+        getRuntimeConfig: () => this.getRuntimeConfig(),
+        signIn: this.signInWithOAuth,
+        reportError: (error, context) => this.reportError(error, context),
+      }),
+    );
     this.registerCleanup(
       this.deps.themePreference.subscribe(() => {
         this.setState({
