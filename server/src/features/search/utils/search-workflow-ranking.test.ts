@@ -83,11 +83,13 @@ test("concurrent pages of one lost block share its ranking", async () => {
   const [third, fourth] = await Promise.all([page(4), page(6)]);
 
   expect(ids(third.results)).toEqual(["doc-8", "doc-7"]);
-  expect(third.meta).toMatchObject({
-    searchSessionId: "lost",
-    searchSessionRebuilt: true,
-  });
   expect(ids(fourth.results)).toEqual(["doc-6", "doc-5"]);
+  expect(third.meta.searchSessionId).toBe("lost");
+  expect(fourth.meta.searchSessionId).toBe("lost");
+  // Either page can arrive first and rebuild the block for both.
+  expect(
+    [third, fourth].filter(({ meta }) => meta.searchSessionRebuilt),
+  ).toHaveLength(1);
   expect(world.inputs("rerankJev")).toHaveLength(1);
 });
 
