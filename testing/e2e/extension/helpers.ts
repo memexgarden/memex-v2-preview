@@ -223,10 +223,10 @@ export class ExtensionHarness {
       if (!tab) {
         throw new Error(`No browser tab shows ${url}`);
       }
-      await session.send("Extensions.triggerAction", {
-        id: this.id,
-        targetId: tab.targetId,
-      });
+      const { targetId } = tab;
+      // Chrome gives the click the active tab, which can be another one.
+      await session.send("Target.activateTarget", { targetId });
+      await session.send("Extensions.triggerAction", { id: this.id, targetId });
     } finally {
       session.close();
     }
