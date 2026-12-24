@@ -1,5 +1,6 @@
+import { Effect, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
 
 interface SearchShareModalLogicDependencies {
@@ -17,11 +18,9 @@ export interface SearchShareModalLogicState {
   descriptionDraft: string;
   savingTitleLinkId: string | null;
   savingDescriptionLinkId: string | null;
-  saveTitleState: TaskState;
-  saveTitleError: string | null;
-  saveDescriptionState: TaskState;
-  saveDescriptionError: string | null;
 }
+
+type LinkText = { title?: string; description?: string };
 
 export type SearchShareModalLogicDeps = Record<never, never>;
 export type SearchShareModalLogicProps = SearchShareModalLogicDependencies;
@@ -32,8 +31,12 @@ export class SearchShareModalLogic extends Logic<
   },
   SearchShareModalLogicState
 > {
-  private titleSaveTask: Promise<void> | null = null;
-  private descriptionSaveTask: Promise<void> | null = null;
+  private readonly saves = Semaphore.makeUnsafe(1);
+  /** The newest text of each link that has open saves. */
+  private readonly openTexts = new Map<
+    string,
+    { text: LinkText; saves: number }
+  >();
 
   constructor(
     deps: SearchShareModalLogicDeps & {
@@ -49,10 +52,6 @@ export class SearchShareModalLogic extends Logic<
         descriptionDraft: "",
         savingTitleLinkId: null,
         savingDescriptionLinkId: null,
-        saveTitleState: "pristine",
-        saveTitleError: null,
-        saveDescriptionState: "pristine",
-        saveDescriptionError: null,
       },
     });
   }
@@ -90,77 +89,102 @@ export class SearchShareModalLogic extends Logic<
     this.setState({ descriptionDraft });
   };
 
-  saveTitle = async (link: SharedSearchLinkListItem): Promise<void> => {
+  saveTitle = (link: SharedSearchLinkListItem): Promise<void> => {
+    const id = link.sharedResourceId;
     const title = this.state.titleDraft;
-    while (this.titleSaveTask) {
-      await this.titleSaveTask;
-    }
-    let taskFailure: { error: unknown } | undefined;
-    const operation = (async () => {
-      this.setState({ savingTitleLinkId: link.sharedResourceId });
-      try {
-        await this.currentInputs.onUpdateExistingLink({
-          link,
-          title,
-          description: link.description,
-        });
-        this.cancelEditingTitle();
-      } catch (error) {
-        taskFailure = { error };
-        throw error;
-      } finally {
-        this.setState({ savingTitleLinkId: null });
-      }
-    })();
-    const task = Promise.all([
-      this.executeTask("saveTitle", () => operation),
-      operation.catch(() => undefined),
-    ]).then(() => undefined);
-    this.titleSaveTask = task;
-    try {
-      await task;
-    } finally {
-      if (this.titleSaveTask === task) this.titleSaveTask = null;
-    }
-    if (taskFailure) throw taskFailure.error;
+    this.setState({ savingTitleLinkId: id });
+    return runBoundaryEffect(
+      this.saveTextEffect(link, { title }).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            const { editingTitleLinkId, titleDraft } = this.state;
+            if (editingTitleLinkId === id && titleDraft === title) {
+              this.cancelEditingTitle();
+            }
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.state.savingTitleLinkId === id) {
+              this.setState({ savingTitleLinkId: null });
+            }
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
-  saveDescription = async (link: SharedSearchLinkListItem): Promise<void> => {
+  saveDescription = (link: SharedSearchLinkListItem): Promise<void> => {
+    const id = link.sharedResourceId;
     const description = this.state.descriptionDraft;
-    while (this.descriptionSaveTask) {
-      await this.descriptionSaveTask;
-    }
-    let taskFailure: { error: unknown } | undefined;
-    const operation = (async () => {
-      this.setState({ savingDescriptionLinkId: link.sharedResourceId });
-      try {
-        await this.currentInputs.onUpdateExistingLink({
-          link,
-          title: link.title,
-          description,
-        });
-        this.cancelEditingDescription();
-      } catch (error) {
-        taskFailure = { error };
-        throw error;
-      } finally {
-        this.setState({ savingDescriptionLinkId: null });
-      }
-    })();
-    const task = Promise.all([
-      this.executeTask("saveDescription", () => operation),
-      operation.catch(() => undefined),
-    ]).then(() => undefined);
-    this.descriptionSaveTask = task;
-    try {
-      await task;
-    } finally {
-      if (this.descriptionSaveTask === task) {
-        this.descriptionSaveTask = null;
-      }
-    }
-    if (taskFailure) throw taskFailure.error;
+    this.setState({ savingDescriptionLinkId: id });
+    return runBoundaryEffect(
+      this.saveTextEffect(link, { description }).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            const { editingDescriptionLinkId, descriptionDraft } = this.state;
+            if (
+              editingDescriptionLinkId === id &&
+              descriptionDraft === description
+            ) {
+              this.cancelEditingDescription();
+            }
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.state.savingDescriptionLinkId === id) {
+              this.setState({ savingDescriptionLinkId: null });
+            }
+          }),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
   };
+
+  /**
+   * The server always replaces the title and the description. So the saves run
+   * one after the other, and each one sends the text that the last one saved.
+   */
+  private saveTextEffect(
+    link: SharedSearchLinkListItem,
+    change: LinkText,
+  ): Effect.Effect<void, unknown> {
+    const id = link.sharedResourceId;
+    return Effect.suspend(() => {
+      const open = this.openTexts.get(id) ?? {
+        text: { title: link.title, description: link.description },
+        saves: 0,
+      };
+      open.saves += 1;
+      this.openTexts.set(id, open);
+      return this.saves
+        .withPermit(
+          Effect.suspend(() => {
+            const text = { ...open.text, ...change };
+            return Effect.tryPromise({
+              try: async () =>
+                this.currentInputs.onUpdateExistingLink({ link, ...text }),
+              catch: (error) => error,
+            }).pipe(
+              Effect.map(() => {
+                open.text = text;
+              }),
+            );
+          }),
+        )
+        .pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              open.saves -= 1;
+              if (open.saves === 0) this.openTexts.delete(id);
+            }),
+          ),
+        );
+    });
+  }
 
   handleTitleKeyDown = (
     event: { key: string; preventDefault(): void },
