@@ -1,0 +1,30 @@
+name: Distribution builds
+description: Builds the named distributions without credentials, and saves a marker when all of them pass.
+inputs:
+  names:
+    description: The distributions to build, separated by commas (an output of the plan job).
+    required: true
+  key:
+    description: Cache key of the marker (an output of the plan job).
+    required: true
+runs:
+  using: composite
+  steps:
+    # The script fails for an empty or unknown name. So a mistake in the plan
+    # cannot pass as a job that built nothing.
+    - name: Build the changed distributions
+      shell: bash
+      env:
+        NAMES: ${{ inputs.names }}
+      run: node scripts/ci/build-distributions.mjs --targets "$NAMES"
+
+    - name: Make the marker of passed distribution builds
+      shell: bash
+      run: mkdir -p .distributions-passed && touch .distributions-passed/marker
+
+    - name: Save the marker of passed distribution builds
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .distributions-passed
+        key: ${{ inputs.key }}
