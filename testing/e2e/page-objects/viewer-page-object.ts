@@ -83,6 +83,11 @@ export class ViewerPageObject {
     return this.#screen.getByText("No notes yet", { exact: true });
   }
 
+  /** Takes the place of "Save page" when the library has the document. */
+  get savedButton(): Locator {
+    return this.#screen.getByRole("button", { name: "Saved", exact: true });
+  }
+
   // PDF reader
 
   /** Shown when the reader needs the PDF file from the user's disk. */
