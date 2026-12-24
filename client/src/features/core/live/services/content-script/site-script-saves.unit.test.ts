@@ -51,9 +51,18 @@ const DOM_CLASSES = [
 
 /**
  * The site scripts with the real background and database. Only the save
- * function of the server is a double. It stores the post when it answers.
+ * function of the server is a double. It records the posts that it accepts.
+ * With `inLibrary`, the user saved the page before.
  */
-async function setup({ url, html = "" }: { url: string; html?: string }) {
+async function setup({
+  url,
+  html = "",
+  inLibrary = false,
+}: {
+  url: string;
+  html?: string;
+  inLibrary?: boolean;
+}) {
   const app = await setupSharedReadApp();
   const { sql, cloud, bgModules, modules, webExtAPIs } = app;
   const userId = app.first.user.id;
@@ -62,8 +71,20 @@ async function setup({ url, html = "" }: { url: string; html?: string }) {
   for (const name of DOM_CLASSES) vi.stubGlobal(name, page[name]);
   document.body.innerHTML = html;
 
+  const contentId = crypto.randomUUID();
+  if (inLibrary) {
+    await sql.query(
+      "insert into public.content_entities (id, type, external_id, metadata) values ($1, 'web', $2, $3::jsonb)",
+      [contentId, crypto.randomUUID(), JSON.stringify({ url })],
+    );
+    await sql.query(
+      "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $2, 'web')",
+      [userId, contentId],
+    );
+  }
   const answer = Promise.withResolvers<void>();
   const requests: SaveContentFunctionInput[] = [];
+  const accepted: SaveContentFunctionInput[] = [];
   const requested = Promise.withResolvers<void>();
   cloud.setMockResponse(
     "save-content-entity",
@@ -72,39 +93,18 @@ async function setup({ url, html = "" }: { url: string; html?: string }) {
       requested.resolve();
       await answer.promise;
       if (!("data" in input)) throw new Error("Expected one post");
-      const { rows } = await sql.query<{ id: string }>(
-        "insert into public.content_entities (type, external_id, metadata) values ('web', $1, $2::jsonb) returning id",
-        [crypto.randomUUID(), JSON.stringify(input.data)],
-      );
-      const contentId = rows[0].id;
-      const library = await sql.query<{ id: string }>(
-        "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $2, 'web') returning id",
-        [userId, contentId],
-      );
-      const tagIds = input.tag_ids ?? [];
-      for (const tagId of tagIds)
-        await sql.query(
-          "insert into public.user_content_entity_tags (user_library_id, tag_id, user_id, content_entity_id) values ($1, $2, $3, $4)",
-          [library.rows[0].id, tagId, userId, contentId],
-        );
-      if (input.responseMode === "receipt") {
-        const request = await sql.query<{ id: string }>(
-          `insert into public.content_processing_requests
-             (user_id, source, original_payload, overall_status, fetch_status)
-           values ($1, 'save-content-entity', $2::jsonb, 'queued', 'pending') returning id`,
-          [userId, JSON.stringify(input)],
-        );
-        return { ok: true, processingRequestId: request.rows[0].id };
-      }
+      accepted.push(input);
+      if (input.responseMode === "receipt")
+        return { ok: true, processingRequestId: crypto.randomUUID() };
       const entity = {
         ...input.data,
         id: contentId,
         type: "web",
         created_at: 1,
         updated_at: 1,
-        tag_ids: tagIds,
+        tag_ids: input.tag_ids ?? [],
       };
-      return { entity, entities: [entity], isNew: true };
+      return { entity, entities: [entity], isNew: !inLibrary };
     },
   );
 
@@ -143,19 +143,29 @@ async function setup({ url, html = "" }: { url: string; html?: string }) {
             ]
           : event.type,
       ),
-    storedPosts: async () => {
-      const { rows } = await sql.query<{ url: string; tags: string[] }>(
-        `select content.metadata->>'url' as url,
-                array_remove(array_agg(tag.special_type), null) as tags
-           from public.user_content_entities library
-           join public.content_entities content on content.id = library.content_id
-           left join public.user_content_entity_tags tagged on tagged.user_library_id = library.id
-           left join public.user_tags tag on tag.id = tagged.tag_id
-          where library.user_id = $1
-          group by content.id`,
+    /** The posts that the server accepted, with the stored tags that they name. */
+    acceptedPosts: async () => {
+      const { rows } = await sql.query<{ id: string; special_type: string }>(
+        "select id, special_type from public.user_tags where user_id = $1",
         [userId],
       );
-      return rows;
+      return accepted.map((input) => ({
+        url: "data" in input ? input.data.url : undefined,
+        tags: (input.tag_ids ?? []).map(
+          (id) => rows.find((tag) => tag.id === id)?.special_type,
+        ),
+      }));
+    },
+    /** The tags that the background wrote on pages of the library. */
+    libraryTags: async () => {
+      const { rows } = await sql.query<{ special_type: string }>(
+        `select tag.special_type
+           from public.user_content_entity_tags tagged
+           join public.user_tags tag on tag.id = tagged.tag_id
+          where tagged.user_id = $1`,
+        [userId],
+      );
+      return rows.map((row) => row.special_type);
     },
   };
 }
@@ -198,7 +208,7 @@ async function saveTikTokFromMenu(app: SiteApp) {
   return tiktok;
 }
 
-const reel = { url: FACEBOOK_REEL, html: REEL_PAGE };
+const reel = { url: FACEBOOK_REEL, html: REEL_PAGE, inLibrary: true };
 const tiktokFeed = { url: "https://www.tiktok.com/foryou", html: TIKTOK_FEED };
 const tiktokMenu = { url: "https://www.tiktok.com/foryou", html: TIKTOK_MENU };
 
@@ -207,39 +217,43 @@ const siteSaves = [
     name: "a Facebook reel",
     page: reel,
     save: likeReel,
-    stored: { url: FACEBOOK_REEL, tags: ["like"] },
+    accepted: { url: FACEBOOK_REEL, tags: [] },
+    libraryTags: ["like"],
     context: "cs-facebook-reel-save",
   },
   {
     name: "a TikTok video of the feed",
     page: tiktokFeed,
     save: likeTikTok,
-    stored: { url: TIKTOK_VIDEO, tags: ["like"] },
+    accepted: { url: TIKTOK_VIDEO, tags: ["like"] },
+    libraryTags: [],
     context: "cs-tiktok-feed-save",
   },
   {
     name: "a TikTok video of the menu",
     page: tiktokMenu,
     save: saveTikTokFromMenu,
-    stored: { url: TIKTOK_VIDEO, tags: [] },
+    accepted: { url: TIKTOK_VIDEO, tags: [] },
+    libraryTags: [],
     context: "cs-tiktok-context-menu-save",
   },
 ];
 
 it.each(siteSaves)(
-  "stores $name when the script stops during the save",
-  async ({ page, save, stored }) => {
+  "saves $name when the script stops during the save",
+  async ({ page, save, accepted, libraryTags }) => {
     const app = await setup(page);
     const logic = await save(app);
     await app.requested;
     expect(app.shown).toEqual(["saving"]);
-    expect(await app.storedPosts()).toEqual([]);
+    expect(await app.acceptedPosts()).toEqual([]);
     await logic.cleanup();
 
     app.answer.resolve();
 
     await eventually(() => expect(app.shown).toEqual(["saving", "success"]));
-    expect(await app.storedPosts()).toEqual([stored]);
+    expect(await app.acceptedPosts()).toEqual([accepted]);
+    expect(await app.libraryTags()).toEqual(libraryTags);
     expect(app.reports()).toEqual([]);
   },
   30000,
@@ -257,7 +271,7 @@ it.each(siteSaves)(
 
     await eventually(() => expect(app.shown).toEqual(["saving", "error"]));
     expect(app.reports()).toEqual([["offline", context, "red"]]);
-    expect(await app.storedPosts()).toEqual([]);
+    expect(await app.acceptedPosts()).toEqual([]);
   },
   30000,
 );
@@ -285,7 +299,7 @@ it.each(siteSaves)(
       expect(app.reports()).toEqual([["no pricing page", context, "red"]]),
     );
     expect(app.shown).toEqual(["saving", "error"]);
-    expect(await app.storedPosts()).toEqual([]);
+    expect(await app.acceptedPosts()).toEqual([]);
   },
   30000,
 );
@@ -300,7 +314,9 @@ it("accepts the next TikTok save while the onboarding update still runs", async 
 
   element("button").click();
 
-  await eventually(async () => expect(await app.storedPosts()).toHaveLength(2));
+  await eventually(async () =>
+    expect(await app.acceptedPosts()).toHaveLength(2),
+  );
 }, 30000);
 
 it("offers an arXiv save again that fails after the stop", async () => {
@@ -318,10 +334,10 @@ it("offers an arXiv save again that fails after the stop", async () => {
   await eventually(() => expect(button.hasAttribute("aria-busy")).toBe(false));
   expect(button.textContent).toBe("Save failed. Try again");
   expect(app.reports()).toEqual([["offline", "arxiv-save-pdf", "yellow"]]);
-  expect(await app.storedPosts()).toEqual([]);
+  expect(await app.acceptedPosts()).toEqual([]);
 }, 30000);
 
-it("stores an arXiv paper when the script stops during the save", async () => {
+it("saves an arXiv paper when the script stops during the save", async () => {
   const app = await setup(arxivPage);
   const arxiv = app.services.arxiv!;
   await arxiv.initialize();
@@ -332,7 +348,7 @@ it("stores an arXiv paper when the script stops during the save", async () => {
   app.answer.resolve();
 
   await eventually(() => expect(button.hasAttribute("aria-busy")).toBe(false));
-  expect(await app.storedPosts()).toEqual([{ url: ARXIV_PDF, tags: [] }]);
+  expect(await app.acceptedPosts()).toEqual([{ url: ARXIV_PDF, tags: [] }]);
   expect(app.reports()).toEqual([]);
 }, 30000);
 
@@ -367,7 +383,7 @@ function startInstagram(app: SiteApp) {
   };
 }
 
-it("stores a liked Instagram post when the script stops during the save", async () => {
+it("saves a liked Instagram post when the script stops during the save", async () => {
   const app = await setup({ url: INSTAGRAM_POST });
   const { logic, like } = startInstagram(app);
   await logic.initialize();
@@ -378,7 +394,9 @@ it("stores a liked Instagram post when the script stops during the save", async 
   app.answer.resolve();
   await save;
 
-  expect(await app.storedPosts()).toEqual([{ url: INSTAGRAM_POST, tags: [] }]);
+  expect(await app.acceptedPosts()).toEqual([
+    { url: INSTAGRAM_POST, tags: [] },
+  ]);
   expect(app.shown).toEqual(["saving", "success"]);
   expect(app.reports()).toEqual([]);
 }, 30000);
@@ -397,7 +415,7 @@ it("saves no Instagram post for a save type that the user turned off", async () 
   await startInstagram(app).like();
 
   expect(app.requests).toEqual([]);
-  expect(await app.storedPosts()).toEqual([]);
+  expect(await app.acceptedPosts()).toEqual([]);
   expect(app.shown).toEqual([]);
 }, 30000);
 
@@ -416,7 +434,7 @@ it("reports a failed Instagram save one time after the stop", async () => {
   expect(app.reports()).toEqual([
     ["offline", "save-instagram-via-interaction", "red"],
   ]);
-  expect(await app.storedPosts()).toEqual([]);
+  expect(await app.acceptedPosts()).toEqual([]);
 }, 30000);
 
 it("reports an Instagram save that cannot read the settings", async () => {
@@ -453,7 +471,7 @@ function startX(app: SiteApp) {
   };
 }
 
-it("stores a liked X post when the script stops during the save", async () => {
+it("saves a liked X post when the script stops during the save", async () => {
   const app = await setup({ url: X_POST });
   const { logic, like } = startX(app);
   await logic.initialize();
@@ -464,7 +482,7 @@ it("stores a liked X post when the script stops during the save", async () => {
   app.answer.resolve();
   await save;
 
-  expect(await app.storedPosts()).toEqual([{ url: X_POST, tags: ["like"] }]);
+  expect(await app.acceptedPosts()).toEqual([{ url: X_POST, tags: ["like"] }]);
   expect(app.shown).toEqual([
     "saving",
     "success",
@@ -488,5 +506,5 @@ it("reports a failed X save one time after the stop", async () => {
   expect(app.reports()).toEqual([
     ["offline", "save-tweet-via-interaction", "red"],
   ]);
-  expect(await app.storedPosts()).toEqual([]);
+  expect(await app.acceptedPosts()).toEqual([]);
 }, 30000);
