@@ -396,6 +396,8 @@ export async function createXSyncWorld({
         ...args: Parameters<XSyncLogic["handleWebhookEvent"]>
       ) => logic.handleWebhookEvent(...args),
     },
+    /** The Logic itself, for a caller that runs its Effects. */
+    syncLogic: logic,
     save,
     batches,
     /** The X IDs of each saved batch, in the order of the save. */
