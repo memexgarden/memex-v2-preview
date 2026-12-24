@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   DEFAULT_ACTION_RIBBON_ORDER,
@@ -51,7 +51,6 @@ async function openBackground() {
       return holdNext("user_profiles");
     },
     firstSettings: () => storage.user.getCurrentUserSettings(app.firstUser.id),
-    reports: vi.spyOn(services.errorHandling, "captureError"),
   };
 }
 
@@ -116,19 +115,32 @@ it("does not store waiting X credentials for the next account", async () => {
   expect(app.tokens).toEqual([app.firstToken]);
 }, 30000);
 
-it("keeps a stored key when the connections cannot be read, and reports it one time", async () => {
+it("fails a key change when the connections cannot be read, and a second save works", async () => {
   const app = await openBackground();
   const calls = app.holdCalls("manage-openrouter-key");
-  app.services.aiRuntime!.listConnections = async () => {
+  const aiRuntime = app.services.aiRuntime!;
+  aiRuntime.listConnections = async () => {
     throw new Error("offline");
   };
+  const settings = await app.firstSettings();
   const save = app.settings.saveOpenRouterApiKey("sk-or-first");
-  (await calls.next()).reply.resolve({ settings: await app.firstSettings() });
+  const saveFails = expect(save).rejects.toThrow("offline");
+  (await calls.next()).reply.resolve({ settings });
+  await saveFails;
+  const remove = app.settings.removeOpenRouterApiKey();
+  const removeFails = expect(remove).rejects.toThrow("offline");
+  (await calls.next(1)).reply.resolve({ settings });
+  await removeFails;
 
-  await expect(save).resolves.toMatchObject({ aiChat: expect.anything() });
-  expect(app.reports.mock.calls.map(([, options]) => options?.context)).toEqual(
-    ["refresh-connections-after-openrouter-key-change"],
-  );
+  aiRuntime.listConnections = async () =>
+    [connectionSummary("first-connection")] as never;
+  const second = app.settings.saveOpenRouterApiKey("sk-or-first");
+  (await calls.next(2)).reply.resolve({ settings });
+
+  const { aiChat } = await second;
+  expect(aiChat.config.aiProviderConnections).toMatchObject([
+    { id: "first-connection" },
+  ]);
 }, 30000);
 
 it("does not give the connections of the next account to the one that saved a key", async () => {

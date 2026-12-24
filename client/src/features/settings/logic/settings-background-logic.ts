@@ -386,7 +386,8 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
               { accessToken },
             ),
           );
-          const runtimeConnections = yield* this.connectionsAfterKeyChange();
+          // The server creates or updates the chat connection with the key.
+          const runtimeConnections = yield* this.runtimeConnectionSummaries();
           const [cachedUser, currentUser] = yield* Effect.all([
             this.cachedUser(),
             cacheRead(() => this.deps.services.auth.getCurrentUser()),
@@ -407,25 +408,6 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
           return merged;
         }),
       options?.expectedUserId,
-    );
-  }
-  /**
-   * The server creates or updates the chat connection with the key. The key is
-   * stored already, so a failed list is reported and does not fail the change.
-   */
-  private connectionsAfterKeyChange(): Effect.Effect<
-    AiProviderConnectionSummary[] | undefined
-  > {
-    return this.runtimeConnectionSummaries().pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          this.deps.services.errorHandling.captureError(error, {
-            context: "refresh-connections-after-openrouter-key-change",
-            errorClass: "yellow",
-          });
-          return undefined;
-        }),
-      ),
     );
   }
   /** Each action, also a read, uses the account that asked for it. */
