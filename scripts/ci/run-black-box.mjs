@@ -92,12 +92,17 @@ const outDir = `testing/e2e/.artifacts/groups/${group}`;
 
 function runGroup({ namespace, portOffset }) {
   if (group === "extension") {
-    return run("pnpm", ["run", "test:e2e:extension"], {
+    // Three browsers and a backend share four cores, so the default limit of
+    // five seconds is too short for a page to show.
+    const limit = ["--assertion-timeout", "20000"];
+    return run("pnpm", ["run", "test:e2e:extension", ...limit], {
       env: {
+        // x.com refuses a headless browser by its name.
+        E2E_EXTENSION_USER_AGENT:
+          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
         E2E_EXTENSION_NAMESPACE: namespace,
         E2E_EXTENSION_PORT_OFFSET: portOffset,
         E2E_EXTENSION_KEEP_BACKEND: "1",
-        // With the new-install run, three browsers on four cores.
         E2E_EXTENSION_SHARDS: "2",
         E2E_OUTPUT: path.join(repoRoot, outDir, "extension"),
       },
