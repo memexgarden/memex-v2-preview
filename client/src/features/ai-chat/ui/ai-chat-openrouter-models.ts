@@ -431,7 +431,6 @@ function getMissingFavoriteModelIds(
   ).filter((modelId) => !loadedIds.has(modelId));
 }
 
-/** Adds the details of these catalog models. The picker shows a failure. */
 function addCatalogModels(
   ctx: Pick<AIChatOperationContext, "deps" | "getState" | "setState">,
   {

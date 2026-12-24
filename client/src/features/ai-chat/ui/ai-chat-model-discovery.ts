@@ -52,7 +52,6 @@ export function failWhenAborted(
   });
 }
 
-/** Gives the id of the account that the server selects for the chat. */
 export function resolveProviderRuntimeConnection(
   ctx: Pick<
     AIChatOperationContext,
@@ -94,7 +93,6 @@ export function resolveProviderRuntimeConnection(
   );
 }
 
-/** Reads the model that a chat without a chosen model uses. */
 export function resolveDefaultChatSelection(
   ctx: Pick<AIChatOperationContext, "deps" | "setState">,
   signal: AbortSignal,
