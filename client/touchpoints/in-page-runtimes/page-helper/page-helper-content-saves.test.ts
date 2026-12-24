@@ -1,15 +1,29 @@
 import { expect, it, vi } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import { openPageHelper, PAGE_URL } from "./test-fixtures/page-helper-app";
 
-/** The page helper of a page, over a save function with a real database. */
+/** The page helper of a page, with the save requests that the app sends to the server. */
 async function openSavingPageHelper() {
   const page = await openPageHelper();
-  const server = serveContentSaves(page.app);
-  const { firstUser, secondUser } = page.app;
+  const sentTypes: string[] = [];
+  page.app.cloud.setMockResponse(
+    "save-content-entity",
+    async (input: SaveContentInput | { items: SaveContentInput[] }) => {
+      const items = "items" in input ? input.items : [input];
+      sentTypes.push(...items.map(({ data }) => data.type));
+      const results = items.map(({ data }) => ({
+        ok: true,
+        isNew: true,
+        entity: data,
+        entities: [data],
+      }));
+      return "items" in input ? { results } : results[0];
+    },
+  );
   const { pageInteractions } = page.background;
   return {
     ...page,
+    sentTypes,
     savePage: () =>
       pageInteractions.saveContentEntity({
         data: { type: "web", url: PAGE_URL, title: "Memex" } as never,
@@ -26,27 +40,20 @@ async function openSavingPageHelper() {
         isUpdate: false,
       } as never);
     },
-    savedTypes: async () => ({
-      first: await server.savedTypes(firstUser.id),
-      second: await server.savedTypes(secondUser.id),
-    }),
   };
 }
 
-it("saves the page and a note of the page helper", async () => {
+it("sends the page and a note of the page helper to the server", async () => {
   const page = await openSavingPageHelper();
 
   await page.savePage();
   await page.saveNote();
 
-  expect(await page.savedTypes()).toEqual({
-    first: ["annotation", "web"],
-    second: [],
-  });
+  expect(page.sentTypes).toEqual(["web", "annotation"]);
 }, 30_000);
 
 for (const save of ["savePage", "saveNote"] as const) {
-  it(`stores no ${save} for an account that the page does not have yet`, async () => {
+  it(`sends no ${save} for an account that the page does not have yet`, async () => {
     const page = await openSavingPageHelper();
     const deliverToPage = page.relay.holdMessagesToPage();
     await page.signInSecondAccount();
@@ -59,10 +66,10 @@ for (const save of ["savePage", "saveNote"] as const) {
     deliverToPage();
 
     expect(await saving).toContain("the account changed");
-    expect(await page.savedTypes()).toEqual({ first: [], second: [] });
+    expect(page.sentTypes).toEqual([]);
   }, 30_000);
 
-  it(`stores no ${save} for the next account while the page resolves`, async () => {
+  it(`sends no ${save} for the next account while the page resolves`, async () => {
     const page = await openSavingPageHelper();
     const resolvePage = page.holdScope();
     const saving = page[save]().then(
@@ -78,6 +85,6 @@ for (const save of ["savePage", "saveNote"] as const) {
     resolvePage();
 
     expect(await saving).toContain("the account changed");
-    expect(await page.savedTypes()).toEqual({ first: [], second: [] });
+    expect(page.sentTypes).toEqual([]);
   }, 30_000);
 }
