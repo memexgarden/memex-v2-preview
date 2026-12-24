@@ -101,7 +101,8 @@ the pull request as data. So a change of the review or its rules applies after
 its merge. GitHub reads the `pull_request_target` trigger from the default
 branch. So the pull request that brings this workflow to a project gets no
 "Agent review" check. Review it with `pnpm run review:local`. When the project
-requires the check, an administrator merges that one pull request.
+requires the check, an administrator must allow that one merge in the ruleset,
+because administrators cannot bypass a ruleset by default.
 
 No model of CI reads a pull request from a fork, because the job would give it
 a login. Its check fails until a maintainer reviews it
