@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
   type KindleImportNotebookDomResponse,
@@ -232,46 +233,40 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     });
   }
 
-  async waitForTabComplete(tabId: number): Promise<void> {
-    const result = await waitForTabLoad({
-      tabs: this.deps.webExtAPIs.tabs,
-      tabId,
-      timeoutMs: POPUP_LOAD_TIMEOUT_MS,
-    });
-    if (result === "timed-out") {
-      throw new Error("Kindle sync popup timed out while loading");
-    }
+  waitForTabComplete(tabId: number): Effect.Effect<void, unknown> {
+    return waitForTabLoad({ tabs: this.deps.webExtAPIs.tabs, tabId }).pipe(
+      Effect.timeoutOrElse({
+        duration: POPUP_LOAD_TIMEOUT_MS,
+        orElse: () =>
+          Effect.fail(new Error("Kindle sync popup timed out while loading")),
+      }),
+    );
   }
 
-  async navigateSyncPopupTab({
+  navigateSyncPopupTab({
     tabId,
     url,
   }: {
     tabId: number;
     url: string;
-  }): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      let settled = false;
+  }): Effect.Effect<void, unknown> {
+    const navigate = Effect.callback<void, unknown>((resume) => {
       const finish = () => {
-        if (settled) {
-          return;
-        }
-        settled = true;
         const lastError = this.deps.webExtAPIs.runtime.lastError;
-        if (lastError) {
-          reject(new Error(lastError.message));
-          return;
-        }
-        resolve();
+        resume(
+          lastError ? Effect.fail(new Error(lastError.message)) : Effect.void,
+        );
       };
       const maybePromise = this.deps.webExtAPIs.tabs!.update(
         tabId,
         { url, active: false },
         finish,
       ) as Promise<chrome.tabs.Tab> | undefined;
-      void maybePromise?.then(() => finish(), reject);
+      void maybePromise?.then(finish, (error: unknown) =>
+        resume(Effect.fail(error)),
+      );
     });
-    await this.waitForTabComplete(tabId);
+    return navigate.pipe(Effect.andThen(this.waitForTabComplete(tabId)));
   }
 
   sendNotebookDomRequest(

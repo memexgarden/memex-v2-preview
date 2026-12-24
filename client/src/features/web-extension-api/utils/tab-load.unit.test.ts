@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KindleImportBrowserService } from "@/features/kindle-import/services/kindle-import-browser-service";
 import { createBrowserEvent } from "@/features/onboarding/logic/test-onboarding-background-logic";
@@ -60,9 +61,9 @@ function createBrowser() {
 }
 
 /** What a wait has done so far, without a wait for its end. */
-function track(work: Promise<unknown>) {
+function track(work: Effect.Effect<unknown, unknown>) {
   const outcome = vi.fn();
-  void work.then(
+  void Effect.runPromise(work).then(
     (value) => outcome("done", value),
     (error: Error) => outcome("failed", error.message),
   );

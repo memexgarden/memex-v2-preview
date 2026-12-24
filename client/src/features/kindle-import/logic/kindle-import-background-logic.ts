@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { KindleImportSettings } from "@app/common/features/books/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
@@ -530,10 +531,12 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return this.runSync({
       input,
       loadPayload: ({ marketplaceDomain, since }) =>
-        fetchKindlePayload(this.getPayloadFetchDeps(), {
-          marketplaceDomain,
-          since,
-        }),
+        Effect.runPromise(
+          fetchKindlePayload(this.getPayloadFetchDeps(), {
+            marketplaceDomain,
+            since,
+          }),
+        ),
     });
   }
 
