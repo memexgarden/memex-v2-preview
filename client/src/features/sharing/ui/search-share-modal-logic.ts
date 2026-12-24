@@ -30,6 +30,7 @@ export class SearchShareModalLogic extends Logic<
     initialInputs: SearchShareModalLogicProps;
   },
   SearchShareModalLogicState,
+  never,
   { saves: KeyedSavesPlugin }
 > {
   /** The newest text of each link that has open saves. */
