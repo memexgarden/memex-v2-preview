@@ -1,8 +1,11 @@
+import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { VideoPlayer } from "@/features/video/types";
 import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import { normalizePlaybackSpeed } from "../../utils/youtube-injection-surface";
 import { YOUTUBE_STORAGE_KEYS } from "../../types";
 import { DEFAULT_PLAYBACK_SPEED } from "./constants";
+import { reportYoutubeError } from "./youtube-error-report";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
 
@@ -35,6 +38,26 @@ export function createYoutubePlayerSettings(
   let pageSyncInFlight = false;
   let pendingPageSync: number | null = null;
 
+  /** Rule W: the user chose this setting, so a failed save is reported also after the injection closed. */
+  const saveSetting = (key: string, value: number | boolean): void => {
+    void runBoundaryEffect(
+      Effect.tryPromise({
+        try: () => settingsModule.setLocalSetting(key, value),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() =>
+            reportYoutubeError(ctx, {
+              error: Cause.squash(cause),
+              context: "youtube-save-player-settings",
+              message: "Could not save the Memex YouTube player settings.",
+            }),
+          ),
+        ),
+      ),
+    );
+  };
+
   const schedulePageSync = (speed: number) => {
     if (
       typeof ctx.deps.bgModules.youtubeTranscripts?.setPagePlaybackRate !==
@@ -49,37 +72,46 @@ export function createYoutubePlayerSettings(
     }
 
     const generation = ctx.getGeneration();
-    const signal = ctx.getSignal();
     pageSyncInFlight = true;
     hasSyncedPageThisSession = true;
     lastSyncedPageRate = speed;
 
-    void (async () => {
-      let rateToSync: number | null = speed;
-      try {
+    void runBoundaryEffect(
+      Effect.gen(function* () {
+        let rateToSync: number | null = speed;
         while (rateToSync != null && ctx.isCurrentGeneration(generation)) {
+          const rate: number = rateToSync;
           pendingPageSync = null;
-          lastSyncedPageRate = rateToSync;
-          await ctx.deps.bgModules.youtubeTranscripts.setPagePlaybackRate(
-            rateToSync,
-          );
+          lastSyncedPageRate = rate;
+          yield* Effect.tryPromise({
+            try: () =>
+              ctx.deps.bgModules.youtubeTranscripts.setPagePlaybackRate(rate),
+            catch: (error) => error,
+          });
           rateToSync = pendingPageSync;
         }
-      } catch {
-        if (!signal.aborted && ctx.isCurrentGeneration(generation)) {
-          hasSyncedPageThisSession = false;
-          ctx.getInputs().events.emitDetached({
-            type: "showError",
-            errorCategory: "yellow",
-            message: "Could not sync the playback speed with YouTube.",
-          });
-        }
-      } finally {
-        if (ctx.isCurrentGeneration(generation)) {
-          pageSyncInFlight = false;
-        }
-      }
-    })();
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (!ctx.isCurrentGeneration(generation)) return;
+            hasSyncedPageThisSession = false;
+            reportYoutubeError(ctx, {
+              error: Cause.squash(cause),
+              context: "youtube-sync-page-speed",
+              message: "Could not sync the playback speed with YouTube.",
+              errorClass: "yellow",
+            });
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (ctx.isCurrentGeneration(generation)) {
+              pageSyncInFlight = false;
+            }
+          }),
+        ),
+      ),
+    );
   };
 
   const applyToPlayer = (options?: { forcePageSync?: boolean }) => {
@@ -203,10 +235,7 @@ export function createYoutubePlayerSettings(
       ctx.setState({ playbackSpeed: steppedSpeed });
       applyToPlayer({ forcePageSync: true });
       ctx.findPlayerIfDisconnected();
-      void settingsModule.setLocalSetting(
-        YOUTUBE_STORAGE_KEYS.playbackSpeed,
-        steppedSpeed,
-      );
+      saveSetting(YOUTUBE_STORAGE_KEYS.playbackSpeed, steppedSpeed);
     },
 
     toggleInterface: () => {
@@ -216,10 +245,7 @@ export function createYoutubePlayerSettings(
 
       const isInterfaceVisible = !ctx.getState().isInterfaceVisible;
       ctx.setState({ isInterfaceVisible });
-      void settingsModule.setLocalSetting(
-        YOUTUBE_STORAGE_KEYS.isInterfaceVisible,
-        isInterfaceVisible,
-      );
+      saveSetting(YOUTUBE_STORAGE_KEYS.isInterfaceVisible, isInterfaceVisible);
     },
 
     /** Follows a speed change that the YouTube page made. */
@@ -263,10 +289,7 @@ export function createYoutubePlayerSettings(
       hasSyncedPageThisSession = true;
       lastSyncedPageRate = steppedSpeed;
       ctx.setState({ playbackSpeed: steppedSpeed });
-      void settingsModule.setLocalSetting(
-        YOUTUBE_STORAGE_KEYS.playbackSpeed,
-        steppedSpeed,
-      );
+      saveSetting(YOUTUBE_STORAGE_KEYS.playbackSpeed, steppedSpeed);
     },
   };
 }
