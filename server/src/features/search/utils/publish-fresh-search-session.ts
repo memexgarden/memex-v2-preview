@@ -223,7 +223,11 @@ function startSearchSessionListBuild({
     }
   };
   if (onSearchSessionBuild) onSearchSessionBuild(build);
-  else deps.services.edgeRuntime.getWaitUntil()?.(build());
+  else {
+    // Later pages wait for the list, so it is built without waitUntil too.
+    const task = build();
+    deps.services.edgeRuntime.getWaitUntil()?.(task);
+  }
   return list.session;
 }
 
