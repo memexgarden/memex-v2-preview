@@ -12,8 +12,9 @@ name: Template-owned files
 # pull request.
 #
 # The job runs for each label event, also for other labels. A skipped job
-# counts as a pass for a required check. Unlike CI, it also runs for a draft,
-# because a push to a draft must remove an old approval.
+# counts as a pass for a required check. The job runs on every draft, even
+# without the label `remote-babysit`, because a push must remove an old
+# approval.
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]

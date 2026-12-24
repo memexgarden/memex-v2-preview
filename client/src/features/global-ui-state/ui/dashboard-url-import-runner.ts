@@ -222,6 +222,7 @@ export function runDashboardUrlImportEffect(
           pendingId: pendingItem.pendingId,
           url,
           entity,
+          ownerId: owner,
           expectedUserId,
         });
         return;
@@ -349,6 +350,7 @@ export function runDashboardUrlImportEffect(
               pendingId: pendingItem.pendingId,
               url,
               entity: item.entity,
+              ownerId: owner,
             });
           }),
         { concurrency: "unbounded" },
