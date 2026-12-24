@@ -42,19 +42,7 @@ async function createLibrary() {
     ai_prompt: "Pages about baking bread",
   });
   for (const title of ["Sourdough", "Baguette"]) {
-    await backend.db.query(
-      `with page as (
-         insert into public.content_entities (type, external_id, lifecycle_status, metadata)
-         values ('web', $1, 'enrichment-done', $2::jsonb) returning id
-       )
-       insert into public.user_content_entities (user_id, content_id, content_type)
-       select $3, id, 'web' from page`,
-      [
-        `https://en.wikipedia.org/wiki/${title}?test=${crypto.randomUUID()}`,
-        JSON.stringify({ title, description: `${title} is a bread.` }),
-        user.id,
-      ],
-    );
+    await kit.addPage(user, title);
   }
 
   const open = () =>

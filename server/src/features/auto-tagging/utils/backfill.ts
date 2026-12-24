@@ -22,7 +22,6 @@ import {
 } from "./backfill-selection";
 import { startAutoTaggingBackfill } from "./backfill-start";
 
-/** Prices the selection against the remaining usage of the user. */
 function estimateSelection(
   selection: BackfillSelection,
   userId: string,
