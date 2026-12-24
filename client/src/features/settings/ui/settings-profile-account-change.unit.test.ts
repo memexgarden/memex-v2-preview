@@ -62,7 +62,7 @@ it("does not show the saved profile of one account to the next account", async (
 
   await page.signInSecond();
   reply.resolve({});
-  await expect(save).resolves.toBe(true);
+  await expect(save).resolves.toBe(false);
 
   page.expectSecondUserUnchanged();
 }, 30000);

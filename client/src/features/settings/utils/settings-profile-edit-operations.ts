@@ -392,11 +392,9 @@ export async function saveUserProfile(
   let didSave = false;
   await ctx.executeTask("updateUserProfile", () =>
     saveUserProfileEffect(ctx, options).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          didSave = true;
-        }),
-      ),
+      Effect.map((isShown) => {
+        didSave = isShown;
+      }),
       Effect.mapError((error) =>
         error instanceof Error ? error : new Error("Failed to save profile"),
       ),
@@ -408,7 +406,11 @@ export async function saveUserProfile(
   return didSave;
 }
 
-/** A submitted profile is saved also after the page closes. */
+/**
+ * A submitted profile is saved also after the page closes. The result is false
+ * when another account is signed in after the save, so that no caller goes on
+ * for that account.
+ */
 function saveUserProfileEffect(
   ctx: Pick<
     SettingsOperationContext,
@@ -418,7 +420,7 @@ function saveUserProfileEffect(
     requireDisplayName?: boolean;
     requireDisplayNameError?: string;
   },
-): Effect.Effect<void, unknown> {
+): Effect.Effect<boolean, unknown> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
       const userId = ctx.deps.globalLogic.state.user?.id;
@@ -448,11 +450,12 @@ function saveUserProfileEffect(
           }),
         catch: (error) => error,
       });
-      if (!(yield* showSavedUserEffect(ctx, { userId, user }))) return;
+      if (!(yield* showSavedUserEffect(ctx, { userId, user }))) return false;
       ctx.setState({
         profileEditSnapshot: getCurrentProfileEditSnapshot(ctx),
       });
       showSavedMessage(ctx);
+      return true;
     }),
   );
 }

@@ -188,6 +188,11 @@ export class AddCreditsLogic extends Logic<
         });
         if (result.status === "payment_link") {
           if (this.signal.aborted) return;
+          // The payment page belongs to the account that chose the pack.
+          if (this.accountId !== buyerId) {
+            this.setState({ step: "packs" });
+            return;
+          }
           this.setState({
             step: "checkout",
             checkoutUrl: result.checkoutUrl,
@@ -490,9 +495,11 @@ export class AddCreditsLogic extends Logic<
     context: string,
     message?: string,
   ): Effect.Effect<never, unknown> {
-    this.captureError(error, context);
-    this.setState({ step: "packs" });
-    return Effect.fail(message == null ? error : new Error(message));
+    return Effect.suspend(() => {
+      this.captureError(error, context);
+      this.setState({ step: "packs" });
+      return Effect.fail(message == null ? error : new Error(message));
+    });
   }
 
   private get accountId(): string | undefined {
