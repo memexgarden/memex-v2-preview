@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { resolveParakeetModelArtifactPath } from "@app/common/features/core/utils/instance/public-gateway-routes";
+import { runForClient } from "../../core/handlers/handler-effect";
 
 /** What a download, a resumed download and a revalidation need. */
 const FORWARDED_REQUEST_HEADERS = [
@@ -11,14 +13,45 @@ const FORWARDED_REQUEST_HEADERS = [
   "user-agent",
 ];
 
-const failure = (message: string, status: number): Response =>
-  new Response(message, {
-    status,
+function answerUnreachableHost(artifactPath: string, error: unknown): Response {
+  console.error(
+    JSON.stringify({
+      event: "edge_router.model_file_fetch_error",
+      path: artifactPath,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
+  return new Response("Model file is unavailable", {
+    status: 502,
     headers: {
       "access-control-allow-origin": "*",
       "cache-control": "no-store",
     },
   });
+}
+
+function createClientResponse(method: string, upstream: Response): Response {
+  const headers = new Headers(upstream.headers);
+  headers.delete("set-cookie");
+  headers.set("access-control-allow-origin", "*");
+  headers.set(
+    "access-control-expose-headers",
+    "Accept-Ranges, Content-Length, Content-Range, ETag, Last-Modified",
+  );
+  headers.set(
+    "cache-control",
+    upstream.ok || upstream.status === 304
+      ? "public, max-age=31536000, immutable"
+      : "no-store",
+  );
+
+  return new Response(method === "HEAD" ? null : upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers,
+  });
+}
 
 /**
  * Serves the pinned files of a speech model from the public model host. A file
@@ -59,41 +92,32 @@ export async function proxyModelFileRequest(
     if (value != null) headers.set(name, value);
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(
-      new URL(`${env.HUGGING_FACE_ORIGIN.replace(/\/$/, "")}${artifactPath}`),
-      { method: request.method, headers, redirect: "follow" },
-    );
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "edge_router.model_file_fetch_error",
-        path: artifactPath,
-        errorName: error instanceof Error ? error.name : "UnknownError",
-        error: error instanceof Error ? error.message : String(error),
+  return runForClient(
+    Effect.tryPromise({
+      // The signal of the request also stops the body, after the headers came.
+      try: () =>
+        fetch(
+          new URL(
+            `${env.HUGGING_FACE_ORIGIN.replace(/\/$/, "")}${artifactPath}`,
+          ),
+          {
+            method: request.method,
+            headers,
+            redirect: "follow",
+            signal: request.signal,
+          },
+        ),
+      catch: (error) => error,
+    }).pipe(
+      Effect.match({
+        onSuccess: (upstream) => createClientResponse(request.method, upstream),
+        onFailure: (error) => answerUnreachableHost(artifactPath, error),
       }),
-    );
-    return failure("Model file is unavailable", 502);
-  }
-
-  const responseHeaders = new Headers(upstream.headers);
-  responseHeaders.delete("set-cookie");
-  responseHeaders.set("access-control-allow-origin", "*");
-  responseHeaders.set(
-    "access-control-expose-headers",
-    "Accept-Ranges, Content-Length, Content-Range, ETag, Last-Modified",
+    ),
+    {
+      signal: request.signal,
+      createClientLeftError: () =>
+        new DOMException("The client left", "AbortError"),
+    },
   );
-  responseHeaders.set(
-    "cache-control",
-    upstream.ok || upstream.status === 304
-      ? "public, max-age=31536000, immutable"
-      : "no-store",
-  );
-
-  return new Response(request.method === "HEAD" ? null : upstream.body, {
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: responseHeaders,
-  });
 }
