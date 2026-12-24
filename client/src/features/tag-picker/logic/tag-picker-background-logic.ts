@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
   BackgroundModuleDeps,
@@ -243,20 +244,33 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  async getTagFolders(): Promise<TagFolder[]> {
-    try {
-      const user = await this.deps.services.auth.getCurrentUser();
-      if (!user) {
-        return [];
-      }
-      return await this.deps.storage.tagPicker.getAll(user.uid);
-    } catch (error) {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "tag-picker:get-tag-folders",
-        errorClass: "yellow",
-      });
-      throw error;
-    }
+  getTagFolders(): Promise<TagFolder[]> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(
+        Effect.gen({ self: this }, function* () {
+          const user = yield* cacheRead(() =>
+            this.deps.services.auth.getCurrentUser(),
+          );
+          if (!user) return [];
+          return yield* cacheRead((readSignal) =>
+            this.deps.storage.tagPicker.getAll(user.uid, {
+              signal: readSignal,
+            }),
+          );
+        }).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (signal.aborted) return;
+              this.deps.services.errorHandling.captureError(error, {
+                context: "tag-picker:get-tag-folders",
+                errorClass: "yellow",
+              });
+            }),
+          ),
+        ),
+        signal,
+      ),
+    );
   }
 
   searchUserTags(
@@ -271,8 +285,10 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
           });
           if (signal.aborted) return yield* Effect.interrupt;
           return yield* Effect.tryPromise({
-            try: () =>
-              this.deps.storage.tagPicker.searchUserTags(userId, params),
+            try: (readSignal) =>
+              this.deps.storage.tagPicker.searchUserTags(userId, params, {
+                signal: readSignal,
+              }),
             catch: (error) => error,
           });
         }).pipe(

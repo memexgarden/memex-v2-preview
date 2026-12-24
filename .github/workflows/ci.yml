@@ -1,11 +1,14 @@
 name: CI
 
-# Ready pull requests and pushes to develop and main share checks.
+# Ready pull requests, groups of the merge queue and pushes to develop and main
+# share checks.
 on:
   push:
     branches: [main, develop]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -131,12 +134,13 @@ jobs:
           JOB: Browser tests and live start (${{ github.event.pull_request.head.sha }})
         run: bash scripts/ci/browser-skip-blocked.sh
 
-      # A run on `main` cannot restore a cache that a pull request saved, but
-      # the API lists the caches of each branch. Every key includes this file,
-      # so only a run of the same workflow can make a marker for these files.
+      # A run on `main` or of the merge queue cannot restore a cache that a pull
+      # request saved, but the API lists the caches of each branch. Every key
+      # includes this file, so only a run of the same workflow can make a marker
+      # for these files.
       - name: Look for markers of a passed pull request
         id: lookup-main
-        if: ${{ github.event_name == 'push' && github.run_attempt == 1 }}
+        if: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 }}
         env:
           GH_TOKEN: ${{ github.token }}
           APP_KEY: ${{ steps.key.outputs.key }}
@@ -312,11 +316,11 @@ jobs:
       # Save PR markers as soon as each step passes so a failure in another job
       # does not force a repeat of browser or live-start checks on the next push.
       - name: Make the marker of passed browser tests
-        if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.browser-passed != 'true' }}
+        if: ${{ github.event_name != 'push' && needs.plan.outputs.browser-passed != 'true' }}
         run: mkdir -p .browser-passed && touch .browser-passed/marker
 
       - name: Save the marker of passed browser tests
-        if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.browser-passed != 'true' }}
+        if: ${{ github.event_name != 'push' && needs.plan.outputs.browser-passed != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -324,11 +328,11 @@ jobs:
           key: ${{ needs.plan.outputs.browser-key }}
 
       - name: Make the marker of passed live start
-        if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.live-start-passed != 'true' }}
+        if: ${{ github.event_name != 'push' && needs.plan.outputs.live-start-passed != 'true' }}
         run: mkdir -p .live-start-passed && touch .live-start-passed/marker
 
       - name: Save the marker of passed live start
-        if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.live-start-passed != 'true' }}
+        if: ${{ github.event_name != 'push' && needs.plan.outputs.live-start-passed != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -360,8 +364,8 @@ jobs:
   # GitHub counts a skipped job as passed for a required check, and blocks
   # merging draft pull requests natively. On ready pull requests and pushes to
   # `main`, this job aggregates readiness and verifies every skip had a passed
-  # input-hash marker from `plan`. The benchmark has no marker and skips only
-  # on `main`.
+  # input-hash marker from `plan`. The benchmark has no marker and runs only
+  # on pull requests.
   passed:
     name: CI passed
     needs: [plan, checks, scripts, build, tests, browser, performance]
@@ -379,7 +383,7 @@ jobs:
             !(needs.scripts.result == 'success' || (needs.scripts.result == 'skipped' && needs.plan.outputs.scripts-passed == 'true')) ||
             !(needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
             !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true' && needs.plan.outputs.live-start-passed == 'true')) ||
-            !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && github.event_name == 'push'))
+            !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && github.event_name != 'pull_request'))
           }}
         run: |
           echo 'CI is blocked until all required jobs pass.'

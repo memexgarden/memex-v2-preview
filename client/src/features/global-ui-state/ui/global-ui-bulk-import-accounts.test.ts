@@ -96,3 +96,42 @@ it("does not store an import again that another tab has finished", async () => {
   );
   expect((await app.storedJobs(id))[0]?.id).not.toBe("earlier");
 }, 30_000);
+
+/** One link of A is saved with a tag. The read of the tag waits. */
+async function saveLinkAndHoldTagRead() {
+  const app = await setupBulkImportApp();
+  const { firstUser: userA, secondUser: userB, globalLogic } = app;
+  const url = "https://example.com/tagged";
+  for (const user of [userA, userB]) await app.addFailedUrl(user.id, url);
+  await app.signIn(userA);
+  const tagRead = app.holdNext("user_tags");
+  app.savedEntityFields.tag_ids = [crypto.randomUUID()];
+  app.save.resolve();
+  const importing = globalLogic.importDashboardUrls({ urls: [url] });
+  await tagRead.reached;
+  return {
+    ...app,
+    url,
+    userA,
+    userB,
+    finish: async () => {
+      tagRead.release();
+      await importing;
+    },
+  };
+}
+
+it("removes the failed entry of a saved link after the page closes", async () => {
+  const app = await saveLinkAndHoldTagRead();
+  await app.globalLogic.cleanup();
+  await app.finish();
+  expect(await app.failedUrls(app.userA.id)).toEqual([]);
+  expect(await app.failedUrls(app.userB.id)).toEqual([app.url]);
+}, 30_000);
+
+it("keeps the failed entry of the next account when a link of the earlier account is saved", async () => {
+  const app = await saveLinkAndHoldTagRead();
+  await app.signIn(app.userB);
+  await app.finish();
+  expect(await app.failedUrls(app.userB.id)).toEqual([app.url]);
+}, 30_000);

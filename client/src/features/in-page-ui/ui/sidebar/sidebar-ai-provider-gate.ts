@@ -13,30 +13,31 @@ export const shouldBlockSidebarAgentChatEffect = (
   >,
   signal: AbortSignal,
 ): Effect.Effect<boolean, unknown> =>
-  Effect.tryPromise({
-    try: () =>
-      deps.uiCapabilities.aiRuntime.checkAISubscriptionSetupIfMissing(
-        deps.globalLogic,
-        {
-          signal,
-          emitErrorToast: deps.events,
+  Effect.gen(function* () {
+    const result = yield* Effect.tryPromise({
+      try: () =>
+        deps.uiCapabilities.aiRuntime.checkAISubscriptionSetupIfMissing(
+          deps.globalLogic,
+          {
+            signal,
+            emitErrorToast: deps.events,
+          },
+        ),
+      catch: (error) => error,
+    });
+    if (
+      !signal.aborted &&
+      result.status === "error" &&
+      !result.alreadyCaptured
+    ) {
+      deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error: result.error,
+        options: {
+          context: "sidebar-open-agent-chat-provider-check",
+          errorClass: "red",
         },
-      ),
-    catch: (error) => error,
-  }).pipe(
-    Effect.tap((result) =>
-      result.status === "error" && !result.alreadyCaptured
-        ? Effect.sync(() => {
-            deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error: result.error,
-              options: {
-                context: "sidebar-open-agent-chat-provider-check",
-                errorClass: "red",
-              },
-            });
-          })
-        : Effect.void,
-    ),
-    Effect.map((result) => result.status !== "connected"),
-  );
+      });
+    }
+    return result.status !== "connected";
+  });
