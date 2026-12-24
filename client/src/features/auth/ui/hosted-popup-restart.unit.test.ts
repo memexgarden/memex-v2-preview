@@ -55,6 +55,21 @@ describe("hosted popup page that shows again", () => {
     expect(window.location.search).toBe("?mode=auth&requestId=r1");
   });
 
+  it("starts the sign-in when the user read ended while it was closed", async () => {
+    const user = deferred<unknown>();
+    const { logic, auth } = createAuthPageLogic();
+    auth.getCurrentAuthUser.mockReturnValueOnce(user.promise);
+    await logic.initialize();
+
+    await logic.cleanup();
+    user.resolve(null);
+    await settle();
+    expect(auth.requestOAuth).not.toHaveBeenCalled();
+    await logic.initialize();
+
+    await vi.waitFor(() => expect(auth.requestOAuth).toHaveBeenCalledOnce());
+  });
+
   it("stays open when the sign-in of the earlier run fails", async () => {
     const replace = stubLocationReplace();
     const request = deferred<unknown>();
