@@ -5,6 +5,7 @@ export interface XaiSpeechToTextServiceInterface {
     url: string,
     options?: {
       language?: string;
+      signal?: AbortSignal;
     },
   ): Promise<MediaTranscriptionResponse>;
 }

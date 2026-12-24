@@ -250,6 +250,7 @@ export class XaiSpeechToTextService implements XaiSpeechToTextServiceInterface {
     url: string,
     options?: {
       language?: string;
+      signal?: AbortSignal;
     },
   ): Promise<MediaTranscriptionResponse> {
     if (!this.deps.apiKey?.trim()) {
@@ -275,7 +276,9 @@ export class XaiSpeechToTextService implements XaiSpeechToTextServiceInterface {
             Authorization: `Bearer ${this.deps.apiKey}`,
           },
           body: formData,
-          signal: requestAbortController.signal,
+          signal: options?.signal
+            ? AbortSignal.any([options.signal, requestAbortController.signal])
+            : requestAbortController.signal,
         },
       );
 
@@ -288,6 +291,7 @@ export class XaiSpeechToTextService implements XaiSpeechToTextServiceInterface {
 
       return normalizeXaiSpeechToTextResponse(await response.json());
     } catch (error) {
+      options?.signal?.throwIfAborted();
       if (error instanceof Error && error.name === "AbortError") {
         throw new Error(
           `xAI speech-to-text request timed out after ${timeoutMs}ms`,

@@ -71,6 +71,8 @@ export type MediaTranscriptionOptions = {
   minSpeakerRatio?: number;
   reconciliationThreshold?: number;
   requestTimeoutMs?: number;
+  /** Ends the request and its retries. */
+  signal?: AbortSignal;
   mediaBytesPayload?: {
     mediaBase64: string;
     mimeType: string;

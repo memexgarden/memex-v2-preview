@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 
 import type {
@@ -82,12 +83,6 @@ function extractErrorDetails(responseText: string): {
   };
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
-
 function isRetryableFetchFailure(error: unknown): boolean {
   if (
     error instanceof Error &&
@@ -127,6 +122,7 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
     }
 
     let lastError: unknown = null;
+    const signal = options?.signal;
     const requestTimeoutMs =
       options?.requestTimeoutMs ??
       this.deps.requestTimeoutMs ??
@@ -147,7 +143,9 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
             "content-type": "application/json",
             authorization: `Bearer ${this.deps.authToken}`,
           },
-          signal: controller.signal,
+          signal: signal
+            ? AbortSignal.any([signal, controller.signal])
+            : controller.signal,
           body: JSON.stringify({
             ...(options?.mediaBytesPayload
               ? {
@@ -263,7 +261,7 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
               },
             );
             lastError = error;
-            await delay(300 * attempt);
+            await delay(300 * attempt, undefined, { signal });
             continue;
           }
 
@@ -272,13 +270,14 @@ export class MediaTranscriptionService implements MediaTranscriptionServiceInter
 
         return JSON.parse(responseText) as MediaTranscriptionResponse;
       } catch (error) {
+        signal?.throwIfAborted();
         lastError = error;
         if (isRetryableFetchFailure(error) && attempt < maxAttempts) {
           this.deps.logger.warn(
             "[media-transcription] retrying upstream transcription request after transport failure",
             { attempt, maxAttempts, error, url },
           );
-          await delay(300 * attempt);
+          await delay(300 * attempt, undefined, { signal });
           continue;
         }
 
