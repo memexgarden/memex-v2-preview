@@ -218,6 +218,75 @@ describe("transcription services", () => {
   });
 });
 
+describe("account registrations that get no answer", () => {
+  const AIRTABLE = {
+    AIRTABLE_API_KEY: "airtable-key",
+    AIRTABLE_BASE_ID: "base",
+    AIRTABLE_TABLE_ID: "table",
+  };
+  const airtableUser = {
+    email: "ada@example.com",
+    name: "Ada",
+    type: ["memex-user"],
+    memexUserId: "user-1",
+  };
+  const record = { records: [{ id: "record-1" }] };
+
+  afterEach(() => vi.useRealTimers());
+
+  /** Leaves the request with this number open, then waits one minute. */
+  async function outcomeOf(call: () => Promise<void>, silentRequest: number) {
+    const answer = respond;
+    respond = (request, signal) =>
+      sent.length === silentRequest
+        ? hang(request, signal)
+        : answer(request, signal);
+    vi.useFakeTimers();
+    let outcome: unknown = "still waiting";
+    void call().then(
+      () => (outcome = "done"),
+      (error: unknown) => (outcome = error),
+    );
+    await vi.waitFor(() => expect(sent).toHaveLength(silentRequest));
+    await vi.advanceTimersByTimeAsync(60_000);
+    return outcome;
+  }
+
+  it("stops waiting for Featurebase", async () => {
+    const services = createServices({ FEATUREBASE_API_KEY: "contact-key" });
+
+    expect(
+      await outcomeOf(
+        () =>
+          services.featurebase.upsertContact({
+            userId: "user-1",
+            email: "ada@example.com",
+            name: "Ada",
+            profilePicture: null,
+            subscribedToChangelog: true,
+          }),
+        1,
+      ),
+    ).toEqual(new Error("Featurebase did not answer in time"));
+  });
+
+  it.each([
+    ["the search", record, 1],
+    ["the update", record, 2],
+    ["the new record", { records: [] }, 2],
+  ])("stops waiting for %s of Airtable", async (_name, found, silent) => {
+    const services = createServices(AIRTABLE);
+    respond = () => Response.json(found);
+
+    expect(
+      await outcomeOf(
+        () => services.airtable.createOrUpdateUser(airtableUser),
+        silent,
+      ),
+    ).toEqual(new Error("Airtable did not answer in time"));
+  });
+});
+
 describe("background worker runners", () => {
   function requestAll(services: ReturnType<typeof createServices>) {
     return Promise.all([
