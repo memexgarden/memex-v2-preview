@@ -184,19 +184,15 @@ export function loadViewerDocumentEffect(
       }
     }
 
-    const backendResolution = yield* Effect.tryPromise({
-      try: () =>
-        resolveViewerBackend({
-          contentId,
-          demoId,
-          url,
-          publicNoteId: viewerPublicNoteId,
-          publicToken: viewerPublicToken,
-          sharedResourceId: viewerSharedResourceId,
-          runtimeConfig: context.services.runtimeConfig,
-          bgModules: bgModulesRef.current,
-        }),
-      catch: (error) => error,
+    const backendResolution = yield* resolveViewerBackend({
+      contentId,
+      demoId,
+      url,
+      publicNoteId: viewerPublicNoteId,
+      publicToken: viewerPublicToken,
+      sharedResourceId: viewerSharedResourceId,
+      runtimeConfig: context.services.runtimeConfig,
+      bgModules: bgModulesRef.current,
     });
     if (loadSignal.aborted) {
       return;
@@ -242,47 +238,38 @@ export function loadViewerDocumentEffect(
       scheduleViewerNotesLoad(currentContentEntityId);
     }
 
-    const documentResolution = yield* Effect.tryPromise({
-      try: () =>
-        backendResolution.backend
-          .resolveDocument({
-            contentId,
-            demoId,
-            url,
-            contentEntity: backendResolution.contentEntity,
-            localFile: selectedLocalFile,
-            publicToken: viewerPublicToken,
-            sharedResourceId: viewerSharedResourceId,
-            userId: viewerUser?.id,
-            runtimeConfig: context.services.runtimeConfig,
-            bgModules: bgModulesRef.current,
-            services: {
-              pdfSource: {
-                fetchPdfSource: (sourceUrl) =>
-                  Effect.runPromise(
-                    context.services.pdfSource.fetchPdfSource(
-                      sourceUrl,
-                      loadSignal,
-                    ),
-                    { signal: loadSignal },
-                  ),
-              },
-            },
-            storage: getContentViewerStorage(context),
-          })
-          .then((resolution) => {
-            // An interrupted Effect no longer receives a late document.
-            if (resolution.status !== "requires-user-file") {
-              const release = () =>
-                destroyDocumentIfPossible(resolution.resolvedDocument.document);
-              if (loadSignal.aborted) release();
-              else
-                loadSignal.addEventListener("abort", release, { once: true });
-            }
-            return resolution;
-          }),
+    const storage = yield* Effect.try({
+      try: () => getContentViewerStorage(context),
       catch: (error) => error,
     });
+    const documentResolution = yield* backendResolution.backend
+      .resolveDocument({
+        contentId,
+        demoId,
+        url,
+        contentEntity: backendResolution.contentEntity,
+        localFile: selectedLocalFile,
+        publicToken: viewerPublicToken,
+        sharedResourceId: viewerSharedResourceId,
+        userId: viewerUser?.id,
+        runtimeConfig: context.services.runtimeConfig,
+        bgModules: bgModulesRef.current,
+        services: { pdfSource: context.services.pdfSource },
+        storage,
+      })
+      .pipe(
+        Effect.tap((resolution) =>
+          Effect.sync(() => {
+            if (resolution.status === "requires-user-file") return;
+            const { document } = resolution.resolvedDocument;
+            loadSignal.addEventListener(
+              "abort",
+              () => destroyDocumentIfPossible(document),
+              { once: true },
+            );
+          }),
+        ),
+      );
 
     if (loadSignal.aborted) {
       return;

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ContentEntity,
   PageEntity,
@@ -303,109 +304,110 @@ function extractLiveWebViewerMetadata(params: {
   };
 }
 
-export async function resolveWebViewerDocument(
-  params: ViewerBackendResolveParams<WebViewerPageInteractions>,
-): Promise<ViewerDocumentResolution<ContentEntity, WebViewerDocument>> {
-  if (params.contentEntity) {
-    const sourceUrl = getContentEntityUrl(
-      params.contentEntity,
-      params.runtimeConfig,
-    )?.trim();
-    if (!sourceUrl) {
-      throw new Error("Saved viewer page is missing a source URL");
-    }
-    const staticDemoHtml = getStaticDemoWebViewerHtml({
-      contentId: params.contentId,
-      demoId: params.demoId,
-      sourceUrl,
-    });
-    const savedHtml = isPageLikeViewerEntity(params.contentEntity)
-      ? params.contentEntity.html?.trim() || null
-      : null;
-    const document =
-      staticDemoHtml != null
-        ? buildSnapshotDocument(staticDemoHtml)
-        : params.contentEntity.type === "twitter"
-          ? buildSnapshotDocument(
-              buildTwitterViewerHtml({
-                entity: params.contentEntity,
-                sourceUrl,
-              }),
-            )
-          : params.contentEntity.type === "chatgpt" ||
-              params.contentEntity.type === "claude"
-            ? buildSnapshotDocument(savedHtml)
-            : buildLiveProxyDocument({
-                sourceUrl,
-                runtimeConfig: params.runtimeConfig,
-                fallbackHtml: savedHtml,
-              });
+type WebViewerDocumentResolution = ViewerDocumentResolution<
+  ContentEntity,
+  WebViewerDocument
+>;
 
-    return {
-      status: "resolved",
-      resolvedDocument: {
-        entity: params.contentEntity,
-        sourceUrl,
-        document,
-      },
-    };
-  }
+type WebViewerResolveParams =
+  ViewerBackendResolveParams<WebViewerPageInteractions>;
 
-  const sourceUrl = params.url?.trim();
+function buildSavedWebViewerDocument(
+  params: WebViewerResolveParams,
+  contentEntity: ContentEntity,
+): WebViewerDocumentResolution {
+  const sourceUrl = getContentEntityUrl(
+    contentEntity,
+    params.runtimeConfig,
+  )?.trim();
   if (!sourceUrl) {
-    throw new Error("Web viewer requires either a saved web entity or a URL");
+    throw new Error("Saved viewer page is missing a source URL");
   }
-
   const staticDemoHtml = getStaticDemoWebViewerHtml({
     contentId: params.contentId,
     demoId: params.demoId,
     sourceUrl,
   });
-  if (detectContentType(sourceUrl) !== "web") {
-    const entity = await params.bgModules.pageInteractions.saveContentEntity({
-      data: {
-        url: sourceUrl,
-        title: sourceUrl,
-      },
-    });
-    ensureWebViewerEntity(entity);
-    const savedSourceUrl = entity.url?.trim() || sourceUrl;
-    const savedStaticDemoHtml = getStaticDemoWebViewerHtml({
-      contentId: params.contentId,
-      demoId: params.demoId,
+  const savedHtml = isPageLikeViewerEntity(contentEntity)
+    ? contentEntity.html?.trim() || null
+    : null;
+  const document =
+    staticDemoHtml != null
+      ? buildSnapshotDocument(staticDemoHtml)
+      : contentEntity.type === "twitter"
+        ? buildSnapshotDocument(
+            buildTwitterViewerHtml({
+              entity: contentEntity,
+              sourceUrl,
+            }),
+          )
+        : contentEntity.type === "chatgpt" || contentEntity.type === "claude"
+          ? buildSnapshotDocument(savedHtml)
+          : buildLiveProxyDocument({
+              sourceUrl,
+              runtimeConfig: params.runtimeConfig,
+              fallbackHtml: savedHtml,
+            });
+
+  return {
+    status: "resolved",
+    resolvedDocument: {
+      entity: contentEntity,
+      sourceUrl,
+      document,
+    },
+  };
+}
+
+function buildNewlySavedWebViewerDocument(
+  params: WebViewerResolveParams,
+  sourceUrl: string,
+  entity: unknown,
+): WebViewerDocumentResolution {
+  ensureWebViewerEntity(entity);
+  const savedSourceUrl = entity.url?.trim() || sourceUrl;
+  const savedStaticDemoHtml = getStaticDemoWebViewerHtml({
+    contentId: params.contentId,
+    demoId: params.demoId,
+    sourceUrl: savedSourceUrl,
+  });
+
+  return {
+    status: "resolved",
+    resolvedDocument: {
+      entity,
       sourceUrl: savedSourceUrl,
-    });
+      document:
+        entity.type === "chatgpt" || entity.type === "claude"
+          ? buildSnapshotDocument(
+              savedStaticDemoHtml ?? entity.html?.trim() ?? null,
+            )
+          : isPageLikeViewerEntity(entity) && savedStaticDemoHtml == null
+            ? buildLiveProxyDocument({
+                sourceUrl: savedSourceUrl,
+                runtimeConfig: params.runtimeConfig,
+                fallbackHtml: entity.html?.trim() || null,
+              })
+            : buildSnapshotDocument(
+                savedStaticDemoHtml ??
+                  (isPageLikeViewerEntity(entity)
+                    ? entity.html?.trim() || null
+                    : null),
+              ),
+    },
+  };
+}
 
-    return {
-      status: "resolved",
-      resolvedDocument: {
-        entity,
-        sourceUrl: savedSourceUrl,
-        document:
-          entity.type === "chatgpt" || entity.type === "claude"
-            ? buildSnapshotDocument(
-                savedStaticDemoHtml ?? entity.html?.trim() ?? null,
-              )
-            : isPageLikeViewerEntity(entity) && savedStaticDemoHtml == null
-              ? buildLiveProxyDocument({
-                  sourceUrl: savedSourceUrl,
-                  runtimeConfig: params.runtimeConfig,
-                  fallbackHtml: entity.html?.trim() || null,
-                })
-              : buildSnapshotDocument(
-                  savedStaticDemoHtml ??
-                    (isPageLikeViewerEntity(entity)
-                      ? entity.html?.trim() || null
-                      : null),
-                ),
-      },
-    };
-  }
-
-  if (!params.userId) {
-    throw new Error("Web viewer requires a user session for raw web URLs");
-  }
-
+async function buildUnsavedWebViewerDocument(
+  params: WebViewerResolveParams,
+  sourceUrl: string,
+  userId: string,
+): Promise<WebViewerDocumentResolution> {
+  const staticDemoHtml = getStaticDemoWebViewerHtml({
+    contentId: params.contentId,
+    demoId: params.demoId,
+    sourceUrl,
+  });
   const metadata =
     staticDemoHtml == null
       ? null
@@ -417,7 +419,7 @@ export async function resolveWebViewerDocument(
 
   const entity = await buildUnsavedWebViewerEntity({
     sourceUrl,
-    userId: params.userId,
+    userId,
     metadata,
   });
 
@@ -436,4 +438,58 @@ export async function resolveWebViewerDocument(
           : buildSnapshotDocument(staticDemoHtml),
     },
   };
+}
+
+export function resolveWebViewerDocument(
+  params: WebViewerResolveParams,
+): Effect.Effect<WebViewerDocumentResolution, unknown> {
+  const { contentEntity } = params;
+  if (contentEntity) {
+    return Effect.try({
+      try: () => buildSavedWebViewerDocument(params, contentEntity),
+      catch: (error) => error,
+    });
+  }
+
+  const sourceUrl = params.url?.trim();
+  if (!sourceUrl) {
+    return Effect.fail(
+      new Error("Web viewer requires either a saved web entity or a URL"),
+    );
+  }
+
+  return Effect.gen(function* () {
+    const contentType = yield* Effect.try({
+      try: () => detectContentType(sourceUrl),
+      catch: (error) => error,
+    });
+    if (contentType !== "web") {
+      // The save has no signal, so it finishes after the viewer closes.
+      const entity = yield* Effect.tryPromise({
+        try: () =>
+          params.bgModules.pageInteractions.saveContentEntity({
+            data: {
+              url: sourceUrl,
+              title: sourceUrl,
+            },
+          }),
+        catch: (error) => error,
+      });
+      return yield* Effect.try({
+        try: () => buildNewlySavedWebViewerDocument(params, sourceUrl, entity),
+        catch: (error) => error,
+      });
+    }
+
+    const { userId } = params;
+    if (!userId) {
+      return yield* Effect.fail(
+        new Error("Web viewer requires a user session for raw web URLs"),
+      );
+    }
+    return yield* Effect.tryPromise({
+      try: () => buildUnsavedWebViewerDocument(params, sourceUrl, userId),
+      catch: (error) => error,
+    });
+  });
 }

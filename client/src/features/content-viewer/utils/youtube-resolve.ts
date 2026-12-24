@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   YoutubeVideoContentType,
   YoutubeVideoLikeContentEntity,
@@ -64,7 +65,7 @@ function getYoutubeVideoId(params: {
   return entityVideoId || extractYoutubeIdFromUrl(params.sourceUrl) || null;
 }
 
-export async function resolveYoutubeViewerDocument(
+async function buildYoutubeViewerDocument(
   params: ViewerBackendResolveParams,
 ): Promise<
   ViewerDocumentResolution<YoutubeVideoLikeContentEntity, YoutubeViewerDocument>
@@ -119,4 +120,19 @@ export async function resolveYoutubeViewerDocument(
       document: { videoId },
     },
   };
+}
+
+export function resolveYoutubeViewerDocument(
+  params: ViewerBackendResolveParams,
+): Effect.Effect<
+  ViewerDocumentResolution<
+    YoutubeVideoLikeContentEntity,
+    YoutubeViewerDocument
+  >,
+  unknown
+> {
+  return Effect.tryPromise({
+    try: () => buildYoutubeViewerDocument(params),
+    catch: (error) => error,
+  });
 }
