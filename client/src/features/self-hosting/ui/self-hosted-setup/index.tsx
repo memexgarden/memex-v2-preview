@@ -12,7 +12,6 @@ import { Spinner } from "@/features/core/ui/coss/spinner";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
-import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import {
   PreviousButton,
   StepLayout,
@@ -23,7 +22,6 @@ import {
   type SetupStep,
 } from "@/features/self-hosting/ui/self-hosted-setup/logic";
 import { EMBED_MODEL } from "@app/common/features/core/utils/search/embedding-model";
-import { SetupContentTypes } from "@/features/entitlements/ui/setup-content-types";
 import { ProviderCredentialsDialog } from "@/features/self-hosting/ui/provider-credentials-dialog";
 import {
   SIGN_UP_PROVIDERS,
@@ -66,7 +64,15 @@ function SetupInput({
  * AI search, content types and sign-up providers; everyone else, and the
  * admin afterwards, gets `children`: the personal get-started steps.
  */
-export function InstanceSetupGate({ children }: { children: ReactNode }) {
+export function InstanceSetupGate({
+  children,
+  contentTypes,
+  loadingFallback,
+}: {
+  children: ReactNode;
+  contentTypes: ReactNode;
+  loadingFallback: ReactNode;
+}) {
   const { bgModules, services, globalLogic } = useUIContext();
   const { user, hasAuthSession } = useLogicState(globalLogic);
   const { logic, state } = useLogic({
@@ -78,7 +84,7 @@ export function InstanceSetupGate({ children }: { children: ReactNode }) {
 
   if (phase === "personal") return children;
   if (phase === "checking" && !state.error) {
-    return <FullPageLoadingFallback />;
+    return loadingFallback;
   }
 
   const activeProvider =
@@ -142,8 +148,6 @@ export function InstanceSetupGate({ children }: { children: ReactNode }) {
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
-                className="bg-warning text-black hover:bg-warning/90 data-pressed:bg-warning/80"
                 onClick={() => logic.openConnection("social")}
               >
                 <ZapIcon aria-hidden="true" />
@@ -189,7 +193,7 @@ export function InstanceSetupGate({ children }: { children: ReactNode }) {
                 />
               </>
             )}
-            {step === "content-types" && <SetupContentTypes />}
+            {step === "content-types" && contentTypes}
             {step === "sign-up-providers" && (
               <ul className="m-0 list-none divide-y p-0 text-sm">
                 <li className="flex items-center justify-between gap-2 py-2">

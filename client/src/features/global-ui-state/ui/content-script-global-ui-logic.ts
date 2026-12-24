@@ -249,7 +249,6 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
 
   protected async onCleanup() {
     await super.onCleanup();
-    this.contentScriptParts.pageSave.clearEntitlementsRefreshAfterSave();
     this.contentScriptParts.pageLoad.stopURLChangeListener();
     this.unsubscribeSaveCurrentPageListener?.();
     this.unsubscribeSaveCurrentPageListener = null;

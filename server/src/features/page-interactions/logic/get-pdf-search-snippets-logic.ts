@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   GetPdfSearchSnippetsInput,
@@ -17,22 +19,21 @@ export class GetPdfSearchSnippetsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute({
+  execute({
     input,
     userId,
   }: {
     input: GetPdfSearchSnippetsInput;
     userId: string | null;
-  }): Promise<GetPdfSearchSnippetsOutput> {
+  }): Effect.Effect<GetPdfSearchSnippetsOutput, unknown> {
     if (!userId) {
-      throw new Error("User ID is required");
+      return Effect.fail(new Error("User ID is required"));
     }
 
-    return {
-      snippetsByContentId:
-        await this.deps.storage.pageInteractions.getPdfSearchSnippets(input, {
-          user_id: userId,
-        }),
-    };
+    return readEffect(() =>
+      this.deps.storage.pageInteractions.getPdfSearchSnippets(input, {
+        user_id: userId,
+      }),
+    ).pipe(Effect.map((snippetsByContentId) => ({ snippetsByContentId })));
   }
 }

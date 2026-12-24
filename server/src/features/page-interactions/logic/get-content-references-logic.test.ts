@@ -59,11 +59,13 @@ function createBackend(world: {
       }
     : null;
   const asked: string[] = [];
-  const logic = new GetContentReferencesLogic({
+  const reads = new GetContentReferencesLogic({
     storage: {
       pageInteractions: {
-        listContentEntityLookupRows: async (ids: string[]) =>
-          (world.rows ?? []).filter(({ id }) => ids.includes(id)),
+        listContentEntityLookupRows: (ids: string[]) =>
+          Effect.succeed(
+            (world.rows ?? []).filter(({ id }) => ids.includes(id)),
+          ),
         getReferencesForUserLibraryEntry: async (user: string, id: string) => {
           asked.push(`${user}:${id}`);
           return (
@@ -109,6 +111,13 @@ function createBackend(world: {
       }),
     },
   } as never);
+  type Request = Parameters<typeof reads.getReferences>[0];
+  const logic = {
+    getReferences: (request: Request) =>
+      Effect.runPromise(reads.getReferences(request)),
+    getReferencedContent: (request: Request) =>
+      Effect.runPromise(reads.getReferencedContent(request)),
+  };
   return { logic, asked };
 }
 

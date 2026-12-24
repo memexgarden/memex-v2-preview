@@ -1,5 +1,8 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import {
   getMemexHandleProfileEditIssue,
   type MemexHandleProfileEditIssue,
@@ -47,8 +50,7 @@ export class MemexHandleFieldLogic extends Logic<
   },
   MemexHandleFieldLogicState
 > {
-  private validationRequestId = 0;
-  private availabilityTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly availabilityRequest = new LatestRequest(() => this.signal);
   private isReady = false;
 
   constructor(
@@ -87,23 +89,10 @@ export class MemexHandleFieldLogic extends Logic<
     }
   }
 
-  protected async onCleanup(): Promise<void> {
-    this.clearAvailabilityTimer();
-  }
-
   setHandle = (value: string) => {
     this.currentInputs.onChange(value);
     this.validateHandle(value);
   };
-
-  private clearAvailabilityTimer() {
-    if (this.availabilityTimer == null) {
-      return;
-    }
-
-    clearTimeout(this.availabilityTimer);
-    this.availabilityTimer = null;
-  }
 
   private emitValidation(result: MemexHandleValidationResult) {
     this.currentInputs.onValidationChange?.(result);
@@ -116,8 +105,7 @@ export class MemexHandleFieldLogic extends Logic<
       required: this.currentInputs.required,
       isLifetimePlan: this.currentInputs.isLifetimePlan,
     });
-    const requestId = ++this.validationRequestId;
-    this.clearAvailabilityTimer();
+    this.availabilityRequest.cancel();
 
     if (!handle) {
       this.setState({
@@ -164,18 +152,9 @@ export class MemexHandleFieldLogic extends Logic<
       return;
     }
 
-    if (!this.currentInputs.checkAvailability) {
-      this.setState({
-        issue: null,
-        availabilityState: "success",
-        availabilityMessage: "Handle is available.",
-      });
-      this.emitValidation({
-        isValid: true,
-        message: null,
-        issueKind: null,
-        availabilityState: "success",
-      });
+    const { checkAvailability } = this.currentInputs;
+    if (!checkAvailability) {
+      this.showAvailable();
       return;
     }
 
@@ -191,64 +170,75 @@ export class MemexHandleFieldLogic extends Logic<
       availabilityState: "running",
     });
 
-    const delayMs =
-      this.currentInputs.availabilityCheckDelayMs ??
-      DEFAULT_AVAILABILITY_CHECK_DELAY_MS;
-    this.availabilityTimer = setTimeout(() => {
-      this.availabilityTimer = null;
-      void this.checkAvailability(handle, requestId);
-    }, delayMs);
+    void runTask({
+      name: "checkAvailability",
+      deps: this.deps,
+      signal: this.availabilityRequest.start(),
+      task: () => this.checkAvailabilityEffect(handle, checkAvailability),
+    });
   }
 
-  private async checkAvailability(handle: string, requestId: number) {
-    try {
-      const isAvailable = await this.currentInputs.checkAvailability!({
-        handle,
-        currentUserId: this.currentInputs.currentUserId,
-      });
-      if (this.signal.aborted || requestId !== this.validationRequestId) {
-        return;
-      }
+  private checkAvailabilityEffect(
+    handle: string,
+    checkAvailability: NonNullable<
+      MemexHandleFieldLogicDependencies["checkAvailability"]
+    >,
+  ): Effect.Effect<void> {
+    return Effect.sleep(
+      this.currentInputs.availabilityCheckDelayMs ??
+        DEFAULT_AVAILABILITY_CHECK_DELAY_MS,
+    ).pipe(
+      Effect.andThen(
+        Effect.tryPromise({
+          try: () =>
+            checkAvailability({
+              handle,
+              currentUserId: this.currentInputs.currentUserId,
+            }),
+          catch: (error) => error,
+        }),
+      ),
+      Effect.match({
+        onSuccess: (isAvailable) =>
+          isAvailable
+            ? this.showAvailable()
+            : this.showUnavailable("This handle is already taken.", "taken"),
+        onFailure: () =>
+          this.showUnavailable(
+            "Could not verify handle availability.",
+            "checkError",
+          ),
+      }),
+    );
+  }
 
-      if (!isAvailable) {
-        this.setState({
-          availabilityState: "error",
-          availabilityMessage: "This handle is already taken.",
-        });
-        this.emitValidation({
-          isValid: false,
-          message: "This handle is already taken.",
-          issueKind: "taken",
-          availabilityState: "error",
-        });
-        return;
-      }
+  private showAvailable(): void {
+    this.setState({
+      issue: null,
+      availabilityState: "success",
+      availabilityMessage: "Handle is available.",
+    });
+    this.emitValidation({
+      isValid: true,
+      message: null,
+      issueKind: null,
+      availabilityState: "success",
+    });
+  }
 
-      this.setState({
-        availabilityState: "success",
-        availabilityMessage: "Handle is available.",
-      });
-      this.emitValidation({
-        isValid: true,
-        message: null,
-        issueKind: null,
-        availabilityState: "success",
-      });
-    } catch {
-      if (this.signal.aborted || requestId !== this.validationRequestId) {
-        return;
-      }
-
-      this.setState({
-        availabilityState: "error",
-        availabilityMessage: "Could not verify handle availability.",
-      });
-      this.emitValidation({
-        isValid: false,
-        message: "Could not verify handle availability.",
-        issueKind: "checkError",
-        availabilityState: "error",
-      });
-    }
+  private showUnavailable(
+    message: string,
+    issueKind: MemexHandleValidationResult["issueKind"],
+  ): void {
+    this.setState({
+      availabilityState: "error",
+      availabilityMessage: message,
+    });
+    this.emitValidation({
+      isValid: false,
+      message,
+      issueKind,
+      availabilityState: "error",
+    });
   }
 }

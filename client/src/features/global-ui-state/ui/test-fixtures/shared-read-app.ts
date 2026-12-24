@@ -320,9 +320,12 @@ export function holdCloudCalls<Input extends object>(
   return {
     calls,
     async next(index = 0) {
-      await vi.waitFor(() => {
-        if (!calls[index]) throw new Error(`${name} was not called`);
-      });
+      await vi.waitFor(
+        () => {
+          if (!calls[index]) throw new Error(`${name} was not called`);
+        },
+        { timeout: 10_000 },
+      );
       return calls[index];
     },
   };

@@ -1,6 +1,7 @@
+import { Effect } from "effect";
 import type { MemexActionId } from "@app/common/features/agent-actions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import { ActionInputError } from "./action-input-error";
 import {
   getOptionalString,
@@ -12,8 +13,97 @@ import { ensureTagInFolder } from "./ensure-tag-in-folder";
 import { ensureTagOnContents } from "./ensure-tag-on-contents";
 import { listAvailableTags } from "./tags";
 
+function removeTagFromContents({
+  input,
+  deps,
+}: {
+  input: Record<string, unknown>;
+  deps: FunctionHandlerDeps;
+}): Effect.Effect<unknown, unknown> {
+  return Effect.gen(function* () {
+    const contentIds = Array.isArray(input.contentIds)
+      ? input.contentIds.filter((id): id is string => typeof id === "string")
+      : [];
+    if (contentIds.length === 0) {
+      return yield* Effect.fail(
+        new ActionInputError("contentIds must contain at least one ID"),
+      );
+    }
+    let tagId = yield* attemptSync(() =>
+      getOptionalString(input.tagId, "tagId"),
+    );
+    if (!tagId) {
+      const tagName = yield* attemptSync(() =>
+        getRequiredString(input.tagName, "tagName"),
+      );
+      const { tags } = yield* listAvailableTags({ query: tagName }, deps);
+      tagId = tags.find(
+        (tag) =>
+          tag.name.localeCompare(tagName, undefined, {
+            sensitivity: "base",
+          }) === 0,
+      )?.id;
+      if (!tagId) {
+        return yield* Effect.fail(
+          new ActionInputError(`Tag not found: ${tagName}`),
+        );
+      }
+    }
+    const removedTagId = tagId;
+    const contents = yield* Effect.forEach(
+      contentIds,
+      (contentId) =>
+        attempt(() =>
+          deps.storage.pageInteractions.removeTagFromContentEntity(
+            contentId,
+            removedTagId,
+            { user_id: requireUserId(deps) },
+          ),
+        ),
+      { concurrency: "unbounded" },
+    );
+    return { tagId, contentIds, contents };
+  });
+}
+
+function enqueueAutoTagBackfill({
+  input,
+  deps,
+}: {
+  input: Record<string, unknown>;
+  deps: FunctionHandlerDeps;
+}): Effect.Effect<unknown, unknown> {
+  return Effect.gen(function* () {
+    const userId = yield* attemptSync(() => requireUserId(deps));
+    const viewId = yield* attemptSync(() =>
+      getRequiredString(input.viewId, "viewId"),
+    );
+    const { views } = deps.storage;
+    if (!views) {
+      return yield* Effect.fail(new Error("Views storage is not configured"));
+    }
+    const ruleIds = yield* attempt(() =>
+      views.listOwnedAiFilterRuleIds({ userId, viewId }),
+    );
+    const backfills = yield* Effect.forEach(
+      ruleIds,
+      (ruleId) =>
+        invoke({
+          deps,
+          name: "enqueue-auto-tagging-backfill",
+          input: {
+            rule_id: ruleId,
+            target: { type: "view", view_id: viewId },
+          },
+        }),
+      { concurrency: "unbounded" },
+    );
+    return { success: true, viewId, backfills };
+  });
+}
+
 /** The tag and view actions of executeActionWorkflow; it returns their output. */
-export async function executeTagAndViewAction({
+export function executeTagAndViewAction({
   actionId,
   input,
   deps,
@@ -21,36 +111,40 @@ export async function executeTagAndViewAction({
   actionId: MemexActionId;
   input: Record<string, unknown>;
   deps: FunctionHandlerDeps;
-}): Promise<unknown> {
+}): Effect.Effect<unknown, unknown> {
   switch (actionId) {
     case "tags.create":
-      return deps.storage.pageInteractions.createTagEntity(
-        {
-          id: typeof input.id === "string" ? input.id : crypto.randomUUID(),
-          name: typeof input.name === "string" ? input.name : "",
-          created_at: Date.now(),
-          updated_at: Date.now(),
-        },
-        requireUserId(deps),
+      return attempt(() =>
+        deps.storage.pageInteractions.createTagEntity(
+          {
+            id: typeof input.id === "string" ? input.id : crypto.randomUUID(),
+            name: typeof input.name === "string" ? input.name : "",
+            created_at: Date.now(),
+            updated_at: Date.now(),
+          },
+          requireUserId(deps),
+        ),
       );
     case "tags.update": {
       const tagId = typeof input.tagId === "string" ? input.tagId : "";
-      await deps.storage.pageInteractions.updateTagEntity(
-        tagId,
-        input.updates && typeof input.updates === "object"
-          ? (input.updates as never)
-          : input,
-        requireUserId(deps),
-      );
-      return { id: tagId };
+      return attempt(() =>
+        deps.storage.pageInteractions.updateTagEntity(
+          tagId,
+          input.updates && typeof input.updates === "object"
+            ? (input.updates as never)
+            : input,
+          requireUserId(deps),
+        ),
+      ).pipe(Effect.as({ id: tagId }));
     }
     case "tags.delete": {
       const tagId = typeof input.tagId === "string" ? input.tagId : "";
-      await deps.storage.pageInteractions.deleteTagEntity(
-        tagId,
-        requireUserId(deps),
-      );
-      return { id: tagId, deleted: true };
+      return attempt(() =>
+        deps.storage.pageInteractions.deleteTagEntity(
+          tagId,
+          requireUserId(deps),
+        ),
+      ).pipe(Effect.as({ id: tagId, deleted: true }));
     }
     case "tags.ensure_on_contents":
       return ensureTagOnContents({
@@ -69,40 +163,8 @@ export async function executeTagAndViewAction({
           typeof input.folderName === "string" ? input.folderName : "",
         deps,
       });
-    case "tags.remove_from_contents": {
-      const contentIds = Array.isArray(input.contentIds)
-        ? input.contentIds.filter((id): id is string => typeof id === "string")
-        : [];
-      if (contentIds.length === 0) {
-        throw new ActionInputError("contentIds must contain at least one ID");
-      }
-      let tagId = getOptionalString(input.tagId, "tagId");
-      if (!tagId) {
-        const tagName = getRequiredString(input.tagName, "tagName");
-        const { tags } = await runBoundaryEffect(
-          listAvailableTags({ query: tagName }, deps),
-        );
-        tagId = tags.find(
-          (tag) =>
-            tag.name.localeCompare(tagName, undefined, {
-              sensitivity: "base",
-            }) === 0,
-        )?.id;
-        if (!tagId) throw new ActionInputError(`Tag not found: ${tagName}`);
-      }
-      const contents = await Promise.all(
-        contentIds.map((contentId) =>
-          deps.storage.pageInteractions.removeTagFromContentEntity(
-            contentId,
-            tagId,
-            {
-              user_id: requireUserId(deps),
-            },
-          ),
-        ),
-      );
-      return { tagId, contentIds, contents };
-    }
+    case "tags.remove_from_contents":
+      return removeTagFromContents({ input, deps });
     case "views.create":
       return invoke({ deps, name: "create-view", input });
     case "views.update":
@@ -111,41 +173,17 @@ export async function executeTagAndViewAction({
       return invoke({ deps, name: "delete-view", input });
     case "sharing.join_view":
       return invoke({ deps, name: "join-view", input });
-    case "views.enqueue_auto_tag_backfill": {
-      const userId = requireUserId(deps);
-      const viewId = getRequiredString(input.viewId, "viewId");
-      if (!deps.storage.views) {
-        throw new Error("Views storage is not configured");
-      }
-      const ruleIds = await deps.storage.views.listOwnedAiFilterRuleIds({
-        userId,
-        viewId,
-      });
-      const backfills = await Promise.all(
-        ruleIds.map((ruleId) =>
-          invoke({
-            deps,
-            name: "enqueue-auto-tagging-backfill",
-            input: {
-              rule_id: ruleId,
-              target: { type: "view", view_id: viewId },
-            },
-          }),
-        ),
-      );
-      return { success: true, viewId, backfills };
-    }
+    case "views.enqueue_auto_tag_backfill":
+      return enqueueAutoTagBackfill({ input, deps });
     case "sharing.share_view":
       return invoke({ deps, name: "share-view", input });
     case "sharing.unshare_view":
-      return invoke({
-        deps,
-        name: "delete-shared-view-link",
-        input,
-      });
+      return invoke({ deps, name: "delete-shared-view-link", input });
     default:
-      throw new Error(
-        `Action ${actionId} is not executable in the hosted backend target`,
+      return Effect.fail(
+        new Error(
+          `Action ${actionId} is not executable in the hosted backend target`,
+        ),
       );
   }
 }

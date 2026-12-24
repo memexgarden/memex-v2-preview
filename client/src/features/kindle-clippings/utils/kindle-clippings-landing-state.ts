@@ -36,11 +36,18 @@ export type KindleClippingsLandingOperationContext = {
     Required<Pick<KindleClippingsToolLandingLogicDependencies, "enrichBooks">>;
   deps: {
     logger: Pick<LoggerServiceInterface, "warn">;
-    storeLastImportState: (
-      overrides: StoreLastImportStateOverrides,
-    ) => Promise<void>;
   };
 };
+
+export const ENRICHMENT_UNAVAILABLE_NOTICE =
+  "Parsed locally. Google Books enrichment is unavailable right now.";
+
+export function logEnrichmentFailure(
+  ctx: Pick<KindleClippingsLandingOperationContext, "deps">,
+  error: unknown,
+): void {
+  ctx.deps.logger.warn("Failed to enrich Kindle clipping books", { error });
+}
 
 /** The inputs that the tool landing Logic uses when its owner gives none. */
 export function getDefaultKindleClippingsLandingInputs(): Required<

@@ -1,0 +1,208 @@
+import { expect, it } from "vitest";
+import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
+import type { XDeveloperCredentialStatus } from "@app/common/features/twitter/types";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { setupLogicTest } from "@/features/core/tests/full-application";
+import {
+  holdCloudCalls,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { SettingsLogic } from "./logic";
+
+const savedCredential: XDeveloperCredentialStatus = {
+  configured: true,
+  valid: true,
+  fieldHints: {
+    apiKey: "abc",
+    apiKeySecret: "def",
+    accessToken: "ghi",
+    accessTokenSecret: "jkl",
+    bearerToken: null,
+    clientId: null,
+    clientSecret: null,
+  },
+  validatedAt: "2026-12-01T00:00:00.000Z",
+  invalidatedAt: null,
+  errorMessage: null,
+};
+
+/** The settings page of the first of two accounts. */
+async function openSettings() {
+  const app = await setupSharedReadApp();
+  const { sql, storage, cloud, holdNext, bgModules, globalLogic } = app;
+  const failures: unknown[] = [];
+  bgModules.errorHandling.events.listen((event) => {
+    if (event.type === "captureError") failures.push(event.options?.context);
+  });
+  const uiCapabilities = createAppUICapabilities();
+  const { logic } = await setupLogicTest(
+    {},
+    () =>
+      new SettingsLogic({
+        services: app.uiServices,
+        bgModules,
+        globalLogic,
+        storage: {} as never,
+        initialInputs: {
+          events: globalLogic.events,
+          uiCapabilities,
+          userProfileImageService: {
+            convertImage: async ({ file }) => file,
+            readFileAsBase64: async () => "",
+          },
+        },
+      }),
+  );
+  failures.length = 0;
+  return {
+    logic,
+    failures,
+    uiCapabilities,
+    holdCalls: (name: string) =>
+      holdCloudCalls<{ action: string }>(cloud, name),
+    holdNextSave: () => {
+      storage.user.clearUserCache();
+      return holdNext("user_profiles");
+    },
+    /** The session changes before the page gets the new account. */
+    switchSession: () => app.switchTo(app.second),
+    signInSecond: async () => {
+      await app.switchTo(app.second);
+      globalLogic.acceptAuthenticatedUser(app.secondUser);
+    },
+    firstSettings: () => storage.user.getCurrentUserSettings(app.firstUser.id),
+    storedMcpApiKey: async () => {
+      const { rows } = await sql.query<{ key: string | null }>(
+        "select settings->'mcpServer'->>'apiKey' as key from public.user_profiles where id=$1",
+        [app.secondUser.id],
+      );
+      return rows[0].key;
+    },
+    storedMasterPrompt: async (account: "firstUser" | "secondUser") => {
+      const { rows } = await sql.query<{ settings: Record<string, unknown> }>(
+        "select settings from public.user_profiles where id=$1",
+        [app[account].id],
+      );
+      return hydrateUserSettingsFromStorage(rows[0].settings).aiChat.config
+        .masterPrompt;
+    },
+  };
+}
+
+it("does not store a queued setting for the next account", async () => {
+  const page = await openSettings();
+  const before = await page.storedMasterPrompt("secondUser");
+  const save = page.holdNextSave();
+  const first = page.logic.setAIChatMasterPrompt("Answer in one line.");
+  const queued = page.logic.setAIChatMasterPrompt("Answer in Dutch.");
+  await save.reached;
+
+  await page.signInSecond();
+  save.release();
+  await Promise.allSettled([first, queued]);
+
+  expect(await page.storedMasterPrompt("secondUser")).toBe(before);
+  expect(await page.storedMasterPrompt("firstUser")).not.toBe(
+    "Answer in Dutch.",
+  );
+  expect(page.failures).toContain("settings-earlier-account-failed");
+}, 30000);
+
+it("does not show the next account the settings of a late key save", async () => {
+  const page = await openSettings();
+  const calls = page.holdCalls("manage-openrouter-key");
+  const save = page.logic.setAIChatOpenRouterApiKey("sk-or-first");
+  const { reply } = await calls.next();
+
+  await page.signInSecond();
+  const shown = page.logic.state.settingsForSettingsRoute;
+  reply.resolve({ settings: await page.firstSettings() });
+  await save;
+
+  expect(page.logic.state.settingsForSettingsRoute).toBe(shown);
+  expect(page.failures).toEqual([]);
+}, 30000);
+
+it("reports a late key failure and does not show it to the next account", async () => {
+  const page = await openSettings();
+  const calls = page.holdCalls("manage-openrouter-key");
+  const save = page.logic.setAIChatOpenRouterApiKey("sk-or-first");
+  const { reply } = await calls.next();
+
+  await page.signInSecond();
+  reply.reject(new Error("The key is not valid"));
+  await save;
+
+  expect(page.logic.state.openRouterKeyError).toBeNull();
+  expect(page.failures).toEqual(["settings-earlier-account-failed"]);
+}, 30000);
+
+it("does not show the next account the X credentials of the previous one", async () => {
+  const page = await openSettings();
+  const calls = page.holdCalls("manage-x-developer-credentials");
+  const read = page.logic.refreshXDeveloperCredentialStatus();
+  const { reply } = await calls.next();
+
+  await page.signInSecond();
+  const shown = page.logic.state.xDeveloperCredentialStatus;
+  reply.resolve({ credential: savedCredential });
+  await read;
+
+  expect(page.logic.state.xDeveloperCredentialStatus).toBe(shown);
+}, 30000);
+
+it("does not show the next account a failed X credential read", async () => {
+  const page = await openSettings();
+  const calls = page.holdCalls("manage-x-developer-credentials");
+  const read = page.logic.refreshXDeveloperCredentialStatus();
+  const { reply } = await calls.next();
+
+  await page.signInSecond();
+  reply.reject(new Error("offline"));
+  await read;
+
+  expect(page.logic.state.xDeveloperCredentialError).toBeNull();
+  expect(page.failures).toEqual(["settings-earlier-account-failed"]);
+}, 30000);
+
+it("does not replace the MCP key of an account that signs in first", async () => {
+  const page = await openSettings();
+  const before = await page.storedMcpApiKey();
+
+  await page.switchSession();
+  await page.logic.generateMcpApiKey();
+
+  expect(await page.storedMcpApiKey()).toBe(before);
+  expect(page.logic.state.revealedMcpApiKey).toBeNull();
+  expect(page.failures).toEqual(["settings-generate-mcp-key"]);
+}, 30000);
+
+it("reports a purchase restore that fails after another account signs in", async () => {
+  const page = await openSettings();
+  const bridge = Promise.withResolvers<never>();
+  page.uiCapabilities.entitlements.requestRestorePurchase = () =>
+    bridge.promise;
+  const restore = page.logic.restorePurchase();
+
+  await page.signInSecond();
+  bridge.reject(new Error("The store is not available"));
+  await restore;
+
+  expect(page.logic.state.restorePurchaseResult).toBeNull();
+  expect(page.logic.state.restorePurchaseError).toBeNull();
+  expect(page.failures).toEqual(["settings-restore-purchase"]);
+}, 30000);
+
+it("reports a Kindle sync that fails after another account signs in", async () => {
+  const page = await openSettings();
+  const bridge = Promise.withResolvers<never>();
+  page.uiCapabilities.kindleImport.forceSync = () => bridge.promise;
+  const sync = page.logic.manualSyncKindleImport();
+
+  await page.signInSecond();
+  bridge.reject(new Error("Amazon is not available"));
+  await sync;
+
+  expect(page.logic.state.kindleManualSyncError).toBeNull();
+  expect(page.failures).toEqual(["settings-earlier-account-failed"]);
+}, 30000);

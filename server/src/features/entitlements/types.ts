@@ -13,6 +13,7 @@ import type {
   CurrentBillingSummary,
   CheckoutInput,
   CheckoutOutput,
+  OpenCheckoutLinkOutput,
   GetSavedCardOutput,
   RestoreIOSPurchaseOutput,
   SyncMobilePurchaseOutput,
@@ -150,6 +151,9 @@ export interface EntitlementsCheckoutLogicInterface {
     idempotencyKey?: string;
     isSignedInSession: boolean;
   }): Effect.Effect<CheckoutOutput, unknown>;
+  openCheckoutLink(
+    token: unknown,
+  ): Effect.Effect<OpenCheckoutLinkOutput, unknown>;
   getSavedCard(
     userId: string | null,
   ): Effect.Effect<GetSavedCardOutput, unknown>;

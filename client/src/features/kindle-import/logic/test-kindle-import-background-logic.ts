@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
 import type {
   KindleImportBook,
@@ -138,13 +139,13 @@ function createBrowserService(options: {
     closeSyncPopup: vi.fn(async (windowId: number) => {
       calls.push(`close ${windowId}`);
     }),
-    waitForTabComplete: vi.fn(async (tabId: number) => {
-      calls.push(`wait ${tabId}`);
-    }),
-    navigateSyncPopupTab: vi.fn(
-      async (params: { tabId: number; url: string }) => {
-        calls.push(`navigate ${params.tabId} ${params.url}`);
-      },
+    waitForTabComplete: vi.fn((tabId: number) =>
+      Effect.sync(() => void calls.push(`wait ${tabId}`)),
+    ),
+    navigateSyncPopupTab: vi.fn((params: { tabId: number; url: string }) =>
+      Effect.sync(
+        () => void calls.push(`navigate ${params.tabId} ${params.url}`),
+      ),
     ),
     sendNotebookDomRequest: vi.fn(
       async (params: {

@@ -87,10 +87,4 @@ export class RemoteImageService implements RemoteImageServiceInterface {
       }),
     );
   }
-
-  downloadAsBase64(
-    url: string,
-  ): Promise<{ bytesBase64: string; mimeType: string } | undefined> {
-    return runBoundaryEffect(this.downloadAsBase64Effect(url));
-  }
 }

@@ -169,6 +169,23 @@ it("reports a failed X connection and does not show it to the next account", asy
   expect(page.failures).toEqual(["settings-connect-x"]);
 }, 30000);
 
+it("shows and reports returned X tokens that the browser does not give", async () => {
+  const page = await openSettings();
+  // The browser blocks the session storage of the page.
+  Object.defineProperty(window.sessionStorage, "getItem", {
+    configurable: true,
+    value: () => {
+      throw new Error("The operation is insecure.");
+    },
+  });
+
+  await page.logic.refreshXSync();
+
+  expect(page.logic.state.xSyncState).toBe("error");
+  expect(page.logic.state.xSyncError).toBe("The operation is insecure.");
+  expect(page.failures).toEqual(["settings-x-sync"]);
+}, 30000);
+
 it("stores the new MCP key after the page closes and starts no read for it", async () => {
   const page = await openSettings();
   const before = await page.storedMcpApiKey();

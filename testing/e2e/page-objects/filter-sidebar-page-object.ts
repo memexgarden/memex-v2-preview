@@ -82,9 +82,29 @@ export class FilterSidebarPageObject {
     await menuItem.click();
   }
 
+  /** Opens the filters, which start closed only at a phone width. */
+  async openFilters(): Promise<void> {
+    const open = this.#screen.getByRole("button", {
+      name: "Open filters",
+      exact: true,
+    });
+    const tree = this.#screen.getByRole("tree", {
+      name: "Filters",
+      exact: true,
+    });
+    await open.or(tree).first().waitFor({ state: "visible" });
+    if (await open.isVisible()) await open.click();
+    await tree.waitFor({ state: "visible" });
+  }
+
   /** Expands a Filters folder such as "Tags" or "Content Types". */
   async expandFilter(
-    folder: "Time Range" | "Content Types" | "Domains" | "Tags",
+    folder:
+      | "Time Range"
+      | "Content Types"
+      | "Domains"
+      | "Associated Named Entities"
+      | "Tags",
   ): Promise<void> {
     const expand = this.#screen.getByRole("button", {
       name: `Expand folder "${folder}"`,
@@ -108,6 +128,37 @@ export class FilterSidebarPageObject {
     return this.#screen.getByRole("button", {
       name: new RegExp(`^(?:Include |Exclude )?${escapeRegExp(label)}$`),
     });
+  }
+
+  get domainSearchField(): Locator {
+    return this.#screen.getByRole("textbox", {
+      name: "Search domains",
+      exact: true,
+    });
+  }
+
+  domainRow(domain: string): Locator {
+    return this.#screen
+      .getByRole("tree", { name: "Domains", exact: true })
+      .getByRole("treeitem", { name: new RegExp(escapeRegExp(domain)) });
+  }
+
+  get clearDomainsButton(): Locator {
+    return this.#screen.getByRole("button", {
+      name: "Clear domains",
+      exact: true,
+    });
+  }
+
+  get entitySearchField(): Locator {
+    return this.#screen.getByRole("textbox", {
+      name: "Search entities",
+      exact: true,
+    });
+  }
+
+  get noEntitiesMessage(): Locator {
+    return this.#screen.getByText("No matching entities", { exact: true });
   }
 
   /** The relative time range button, named by the current range. */

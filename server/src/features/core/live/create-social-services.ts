@@ -84,7 +84,7 @@ export function createTwitterService(
       await import("../../twitter/services/twitter-service.js");
     return wrapTwitterService({
       provider,
-      legacy: new TwitterService({
+      direct: new TwitterService({
         rapidApiKey: getEnv("RAPIDAPI_KEY"),
         requestTimeoutMs: twitterRequestTimeoutMs,
       }),

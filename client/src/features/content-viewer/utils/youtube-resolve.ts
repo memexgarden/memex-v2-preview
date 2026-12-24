@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   YoutubeVideoContentType,
   YoutubeVideoLikeContentEntity,
@@ -64,59 +65,66 @@ function getYoutubeVideoId(params: {
   return entityVideoId || extractYoutubeIdFromUrl(params.sourceUrl) || null;
 }
 
-export async function resolveYoutubeViewerDocument(
+const failWith = (message: string) => Effect.fail(new Error(message));
+
+export function resolveYoutubeViewerDocument(
   params: ViewerBackendResolveParams,
-): Promise<
-  ViewerDocumentResolution<YoutubeVideoLikeContentEntity, YoutubeViewerDocument>
+): Effect.Effect<
+  ViewerDocumentResolution<
+    YoutubeVideoLikeContentEntity,
+    YoutubeViewerDocument
+  >,
+  unknown
 > {
-  if (
-    params.contentEntity?.type === "youtube" ||
-    params.contentEntity?.type === "youtubeShorts"
-  ) {
-    const sourceUrl = getYoutubeSourceUrl(params.contentEntity);
+  const { contentEntity } = params;
+  return Effect.gen(function* () {
+    if (
+      contentEntity?.type === "youtube" ||
+      contentEntity?.type === "youtubeShorts"
+    ) {
+      const sourceUrl = getYoutubeSourceUrl(contentEntity);
+      if (!sourceUrl) {
+        return yield* failWith(
+          "Saved YouTube viewer page is missing a source URL",
+        );
+      }
+
+      const videoId = getYoutubeVideoId({ entity: contentEntity, sourceUrl });
+      if (!videoId) {
+        return yield* failWith(
+          "Saved YouTube viewer page is missing a video id",
+        );
+      }
+
+      return {
+        status: "resolved",
+        resolvedDocument: {
+          entity: contentEntity,
+          sourceUrl,
+          document: { videoId },
+        },
+      };
+    }
+
+    const sourceUrl = params.url?.trim();
     if (!sourceUrl) {
-      throw new Error("Saved YouTube viewer page is missing a source URL");
+      return yield* failWith(
+        "YouTube viewer requires either a saved YouTube entity or a URL",
+      );
     }
 
-    const videoId = getYoutubeVideoId({
-      entity: params.contentEntity,
-      sourceUrl,
-    });
+    const videoId = extractYoutubeIdFromUrl(sourceUrl);
     if (!videoId) {
-      throw new Error("Saved YouTube viewer page is missing a video id");
+      return yield* failWith("YouTube viewer URL is missing a video id");
     }
 
+    const entity = yield* Effect.tryPromise({
+      try: () => buildUnsavedYoutubeViewerEntity({ videoId, sourceUrl }),
+      catch: (error) => error,
+    });
     return {
       status: "resolved",
-      resolvedDocument: {
-        entity: params.contentEntity,
-        sourceUrl,
-        document: { videoId },
-      },
+      resolvedDocument: { entity, sourceUrl, document: { videoId } },
     };
-  }
-
-  const sourceUrl = params.url?.trim();
-  if (!sourceUrl) {
-    throw new Error(
-      "YouTube viewer requires either a saved YouTube entity or a URL",
-    );
-  }
-
-  const videoId = extractYoutubeIdFromUrl(sourceUrl);
-  if (!videoId) {
-    throw new Error("YouTube viewer URL is missing a video id");
-  }
-
-  return {
-    status: "resolved",
-    resolvedDocument: {
-      entity: await buildUnsavedYoutubeViewerEntity({
-        videoId,
-        sourceUrl,
-      }),
-      sourceUrl,
-      document: { videoId },
-    },
-  };
+  });
 }
