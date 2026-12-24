@@ -74,6 +74,31 @@ it("does not store a waiting OpenRouter key for the next account", async () => {
   expect(app.tokens).toEqual([app.firstToken]);
 }, 30000);
 
+it("keeps the order of the writes when one between them is refused", async () => {
+  const app = await openBackground();
+  const calls = app.holdCalls("manage-openrouter-key");
+  const save = app.settings.saveOpenRouterApiKey("sk-or-first");
+  const { reply } = await calls.next();
+  await expect(
+    app.settings.saveOpenRouterApiKey("sk-or-other", {
+      expectedUserId: "another-account",
+    }),
+  ).rejects.toMatchObject(ACCOUNT_CHANGED);
+  const remove = app.settings.removeOpenRouterApiKey();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(calls.calls).toHaveLength(1);
+
+  const settings = await app.firstSettings();
+  reply.resolve({ settings });
+  (await calls.next(1)).reply.resolve({ settings });
+  await Promise.all([save, remove]);
+
+  expect(calls.calls.map(({ input }) => input.action)).toEqual([
+    "save",
+    "remove",
+  ]);
+}, 30000);
+
 it("does not store waiting X credentials for the next account", async () => {
   const app = await openBackground();
   const calls = app.holdCalls("manage-x-developer-credentials");

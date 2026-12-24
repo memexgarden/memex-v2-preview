@@ -52,7 +52,8 @@ export class AccountWriteQueue {
         return yield* write({ userId, accessToken });
       }),
     );
-    this.last = result.catch(() => undefined);
+    // A refused write ends early, but the write before it can still run.
+    this.last = Promise.allSettled([last, result]);
     return result;
   }
 }
