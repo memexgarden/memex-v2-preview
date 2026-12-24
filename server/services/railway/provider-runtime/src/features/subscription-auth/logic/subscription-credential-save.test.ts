@@ -319,6 +319,23 @@ it("stops in the lease, reports the failure and recovers after the outage", asyn
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+it("starts no save after the lease when the runtime wakes up late", async () => {
+  const { owner } = await connectClaude();
+  const { logic } = startRuntime();
+  onSave = () => {
+    // The computer slept: the clock moves on, but the pause has not ended.
+    setImmediate(() => vi.setSystemTime(Date.now() + 55_000));
+    return unreachable();
+  };
+
+  await expect(settle(logic.refreshConnectionIfNeeded(owner))).rejects.toThrow(
+    "fetch failed",
+  );
+
+  expect(saveTimes).toHaveLength(1);
+  expect(await recoveryFiles()).toHaveLength(1);
+});
+
 it("does not recover a token over a newer sign-in", async () => {
   const { owner, readRow } = await connectClaude();
   const failed = startRuntime();

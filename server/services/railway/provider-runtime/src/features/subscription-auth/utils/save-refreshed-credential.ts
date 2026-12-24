@@ -11,6 +11,18 @@ const SAVE_ATTEMPT_LIMIT_MS = 10_000;
 const FIRST_SAVE_PAUSE_MS = 250;
 const LAST_SAVE_PAUSE_MS = 4_000;
 
+class SaveTimeoutError extends Error {}
+class SaveConflictError extends Error {}
+
+/** The text of a database or file error can hold data that no log may have. */
+function failureCategory(error: unknown): string {
+  if (error instanceof SaveTimeoutError) return "timeout";
+  if (error instanceof SaveConflictError) return "conflict";
+  if (error instanceof Error && "code" in error && "syscall" in error)
+    return "file_error";
+  return "request_failed";
+}
+
 interface SubscriptionCredentialSaveDeps {
   storage: Pick<
     AiRuntimeStorageInterface,
@@ -59,7 +71,7 @@ export function readUnsavedCredential(
 export function saveRefreshedCredential(
   params: SubscriptionCredentialSaveDeps & {
     leaseToken: string;
-    /** No attempt starts that can end after this time. */
+    /** No repeated attempt starts that can end after this time. */
     retryUntil: number;
     provider: "claude" | "codex";
     latest: AiRuntimeConnectionCredential;
@@ -73,7 +85,7 @@ export function saveRefreshedCredential(
       console.warn(`[provider-runtime] ${event}`, {
         connectionId,
         provider,
-        reason: error instanceof Error ? error.message : String(error),
+        reason: failureCategory(error),
       }),
     );
 
@@ -81,11 +93,12 @@ export function saveRefreshedCredential(
     Effect.gen(function* () {
       if (refreshedCredential === latest.credential) return latest;
 
-      yield* attempt(async () => {
-        const path = recoveryPath(files, latest);
-        await files.prepare(path);
-        await files.persist(path, refreshedCredential);
-      }).pipe(
+      yield* attempt(() => files.prepare(recoveryPath(files, latest))).pipe(
+        Effect.andThen(
+          attempt(() =>
+            files.persist(recoveryPath(files, latest), refreshedCredential),
+          ),
+        ),
         // The database can still store the credential without this file.
         Effect.catch((error) =>
           report("subscription_credential_recovery_write_failed", error),
@@ -130,7 +143,7 @@ export function saveRefreshedCredential(
         // The change kept the used token, so the next attempt replaces it.
         base = reloaded;
         return yield* Effect.fail(
-          new Error(
+          new SaveConflictError(
             "Refreshed subscription credential conflicted with concurrent credential updates",
           ),
         );
@@ -139,11 +152,15 @@ export function saveRefreshedCredential(
           duration: SAVE_ATTEMPT_LIMIT_MS,
           orElse: () =>
             Effect.fail(
-              new Error("Timed out storing refreshed subscription credentials"),
+              new SaveTimeoutError(
+                "Timed out storing refreshed subscription credentials",
+              ),
             ),
         }),
       );
 
+      const attemptFits = (delay: number) =>
+        Date.now() + delay + SAVE_ATTEMPT_LIMIT_MS <= params.retryUntil;
       for (let pause = FIRST_SAVE_PAUSE_MS; ; pause *= 2) {
         const result = yield* Effect.result(saveOnce);
         if (Result.isSuccess(result)) {
@@ -154,14 +171,13 @@ export function saveRefreshedCredential(
           );
           return result.success;
         }
-        if (
-          pause > LAST_SAVE_PAUSE_MS ||
-          Date.now() + pause + SAVE_ATTEMPT_LIMIT_MS > params.retryUntil
-        ) {
+        if (pause > LAST_SAVE_PAUSE_MS || !attemptFits(pause)) {
           return yield* Effect.fail(result.failure);
         }
         yield* report("subscription_credential_save_retried", result.failure);
         yield* Effect.sleep(pause);
+        // The runtime can wake up later than the pause.
+        if (!attemptFits(0)) return yield* Effect.fail(result.failure);
       }
     }),
   );
