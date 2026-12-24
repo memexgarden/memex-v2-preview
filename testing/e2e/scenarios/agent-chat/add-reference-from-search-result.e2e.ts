@@ -1,7 +1,6 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { readChatThreads, savePages, signIn, test } from "../../fixtures.ts";
-import { connectAiProvider } from "../../fixtures-ai-connections.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 
@@ -9,11 +8,11 @@ import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 const TARDIGRADE = "https://en.wikipedia.org/wiki/Tardigrade";
 
 // On a desktop dashboard "Add to AI" follows the Ask button setting, else the
-// connected provider (search-container logic resolveAgentTarget). OpenRouter
-// has no app of its own, so the item goes to Memex's own Ask composer. The
-// agent setup without a provider is in dashboard/external-agent-handoff.e2e.ts.
+// connected provider, and asks only when there is neither. The routes with a
+// connected provider are in search-external-agent.unit.test.ts, because a
+// connection needs a live check of its key.
 describe("add a search result to AI on the desktop dashboard", () => {
-  test("adds the item to Memex's chat without asking when OpenRouter is connected", async ({
+  test("offers the AI setup, with OpenRouter, when no AI is connected", async ({
     app,
     browser,
     screen,
@@ -21,7 +20,6 @@ describe("add a search result to AI on the desktop dashboard", () => {
   }) => {
     const account = await accounts.create();
     const [tardigrade] = await savePages(account, [TARDIGRADE]);
-    await connectAiProvider(account, "openrouter");
     await signIn(app, browser, account);
     const library = new LibraryPageObject(app, screen);
     const ask = new AskChatPageObject(app, screen, browser);
@@ -30,9 +28,9 @@ describe("add a search result to AI on the desktop dashboard", () => {
 
     await library.chooseCardAction(tardigrade!.title!, "Add to AI");
 
-    await expect(browser).toHaveURL(/\/dashboard\/ask(?:[?#].*)?$/);
-    await expect(ask.referenceChips).toHaveCount(1);
-    await expect(ask.askSetupDialog).toBeHidden();
+    await expect(ask.askSetupDialog).toBeVisible();
+    await expect(library.agentSetupButton("OpenRouter")).toBeVisible();
+    await expect(ask.referenceChips).toHaveCount(0);
     expect(await readChatThreads(account)).toEqual([]);
   });
 });

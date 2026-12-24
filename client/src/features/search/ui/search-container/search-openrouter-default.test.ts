@@ -24,7 +24,7 @@ it("saves OpenRouter as the default when it is chosen in the agent setup", async
   expect(onRequestModeChange).not.toHaveBeenCalled();
   expect(await storedDefault()).toBeNull();
 
-  const { onConnected } = overlay()?.props as { onConnected: () => void };
+  const { onConnected } = overlay()!.props as { onConnected: () => void };
   globalLogic.hideFullScreenOverlay();
   onConnected();
 

@@ -1,14 +1,9 @@
 import { expect } from "e2e";
 import { signIn, test } from "../../fixtures.ts";
-import { connectAiProvider } from "../../fixtures-ai-connections.ts";
-import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { PhoneDashboardPageObject } from "../../page-objects/phone-dashboard-page-object.ts";
 import { BottomSheetPageObject } from "../../page-objects/bottom-sheet-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
-import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 import { ProviderKeyDialogPageObject } from "../../page-objects/provider-key-dialog-page-object.ts";
-
-const ASK_URL = /\/dashboard\/ask(?:[?#].*)?$/;
 
 test("closing agent setup lets Ask open a new provider selection", async ({
   app,
@@ -82,52 +77,4 @@ test("OpenRouter in agent setup asks for a key", async ({
   await expect(library.agentSetup).toBeHidden();
   await expect(openRouterKey.keyField).toBeFocused();
   await evidence.capture("openrouter-key", openRouterKey.dialog);
-});
-
-test("Ask opens Memex's own chat with the search when OpenRouter is connected", async ({
-  app,
-  browser,
-  screen,
-  accounts,
-}) => {
-  const account = await accounts.create();
-  await connectAiProvider(account, "openrouter");
-  await signIn(app, browser, account);
-  const library = new LibraryPageObject(app, screen);
-  const ask = new AskChatPageObject(app, screen, browser);
-  await library.goto();
-  await library.search("cryptobiosis");
-
-  await library.chooseSearchMode("Ask AI");
-
-  await expect(browser).toHaveURL(ASK_URL);
-  await expect(ask.messageField).toContainText("cryptobiosis");
-  await expect(library.agentSetup).toBeHidden();
-});
-
-test("OpenRouter as the Ask button provider goes before another connected AI", async ({
-  app,
-  browser,
-  screen,
-  accounts,
-  evidence,
-}) => {
-  const account = await accounts.create();
-  await connectAiProvider(account, "openrouter");
-  await signIn(app, browser, account);
-  const settings = new SettingsAiPageObject(app, screen);
-  const library = new LibraryPageObject(app, screen);
-  await settings.goto();
-  await settings.askButtonProviderSelect.click();
-  await evidence.capture("ask-default-options", settings.askButtonOptions);
-  await settings.askButtonOption("OpenRouter").click();
-  await expect(settings.askButtonProviderSelect).toContainText("OpenRouter");
-  // Later, because Settings asks Claude for its models and waits for them.
-  await connectAiProvider(account, "claude");
-
-  await library.goto();
-  await library.chooseSearchMode("Ask AI");
-
-  await expect(browser).toHaveURL(ASK_URL);
-  await expect(library.agentSetup).toBeHidden();
 });
