@@ -23,6 +23,7 @@ import {
   type SelfHostedServerConfig,
 } from "./config";
 import { corsHeaders, readHeader, runUntilDisconnect, writeJson } from "./http";
+import { startInstanceSchedules } from "./instance-schedules";
 import { createPublicGatewayRuntime } from "./public-gateway-runtime";
 import { createSelfHostedServerDependencies } from "../../core/live/create-self-hosted-server-dependencies";
 import { attempt } from "../../core/utils/attempt";
@@ -37,9 +38,6 @@ const PAIRING_PATHS = new Set([
   "/api/auth/extension-pairing/code",
   "/api/auth/extension-pairing/exchange",
 ]);
-const AUTO_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
-const AUTO_UPDATE_INITIAL_DELAY_MS = 60 * 1000;
-const BACKUP_CHECK_INTERVAL_MS = 60 * 1000;
 
 function createLazyLoader<T>(load: () => Promise<T>): () => Promise<T> {
   let promise: Promise<T> | null = null;
@@ -100,7 +98,6 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     return createReleaseRuntime({
       config,
       updatePreferencesStorage,
-      logger,
     });
   });
   const getDiagnosticsRuntime = createLazyLoader(async () => {
@@ -413,7 +410,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     config.stateRoot,
     "update-preferences.json",
   );
-  const scheduledAutomaticUpdateCheck = Effect.gen(function* () {
+  const checkForUpdate = Effect.gen(function* () {
     const hasPreferences = yield* attempt(() =>
       access(updatePreferencesPath),
     ).pipe(
@@ -431,40 +428,21 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     const releaseRuntime = yield* attempt(getReleaseRuntime);
     yield* releaseRuntime.runAutomaticUpdateCheck();
   });
-  const triggerAutomaticUpdateCheck = () => {
-    void runBoundaryEffect(scheduledAutomaticUpdateCheck).catch((error) => {
-      logger.error("Automatic Memex update check failed", { error });
-    });
-  };
-  const initialUpdateTimer = setTimeout(
-    triggerAutomaticUpdateCheck,
-    AUTO_UPDATE_INITIAL_DELAY_MS,
-  );
-  const intervalUpdateTimer = setInterval(
-    triggerAutomaticUpdateCheck,
-    AUTO_UPDATE_CHECK_INTERVAL_MS,
-  );
   // The backup code loads only on an instance that has backups set up.
   const backupSettingsPath = path.join(
     config.stateRoot,
     "backup-settings.json",
   );
-  const backupTimer = setInterval(() => {
-    if (!existsSync(backupSettingsPath)) return;
-    void getBackupRuntime()
-      .then((runtime) => runtime.runDue())
-      .catch((error) => {
-        logger.error("Backup check failed", { error });
-      });
-  }, BACKUP_CHECK_INTERVAL_MS);
-  initialUpdateTimer.unref();
-  intervalUpdateTimer.unref();
-  backupTimer.unref();
-  server.once("close", () => {
-    clearTimeout(initialUpdateTimer);
-    clearInterval(intervalUpdateTimer);
-    clearInterval(backupTimer);
+  const schedules = startInstanceSchedules({
+    logger,
+    checkForUpdate,
+    runDueBackup: Effect.gen(function* () {
+      if (!existsSync(backupSettingsPath)) return;
+      const backupRuntime = yield* attempt(getBackupRuntime);
+      backupRuntime.runDue();
+    }),
   });
+  server.once("close", schedules.stop);
   return server;
 }
 
