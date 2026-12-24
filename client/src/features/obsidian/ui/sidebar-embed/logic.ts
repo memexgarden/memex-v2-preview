@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   MemexHostAuthSessionMessage,
   MemexSidebarHostMessage,
@@ -152,7 +153,7 @@ export class ObsidianSidebarLogic extends Logic<
       Effect.uninterruptible,
     );
     if (signal.aborted) {
-      await Effect.runPromise(Effect.ignore(updateAuthSession));
+      await runBoundaryEffect(Effect.ignore(updateAuthSession));
     } else {
       await this.executeTask("authSession", () => updateAuthSession);
     }
