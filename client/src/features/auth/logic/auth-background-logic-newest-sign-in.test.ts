@@ -146,7 +146,7 @@ async function setup(options: { isNewAccount?: boolean } = {}) {
         ?.user?.id,
     };
   };
-  const expectAccount = async (id: string | undefined) => {
+  const expectAccount = async (id: string) => {
     await settle();
     await vi.waitFor(
       async () =>
@@ -324,6 +324,11 @@ describe(
         const signOutAnswer = t.holdNext("sign-out");
         const signIn = settled(t.signIn(t.first));
         await gate.reached;
+        // The profile load of the new session announces the account first.
+        const signedIn = () => t.events.filter((e) => "user" in e && e.user);
+        await vi.waitFor(() => expect(signedIn()).toHaveLength(1), {
+          timeout: 5_000,
+        });
         const signOut = t.logic.signOut();
         await signOutAnswer.reached;
         if (moment === "after") {
@@ -334,7 +339,13 @@ describe(
         const result = await signIn;
         signOutAnswer.release();
         await signOut;
-        await t.expectAccount(undefined);
+        await settle();
+        expect(await t.usedAccounts()).toMatchObject({
+          session: undefined,
+          memory: undefined,
+          stored: undefined,
+        });
+        expect(signedIn()).toHaveLength(1);
         expect(result).toBeInstanceOf(AccountChangedError);
       },
     );
