@@ -26,7 +26,6 @@ let messages: { type: string; requestId?: string; context?: string }[] = [];
 const ofType = (type: string) =>
   messages.filter((message) => message.type === type);
 
-/** Starts the page helper and waits until it asks the app for its tools. */
 async function startPageHelper() {
   const registry = ensureSidebarChunkRegistry();
   main();
