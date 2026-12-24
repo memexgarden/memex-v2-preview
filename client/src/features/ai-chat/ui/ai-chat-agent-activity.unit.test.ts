@@ -144,6 +144,49 @@ describe("AIChatLogic agent activity", () => {
     `);
   });
 
+  it("continues the reply when the decision event comes before the answer", async () => {
+    const answer = Promise.withResolvers<void>();
+    const test = await setupWithApproval({
+      decideApproval: () => answer.promise,
+    });
+    const { logic, stream } = test;
+    const shown = () => ({
+      pending: logic.state.pendingApprovals.length,
+      connectionStatus: logic.state.connectionStatus,
+      threadLoadError: logic.state.threadLoadError,
+    });
+
+    const deciding = logic.approveSelectedAgentActions(test.approval);
+    stream.push(
+      makeExecutionEvent(stream.executionId, 3, {
+        type: "approval_decided",
+        decision: {
+          approvalId: APPROVAL_ID,
+          decision: "approved",
+          decidedByUserId: "user",
+          decidedAt: "2026-01-01T00:00:03.000Z",
+        },
+      }),
+    );
+    stream.push(
+      makeExecutionEvent(stream.executionId, 4, {
+        type: "status",
+        status: "running",
+      }),
+    );
+    const continued = {
+      pending: 0,
+      connectionStatus: "streaming",
+      threadLoadError: null,
+    };
+    await vi.waitFor(() => expect(shown()).toEqual(continued));
+    answer.resolve();
+    await deciding;
+
+    expect(shown()).toEqual(continued);
+    expect(approvalReports(test)).toEqual([]);
+  });
+
   it("rejects an approval when its action is not selected", async () => {
     const decisions: unknown[] = [];
     const { logic, approval } = await setupWithApproval({
