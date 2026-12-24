@@ -10,6 +10,7 @@ import {
 } from "@app/common/features/social-media/utils/youtube-url";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { reportFeedSaveFailureEffect } from "@/features/social-media/utils/report-feed-save-failure";
 
 const SHORTS_ACTIONS_CONTAINER_SELECTOR = [
   "reel-action-bar-view-model",
@@ -215,42 +216,21 @@ export class YoutubeShortsContentScriptLogic extends Logic<
   private handleSaveErrorEffect(
     error: unknown,
     saveRequest: { id: string; url: string } | undefined,
-  ): Effect.Effect<void, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "youtubeShorts",
-        status: "error",
-        saveRequest,
-      });
-      const errorCode =
-        error instanceof Error
-          ? (error as Error & { errorCode?: string }).errorCode
-          : undefined;
-      if (
-        errorCode === "INSUFFICIENT_CREDITS" ||
-        errorCode === "SAVE_CONTENT_INSUFFICIENT_CREDITS"
-      ) {
-        yield* Effect.tryPromise({
-          try: () =>
-            this.deps.getServices().upgradeFlow.requestUpgradeFlow({
-              source: "youtube-shorts-save",
-              windowObject: this.deps.window,
-              pricingHeaderTitle: "You're out of credits",
-            }),
-          catch: (upgradeError) => upgradeError,
-        });
-        return;
-      }
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the save finishes after a stop, so its failure is still reported.
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "cs-youtube-short-save",
-          errorClass: "red",
-        },
-      });
+  ): Effect.Effect<void> {
+    this.uiEvents?.emitDetached({
+      type: "showSaveNotification",
+      notificationType: "youtubeShorts",
+      status: "error",
+      saveRequest,
+    });
+    return reportFeedSaveFailureEffect({
+      error,
+      context: "cs-youtube-short-save",
+      upgrade: {
+        source: "youtube-shorts-save",
+        windowObject: this.deps.window,
+      },
+      deps: this.deps,
     });
   }
 }
