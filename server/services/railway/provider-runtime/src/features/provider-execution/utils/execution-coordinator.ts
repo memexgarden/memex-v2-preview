@@ -549,6 +549,7 @@ export class ExecutionCoordinator {
       onAttemptEnded: ({ retrying }) => {
         const active = this.active.get(execution.id);
         if (active) {
+          active.protocol.close?.();
           this.activeStops.get(active)?.clearTimer?.();
           this.activeStops.delete(active);
           this.active.delete(execution.id);

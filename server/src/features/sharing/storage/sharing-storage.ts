@@ -1,4 +1,7 @@
+import type { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import type {
   TablesInsert,
   TablesUpdate,
@@ -50,34 +53,30 @@ export class SharingStorage {
     }
   }
 
-  async getSharedResourceById(id: string): Promise<SharedResourceRow | null> {
-    const { data, error } = await this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  getSharedResourceById(
+    id: string,
+  ): Effect.Effect<SharedResourceRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("shared_resources")
+        .select("*")
+        .eq("id", id)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
-  async getSharedResourceByPublicTokenHash(
+  getSharedResourceByPublicTokenHash(
     publicTokenHash: string,
-  ): Promise<SharedResourceRow | null> {
-    const { data, error } = await this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("public_token_hash", publicTokenHash)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  ): Effect.Effect<SharedResourceRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("shared_resources")
+        .select("*")
+        .eq("public_token_hash", publicTokenHash)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
   async getPublicSharedLibraryEntryResourceByLibraryEntryId(
@@ -179,29 +178,26 @@ export class SharingStorage {
     return data;
   }
 
-  async getActiveGrant(params: {
+  getActiveGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<SharedResourceGrantRow | null> {
-    const { data, error } = await this.deps.db
-      .from("shared_resource_grants")
-      .select("*")
-      .eq("shared_resource_id", params.sharedResourceId)
-      .eq("grantee_user_id", params.granteeUserId)
-      .is("revoked_at", null)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("shared_resource_grants")
+        .select("*")
+        .eq("shared_resource_id", params.sharedResourceId)
+        .eq("grantee_user_id", params.granteeUserId)
+        .is("revoked_at", null)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
   }
 
   listGrantedLibraryEntryResourcesForContent(params: {
     granteeUserId: string;
     contentId: string;
-  }): Promise<GrantedSharedResource[]> {
+  }): Effect.Effect<GrantedSharedResource[], unknown> {
     return access.listGrantedLibraryEntryResourcesForContent(
       this.deps.db,
       params,
@@ -211,7 +207,7 @@ export class SharingStorage {
   listGrantedLibraryEntryResourcesForExternalId(params: {
     granteeUserId: string;
     externalId: string;
-  }): Promise<GrantedSharedResource[]> {
+  }): Effect.Effect<GrantedSharedResource[], unknown> {
     return access.listGrantedLibraryEntryResourcesForExternalId(
       this.deps.db,
       params,
@@ -221,7 +217,7 @@ export class SharingStorage {
   listOwnedLibraryEntryResourcesForContent(params: {
     ownerUserId: string;
     contentId: string;
-  }): Promise<SharedResourceRow[]> {
+  }): Effect.Effect<SharedResourceRow[], unknown> {
     return access.listOwnedLibraryEntryResourcesForContent(
       this.deps.db,
       params,
@@ -231,7 +227,7 @@ export class SharingStorage {
   listOwnedLibraryEntryResourcesForExternalId(params: {
     ownerUserId: string;
     externalId: string;
-  }): Promise<SharedResourceRow[]> {
+  }): Effect.Effect<SharedResourceRow[], unknown> {
     return access.listOwnedLibraryEntryResourcesForExternalId(
       this.deps.db,
       params,
@@ -240,17 +236,19 @@ export class SharingStorage {
 
   listOwnedViewResources(params: {
     ownerUserId: string;
-  }): Promise<SharedResourceRow[]> {
+  }): Effect.Effect<SharedResourceRow[], unknown> {
     return access.listOwnedViewResources(this.deps.db, params);
   }
 
   listGrantedViewResources(params: {
     granteeUserId: string;
-  }): Promise<GrantedSharedResource[]> {
+  }): Effect.Effect<GrantedSharedResource[], unknown> {
     return access.listGrantedViewResources(this.deps.db, params);
   }
 
-  getContentEntityExternalId(contentId: string): Promise<string | null> {
+  getContentEntityExternalId(
+    contentId: string,
+  ): Effect.Effect<string | null, unknown> {
     return content.getContentEntityExternalId(this.deps.db, contentId);
   }
 
@@ -385,106 +383,72 @@ export class SharingStorage {
     return data;
   }
 
-  async listOwnedPublicSharedResources(params: {
+  listOwnedPublicSharedResources(params: {
     ownerUserId: string;
     resourceType?: SharedResourceType;
     includeGranted?: boolean;
-  }): Promise<SharedResourceRow[]> {
-    const accessModes = params.includeGranted
-      ? (["granted", "public_link", "public_link_contribute"] as const)
-      : (["public_link", "public_link_contribute"] as const);
-    let query = this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("owner_user_id", params.ownerUserId)
-      .in("access_mode", accessModes)
-      .order("created_at", { ascending: false });
-
-    if (params.resourceType != null) {
-      query = query.eq("resource_type", params.resourceType);
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  }): Effect.Effect<SharedResourceRow[], unknown> {
+    return access.listOwnedPublicSharedResources(this.deps.db, params);
   }
 
   getShareableContentEntityById(params: {
     ownerUserId: string;
     contentEntityId: string;
-  }): Promise<{
-    id: string;
-    content_type: string;
-    external_id: string | null;
-  } | null> {
+  }): Effect.Effect<
+    {
+      id: string;
+      content_type: string;
+      external_id: string | null;
+    } | null,
+    unknown
+  > {
     return content.getShareableContentEntityById(this.deps.db, params);
   }
 
   getUserLibraryEntryIdForContentId(params: {
     userId: string;
     contentEntityId: string;
-  }): Promise<string | null> {
+  }): Effect.Effect<string | null, unknown> {
     return content.getUserLibraryEntryIdForContentId(this.deps.db, params);
   }
 
-  getPublicAnnotationById(contentEntityId: string): Promise<{
-    id: string;
-    content_type: "annotation";
-    owner_user_id: string;
-  } | null> {
+  getPublicAnnotationById(contentEntityId: string): Effect.Effect<
+    {
+      id: string;
+      content_type: "annotation";
+      owner_user_id: string;
+    } | null,
+    unknown
+  > {
     return content.getPublicAnnotationById(this.deps.db, contentEntityId);
   }
 
-  async getOwnedPublicSharedLibraryEntryResourceByContentId(params: {
+  getOwnedPublicSharedLibraryEntryResourceByContentId(params: {
     ownerUserId: string;
     contentEntityId: string;
-  }): Promise<SharedResourceRow | null> {
-    const { data, error } = await this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("owner_user_id", params.ownerUserId)
-      .eq("resource_type", "library_entry")
-      .eq("resource_id", params.contentEntityId)
-      .in("access_mode", ["granted", "public_link", "public_link_contribute"])
-      .order("created_at", { ascending: false })
-      .limit(1);
-
-    if (error) {
-      throw error;
-    }
-
-    return data[0] ?? null;
+  }): Effect.Effect<SharedResourceRow | null, unknown> {
+    return access.getOwnedPublicSharedLibraryEntryResourceByContentId(
+      this.deps.db,
+      params,
+    );
   }
 
   getContentEntityReferenceContentIds(params: {
     contentEntityId: string;
-  }): Promise<string[]> {
+  }): Effect.Effect<string[], unknown> {
     return content.getContentEntityReferenceContentIds(this.deps.db, params);
   }
 
-  listPrivateAnnotationIds(contentEntityIds: string[]): Promise<string[]> {
+  listPrivateAnnotationIds(
+    contentEntityIds: string[],
+  ): Effect.Effect<string[], unknown> {
     return content.listPrivateAnnotationIds(this.deps.db, contentEntityIds);
   }
 
-  async listSharedResourcesByIds(ids: string[]): Promise<SharedResourceRow[]> {
-    if (!ids.length) {
-      return [];
-    }
-
-    const { data, error } = await this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .in("id", ids);
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  listSharedResourcesByIds(
+    ids: string[],
+  ): Effect.Effect<SharedResourceRow[], unknown> {
+    return access.listSharedResourcesByIds(this.deps.db, ids);
   }
 
   async listSharedResourceGrants(): Promise<SharedResourceGrantRow[]> {
@@ -502,7 +466,7 @@ export class SharingStorage {
 
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
-  ): Promise<SharedResourceGrantRow[]> {
+  ): Effect.Effect<SharedResourceGrantRow[], unknown> {
     return grants.listActiveWriterGrantsForResource(
       this.deps.db,
       sharedResourceId,
@@ -520,13 +484,13 @@ export class SharingStorage {
 
   listActiveGrantsForResources(
     sharedResourceIds: string[],
-  ): Promise<SharedResourceGrantRow[]> {
+  ): Effect.Effect<SharedResourceGrantRow[], unknown> {
     return grants.listActiveGrantsForResources(this.deps.db, sharedResourceIds);
   }
 
   listActiveGrantsForResource(
     sharedResourceId: string,
-  ): Promise<SharedResourceGrantRow[]> {
+  ): Effect.Effect<SharedResourceGrantRow[], unknown> {
     return grants.listActiveGrantsForResource(this.deps.db, sharedResourceId);
   }
 
@@ -557,8 +521,8 @@ export class SharingStorage {
     ownerUserId: string;
     granteeUserId: string;
   }): Promise<boolean> {
-    const sharedResource = await this.getSharedResourceById(
-      params.sharedResourceId,
+    const sharedResource = await runBoundaryEffect(
+      this.getSharedResourceById(params.sharedResourceId),
     );
     if (
       !sharedResource ||
@@ -613,7 +577,7 @@ export class SharingStorage {
 
   listSharedResourceVisitsForUser(
     userId: string,
-  ): Promise<SharedResourceVisitRow[]> {
+  ): Effect.Effect<SharedResourceVisitRow[], unknown> {
     return visits.listSharedResourceVisitsForUser(this.deps.db, userId);
   }
 

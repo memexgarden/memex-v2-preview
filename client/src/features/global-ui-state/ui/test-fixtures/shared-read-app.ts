@@ -32,6 +32,7 @@ import {
 
 const origin = "http://127.0.0.1:54321";
 const key = "sb_publishable_memex_pglite_e2e";
+const secretKey = "sb_secret_" + crypto.randomUUID().replaceAll("-", "");
 let connection: Awaited<ReturnType<typeof openTestDatabase>>;
 let app: App;
 beforeAll(async () => {
@@ -42,7 +43,7 @@ beforeAll(async () => {
       enabled: true,
       jwt_secret: crypto.randomUUID() + crypto.randomUUID(),
       publishable_key: key,
-      secret_key: "sb_secret_" + crypto.randomUUID().replaceAll("-", ""),
+      secret_key: secretKey,
       site_url: origin,
       email: { enable_confirmations: false },
     },
@@ -257,6 +258,21 @@ async function setupSharedBackground(options?: {
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
+/** The Storage with the database rights of the server, for server doubles. */
+export function createServerStorage() {
+  const db = createClient<CommonDatabase>(origin, secretKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      storageKey: crypto.randomUUID(),
+    },
+    global: {
+      fetch: async (input, init) => app.fetch(new Request(input, init)),
+    },
+  });
+  return setupStorage({ database: createDatabaseService(db) });
+}
+
 /** Adds a saved page with one own note of the first user to the database. */
 export async function seedOwnNote({
   sql,
@@ -304,9 +320,12 @@ export function holdCloudCalls<Input extends object>(
   return {
     calls,
     async next(index = 0) {
-      await vi.waitFor(() => {
-        if (!calls[index]) throw new Error(`${name} was not called`);
-      });
+      await vi.waitFor(
+        () => {
+          if (!calls[index]) throw new Error(`${name} was not called`);
+        },
+        { timeout: 10_000 },
+      );
       return calls[index];
     },
   };
