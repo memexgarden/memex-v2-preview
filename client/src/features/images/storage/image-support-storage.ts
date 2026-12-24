@@ -1,6 +1,7 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { getUploadLimitError } from "@app/common/features/core/utils/instance/upload-limit-error";
 import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { IndexedDbAdapter } from "@/features/core/utils/indexed-db-adapter";
 
 export interface CachedImage {
@@ -63,59 +64,29 @@ export class ImageSupportStorage {
     });
   }
 
-  async cacheImage(image: CachedImage): Promise<void> {
-    try {
-      const db = await this.db.open();
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.put(image);
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        transaction.onerror = (event) => {
-          this.deps.logger.error("Transaction error in cacheImage", {
-            error: transaction.error,
-          });
-          reject(transaction.error);
-        };
-
-        request.onerror = () => {
-          this.deps.logger.error("Put request error in cacheImage", {
-            error: request.error,
-          });
-        };
-      });
-    } catch (e) {
-      if (!this.db.isUnavailableError(e)) {
-        this.deps.logger.error("Failed to cache image", { error: e });
-      }
-    }
+  cacheImage(image: CachedImage): Effect.Effect<void> {
+    return cacheRead(() => this.db.put(this.storeName, image)).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!this.db.isUnavailableError(error)) {
+            this.deps.logger.error("Failed to cache image", { error });
+          }
+        }),
+      ),
+    );
   }
 
-  async deleteImage(url: string): Promise<void> {
-    try {
-      const db = await this.db.open();
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.delete(url);
-
-        request.onsuccess = () => {
-          resolve();
-        };
-
-        request.onerror = () => {
-          reject(request.error);
-        };
-      });
-    } catch (e) {
-      if (!this.db.isUnavailableError(e)) {
-        this.deps.logger.error("Error deleting image", { error: e });
-      }
-    }
+  deleteImage(url: string): Effect.Effect<void> {
+    return cacheRead(() => this.db.delete(this.storeName, url)).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!this.db.isUnavailableError(error)) {
+            this.deps.logger.error("Error deleting image", { error });
+          }
+        }),
+      ),
+    );
   }
 
   getOldestImages(limit: number): Effect.Effect<CachedImage[]> {

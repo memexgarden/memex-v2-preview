@@ -1,3 +1,4 @@
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import {
   PdfAnnotationSubtype,
   type PdfAnnotationObject,
@@ -244,7 +245,10 @@ export function createReaderContext(
   };
   const globalLogic = {
     state,
-    plugins: { settings: { state: { settings: null } } },
+    plugins: {
+      settings: { state: { settings: null } },
+      highlightSaves: new KeyedSavesPlugin(),
+    },
     addContentEntitiesToCache: (entities: ContentEntity[]) => {
       state.contentEntities = {
         ...state.contentEntities,

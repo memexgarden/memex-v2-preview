@@ -38,6 +38,7 @@ export type GlobalUIPluginFactories = {
   autoTagging: () => ExtUIPlugins["autoTagging"];
   highlightAnchoring: () => ExtUIPlugins["highlightAnchoring"];
   onboarding: () => ExtUIPlugins["onboarding"];
+  highlightSaves: () => ExtUIPlugins["highlightSaves"];
 };
 
 /** Makes the factories of the global plugins; the composition supplies it. */

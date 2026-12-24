@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export type IosPreviewDevicePreset = "iphone" | "ipad" | "ratio1024x500";
 
 export type IosPreviewExportedFile = {
@@ -12,5 +14,5 @@ export interface IosExportServiceInterface {
     endpoint: string;
     previewUrl: string;
     timeoutMs: number;
-  }): Promise<IosPreviewExportedFile[]>;
+  }): Effect.Effect<IosPreviewExportedFile[], unknown>;
 }

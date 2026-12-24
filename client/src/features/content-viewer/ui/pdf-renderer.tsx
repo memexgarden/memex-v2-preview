@@ -159,6 +159,7 @@ function handleEmbedPdfReady(
         registryRef,
         annotationLoadedDocumentIdsRef,
         contentId,
+        signal: rendererLogic.startScrollRequest(),
       }),
   });
   rendererLogic.setEmbedPdfDocumentPagePart(embedPdfDocumentPagePart);
@@ -181,6 +182,7 @@ function handleEmbedPdfReady(
   rendererLogic.setEmbedPdfTextSelectionCleanup(
     trackEmbedPdfTextSelection({
       registry,
+      services: context.services,
       activeSelectionRef: activePdfTextSelectionRef,
       onSelectionDataChanged: (selection) => {
         rendererLogic.setLatestPdfTextSelection(selection);
