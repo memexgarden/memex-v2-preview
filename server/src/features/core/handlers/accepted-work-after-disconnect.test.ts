@@ -85,6 +85,7 @@ it("finishes voice input one time after its caller leaves", async () => {
     options: processVoiceInputOptions,
     input: {
       userActionId: "voice-1",
+      modelSelection: { kind: "auto" },
       audioBase64: Buffer.from("audio").toString("base64"),
       mimeType: "audio/webm",
       cleanup: true,
