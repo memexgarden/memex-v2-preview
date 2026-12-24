@@ -39,9 +39,8 @@ hardening. This includes the regression test for a fault in the prototype.
 
 - During development run only the tests that the change adds or affects.
 - The full suite is part of the pull request flow, not of feature work.
-  `pr:ship` runs the local checks and the review, and [CI](ci.md) runs the
-  application and browser tests on the ready pull request. To run them on this
-  computer instead, use `pnpm run pr:check`.
+  [CI](ci.md) runs application and browser tests on ready pull requests and
+  drafts labelled `remote-babysit`. To run them locally, use `pnpm run pr:check`.
 - The UI end-to-end scenarios are not in that suite, except the small set of
   `test:browser`. Run the affected ones yourself.
 - Outside that flow run a full suite only when the person asks. To repair a
@@ -237,8 +236,8 @@ describes the fields and the runner.
   rendering input changed since the merge base with `origin/main` (or the base
   of `pr:check`), and it reuses `.cache/render-benchmark/passed.json` while
   the inputs are the same.
-- Hosted runs are on. The "Rendering benchmark" job of `ci.yml` measures each
-  ready pull request that changes a rendering input, on GitHub's Ubuntu 24.04.
+- Hosted runs are on. The "Rendering benchmark" job of `ci.yml` runs on GitHub's
+  Ubuntu 24.04 when a pull request in [CI](ci.md) changes a rendering input.
   Five unchanged runs there gave false `REVIEW` flags in four runs against the
   Apple Silicon baseline, in the scroll and return phases. So hosted flags are
   notes until the journey gives the same counts on Linux.

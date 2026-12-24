@@ -1,4 +1,5 @@
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
+import { runForClient } from "../../core/handlers/handler-effect";
 import type { WorkerContext } from "../types";
 import { attempt, attemptSync } from "../utils/attempt";
 import {
@@ -609,19 +610,6 @@ const fetchUpstream = Effect.fnUntraced(function* (params: {
   );
 });
 
-/** The Worker answers with a promise, so the Effect runs here. */
-const runForClient = async <A, E>(
-  work: Effect.Effect<A, E>,
-  signal: AbortSignal,
-): Promise<A> => {
-  const exit = await Effect.runPromiseExit(work, { signal });
-  if (Exit.isSuccess(exit)) return exit.value;
-  if (signal.aborted && Cause.hasInterruptsOnly(exit.cause)) {
-    throw new ViewerProxyFetchError(499, "Viewer proxy client left");
-  }
-  throw Cause.squash(exit.cause);
-};
-
 /**
  * A document load (the viewer's page or a frame inside it) runs with the
  * page's authority, so it may only follow redirects within the same site.
@@ -1187,7 +1175,11 @@ export async function handleViewerProxyRequest(
   try {
     const result = await runForClient(
       fetchUpstream({ request, env, context, initialUrl: sourceUrl }),
-      request.signal,
+      {
+        signal: request.signal,
+        createClientLeftError: () =>
+          new ViewerProxyFetchError(499, "Viewer proxy client left"),
+      },
     );
     response = result.response;
     finalUrl = result.finalUrl;
