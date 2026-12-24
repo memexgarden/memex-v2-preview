@@ -235,7 +235,6 @@ export class ContentPageSiteToolsLogic extends Logic<
   }
 
   private getCurrentTranscript(): Effect.Effect<MediaTranscription, unknown> {
-    // The agent still waits for the requested transcription after the tools unmount.
     return Effect.suspend(() => {
       const video = this.findCurrentVideo();
       if (video == null) {
@@ -249,38 +248,12 @@ export class ContentPageSiteToolsLogic extends Logic<
       });
       const identifiers =
         this.deps.videoMetadata.getVideoTranscriptionLookupKeys(metadata);
-      const { mediaTranscription } = this.deps.bgModules;
-      const { audioExtraction, browserFile } = this.deps.services;
-      return Effect.gen(function* () {
-        const existingTranscription = yield* Effect.tryPromise({
-          try: () => mediaTranscription.findExistingTranscription(identifiers),
-          catch: (error) => error,
-        });
-        if (existingTranscription != null) return existingTranscription;
-
-        // Only page-local blob: sources need extraction in the browser.
-        const audioUrl = yield* audioExtraction.getServerTranscriptionUrl(
-          video,
-          metadata,
-        );
-        let audioBase64: string | null = null;
-        if (audioUrl == null) {
-          const audio = yield* audioExtraction.extractAudioFromVideo(video);
-          audioBase64 = yield* blobToBase64({
-            blob: audio.audioBlob,
-            browserFile,
-          });
-        }
-        return yield* Effect.tryPromise({
-          try: () =>
-            mediaTranscription.transcribeMedia(
-              audioBase64,
-              metadata,
-              identifiers,
-              audioUrl ?? undefined,
-            ),
-          catch: (error) => error,
-        });
+      return transcribeVideoEffect({
+        video,
+        metadata,
+        identifiers,
+        services: this.deps.services,
+        mediaTranscription: this.deps.bgModules.mediaTranscription,
       });
     });
   }
@@ -322,4 +295,53 @@ export class ContentPageSiteToolsLogic extends Logic<
     const playingBonus = !video.paused && !video.ended ? 1_000_000_000 : 0;
     return playingBonus + visibleWidth * visibleHeight;
   }
+}
+
+/** The agent still waits for the requested transcription after the tools unmount. */
+function transcribeVideoEffect({
+  video,
+  metadata,
+  identifiers,
+  services: { audioExtraction, browserFile },
+  mediaTranscription,
+}: {
+  video: HTMLVideoElement;
+  metadata: VideoMetadata;
+  identifiers: string[];
+  services: Pick<ContentScriptServices, "audioExtraction" | "browserFile">;
+  mediaTranscription: BackgroundModuleRemoteInterfaces["mediaTranscription"];
+}): Effect.Effect<MediaTranscription, unknown> {
+  return Effect.uninterruptible(
+    Effect.gen(function* () {
+      const existingTranscription = yield* Effect.tryPromise({
+        try: () => mediaTranscription.findExistingTranscription(identifiers),
+        catch: (error) => error,
+      });
+      if (existingTranscription != null) return existingTranscription;
+
+      // Only page-local blob: sources need extraction in the browser.
+      const audioUrl = yield* audioExtraction.getServerTranscriptionUrl(
+        video,
+        metadata,
+      );
+      let audioBase64: string | null = null;
+      if (audioUrl == null) {
+        const audio = yield* audioExtraction.extractAudioFromVideo(video);
+        audioBase64 = yield* blobToBase64({
+          blob: audio.audioBlob,
+          browserFile,
+        });
+      }
+      return yield* Effect.tryPromise({
+        try: () =>
+          mediaTranscription.transcribeMedia(
+            audioBase64,
+            metadata,
+            identifiers,
+            audioUrl ?? undefined,
+          ),
+        catch: (error) => error,
+      });
+    }),
+  );
 }
