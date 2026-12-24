@@ -44,6 +44,8 @@ async function dropPdf() {
         storagePath: "pending/paper.pdf",
         signedUploadUrl: UPLOAD_URL,
       }),
+    /** The dashboard does not know the new account yet. */
+    signInInOtherTab: () => app.switchTo(app.second),
     signInOtherAccount: async () => {
       await app.switchTo(app.second);
       globalLogic.acceptAuthenticatedUser(app.secondUser);
@@ -89,5 +91,16 @@ it("does not show a PDF that was saved for the previous account", async () => {
   await drop.done;
 
   expect(drop.cachedPdfs()).toEqual([]);
+  expect(drop.results()).toEqual([REMOVED_CARD]);
+}, 30_000);
+
+it("shows no failure when the save refuses the new account first", async () => {
+  const drop = await dropPdf();
+  await drop.signInInOtherTab();
+  drop.allowUpload();
+  // A wrong save would wait for its reply.
+  await Promise.race([drop.done, drop.saves.next()]);
+
+  expect(drop.saves.calls).toEqual([]);
   expect(drop.results()).toEqual([REMOVED_CARD]);
 }, 30_000);

@@ -263,10 +263,9 @@ export function uploadDashboardDroppedFiles(
       if (accountChange) return yield* Effect.fail(accountChange);
       return;
     }
-    const failures = [
-      ...imageErrors.filter((error) => !isAccountChangedError(error)),
-      ...pdfErrors,
-    ];
+    const failures = [...imageErrors, ...pdfErrors].filter(
+      (error) => !isAccountChangedError(error),
+    );
 
     if (failures.length > 0) {
       const firstMessage = getErrorMessage(failures[0]);
@@ -278,7 +277,7 @@ export function uploadDashboardDroppedFiles(
       );
     }
     if (accountChange) return yield* Effect.fail(accountChange);
-    if (failures.length === 0 && pdfs.length > 0) {
+    if (failures.length === 0 && pdfErrors.length === 0 && pdfs.length > 0) {
       showResult(
         "green",
         pdfs.length === 1
