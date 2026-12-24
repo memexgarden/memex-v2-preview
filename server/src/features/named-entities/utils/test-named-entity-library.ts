@@ -92,7 +92,6 @@ async function startGatedProxy(backend: TestBackend) {
   };
 }
 
-/** A user who saved the recorded items, with the names that their texts contain. */
 export async function createNamedEntityLibrary(backend: TestBackend) {
   const user = await backend.createUser();
   const proxy = await startGatedProxy(backend);

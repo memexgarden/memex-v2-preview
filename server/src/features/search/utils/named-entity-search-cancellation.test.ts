@@ -7,7 +7,6 @@ import {
 import { createNamedEntityLibrary } from "../../named-entities/utils/test-named-entity-library";
 import { resolveQueryNamedEntitiesEffect } from "./named-entity-search";
 
-/** Looks for a name of a saved item, as a search does. */
 async function setup() {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
