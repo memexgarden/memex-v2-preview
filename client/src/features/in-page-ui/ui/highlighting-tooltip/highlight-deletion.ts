@@ -56,7 +56,6 @@ function deleteHighlightContent(
   );
 }
 
-/** Takes the deleted highlight and its note off the page and out of the cache. */
 function removeDeletedHighlight(
   ctx: Pick<HighlightingTooltipCore, "deps">,
   { selectorId, noteId }: DeletedHighlight,

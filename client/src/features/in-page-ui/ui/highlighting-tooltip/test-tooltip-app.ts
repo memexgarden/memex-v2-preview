@@ -149,7 +149,6 @@ export async function setupTooltipApp() {
   onTestFinished(() => tooltip.cleanup());
   await tooltip.initialize();
 
-  /** The notes and highlights in the library, with the color of a highlight. */
   const storedHighlights = async () => {
     const stored = await sql.query<{
       id: string;
@@ -176,7 +175,6 @@ export async function setupTooltipApp() {
       );
       return hydrateUserSettingsFromStorage(stored.rows[0].settings);
     },
-    /** Highlights the text and returns the ids of the stored note and highlight. */
     highlight: async (text: string) => {
       const before = await storedHighlights();
       await tooltip.createHighlight({ range: selectText(text).range });
@@ -186,7 +184,6 @@ export async function setupTooltipApp() {
       const idOf = (type: string) => added.find((row) => row.type === type)!.id;
       return { noteId: idOf("annotation"), selectorId: idOf("selector") };
     },
-    /** The database refuses each change of the settings of this account. */
     refuseSettingSaves: async () => {
       await sql.query(
         "create or replace function public.refuse_settings() returns trigger language plpgsql as $$ begin raise exception 'settings refused'; end $$",
