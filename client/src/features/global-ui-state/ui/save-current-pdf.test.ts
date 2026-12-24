@@ -9,7 +9,7 @@ import {
 } from "./test-fixtures/shared-read-app";
 
 const pdfUrl = (id: string) => `https://example.com/${id}.pdf`;
-type SavedPdf = { data: Partial<PdfContentEntity> };
+type SavedPdf = { data: { url: string } };
 
 /**
  * The real app with its background and database, and one PDF that is open and

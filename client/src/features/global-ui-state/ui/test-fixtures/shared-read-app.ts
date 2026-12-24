@@ -305,7 +305,7 @@ export function createServerStorage() {
  * Stores a PDF with the Storage of the server, and gives the answer of its
  * save. The server finds the type and the fingerprint from the URL.
  */
-export async function storeSavedPdf(userId: string, input: { url?: string }) {
+export async function storeSavedPdf(userId: string, input: { url: string }) {
   const { pageInteractions } = createServerStorage();
   const data: ContentEntity = {
     title: "Paper",
