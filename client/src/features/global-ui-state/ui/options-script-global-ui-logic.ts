@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getUIFrontendRuntime } from "@/features/core/live/ui/frontend-app-runtime";
 import type { HighlightUserBubbleContext } from "@/features/annotations/types";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
@@ -165,7 +166,7 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
 
   saveCurrentPage = (): Promise<void> =>
     // The user saves this page, so the save also completes after it closes.
-    Effect.runPromise(Effect.uninterruptible(this.saveCurrentPdf()));
+    runBoundaryEffect(Effect.uninterruptible(this.saveCurrentPdf()));
 
   private saveCurrentPdf(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
@@ -200,7 +201,7 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
       showUnsaved(false);
       yield* attempt(() =>
         this.withTabBlocking(() =>
-          Effect.runPromise(
+          runBoundaryEffect(
             this.sendUnsavedPdf({
               contentId: currentContentEntity.id,
               sourceUrl,
