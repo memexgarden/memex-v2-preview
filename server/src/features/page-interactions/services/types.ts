@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type { FetchedPublicUrlContent, WebFetchFailedError } from "../types";
+import type { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 
 export interface PageInteractionsServiceInterface {
   fetchPdfSource(params: {
@@ -7,8 +8,7 @@ export interface PageInteractionsServiceInterface {
     rangeHeader: string | null;
     timeoutMs: number;
     maxResponseBytes: number;
-    signal?: AbortSignal;
-  }): Promise<Response>;
+  }): Effect.Effect<Response, PdfSourceFetchError>;
   fetchPublicUrlResponse(params: {
     url: string;
     headers: Record<string, string>;

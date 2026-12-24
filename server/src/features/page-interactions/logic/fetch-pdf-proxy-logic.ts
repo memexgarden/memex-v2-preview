@@ -1,5 +1,6 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { readEffect } from "~/features/core/utils/read-effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 import type { PageInteractionsServiceInterface } from "../services/types";
 
@@ -211,52 +212,63 @@ async function validatePdfResponse(params: {
   return null;
 }
 
-async function fetchValidatedPdfSourceResponse(params: {
+async function assertPdfResponse(params: {
+  response: Response;
+  rangeHeader: string | null;
+}): Promise<void> {
+  const { response } = params;
+  if (response.status !== 200 && response.status !== 206) {
+    throw new PdfSourceFetchError(
+      502,
+      `PDF source request failed with status ${response.status}`,
+    );
+  }
+
+  const contentLengthHeader = response.headers.get("content-length");
+  const parsedContentLength = contentLengthHeader
+    ? Number.parseInt(contentLengthHeader, 10)
+    : Number.NaN;
+  if (
+    !Number.isNaN(parsedContentLength) &&
+    parsedContentLength > MAX_PDF_CONTENT_LENGTH_BYTES
+  ) {
+    throw new PdfSourceFetchError(413, "PDF source is too large to proxy");
+  }
+
+  const validationError = await validatePdfResponse(params);
+  if (validationError) {
+    throw validationError;
+  }
+}
+
+function fetchValidatedPdfSourceResponse(params: {
   sourceUrl: URL;
   rangeHeader: string | null;
   service: PageInteractionsServiceInterface;
-  signal?: AbortSignal;
-}): Promise<{ response: Response; sourceUrl: URL }> {
-  const upstreamResponse = await params.service.fetchPdfSource({
-    url: params.sourceUrl.toString(),
-    rangeHeader: params.rangeHeader,
-    timeoutMs: REQUEST_TIMEOUT_MS,
-    maxResponseBytes: MAX_PDF_CONTENT_LENGTH_BYTES,
-    signal: params.signal,
-  });
-
-  try {
-    if (upstreamResponse.status !== 200 && upstreamResponse.status !== 206) {
-      throw new PdfSourceFetchError(
-        502,
-        `PDF source request failed with status ${upstreamResponse.status}`,
-      );
-    }
-
-    const contentLengthHeader = upstreamResponse.headers.get("content-length");
-    const parsedContentLength = contentLengthHeader
-      ? Number.parseInt(contentLengthHeader, 10)
-      : Number.NaN;
-    if (
-      !Number.isNaN(parsedContentLength) &&
-      parsedContentLength > MAX_PDF_CONTENT_LENGTH_BYTES
-    ) {
-      throw new PdfSourceFetchError(413, "PDF source is too large to proxy");
-    }
-
-    const validationError = await validatePdfResponse({
-      response: upstreamResponse,
+}): Effect.Effect<{ response: Response; sourceUrl: URL }, unknown> {
+  return Effect.gen(function* () {
+    const response = yield* params.service.fetchPdfSource({
+      url: params.sourceUrl.toString(),
       rangeHeader: params.rangeHeader,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+      maxResponseBytes: MAX_PDF_CONTENT_LENGTH_BYTES,
     });
-    if (validationError) {
-      throw validationError;
-    }
-  } catch (error) {
-    await upstreamResponse.body?.cancel().catch(() => undefined);
-    throw error;
-  }
 
-  return { response: upstreamResponse, sourceUrl: params.sourceUrl };
+    yield* Effect.tryPromise({
+      try: () =>
+        assertPdfResponse({ response, rangeHeader: params.rangeHeader }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.onError(() =>
+        Effect.sync(() => {
+          // The cancel settles after the check stops its own read of the body.
+          response.body?.cancel().catch(() => undefined);
+        }),
+      ),
+    );
+
+    return { response, sourceUrl: params.sourceUrl };
+  });
 }
 
 export async function fetchValidatedPdfSourceBytes(
@@ -277,11 +289,13 @@ export async function fetchValidatedPdfSourceBytes(
     );
   }
 
-  const { response } = await fetchValidatedPdfSourceResponse({
-    sourceUrl,
-    rangeHeader: null,
-    service,
-  });
+  const { response } = await runBoundaryEffect(
+    fetchValidatedPdfSourceResponse({
+      sourceUrl,
+      rangeHeader: null,
+      service,
+    }),
+  );
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_PDF_CONTENT_LENGTH_BYTES) {
     throw new PdfSourceFetchError(413, "PDF source is too large to proxy");
@@ -310,12 +324,9 @@ export class FetchPdfProxyLogic extends Logic<
   }
 
   execute(input: { sourceUrl: URL; rangeHeader: string | null }) {
-    return readEffect((signal) =>
-      fetchValidatedPdfSourceResponse({
-        ...input,
-        service: this.deps.service,
-        signal,
-      }),
-    );
+    return fetchValidatedPdfSourceResponse({
+      ...input,
+      service: this.deps.service,
+    });
   }
 }
