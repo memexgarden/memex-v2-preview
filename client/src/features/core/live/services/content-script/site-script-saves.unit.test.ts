@@ -387,7 +387,10 @@ it("saves no Instagram post for a save type that the user turned off", async () 
   const app = await setup({ url: INSTAGRAM_POST });
   await app.bgModules.settings.updateSettings({
     ...SETTINGS_CONFIG,
-    instagramIntegration: { config: { enabledSaveTypes: ["save"] } },
+    instagramIntegration: {
+      ...SETTINGS_CONFIG.instagramIntegration,
+      config: { enabledSaveTypes: ["save"] },
+    },
   });
   app.answer.resolve();
 
