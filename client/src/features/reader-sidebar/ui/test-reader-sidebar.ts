@@ -61,8 +61,6 @@ export function createReaderSidebar(
     >;
     contentEntities?: ContentEntity[];
     currentContentEntityId?: string;
-    /** Puts a real wrapper, such as the demo module, around the fake module. */
-    wrapPageInteractions?: (module: unknown) => unknown;
   } = {},
 ) {
   const events = new EventEmitter<ExtUIEvent>();
@@ -175,8 +173,7 @@ export function createReaderSidebar(
     api: {
       background: {
         youtubeTranscripts: options.youtubeTranscripts ?? youtubeTranscripts,
-        pageInteractions:
-          options.wrapPageInteractions?.(pageInteractions) ?? pageInteractions,
+        pageInteractions,
         errorHandling,
       },
     },
