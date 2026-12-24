@@ -164,12 +164,10 @@ export function createLinkedInEnrichmentLogics({
       ...appDeps,
       ...linkedInProfileImageOperations,
       analyzeStoredImage: (path) =>
-        runBoundaryEffect(
-          imageAnalysis.analyzeTransformedStorageImage({
-            path,
-            profile: "analysis",
-          }),
-        ),
+        imageAnalysis.analyzeTransformedStorageImage({
+          path,
+          profile: "analysis",
+        }),
     }),
   };
 }
